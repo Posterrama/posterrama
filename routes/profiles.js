@@ -23,6 +23,16 @@ const logger = require('../utils/logger');
  * @returns {express.Router} Configured router
  */
 module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
+    // Cached /get-config responses contain profile settings. clear() takes the part of the key
+    // before the first ":", and these keys look like "GET:/get-config?...".
+    function clearCachedConfig() {
+        try {
+            cacheManager?.clear?.('GET');
+        } catch (_) {
+            /* no-op: cache clear is best-effort */
+        }
+    }
+
     /**
      * @swagger
      * /api/profiles:
@@ -145,14 +155,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                 settings,
             });
 
-            // Invalidate cached /get-config
-            try {
-                if (cacheManager && typeof cacheManager.clear === 'function') {
-                    cacheManager.clear('GET:/get-config');
-                }
-            } catch (_) {
-                /* no-op: cache clear is best-effort */
-            }
+            clearCachedConfig();
 
             res.status(201).json(profile);
         } catch (e) {
@@ -201,14 +204,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
             const profile = await profilesStore.patchProfile(req.params.id, req.body || {});
             if (!profile) return res.status(404).json({ error: 'not_found' });
 
-            // Invalidate cached /get-config
-            try {
-                if (cacheManager && typeof cacheManager.clear === 'function') {
-                    cacheManager.clear('GET:/get-config');
-                }
-            } catch (_) {
-                /* no-op: cache clear is best-effort */
-            }
+            clearCachedConfig();
 
             // Live-apply: if settings updated, push merged settings to connected devices with this profile
             try {
@@ -338,14 +334,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                 /* best-effort cleanup */
             }
 
-            // Invalidate cached /get-config
-            try {
-                if (cacheManager && typeof cacheManager.clear === 'function') {
-                    cacheManager.clear('GET:/get-config');
-                }
-            } catch (_) {
-                /* no-op: cache clear is best-effort */
-            }
+            clearCachedConfig();
 
             res.json({ ok: true });
         } catch (e) {
