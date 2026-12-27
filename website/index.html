@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Posterrama: turn any screen into a movie poster</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="Posterrama is a free, self-hosted display server. It puts the artwork from your Plex, Jellyfin, Emby or RomM library on any TV, tablet or wall monitor."
+        />
+        <link rel="canonical" href="https://posterrama.app/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://posterrama.app/" />
+        <meta property="og:title" content="Turn any screen into a movie poster" />
+        <meta
+            property="og:description"
+            content="A free, self-hosted display server for the posters in your Plex, Jellyfin, Emby or RomM library."
+        />
+        <meta property="og:image" content="https://posterrama.app/img/share.jpg" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="theme-color" content="#060607" />
+        <link rel="icon" href="img/icon-192.png" type="image/png" />
+        <link rel="apple-touch-icon" href="img/icon-192.png" />
+        <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="style.css" />
+        <script type="module" src="main.js"></script>
+    </head>
+    <body>
+        <a class="skip" href="#install">Skip to install</a>
+        <canvas id="room" aria-hidden="true"></canvas>
+
+        <header class="bar">
+            <a class="brand" href="#top"><img src="img/logo.png" alt="" width="28" height="28" />posterrama</a>
+            <nav aria-label="Main">
+                <a href="#modes">Modes</a>
+                <a href="#wall">On your wall</a>
+                <a href="https://github.com/Posterrama/posterrama">GitHub</a>
+                <a class="button small" href="#install">Install</a>
+            </nav>
+        </header>
+
+        <!-- Text that sits on the screens inside the 3D room -->
+        <div id="on-cinema" class="on-screen" aria-hidden="true">
+            <p class="marquee">Now showing</p>
+            <p class="credits-line"><b></b><span></span></p>
+        </div>
+        <div id="on-sleep" class="on-screen" aria-hidden="true">
+            <time></time>
+            <p><b></b><span></span></p>
+        </div>
+
+        <main id="top">
+            <section class="act hero" data-stage="0">
+                <div class="copy">
+                    <h1>Turn any screen into a movie poster</h1>
+                    <p>
+                        Posterrama takes the artwork from your own film, series, music and game
+                        library and hangs it on the wall. Free, open source and hosted by you.
+                    </p>
+                    <div class="actions">
+                        <a class="button" href="#install">Install Posterrama</a>
+                        <a class="text-link" href="https://github.com/Posterrama/posterrama">View the code</a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="act" id="modes" data-stage="1">
+                <div class="copy">
+                    <h2>A film foyer in your hallway</h2>
+                    <p>
+                        Cinema mode gives a portrait screen to a single poster and lights it like a
+                        lightbox. Start a film on Plex or Jellyfin and its poster appears by itself.
+                    </p>
+                    <ul>
+                        <li>Frames, film grain and glow that follow the colours of the poster</li>
+                        <li>Runtime, ratings, 4K and Atmos badges, or nothing at all</li>
+                        <li>Trailers, and QR codes that open them on a phone</li>
+                    </ul>
+                </div>
+            </section>
+
+            <section class="act" data-stage="2">
+                <div class="copy">
+                    <h2>Your whole collection, never standing still</h2>
+                    <p>
+                        Wallart mode fills the screen from edge to edge and keeps turning posters
+                        over. Films today, album covers tonight, the Nintendo 64 shelf on Sunday.
+                    </p>
+                    <ul>
+                        <li>An even grid, or one large poster with a crowd around it</li>
+                        <li>Pages for a single director or artist</li>
+                        <li>Thirteen ways to move</li>
+                    </ul>
+                </div>
+            </section>
+
+            <section class="act" data-stage="3">
+                <div class="copy">
+                    <h2>Something to look at when nothing is on</h2>
+                    <p>
+                        Screensaver mode drifts slowly through full-screen artwork with the title and
+                        the time in the corner. Burn-in protection looks after your OLED.
+                    </p>
+                </div>
+            </section>
+
+            <section class="act" data-stage="4">
+                <div class="copy">
+                    <h2>Every room gets its own programme</h2>
+                    <p>
+                        Give each screen its own profile and run them all from one page. With Home
+                        Assistant, the hallway can switch to Cinema the moment you dim the lights.
+                    </p>
+                </div>
+            </section>
+
+            <div class="house">
+                <section class="wall-section" id="wall" aria-labelledby="wall-title">
+                    <div class="wall-intro">
+                        <h2 id="wall-title">See it on your wall</h2>
+                        <p>Pick a mode and a colour. Then turn off the lights.</p>
+                    </div>
+                    <div class="wall" id="preview">
+                        <div class="wall-light"></div>
+                        <div class="screen-glow" aria-hidden="true"></div>
+                        <div class="screen" role="img" aria-label="Preview of a screen on a wall"></div>
+                        <svg class="furniture" viewBox="0 0 1200 260" aria-hidden="true">
+                            <path d="M190 92h820v18H190z" fill="#7a5233" />
+                            <path d="M206 110h788v92H206z" fill="#8d6240" />
+                            <path d="M467 110h4v92h-4zM729 110h4v92h-4z" fill="#6b4529" />
+                            <path d="M330 150h16v6h-16zM592 150h16v6h-16zM855 150h16v6h-16z" fill="#e8d3b5" />
+                            <path d="M232 202h12l-6 46h-8zM956 202h12l2 46h-8z" fill="#5d3c24" />
+                            <path d="M916 48h54l-7 44h-40z" fill="#e9e2d6" />
+                            <g transform="translate(120)" fill="none" stroke="#3f6b4f" stroke-width="7" stroke-linecap="round">
+                                <path d="M823 50C820 8 806-22 786-44M823 50c2-46 14-74 40-92M823 50c-8-26-28-40-52-42M823 50c10-24 30-36 54-34M823 50c0-50-4-80 4-116" />
+                            </g>
+                            <path d="M242 80h86v12h-86z" fill="#c9553d" />
+                            <path d="M250 68h74v12h-74z" fill="#e2c493" />
+                            <path d="M246 56h70v12h-70z" fill="#36546b" />
+                        </svg>
+                        <div class="skirting"></div>
+                    </div>
+                    <div class="controls">
+                        <fieldset id="pick-mode">
+                            <legend>Mode</legend>
+                            <label><input type="radio" name="mode" value="cinema" checked /><span>Cinema</span></label>
+                            <label><input type="radio" name="mode" value="wallart" /><span>Wallart</span></label>
+                            <label><input type="radio" name="mode" value="screensaver" /><span>Screensaver</span></label>
+                        </fieldset>
+                        <fieldset id="pick-wall">
+                            <legend>Wall</legend>
+                            <label><input type="radio" name="wall" value="#d9d2c5" checked /><i style="background: #d9d2c5"></i><span class="hidden">Plaster</span></label>
+                            <label><input type="radio" name="wall" value="#8fa08d" /><i style="background: #8fa08d"></i><span class="hidden">Sage</span></label>
+                            <label><input type="radio" name="wall" value="#c98a6b" /><i style="background: #c98a6b"></i><span class="hidden">Terracotta</span></label>
+                            <label><input type="radio" name="wall" value="#3d5166" /><i style="background: #3d5166"></i><span class="hidden">Night blue</span></label>
+                            <label><input type="radio" name="wall" value="#4b3a43" /><i style="background: #4b3a43"></i><span class="hidden">Aubergine</span></label>
+                        </fieldset>
+                        <button class="button switch" id="lights" type="button" aria-pressed="false">Lights off</button>
+                    </div>
+                    <p class="wall-note">
+                        Any screen with a web browser will do: a TV, a tablet, or a monitor on its side.
+                    </p>
+                </section>
+
+                <section class="billing" aria-labelledby="billing-title">
+                    <h2 id="billing-title">Starring the library you already have</h2>
+                    <dl>
+                        <div><dt>Films and series</dt><dd>Plex, Jellyfin and Emby</dd></div>
+                        <div><dt>Album covers</dt><dd>Plex Music</dd></div>
+                        <div><dt>Game covers</dt><dd>RomM</dd></div>
+                        <div><dt>What everyone is watching</dt><dd>TMDB</dd></div>
+                        <div><dt>Your own artwork</dt><dd>Uploads and posterpacks</dd></div>
+                        <div><dt>House lights</dt><dd>Home Assistant</dd></div>
+                    </dl>
+                </section>
+
+                <section class="booth" aria-labelledby="booth-title">
+                    <div class="copy-static">
+                        <h2 id="booth-title">You run the projection booth</h2>
+                        <p>
+                            Connect a library, choose a look and watch the preview change while you
+                            work. Your server, your artwork, your network: no account needed.
+                        </p>
+                    </div>
+                    <figure>
+                        <img src="img/admin.webp" width="1600" height="1000" loading="lazy" alt="The Posterrama admin page with display settings and a live preview" />
+                    </figure>
+                </section>
+            </div>
+
+            <section class="act finale" id="install" data-stage="5">
+                <div class="copy">
+                    <h2>Dim the lights</h2>
+                    <p>One command on a Linux machine, and the first poster is up in a few minutes.</p>
+                    <div class="command">
+                        <code id="command">curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash</code>
+                        <button type="button" id="copy">Copy</button>
+                    </div>
+                    <p class="small-print">
+                        Another system? Follow the
+                        <a href="https://github.com/Posterrama/posterrama#get-started">manual install</a>
+                        with Node.js 22 or newer.
+                    </p>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p class="billing-block">
+                <span>a</span> self-hosted <span>production</span> posterrama
+                <span>with artwork from</span> plex <span>·</span> jellyfin <span>·</span> emby
+                <span>·</span> romm <span>·</span> tmdb <span>lighting by</span> home assistant
+                <span>licensed under</span> gpl-3.0 <span>made in the open on</span>
+                <a href="https://github.com/Posterrama/posterrama">github</a>
+            </p>
+            <p class="legal">
+                The films on this page do not exist; their posters were made for this site. Posterrama
+                uses the TMDB API but is not endorsed or certified by TMDB, and it is not affiliated
+                with Plex, Jellyfin, Emby, RomM or Home Assistant.
+            </p>
+        </footer>
+    </body>
+</html>

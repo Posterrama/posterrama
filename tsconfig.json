@@ -45,6 +45,7 @@
         "dist",
         "coverage",
         "public",
+        "website",
         "__tests__",
         "scripts",
         "private",
