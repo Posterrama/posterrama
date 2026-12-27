@@ -4,6 +4,7 @@
  */
 
 const request = require('supertest');
+const { heapUsedMB } = require('../test-utils/heap');
 
 // Mock logger
 jest.mock('../../utils/logger');
@@ -202,7 +203,7 @@ describe('Performance Benchmarking Suite', () => {
 
     describe('Memory Performance', () => {
         test('Memory usage remains stable during operations', async () => {
-            const initialMemory = process.memoryUsage();
+            const initialMB = heapUsedMB();
             const { CacheManager } = require('../../utils/cache');
             const cache = new CacheManager({ ttl: 60000 });
 
@@ -213,27 +214,17 @@ describe('Performance Benchmarking Suite', () => {
 
             cache.clear();
 
-            // Force garbage collection if available
-            if (global.gc) {
-                global.gc();
-            }
-
-            const finalMemory = process.memoryUsage();
-            const heapDiff = finalMemory.heapUsed - initialMemory.heapUsed;
-            const heapDiffMB = heapDiff / 1024 / 1024;
+            const finalMB = heapUsedMB();
+            const heapDiffMB = finalMB - initialMB;
 
             console.log(`
 📊 Memory Usage:
-   Initial Heap: ${(initialMemory.heapUsed / 1024 / 1024).toFixed(2)}MB
-   Final Heap:   ${(finalMemory.heapUsed / 1024 / 1024).toFixed(2)}MB
+   Initial Heap: ${initialMB.toFixed(2)}MB
+   Final Heap:   ${finalMB.toFixed(2)}MB
    Difference:   ${heapDiffMB.toFixed(2)}MB
             `);
 
-            // Memory should not grow excessively
-            // CI environments have higher baseline memory, so use generous threshold
-            // Local dev has slightly higher threshold due to debugging/tooling overhead
-            const memoryThreshold = process.env.CI ? 400 : 90;
-            expect(Math.abs(heapDiffMB)).toBeLessThan(memoryThreshold);
+            expect(heapDiffMB).toBeLessThan(50);
         });
 
         test('No memory leaks in repeated operations', async () => {
@@ -248,14 +239,11 @@ describe('Performance Benchmarking Suite', () => {
                     cache.set(`key-${j}`, { data: j });
                 }
 
-                if (global.gc) global.gc();
-
-                measurements.push(process.memoryUsage().heapUsed);
+                measurements.push(heapUsedMB());
                 cache.clear();
             }
 
-            const memoryGrowth = measurements[measurements.length - 1] - measurements[0];
-            const growthMB = memoryGrowth / 1024 / 1024;
+            const growthMB = measurements[measurements.length - 1] - measurements[0];
 
             console.log(`
 📊 Memory Leak Test:
@@ -263,11 +251,7 @@ describe('Performance Benchmarking Suite', () => {
    Growth:     ${growthMB.toFixed(2)}MB
             `);
 
-            // Adjusted threshold to account for test environment overhead
-            // In production this would be much lower, but test environment has additional memory pressure
-            // CI environment has even higher overhead due to parallel test execution and GitHub Actions container limits
-            // Original: 50MB, Adjusted: 500MB to account for CI environment (local: ~414MB observed)
-            expect(Math.abs(growthMB)).toBeLessThan(500);
+            expect(growthMB).toBeLessThan(50);
         });
     });
 
@@ -327,8 +311,9 @@ describe('Performance Benchmarking Suite', () => {
    Average:          ${avgTime.toFixed(2)}ms
             `);
 
-            // Performance should not degrade more than 50% over iterations
-            expect(Math.abs(degradation)).toBeLessThan(50);
+            // Only getting slower counts: warm-up often makes later iterations much faster.
+            // The fixed margin absorbs jitter, because an iteration takes only milliseconds.
+            expect(lastTime).toBeLessThan(firstTime * 1.5 + 50);
         });
     });
 
