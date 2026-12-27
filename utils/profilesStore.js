@@ -32,26 +32,37 @@ const fileStore = new SafeFileStore(storePath, {
 
 let writeQueue = Promise.resolve(); // settles after the last queued write; never rejects
 let cache = null; // in-memory cache of profiles
+let loading = null; // shared promise while the store is being read from disk
 
 /**
  * Read all profiles from disk (uses cache if available)
  * @returns {Promise<Array>} Array of profile objects
  */
 async function readAll() {
-    if (cache) return cache;
-
-    try {
-        const data = await fileStore.read();
-        cache = data || [];
-
-        if (!Array.isArray(cache)) {
-            cache = [];
-        }
-    } catch (error) {
-        cache = [];
+    // Concurrent callers must share one array: with separate copies the last write would
+    // drop the changes made in the others. Read again if resetCache() discarded the load.
+    while (!cache) {
+        if (!loading) loading = loadFromDisk();
+        await loading;
     }
-
     return cache;
+}
+
+/**
+ * Read all profiles from disk into the cache
+ * @returns {Promise<void>}
+ */
+function loadFromDisk() {
+    const load = fileStore
+        .read()
+        .catch(() => [])
+        .then(data => {
+            // resetCache() was called during the read, so this data may be outdated
+            if (loading !== load) return;
+            cache = Array.isArray(data) ? data : [];
+            loading = null;
+        });
+    return load;
 }
 
 /**
@@ -182,11 +193,12 @@ async function deleteProfile(id) {
 }
 
 /**
- * Reset in-memory cache so the next read comes from disk
+ * Reset in-memory cache so the next read comes from disk; a load that is still running is discarded
  * (used after profiles.json is restored from a backup, and in tests)
  */
 function resetCache() {
     cache = null;
+    loading = null;
 }
 
 module.exports = {
