@@ -15,7 +15,6 @@ try {
 /**
  * Initialize DOMPurify eagerly at module load time.
  * This eliminates first-request penalty and ensures consistent behavior.
- * In test environment, creates a fresh instance per request for proper mocking.
  */
 let purifyInstance;
 
@@ -27,26 +26,6 @@ try {
     // Fallback if initialization fails (e.g., in restricted environments)
     console.error('[Validate] Failed to initialize DOMPurify:', error.message);
     purifyInstance = null;
-}
-
-/**
- * Get DOMPurify instance with test environment special handling
- * @returns {Object} DOMPurify instance
- */
-function getPurify() {
-    // In test environment, create fresh instance for each call to support per-test mocks
-    if (process.env.NODE_ENV === 'test') {
-        try {
-            const window = new JSDOM('').window;
-            return DOMPurify(window);
-        } catch (error) {
-            console.error('[Validate] Failed to create test DOMPurify instance:', error.message);
-            return purifyInstance; // Fallback to global instance
-        }
-    }
-
-    // Return pre-initialized instance (no lazy loading)
-    return purifyInstance;
 }
 
 // Schemas
@@ -188,10 +167,10 @@ const circularGuard = new WeakSet();
 function sanitizeInput(obj) {
     if (typeof obj === 'string') {
         try {
-            const purify = getPurify();
-
             // Without a parser nothing that can form a tag gets through
-            let sanitized = purify?.sanitize ? purify.sanitize(obj) : obj.replace(/[<>]/g, '');
+            let sanitized = purifyInstance?.sanitize
+                ? purifyInstance.sanitize(obj)
+                : obj.replace(/[<>]/g, '');
 
             // Remove potential script/javascript protocols
             sanitized = sanitized.replace(/^javascript:/i, '');
