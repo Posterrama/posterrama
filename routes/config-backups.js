@@ -24,7 +24,8 @@ let __cfgBackupTimer = null;
  * @param {Function} deps.cfgReadSchedule - Read schedule config function
  * @param {Function} deps.cfgWriteSchedule - Write schedule config function
  * @param {Function} deps.broadcastAdminEvent - Broadcast admin event function
- * @param {Object} [deps.profilesStore] - Profiles store, reset after profiles.json is restored
+ * @param {Object} [deps.deviceStore] - Device store, reloaded when devices.json is restored
+ * @param {Object} [deps.profilesStore] - Profiles store, reloaded when profiles.json is restored
  * @param {Object} [deps.cacheManager] - Cache manager holding cached /get-config responses
  * @param {Function} [deps.prepareRestore] - Puts a restored config.json or .env into effect
  * @returns {express.Router} Configured router
@@ -42,6 +43,7 @@ module.exports = function createConfigBackupsRouter({
     cfgReadSchedule,
     cfgWriteSchedule,
     broadcastAdminEvent,
+    deviceStore,
     profilesStore,
     cacheManager,
     prepareRestore,
@@ -224,12 +226,14 @@ module.exports = function createConfigBackupsRouter({
             if (!CFG_FILES.includes(file)) throw new Error('Invalid file');
             const applyRestored = await prepareRestore?.(file);
             const auditContext = getAuditContext(req);
-            await cfgRestoreFile(id, file, auditContext);
-            // Profiles are cached in memory: without a reset the old profiles stay active
-            // and the next profile edit would overwrite the restored file.
-            if (file === 'profiles.json') {
-                profilesStore?.resetCache();
-                // Cached /get-config responses (keys start with "GET:") contain profile settings
+            const restore = () => cfgRestoreFile(id, file, auditContext);
+            // Devices and profiles are cached in memory, and heartbeats write devices.json all the
+            // time. The store pauses its changes meanwhile and reads the restored file afterwards.
+            const store = { 'devices.json': deviceStore, 'profiles.json': profilesStore }[file];
+            await (store ? store.replaceFile(restore) : restore());
+            if (file === 'devices.json' || file === 'profiles.json') {
+                // Cached /get-config responses (keys start with "GET:") depend on the device
+                // and its profile
                 cacheManager?.clear('GET');
             }
             try {

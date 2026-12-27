@@ -151,9 +151,10 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
             if (err) {
                 return res.status(400).json({ error: err.message || 'Upload failed' });
             }
-            if (!req.file) return res.status(400).json({ error: 'No file received' });
-            if (!(await isImage(req.file.path))) {
-                await fsp.unlink(req.file.path).catch(() => {});
+            const { file } = /** @type {any} */ (req);
+            if (!file) return res.status(400).json({ error: 'No file received' });
+            if (!(await isImage(file.path))) {
+                await fsp.unlink(file.path).catch(() => {});
                 return res.status(400).json({ error: 'The file is not a PNG, JPEG or WebP image' });
             }
             res.json({ success: true });

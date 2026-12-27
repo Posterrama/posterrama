@@ -1,0 +1,21 @@
+version: 2
+updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: monthly
+      open-pull-requests-limit: 5
+      groups:
+          # One pull request for all small updates; major versions come separately
+          minor-and-patch:
+              update-types: [minor, patch]
+              # Before 1.0 a minor version can break things; 0.35 needs Node 20.9
+              exclude-patterns: [sharp]
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: monthly
+      groups:
+          actions:
+              patterns: ['*']

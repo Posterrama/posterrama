@@ -2,7 +2,15 @@
 const Joi = require('joi');
 const DOMPurify = require('dompurify');
 const validator = require('validator');
-const { JSDOM } = require('jsdom');
+
+// Its newer versions cannot load on the Node.js versions before 20.19. Those are not supported
+// anymore, but a server that an old updater brought here still has to start.
+let JSDOM;
+try {
+    ({ JSDOM } = require('jsdom'));
+} catch (error) {
+    console.error('[Validate] jsdom is not available, using plain text cleaning:', error.code);
+}
 
 /**
  * Initialize DOMPurify eagerly at module load time.
@@ -14,8 +22,7 @@ let purifyInstance;
 try {
     // Eager initialization in production/development
     // Creates a stable JSDOM window for DOMPurify to use
-    const window = new JSDOM('').window;
-    purifyInstance = DOMPurify(window);
+    if (JSDOM) purifyInstance = DOMPurify(new JSDOM('').window);
 } catch (error) {
     // Fallback if initialization fails (e.g., in restricted environments)
     console.error('[Validate] Failed to initialize DOMPurify:', error.message);
@@ -181,14 +188,8 @@ function sanitizeInput(obj) {
         try {
             const purify = getPurify();
 
-            // Fallback if DOMPurify unavailable (defensive programming)
-            if (!purify || !purify.sanitize) {
-                console.warn('[Validate] DOMPurify not available, skipping sanitization');
-                return obj;
-            }
-
-            // Additional sanitization for common attack vectors
-            let sanitized = purify.sanitize(obj);
+            // Without a parser nothing that can form a tag gets through
+            let sanitized = purify?.sanitize ? purify.sanitize(obj) : obj.replace(/[<>]/g, '');
 
             // Remove potential script/javascript protocols
             sanitized = sanitized.replace(/^javascript:/i, '');

@@ -2,7 +2,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs-extra');
 const mimeTypes = require('mime-types');
-const FileType = require('file-type');
+const { detectExtension } = require('../utils/file-signature');
 const AdmZip = require('adm-zip');
 const logger = require('../utils/logger');
 
@@ -648,17 +648,29 @@ async function validateFileTypeFromHeader(filePath) {
         }
 
         // Detect file type
-        const fileType = await FileType.fromBuffer(buffer.slice(0, bytesRead));
+        const extension = detectExtension(buffer.subarray(0, bytesRead));
 
-        if (!fileType) {
+        if (!extension) {
             // Fallback to MIME type detection
             const mimeType = mimeTypes.lookup(filePath);
             return mimeType && (mimeType.startsWith('image/') || mimeType.startsWith('video/'));
         }
 
         // Check against valid types
-        const validTypes = ['jpg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'avi', 'zip'];
-        return validTypes.includes(fileType.ext);
+        const validTypes = [
+            'jpg',
+            'png',
+            'gif',
+            'webp',
+            'bmp',
+            'mp4',
+            'mov',
+            'mkv',
+            'webm',
+            'avi',
+            'zip',
+        ];
+        return validTypes.includes(extension);
     } catch (error) {
         logger.error(`FileUpload: File type validation failed for ${filePath}:`, error);
         return false;

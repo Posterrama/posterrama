@@ -130,12 +130,16 @@ module.exports = {
 
     // Ensure modern Node.js syntax parses consistently under coverage instrumentation
     transform: {
-        '^.+\\.js$': 'babel-jest',
+        '^.+\\.m?js$': 'babel-jest',
     },
 
     // job-queue is excluded from coverage and is large; executing it untransformed
     // avoids Babel parser incompatibilities while keeping runtime behavior intact.
-    transformIgnorePatterns: ['/node_modules/', '<rootDir>/utils/job-queue.js'],
+    transformIgnorePatterns: [
+        // jsdom loads ES modules, which Jest cannot require as they are
+        '/node_modules/(?!(?:.*/node_modules/)?(?:@asamuzakjp|@bramus|@csstools|@exodus|css-tree|entities|lru-cache|parse5|tough-cookie)/)',
+        '<rootDir>/utils/job-queue.js',
+    ],
 
     // Verbose output - reduced for cleaner test output
     verbose: false,

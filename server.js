@@ -2572,6 +2572,7 @@ const adminConfigRouter = createAdminConfigRouter({
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
     wsHub,
+    cacheManager,
     apiCache,
     ApiError,
     asyncHandler,
@@ -3321,6 +3322,7 @@ const configBackupsRouter = createConfigBackupsRouter({
     cfgReadSchedule,
     cfgWriteSchedule,
     broadcastAdminEvent,
+    deviceStore,
     profilesStore,
     cacheManager,
 });

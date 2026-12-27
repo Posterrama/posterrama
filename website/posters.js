@@ -1,0 +1,27 @@
+// Every film on this site is made up, artwork included.
+export const POSTERS = [
+    ['orbit-nine', 'Orbit Nine', 2024, '1h 58m', 'Science fiction', '#ff8a5c', true],
+    ['the-last-lighthouse', 'The Last Lighthouse', 2021, '2h 06m', 'Mystery', '#6fc4c9', true],
+    ['salt', 'Salt', 2019, '1h 44m', 'Western', '#f29a55', true],
+    ['paper-tigers', 'Paper Tigers', 2023, '1h 49m', 'Crime comedy', '#ff8a1f', false],
+    ['moth', 'Moth', 2020, '1h 37m', 'Horror', '#f0c987', true],
+    ['fathom', 'Fathom', 2023, '1h 52m', 'Thriller', '#4ea3d8', true],
+    ['the-cartographer', 'The Cartographer', 2022, '2h 11m', 'Adventure', '#e8674c', false],
+    ['night-bus', 'Night Bus', 2024, '1h 33m', 'Romantic comedy', '#ff5c97', false],
+    ['static', 'Static', 2021, '1h 41m', 'Science fiction', '#4fe0d8', false],
+    ['two-minutes-to-dawn', 'Two Minutes to Dawn', 2017, '2h 19m', 'War', '#f3b61f', false],
+    ['the-understudy', 'The Understudy', 2018, '1h 46m', 'Drama', '#e0465e', false],
+    ['down-the-well', 'Down the Well', 2020, '1h 55m', 'Fantasy', '#b18cff', false],
+    ['avalanche', 'Avalanche', 2025, '1h 48m', 'Action', '#ff6a4d', false],
+    ['glasshouse', 'Glasshouse', 2022, '1h 57m', 'Mystery', '#5cc394', false],
+    ['red-kites', 'Red Kites', 2016, '1h 39m', 'Family', '#7cc0ea', true],
+    ['cold-harvest', 'Cold Harvest', 2019, '2h 02m', 'Drama', '#d8705f', false],
+].map(([slug, title, year, runtime, genre, color, wide]) => ({
+    slug,
+    title,
+    year,
+    runtime,
+    genre,
+    color,
+    wide,
+}));

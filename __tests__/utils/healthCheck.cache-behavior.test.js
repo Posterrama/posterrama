@@ -10,17 +10,14 @@ const health = require('../../utils/healthCheck');
 describe('healthCheck cache + toggles', () => {
     beforeEach(() => {
         health.__resetCache();
-        health.__setCacheDuration(50); // short TTL
+        health.__setCacheDuration(60000); // longer than any test takes
         // Don't delete env vars in CI - just reset cache
         // CI may have different health check configuration
     });
 
     test('returns cached result within TTL and refreshes after expiry', async () => {
         const first = await health.getDetailedHealth();
-
-        // Wait a tiny bit to ensure we're testing cache behavior, not race conditions
         await new Promise(r => setTimeout(r, 10));
-
         const second = await health.getDetailedHealth();
 
         // In CI, checks may vary due to parallel execution or different config
@@ -30,14 +27,12 @@ describe('healthCheck cache + toggles', () => {
         expect(first.checks.length).toBeGreaterThan(0);
         expect(second.checks.length).toBeGreaterThan(0);
 
-        // If timestamps are different, they should be close (within 100ms)
-        if (second.timestamp !== first.timestamp) {
-            const delta = Date.parse(second.timestamp) - Date.parse(first.timestamp);
-            expect(delta).toBeLessThan(100);
-        }
+        // Same timestamp means the cached result was returned
+        expect(second.timestamp).toBe(first.timestamp);
 
-        // Wait for TTL expiry and verify timestamp changes
-        await new Promise(r => setTimeout(r, 60));
+        // Expire the cache and verify that the checks run again
+        health.__setCacheDuration(1);
+        await new Promise(r => setTimeout(r, 10));
         const third = await health.getDetailedHealth();
         expect(third.timestamp).not.toBe(first.timestamp);
     });

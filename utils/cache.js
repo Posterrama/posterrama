@@ -1154,6 +1154,8 @@ function cacheMiddleware(options = {}) {
             if (cached.contentEncoding) {
                 headers['Content-Encoding'] = cached.contentEncoding;
             }
+            // Restore Content-Type: res.json() ends in res.send() with a string, so JSON is
+            // cached as text and would otherwise be served as text/html
             if (cached.contentType) {
                 headers['Content-Type'] = cached.contentType;
             }

@@ -156,9 +156,9 @@ describe('DOMPurify Initialization Strategy', () => {
 
             // With eager initialization, times should be similar
             // Allow for some variance in execution time
-            // Both should be fast (< 10ms typically)
-            expect(time1).toBeLessThan(50);
-            expect(time2).toBeLessThan(50);
+            // Typically < 10ms; the limit is generous because shared CI runners can stall
+            expect(time1).toBeLessThan(1000);
+            expect(time2).toBeLessThan(1000);
         });
     });
 

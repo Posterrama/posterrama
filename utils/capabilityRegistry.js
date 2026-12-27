@@ -1146,7 +1146,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.orientation;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = /** @type {any} */ (require('../config.json'));
                     if (config.wallartMode?.orientation !== undefined) {
                         return config.wallartMode.orientation;
                     }
@@ -1560,7 +1560,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.screensaverMode.orientation;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = /** @type {any} */ (require('../config.json'));
                     if (config.screensaverMode?.orientation !== undefined) {
                         return config.screensaverMode.orientation;
                     }

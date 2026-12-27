@@ -3,7 +3,7 @@ const fs = require('fs-extra');
 const chokidar = require('chokidar');
 const { EventEmitter } = require('events');
 const mimeTypes = require('mime-types');
-const FileType = require('file-type');
+const { detectExtension } = require('../utils/file-signature');
 const AdmZip = require('adm-zip');
 const logger = require('../utils/logger');
 
@@ -1955,17 +1955,28 @@ class LocalDirectorySource {
             }
 
             // Detect file type from buffer
-            const fileType = await FileType.fromBuffer(buffer.slice(0, bytesRead));
+            const extension = detectExtension(buffer.subarray(0, bytesRead));
 
-            if (!fileType) {
+            if (!extension) {
                 // Fallback to MIME type detection
                 const mimeType = mimeTypes.lookup(filePath);
                 return mimeType && (mimeType.startsWith('image/') || mimeType.startsWith('video/'));
             }
 
             // Check if detected type matches expected types
-            const validTypes = ['jpg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'avi'];
-            return validTypes.includes(fileType.ext);
+            const validTypes = [
+                'jpg',
+                'png',
+                'gif',
+                'webp',
+                'bmp',
+                'mp4',
+                'mov',
+                'mkv',
+                'webm',
+                'avi',
+            ];
+            return validTypes.includes(extension);
         } catch (error) {
             logger.error(
                 `LocalDirectorySource: File type validation failed for ${filePath}:`,

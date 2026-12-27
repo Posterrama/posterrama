@@ -131,6 +131,7 @@ module.exports = function createAdminConfigRouter({
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
     wsHub,
+    cacheManager,
     apiCache,
     ApiError,
     asyncHandler,
@@ -606,8 +607,10 @@ module.exports = function createAdminConfigRouter({
 
             // Drop cached responses so the new settings are visible immediately
             try {
-                // /get-config lives in the shared cache manager, /get-media in the API cache
-                require('../utils/cache').cacheManager.clear();
+                // /get-config lives in the shared cache manager. clear() takes the part of the key
+                // before the first ":", and these keys look like "GET:/get-config?...".
+                cacheManager?.clear?.('GET');
+                // /get-media lives in the API cache
                 apiCache?.clear?.();
             } catch (cacheErr) {
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });

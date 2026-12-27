@@ -1,6 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const glob = require('glob');
 
 function isInternalViaNearbySwaggerBlock(lines, lineIdx) {
     // Look for the closest preceding @swagger block (not the first within a window).
@@ -26,7 +25,11 @@ function loadServerFile() {
 
 function loadRouteFiles() {
     const routesDir = path.join(__dirname, '..', '..', 'routes');
-    const routeFiles = glob.sync(path.join(routesDir, '**', '*.js'));
+    const routeFiles = fs
+        .readdirSync(routesDir, { recursive: true, encoding: 'utf8' })
+        .filter(file => file.endsWith('.js'))
+        .sort()
+        .map(file => path.join(routesDir, file));
     return routeFiles.map(file => ({
         path: file,
         content: fs.readFileSync(file, 'utf8'),

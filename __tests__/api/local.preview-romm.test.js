@@ -14,7 +14,7 @@ jest.mock('../../sources/romm', () => {
                 getPlatforms: async () => [{ id: 4, slug: 'nintendo-64' }],
                 getRoms: async ({ platform_id, limit, offset }) => {
                     // One-page result; ensure the router exits its paging loop.
-                    if (!platform_id) throw new Error('platform_id missing');
+                    if (platform_id !== '4') throw new Error('platform slug not resolved');
                     if (offset && offset > 0) return { items: [], total: 1 };
                     return {
                         items: [

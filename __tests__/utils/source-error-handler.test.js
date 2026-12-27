@@ -206,7 +206,7 @@ describe('sleep', () => {
         const duration = Date.now() - start;
 
         expect(duration).toBeGreaterThanOrEqual(95); // Allow 5ms margin
-        expect(duration).toBeLessThanOrEqual(150); // Allow 50ms margin
+        expect(duration).toBeLessThan(1000); // Timers can fire late on a busy machine
     });
 });
 

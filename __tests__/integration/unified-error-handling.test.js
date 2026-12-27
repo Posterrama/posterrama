@@ -379,11 +379,11 @@ describe('Unified Error Handling - Integration (#97)', () => {
                     return { fast: true };
                 },
                 { source: 'jellyfin', operation: 'quickOp' },
-                { maxRetries: 3, baseDelay: 10 }
+                { maxRetries: 3, baseDelay: 10000 }
             );
 
             const duration = Date.now() - startTime;
-            expect(duration).toBeLessThan(100); // No retry overhead for success
+            expect(duration).toBeLessThan(5000); // Far below one retry delay
         });
     });
 
