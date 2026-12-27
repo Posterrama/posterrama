@@ -307,6 +307,53 @@ new IntersectionObserver(([entry]) => {
     else clearTimeout(timer);
 }).observe(wall);
 
+/* The booth: a row of screens that follows the preset you press */
+
+const booth = $('#looks');
+const lineUp = $$('.line-up img', booth);
+const presets = $$('input', booth);
+let look = 0;
+let lookTimer = 0;
+let chosen = false;
+
+function showLook(next) {
+    look = next;
+    const count = lineUp.length;
+    const half = count / 2;
+    lineUp.forEach((img, i) => {
+        // The row is a loop: whatever leaves on one side comes back, unseen, on the other
+        const offset = ((i - look + half + count) % count) - half;
+        img.style.setProperty('--o', offset);
+        img.classList.toggle('on', offset === 0);
+        img.classList.toggle('off', Math.abs(offset) > half - 2);
+    });
+    presets[look].checked = true;
+    booth.style.setProperty('--glow', lineUp[look].dataset.glow);
+}
+
+function tour() {
+    clearInterval(lookTimer);
+    if (still.matches || chosen) return;
+    lookTimer = setInterval(() => showLook((look + 1) % lineUp.length), 2600);
+}
+
+function chooseLook(next) {
+    chosen = true;
+    clearInterval(lookTimer);
+    showLook(next);
+}
+
+presets.forEach((input, i) => input.addEventListener('change', () => chooseLook(i)));
+lineUp.forEach((img, i) => img.addEventListener('click', () => chooseLook(i)));
+showLook(0);
+new IntersectionObserver(
+    ([entry]) => {
+        if (entry.isIntersecting) tour();
+        else clearInterval(lookTimer);
+    },
+    { threshold: 0.3 }
+).observe($('.line-up', booth));
+
 /* Clock on the screensaver, and the copy button */
 
 const time = $('time', onSleep);

@@ -174,17 +174,52 @@
                     </dl>
                 </section>
 
-                <section class="booth" aria-labelledby="booth-title">
-                    <div class="copy-static">
+                <section class="booth" id="looks" aria-labelledby="booth-title">
+                    <div class="booth-intro">
                         <h2 id="booth-title">You run the projection booth</h2>
                         <p>
-                            Connect a library, choose a look and watch the preview change while you
-                            work. Your server, your artwork, your network: no account needed.
+                            Twelve looks are ready to go. Press one on the admin page, save, and your
+                            screens change with it. Fine-tune the rest whenever you like.
                         </p>
                     </div>
-                    <figure>
-                        <img src="img/admin.webp" width="1600" height="1000" loading="lazy" alt="The Posterrama admin page with display settings and a live preview" />
-                    </figure>
+                    <div class="line-up" role="img" aria-label="A row of portrait screens, each showing a film poster in a different look">
+                        <img src="img/looks/classic.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#6fc4c9" />
+                        <img src="img/looks/noir.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f0c987" />
+                        <img src="img/looks/neon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#c65cf0" />
+                        <img src="img/looks/vintage.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f29a55" />
+                        <img src="img/looks/minimal.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#5fc79a" />
+                        <img src="img/looks/projector.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#e9dfb8" />
+                        <img src="img/looks/blockbuster.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#ff5a2c" />
+                        <img src="img/looks/artdeco.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#d8a92f" />
+                        <img src="img/looks/drivein.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f0468a" />
+                        <img src="img/looks/imax.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#8f6cf5" />
+                        <img src="img/looks/indie.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#e8674c" />
+                        <img src="img/looks/home.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#5aa9e8" />
+                    </div>
+                    <div class="panel">
+                        <div class="panel-bar">
+                            <img src="img/logo.png" alt="" width="20" height="20" />
+                            <span>Display Settings</span>
+                            <b>Mode: Cinema</b>
+                        </div>
+                        <fieldset>
+                            <legend><i style="--n: 12"></i>Presets</legend>
+                            <div>
+                                <label><input type="radio" name="look" value="0" checked /><span><i style="--n: 0"></i>Classic</span></label>
+                                <label><input type="radio" name="look" value="1" /><span><i style="--n: 1"></i>Noir</span></label>
+                                <label><input type="radio" name="look" value="2" /><span><i style="--n: 2"></i>Neon</span></label>
+                                <label><input type="radio" name="look" value="3" /><span><i style="--n: 3"></i>Vintage</span></label>
+                                <label><input type="radio" name="look" value="4" /><span><i style="--n: 4"></i>Minimal</span></label>
+                                <label><input type="radio" name="look" value="5" /><span><i style="--n: 5"></i>Projector</span></label>
+                                <label><input type="radio" name="look" value="6" /><span><i style="--n: 6"></i>Blockbuster</span></label>
+                                <label><input type="radio" name="look" value="7" /><span><i style="--n: 7"></i>Art Deco</span></label>
+                                <label><input type="radio" name="look" value="8" /><span><i style="--n: 8"></i>Drive-In</span></label>
+                                <label><input type="radio" name="look" value="9" /><span><i style="--n: 9"></i>IMAX</span></label>
+                                <label><input type="radio" name="look" value="10" /><span><i style="--n: 10"></i>Indie</span></label>
+                                <label><input type="radio" name="look" value="11" /><span><i style="--n: 11"></i>Home</span></label>
+                            </div>
+                        </fieldset>
+                    </div>
                 </section>
             </div>
 
