@@ -108,11 +108,12 @@ describe('MQTT bridge connection', () => {
         process.env.TEST_MQTT_PW = 'from-env';
         const broker = { host: 'b', port: 1883, username: 'u', passwordEnvVar: 'TEST_MQTT_PW' };
         try {
-            for (const [password, expected] of [
-                ['typed', 'typed'],
-                ['', 'from-env'],
+            for (const [changes, expected] of [
+                [{ password: 'typed' }, 'typed'],
+                [{ password: '' }, 'from-env'],
+                [{ username: '' }, undefined], // Not allowed without a username
             ]) {
-                const other = new MqttBridge({ enabled: true, broker: { ...broker, password } });
+                const other = new MqttBridge({ enabled: true, broker: { ...broker, ...changes } });
                 const ready = other.connect();
                 client.emit('connect');
                 await ready;
@@ -122,6 +123,22 @@ describe('MQTT bridge connection', () => {
         } finally {
             delete process.env.TEST_MQTT_PW;
         }
+    });
+
+    test.each([
+        [{ host: 'b', port: 1884 }, 'mqtt://b:1884'],
+        [{ host: 'b:1999', port: 1883 }, 'mqtt://b:1999'],
+        [{ host: 'mqtt://b', port: 1883 }, 'mqtt://b:1883'],
+        [{ host: 'mqtts://b', port: 8884 }, 'mqtts://b:8884'],
+        [{ host: '10.0.0.1', port: 8883 }, 'mqtts://10.0.0.1:8883'],
+        ['b', 'mqtt://b:1883'],
+    ])('connects to %j like the connection test does', async (broker, url) => {
+        const other = new MqttBridge({ enabled: true, broker });
+        const ready = other.connect();
+        client.emit('connect');
+        await ready;
+        expect(mqtt.connect.mock.calls.at(-1)[0]).toBe(url);
+        await other.shutdown();
     });
 
     test('publishes everything again after a reconnect', async () => {

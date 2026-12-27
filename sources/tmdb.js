@@ -397,7 +397,10 @@ class TMDBSource {
                 try {
                     const data = await this.cachedApiRequest(url);
                     if (data && data.id) {
-                        allItems = [data]; // Latest returns single object, not array
+                        // Latest returns a single object, with full genres instead of ids
+                        allItems = [
+                            { genre_ids: (data.genres || []).map(genre => genre.id), ...data },
+                        ];
                     }
                 } catch (error) {
                     logger.debug(
@@ -440,6 +443,7 @@ class TMDBSource {
                         failuresInARow = 0;
                         // Stop if we have enough items
                         if (allItems.length >= count) break;
+                        if (page >= data.total_pages) break;
                     } catch (error) {
                         logger.debug(
                             `[TMDBSource:${this.source.name}] Failed to fetch page ${page}: ${error.message}`
@@ -524,6 +528,7 @@ class TMDBSource {
      */
     getEndpoint(type, page) {
         const category = this.source.category || 'popular';
+        const today = new Date().toISOString().split('T')[0];
 
         // Handle trending endpoints (cross-category)
         if (category.startsWith('trending_')) {
@@ -557,7 +562,7 @@ class TMDBSource {
                 case 'streaming_disney':
                     return `/discover/tv?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_prime':
-                    return `/discover/tv?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                    return `/discover/tv?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_hbo':
                     return `/discover/tv?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_hulu':
@@ -573,8 +578,8 @@ class TMDBSource {
                         Array.isArray(this.source.withWatchProviders) &&
                         this.source.withWatchProviders.length
                             ? this.source.withWatchProviders.join('|')
-                            : '8|337|119|1899|15|350|531|283';
-                    return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=release_date.desc&first_air_date.gte=${this.getRecentDate()}`;
+                            : '8|337|9|119|1899|15|350|531|283';
+                    return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}&first_air_date.lte=${today}`;
                 }
                 default:
                     // If category doesn't start with tv_ but type is tv, map movie categories to tv
@@ -595,7 +600,7 @@ class TMDBSource {
                         case 'streaming_disney':
                             return `/discover/tv?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_prime':
-                            return `/discover/tv?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                            return `/discover/tv?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_hbo':
                             return `/discover/tv?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_hulu':
@@ -611,8 +616,8 @@ class TMDBSource {
                                 Array.isArray(this.source.withWatchProviders) &&
                                 this.source.withWatchProviders.length
                                     ? this.source.withWatchProviders.join('|')
-                                    : '8|337|119|1899|15|350|531|283';
-                            return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}`;
+                                    : '8|337|9|119|1899|15|350|531|283';
+                            return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}&first_air_date.lte=${today}`;
                         }
                         default:
                             return `/tv/popular?page=${page}`;
@@ -638,7 +643,7 @@ class TMDBSource {
             case 'streaming_disney':
                 return `/discover/movie?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_prime':
-                return `/discover/movie?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                return `/discover/movie?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_hbo':
                 return `/discover/movie?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_hulu':
@@ -654,8 +659,8 @@ class TMDBSource {
                     Array.isArray(this.source.withWatchProviders) &&
                     this.source.withWatchProviders.length
                         ? this.source.withWatchProviders.join('|')
-                        : '8|337|119|1899|15|350|531|283';
-                return `/discover/movie?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=release_date.desc&primary_release_date.gte=${this.getRecentDate()}`;
+                        : '8|337|9|119|1899|15|350|531|283';
+                return `/discover/movie?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=primary_release_date.desc&primary_release_date.gte=${this.getRecentDate()}&primary_release_date.lte=${today}`;
             }
             default:
                 return `/movie/popular?page=${page}`;
@@ -911,7 +916,7 @@ class TMDBSource {
                 filteredItems = filteredItems.filter(item => {
                     const releaseDate = type === 'movie' ? item.release_date : item.first_air_date;
                     if (!releaseDate) return false;
-                    const year = new Date(releaseDate).getFullYear();
+                    const year = Number(releaseDate.slice(0, 4));
                     return allow(year);
                 });
                 if (this.isDebug) {
@@ -936,7 +941,7 @@ class TMDBSource {
     async processTMDBItem(item, type, genreMap, includeStreaming = false) {
         const title = type === 'movie' ? item.title : item.name;
         const releaseDate = type === 'movie' ? item.release_date : item.first_air_date;
-        const year = releaseDate ? new Date(releaseDate).getFullYear() : null;
+        const year = releaseDate ? Number(releaseDate.slice(0, 4)) || null : null;
 
         // Convert genre IDs to names
         const genres = item.genre_ids
@@ -945,7 +950,8 @@ class TMDBSource {
 
         // Base item structure
         const processedItem = {
-            key: `tmdb-${item.id}`,
+            // Movies and shows are numbered separately
+            key: `tmdb_${type}_${item.id}`,
             title: title,
             backgroundUrl: item.backdrop_path
                 ? `${this.imageBaseUrl}original${item.backdrop_path}`
