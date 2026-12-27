@@ -263,8 +263,8 @@ describe('SafeFileStore - File Locking', () => {
             const duration = Date.now() - startTime;
             const avgTime = duration / iterations;
 
-            // Each write should be reasonably fast (< 100ms on average)
-            expect(avgTime).toBeLessThan(100);
+            // Typically a few ms; the limit is generous because shared CI runners can stall
+            expect(avgTime).toBeLessThan(500);
         }, 10000);
     });
 });

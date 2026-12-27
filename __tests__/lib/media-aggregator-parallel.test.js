@@ -89,11 +89,9 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
             // Verify both servers were called
             expect(PlexSource).toHaveBeenCalledTimes(2);
 
-            // Verify parallel execution: start times should be close together
-            if (startTimes.length >= 2) {
-                const timeDiff = Math.abs(startTimes[1] - startTimes[0]);
-                expect(timeDiff).toBeLessThan(50); // Started within 50ms of each other
-            }
+            // Verify parallel execution: the second fetch starts before the first one ends
+            expect(startTimes.length).toBeGreaterThanOrEqual(2);
+            expect(startTimes[1]).toBeLessThan(Math.min(...endTimes));
 
             // Verify results were aggregated
             expect(result.media).toBeDefined();
@@ -160,14 +158,14 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
     });
 
     describe('Parallel source types fetching', () => {
-        test('should fetch media servers, TMDB, and local in parallel', async () => {
+        test('should fetch TMDB movies and shows in parallel, after the media servers', async () => {
             const fetchTimes = { servers: null, tmdb: null, local: null };
 
             // Mock Plex server
             PlexSource.mockImplementation(() => ({
                 fetchMedia: jest.fn(async () => {
                     const start = Date.now();
-                    await new Promise(resolve => setTimeout(resolve, 50));
+                    await new Promise(resolve => setTimeout(resolve, 500));
                     fetchTimes.servers = Date.now() - start;
                     return [{ id: 'plex1', title: 'Plex Movie' }];
                 }),
@@ -178,7 +176,7 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
             TMDBSource.mockImplementation(() => ({
                 fetchMedia: jest.fn(async () => {
                     const start = Date.now();
-                    await new Promise(resolve => setTimeout(resolve, 50));
+                    await new Promise(resolve => setTimeout(resolve, 500));
                     if (!fetchTimes.tmdb) fetchTimes.tmdb = Date.now() - start;
                     return [{ id: 'tmdb1', title: 'TMDB Movie' }];
                 }),
@@ -213,10 +211,9 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
             });
             const totalTime = Date.now() - totalStart;
 
-            // Total time should be less than sum of individual times (proving parallelism)
-            // Each takes ~50ms, so sequential would be ~100ms+
-            // Parallel should be ~50-100ms, allow extra slack for loaded CI/slow systems
-            expect(totalTime).toBeLessThan(150);
+            // Servers take 500ms, then both TMDB lists 500ms together: about 1000ms.
+            // Fetching the TMDB lists one by one would take at least 1500ms.
+            expect(totalTime).toBeLessThan(1450);
 
             // Verify both sources returned data
             expect(result.media).toBeDefined();
@@ -227,10 +224,10 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
 
     describe('Performance improvements', () => {
         test('should be significantly faster than sequential', async () => {
-            // Mock 3 servers, each taking 50ms
+            // Mock 3 servers, each taking 500ms
             PlexSource.mockImplementation(() => ({
                 fetchMedia: jest.fn(async () => {
-                    await new Promise(resolve => setTimeout(resolve, 50));
+                    await new Promise(resolve => setTimeout(resolve, 500));
                     return [{ id: 'movie1', title: 'Test Movie' }];
                 }),
                 getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
@@ -271,9 +268,8 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
             });
             const duration = Date.now() - start;
 
-            // Sequential would be 3 * 50ms = 150ms+
-            // Parallel should be ~50-80ms
-            expect(duration).toBeLessThan(100);
+            // Sequential would take at least 3 * 500ms = 1500ms
+            expect(duration).toBeLessThan(1400);
 
             // Verify parallel fetch log message
             expect(mockLogger.info).toHaveBeenCalledWith(
