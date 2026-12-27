@@ -140,9 +140,9 @@
             html += `
         <div class="doc-search-result${i === 0 ? ' selected' : ''}"
              data-index="${i}"
-             data-section="${entry.section || ''}"
-             data-setting="${entry.setting || ''}"
-             data-show-mode="${entry.showMode || ''}">
+             data-section="${escapeAttr(entry.section)}"
+             data-setting="${escapeAttr(entry.setting)}"
+             data-show-mode="${escapeAttr(entry.showMode)}">
           <div class="doc-search-result-header">
             <span class="doc-search-result-category">${escapeHtml(entry.category)}</span>
             <span class="doc-search-result-title">${escapeHtml(entry.title)}</span>
@@ -184,6 +184,10 @@
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
+    }
+
+    function escapeAttr(value) {
+        return escapeHtml(value || '').replace(/"/g, '&quot;');
     }
 
     /**
@@ -284,9 +288,9 @@
 
         banner.innerHTML = `
       <i class="fas fa-eye"></i>
-      <span>Previewing <strong>${modeLabel}</strong> settings (your active mode is ${originalLabel})</span>
+      <span>Previewing <strong>${escapeHtml(modeLabel)}</strong> settings (your active mode is ${escapeHtml(originalLabel)})</span>
       <button type="button" class="btn btn-sm btn-secondary" id="doc-search-restore-mode">
-        <i class="fas fa-undo"></i> Back to ${originalLabel}
+        <i class="fas fa-undo"></i> Back to ${escapeHtml(originalLabel)}
       </button>
     `;
 
@@ -428,7 +432,8 @@
                       ? 'fa-exclamation-triangle'
                       : 'fa-lightbulb';
 
-            tooltip.innerHTML = `<i class="fas ${icon}"></i> ${message}`;
+            tooltip.innerHTML = `<i class="fas ${icon}"></i> `;
+            tooltip.append(message);
 
             // Position near the element (after scroll completed)
             const rect = el.getBoundingClientRect();

@@ -176,8 +176,10 @@
 
     // ===== DOM Element References =====
     let headerEl = null;
+    let headerFitText = '';
     let footerEl = null;
     let ambilightEl = null;
+    let vignetteEl = null;
 
     // Dynamically size poster area with perfectly symmetric top/bottom bars
     function updatePosterLayout() {
@@ -187,13 +189,19 @@
                 document.documentElement.clientHeight || 0,
                 window.innerHeight || 0
             );
+            // On a screen that is wider than 2:3 there are no natural bars above and below the
+            // poster: make room for the header and footer
+            const minBar = Math.round(Math.min(vw, vh) * 0.11);
+            const minTop = cinemaConfig.header?.enabled ? minBar : 0;
+            const minBottom = cinemaConfig.footer?.enabled ? minBar : 0;
             // Poster native aspect ratio is 2:3 (width:height)
             const posterHeightByWidth = Math.round(vw * 1.5);
-            const posterHeight = Math.min(vh, posterHeightByWidth);
+            const posterHeight = Math.min(vh - minTop - minBottom, posterHeightByWidth);
             const posterWidth = Math.round(posterHeight / 1.5); // width = height / 1.5
-            const bar = Math.max(0, Math.round((vh - posterHeight) / 2));
-            document.documentElement.style.setProperty('--poster-top', bar + 'px');
-            document.documentElement.style.setProperty('--poster-bottom', bar + 'px');
+            const free = vh - posterHeight;
+            const top = Math.min(Math.max(Math.round(free / 2), minTop), free - minBottom);
+            document.documentElement.style.setProperty('--poster-top', top + 'px');
+            document.documentElement.style.setProperty('--poster-bottom', free - top + 'px');
             document.documentElement.style.setProperty('--poster-width', posterWidth + 'px');
             document.documentElement.style.setProperty('--poster-height', posterHeight + 'px');
         } catch (e) {
@@ -202,6 +210,65 @@
                     message: e?.message,
                 });
             }
+        }
+    }
+
+    // Shrink the header text only as far as needed to keep it on one line inside the header bar.
+    // Measured on a hidden copy, because the header itself can be in the middle of an animation.
+    function fitHeader(text) {
+        if (!headerEl) return;
+        if (text !== undefined) headerFitText = text;
+        const probe = document.createElement('div');
+        probe.className = headerEl.className.replace(/\b(entrance|anim|text-effect)-\S+/g, '');
+        probe.style.cssText = headerEl.style.cssText;
+        probe.style.setProperty('--header-fit', '1');
+        probe.style.setProperty('visibility', 'hidden', 'important');
+        probe.innerHTML = '<span class="cinema-header-text"></span>';
+        probe.firstChild.textContent = headerFitText;
+        document.body.appendChild(probe);
+        const width = probe.firstChild.offsetWidth;
+        const fontSize = parseFloat(window.getComputedStyle(probe).fontSize) || 0;
+        probe.remove();
+        // A frame or underline needs more height than the text alone
+        const lines = /decoration-/.test(headerEl.className) ? 1.45 : 1;
+        const barHeight = parseFloat(
+            document.documentElement.style.getPropertyValue('--poster-top')
+        );
+        const fit = Math.min(
+            1,
+            width > 0 ? (window.innerWidth * 0.94) / width : 1,
+            fontSize > 0 && barHeight > 0 ? barHeight / (fontSize * lines) : 1
+        );
+        headerEl.style.setProperty('--header-fit', fit.toFixed(3));
+    }
+
+    // Size the footer text for reading at a distance, and shrink it only as far as needed to keep
+    // long titles, genres and names inside the footer
+    function fitFooter() {
+        if (!footerEl || !footerEl.querySelector) return;
+        const content = Array.from(
+            footerEl.querySelectorAll(
+                '.cinema-footer-movie-info, .cinema-footer-specs, .cinema-footer-tagline'
+            )
+        );
+        if (content.length === 0) return;
+
+        const target = Math.min(window.innerWidth, window.innerHeight) * 0.033;
+        const fits = () => {
+            const area = footerEl.getBoundingClientRect();
+            const margin = area.height * 0.06;
+            const rects = content.map(el => el.getBoundingClientRect());
+            return (
+                Math.min(...rects.map(r => r.top)) >= area.top + margin &&
+                Math.max(...rects.map(r => r.bottom)) <= area.bottom - margin &&
+                Math.min(...rects.map(r => r.left)) >= area.left &&
+                Math.max(...rects.map(r => r.right)) <= area.right &&
+                content.every(el => el.scrollWidth <= el.clientWidth + 1)
+            );
+        };
+        for (let unit = target; unit >= target * 0.3; unit *= 0.94) {
+            footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
+            if (fits()) return;
         }
     }
 
@@ -223,6 +290,24 @@
             window.logger.warn(`[Cinema Display] ${message}`, data);
         } else if (window.logger && window.logger.info) {
             window.logger.info(`[Cinema Display] WARN: ${message}`, data);
+        }
+    }
+
+    function escapeHtml(value) {
+        const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(value ?? '').replace(/[&<>"']/g, c => entities[c]);
+    }
+
+    // Quote a URL for use in a CSS url() value
+    function cssUrl(url) {
+        return `url("${String(url).replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+    }
+
+    function prefersReducedMotion() {
+        try {
+            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        } catch (_) {
+            return false;
         }
     }
 
@@ -510,7 +595,7 @@
         headerEl.className =
             `cinema-header ${fontClass} ${shadowClass} ${animClass} ${decorationClass} ${textEffectClass} ${entranceClass}`
                 .trim()
-                .replace(/\\s+/g, ' ');
+                .replace(/\s+/g, ' ');
 
         if (restartEntranceAnimation && entranceClass) {
             restartCssClassAnimation(headerEl, entranceClass);
@@ -522,7 +607,7 @@
         // Calculate color: use ton-sur-ton if enabled, otherwise use configured color
         let headerColor = typo.color || '#ffffff';
         if (typo.tonSurTon && effectiveBgColor) {
-            const intensity = typo.tonSurTonIntensity || 15;
+            const intensity = typo.tonSurTonIntensity || 45;
             headerColor = calculateTonSurTon(effectiveBgColor, intensity);
         }
         headerEl.style.setProperty('--header-color', headerColor);
@@ -532,16 +617,15 @@
         // Set header text - use context-aware text if enabled
         const headerText = getContextAwareHeaderText();
 
+        // The text gets its own element, so that text effects cover the text and not the whole bar
+        const inner = document.createElement('span');
+        inner.className = `cinema-header-text ${textEffectClass}`.trim();
+        headerEl.innerHTML = '';
+        headerEl.appendChild(inner);
+
         // For typewriter entrance animation - type character by character
         if (typo.entranceAnimation === 'typewriter') {
-            const inner = document.createElement('span');
-            // Add text effect class to inner span so gradients etc work on the text
-            inner.className = `typewriter-inner ${textEffectClass}`.trim();
-            // Force inline styles to ensure visibility
-            inner.style.cssText = 'display: inline-block; white-space: nowrap; position: relative;';
-            inner.textContent = ''; // Start empty
-            headerEl.innerHTML = '';
-            headerEl.appendChild(inner);
+            inner.classList.add('typewriter-inner');
 
             const chars = headerText.split('');
             let currentIndex = 0;
@@ -564,17 +648,17 @@
         // For fade-words entrance animation, wrap each word in a span with staggered delay
         else if (typo.entranceAnimation === 'fade-words') {
             const words = headerText.split(' ').filter(w => w.length > 0);
-            // Add text effect class to each word span so gradients etc work
-            const wordClass = textEffectClass ? `word ${textEffectClass}` : 'word';
-            const html = words
+            // Words are positioned separately: each one needs the text effect itself
+            const wordClass = `word cinema-header-text ${textEffectClass}`.trim();
+            inner.className = 'cinema-header-text';
+            inner.innerHTML = words
                 .map(
                     (word, i) =>
-                        `<span class="${wordClass}" style="display: inline-block; opacity: 0; animation: fadeInWord 0.5s ease forwards; animation-delay: ${0.2 + i * 0.15}s">${word}</span>`
+                        `<span class="${wordClass}" style="display: inline-block; opacity: 0; animation: fadeInWord 0.5s ease forwards; animation-delay: ${0.2 + i * 0.15}s">${escapeHtml(word)}</span>`
                 )
                 .join(' ');
-            headerEl.innerHTML = html;
         } else {
-            headerEl.textContent = headerText;
+            inner.textContent = headerText;
         }
 
         // Show header now that styling is complete (was hidden to prevent FOUC)
@@ -585,6 +669,11 @@
 
         // Update poster layout after header changes
         updatePosterLayout();
+        fitHeader(headerText);
+        // Measure again once the web font has replaced the fallback font
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => fitHeader(headerText));
+        }
 
         log('Cinema header created/updated', {
             text: headerText,
@@ -725,7 +814,7 @@
             if (meta.showRating !== false && currentMedia.rating) {
                 const ratingEl = document.createElement('span');
                 ratingEl.className = 'cinema-detail-item rating';
-                ratingEl.innerHTML = `<i class="fas fa-star"></i> ${currentMedia.rating}`;
+                ratingEl.innerHTML = `<i>★</i> ${escapeHtml(currentMedia.rating)}`;
                 detailsRow.appendChild(ratingEl);
             }
 
@@ -762,7 +851,7 @@
                     typeof currentMedia.director === 'object'
                         ? currentMedia.director.name
                         : currentMedia.director;
-                dirEl.innerHTML = `<span class="label">Director:</span> ${dirName}`;
+                dirEl.innerHTML = `<span class="label">Director:</span> ${escapeHtml(dirName)}`;
                 movieInfoDiv.appendChild(dirEl);
                 hasMovieInfo = true;
             }
@@ -771,7 +860,7 @@
             if (meta.showStudioLogo && currentMedia.studio) {
                 const studioEl = document.createElement('div');
                 studioEl.className = 'cinema-movie-studio';
-                studioEl.innerHTML = `<span class="label">Studio:</span> ${currentMedia.studio}`;
+                studioEl.innerHTML = `<span class="label">Studio:</span> ${escapeHtml(currentMedia.studio)}`;
                 movieInfoDiv.appendChild(studioEl);
                 hasMovieInfo = true;
             }
@@ -882,7 +971,7 @@
                         const resLower = value.toLowerCase();
                         if (resLower.includes('4k') || resLower.includes('2160')) {
                             return '<i class="ti ti-badge-4k"></i>';
-                        } else if (resLower.includes('1080')) {
+                        } else if (resLower.includes('1080') || resLower.includes('720')) {
                             return '<i class="ti ti-badge-hd"></i>';
                         }
                         return '<i class="ti ti-badge-sd"></i>';
@@ -930,7 +1019,7 @@
             if (specs.showResolution !== false && currentMedia.resolution) {
                 const item = document.createElement('div');
                 item.className = 'cinema-spec-item';
-                item.innerHTML = `${getIcon('resolution', currentMedia.resolution)}<span>${currentMedia.resolution}</span>`;
+                item.innerHTML = `${getIcon('resolution', currentMedia.resolution)}<span>${escapeHtml(currentMedia.resolution)}</span>`;
                 specsDiv.appendChild(item);
             }
 
@@ -941,7 +1030,7 @@
                 const audioText = currentMedia.audioChannels
                     ? `${currentMedia.audioCodec} ${currentMedia.audioChannels}`
                     : currentMedia.audioCodec;
-                item.innerHTML = `${getIcon('audio', audioText)}<span>${audioText}</span>`;
+                item.innerHTML = `${getIcon('audio', audioText)}<span>${escapeHtml(audioText)}</span>`;
                 specsDiv.appendChild(item);
             }
 
@@ -960,7 +1049,7 @@
             if (specs.showAspectRatio && currentMedia.aspectRatio) {
                 const item = document.createElement('div');
                 item.className = 'cinema-spec-item';
-                item.innerHTML = `${getIcon('aspectRatio', currentMedia.aspectRatio)}<span>${currentMedia.aspectRatio}</span>`;
+                item.innerHTML = `${getIcon('aspectRatio', currentMedia.aspectRatio)}<span>${escapeHtml(currentMedia.aspectRatio)}</span>`;
                 specsDiv.appendChild(item);
             }
 
@@ -1041,6 +1130,10 @@
                 });
             }
         }
+
+        fitFooter();
+        // Measure again once the web font has replaced the fallback font
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitFooter);
     }
 
     // ===== Cinema Ambilight =====
@@ -1069,7 +1162,20 @@
 
     // ===== QR Code (Promotional) =====
     let qrCodeEl = null;
+    let qrToken = 0; // Identifies the latest request, so a slow lookup cannot add a second code
+
+    // TMDB ID can be in different fields or in the guids array
+    function getTmdbRef(media) {
+        const id =
+            media.tmdbId ||
+            media.tmdb_id ||
+            (Array.isArray(media.guids) ? media.guids.find(g => g.source === 'tmdb')?.id : null);
+        if (!id) return null;
+        return { id, type: media.type === 'show' || media.type === 'episode' ? 'tv' : 'movie' };
+    }
+
     async function createQRCode(currentMedia) {
+        const token = ++qrToken;
         const promo = cinemaConfig.promotional || {};
         const qrConfig = promo.qrCode || {};
 
@@ -1091,20 +1197,11 @@
             case 'trailer':
                 // Fetch actual YouTube trailer URL from backend
                 if (currentMedia) {
-                    const tmdbId =
-                        currentMedia.tmdbId ||
-                        currentMedia.tmdb_id ||
-                        (Array.isArray(currentMedia.guids)
-                            ? currentMedia.guids.find(g => g.source === 'tmdb')?.id
-                            : null);
-                    if (tmdbId) {
-                        const type =
-                            currentMedia.type === 'show' || currentMedia.type === 'episode'
-                                ? 'tv'
-                                : 'movie';
+                    const tmdb = getTmdbRef(currentMedia);
+                    if (tmdb) {
                         try {
                             const response = await fetch(
-                                `/get-trailer?tmdbId=${tmdbId}&type=${type}`
+                                `/get-trailer?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
                             );
                             if (response.ok) {
                                 const data = await response.json();
@@ -1116,6 +1213,8 @@
                         } catch (err) {
                             log('Failed to fetch trailer for QR code', { error: err.message });
                         }
+                        // Another poster (or config) took over while waiting
+                        if (token !== qrToken) return;
                     }
                 }
                 break;
@@ -1132,18 +1231,9 @@
             case 'tmdb':
                 // Use TMDB URL
                 if (currentMedia) {
-                    const tmdbId =
-                        currentMedia.tmdbId ||
-                        currentMedia.tmdb_id ||
-                        (Array.isArray(currentMedia.guids)
-                            ? currentMedia.guids.find(g => g.source === 'tmdb')?.id
-                            : null);
-                    if (tmdbId) {
-                        const type =
-                            currentMedia.type === 'show' || currentMedia.type === 'episode'
-                                ? 'tv'
-                                : 'movie';
-                        targetUrl = `https://www.themoviedb.org/${type}/${tmdbId}`;
+                    const tmdb = getTmdbRef(currentMedia);
+                    if (tmdb) {
+                        targetUrl = `https://www.themoviedb.org/${tmdb.type}/${tmdb.id}`;
                     }
                 }
                 break;
@@ -1163,10 +1253,6 @@
             return;
         }
 
-        // Create QR code element
-        qrCodeEl = document.createElement('div');
-        qrCodeEl.className = `cinema-qr-code position-${qrConfig.position || 'bottomRight'}`;
-
         // Determine QR code colors - always use ton-sur-ton (never plain white/black)
         const footerTypo = cinemaConfig.footer?.typography || {};
         const intensity = footerTypo.tonSurTonIntensity || 45;
@@ -1177,35 +1263,44 @@
         const lightTon = calculateTonSurTonLight(bgColorForQR, intensity);
         const darkTon = calculateTonSurTonDark(bgColorForQR, intensity);
 
-        const qrBgColor = lightTon.replace('#', ''); // Light tinted background (replaces white)
-        const qrFgColor = darkTon.replace('#', ''); // Dark tinted foreground (replaces black)
-
         log('QR Code using ton-sur-ton colors', {
             bgColor: bgColorForQR,
-            qrFgColor: darkTon,
-            qrBgColor: lightTon,
+            darkTon,
+            lightTon,
             intensity,
         });
 
-        // Generate QR code using external API with custom colors
-        // Use SVG format for crisp rendering, high resolution, and no margin
-        const displaySize = qrConfig.size || 100;
-        const renderSize = displaySize * 3; // 3x resolution for sharpness
-        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${renderSize}x${renderSize}&format=svg&color=${qrFgColor}&bgcolor=${qrBgColor}&margin=0&data=${encodeURIComponent(targetUrl)}`;
+        // Generated by our own server, in black and white. Without a code nothing is shown.
+        let svg = '';
+        try {
+            const response = await fetch(
+                `/api/qr?format=svg&text=${encodeURIComponent(targetUrl)}`
+            );
+            if (response.ok) svg = await response.text();
+        } catch (err) {
+            log('Failed to load QR code', { error: err.message });
+        }
+        // Another poster (or config) took over while waiting
+        if (token !== qrToken || !svg.includes('<svg')) return;
+        svg = svg.replace(/#ffffff/gi, lightTon).replace(/#000000/g, darkTon);
 
-        const img = document.createElement('img');
-        img.src = qrUrl;
+        const img = new Image();
+        const loaded = new Promise(resolve => {
+            img.onload = () => resolve(true);
+            img.onerror = () => resolve(false);
+        });
+        img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
         img.alt = 'QR Code';
         // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
-        const sizeInRem = displaySize / 16;
+        const sizeInRem = (qrConfig.size || 100) / 16;
         img.style.width = `${sizeInRem}rem`;
         img.style.height = `${sizeInRem}rem`;
-        img.style.display = 'block'; // Remove any inline spacing
-        img.loading = 'lazy';
+        if (!(await loaded) || token !== qrToken) return;
 
-        // Set background color on container to match QR background (lichte ton als rand)
+        // Set background color on container to match QR background (light tone as border)
+        qrCodeEl = document.createElement('div');
+        qrCodeEl.className = `cinema-qr-code position-${qrConfig.position || 'bottomRight'}`;
         qrCodeEl.style.backgroundColor = lightTon;
-
         qrCodeEl.appendChild(img);
         document.body.appendChild(qrCodeEl);
 
@@ -1220,7 +1315,8 @@
     let trailerEl = null;
     let currentTrailerKey = null; // Track current trailer to avoid reloading
     let ytPlayer = null; // YouTube Player instance
-    let ytApiReady = false; // Track if YouTube API is loaded
+    let ytApiPromise = null; // Pending or finished load of the YouTube API
+    let trailerToken = 0; // Identifies the latest trailer request
     let trailerDelayTimer = null; // Timer for delayed trailer start
     let trailerLoopCount = 0; // Count trailer loops for autohide
     let trailerAutohideTimer = null; // Timer for time-based autohide
@@ -1229,44 +1325,32 @@
 
     // Load YouTube IFrame API (once)
     function loadYouTubeAPI() {
-        return new Promise(resolve => {
-            if (ytApiReady) {
-                resolve();
-                return;
-            }
-            if (window.YT && window.YT.Player) {
-                ytApiReady = true;
-                resolve();
-                return;
-            }
-            // Check if script is already being loaded
-            if (document.querySelector('script[src*="youtube.com/iframe_api"]')) {
-                // Wait for it to load
-                const checkReady = setInterval(() => {
-                    if (window.YT && window.YT.Player) {
-                        ytApiReady = true;
-                        clearInterval(checkReady);
-                        resolve();
-                    }
-                }, 100);
-                return;
-            }
-            // Load the API
-            const tag = document.createElement('script');
-            tag.src = 'https://www.youtube.com/iframe_api';
-            const firstScriptTag = document.getElementsByTagName('script')[0];
-            firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        if (window.YT && window.YT.Player) return Promise.resolve();
+        if (!ytApiPromise) {
+            ytApiPromise = new Promise((resolve, reject) => {
+                window.onYouTubeIframeAPIReady = () => resolve();
+                const tag = document.createElement('script');
+                tag.src = 'https://www.youtube.com/iframe_api';
+                tag.onerror = () => {
+                    // Offline or blocked: allow a new attempt with the next trailer
+                    tag.remove();
+                    ytApiPromise = null;
+                    reject(new Error('YouTube API could not be loaded'));
+                };
+                document.head.appendChild(tag);
+            });
+        }
+        return ytApiPromise;
+    }
 
-            window.onYouTubeIframeAPIReady = () => {
-                ytApiReady = true;
-                resolve();
-            };
-        });
+    function getTrailerKey(tmdb) {
+        return tmdb ? `${tmdb.id}-${tmdb.type}` : null;
     }
 
     async function createTrailerOverlay(media) {
         const promo = cinemaConfig.promotional || {};
         const trailerConfig = promo.trailer || {};
+        const token = ++trailerToken;
 
         // Clear any pending timers
         if (trailerDelayTimer) {
@@ -1292,6 +1376,11 @@
             return;
         }
 
+        // Do not keep playing the trailer of the previous title over a new poster
+        if (trailerEl && currentTrailerKey !== getTrailerKey(getTmdbRef(media))) {
+            fadeOutTrailerElement();
+        }
+
         // Get delay in seconds (default 5s)
         const delaySeconds = trailerConfig.delay ?? 5;
 
@@ -1300,11 +1389,11 @@
             log('Trailer scheduled', { delay: delaySeconds, title: media.title });
             trailerDelayTimer = setTimeout(() => {
                 trailerDelayTimer = null;
-                startTrailerPlayback(media, trailerConfig);
+                startTrailerPlayback(media, trailerConfig, token);
             }, delaySeconds * 1000);
         } else {
             // No delay, start immediately
-            startTrailerPlayback(media, trailerConfig);
+            startTrailerPlayback(media, trailerConfig, token);
         }
     }
 
@@ -1425,37 +1514,33 @@
         }
     }
 
-    async function startTrailerPlayback(media, trailerConfig) {
-        // Get TMDB ID from media (can be in different fields or in guids array)
-        let tmdbId = media.tmdbId || media.tmdb_id;
-
-        // Check guids array if tmdbId not found directly
-        if (!tmdbId && Array.isArray(media.guids)) {
-            const tmdbGuid = media.guids.find(g => g.source === 'tmdb');
-            if (tmdbGuid) {
-                tmdbId = tmdbGuid.id;
-            }
-        }
-
-        if (!tmdbId) {
+    async function startTrailerPlayback(media, trailerConfig, token) {
+        const tmdb = getTmdbRef(media);
+        if (!tmdb) {
             log('Trailer skipped - no TMDB ID', { title: media.title });
             removeTrailerOverlay();
             return;
         }
 
-        // Determine media type (movie or tv)
-        const type = media.type === 'show' || media.type === 'episode' ? 'tv' : 'movie';
-
         // Check if we already have this trailer loaded
-        const trailerKey = `${tmdbId}-${type}`;
+        const trailerKey = getTrailerKey(tmdb);
         if (currentTrailerKey === trailerKey && trailerEl) {
             log('Trailer already loaded for this media');
+            if (trailerEl.classList.contains('visible')) {
+                setupAutohideTimer(trailerConfig);
+            } else {
+                trailerHidden = true;
+                reshowTrailer();
+            }
             return;
         }
 
         try {
             // Fetch trailer URL from backend
-            const response = await fetch(`/get-trailer?tmdbId=${tmdbId}&type=${type}`);
+            const response = await fetch(
+                `/get-trailer?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
+            );
+            if (token !== trailerToken) return;
             if (!response.ok) {
                 log('Trailer fetch failed', { status: response.status, title: media.title });
                 removeTrailerOverlay();
@@ -1463,6 +1548,7 @@
             }
 
             const data = await response.json();
+            if (token !== trailerToken) return;
             if (!data.success || !data.trailer) {
                 log('No trailer available', { title: media.title });
                 removeTrailerOverlay();
@@ -1471,6 +1557,7 @@
 
             // Load YouTube API if needed
             await loadYouTubeAPI();
+            if (token !== trailerToken) return;
 
             debug('Trailer DOM state (before remove)', {
                 trailerElsInDom: document.querySelectorAll('.cinema-trailer-overlay').length,
@@ -1610,7 +1697,7 @@
                         }
                         event.target.playVideo();
                         // Fade in the trailer overlay smoothly
-                        if (trailerEl) {
+                        if (token === trailerToken && trailerEl) {
                             // Small delay to ensure video frame is rendered
                             setTimeout(() => {
                                 debug('Trailer adding visible class', {
@@ -1618,7 +1705,9 @@
                                     trailerElsInDom:
                                         document.querySelectorAll('.cinema-trailer-overlay').length,
                                 });
-                                trailerEl.classList.add('visible');
+                                if (token === trailerToken && trailerEl) {
+                                    trailerEl.classList.add('visible');
+                                }
                             }, 100);
                         } else {
                             warn('Trailer trailerEl is NULL in onReady callback');
@@ -1639,7 +1728,7 @@
                             message: errorCodes[event.data] || 'Unknown error',
                         });
                         // Remove the trailer overlay on any error
-                        removeTrailerOverlay();
+                        if (token === trailerToken) removeTrailerOverlay();
                     },
                     onStateChange: event => {
                         const stateNames = {
@@ -1666,6 +1755,10 @@
                             if (shouldLoop && !trailerHidden) {
                                 event.target.seekTo(0);
                                 event.target.playVideo();
+                            } else if (!shouldLoop && !trailerHidden) {
+                                // Played once: show the poster again, not YouTube's end screen
+                                hideTrailer();
+                                setupReshowTimer(trailerConfig);
                             }
                         }
                     },
@@ -1682,11 +1775,12 @@
             });
         } catch (err) {
             log('Trailer error', { error: err.message, title: media.title });
-            removeTrailerOverlay();
+            if (token === trailerToken) removeTrailerOverlay();
         }
     }
 
     function removeTrailerOverlay() {
+        trailerToken++; // Cancel a trailer that is still loading
         debug('Trailer removeTrailerOverlay called', {
             hasTrailerEl: !!trailerEl,
             hasYtPlayer: !!ytPlayer,
@@ -1709,6 +1803,11 @@
             trailerReshowTimer = null;
         }
 
+        fadeOutTrailerElement();
+    }
+
+    // Destroy the player and fade out the current trailer element
+    function fadeOutTrailerElement() {
         // Destroy YouTube player if exists
         if (ytPlayer) {
             try {
@@ -1827,7 +1926,7 @@
             const isFresh = rtScore >= 60;
             ratingBadgeEl.innerHTML = `
                 <span class="rating-icon ${isFresh ? 'fresh' : 'rotten'}">${isFresh ? '🍅' : '🤢'}</span>
-                <span class="rating-value">${rtScore}%</span>
+                <span class="rating-value">${escapeHtml(rtScore)}%</span>
             `;
             ratingBadgeEl.classList.add(isFresh ? 'fresh' : 'rotten');
         } else if (imdbRating) {
@@ -1955,7 +2054,7 @@
 
         awardsBadgeEl.innerHTML = `
             <span class="award-icon">${badgeIcon}</span>
-            <span class="award-text">${badgeText}</span>
+            <span class="award-text">${escapeHtml(badgeText)}</span>
         `;
 
         document.body.appendChild(awardsBadgeEl);
@@ -2292,7 +2391,7 @@
         const meta = cinemaConfig.metadata || {};
         root.style.setProperty(
             '--cinema-metadata-opacity',
-            ((meta.opacity || 80) / 100).toFixed(2)
+            ((meta.opacity ?? 80) / 100).toFixed(2)
         );
 
         // Shadow presets for header
@@ -2354,7 +2453,7 @@
 
         const variant = poster.frameColorMode === 'tonSurTonLight' ? 'light' : 'dark';
         const tonSurTonColor = createTonSurTonColor(dominantColor, variant);
-        document.documentElement.style.setProperty('--cinema-frame-color', tonSurTonColor);
+        setFrameColor(tonSurTonColor);
         log('Ton-sur-ton frame color applied:', {
             variant,
             dominantColor,
@@ -2407,6 +2506,8 @@
                 }
             };
             img.onerror = () => resolve('#2a2a4a');
+            // Never let a hanging image block the display update
+            setTimeout(() => resolve('#2a2a4a'), 10000);
             img.src = imageUrl;
         });
     }
@@ -2415,6 +2516,7 @@
     let starfieldCanvas = null;
     let starfieldCtx = null;
     let starfieldAnimationId = null;
+    let starfieldResize = null;
     let stars = [];
 
     function manageStarfield(enabled) {
@@ -2428,19 +2530,20 @@
             starfieldCtx = starfieldCanvas.getContext('2d');
 
             // Initialize stars
-            const resize = () => {
+            starfieldResize = () => {
                 starfieldCanvas.width = window.innerWidth;
                 starfieldCanvas.height = window.innerHeight;
                 initStars();
+                if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
+                animateStarfield();
             };
-            window.addEventListener('resize', resize);
-            resize();
-
-            // Start animation
-            animateStarfield();
+            window.addEventListener('resize', starfieldResize);
+            starfieldResize();
         } else if (!enabled && starfieldCanvas) {
             // Remove canvas
             if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
+            window.removeEventListener('resize', starfieldResize);
+            starfieldResize = null;
             starfieldCanvas.remove();
             starfieldCanvas = null;
             starfieldCtx = null;
@@ -2490,11 +2593,16 @@
             }
         });
 
-        starfieldAnimationId = requestAnimationFrame(animateStarfield);
+        // Reduced motion: draw the stars once, without twinkling or drifting
+        starfieldAnimationId = prefersReducedMotion()
+            ? null
+            : requestAnimationFrame(animateStarfield);
     }
 
     // ===== Background Settings =====
+    let backgroundToken = 0;
     async function applyBackgroundSettings(media, opts = {}) {
+        const token = ++backgroundToken;
         const root = document.documentElement;
         const bg = cinemaConfig.background;
 
@@ -2534,7 +2642,7 @@
                 typeof effectiveBgColor === 'string' && /^#?[0-9a-fA-F]{6}$/.test(effectiveBgColor)
                     ? effectiveBgColor
                     : '#000000';
-            root.style.setProperty('--cinema-frame-color', createTonSurTonColor(base, variant));
+            setFrameColor(createTonSurTonColor(base, variant));
         }
 
         // Set poster URL for blurred background
@@ -2546,7 +2654,7 @@
                 media.thumbnail_url ||
                 '';
             if (posterUrl) {
-                root.style.setProperty('--cinema-poster-url', `url('${posterUrl}')`);
+                root.style.setProperty('--cinema-poster-url', cssUrl(posterUrl));
 
                 // Extract dominant color if not provided
                 // Also extract if ton-sur-ton is enabled (for frame color)
@@ -2556,12 +2664,15 @@
                     (bg.mode === 'gradient' ||
                         bg.mode === 'ambient' ||
                         bg.mode === 'blurred' ||
-                        needsTonSurTon)
+                        needsTonSurTon ||
+                        timelineUsesPosterColor())
                 ) {
                     // Prefer sampling a low-res thumbnail when available for faster stabilization.
                     // This reduces the brief "background/color then correct" flash on first paint.
                     const sampleUrl = opts.samplePosterUrl || posterUrl;
                     dominantColor = await extractDominantColor(sampleUrl);
+                    // A newer poster or setting has already updated the background
+                    if (token !== backgroundToken) return;
                     log('Extracted dominant color:', dominantColor);
                 }
                 dominantColor = dominantColor || '#4a4a7a';
@@ -2597,6 +2708,14 @@
             dramatic: 'radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.8) 100%)',
         };
         root.style.setProperty('--cinema-vignette', vignetteMap[bg.vignette] || vignetteMap.subtle);
+        if (!vignetteEl) {
+            vignetteEl = document.createElement('div');
+            vignetteEl.className = 'cinema-vignette';
+            document.body.appendChild(vignetteEl);
+        }
+
+        // The frame lines have to stand out against the new background
+        setFrameColor();
 
         log('Background settings applied', { ...bg, effectiveBgColor });
     }
@@ -2710,6 +2829,59 @@
     }
 
     // ===== Poster Settings =====
+    function parseHex(color) {
+        const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color || ''));
+        return match ? match.slice(1).map(part => parseInt(part, 16)) : null;
+    }
+
+    // WCAG contrast ratio between two [r, g, b] colors
+    function contrastRatio(a, b) {
+        const luminance = rgb => {
+            const [r, g, bl] = rgb.map(v => {
+                const c = v / 255;
+                return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+        };
+        const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (high + 0.05) / (low + 0.05);
+    }
+
+    // Mix towards white (or black on a light background) until the color stands out
+    function withContrast(rgb, background, minimum) {
+        const end = contrastRatio(background, [255, 255, 255]) > 4.5 ? 255 : 0;
+        let result = rgb;
+        for (let i = 1; i <= 10 && contrastRatio(result, background) < minimum; i++) {
+            result = rgb.map(v => Math.round(v + ((end - v) * i) / 10));
+        }
+        return result;
+    }
+
+    // A bright version of the frame color for the neon style. A dark gray has no color to glow
+    // in, and becomes the classic neon blue.
+    function neonColor(rgb) {
+        const max = Math.max(...rgb);
+        const min = Math.min(...rgb);
+        if (max >= 200) return rgb;
+        if (max - min < 24) return [41, 217, 255];
+        return rgb.map(v => Math.round(40 + ((v - min) / (max - min)) * 215));
+    }
+
+    let frameColor = '#333333';
+    function setFrameColor(color) {
+        frameColor = color || frameColor;
+        const root = document.documentElement;
+        root.style.setProperty('--cinema-frame-color', frameColor);
+
+        const rgb = parseHex(frameColor);
+        if (!rgb) return;
+        const line = withContrast(rgb, parseHex(effectiveBgColor) || [0, 0, 0], 3);
+        const neon = neonColor(rgb);
+        root.style.setProperty('--cinema-line-color', `rgb(${line.join(', ')})`);
+        root.style.setProperty('--cinema-neon-color', `rgb(${neon.join(', ')})`);
+        root.style.setProperty('--cinema-neon-glow', `rgba(${neon.join(', ')}, 0.5)`);
+    }
+
     function applyPosterSettings() {
         const root = document.documentElement;
         const poster = cinemaConfig.poster;
@@ -2753,7 +2925,7 @@
         // Frame color: if ton-sur-ton mode is enabled, never apply the stored custom color
         // (it may be the UI default like #CE06FF and causes a flash before ton-sur-ton is computed).
         const needsTonSurTon = poster.frameColorMode && poster.frameColorMode !== 'custom';
-        let frameColor = poster.frameColor;
+        let color = poster.frameColor;
         if (needsTonSurTon) {
             const variant = poster.frameColorMode === 'tonSurTonLight' ? 'light' : 'dark';
             const base =
@@ -2762,9 +2934,9 @@
                     : cinemaConfig.background?.solidColor;
             const safeBase =
                 typeof base === 'string' && /^#?[0-9a-fA-F]{6}$/.test(base) ? base : '#000000';
-            frameColor = createTonSurTonColor(safeBase, variant);
+            color = createTonSurTonColor(safeBase, variant);
         }
-        root.style.setProperty('--cinema-frame-color', frameColor);
+        setFrameColor(color);
         root.style.setProperty('--cinema-frame-width', `${poster.frameWidth / 16}rem`);
 
         log('Poster settings applied', poster);
@@ -2794,10 +2966,11 @@
                 filters.push('sepia(0.6)');
                 break;
             case 'cool':
-                filters.push('hue-rotate(20deg) saturate(1.1)');
+                // Sepia on the rotated colors ends up as a blue tone, without shifting all hues
+                filters.push('hue-rotate(180deg) sepia(0.4) hue-rotate(180deg) saturate(1.1)');
                 break;
             case 'warm':
-                filters.push('hue-rotate(-15deg) saturate(1.2)');
+                filters.push('sepia(0.35) saturate(1.4)');
                 break;
             case 'tint':
                 // Tint is applied via a pseudo-element overlay, not filter
@@ -2822,88 +2995,58 @@
         log('Global effects applied', effects);
     }
 
+    // ===== Configuration Merging =====
+    // Merge a full or partial cinema config into cinemaConfig
+    const CONFIG_SECTIONS = [
+        'header',
+        'footer',
+        'ambilight',
+        'nowPlaying',
+        'poster',
+        'background',
+        'metadata',
+        'promotional',
+        'globalEffects',
+    ];
+
+    const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+    function mergeDeep(base, patch) {
+        const out = { ...base };
+        Object.keys(patch).forEach(key => {
+            if (key === '__proto__') return;
+            out[key] =
+                isPlainObject(out[key]) && isPlainObject(patch[key])
+                    ? mergeDeep(out[key], patch[key])
+                    : patch[key];
+        });
+        return out;
+    }
+
+    function mergeCinemaConfig(config) {
+        if (!config) return;
+        if (config.orientation) {
+            cinemaConfig.orientation = config.orientation;
+        }
+        if (config.rotationIntervalMinutes !== undefined) {
+            cinemaConfig.rotationIntervalMinutes = config.rotationIntervalMinutes;
+        }
+        if (config.pinnedMediaKey !== undefined) {
+            cinemaConfig.pinnedMediaKey = config.pinnedMediaKey || null;
+        }
+        CONFIG_SECTIONS.forEach(section => {
+            if (isPlainObject(config[section])) {
+                cinemaConfig[section] = mergeDeep(cinemaConfig[section] || {}, config[section]);
+            }
+        });
+    }
+
     // ===== Initialize Cinema Mode =====
     function initCinemaMode(config) {
         log('Initializing cinema mode', config);
 
         // Merge provided config with defaults
-        if (config) {
-            if (config.orientation) {
-                cinemaConfig.orientation = config.orientation;
-            }
-            if (config.rotationIntervalMinutes !== undefined) {
-                cinemaConfig.rotationIntervalMinutes = config.rotationIntervalMinutes;
-            }
-            if (config.header) {
-                cinemaConfig.header = { ...cinemaConfig.header, ...config.header };
-                if (config.header.typography) {
-                    cinemaConfig.header.typography = {
-                        ...cinemaConfig.header.typography,
-                        ...config.header.typography,
-                    };
-                }
-            }
-            if (config.footer) {
-                cinemaConfig.footer = { ...cinemaConfig.footer, ...config.footer };
-                if (config.footer.typography) {
-                    cinemaConfig.footer.typography = {
-                        ...cinemaConfig.footer.typography,
-                        ...config.footer.typography,
-                    };
-                }
-            }
-            if (config.ambilight) {
-                cinemaConfig.ambilight = { ...cinemaConfig.ambilight, ...config.ambilight };
-            }
-            if (config.nowPlaying) {
-                cinemaConfig.nowPlaying = { ...cinemaConfig.nowPlaying, ...config.nowPlaying };
-            }
-            if (config.pinnedMediaKey !== undefined) {
-                cinemaConfig.pinnedMediaKey = config.pinnedMediaKey || null;
-            }
-            // === Merge poster settings (including nested cinematicTransitions) ===
-            if (config.poster) {
-                cinemaConfig.poster = { ...cinemaConfig.poster, ...config.poster };
-                // Deep merge cinematicTransitions
-                if (config.poster.cinematicTransitions) {
-                    cinemaConfig.poster.cinematicTransitions = {
-                        ...cinemaConfig.poster.cinematicTransitions,
-                        ...config.poster.cinematicTransitions,
-                    };
-                }
-            }
-            // === Merge background settings ===
-            if (config.background) {
-                cinemaConfig.background = { ...cinemaConfig.background, ...config.background };
-            }
-            // === Merge metadata settings ===
-            if (config.metadata) {
-                cinemaConfig.metadata = { ...cinemaConfig.metadata, ...config.metadata };
-                if (config.metadata.specs) {
-                    cinemaConfig.metadata.specs = {
-                        ...cinemaConfig.metadata.specs,
-                        ...config.metadata.specs,
-                    };
-                }
-            }
-            // === Merge promotional settings ===
-            if (config.promotional) {
-                cinemaConfig.promotional = { ...cinemaConfig.promotional, ...config.promotional };
-                if (config.promotional.qrCode) {
-                    cinemaConfig.promotional.qrCode = {
-                        ...cinemaConfig.promotional.qrCode,
-                        ...config.promotional.qrCode,
-                    };
-                }
-            }
-            // === Merge global effects ===
-            if (config.globalEffects) {
-                cinemaConfig.globalEffects = {
-                    ...cinemaConfig.globalEffects,
-                    ...config.globalEffects,
-                };
-            }
-        }
+        mergeCinemaConfig(config);
 
         // Apply cinema orientation and initial layout sizing
         applyCinemaOrientation(cinemaConfig.orientation);
@@ -2930,53 +3073,12 @@
 
         // Always fetch media queue for fallback scenarios
         // Even when Now Playing is enabled, we need the queue for when sessions end
-        const queuePromise = (async () => {
-            debug('Fetching media queue');
-            mediaQueue = await fetchMediaQueue();
-            debug('Media queue loaded', { count: mediaQueue.length });
-            if (mediaQueue.length > 0) {
-                log('Media queue loaded', { count: mediaQueue.length });
-
-                // Preload first poster for better LCP (Largest Contentful Paint)
-                try {
-                    const firstPoster = mediaQueue[0];
-                    const posterUrl = firstPoster?.posterUrl || firstPoster?.poster_path;
-                    if (posterUrl) {
-                        const preloadImg = new Image();
-                        preloadImg.fetchPriority = 'high';
-                        preloadImg.src = posterUrl;
-                    }
-                } catch (_) {
-                    /* optional performance optimization */
-                }
-            }
-            return mediaQueue;
-        })();
+        const queuePromise = ensureMediaQueue();
 
         // Pinned poster (Cinema only) overrides both rotation and Now Playing
         const pinnedKey = cinemaConfig.pinnedMediaKey;
         if (pinnedKey) {
-            pinnedByConfig = true;
-            isPinned = true;
-            pinnedMediaId = String(pinnedKey);
-            setPinnedByConfigLabel('PINNED BY CONFIG');
-            showPinIndicator();
-            stopNowPlaying();
-            stopRotation();
-            queuePromise.then(async () => {
-                const pinned = await fetchPinnedMediaByKey(pinnedKey);
-                if (pinned) {
-                    const title = (pinned?.title || pinned?.name || '').toString().trim();
-                    const year = pinned?.year ? String(pinned.year).trim() : '';
-                    if (title) {
-                        setPinnedByConfigLabel(`PINNED: ${title}${year ? ` (${year})` : ''}`);
-                    }
-                    updateCinemaDisplay(pinned);
-                } else {
-                    setPinnedByConfigLabel('PINNED BY CONFIG');
-                    warn('Pinned key not found in playlist cache', { key: pinnedKey });
-                }
-            });
+            applyConfigPin(pinnedKey);
         }
 
         // Initialize Now Playing if enabled (takes priority over rotation)
@@ -2994,31 +3096,19 @@
                 rotationInterval: cinemaConfig.rotationIntervalMinutes,
                 nowPlayingEnabled: cinemaConfig.nowPlaying?.enabled,
             });
-            // Start rotation if enabled and Now Playing is disabled
-            if (!pinnedKey && cinemaConfig.rotationIntervalMinutes > 0) {
-                debug('Rotation enabled, waiting for queue');
-                // Wait for queue to actually load before starting rotation
-                queuePromise.then(queue => {
-                    debug('Queue ready', { length: queue.length });
-                    if (queue.length > 0) {
-                        // Show first random poster immediately
-                        debug('Showing first poster and starting rotation');
-                        showNextPoster();
-                        // Then start rotation timer
-                        startRotation();
-                    } else {
-                        warn('Queue empty, cannot start rotation');
-                    }
-                });
-            } else {
-                debug('Rotation disabled (interval = 0)');
-                // No rotation, but still show a random poster
-                queuePromise.then(queue => {
-                    if (queue.length > 0) {
-                        if (!pinnedKey) showNextPoster();
-                    }
-                });
-            }
+            // Show the first poster as soon as the queue has loaded. startRotation() does
+            // nothing when the interval is 0, so then this one poster stays on screen.
+            queuePromise.then(() => {
+                // Settings can have changed while waiting for media
+                if (cinemaConfig.pinnedMediaKey || cinemaConfig.nowPlaying?.enabled) return;
+                if (!currentMedia) showNextPoster();
+                startRotation();
+            });
+        }
+
+        // Pick up library changes on displays that stay on for weeks
+        if (window.PosterramaCore && window.PosterramaCore.startMediaRefresh) {
+            window.PosterramaCore.startMediaRefresh(refreshMediaQueue);
         }
 
         log('Cinema mode initialized successfully');
@@ -3090,6 +3180,8 @@
             }
         }
     }
+
+    let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
     async function performCinemaDisplayUpdate(media, updateId = 0) {
         debug(`Cinema Update #${updateId} PERFORMING UPDATE`, {
@@ -3194,6 +3286,7 @@
 
         // PROGRESSIVE LOADING: Show thumbnail first, then upgrade to full quality
         const posterEl = document.getElementById('poster');
+        const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
         if (posterEl && media && media.posterUrl) {
             const url = media.posterUrl;
@@ -3220,6 +3313,7 @@
                 mode: cinemaConfig.poster?.cinematicTransitions?.selectionMode,
             });
 
+            // An empty filter leaves the filter of the overlay effect (sepia, VHS, ...) in place
             // Show low-quality thumbnail immediately (skip blur when motion poster is active)
             const thumbUrl = url.includes('?')
                 ? `${url}&quality=30&width=400`
@@ -3232,12 +3326,12 @@
                 title: media.title,
             });
 
-            posterEl.style.backgroundImage = `url('${thumbUrl}')`;
+            posterEl.style.backgroundImage = cssUrl(thumbUrl);
             if (!motionUrl) {
                 posterEl.style.filter = 'blur(3px)';
                 posterEl.style.transition = 'filter 0.5s ease-out';
             } else {
-                posterEl.style.filter = 'none';
+                posterEl.style.filter = '';
             }
 
             // Load full quality in background
@@ -3245,9 +3339,10 @@
             const loadStartTime = performance.now();
 
             fullImg.onload = () => {
+                if (posterToken !== latestPosterToken) return;
                 const loadTime = Math.round(performance.now() - loadStartTime);
-                posterEl.style.backgroundImage = `url('${url}')`;
-                posterEl.style.filter = 'none';
+                posterEl.style.backgroundImage = cssUrl(url);
+                posterEl.style.filter = '';
 
                 debug('ORIGINAL POSTER loaded', {
                     url: url,
@@ -3265,13 +3360,14 @@
                 }
             };
             fullImg.onerror = err => {
+                if (posterToken !== latestPosterToken) return;
                 error('ORIGINAL POSTER failed to load', {
                     url: url,
                     error: err?.message || err,
                     title: media.title,
                 });
                 // Keep thumbnail, just remove blur
-                posterEl.style.filter = 'none';
+                posterEl.style.filter = '';
             };
             fullImg.src = url;
         }
@@ -3402,8 +3498,16 @@
             }
         }
 
+        // Media servers list all directors and studios
+        const firstOf = list => (Array.isArray(list) && list.length > 0 ? list[0] : null);
+        const director = Array.isArray(media.directors)
+            ? media.directors.slice(0, 2).join(', ')
+            : media.directors;
+
         return {
             ...media,
+            director: media.director || director || null,
+            studio: media.studio || firstOf(media.studios),
             resolution,
             audioCodec,
             audioChannels,
@@ -3455,265 +3559,184 @@
         }
     }
 
-    // ===== Handle Configuration Updates =====
-    async function handleConfigUpdate(newConfig) {
-        log('Handling cinema config update', newConfig);
+    // Pin the poster chosen in the configuration
+    async function applyConfigPin(key) {
+        pinnedByConfig = true;
+        isPinned = true;
+        pinnedMediaId = String(key);
+        setPinnedByConfigLabel('PINNED BY CONFIG');
+        showPinIndicator();
+        stopNowPlaying();
+        stopRotation();
 
-        if (newConfig.cinema) {
-            // Update config
-            const oldOrientation = cinemaConfig.orientation;
-
-            if (newConfig.cinema.orientation) {
-                cinemaConfig.orientation = newConfig.cinema.orientation;
-            }
-            if (newConfig.cinema.header) {
-                cinemaConfig.header = { ...cinemaConfig.header, ...newConfig.cinema.header };
-                // Deep merge typography
-                if (newConfig.cinema.header.typography) {
-                    cinemaConfig.header.typography = {
-                        ...cinemaConfig.header.typography,
-                        ...newConfig.cinema.header.typography,
-                    };
+        // The lookup only works once the server has built its playlist, so keep trying
+        for (let attempt = 0; cinemaConfig.pinnedMediaKey === key; attempt++) {
+            const pinned = await fetchPinnedMediaByKey(key);
+            if (cinemaConfig.pinnedMediaKey !== key) return;
+            if (pinned) {
+                const title = (pinned.title || pinned.name || '').toString().trim();
+                const year = pinned.year ? String(pinned.year).trim() : '';
+                if (title) {
+                    setPinnedByConfigLabel(`PINNED: ${title}${year ? ` (${year})` : ''}`);
                 }
+                updateCinemaDisplay(pinned);
+                return;
             }
-            if (newConfig.cinema.footer) {
-                cinemaConfig.footer = { ...cinemaConfig.footer, ...newConfig.cinema.footer };
-                // Deep merge typography
-                if (newConfig.cinema.footer.typography) {
-                    cinemaConfig.footer.typography = {
-                        ...cinemaConfig.footer.typography,
-                        ...newConfig.cinema.footer.typography,
-                    };
-                }
-                if (newConfig.cinema.footer.specs) {
-                    cinemaConfig.footer.specs = {
-                        ...cinemaConfig.footer.specs,
-                        ...newConfig.cinema.footer.specs,
-                    };
-                }
-            }
-            if (newConfig.cinema.ambilight) {
-                cinemaConfig.ambilight = {
-                    ...cinemaConfig.ambilight,
-                    ...newConfig.cinema.ambilight,
-                };
-            }
-            if (newConfig.cinema.nowPlaying) {
-                const oldNowPlaying = cinemaConfig.nowPlaying;
-                cinemaConfig.nowPlaying = {
-                    ...cinemaConfig.nowPlaying,
-                    ...newConfig.cinema.nowPlaying,
-                };
-
-                // If Now Playing settings changed, restart
-                const enabledChanged =
-                    oldNowPlaying?.enabled !== newConfig.cinema.nowPlaying.enabled;
-                const intervalChanged =
-                    oldNowPlaying?.updateIntervalSeconds !==
-                    newConfig.cinema.nowPlaying.updateIntervalSeconds;
-
-                if (enabledChanged || intervalChanged) {
-                    log('Now Playing config changed, restarting', {
-                        enabled: newConfig.cinema.nowPlaying.enabled,
-                        interval: newConfig.cinema.nowPlaying.updateIntervalSeconds,
-                    });
-
-                    // Stop both Now Playing and rotation
-                    stopNowPlaying();
-                    stopRotation();
-
-                    // Start appropriate mode
-                    const pinnedKeyNext =
-                        newConfig.cinema.pinnedMediaKey !== undefined
-                            ? newConfig.cinema.pinnedMediaKey
-                            : cinemaConfig.pinnedMediaKey;
-                    if (pinnedKeyNext) {
-                        log('Skipping mode restart due to pinned poster', { key: pinnedKeyNext });
-                    } else if (newConfig.cinema.nowPlaying.enabled) {
-                        startNowPlaying();
-                    } else if (cinemaConfig.rotationIntervalMinutes > 0) {
-                        startRotation();
-                    }
-                }
-            }
-
-            // Pinned poster (Cinema only)
-            if (newConfig.cinema.pinnedMediaKey !== undefined) {
-                const oldPinned = cinemaConfig.pinnedMediaKey || null;
-                cinemaConfig.pinnedMediaKey = newConfig.cinema.pinnedMediaKey || null;
-
-                const changed =
-                    String(oldPinned || '') !== String(cinemaConfig.pinnedMediaKey || '');
-                if (changed) {
-                    if (cinemaConfig.pinnedMediaKey) {
-                        pinnedByConfig = true;
-                        isPinned = true;
-                        pinnedMediaId = String(cinemaConfig.pinnedMediaKey);
-                        setPinnedByConfigLabel('PINNED BY CONFIG');
-                        showPinIndicator();
-                        stopNowPlaying();
-                        stopRotation();
-                        const pinned = await fetchPinnedMediaByKey(cinemaConfig.pinnedMediaKey);
-                        if (pinned) {
-                            const title = (pinned?.title || pinned?.name || '').toString().trim();
-                            const year = pinned?.year ? String(pinned.year).trim() : '';
-                            if (title) {
-                                setPinnedByConfigLabel(
-                                    `PINNED: ${title}${year ? ` (${year})` : ''}`
-                                );
-                            }
-                            updateCinemaDisplay(pinned);
-                        } else {
-                            setPinnedByConfigLabel('PINNED BY CONFIG');
-                        }
-                    } else {
-                        pinnedByConfig = false;
-                        isPinned = false;
-                        pinnedMediaId = null;
-                        setPinnedByConfigLabel('');
-                        hidePinIndicator();
-                        if (cinemaConfig.nowPlaying?.enabled) {
-                            startNowPlaying();
-                        } else if (cinemaConfig.rotationIntervalMinutes > 0) {
-                            showNextPoster();
-                            startRotation();
-                        } else {
-                            showNextPoster();
-                        }
-                    }
-                }
-            }
-            if (newConfig.cinema.rotationIntervalMinutes !== undefined) {
-                const oldInterval = cinemaConfig.rotationIntervalMinutes;
-                cinemaConfig.rotationIntervalMinutes = newConfig.cinema.rotationIntervalMinutes;
-
-                // If rotation interval changed and Now Playing is disabled, restart rotation
-                if (
-                    oldInterval !== newConfig.cinema.rotationIntervalMinutes &&
-                    !cinemaConfig.nowPlaying?.enabled
-                ) {
-                    log('Rotation interval changed, restarting rotation', {
-                        old: oldInterval,
-                        new: newConfig.cinema.rotationIntervalMinutes,
-                    });
-                    if (!cinemaConfig.pinnedMediaKey) startRotation();
-                }
-            }
-
-            // Apply orientation if changed
-            if (newConfig.cinema.orientation && newConfig.cinema.orientation !== oldOrientation) {
-                log('Orientation changed, applying', { orientation: newConfig.cinema.orientation });
-                applyCinemaOrientation(newConfig.cinema.orientation);
-                updatePosterLayout();
-            }
-
-            // Recreate header if header settings changed
-            if (newConfig.cinema.header) {
-                createHeader();
-            }
-
-            // Recreate footer if footer settings changed
-            if (newConfig.cinema.footer && currentMedia) {
-                const cinemaMedia = mapMediaToCinemaFormat(currentMedia);
-                createFooter(cinemaMedia);
-            }
-
-            // Update ambilight if ambilight settings changed
-            if (newConfig.cinema.ambilight) {
-                createAmbilight();
-                if (currentMedia && currentMedia.dominantColor) {
-                    updateAmbilightColor(currentMedia.dominantColor);
-                }
-            }
-
-            // Update poster settings (including nested cinematicTransitions)
-            if (newConfig.cinema.poster) {
-                cinemaConfig.poster = { ...cinemaConfig.poster, ...newConfig.cinema.poster };
-                // Deep merge cinematicTransitions
-                if (newConfig.cinema.poster.cinematicTransitions) {
-                    cinemaConfig.poster.cinematicTransitions = {
-                        ...cinemaConfig.poster.cinematicTransitions,
-                        ...newConfig.cinema.poster.cinematicTransitions,
-                    };
-                    log('Cinematic transitions updated', cinemaConfig.poster.cinematicTransitions);
-                }
-                applyPosterSettings();
-            }
-
-            // Update background settings
-            if (newConfig.cinema.background) {
-                cinemaConfig.background = {
-                    ...cinemaConfig.background,
-                    ...newConfig.cinema.background,
-                };
-                await applyBackgroundSettings(currentMedia);
-                // Update header/footer if ton-sur-ton is enabled (depends on effectiveBgColor)
-                if (cinemaConfig.header?.typography?.tonSurTon) {
-                    createHeader();
-                }
-                if (cinemaConfig.footer?.typography?.tonSurTon && currentMedia) {
-                    const cinemaMedia = mapMediaToCinemaFormat(currentMedia);
-                    createFooter(cinemaMedia);
-                }
-            }
-
-            // Update metadata settings
-            if (newConfig.cinema.metadata) {
-                cinemaConfig.metadata = { ...cinemaConfig.metadata, ...newConfig.cinema.metadata };
-                // Deep merge specs
-                if (newConfig.cinema.metadata.specs) {
-                    cinemaConfig.metadata.specs = {
-                        ...cinemaConfig.metadata.specs,
-                        ...newConfig.cinema.metadata.specs,
-                    };
-                }
-                applyTypographySettings();
-                // Recreate footer to reflect metadata changes
-                if (currentMedia) {
-                    const cinemaMedia = mapMediaToCinemaFormat(currentMedia);
-                    createFooter(cinemaMedia);
-                }
-            }
-
-            // Update promotional settings
-            if (newConfig.cinema.promotional) {
-                cinemaConfig.promotional = {
-                    ...cinemaConfig.promotional,
-                    ...newConfig.cinema.promotional,
-                };
-                // Deep merge qrCode
-                if (newConfig.cinema.promotional.qrCode) {
-                    cinemaConfig.promotional.qrCode = {
-                        ...cinemaConfig.promotional.qrCode,
-                        ...newConfig.cinema.promotional.qrCode,
-                    };
-                }
-                // Create/update promotional elements
-                if (currentMedia) {
-                    const cinemaMedia = mapMediaToCinemaFormat(currentMedia);
-                    createQRCode(cinemaMedia);
-                    createRatingBadge(cinemaMedia);
-                    createWatchProviders(cinemaMedia);
-                    createAwardsBadge(cinemaMedia);
-                    createTrailerOverlay(cinemaMedia);
-                }
-            }
-
-            // Update global effects
-            if (newConfig.cinema.globalEffects) {
-                cinemaConfig.globalEffects = {
-                    ...cinemaConfig.globalEffects,
-                    ...newConfig.cinema.globalEffects,
-                };
-                applyGlobalEffects();
-            }
-
-            // Update timeline border in preview mode
-            if (newConfig.cinema.nowPlaying?.timelineBorder !== undefined) {
-                updateTimelineBorderPreview(newConfig.cinema.nowPlaying.timelineBorder);
-            }
+            warn('Pinned key not found in playlist cache', { key });
+            await wait(retryDelay(attempt));
         }
     }
+
+    // Start Now Playing or poster rotation, depending on the current settings
+    function restartDisplayMode(showPosterNow) {
+        stopNowPlaying();
+        stopRotation();
+        if (cinemaConfig.pinnedMediaKey) return;
+        if (cinemaConfig.nowPlaying?.enabled) {
+            startNowPlaying();
+            return;
+        }
+        if (showPosterNow || !currentMedia) showNextPoster();
+        startRotation();
+    }
+
+    function rotationAllowed() {
+        const nowPlaying = cinemaConfig.nowPlaying;
+        return !nowPlaying?.enabled || nowPlaying.fallbackToRotation !== false;
+    }
+
+    // Serialize the parts of the config that are rendered separately, to detect what changed
+    function snapshotConfig() {
+        const nowPlaying = cinemaConfig.nowPlaying || {};
+        const { qrCode, trailer, ...promoBadges } = cinemaConfig.promotional || {};
+        const parts = {
+            orientation: cinemaConfig.orientation,
+            rotation: cinemaConfig.rotationIntervalMinutes,
+            pinned: cinemaConfig.pinnedMediaKey || null,
+            nowPlayingPolling: [!!nowPlaying.enabled, nowPlaying.updateIntervalSeconds],
+            timelineBorder: [!!nowPlaying.enabled, nowPlaying.timelineBorder],
+            header: cinemaConfig.header,
+            footer: cinemaConfig.footer,
+            ambilight: cinemaConfig.ambilight,
+            poster: cinemaConfig.poster,
+            background: cinemaConfig.background,
+            metadata: cinemaConfig.metadata,
+            globalEffects: cinemaConfig.globalEffects,
+            qrCode,
+            trailer,
+            promoBadges,
+        };
+        Object.keys(parts).forEach(key => {
+            parts[key] = JSON.stringify(parts[key]);
+        });
+        return parts;
+    }
+
+    // ===== Handle Configuration Updates =====
+    // Accepts a full config or a partial patch and only rebuilds what actually changed, so an
+    // unrelated save never restarts a trailer, an animation or the rotation.
+    async function handleConfigUpdate(newConfig) {
+        if (!newConfig.cinema) return;
+
+        const before = snapshotConfig();
+        const wasNowPlaying = nowPlayingActive;
+        mergeCinemaConfig(newConfig.cinema);
+        const after = snapshotConfig();
+        const changed = {};
+        Object.keys(after).forEach(key => {
+            changed[key] = before[key] !== after[key];
+        });
+        log('Handling cinema config update', {
+            changed: Object.keys(changed).filter(key => changed[key]),
+        });
+
+        // What is shown: pinned poster, Now Playing or rotation
+        if (changed.pinned) {
+            if (cinemaConfig.pinnedMediaKey) {
+                applyConfigPin(cinemaConfig.pinnedMediaKey);
+            } else {
+                pinnedByConfig = false;
+                isPinned = false;
+                pinnedMediaId = null;
+                setPinnedByConfigLabel('');
+                hidePinIndicator();
+                restartDisplayMode(true);
+            }
+        } else if (!cinemaConfig.pinnedMediaKey) {
+            if (changed.nowPlayingPolling) {
+                restartDisplayMode(wasNowPlaying);
+            } else if (changed.rotation) {
+                if (nowPlayingRotationTimer) startNowPlayingRotation();
+                else if (currentMedia && rotationAllowed()) startRotation();
+            }
+        }
+
+        if (changed.orientation) {
+            applyCinemaOrientation(cinemaConfig.orientation);
+            updatePosterLayout();
+        }
+
+        if (changed.globalEffects) applyGlobalEffects();
+        if (changed.header || changed.footer || changed.metadata) applyTypographySettings();
+        if (changed.poster) applyPosterSettings();
+
+        // applyPosterSettings() resets a ton-sur-ton frame to the plain background color
+        const frameColorMode = cinemaConfig.poster.frameColorMode;
+        const needsFrameColor = changed.poster && frameColorMode && frameColorMode !== 'custom';
+        const needsTimelineColor = changed.timelineBorder && timelineUsesPosterColor();
+        if (changed.background || needsFrameColor || needsTimelineColor) {
+            await applyBackgroundSettings(currentMedia);
+        }
+
+        const media = currentMedia ? mapMediaToCinemaFormat(currentMedia) : null;
+        const headerTonal = !!cinemaConfig.header?.typography?.tonSurTon;
+        const footerTonal = !!cinemaConfig.footer?.typography?.tonSurTon;
+
+        if (changed.header || (changed.background && headerTonal)) {
+            createHeader();
+            if (!cinemaConfig.header.enabled) updatePosterLayout();
+        }
+        if (media && (changed.footer || changed.metadata || (changed.background && footerTonal))) {
+            createFooter(media);
+        }
+
+        if (changed.ambilight) {
+            createAmbilight();
+            if (currentMedia && currentMedia.dominantColor) {
+                updateAmbilightColor(currentMedia.dominantColor);
+            }
+        }
+
+        if (media) {
+            // The QR code is tinted with the background color and the footer intensity
+            const qrEnabled = !!cinemaConfig.promotional?.qrCode?.enabled;
+            if (changed.qrCode || (qrEnabled && (changed.background || changed.footer))) {
+                createQRCode(media);
+            }
+            if (changed.promoBadges) {
+                createRatingBadge(media);
+                createWatchProviders(media);
+                createAwardsBadge(media);
+            }
+            if (changed.trailer) {
+                removeTrailerOverlay();
+                createTrailerOverlay(media);
+            }
+        }
+
+        // The admin preview shows a demo border, also when nothing changed since initialization
+        const timelineBorder = cinemaConfig.nowPlaying?.timelineBorder;
+        if (
+            timelineBorder !== undefined &&
+            (changed.timelineBorder ||
+                (IS_PREVIEW_MODE && (changed.nowPlayingPolling || !timelineBorderPreviewed)))
+        ) {
+            timelineBorderPreviewed = true;
+            updateTimelineBorderPreview(timelineBorder);
+        }
+    }
+
+    let timelineBorderPreviewed = false;
 
     /**
      * Update timeline border for preview mode
@@ -3761,6 +3784,7 @@
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {
                     window.PosterramaTimelineBorder.init(config);
+                    updateTimelineBorderAutoColor(timelineAutoColor);
                     // Set demo progress at 35% for preview
                     window.PosterramaTimelineBorder.setProgress(35);
                     window.PosterramaTimelineBorder.show();
@@ -3774,6 +3798,7 @@
         } else {
             // Already loaded - reinitialize with new config
             window.PosterramaTimelineBorder.init(config);
+            updateTimelineBorderAutoColor(timelineAutoColor);
             // Set demo progress at 35% for preview
             window.PosterramaTimelineBorder.setProgress(35);
             window.PosterramaTimelineBorder.show();
@@ -4049,7 +4074,7 @@
             log('Starting poster rotation', { intervalMinutes, intervalMs });
 
             rotationTimer = setInterval(() => {
-                if (!isPinned && !nowPlayingActive) {
+                if (!isPinned && !nowPlayingActive && !window.__posterramaPaused) {
                     debug('ROTATION TIMER TICK', {
                         intervalMs,
                         timestamp: new Date().toISOString(),
@@ -4068,6 +4093,41 @@
             rotationTimer = null;
             log('Rotation stopped');
         }
+    }
+
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    // 2s, 4s, 8s ... up to one minute, with some spread between displays
+    function retryDelay(attempt) {
+        return Math.min(60000, 2000 * Math.pow(2, Math.min(attempt, 5))) * (1 + Math.random() / 4);
+    }
+
+    // Resolves once media is available. The server answers without items while it is still
+    // building its playlist, for example right after a restart.
+    let mediaQueuePromise = null;
+    function ensureMediaQueue() {
+        if (mediaQueue.length > 0) return Promise.resolve(mediaQueue);
+        if (!mediaQueuePromise) {
+            mediaQueuePromise = (async () => {
+                for (let attempt = 0; mediaQueue.length === 0; attempt++) {
+                    if (attempt > 0) await wait(retryDelay(attempt - 1));
+                    mediaQueue = await fetchMediaQueue();
+                }
+                mediaQueuePromise = null;
+                return mediaQueue;
+            })();
+        }
+        return mediaQueuePromise;
+    }
+
+    // Replace the queue without changing what is on screen
+    async function refreshMediaQueue() {
+        const items = await fetchMediaQueue();
+        if (items.length === 0) return false;
+        const merged = window.PosterramaCore.mergeMediaQueue(mediaQueue, currentMediaIndex, items);
+        mediaQueue = merged.items;
+        currentMediaIndex = merged.index;
+        return true;
     }
 
     async function fetchMediaQueue() {
@@ -4187,6 +4247,10 @@
                 log('Rotation skipped: poster is pinned by config');
                 return;
             }
+            if (nowPlayingActive) {
+                log('Previous skipped: Now Playing is active');
+                return;
+            }
             if (mediaQueue.length === 0) {
                 log('No media in queue for rotation');
                 return;
@@ -4230,7 +4294,10 @@
                 credentials: 'include',
                 headers: { 'Cache-Control': 'no-cache' },
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+                window.__devicePlexUsername = null;
+                return;
+            }
 
             const data = await res.json();
             window.__devicePlexUsername = data?.plexUsername || null;
@@ -4352,7 +4419,11 @@
 
         function pickByPriority(list) {
             if (!list || list.length === 0) return null;
-            if (priority === 'random') return list[Math.floor(Math.random() * list.length)];
+            if (priority === 'random') {
+                // Stay with the session on screen instead of picking again on every poll
+                const current = list.find(s => (s.ratingKey || s.key) === lastSessionId);
+                return current || list[Math.floor(Math.random() * list.length)];
+            }
             return list[0];
         }
 
@@ -4415,10 +4486,20 @@
         }
     }
 
+    // Rotten Tomatoes percentage of a Plex session. Plex rates from 0 to 10, and only the Rotten
+    // Tomatoes agent provides RT scores; Jellyfin sessions have a community rating only.
+    function getSessionRtScore(session) {
+        const image = session.audienceRatingImage;
+        if (session._source === 'jellyfin' || (image && !/rottentomatoes/.test(image))) return null;
+        const score = Number(session.audienceRating || session.rating) || 0;
+        if (!score) return null;
+        return Math.round(score <= 10 ? score * 10 : score);
+    }
+
     function convertSessionToMedia(session) {
         try {
             // Debug: log full session data to see what's available
-            debug('Raw Plex session data', session);
+            debug('Raw session data', session);
 
             // Determine which thumb to use (movie vs episode)
             let thumbPath = session.thumb;
@@ -4438,15 +4519,20 @@
                 }
             }
 
-            // Convert Plex thumb URL to use our image proxy
-            // Use dynamic server name from API (cached in window.__plexServerName)
-            const serverName = window.__plexServerName || 'Plex Server';
-            const posterUrl = thumbPath
-                ? `/image?server=${encodeURIComponent(serverName)}&path=${encodeURIComponent(thumbPath)}`
-                : null;
-            const backdropUrl = session.art
-                ? `/image?server=${encodeURIComponent(serverName)}&path=${encodeURIComponent(session.art)}`
-                : null;
+            // Use our image proxy. Plex and Jellyfin / Emby each have their own server name.
+            const isJellyfin = session._source === 'jellyfin';
+            const serverName =
+                session.serverName ||
+                session._serverName ||
+                (isJellyfin
+                    ? window.__jellyfinServerName || 'Jellyfin'
+                    : window.__plexServerName || 'Plex Server');
+            const proxied = imagePath =>
+                imagePath
+                    ? `/image?server=${encodeURIComponent(serverName)}&path=${encodeURIComponent(imagePath)}`
+                    : null;
+            const posterUrl = session.posterUrl || proxied(thumbPath);
+            const backdropUrl = session.backdropUrl || proxied(session.art);
 
             // Extract video resolution from Media array if available
             const mediaInfo = session.Media?.[0];
@@ -4456,10 +4542,11 @@
 
             return {
                 id: session.ratingKey || session.key || `session-${Date.now()}`,
-                key: `plex-session-${session.ratingKey || session.key}`,
+                key: `${isJellyfin ? 'jellyfin' : 'plex'}-session-${session.ratingKey || session.key}`,
                 title: displayTitle,
                 year: session.year || null,
-                rating: session.contentRating || null,
+                rating: Number(session.rating) || null,
+                contentRating: session.contentRating || null,
                 overview: session.summary || null,
                 tagline: session.tagline || null,
                 posterUrl: posterUrl,
@@ -4484,11 +4571,7 @@
                 addedAt: session.addedAt ? new Date(session.addedAt * 1000).toISOString() : null,
                 originallyAvailableAt: session.originallyAvailableAt || null,
                 releaseDate: session.originallyAvailableAt || null,
-                audienceRating: session.audienceRating || null,
-                // Plex rating is 0-10 scale, audienceRating might be percentage
-                rottenTomatoesScore:
-                    session.audienceRating ||
-                    (session.rating ? Math.round(session.rating * 10) : null),
+                rottenTomatoesScore: getSessionRtScore(session),
                 // Keep reference to original session for debugging
                 _rawSession: session,
             };
@@ -4505,9 +4588,18 @@
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
+            // Paused: leave the display as it is, the next check after resuming catches up
+            if (window.__posterramaPaused && initialNowPlayingCheckDone) return;
+
+            const token = nowPlayingToken;
+
+            // The device identity can become available after Now Playing has started
+            if (window.__devicePlexUsername === undefined) await initNowPlayingDeviceData();
 
             // Fetch sessions from all media servers (Plex + Jellyfin)
             const sessions = await fetchAllSessions();
+            // Stopped or restarted while waiting
+            if (token !== nowPlayingToken) return;
 
             // Filter sessions based on config (user filter, device username)
             const filteredSessions = filterSessions(sessions);
@@ -4538,8 +4630,10 @@
                     // Multiple streams - rotation will be handled by startNowPlayingRotation
                     if (!nowPlayingRotationTimer) {
                         // Show first session immediately
-                        currentSessionIndex = 0;
-                        const media = convertSessionToMedia(filteredSessions[0]);
+                        const firstSession =
+                            selectSession(filteredSessions) || filteredSessions[0];
+                        currentSessionIndex = filteredSessions.indexOf(firstSession);
+                        const media = convertSessionToMedia(firstSession);
                         if (media) {
                             log('NOW PLAYING: First multi-stream session', {
                                 source: 'checkNowPlaying (multi-stream first)',
@@ -4548,11 +4642,10 @@
                                 timestamp: new Date().toISOString(),
                             });
                             updateCinemaDisplay(media);
-                            lastSessionId =
-                                filteredSessions[0].ratingKey || filteredSessions[0].key;
+                            lastSessionId = firstSession.ratingKey || firstSession.key;
                         }
                         // Update timeline border with first session
-                        updateTimelineBorderProgress(filteredSessions[0]);
+                        updateTimelineBorderProgress(firstSession);
                         startNowPlayingRotation();
                     } else {
                         // Update timeline border with current session in rotation
@@ -4562,7 +4655,8 @@
                     }
                 } else {
                     // Single stream or no rotation - show first/selected session
-                    const selectedSession = selectSession(filteredSessions);
+                    stopNowPlayingRotation();
+                    const selectedSession = selectSession(filteredSessions) || filteredSessions[0];
                     const sessionId = selectedSession.ratingKey || selectedSession.key;
 
                     // Update timeline border with current session progress
@@ -4615,44 +4709,14 @@
                         queueLength: mediaQueue.length,
                         timestamp: new Date().toISOString(),
                     });
-                    log('No active sessions, applying fallback behavior');
-
-                    // Wait for media queue if this is the first check and queue is empty
-                    if (isFirstCheck && mediaQueue.length === 0) {
-                        debug('Waiting for media queue to load...');
-                        // Poll for queue to be loaded (max 5 seconds)
-                        for (let i = 0; i < 50 && mediaQueue.length === 0; i++) {
-                            await new Promise(resolve => setTimeout(resolve, 100));
-                        }
-                        debug('Queue after waiting', { queueLength: mediaQueue.length });
-                    }
-
-                    // If still empty, try fetching again with increasing delays
-                    if (mediaQueue.length === 0) {
-                        debug('Queue still empty, retrying fetch...');
-                        // Retry up to 7 times with increasing delays (1s, 2s, 3s, etc.)
-                        for (let retry = 1; retry <= 7 && mediaQueue.length === 0; retry++) {
-                            await new Promise(resolve => setTimeout(resolve, 100));
-                            debug('Retrying queue fetch', { retry, maxRetries: 7 });
-                            mediaQueue = await fetchMediaQueue();
-                            debug('Retry fetch result', { queueLength: mediaQueue.length });
-                        }
-                    }
+                    initialNowPlayingCheckDone = true;
+                    await ensureMediaQueue();
+                    // A session can have started, or the settings changed, in the meantime
+                    if (token !== nowPlayingToken || nowPlayingActive) return;
 
                     // Return to rotation mode
-                    if (mediaQueue.length > 0) {
-                        log('STARTING ROTATION FROM FALLBACK', {
-                            source: 'checkNowPlaying fallback → showNextPoster',
-                            queueLength: mediaQueue.length,
-                            timestamp: new Date().toISOString(),
-                        });
-                        showNextPoster();
-                        if (cinemaConfig.rotationIntervalMinutes > 0) {
-                            startRotation();
-                        }
-                    } else {
-                        warn('Queue still empty, cannot start rotation');
-                    }
+                    if (wasActive || !currentMedia) showNextPoster();
+                    startRotation();
                 }
             }
 
@@ -4667,7 +4731,8 @@
         if (!sessions || sessions.length === 0) return [];
 
         const nowPlayingConfig = cinemaConfig.nowPlaying || {};
-        const filterUser = nowPlayingConfig.filterUser;
+        // The user only counts for "Specific User"; admin hides the field for the other priorities
+        const filterUser = nowPlayingConfig.priority === 'user' ? nowPlayingConfig.filterUser : '';
         const deviceUsername = getDevicePlexUsername();
 
         // Priority 1: Use filterUser if set
@@ -4685,6 +4750,8 @@
 
         return sessions;
     }
+
+    let timelineAutoColor = null;
 
     // Now Playing rotation timer for multiple streams
     let nowPlayingRotationTimer = null;
@@ -4711,6 +4778,7 @@
                 stopNowPlayingRotation();
                 return;
             }
+            if (window.__posterramaPaused) return;
 
             // Cycle to next session
             currentSessionIndex = (currentSessionIndex + 1) % nowPlayingSessions.length;
@@ -4730,6 +4798,7 @@
                 updateCinemaDisplay(media);
                 lastSessionId = session.ratingKey || session.key;
             }
+            updateTimelineBorderProgress(session);
         }, intervalMs);
     }
 
@@ -4740,6 +4809,8 @@
             log('Now Playing rotation stopped');
         }
     }
+
+    let nowPlayingToken = 0; // Changes whenever polling is started or stopped
 
     function startNowPlaying() {
         try {
@@ -4754,6 +4825,8 @@
                 return;
             }
 
+            const token = ++nowPlayingToken;
+            initialNowPlayingCheckDone = false;
             const intervalSeconds = nowPlayingConfig.updateIntervalSeconds || 15;
             const intervalMs = intervalSeconds * 1000;
 
@@ -4764,6 +4837,8 @@
 
             // Initialize device data first, then start checking
             initNowPlayingDeviceData().then(() => {
+                // Stopped or restarted while waiting
+                if (token !== nowPlayingToken) return;
                 // Initial check
                 debug('NOW PLAYING: Initial check', { timestamp: new Date().toISOString() });
                 checkNowPlaying();
@@ -4802,13 +4877,7 @@
             script.async = true;
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {
-                    window.PosterramaTimelineBorder.init(config);
-                    // Keep hidden until Now Playing is actually active.
-                    if (nowPlayingActive) {
-                        window.PosterramaTimelineBorder.show();
-                    } else {
-                        window.PosterramaTimelineBorder.hide();
-                    }
+                    startTimelineBorder(config);
                     log('Timeline border initialized');
                 }
             };
@@ -4818,14 +4887,22 @@
             document.head.appendChild(script);
         } else {
             // Already loaded, just init/update
-            window.PosterramaTimelineBorder.init(config);
+            startTimelineBorder(config);
+        }
+    }
 
-            // Keep hidden unless Now Playing is actually active.
-            if (nowPlayingActive) {
-                window.PosterramaTimelineBorder.show();
-            } else {
-                window.PosterramaTimelineBorder.hide();
-            }
+    let timelineSession = null; // Session whose progress the border shows
+
+    function startTimelineBorder(config) {
+        window.PosterramaTimelineBorder.init(config);
+        updateTimelineBorderAutoColor(timelineAutoColor);
+        // Keep hidden until Now Playing is actually active
+        if (nowPlayingActive) {
+            window.PosterramaTimelineBorder.show();
+            // The first session can have arrived before the script was loaded
+            if (timelineSession) updateTimelineBorderProgress(timelineSession);
+        } else {
+            window.PosterramaTimelineBorder.hide();
         }
     }
 
@@ -4834,6 +4911,7 @@
      * @param {object} session - Plex/Jellyfin session with viewOffset, duration, and state
      */
     function updateTimelineBorderProgress(session) {
+        timelineSession = session;
         if (!window.PosterramaTimelineBorder) return;
 
         // Use updateFromSession which handles paused state detection
@@ -4844,23 +4922,31 @@
      * Update Timeline Border auto color from poster dominant color
      * @param {string} color - Dominant color from poster (ton-sur-ton calculated)
      */
-    function updateTimelineBorderAutoColor(color) {
-        if (!window.PosterramaTimelineBorder) return;
-        if (!color) return;
+    function timelineUsesPosterColor() {
+        const { enabled, timelineBorder } = cinemaConfig.nowPlaying || {};
+        return !!enabled && !!timelineBorder?.enabled && timelineBorder.colorMode === 'auto';
+    }
 
-        // Calculate a brighter ton-sur-ton for better visibility
-        const brighterColor = calculateTonSurTonLight(color, 60);
-        window.PosterramaTimelineBorder.setAutoColor(brighterColor);
+    function updateTimelineBorderAutoColor(color) {
+        if (!color) return;
+        timelineAutoColor = color; // Needed again whenever the border is recreated
+        if (!window.PosterramaTimelineBorder) return;
+
+        // A lighter shade of the poster color, for better visibility
+        window.PosterramaTimelineBorder.setAutoColor(createTonSurTonColor(color, 'light'));
     }
 
     function stopNowPlaying() {
+        nowPlayingToken++;
         if (nowPlayingTimer) {
             clearInterval(nowPlayingTimer);
             nowPlayingTimer = null;
-            lastSessionId = null;
-            nowPlayingActive = false;
             log('Now Playing stopped');
         }
+        stopNowPlayingRotation();
+        lastSessionId = null;
+        nowPlayingActive = false;
+        nowPlayingSessions = [];
         // Destroy timeline border when Now Playing is stopped
         if (window.PosterramaTimelineBorder) {
             window.PosterramaTimelineBorder.destroy();
@@ -4884,7 +4970,13 @@
     };
 
     // ===== Auto-Initialize on DOM Ready =====
-    async function initWithCinemaConfig(config) {
+    let initPromise = null;
+    function initWithCinemaConfig(config) {
+        if (!initPromise) initPromise = runInit(config);
+        return initPromise;
+    }
+
+    async function runInit(config) {
         debug('Config loaded', config);
 
         // Initialize burn-in prevention (loads dynamically if enabled)
@@ -4923,7 +5015,7 @@
 
                 // Fallback: if no preview init arrives (e.g., direct /cinema?preview=1), load config.
                 setTimeout(() => {
-                    if (cinemaModeInitialized) return;
+                    if (initPromise) return;
                     (async () => {
                         const cfg = await loadCinemaConfig();
                         await initWithCinemaConfig(cfg);
@@ -5000,7 +5092,11 @@
     });
 
     // Recompute on resize to keep layout correct
-    window.addEventListener('resize', () => updatePosterLayout());
+    window.addEventListener('resize', () => {
+        updatePosterLayout();
+        fitHeader();
+        fitFooter();
+    });
 
     // Listen for live color updates from admin interface (postMessage)
     window.addEventListener('message', event => {
@@ -5072,7 +5168,7 @@
 
             case 'CINEMA_FRAME_COLOR_UPDATE':
                 if (data.color) {
-                    root.style.setProperty('--cinema-frame-color', data.color);
+                    setFrameColor(data.color);
                     cinemaConfig.poster.frameColor = data.color;
                     log('Live frame color update:', data.color);
                 }

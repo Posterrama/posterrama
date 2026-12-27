@@ -951,11 +951,12 @@ body.promo-site #promo-box.is-hidden {
 #poster {
     width: 100%; /* Fill container width */
     height: 100%; /* Fill container height */
-    background-size: contain; /* FIX: Use contain instead of cover to show full poster */
-    background-position: center center;
-    background-repeat: no-repeat; /* Prevent tiling */
     /* Gradient placeholder for instant LCP paint - improves perceived performance */
     background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 50%, #1a1a1a 100%);
+    /* After the shorthand above, which resets them: show the whole poster */
+    background-size: contain;
+    background-position: center center;
+    background-repeat: no-repeat;
     border-radius: 8px;
     position: relative;
     z-index: 1;
@@ -1065,7 +1066,32 @@ body.screensaver-mode #poster-wrapper {
 #meta-info #rating::before {
     content: '★';
     color: var(--plex-orange);
-    margin: 0 10px 0 15px;
+    margin: 0 6px 0 15px;
+}
+
+/* No star without a rating */
+#meta-info #rating:empty::before {
+    content: none;
+}
+
+#content-rating:not(:empty) {
+    margin-left: 15px;
+    padding: 1px 7px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-size: 0.85em;
+}
+
+/* --- Settings button (created by device-mgmt.js) --- */
+/* Only there while somebody uses a mouse or touches the screen; core.js sets the class. Most of
+   its styles are inline with !important, hence the clip and the margins. */
+body:not(.pointer-active) #pr-setup-btn:not(:focus) {
+    clip-path: circle(0);
+}
+
+/* Screensaver: above the playback controls at the bottom right, away from the clock */
+body[data-mode='screensaver'] #pr-setup-btn {
+    margin: calc(100vh - 160px) 0 0 calc(100vw - 110px);
 }
 
 /* --- Controls --- */
@@ -1250,25 +1276,18 @@ body.screensaver-mode #poster-wrapper {
 
     #poster-wrapper {
         filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.4));
-        /* Reset wrapper size to exactly fit the poster on mobile */
-        width: 25vw !important; /* Larger viewport width for mobile */
-        height: 37.5vw !important; /* Maintain 2:3 aspect ratio */
-        max-width: 100px !important; /* Larger max size for mobile */
-        max-height: 150px !important; /* Maintain aspect ratio */
-        min-width: 70px !important; /* Set minimum size to prevent too small */
-        min-height: 105px !important; /* Maintain aspect ratio */
         padding-left: 0 !important; /* Remove left padding that adds extra space */
     }
 
+    #poster-wrapper,
     #poster {
-        /* Larger poster for better visibility on mobile */
-        width: 25vw; /* Larger viewport width */
-        height: 37.5vw; /* Maintain 2:3 aspect ratio */
-        max-width: 100px; /* Larger max size for mobile */
-        max-height: 150px; /* Maintain aspect ratio */
-        min-width: 70px; /* Set minimum size to prevent too small */
-        min-height: 105px; /* Maintain aspect ratio */
-        flex-shrink: 0; /* Don't let poster shrink */
+        /* 2:3, about a quarter of the screen width */
+        width: 26vw !important;
+        height: 39vw !important;
+        min-width: 80px !important;
+        min-height: 120px !important;
+        max-width: 160px !important;
+        max-height: 240px !important;
     }
 
     /* Disable poster hover effects on touch devices */
@@ -2231,8 +2250,7 @@ body.promo-site.wallart-mode #promo-box {
 
     /* Mobile wallart posters should fill entire cell */
     .wallart-poster-item img {
-        object-fit: contain !important;
-        aspect-ratio: 2/3 !important;
+        object-fit: cover !important;
     }
 
     /* Ensure ALL controls and UI elements are hidden on mobile in wallart mode */
@@ -2271,26 +2289,6 @@ body.promo-site.wallart-mode #promo-box {
         transform-origin: initial !important;
     }
 
-    /* Further reduce poster size on very small screens */
-    #poster-wrapper {
-        width: 20vw !important;
-        height: 30vw !important;
-        max-width: 85px !important;
-        max-height: 127px !important;
-        min-width: 65px !important;
-        min-height: 97px !important;
-    }
-
-    #poster {
-        width: 20vw;
-        height: 30vw;
-        max-width: 85px;
-        max-height: 127px;
-        min-width: 65px;
-        min-height: 97px;
-        position: relative;
-    }
-
     body.wallart-mode #wallart-grid {
         grid-template-columns: repeat(2, 1fr);
         gap: 0px; /* Remove gap to fill entire screen */
@@ -2300,8 +2298,7 @@ body.promo-site.wallart-mode #promo-box {
 
     /* Very small screens - posters should fill entire cell */
     .wallart-poster-item img {
-        object-fit: contain !important;
-        aspect-ratio: 2/3 !important;
+        object-fit: cover !important;
     }
 }
 
@@ -2317,27 +2314,6 @@ body.promo-site.wallart-mode #promo-box {
         min-height: 105px !important;
         transform: none !important;
         transform-origin: initial !important;
-    }
-
-    #poster-wrapper {
-        width: 80px !important;
-        height: 120px !important;
-        max-width: 80px !important;
-        max-height: 120px !important;
-        min-width: 80px !important;
-        min-height: 120px !important;
-        padding-left: 0 !important;
-        margin-left: 0 !important;
-    }
-
-    #poster {
-        width: 80px !important;
-        height: 120px !important;
-        max-width: 80px !important;
-        max-height: 120px !important;
-        min-width: 80px !important;
-        min-height: 120px !important;
-        position: relative;
     }
 
     /* More padding for text on small screens */
@@ -2369,14 +2345,6 @@ body.promo-site.wallart-mode #promo-box {
     /* Override content-scale calculations for mobile */
     #info-container {
         gap: 12px !important; /* Fixed gap, no scaling */
-    }
-
-    #poster-wrapper {
-        /* Disable all dynamic calculations */
-        width: 70px !important;
-        height: 105px !important;
-        min-height: 105px !important;
-        min-width: 70px !important;
     }
 }
 
@@ -2410,4 +2378,13 @@ body.orientation-landscape-flipped {
     left: 0;
     width: 100vw;
     height: 100vh;
+}
+
+/* Reduced motion: poster effects only fade */
+@media (prefers-reduced-motion: reduce) {
+    body.cinema-mode .poster-effect-zoom,
+    body.cinema-mode .poster-effect-blur,
+    body.cinema-mode .poster-effect-rotate {
+        animation-name: fade-in;
+    }
 }

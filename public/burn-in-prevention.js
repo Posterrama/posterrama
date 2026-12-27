@@ -210,16 +210,8 @@
         // Apply transformation
         const transform = `translate(${_currentShift.x.toFixed(2)}px, ${_currentShift.y.toFixed(2)}px)`;
 
-        // Apply to root content container if exists, otherwise documentElement
-        const container =
-            document.querySelector('.posterrama-root') ||
-            document.querySelector('.screensaver-container') ||
-            document.querySelector('.wallart-container') ||
-            document.querySelector('.cinema-container') ||
-            _rootElement;
-
-        if (container) {
-            container.style.transform = transform;
+        if (_rootElement) {
+            _rootElement.style.transform = transform;
         }
     }
 
@@ -246,14 +238,17 @@
      * Discover static UI elements that need protection
      */
     function discoverStaticElements() {
-        _staticElements = [];
-        _elementPositions = [];
+        // Drop elements that are gone, keep the original position of the others
+        _elementPositions = _elementPositions.filter(pos => pos.element.isConnected);
+        _staticElements = _elementPositions.map(pos => pos.element);
 
         // Common static element selectors
         const selectors = [
             '#clock',
             '#clock-widget',
+            '#time-widget',
             '.clock-widget',
+            '#clearlogo',
             '#logo',
             '.site-logo',
             '#header',
@@ -267,13 +262,19 @@
         selectors.forEach(selector => {
             const elements = document.querySelectorAll(selector);
             elements.forEach(el => {
-                if (el && !_staticElements.includes(el)) {
+                // An element inside one that already moves would move twice
+                if (el && !_staticElements.some(known => known.contains(el))) {
                     _staticElements.push(el);
                     // Store original position
                     const rect = el.getBoundingClientRect();
                     const computed = window.getComputedStyle(el);
                     _elementPositions.push({
                         element: el,
+                        // The offset is added to the transform the element already has
+                        baseTransform:
+                            computed.transform && computed.transform !== 'none'
+                                ? computed.transform
+                                : '',
                         originalTop: computed.top,
                         originalLeft: computed.left,
                         originalRight: computed.right,
@@ -292,7 +293,10 @@
      * Cycle static element positions
      */
     function cycleElements() {
-        if (!_enabled || _staticElements.length === 0) return;
+        if (!_enabled) return;
+        // Header, footer and logo can be added or replaced after the start
+        discoverStaticElements();
+        if (_staticElements.length === 0) return;
 
         const fadeMs = _config.elementCycling.fadeMs || 500;
 
@@ -304,16 +308,22 @@
             const offsetX = Math.round((Math.random() - 0.5) * 20);
             const offsetY = Math.round((Math.random() - 0.5) * 10);
 
-            // Apply with fade transition
+            // Apply with fade transition, and put the element's own styles back afterwards
+            const { opacity, transition } = el.style;
+            const isVisible = parseFloat(window.getComputedStyle(el).opacity) > 0;
             el.style.transition = `transform ${fadeMs}ms ease-in-out, opacity ${fadeMs / 2}ms ease-in-out`;
 
             // Fade out slightly, move, fade back
-            el.style.opacity = '0.7';
+            if (isVisible) el.style.opacity = '0.7';
 
             setTimeout(() => {
-                el.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
-                el.style.opacity = '1';
+                el.style.transform =
+                    `translate(${offsetX}px, ${offsetY}px) ${pos.baseTransform}`.trim();
+                if (isVisible) el.style.opacity = opacity;
             }, fadeMs / 2);
+            setTimeout(() => {
+                el.style.transition = transition;
+            }, fadeMs * 2);
         });
     }
 

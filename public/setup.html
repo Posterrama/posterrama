@@ -12,10 +12,7 @@
         <link rel="stylesheet" href="/admin.css" />
         <link
             rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-            integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
-            crossorigin="anonymous"
-            referrerpolicy="no-referrer"
+            href="/vendor/fontawesome/css/all.min.css"
         />
     </head>
     <body>
@@ -34,9 +31,11 @@
                     <p style="text-align:center; margin:0 0 1.25rem; font-size:.85rem; line-height:1.4; color: var(--color-text-secondary);">Create an administrator account to continue.</p>
                     <form id="admin-form" class="form-compact">
                         <div class="form-group">
+                            <label for="username">Username</label>
                             <input type="text" id="username" name="username" required placeholder="Admin username" autocomplete="username" />
                         </div>
                         <div class="form-group">
+                            <label for="password">Password</label>
                             <input type="password" id="password" name="password" required minlength="8" placeholder="Password (min 8 chars)" autocomplete="new-password" />
                         </div>
                         <div class="auth-actions">
@@ -95,17 +94,18 @@
                         <li>Install an authenticator app (Google Authenticator, Authy, Microsoft Authenticator, etc.)</li>
                         <li>Scan the QR code below with your authenticator app</li>
                         <li>Enter the 6-digit code from your app to complete setup</li>
-                        <li><strong>Note:</strong> This verification also tests your first login with 2FA</li>
+                        <li><strong>Note:</strong> Your account is created after the code has been verified</li>
                     </ol>
                     <div id="qr-container" style="text-align:center; margin:1.25rem 0">
                         <!-- QR code will be inserted here -->
                     </div>
-                    <form id="verify-2fa-form" onsubmit="event.preventDefault(); verify2FA(document.getElementById('token').value);" class="form-compact">
+                    <form id="verify-2fa-form" class="form-compact">
                         <div class="form-group">
-                            <input type="text" id="token" name="token" maxlength="6" placeholder="6-digit code" required style="text-align:center; letter-spacing:.25rem;" />
+                            <label for="token">Verification code</label>
+                            <input type="text" id="token" name="token" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="6-digit code" required style="text-align:center; letter-spacing:.25rem;" />
                         </div>
                         <div class="step-actions">
-                            <button type="button" id="back-to-choice" class="btn auth-btn-secondary btn-sm" onclick="goBackToStep2()"><i class="fas fa-arrow-left"></i><span>Back</span></button>
+                            <button type="button" id="back-to-choice" class="btn auth-btn-secondary btn-sm"><i class="fas fa-arrow-left"></i><span>Back</span></button>
                             <button type="submit" class="btn auth-btn-primary btn-sm" style="flex:1"><i class="fas fa-check"></i><span>Verify & Complete</span></button>
                         </div>
                     </form>
@@ -113,7 +113,7 @@
                 </div>
             </div>
         </div>
-        <!-- Setup complete message, only tonen als ?complete=1 in de URL staat -->
+        <!-- Setup complete message, only shown when ?complete=1 is in the URL -->
         <script>
             let adminCredentials = null;
 
@@ -158,7 +158,7 @@
                 // Step 2: 2FA choice
                 skip2faBtn.addEventListener('click', async function () {
                     // Complete setup without 2FA
-                    await completeSetup(false);
+                    await completeSetup();
                 });
 
                 enable2faBtn.addEventListener('click', async function () {
@@ -171,118 +171,84 @@
                 // Step 3: 2FA verification
                 verify2faForm.addEventListener('submit', async function (e) {
                     e.preventDefault();
-                    const token = document.getElementById('token').value;
+                    const token = document.getElementById('token').value.trim();
                     const err3 = document.getElementById('errorStep3');
                     if (err3) { err3.textContent=''; err3.classList.remove('show'); }
-                    if (token.length !== 6) {
+                    if (!/^\d{6}$/.test(token)) {
                         if (err3) { err3.textContent='Please enter a 6-digit code'; err3.classList.add('show'); }
                         return;
                     }
                     await verify2FA(token);
                 });
 
-                backToChoiceBtn.addEventListener('click', function () {
-                    step3.style.display = 'none';
-                    step2.style.display = 'block';
-                });
+                backToChoiceBtn.addEventListener('click', goBackToStep2);
             });
 
-            async function completeSetup(with2FA = false) {
+            function showStepError(step, message) {
+                const box = document.getElementById(`errorStep${step}`);
+                if (!box) return;
+                box.textContent = message || '';
+                box.classList.toggle('show', Boolean(message));
+            }
+
+            // Posts to /admin/setup and returns the JSON answer; throws with the server's message on failure
+            async function postSetup(fields) {
+                const response = await fetch('/admin/setup', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        Accept: 'application/json',
+                    },
+                    body: new URLSearchParams({
+                        username: adminCredentials.username,
+                        password: adminCredentials.password,
+                        ...fields,
+                    }),
+                });
+                let data = null;
                 try {
+                    data = await response.json();
+                } catch (_) {
+                    // Not JSON (e.g. an error page from a proxy); handled below
+                }
+                if (!response.ok || !data) {
+                    throw new Error((data && data.error) || `Server returned status ${response.status}`);
+                }
+                return data;
+            }
 
-                    const response = await fetch('/admin/setup', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: new URLSearchParams({
-                            username: adminCredentials.username,
-                            password: adminCredentials.password,
-                            enable2fa: with2FA ? 'true' : 'false',
-                        }),
-                    });
-
-                    if (response.ok) {
-                        window.location.href = '/setup.html?complete=1';
-                    } else {
-                        const error = await response.text();
-                        console.error('❌ Setup failed:', error);
-                        const err2 = document.getElementById('errorStep2');
-                        if (err2) { err2.textContent='Setup failed: ' + error; err2.classList.add('show'); }
-                    }
+            async function completeSetup() {
+                showStepError(2, '');
+                const buttons = document.querySelectorAll('#step2 button');
+                buttons.forEach(b => (b.disabled = true));
+                try {
+                    await postSetup({ enable2fa: 'false' });
+                    window.location.href = '/setup.html?complete=1';
                 } catch (error) {
-                    console.error('💥 Setup error:', error);
-                    const err2 = document.getElementById('errorStep2');
-                    if (err2) { err2.textContent='Setup failed: ' + error.message; err2.classList.add('show'); }
+                    console.error('Setup error:', error);
+                    showStepError(2, 'Setup failed: ' + error.message);
+                    buttons.forEach(b => (b.disabled = false));
                 }
             }
 
             async function initiate2FASetup() {
+                showStepError(2, '');
+                showStepError(3, '');
+                document.getElementById('token').value = '';
+                document.getElementById('qr-container').textContent = '';
                 try {
-
-                    // Create admin account with 2FA enabled
-                    const setupResponse = await fetch('/admin/setup', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: new URLSearchParams({
-                            username: adminCredentials.username,
-                            password: adminCredentials.password,
-                            enable2fa: 'true', // Create account with 2FA enabled
-                        }),
-                    });
-
-
-                    if (!setupResponse.ok) {
-                        const errorText = await setupResponse.text();
-                        console.error('❌ Admin account creation failed:', errorText);
-                        throw new Error('Failed to create admin account: ' + errorText);
-                    }
-
-                    const setupData = await setupResponse.json();
-
-                    // If setup included QR code, show it
-                    if (setupData.qrCodeDataUrl) {
-                        document.getElementById('qr-container').innerHTML =
-                            `<img src="${setupData.qrCodeDataUrl}" alt="QR Code">`;
-                    } else {
-                        console.warn('No QR code in setup response, requesting separate 2FA setup');
-
-                        // Login first to get session
-                        const loginResponse = await fetch('/admin/login', {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                            body: new URLSearchParams({
-                                username: adminCredentials.username,
-                                password: adminCredentials.password,
-                            }),
-                        });
-
-                        if (!loginResponse.ok) {
-                            throw new Error('Failed to login after account creation');
-                        }
-
-                        // Now request 2FA setup
-                        const tfaResponse = await fetch('/api/admin/2fa/setup', {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: { 'Cache-Control': 'no-cache' },
-                        });
-
-                        if (!tfaResponse.ok) {
-                            const errorText = await tfaResponse.text();
-                            throw new Error('Failed to setup 2FA: ' + errorText);
-                        }
-
-                        const tfaData = await tfaResponse.json();
-                        document.getElementById('qr-container').innerHTML =
-                            `<img src="${tfaData.qrCodeDataUrl}" alt="QR Code">`;
-                    }
+                    // Nothing is saved yet: the server keeps the secret until the code is verified
+                    const setupData = await postSetup({ enable2fa: 'true' });
+                    const img = document.createElement('img');
+                    img.src = setupData.qrCodeDataUrl;
+                    img.alt = 'QR code for your authenticator app';
+                    document.getElementById('qr-container').replaceChildren(img);
+                    document.getElementById('token').focus();
                 } catch (error) {
-                    console.error('💥 2FA setup error:', error);
-                    const err2 = document.getElementById('errorStep2');
-                    if (err2) { err2.textContent='2FA setup failed: ' + error.message; err2.classList.add('show'); }
-                    // Return to step 2 for user to choose again
-                    document.getElementById('step3').style.display = 'none';
-                    document.getElementById('step2').style.display = 'block';
+                    console.error('2FA setup error:', error);
+                    goBackToStep2();
+                    showStepError(2, '2FA setup failed: ' + error.message);
                 }
             }
 
@@ -297,37 +263,14 @@
                     return;
                 }
                 verify2FA.isRunning = true;
+                showStepError(3, '');
 
                 try {
-
-                    // First, we need to login to establish a session for 2FA verification
-                    const loginResponse = await fetch('/admin/login', {
-                        method: 'POST',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: new URLSearchParams({
-                            username: adminCredentials.username,
-                            password: adminCredentials.password,
-                            totp_code: token, // Include 2FA code in login
-                        }),
-                    });
-
-
-                    if (!loginResponse.ok) {
-                        const errorText = await loginResponse.text();
-                        console.error('❌ Login with 2FA failed:', errorText);
-                        const err3 = document.getElementById('errorStep3');
-                        if (err3) { err3.textContent='Verification failed: Invalid code or login error'; err3.classList.add('show'); }
-                        return;
-                    }
-
-
-                    // Login successful with 2FA, setup is complete
-                    window.location.href = '/setup.html?complete=1';
+                    await postSetup({ enable2fa: 'true', totp_code: token });
+                    window.location.href = '/setup.html?complete=1&tfa=1';
                 } catch (error) {
-                    console.error('💥 2FA verification error:', error);
-                    const err3 = document.getElementById('errorStep3');
-                    if (err3) { err3.textContent='Verification failed: ' + error.message; err3.classList.add('show'); }
+                    console.error('2FA verification error:', error);
+                    showStepError(3, 'Verification failed: ' + error.message);
                 } finally {
                     verify2FA.isRunning = false;
                 }
@@ -335,9 +278,11 @@
 
             // Original setup complete handling
             if (window.location.search.includes('complete=1')) {
+                const with2FA = new URLSearchParams(window.location.search).get('tfa') === '1';
                 const msg = document.createElement('div');
+                msg.setAttribute('role', 'status');
                 msg.className = 'setup-complete-message';
-                msg.innerHTML = `<i class='fas fa-rocket'></i> <strong>Setup complete with 2FA!<br>You can now log in.<br>Redirecting shortly...</strong>`;
+                msg.innerHTML = `<i class='fas fa-rocket'></i> <strong>Setup complete${with2FA ? ' with 2FA' : ''}!<br>You can now log in.<br>Redirecting shortly...</strong>`;
                 document.querySelector('.auth-container').prepend(msg);
                 const style = document.createElement('style');
                 style.textContent = `.setup-complete-message {\n  margin: 2rem auto 1rem auto;\n  padding: 2rem 1.5rem;\n  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);\n  border-left: 5px solid #6366f1;\n  color: #e0e7ff;\n  font-size: 1.15rem;\n  font-weight: 500;\n  box-shadow: 0 8px 32px rgba(99,102,241,0.18);\n  border-radius: 14px;\n  text-align: center;\n  letter-spacing: 0.01em;\n  max-width: 400px;\n}\n.setup-complete-message strong {\n  color: #a5b4fc;\n  font-weight: 600;\n  display: block;\n  margin-top: 0.5rem;\n}\n.setup-complete-message i.fa-rocket {\n  color: #6366f1;\n  margin-right: 0.8rem;\n  font-size: 1.5rem;\n  vertical-align: middle;\n}`;

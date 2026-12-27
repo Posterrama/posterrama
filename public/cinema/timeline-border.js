@@ -68,6 +68,9 @@
             return;
         }
 
+        // Remove an existing border first: destroy() also resets the state set below
+        if (_container) destroy();
+
         _enabled = true;
         _isPaused = false;
         createBorderElement();
@@ -276,11 +279,6 @@
      * Each one animates its width/height to show progress
      */
     function createBorderElement() {
-        // Remove existing if any
-        if (_container) {
-            destroy();
-        }
-
         const thickness = _config.thickness || 3;
         const color = getCurrentColor(0);
 
@@ -428,6 +426,12 @@
     function applyProgress(percent) {
         if (!_progressBorder) return;
 
+        // While paused the full border pulses: only remember where to continue
+        if (_pauseAnimationFrame) {
+            _pausedOriginalProgress = percent;
+            return;
+        }
+
         const top = _progressBorder.top;
         const right = _progressBorder.right;
         const bottom = _progressBorder.bottom;
@@ -530,14 +534,14 @@
         if (_pauseAnimationFrame) return;
 
         // Store original progress to restore later
-        _pausedOriginalProgress = _currentProgress;
+        _pausedOriginalProgress = _targetProgress;
 
         // Determine the pause color
         // For gradient mode: use the interpolated color at current progress
         // For other modes: use the configured color or auto color
         let pauseColor;
         if (_config.gradient) {
-            pauseColor = interpolateGradientColor(_currentProgress);
+            pauseColor = interpolateGradientColor(_targetProgress);
         } else if (_config.colorMode === 'auto' && _autoColor) {
             pauseColor = _autoColor;
         } else {

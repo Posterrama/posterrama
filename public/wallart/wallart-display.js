@@ -180,10 +180,335 @@
             paused: false,
             refreshNow: null,
             startRetries: 0,
+            startTimer: null,
             mediaFetchPromise: null,
+            running: false,
+            cells: [],
+            cards: null,
         };
 
+        const prefersReducedMotion = () => {
+            try {
+                return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            } catch (_) {
+                return false;
+            }
+        };
+
+        // Throttled live heartbeat trigger to reflect updates immediately
+        // Trigger immediate heartbeat on poster change
+        // Simple debounce to prevent duplicate calls within 500ms
+        const triggerLiveBeat = () => {
+            try {
+                const dev = window.PosterramaDevice;
+                if (!dev || typeof dev.beat !== 'function') return;
+                const now = Date.now();
+                const until = window.__posterramaBeatCooldownUntil || 0;
+                if (now < until) return;
+                window.__posterramaBeatCooldownUntil = now + 500;
+                dev.beat();
+            } catch (_) {
+                /* noop */
+            }
+        };
+
+        // Playback API and keyboard handling are shared by all layouts and survive a rebuild, so
+        // they are set up only once per page.
+        let pauseIndicatorEl = null;
+        let controlsInstalled = false;
+        const installControls = () => {
+            if (controlsInstalled) return;
+            controlsInstalled = true;
+
+            // === Pause Indicator (shared between playback API and keyboard handler) ===
+            const createPauseIndicator = () => {
+                if (pauseIndicatorEl) return;
+                pauseIndicatorEl = document.createElement('div');
+                pauseIndicatorEl.className = 'wallart-pause-indicator';
+                pauseIndicatorEl.innerHTML = `
+                            <div class="pause-icon">
+                                <span class="pause-bar"></span>
+                                <span class="pause-bar"></span>
+                            </div>
+                            <span class="pause-text">PAUSED</span>
+                        `;
+                pauseIndicatorEl.style.cssText = `
+                            position: fixed;
+                            top: 50%;
+                            left: 50%;
+                            transform: translate(-50%, -50%) scale(0.8);
+                            display: flex;
+                            flex-direction: column;
+                            align-items: center;
+                            gap: 1rem;
+                            padding: 2rem 3rem;
+                            background: rgba(0, 0, 0, 0.3);
+                            backdrop-filter: blur(10px);
+                            -webkit-backdrop-filter: blur(10px);
+                            border-radius: 16px;
+                            border: 1px solid rgba(255, 255, 255, 0.1);
+                            opacity: 0;
+                            visibility: hidden;
+                            transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s;
+                            z-index: 10050;
+                        `;
+                const icon = pauseIndicatorEl.querySelector('.pause-icon');
+                if (icon) icon.style.cssText = 'display: flex; gap: 0.5rem;';
+                pauseIndicatorEl.querySelectorAll('.pause-bar').forEach(bar => {
+                    bar.style.cssText =
+                        'display: block; width: 0.75rem; height: 3rem; background: #fff; border-radius: 0.25rem;';
+                });
+                const text = pauseIndicatorEl.querySelector('.pause-text');
+                if (text)
+                    text.style.cssText =
+                        'font-size: 1.25rem; font-weight: 600; color: #fff; letter-spacing: 0.2em; text-transform: uppercase;';
+                document.body.appendChild(pauseIndicatorEl);
+            };
+
+            const showPauseIndicator = () => {
+                // Check if pause indicator is enabled in config (default: true)
+                const cfg = window.appConfig || window.__serverConfig;
+                if (cfg?.pauseIndicator?.enabled === false) return;
+                if (!pauseIndicatorEl) createPauseIndicator();
+                pauseIndicatorEl.style.opacity = '1';
+                pauseIndicatorEl.style.visibility = 'visible';
+                pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(1)';
+            };
+
+            const hidePauseIndicator = () => {
+                if (pauseIndicatorEl) {
+                    pauseIndicatorEl.style.opacity = '0';
+                    pauseIndicatorEl.style.visibility = 'hidden';
+                    pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(0.8)';
+                }
+            };
+
+            // Minimal playback hooks so device-mgmt commands log and act
+            try {
+                window.__posterramaPlayback = {
+                    next: () => {
+                        try {
+                            _state.paused = false;
+                            _state.isPinned = false;
+                            _state.pinnedMediaId = null;
+                            window.__posterramaPaused = false;
+                            hidePauseIndicator();
+                            _state.refreshNow && _state.refreshNow();
+                            triggerLiveBeat();
+                        } catch (_) {
+                            /* ignore playback next */
+                        }
+                    },
+                    prev: () => {
+                        try {
+                            _state.paused = false;
+                            _state.isPinned = false;
+                            _state.pinnedMediaId = null;
+                            window.__posterramaPaused = false;
+                            hidePauseIndicator();
+                            _state.refreshNow && _state.refreshNow();
+                            triggerLiveBeat();
+                        } catch (_) {
+                            /* ignore playback prev */
+                        }
+                    },
+                    pause: () => {
+                        _state.paused = true;
+                        try {
+                            window.__posterramaPaused = true;
+                        } catch (_) {
+                            /* ignore flag */
+                        }
+                        showPauseIndicator();
+                        try {
+                            triggerLiveBeat();
+                        } catch (_) {
+                            /* noop */
+                        }
+                    },
+                    resume: () => {
+                        _state.paused = false;
+                        _state.isPinned = false;
+                        _state.pinnedMediaId = null;
+                        try {
+                            window.__posterramaPaused = false;
+                        } catch (_) {
+                            /* ignore flag */
+                        }
+                        hidePauseIndicator();
+                        try {
+                            triggerLiveBeat();
+                        } catch (_) {
+                            /* noop */
+                        }
+                        try {
+                            _state.refreshNow && _state.refreshNow();
+                        } catch (_) {
+                            /* ignore refresh */
+                        }
+                    },
+                    remoteKey: key => {
+                        try {
+                            switch (key) {
+                                case 'left':
+                                    window.__posterramaPlayback.prev();
+                                    break;
+                                case 'right':
+                                    window.__posterramaPlayback.next();
+                                    break;
+                            }
+                        } catch (_) {
+                            /* ignore remote key */
+                        }
+                    },
+                };
+            } catch (_) {
+                /* expose playback best-effort */
+            }
+
+            // === D-pad / Remote Control Keyboard Handler ===
+            try {
+                const togglePause = () => {
+                    if (_state.paused) {
+                        window.__posterramaPlayback.resume();
+                    } else {
+                        window.__posterramaPlayback.pause();
+                    }
+                };
+
+                document.addEventListener('keydown', e => {
+                    const tag = e.target && e.target.tagName;
+                    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+                    switch (e.key) {
+                        case 'ArrowRight':
+                            e.preventDefault();
+                            window.__posterramaPlayback.next();
+                            break;
+                        case 'ArrowLeft':
+                            e.preventDefault();
+                            window.__posterramaPlayback.prev();
+                            break;
+                        case ' ':
+                        case 'Enter':
+                        case 'MediaPlayPause':
+                            e.preventDefault();
+                            togglePause();
+                            break;
+                        case 'MediaPause':
+                            e.preventDefault();
+                            if (!_state.paused) {
+                                window.__posterramaPlayback.pause();
+                            }
+                            break;
+                        case 'MediaPlay':
+                            e.preventDefault();
+                            if (_state.paused) {
+                                window.__posterramaPlayback.resume();
+                            }
+                            break;
+                    }
+                });
+            } catch (_) {
+                /* D-pad init best-effort */
+            }
+        };
+
+        const posterId = poster => poster && (poster.id || poster.title || poster.posterUrl);
+
+        // Ids of the posters around a position: touching along a side, or at a corner only
+        const getNeighbors = (cell, cells, posters) => {
+            const adjacent = new Set();
+            const diagonal = new Set();
+            if (!cell) return { adjacent, diagonal };
+            cells.forEach((other, i) => {
+                if (other === cell || !posters[i]) return;
+                // Distance between the two rectangles: 0 = touching
+                const dr = Math.max(other.r - (cell.r + cell.h), cell.r - (other.r + other.h));
+                const dc = Math.max(other.c - (cell.c + cell.w), cell.c - (other.c + other.w));
+                if (dr > 0 || dc > 0) return;
+                (dr === 0 && dc === 0 ? diagonal : adjacent).add(posterId(posters[i]));
+            });
+            return { adjacent, diagonal };
+        };
+
+        // Fetch media through the page helper, with at most one request at a time
+        const requestMedia = () => {
+            if (_state.mediaFetchPromise || typeof window.fetchMedia !== 'function') return;
+            const promise = Promise.resolve()
+                .then(() => window.fetchMedia(true))
+                .catch(() => false)
+                .then(() => {
+                    if (_state.mediaFetchPromise === promise) _state.mediaFetchPromise = null;
+                });
+            _state.mediaFetchPromise = promise;
+        };
+
+        // Identifies where the media comes from, to discard a refresh that a settings change overtook
+        const mediaSourceKey = () => {
+            const mode = window.appConfig?.wallartMode || {};
+            return JSON.stringify([
+                mode.gamesOnly === true,
+                mode.musicMode?.enabled === true,
+                mode.musicMode?.displayStyle,
+                mode.layoutVariant,
+            ]);
+        };
+
+        let mediaRefreshStarted = false;
+        const startMediaRefresh = () => {
+            if (mediaRefreshStarted || !window.PosterramaCore?.startMediaRefresh) return;
+            mediaRefreshStarted = true;
+            window.PosterramaCore.startMediaRefresh(async () => {
+                if (typeof window.fetchMediaItems !== 'function') return true;
+                const source = mediaSourceKey();
+                const items = await window.fetchMediaItems(true);
+                if (!Array.isArray(items) || items.length === 0) return false;
+                if (source === mediaSourceKey()) api.updateMediaQueue(items);
+                return true;
+            });
+        };
+
+        // The layout is computed in pixels, so rebuild it after the screen size changes
+        let resizeTimer = null;
+        let builtSize = { w: 0, h: 0 };
+        const onResize = () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (!_state.running) return;
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                // Ignore small height changes: a mobile address bar that slides in or out
+                const heightChange = Math.abs(h - builtSize.h) / Math.max(1, builtSize.h);
+                if (w === builtSize.w && heightChange < 0.15) return;
+                applyWallartOrientation(window.appConfig?.wallartMode?.orientation || 'auto');
+                api.start(_state.wallartConfig);
+            }, 400);
+        };
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+
         const api = {
+            // Replace the media list without changing what is on screen. The array is updated in
+            // place because the running timers hold a reference to it.
+            updateMediaQueue(items) {
+                if (!Array.isArray(items) || items.length === 0) return;
+                const queue = _state.mediaQueue;
+                queue.length = 0;
+                items.forEach(item => queue.push(item));
+                window.mediaQueue = queue;
+
+                _state.usedPosters.clear();
+                _state.currentPosters.forEach(poster => {
+                    const id = poster && (poster.id || poster.title || poster.posterUrl);
+                    if (id) _state.usedPosters.add(id);
+                });
+
+                if (_state.cards) _state.cards.updateMedia(queue);
+                if (window.ParallaxScrolling && window.ParallaxScrolling.isActive()) {
+                    window.ParallaxScrolling.setPosters(queue);
+                }
+            },
             // Pure helper: compute grid sizing and placement
             calculateLayout(density = 'medium') {
                 const screenWidth = window.innerWidth;
@@ -230,70 +555,35 @@
                     densityFactor = densityFactor * 0.5; // Double the effective density for preview (classic layouts only)
                 }
 
-                // Calculate optimal poster width based on screen width and density
-                const optimalPosterWidth = Math.max(1, Math.round(screenWidth * densityFactor));
-                const optimalPosterHeight = Math.max(
+                // The cells fill the screen exactly, edge to edge. Pick the number of columns (close
+                // to the density setting) and rows for which a cell comes closest to the shape of a
+                // poster; the images are cropped slightly to make up for the difference.
+                const wantedCols = Math.max(
                     1,
-                    Math.round(optimalPosterWidth / posterAspectRatio)
+                    Math.floor(screenWidth / Math.max(1, Math.round(screenWidth * densityFactor)))
                 );
-
-                // Calculate how many posters fit
-                let cols = Math.floor(screenWidth / optimalPosterWidth);
-                let rows = Math.floor(availableHeight / optimalPosterHeight);
-
-                if (!Number.isFinite(cols) || cols < 1) cols = 1;
-                if (!Number.isFinite(rows) || rows < 1) rows = 1;
-
-                // Calculate poster dimensions with aspect ratio
-                const actualPosterWidth = Math.max(1, Math.floor(screenWidth / cols));
-                const actualPosterHeight = Math.max(
-                    1,
-                    Math.round(actualPosterWidth / posterAspectRatio)
-                );
-
-                // Check if we can fit the calculated height
-                let finalRows = rows;
-                let finalPosterHeight = actualPosterHeight;
-                let finalPosterWidth = actualPosterWidth;
-
-                // Grid optimization - fit as many posters as possible
-                {
-                    const calculatedGridHeight = rows * actualPosterHeight;
-                    const remainingHeight = availableHeight - calculatedGridHeight;
-
-                    if (remainingHeight > actualPosterHeight * 0.4) {
-                        const newRows = rows + 1;
-                        const heightPerRow = Math.floor(availableHeight / newRows);
-                        const widthForHeight = Math.round(heightPerRow * posterAspectRatio);
-                        if (widthForHeight * cols <= screenWidth) {
-                            finalRows = newRows;
-                            finalPosterHeight = heightPerRow;
-                            finalPosterWidth = widthForHeight;
-                        } else {
-                            finalPosterHeight = Math.floor(availableHeight / rows);
-                            finalPosterWidth = Math.round(finalPosterHeight * posterAspectRatio);
-                            if (finalPosterWidth * cols > screenWidth) {
-                                finalPosterWidth = Math.floor(screenWidth / cols);
-                                finalPosterHeight = Math.round(
-                                    finalPosterWidth / posterAspectRatio
-                                );
-                            }
-                        }
-                    } else if (remainingHeight < 0) {
-                        finalPosterHeight = Math.floor(availableHeight / rows);
-                        finalPosterWidth = Math.round(finalPosterHeight * posterAspectRatio);
+                let cols = wantedCols;
+                let finalRows = 1;
+                let bestScore = Infinity;
+                [wantedCols, wantedCols + 1, wantedCols - 1].forEach(candidate => {
+                    if (candidate < 1) return;
+                    const idealHeight = screenWidth / candidate / posterAspectRatio;
+                    const candidateRows = Math.max(1, Math.round(availableHeight / idealHeight));
+                    const stretch = availableHeight / candidateRows / idealHeight;
+                    // Only leave the configured density for a clearly better fit
+                    const score =
+                        Math.abs(Math.log(stretch)) + (candidate === wantedCols ? 0 : 0.04);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        cols = candidate;
+                        finalRows = candidateRows;
                     }
-                } // End of else block for music mode skip
+                });
 
-                // Full-bleed: upsize posters to ensure 100% screen coverage
-                // Use ceil instead of floor to allow edge posters to overflow (clipped by CSS)
-                finalPosterWidth = Math.ceil(screenWidth / cols);
-                finalPosterHeight = Math.ceil(finalPosterWidth / posterAspectRatio);
-
-                const gridWidth = cols * finalPosterWidth;
-                const gridHeight = finalRows * finalPosterHeight;
-
-                // Full-bleed: no centering, align to edges (0,0)
+                const finalPosterWidth = screenWidth / cols;
+                const finalPosterHeight = availableHeight / finalRows;
+                const gridWidth = screenWidth;
+                const gridHeight = availableHeight;
                 const gridLeft = 0;
                 const gridTop = 0;
 
@@ -302,7 +592,7 @@
                 const coverage = ((gridWidth * gridHeight) / (screenWidth * availableHeight)) * 100;
 
                 logDebug(
-                    `Wallart Layout: ${cols}x${finalRows} = ${posterCount} posters, ${Math.round(coverage)}% coverage, ${finalPosterWidth}x${finalPosterHeight}px each`
+                    `Wallart Layout: ${cols}x${finalRows} = ${posterCount} posters, ${Math.round(coverage)}% coverage, ${Math.round(finalPosterWidth)}x${Math.round(finalPosterHeight)}px each`
                 );
 
                 return {
@@ -328,57 +618,6 @@
                     // Reset per-start one-shot signals (e.g., loader hide on first poster)
                     _state.__contentReadySignaled = false;
 
-                    // Check if parallax depth mode is enabled
-                    const animationType = (wallartConfig.animationType || '').toLowerCase();
-                    if (animationType === 'parallaxdepth') {
-                        // Delegate to parallax scrolling module
-                        console.log('[Wallart] Starting parallax depth mode');
-
-                        if (!window.ParallaxScrolling) {
-                            console.error('[Wallart] ParallaxScrolling module not loaded');
-                            return;
-                        }
-
-                        // Get media queue
-                        const mediaQueue = Array.isArray(window.mediaQueue)
-                            ? window.mediaQueue
-                            : [];
-                        if (mediaQueue.length === 0) {
-                            console.error('[Wallart] No media available for parallax mode');
-                            return;
-                        }
-
-                        // Stop any existing wallart grid
-                        api.stop();
-
-                        // Start parallax scrolling
-                        window.ParallaxScrolling.init(wallartConfig, mediaQueue);
-                        return;
-                    }
-
-                    // Stop parallax scrolling if it was active
-                    if (window.ParallaxScrolling && window.ParallaxScrolling.isActive()) {
-                        window.ParallaxScrolling.cleanup();
-                    }
-
-                    // Continue with normal wallart grid mode
-                    // Throttled live heartbeat trigger to reflect updates immediately
-                    // Trigger immediate heartbeat on poster change
-                    // Simple debounce to prevent duplicate calls within 500ms
-                    const triggerLiveBeat = () => {
-                        try {
-                            const dev = window.PosterramaDevice;
-                            if (!dev || typeof dev.beat !== 'function') return;
-                            const now = Date.now();
-                            const until = window.__posterramaBeatCooldownUntil || 0;
-                            if (now < until) return;
-                            window.__posterramaBeatCooldownUntil = now + 500;
-                            dev.beat();
-                        } catch (_) {
-                            /* noop */
-                        }
-                    };
-
                     window.debugLog &&
                         window.debugLog('WALLART_START_CALLED', {
                             hasConfig: !!cfg,
@@ -396,37 +635,13 @@
                                 retryCount: _state.startRetries || 0,
                             });
 
-                        // Prevent infinite retry loop
-                        _state.startRetries = (_state.startRetries || 0) + 1;
-                        if (_state.startRetries > 30) {
-                            window.debugLog && window.debugLog('WALLART_MAX_RETRIES_EXCEEDED', {});
-                            console.error(
-                                '[Wallart] Max retries exceeded, cannot start without media'
-                            );
-                            return;
-                        }
-
-                        try {
-                            if (typeof window.fetchMedia === 'function') {
-                                if (!_state.mediaFetchPromise) {
-                                    _state.mediaFetchPromise = Promise.resolve()
-                                        .then(() => window.fetchMedia(true))
-                                        .catch(() => false)
-                                        .finally(() => {
-                                            _state.mediaFetchPromise = null;
-                                        });
-                                }
-                            }
-                        } catch (_) {
-                            /* noop: fetch trigger failed */
-                        }
-                        setTimeout(() => {
-                            try {
-                                api.start(wallartConfig);
-                            } catch (_) {
-                                /* noop: retry start failed */
-                            }
-                        }, 600);
+                        // Keep trying, less often over time: the server can still be building its
+                        // playlist, or can be unreachable for a while
+                        const delay = Math.min(30000, 600 * Math.pow(1.4, _state.startRetries));
+                        _state.startRetries++;
+                        requestMedia();
+                        clearTimeout(_state.startTimer);
+                        _state.startTimer = setTimeout(() => api.start(wallartConfig), delay);
                         return;
                     }
 
@@ -436,6 +651,40 @@
                         window.debugLog('WALLART_START_WITH_MEDIA', {
                             mediaCount: mediaQueue.length,
                         });
+
+                    // Stop whatever is still running before building the new layout
+                    api.stop();
+                    installControls();
+                    startMediaRefresh();
+                    builtSize = { w: window.innerWidth, h: window.innerHeight };
+
+                    // Parallax depth has its own runtime. It consists of nothing but movement, so
+                    // with reduced motion the regular grid is shown instead.
+                    const isParallax =
+                        String(wallartConfig.animationType || '').toLowerCase() ===
+                            'parallaxdepth' && !prefersReducedMotion();
+                    if (isParallax && window.ParallaxScrolling) {
+                        _state.running = true;
+                        _state.layoutVariant = wallartConfig.layoutVariant || 'classic';
+                        _state.wallartConfig = wallartConfig;
+                        _state.appConfig = appConfig;
+                        _state.mediaQueue = mediaQueue;
+                        _state.currentPosters = [];
+                        _state.usedPosters = new Set();
+                        _state.refreshNow = () => window.ParallaxScrolling.advance();
+
+                        window.ParallaxScrolling.init(wallartConfig, mediaQueue);
+                        window.__posterramaCurrentMedia = mediaQueue[0];
+                        window.__posterramaCurrentMediaId =
+                            mediaQueue[0].id || mediaQueue[0].title || mediaQueue[0].posterUrl;
+                        window.__posterramaPaused = _state.paused;
+                        window.dispatchEvent(new Event('posterrama:content-ready'));
+                        triggerLiveBeat();
+                        return;
+                    }
+                    if (isParallax) {
+                        console.error('[Wallart] ParallaxScrolling module not loaded, using grid');
+                    }
 
                     // Ensure grid exists via helper
                     window.debugLog && window.debugLog('WALLART_CREATE_GRID_START', {});
@@ -448,15 +697,13 @@
                             hasLayout: !!layoutInfo,
                         });
                     if (!wallartGrid || !layoutInfo) return;
+                    _state.running = true;
 
                     const layoutVariant = wallartConfig.layoutVariant || 'classic';
 
                     // Populate grid and compute initial state
                     window.debugLog && window.debugLog('WALLART_INIT_GRID_START', {});
-                    const posterCount = Math.min(
-                        Number(layoutInfo.posterCount) || 0,
-                        mediaQueue.length
-                    );
+                    const posterCount = Number(layoutInfo.posterCount) || 0;
                     const init = api.runtime.initializeGrid({
                         wallartGrid,
                         layoutInfo,
@@ -482,6 +729,8 @@
                     _state.mediaQueue = mediaQueue;
                     _state.currentPosters = currentPosters;
                     _state.usedPosters = usedPosters;
+                    _state.cells = init?.cells || [];
+                    _state.cards = init?.cards || null;
                     window.debugLog && window.debugLog('WALLART_STATE_PERSISTED', {});
 
                     // Preload first visible posters for better LCP (Largest Contentful Paint)
@@ -515,25 +764,30 @@
                         /* optional */
                     }
 
-                    // Compute refresh interval logic (mirrors legacy)
-                    const refreshRate = wallartConfig.refreshRate || wallartConfig.randomness || 5;
-                    const randomness = wallartConfig.randomness || 0;
-                    const baseInterval = 25000; // slowest
-                    const minInterval = 2000; // fastest clamp
-                    const refreshInterval = Math.max(
-                        minInterval,
-                        baseInterval - (refreshRate - 1) * 2555
-                    );
+                    // Compute refresh interval logic (mirrors legacy). Read on every tick, so a
+                    // changed tempo takes effect without a rebuild.
+                    let refreshInterval = 0;
                     let maxRandomVariation = 0;
-                    if (randomness > 0) {
-                        const baseVariation = refreshInterval * 0.4;
-                        const randomnessMultiplier = randomness / 10;
-                        maxRandomVariation = Math.round(baseVariation * randomnessMultiplier);
-                    }
+                    const updateTiming = () => {
+                        const cfg = _state.wallartConfig || wallartConfig;
+                        const refreshRate = cfg.refreshRate || cfg.randomness || 5;
+                        const randomness = cfg.randomness || 0;
+                        const baseInterval = 25000; // slowest
+                        const minInterval = 2000; // fastest clamp
+                        refreshInterval = Math.max(
+                            minInterval,
+                            baseInterval - (refreshRate - 1) * 2555
+                        );
+                        maxRandomVariation =
+                            randomness > 0
+                                ? Math.round(refreshInterval * 0.4 * (randomness / 10))
+                                : 0;
+                    };
 
                     // Tick function (adapted from legacy refreshSinglePoster)
                     const refreshTick = () => {
                         window.debugLog && window.debugLog('WALLART_REFRESH_TICK', {});
+                        updateTiming();
                         try {
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_PAUSED_CHECK', {
@@ -566,7 +820,8 @@
                                         postersCount: currentPosters.length,
                                         mediaCount: mediaQueue.length,
                                     });
-                                return; // nothing to do
+                                _state.refreshTimeout = setTimeout(refreshTick, 5000);
+                                return; // nothing to do yet
                             }
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_GET_CONFIG', {});
@@ -603,17 +858,21 @@
                                     rows,
                                     total,
                                 });
-                            if (!cols || !rows || tileEls.length === 0) return;
+                            if (!cols || !rows || tileEls.length === 0) {
+                                _state.refreshTimeout = setTimeout(refreshTick, 5000);
+                                return;
+                            }
 
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_DEFINE_HELPERS', {});
                             // Helper to get a new poster (uses module helper)
-                            const getUnique = excludeId =>
+                            const getUnique = (excludeId, index) =>
                                 api.runtime.getUniqueRandomPoster(
                                     currentPosters,
                                     usedPosters,
                                     mediaQueue,
-                                    excludeId
+                                    excludeId,
+                                    getNeighbors(_state.cells[index], _state.cells, currentPosters)
                                 );
 
                             window.debugLog &&
@@ -827,7 +1086,7 @@
                                               currentPosterAtPosition.title ||
                                               currentPosterAtPosition.posterUrl
                                             : null;
-                                        const next = getUnique(currentPosterId);
+                                        const next = getUnique(currentPosterId, idx);
                                         if (!next) return;
                                         if (currentPosterAtPosition && currentPosterId)
                                             usedPosters.delete(currentPosterId);
@@ -920,8 +1179,11 @@
                                   currentPosterAtPosition.title ||
                                   currentPosterAtPosition.posterUrl
                                 : null;
-                            const next = getUnique(currentPosterId);
-                            if (!next) return;
+                            const next = getUnique(currentPosterId, randomPosition);
+                            if (!next) {
+                                _state.refreshTimeout = setTimeout(refreshTick, refreshInterval);
+                                return;
+                            }
                             if (currentPosterAtPosition && currentPosterId)
                                 usedPosters.delete(currentPosterId);
                             currentPosters[randomPosition] = next;
@@ -975,7 +1237,12 @@
                     if (_state.refreshTimeout) clearTimeout(_state.refreshTimeout);
                     window.debugLog &&
                         window.debugLog('WALLART_SCHEDULE_REFRESH_TICK', { delayMs: 1200 });
-                    _state.refreshTimeout = setTimeout(refreshTick, 1200);
+                    if (_state.cards) {
+                        // Artist and film cards rotate by themselves
+                        _state.refreshNow = () => _state.cards && _state.cards.next();
+                    } else {
+                        _state.refreshTimeout = setTimeout(refreshTick, 1200);
+                    }
 
                     // Seed current media for device-mgmt visibility (prefer hero if present)
                     try {
@@ -984,207 +1251,12 @@
                             window.__posterramaCurrentMedia = first;
                             window.__posterramaCurrentMediaId =
                                 first.id || first.title || first.posterUrl || null;
-                            window.__posterramaPaused = false;
+                            window.__posterramaPaused = _state.paused;
                         }
                     } catch (_) {
                         /* expose initial media best-effort */
                     }
                     // Initial beat handled near hero attach when applicable
-
-                    // === Pause Indicator (shared between playback API and keyboard handler) ===
-                    let pauseIndicatorEl = null;
-
-                    const createPauseIndicator = () => {
-                        if (pauseIndicatorEl) return;
-                        pauseIndicatorEl = document.createElement('div');
-                        pauseIndicatorEl.className = 'wallart-pause-indicator';
-                        pauseIndicatorEl.innerHTML = `
-                            <div class="pause-icon">
-                                <span class="pause-bar"></span>
-                                <span class="pause-bar"></span>
-                            </div>
-                            <span class="pause-text">PAUSED</span>
-                        `;
-                        pauseIndicatorEl.style.cssText = `
-                            position: fixed;
-                            top: 50%;
-                            left: 50%;
-                            transform: translate(-50%, -50%) scale(0.8);
-                            display: flex;
-                            flex-direction: column;
-                            align-items: center;
-                            gap: 1rem;
-                            padding: 2rem 3rem;
-                            background: rgba(0, 0, 0, 0.3);
-                            backdrop-filter: blur(10px);
-                            -webkit-backdrop-filter: blur(10px);
-                            border-radius: 16px;
-                            border: 1px solid rgba(255, 255, 255, 0.1);
-                            opacity: 0;
-                            visibility: hidden;
-                            transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s;
-                            z-index: 9999;
-                        `;
-                        const icon = pauseIndicatorEl.querySelector('.pause-icon');
-                        if (icon) icon.style.cssText = 'display: flex; gap: 0.5rem;';
-                        pauseIndicatorEl.querySelectorAll('.pause-bar').forEach(bar => {
-                            bar.style.cssText =
-                                'display: block; width: 0.75rem; height: 3rem; background: #fff; border-radius: 0.25rem;';
-                        });
-                        const text = pauseIndicatorEl.querySelector('.pause-text');
-                        if (text)
-                            text.style.cssText =
-                                'font-size: 1.25rem; font-weight: 600; color: #fff; letter-spacing: 0.2em; text-transform: uppercase;';
-                        document.body.appendChild(pauseIndicatorEl);
-                    };
-
-                    const showPauseIndicator = () => {
-                        // Check if pause indicator is enabled in config (default: true)
-                        const cfg = window.appConfig || window.__serverConfig;
-                        if (cfg?.pauseIndicator?.enabled === false) return;
-                        if (!pauseIndicatorEl) createPauseIndicator();
-                        pauseIndicatorEl.style.opacity = '1';
-                        pauseIndicatorEl.style.visibility = 'visible';
-                        pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(1)';
-                    };
-
-                    const hidePauseIndicator = () => {
-                        if (pauseIndicatorEl) {
-                            pauseIndicatorEl.style.opacity = '0';
-                            pauseIndicatorEl.style.visibility = 'hidden';
-                            pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(0.8)';
-                        }
-                    };
-
-                    // Minimal playback hooks so device-mgmt commands log and act
-                    try {
-                        window.__posterramaPlayback = {
-                            next: () => {
-                                try {
-                                    _state.paused = false;
-                                    _state.isPinned = false;
-                                    _state.pinnedMediaId = null;
-                                    window.__posterramaPaused = false;
-                                    hidePauseIndicator();
-                                    _state.refreshNow && _state.refreshNow();
-                                    triggerLiveBeat();
-                                } catch (_) {
-                                    /* ignore playback next */
-                                }
-                            },
-                            prev: () => {
-                                try {
-                                    _state.paused = false;
-                                    _state.isPinned = false;
-                                    _state.pinnedMediaId = null;
-                                    window.__posterramaPaused = false;
-                                    hidePauseIndicator();
-                                    _state.refreshNow && _state.refreshNow();
-                                    triggerLiveBeat();
-                                } catch (_) {
-                                    /* ignore playback prev */
-                                }
-                            },
-                            pause: () => {
-                                _state.paused = true;
-                                try {
-                                    window.__posterramaPaused = true;
-                                } catch (_) {
-                                    /* ignore flag */
-                                }
-                                showPauseIndicator();
-                                try {
-                                    triggerLiveBeat();
-                                } catch (_) {
-                                    /* noop */
-                                }
-                            },
-                            resume: () => {
-                                _state.paused = false;
-                                _state.isPinned = false;
-                                _state.pinnedMediaId = null;
-                                try {
-                                    window.__posterramaPaused = false;
-                                } catch (_) {
-                                    /* ignore flag */
-                                }
-                                hidePauseIndicator();
-                                try {
-                                    triggerLiveBeat();
-                                } catch (_) {
-                                    /* noop */
-                                }
-                                try {
-                                    _state.refreshNow && _state.refreshNow();
-                                } catch (_) {
-                                    /* ignore refresh */
-                                }
-                            },
-                            remoteKey: key => {
-                                try {
-                                    switch (key) {
-                                        case 'left':
-                                            window.__posterramaPlayback.prev();
-                                            break;
-                                        case 'right':
-                                            window.__posterramaPlayback.next();
-                                            break;
-                                    }
-                                } catch (_) {
-                                    /* ignore remote key */
-                                }
-                            },
-                        };
-                    } catch (_) {
-                        /* expose playback best-effort */
-                    }
-
-                    // === D-pad / Remote Control Keyboard Handler ===
-                    try {
-                        const togglePause = () => {
-                            if (_state.paused) {
-                                window.__posterramaPlayback.resume();
-                            } else {
-                                window.__posterramaPlayback.pause();
-                            }
-                        };
-
-                        document.addEventListener('keydown', e => {
-                            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')
-                                return;
-
-                            switch (e.key) {
-                                case 'ArrowRight':
-                                    e.preventDefault();
-                                    window.__posterramaPlayback.next();
-                                    break;
-                                case 'ArrowLeft':
-                                    e.preventDefault();
-                                    window.__posterramaPlayback.prev();
-                                    break;
-                                case ' ':
-                                case 'Enter':
-                                case 'MediaPlayPause':
-                                    e.preventDefault();
-                                    togglePause();
-                                    break;
-                                case 'MediaPause':
-                                    e.preventDefault();
-                                    if (!_state.paused) {
-                                        window.__posterramaPlayback.pause();
-                                    }
-                                    break;
-                                case 'MediaPlay':
-                                    e.preventDefault();
-                                    if (_state.paused) {
-                                        window.__posterramaPlayback.resume();
-                                    }
-                                    break;
-                            }
-                        });
-                    } catch (_) {
-                        /* D-pad init best-effort */
-                    }
                 } catch (_) {
                     /* noop */
                 }
@@ -1196,6 +1268,16 @@
                     if (window.ParallaxScrolling && window.ParallaxScrolling.isActive()) {
                         window.ParallaxScrolling.cleanup();
                     }
+
+                    _state.running = false;
+                    clearTimeout(_state.startTimer);
+                    _state.startTimer = null;
+                    _state.refreshNow = null;
+
+                    // Artist and film cards run their own timers
+                    _state.cards = null;
+                    if (window.ArtistCards) window.ArtistCards.stop();
+                    if (window.FilmCards) window.FilmCards.stop();
 
                     // Stop normal wallart grid
                     if (_state.refreshTimeout) {
@@ -1247,11 +1329,10 @@
                             posterCount: posterCountIn,
                         } = params || {};
                         if (!wallartGrid || !layoutInfo) return null;
-                        const posterCount = Math.min(
-                            Number(posterCountIn || layoutInfo.posterCount) || 0,
-                            Array.isArray(mediaQueue) ? mediaQueue.length : 0
-                        );
-                        if (posterCount <= 0) return { currentPosters: [], usedPosters: new Set() };
+                        // Every cell gets a poster: a small library is repeated
+                        const posterCount = Number(posterCountIn || layoutInfo.posterCount) || 0;
+                        if (posterCount <= 0 || !mediaQueue.length)
+                            return { currentPosters: [], usedPosters: new Set() };
 
                         // Check for artist-cards mode - use separate module
                         const isMusicMode = appConfig?.wallartMode?.musicMode?.enabled === true;
@@ -1259,16 +1340,19 @@
                         const displayStyle = musicConfig.displayStyle || 'covers-only';
 
                         if (isMusicMode && displayStyle === 'artist-cards' && window.ArtistCards) {
-                            return window.ArtistCards.initialize({
+                            const cards = window.ArtistCards.initialize({
                                 container: wallartGrid,
                                 mediaQueue,
                                 appConfig,
                                 wallartConfig,
                             });
+                            return { ...cards, cards: window.ArtistCards };
                         }
 
                         const currentPosters = [];
                         const usedPosters = new Set();
+                        const cells = []; // Position of each poster: row, column, height and width
+                        let cards = null;
 
                         // Apply base grid CSS according to layoutInfo
                         const cols = layoutInfo.columns;
@@ -1284,8 +1368,8 @@
 
                         wallartGrid.style.cssText = `
                             display: grid !important;
-                            grid-template-columns: repeat(${cols}, ${layoutInfo.actualPosterWidth}px) !important;
-                            grid-template-rows: repeat(${rows}, ${layoutInfo.actualPosterHeight}px) !important;
+                            grid-template-columns: repeat(${cols}, minmax(0, 1fr)) !important;
+                            grid-template-rows: repeat(${rows}, minmax(0, 1fr)) !important;
                             gap: 0 !important;
                             padding: 0 !important;
                             margin: 0 !important;
@@ -1310,13 +1394,14 @@
                         wallartGrid.dataset.columns = String(cols);
                         wallartGrid.dataset.rows = String(rows);
 
-                        // Helper to request a unique poster from queue
-                        const pickUnique = excludeId =>
+                        // Helper to request a unique poster from queue for a position in the grid
+                        const pickUnique = (excludeId, cell) =>
                             api.runtime.getUniqueRandomPoster(
                                 currentPosters,
                                 usedPosters,
                                 mediaQueue,
-                                excludeId
+                                excludeId,
+                                getNeighbors(cell, cells, currentPosters)
                             );
 
                         // Determine effective layout - Music mode overrides filmCards unless artist-cards is active
@@ -1335,20 +1420,6 @@
                                 '[Wallart Display] Music Mode enabled with non-artist-cards style, overriding filmCards layout to classic'
                             );
                             effectiveLayoutVariant = 'classic';
-                        }
-
-                        // If we are NOT in filmCards anymore, stop any previous FilmCards intervals.
-                        if (
-                            effectiveLayoutVariant !== 'filmCards' &&
-                            typeof window.FilmCards !== 'undefined' &&
-                            window.FilmCards &&
-                            typeof window.FilmCards.stop === 'function'
-                        ) {
-                            try {
-                                window.FilmCards.stop();
-                            } catch (_) {
-                                // ignore
-                            }
                         }
 
                         if (effectiveLayoutVariant === 'heroGrid') {
@@ -1436,6 +1507,18 @@
                             const firstHero = pickUnique(null);
                             if (firstHero) {
                                 currentPosters.push(firstHero);
+                                cells.push({
+                                    r: portraitMode
+                                        ? rows >= heroRowSpan + 2
+                                            ? Math.floor((rows - heroRowSpan) / 2)
+                                            : 0
+                                        : isMusicMode
+                                          ? Math.max(0, Math.floor((rows - heroRowSpan) / 2))
+                                          : 0,
+                                    c: heroSide === 'left' ? 0 : cols - heroSpan,
+                                    h: heroRowSpan,
+                                    w: heroSpan,
+                                });
                                 const heroEl = api.runtime.createPosterElement(
                                     firstHero,
                                     0,
@@ -1474,8 +1557,7 @@
                                 heroEl.dataset.hero = 'true';
                                 const heroImg = heroEl.querySelector('img');
                                 if (heroImg) {
-                                    // For music mode, use cover to fill the square hero area
-                                    heroImg.style.objectFit = isMusicMode ? 'cover' : 'contain';
+                                    heroImg.style.objectFit = 'cover';
                                     heroImg.style.objectPosition = 'center';
                                     heroImg.style.background = 'black';
                                     heroImg.style.transform = 'none';
@@ -1500,7 +1582,7 @@
                                         firstHero.title ||
                                         firstHero.posterUrl ||
                                         null;
-                                    window.__posterramaPaused = false;
+                                    window.__posterramaPaused = _state.paused;
                                 } catch (_) {
                                     /* best-effort hero exposure */
                                 }
@@ -1567,13 +1649,14 @@
                                     if (heroRotationMinutes > 0) {
                                         const ms = heroRotationMinutes * 60 * 1000;
                                         window.wallartHeroTimer = setInterval(() => {
+                                            if (_state.paused || _state.isPinned) return;
                                             const currentHero = currentPosters[0];
                                             const excludeId = currentHero
                                                 ? currentHero.id ||
                                                   currentHero.title ||
                                                   currentHero.posterUrl
                                                 : null;
-                                            const next = pickUnique(excludeId);
+                                            const next = pickUnique(excludeId, cells[0]);
                                             if (!next) return;
                                             currentPosters[0] = next;
                                             const heroElNow =
@@ -1588,7 +1671,7 @@
                                                 window.__posterramaCurrentMedia = next;
                                                 window.__posterramaCurrentMediaId =
                                                     next.id || next.title || next.posterUrl || null;
-                                                window.__posterramaPaused = false;
+                                                window.__posterramaPaused = _state.paused;
                                             } catch (_) {
                                                 /* noop */
                                             }
@@ -1674,9 +1757,11 @@
                             for (const { r, c } of largeCandidates) {
                                 if (placedLarge >= targetLarge) break;
                                 if (!canPlace(r, c, 3, 3)) continue;
-                                const poster = pickUnique(null);
+                                const cell = { r, c, h: 3, w: 3 };
+                                const poster = pickUnique(null, cell);
                                 if (!poster) continue;
                                 currentPosters.push(poster);
+                                cells.push(cell);
                                 placeTile(r, c, 3, 3, poster, ++counter);
                                 mark(r, c, 3, 3);
                                 placedLarge++;
@@ -1692,9 +1777,11 @@
                             for (const { r, c } of mediumCandidates) {
                                 if (placedMedium >= targetMedium) break;
                                 if (!canPlace(r, c, 2, 2)) continue;
-                                const poster = pickUnique(null);
+                                const cell = { r, c, h: 2, w: 2 };
+                                const poster = pickUnique(null, cell);
                                 if (!poster) continue;
                                 currentPosters.push(poster);
+                                cells.push(cell);
                                 placeTile(r, c, 2, 2, poster, ++counter);
                                 mark(r, c, 2, 2);
                                 placedMedium++;
@@ -1703,9 +1790,11 @@
                             for (let r = 0; r < rows; r++) {
                                 for (let c = 0; c < cols; c++) {
                                     if (occupied[r][c]) continue;
-                                    const poster = pickUnique(null);
+                                    const cell = { r, c, h: 1, w: 1 };
+                                    const poster = pickUnique(null, cell);
                                     if (!poster) continue;
                                     currentPosters.push(poster);
+                                    cells.push(cell);
                                     placeTile(r, c, 1, 1, poster, ++counter);
                                     occupied[r][c] = true;
                                 }
@@ -1714,52 +1803,30 @@
                             // Film Cards Spotlight - Director/Genre/Actor grouping (like artist-cards)
                             console.log('[Wallart Display] Using Film Cards spotlight layout');
 
-                            // Check if FilmCards module is available
-                            if (typeof window.FilmCards === 'undefined') {
-                                console.error(
-                                    '[Wallart Display] FilmCards module not loaded, falling back to classic'
-                                );
-                                // Fall through to classic layout below
-                                console.warn('[Wallart Display] Using classic layout as fallback');
-                            } else {
-                                // Use FilmCards.initialize() - similar to artist-cards
-                                const result = window.FilmCards.initialize({
-                                    container: wallartGrid,
-                                    mediaQueue: mediaQueue,
-                                    appConfig: window.appConfig,
-                                    isPreview: window.IS_PREVIEW === true,
-                                });
+                            const result = window.FilmCards
+                                ? window.FilmCards.initialize({
+                                      container: wallartGrid,
+                                      mediaQueue: mediaQueue,
+                                      appConfig: window.appConfig,
+                                      isPreview: window.IS_PREVIEW === true,
+                                  })
+                                : null;
 
+                            if (result && result.currentPosters.length > 0) {
+                                cards = window.FilmCards;
                                 // Hide loader as soon as FilmCards renders its first content.
-                                try {
-                                    if (!_state.__contentReadySignaled) {
-                                        const hasTiles =
-                                            wallartGrid && wallartGrid.children
-                                                ? wallartGrid.children.length > 0
-                                                : false;
-                                        if (hasTiles) {
-                                            _state.__contentReadySignaled = true;
-                                            window.dispatchEvent(
-                                                new Event('posterrama:content-ready')
-                                            );
-                                        }
-                                    }
-                                } catch (_) {
-                                    /* best-effort */
+                                if (!_state.__contentReadySignaled) {
+                                    _state.__contentReadySignaled = true;
+                                    window.dispatchEvent(new Event('posterrama:content-ready'));
                                 }
-
-                                // Update state from FilmCards result
-                                if (result && result.currentPosters) {
-                                    currentPosters.push(...result.currentPosters);
-                                }
-                                if (result && result.usedPosters) {
-                                    result.usedPosters.forEach(id => usedPosters.add(id));
-                                }
-
+                                currentPosters.push(...result.currentPosters);
+                                result.usedPosters.forEach(id => usedPosters.add(id));
                                 // Skip normal grid logic - FilmCards handles everything
-                                console.log(
-                                    `[Wallart Display] Film Cards initialized with ${currentPosters.length} total films`
+                            } else {
+                                console.warn(
+                                    '[Wallart Display] No film cards to show, using classic layout'
                                 );
+                                effectiveLayoutVariant = 'classic';
                             }
                         }
 
@@ -1778,9 +1845,11 @@
                                 'staggered'
                             ).toLowerCase();
                             for (let i = 0; i < posterCount; i++) {
-                                const poster = pickUnique(null);
+                                const cell = { r: Math.floor(i / cols), c: i % cols, h: 1, w: 1 };
+                                const poster = pickUnique(null, cell);
                                 if (!poster) break;
                                 currentPosters.push(poster);
+                                cells.push(cell);
                                 const el = api.runtime.createPosterElement(
                                     poster,
                                     i,
@@ -1870,7 +1939,7 @@
                             /* no-op: ambient update best-effort */
                         }
 
-                        return { currentPosters, usedPosters };
+                        return { currentPosters, usedPosters, cells, cards };
                     } catch (e) {
                         return null;
                     }
@@ -1895,8 +1964,8 @@
                             z-index: 100 !important;
                             background: transparent !important;
                             display: grid !important;
-                            grid-template-columns: repeat(${layoutInfo.columns}, ${layoutInfo.actualPosterWidth}px) !important;
-                            grid-template-rows: repeat(${layoutInfo.rows}, ${layoutInfo.actualPosterHeight}px) !important;
+                            grid-template-columns: repeat(${layoutInfo.columns}, minmax(0, 1fr)) !important;
+                            grid-template-rows: repeat(${layoutInfo.rows}, minmax(0, 1fr)) !important;
                             gap: 0 !important;
                             padding: 0 !important;
                             margin: 0 !important;
@@ -1990,12 +2059,15 @@
                             img.style.transition = 'filter 0.3s ease-out';
 
                             // Load full quality in background
+                            // (unless the tile has been given another poster by then)
                             const fullImg = new Image();
                             fullImg.onload = () => {
+                                if (img.dataset.replaced) return;
                                 img.src = imageUrl;
                                 img.style.filter = 'none';
                             };
                             fullImg.onerror = () => {
+                                if (img.dataset.replaced) return;
                                 // Thumbnail is better than nothing, remove blur anyway
                                 img.style.filter = 'none';
                             };
@@ -2137,7 +2209,13 @@
                         throw err;
                     }
                 },
-                getUniqueRandomPoster(currentPosters, usedPosters, mediaQueue, excludePosterId) {
+                getUniqueRandomPoster(
+                    currentPosters,
+                    usedPosters,
+                    mediaQueue,
+                    excludePosterId,
+                    neighbors = null
+                ) {
                     try {
                         if (!Array.isArray(mediaQueue) || mediaQueue.length === 0) return null;
 
@@ -2176,13 +2254,24 @@
                             });
                         }
 
+                        // Everything is on screen already: repeat the posters shown least often, and
+                        // keep equal posters apart where possible
                         if (pool.length === 0) {
-                            pool = mediaQueue.filter(item => {
-                                const id = item.id || item.title || item.posterUrl;
-                                if (!id) return false;
-                                if (excludePosterId && id === excludePosterId) return false;
-                                return true;
+                            const others = mediaQueue.filter(
+                                item => posterId(item) && posterId(item) !== excludePosterId
+                            );
+                            const { adjacent = new Set(), diagonal = new Set() } = neighbors || {};
+                            const apart = others.filter(item => !adjacent.has(posterId(item)));
+                            const farApart = apart.filter(item => !diagonal.has(posterId(item)));
+                            const candidates =
+                                [farApart, apart, others].find(l => l.length > 0) || [];
+                            const shown = new Map();
+                            (currentPosters || []).forEach(p => {
+                                shown.set(posterId(p), (shown.get(posterId(p)) || 0) + 1);
                             });
+                            const counts = candidates.map(item => shown.get(posterId(item)) || 0);
+                            const least = Math.min(...counts);
+                            pool = candidates.filter((_, i) => counts[i] === least);
                         }
 
                         if (pool.length === 0) pool = mediaQueue.slice();
@@ -2236,6 +2325,14 @@
                             if (settings.wallartMode?.orientation) {
                                 applyWallartOrientation(settings.wallartMode.orientation);
                             }
+                            // Still waiting for media: start with these settings afterwards
+                            if (_state.startTimer) {
+                                window.wallartConfig = {
+                                    ...window.wallartConfig,
+                                    ...window.appConfig?.wallartMode,
+                                    ...settings.wallartMode,
+                                };
+                            }
                             return;
                         }
 
@@ -2267,7 +2364,7 @@
 
                                 // Rebuild grid with new orientation
                                 // Give browser a moment to apply orientation classes
-                                setTimeout(() => {
+                                _state.startTimer = setTimeout(() => {
                                     try {
                                         // Merge latest settings into wallartConfig
                                         const updatedConfig = {
@@ -2462,6 +2559,21 @@
                             needsLayoutRebuild = true;
                         }
 
+                        // Parallax: apply speed and perspective live, other settings need new layers
+                        const oldDepth = oldConfig.parallaxDepth || {};
+                        const newDepth = mergedWallartConfig.parallaxDepth || {};
+                        const depthChanged = JSON.stringify(oldDepth) !== JSON.stringify(newDepth);
+                        if (depthChanged && window.ParallaxScrolling?.isActive()) {
+                            if (
+                                oldDepth.layerCount !== newDepth.layerCount ||
+                                oldDepth.depthScale !== newDepth.depthScale
+                            ) {
+                                needsLayoutRebuild = true;
+                            } else {
+                                window.ParallaxScrolling.updateConfig(newDepth);
+                            }
+                        }
+
                         if (needsLayoutRebuild) {
                             // Stop current cycle to avoid conflicts
                             api.stop();
@@ -2480,12 +2592,7 @@
                                 }
                                 _state.mediaQueue = [];
                                 _state.mediaFetchPromise = null;
-                                // Kick an eager refetch when available; start() already retries if empty.
-                                try {
-                                    window.fetchMedia?.(true);
-                                } catch (_) {
-                                    /* best-effort */
-                                }
+                                requestMedia();
                             }
 
                             // Clear state to force fresh rebuild
@@ -2500,7 +2607,7 @@
 
                             // Rebuild grid with new layout settings
                             // Small delay to ensure DOM cleanup is complete
-                            setTimeout(() => {
+                            _state.startTimer = setTimeout(() => {
                                 try {
                                     api.start(mergedWallartConfig);
                                 } catch (e) {
@@ -2567,14 +2674,10 @@
                                     }
                                     _state.mediaQueue = [];
                                     _state.mediaFetchPromise = null;
-                                    try {
-                                        window.fetchMedia?.(true);
-                                    } catch (_) {
-                                        /* best-effort */
-                                    }
+                                    requestMedia();
                                 }
 
-                                setTimeout(() => {
+                                _state.startTimer = setTimeout(() => {
                                     try {
                                         api.start(mergedWallartConfig);
                                     } catch (e) {
@@ -2616,7 +2719,10 @@
 
                             // Config updates (tempo, animation) will be picked up by existing cycle
                         } else {
-                            // No visual changes detected, keeping current grid
+                            // No visual changes detected, keeping current grid. Remember the
+                            // settings, so the next comparison is made against the latest ones.
+                            _state.wallartConfig = mergedWallartConfig;
+                            window.wallartConfig = mergedWallartConfig;
                         }
                     } catch (e) {
                         console.error('[Wallart] Failed to handle settingsUpdated:', e);
@@ -2630,12 +2736,27 @@
         // Expose animatePosterChange for poster replacement animations
         // Restored from v2.7.8 where all animations worked perfectly
         try {
+            // Load the new image first: swapping right away would fade in an empty tile, and a
+            // broken image would leave a hole. On failure the current poster simply stays.
             window.animatePosterChange = function (element, newItem, animationType = 'fade') {
+                if (!element || !newItem || !newItem.posterUrl) return;
+                const preload = new Image();
+                element._pendingPoster = preload;
+                preload.onload = () => {
+                    if (element._pendingPoster !== preload || !element.isConnected) return;
+                    element._pendingPoster = null;
+                    runPosterAnimation(element, newItem, animationType);
+                };
+                preload.src = newItem.posterUrl;
+            };
+
+            const runPosterAnimation = (element, newItem, animationType) => {
                 try {
                     if (!element || !newItem || !newItem.posterUrl) return;
 
                     const img = element.querySelector('img');
                     if (!img) return;
+                    img.dataset.replaced = 'true';
 
                     // Mobile detection for optimized animations
                     const isMobile =
@@ -2651,6 +2772,7 @@
                     if (isMusicItem && musicAnimation && musicAnimation !== 'default') {
                         animationType = musicAnimation;
                     }
+                    if (prefersReducedMotion()) animationType = 'fade';
 
                     // Determine animation type
                     const anim = String(animationType).toLowerCase();

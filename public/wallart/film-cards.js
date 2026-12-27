@@ -12,8 +12,22 @@ console.log('[Film Cards] Script loaded - setting up message listener');
         _isPreview: false,
         _groupRotationIntervalId: null,
         _posterRotationIntervalId: null,
+        _next: null,
+        _updateMedia: null,
+
+        // Show the next group right away (remote control)
+        next() {
+            if (this._next) this._next();
+        },
+
+        // Use a refreshed media list from the next group on
+        updateMedia(mediaQueue) {
+            if (this._updateMedia) this._updateMedia(mediaQueue);
+        },
 
         stop() {
+            this._next = null;
+            this._updateMedia = null;
             try {
                 if (this._groupRotationIntervalId) {
                     clearInterval(this._groupRotationIntervalId);
@@ -81,26 +95,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
             // Admin preview runs inside an iframe and can easily freeze the main admin tab.
             // Keep film-cards preview intentionally lightweight.
-            const mediaForGrouping = isPreview ? this.sampleMedia(mediaQueue, 260) : mediaQueue;
-
-            // Inject CSS animations
-            if (!document.getElementById('film-cards-animations')) {
-                const style = document.createElement('style');
-                style.id = 'film-cards-animations';
-                style.textContent = `
-                    @keyframes filmCardFadeIn {
-                        to {
-                            opacity: 1;
-                            transform: translateY(0) scale(1);
-                        }
-                    }
-                    @keyframes posterRotate {
-                        0%, 100% { transform: scale(1); }
-                        50% { transform: scale(1.05); }
-                    }
-                `;
-                document.head.appendChild(style);
-            }
+            const selectMedia = queue => (isPreview ? this.sampleMedia(queue, 260) : queue);
 
             // Get film cards config
             const filmCardsCfg = appConfig?.wallartMode?.layoutSettings?.filmCards || {};
@@ -118,57 +113,49 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 accentColor,
             });
 
-            // Group films by selected criteria
-            let groupsMap;
-            switch (groupBy) {
-                case 'director':
-                    groupsMap = this.groupByDirector(mediaForGrouping, minGroupSize);
-                    break;
-                case 'genre':
-                    groupsMap = this.groupByGenre(mediaForGrouping, minGroupSize);
-                    break;
-                case 'actor':
-                    groupsMap = this.groupByActor(mediaForGrouping, minGroupSize);
-                    break;
-                case 'collection':
-                    groupsMap = this.groupByCollection(mediaForGrouping, minGroupSize);
-                    break;
-                case 'random':
-                default: {
-                    // Random: pick random groupBy each time
-                    const modes = ['director', 'genre', 'actor', 'collection'];
-                    const randomMode = modes[Math.floor(Math.random() * modes.length)];
-                    console.log('[Film Cards] Random mode selected:', randomMode);
-                    if (randomMode === 'director') {
-                        groupsMap = this.groupByDirector(mediaForGrouping, minGroupSize);
-                    } else if (randomMode === 'genre') {
-                        groupsMap = this.groupByGenre(mediaForGrouping, minGroupSize);
-                    } else if (randomMode === 'actor') {
-                        groupsMap = this.groupByActor(mediaForGrouping, minGroupSize);
-                    } else {
-                        groupsMap = this.groupByCollection(mediaForGrouping, minGroupSize);
-                    }
-                    break;
+            // Group films by selected criteria. In random mode the criterion is picked once.
+            const modes = ['director', 'genre', 'actor', 'collection'];
+            const preferred = modes.includes(groupBy)
+                ? groupBy
+                : modes[Math.floor(Math.random() * modes.length)];
+
+            const groupMedia = (queue, mode, minSize) => {
+                const films = selectMedia(queue);
+                let groupsMap;
+                if (mode === 'director') groupsMap = this.groupByDirector(films, minSize);
+                else if (mode === 'genre') groupsMap = this.groupByGenre(films, minSize);
+                else if (mode === 'actor') groupsMap = this.groupByActor(films, minSize);
+                else groupsMap = this.groupByCollection(films, minSize);
+                let result = Array.from(groupsMap.values());
+                // In preview mode: cap group count to keep DOM + timers small.
+                if (isPreview) {
+                    result = result.sort((a, b) => b.films.length - a.films.length).slice(0, 12);
                 }
-            }
+                return result.sort(() => Math.random() - 0.5);
+            };
 
-            let groups = Array.from(groupsMap.values());
-            console.log('[Film Cards] Grouped into', groups.length, 'groups');
+            // A small library can have no group of the wanted size: accept smaller groups, and in
+            // random mode also another criterion
+            const buildGroups = queue => {
+                const candidates = modes.includes(groupBy)
+                    ? [preferred]
+                    : [preferred, ...modes.filter(mode => mode !== preferred)];
+                for (const minSize of [minGroupSize, 1]) {
+                    for (const mode of candidates) {
+                        const result = groupMedia(queue, mode, minSize);
+                        if (result.length > 0) return { mode, groups: result };
+                    }
+                }
+                return null;
+            };
 
-            if (groups.length === 0) {
+            const built = buildGroups(mediaQueue);
+            if (!built) {
                 console.warn('[Film Cards] No groups found after grouping');
                 return { currentPosters: [], usedPosters: new Set() };
             }
-
-            // In preview mode: cap group count to keep DOM + timers small.
-            if (isPreview) {
-                const maxGroups = 12;
-                groups = groups.sort((a, b) => b.films.length - a.films.length).slice(0, maxGroups);
-            }
-
-            // Shuffle groups randomly
-            groups = groups.sort(() => Math.random() - 0.5);
-            console.log('[Film Cards] Groups shuffled randomly');
+            let { mode: activeMode, groups } = built;
+            console.log('[Film Cards] Grouped into', groups.length, 'groups by', activeMode);
 
             // Clear container and set up fullscreen layout
             container.innerHTML = '';
@@ -211,7 +198,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                 const groupData = groups[currentGroupIndex];
                 console.log('[Film Cards] Creating card for group:', groupData.name);
-                currentCard = this.createFilmCard(groupData, groupBy, accentColor);
+                currentCard = this.createFilmCard(groupData, activeMode, accentColor);
                 container.appendChild(currentCard);
 
                 // Start poster rotation for this group's card
@@ -227,10 +214,29 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             showGroup();
 
             // Rotate to next group
-            this._groupRotationIntervalId = setInterval(() => {
+            const startGroupRotation = () => {
+                clearInterval(this._groupRotationIntervalId);
+                this._groupRotationIntervalId = setInterval(() => {
+                    if (!window.__posterramaPaused) showNextGroup();
+                }, cardRotationSeconds * 1000);
+            };
+            const showNextGroup = () => {
                 currentGroupIndex = (currentGroupIndex + 1) % groups.length;
                 showGroup();
-            }, cardRotationSeconds * 1000);
+            };
+            startGroupRotation();
+
+            this._next = () => {
+                showNextGroup();
+                startGroupRotation();
+            };
+            this._updateMedia = queue => {
+                const rebuilt = buildGroups(queue);
+                if (!rebuilt) return;
+                activeMode = rebuilt.mode;
+                groups = rebuilt.groups;
+                currentGroupIndex = -1; // The next rotation starts with the first new group
+            };
 
             // Track all films from all groups
             groups.forEach(groupData => {
@@ -1049,7 +1055,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 const posterImgs = posterGrid.querySelectorAll('img');
                 const ids = new Set();
                 posterImgs.forEach(img => {
-                    const src = img.src;
+                    const src = img.getAttribute('src'); // As in posterUrl, not resolved
                     if (src) ids.add(src);
                 });
                 return ids;
@@ -1068,6 +1074,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     clearInterval(rotationInterval);
                     return;
                 }
+                if (window.__posterramaPaused) return;
 
                 const posterImgs = posterGrid.querySelectorAll('img');
                 if (posterImgs.length === 0) return;
@@ -1104,21 +1111,26 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                     const nextFilm = nextFilms[idx];
 
-                    setTimeout(() => {
-                        img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
-                        img.style.opacity = '0';
-                        img.style.transform = 'scale(0.9)';
-
+                    // Load the new image first, so no empty frame fades in
+                    const preload = new Image();
+                    preload.onload = () => {
                         setTimeout(() => {
-                            img.src = nextFilm.posterUrl || '';
-                            img.alt = nextFilm.title || '';
+                            img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+                            img.style.opacity = '0';
+                            img.style.transform = 'scale(0.9)';
 
                             setTimeout(() => {
-                                img.style.opacity = '1';
-                                img.style.transform = 'scale(1)';
-                            }, 50);
-                        }, 400);
-                    }, idx * 150);
+                                img.src = nextFilm.posterUrl || '';
+                                img.alt = nextFilm.title || '';
+
+                                setTimeout(() => {
+                                    img.style.opacity = '1';
+                                    img.style.transform = 'scale(1)';
+                                }, 50);
+                            }, 400);
+                        }, idx * 150);
+                    };
+                    preload.src = nextFilm.posterUrl || '';
                 });
 
                 // Update background to match leftmost (first) poster
@@ -1172,6 +1184,22 @@ console.log('[Film Cards] Script loaded - setting up message listener');
         @keyframes posterFadeIn {
             to {
                 opacity: 1;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            @keyframes filmCardFadeIn {
+                from {
+                    transform: none;
+                }
+                to {
+                    opacity: 1;
+                    transform: none;
+                }
+            }
+
+            .film-card::before {
+                animation: none !important;
             }
         }
         

@@ -52,7 +52,8 @@ function getDeviceHeaders() {
 
     // Try PosterramaDevice first (most accurate)
     if (window.PosterramaDevice && typeof window.PosterramaDevice.getState === 'function') {
-        const devState = window.PosterramaDevice.getState();
+        // getState() is null when device management is bypassed
+        const devState = window.PosterramaDevice.getState() || {};
         if (devState.deviceId) headers['X-Device-Id'] = devState.deviceId;
         if (devState.installId) headers['X-Install-Id'] = devState.installId;
         if (devState.hardwareId) headers['X-Hardware-Id'] = devState.hardwareId;

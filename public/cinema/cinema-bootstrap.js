@@ -104,7 +104,9 @@
             }
 
             // If rotation enabled, return all items; otherwise return first one (now randomized)
-            return rotationEnabled ? items : items[0] || null;
+            // No items (yet): the playlist can still be building on the server
+            if (items.length === 0) return null;
+            return rotationEnabled ? items : items[0];
         } catch (err) {
             console.error('[Cinema Bootstrap] Fetch media failed:', err.message, err.name);
             return null;
@@ -127,6 +129,8 @@
                 console.warn('[Cinema Bootstrap] Failed to init device management:', e);
             }
             const media = await fetchOneMedia();
+            // Now Playing also works without a library; cinema-display keeps retrying the queue
+            if (!media && window.appConfig?.cinema?.nowPlaying?.enabled) return;
             if (!media) {
                 console.log('[Cinema] No media available, redirecting to no-media page');
                 window.location.replace('/no-media.html');

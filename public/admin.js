@@ -8,10 +8,73 @@
 // Import UI Components
 import { createColorPicker, COLOR_PRESETS } from '/js/ui-components.js';
 import { createOverrideModal } from '/js/admin-override-modal.js';
+import { createSecretFields, purgeStoredSecrets } from '/js/admin-secrets.js';
+import {
+    copyText,
+    escapeHtml,
+    findInvalidField,
+    realAddress,
+    responseError,
+    setRichText,
+    watchModals,
+} from '/js/admin-ui-helpers.js';
 
 // Export to window for use by other scripts (e.g., cinema-ui.js)
 window.createColorPicker = createColorPicker;
 window.COLOR_PRESETS = COLOR_PRESETS;
+
+// Focus, Tab and Escape behaviour of all dialogs
+watchModals();
+
+// A button that is still working ignores further clicks, by mouse and keyboard
+document.addEventListener(
+    'click',
+    e => {
+        if (!e.target.closest?.('.btn-loading')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    },
+    true
+);
+
+// Tell about the first field in a section that cannot be saved; true when all are fine
+function fieldsAreValid(sectionId) {
+    const problem = findInvalidField(document.getElementById(sectionId));
+    if (!problem) return true;
+    window.notify?.toast({
+        type: 'warning',
+        title: 'Not saved',
+        message: problem.message,
+        duration: 5000,
+    });
+    problem.input.focus();
+    return false;
+}
+
+// Secrets typed in Media Sources live in memory only (see admin-secrets.js)
+purgeStoredSecrets();
+const secretFields = createSecretFields({
+    plex: {
+        ids: ['plex_token', 'plex.token'],
+        empty: 'X-Plex-Token',
+        stored: 'Plex token already set',
+    },
+    jellyfin: {
+        ids: ['jf.apikey'],
+        empty: 'Jellyfin / Emby API Key',
+        stored: 'Jellyfin / Emby API Key already set',
+    },
+    tmdb: {
+        ids: ['tmdb.apikey'],
+        empty: 'TMDB API Key',
+        stored: 'TMDB API Key already set',
+    },
+    romm: {
+        ids: ['romm.password'],
+        empty: 'Password',
+        stored: 'Password already set',
+    },
+});
 
 (function () {
     const $ = (sel, root = document) => root.querySelector(sel);
@@ -52,13 +115,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const self = this;
             if (t) clearTimeout(t);
             t = setTimeout(() => fn.apply(self, args), wait);
-        };
-    }
-
-    // Fallback for update polling if not provided by this build
-    if (typeof window.pollUpdateStatusOnce !== 'function') {
-        window.pollUpdateStatusOnce = async function () {
-            return null;
         };
     }
 
@@ -144,16 +200,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         }
     }
 
-    // Simple HTML escaper available at module scope for safe rendering
-    function escapeHtml(s) {
-        return String(s || '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
-
     // Small helper for JSON fetch with credentials and error propagation
     async function fetchJSON(url, opts = {}) {
         const res = await fetch(url, { credentials: 'include', ...opts });
@@ -211,6 +257,24 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             /* ignore: __closeAllMsExcept cleanup loop failures (DOM mutation during iteration) */
         }
     }
+    // Escape closes an open list, wherever the focus is
+    document.addEventListener(
+        'keydown',
+        e => {
+            const root = e.key === 'Escape' && document.querySelector('.multiselect.ms-open');
+            if (!root) return;
+            e.stopPropagation(); // do not also close the dialog around it
+            document.body.click(); // each list closes on a click outside it
+            root.querySelector('.ms-control')?.focus();
+        },
+        true
+    );
+    // A list that opens below the edge of the window is scrolled into view
+    document.addEventListener('focusin', e => {
+        const menu = e.target.closest?.('.ms-search') && e.target.closest('.ms-menu');
+        if (menu) requestAnimationFrame(() => menu.scrollIntoView({ block: 'nearest' }));
+    });
+
     function initMsForSelect(idBase, selectId) {
         const sel = document.getElementById(selectId);
         const root = document.getElementById(`${idBase}`);
@@ -264,7 +328,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const chip = document.createElement('span');
                 chip.className = 'ms-chip';
                 chip.dataset.value = v;
-                chip.innerHTML = `${label} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                chip.innerHTML = `${escapeHtml(label)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                 chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                     e.stopPropagation();
                     const s = getSelected();
@@ -405,6 +469,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         });
         // Keyboard access: Enter/Space toggles, Escape closes
         control.addEventListener('keydown', e => {
+            if (e.target !== control) return; // the clear button handles its own keys
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -458,8 +523,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             setSelected(selected);
             syncOptions();
             renderChips();
-            // Trigger change event for listeners (e.g., RomM platform count update)
-            sel.dispatchEvent(new Event('change', { bubbles: true }));
         });
         // Initial paint
         buildOptions();
@@ -528,7 +591,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const chip = document.createElement('span');
             chip.className = 'ms-chip';
             chip.dataset.value = v;
-            chip.innerHTML = `${label} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+            chip.innerHTML = `${escapeHtml(label)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
             chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                 e.stopPropagation();
                 // Update select
@@ -684,7 +747,15 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const activeTrend = document.getElementById('metric-active-trend');
             if (activeTrend) activeTrend.textContent = active > 0 ? 'live now' : '';
             const offlineSub = document.getElementById('metric-offline-sub');
-            if (offlineSub) offlineSub.textContent = offline > 0 ? 'needs attention' : 'all good';
+            if (offlineSub) {
+                offlineSub.textContent = offline > 0 ? 'needs attention' : 'all good';
+                offlineSub.className = `trend ${offline > 0 ? 'negative' : 'positive'}`;
+                const card = offlineSub.closest('.status-card');
+                card?.classList.toggle('status-error', offline > 0);
+                card?.classList.toggle('status-success', offline === 0);
+                const icon = card?.querySelector('.card-icon i');
+                if (icon) icon.className = `fas fa-${offline > 0 ? 'times' : 'check'}-circle`;
+            }
         } catch (e) {
             // Silently ignore to avoid breaking dashboard on unauthenticated sessions
         }
@@ -1247,12 +1318,12 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             enabled: true,
             render: container => {
                 container.innerHTML = `
-                    <div class="status-card status-error" title="Devices currently Offline">
+                    <div class="status-card" title="Devices currently Offline">
                         <div class="card-icon"><i class="fas fa-times-circle"></i></div>
                         <div class="card-content">
                             <h3>Offline Devices</h3>
                             <span class="metric" id="metric-offline-devices">—</span>
-                            <span class="trend negative" id="metric-offline-sub">needs attention</span>
+                            <span class="trend" id="metric-offline-sub"></span>
                         </div>
                     </div>
                 `;
@@ -1448,7 +1519,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             });
 
             if (!res.ok) {
-                throw new Error('Failed to save dashboard cards to server');
+                throw await responseError(res, 'The server refused the settings');
             }
 
             // Update local cache
@@ -1462,7 +1533,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             console.error('Failed to save card config:', e);
             // Show error to user
             if (typeof window.notify !== 'undefined' && window.notify.error) {
-                window.notify.error('Failed to save dashboard configuration');
+                window.notify.error(`Dashboard cards not saved: ${e.message}`);
             }
         }
     }
@@ -1885,13 +1956,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
         // HTML builder - now accepts array of sessions
         function buildNowPlayingHoverHTML(sessions) {
-            const escape = s =>
-                String(s || '').replace(
-                    /[&<>"']/g,
-                    c =>
-                        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
-                );
-
             if (!Array.isArray(sessions) || sessions.length === 0) {
                 return `
                     <div class="hc-title"><i class="fas fa-play-circle"></i><span>Now Playing</span></div>
@@ -1913,7 +1977,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
                     // User as mini-header for each session
                     rows.push(
-                        `<div class="hc-row" style="margin-top:${idx > 0 ? '12px' : '0'};background:rgba(0,0,0,0.3);margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px;"><i class="fas fa-user"></i><span>Watching</span><span class="mono value">${escape(user)}</span></div>`
+                        `<div class="hc-row" style="margin-top:${idx > 0 ? '12px' : '0'};background:rgba(0,0,0,0.3);margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px;"><i class="fas fa-user"></i><span>Watching</span><span class="mono value">${escapeHtml(user)}</span></div>`
                     );
 
                     if (isEpisode) {
@@ -1936,14 +2000,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const rating = session.rating ? Number(session.rating).toFixed(1) : null;
 
                         rows.push(
-                            `<div class="hc-row"><i class="fas fa-tv"></i><span>Series</span><span class="mono value">${escape(title)}</span></div>`
+                            `<div class="hc-row"><i class="fas fa-tv"></i><span>Series</span><span class="mono value">${escapeHtml(title)}</span></div>`
                         );
                         rows.push(
-                            `<div class="hc-row"><i class="fas fa-list-ol"></i><span>Episode</span><span class="mono value">S${season}E${episode}</span></div>`
+                            `<div class="hc-row"><i class="fas fa-list-ol"></i><span>Episode</span><span class="mono value">S${escapeHtml(season)}E${escapeHtml(episode)}</span></div>`
                         );
                         if (episodeTitle !== title && episodeTitle !== '—') {
                             rows.push(
-                                `<div class="hc-row"><i class="fas fa-heading"></i><span>Title</span><span class="mono value">${escape(episodeTitle)}</span></div>`
+                                `<div class="hc-row"><i class="fas fa-heading"></i><span>Title</span><span class="mono value">${escapeHtml(episodeTitle)}</span></div>`
                             );
                         }
                         if (rating) {
@@ -1962,11 +2026,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         }
 
                         rows.push(
-                            `<div class="hc-row"><i class="fas fa-film"></i><span>Title</span><span class="mono value">${escape(title)}</span></div>`
+                            `<div class="hc-row"><i class="fas fa-film"></i><span>Title</span><span class="mono value">${escapeHtml(title)}</span></div>`
                         );
                         if (year !== '—') {
                             rows.push(
-                                `<div class="hc-row"><i class="fas fa-calendar"></i><span>Year</span><span class="mono value">${year}</span></div>`
+                                `<div class="hc-row"><i class="fas fa-calendar"></i><span>Year</span><span class="mono value">${escapeHtml(year)}</span></div>`
                             );
                         }
                         if (runtimeStr) {
@@ -2968,7 +3032,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                   env: {},
                               }),
                           });
-                          if (!r.ok) throw new Error('Save failed');
+                          if (!r.ok) throw await responseError(r, 'Save failed');
                           try {
                               // Manually invalidate cached GET for config and cache-stats in dedup cache if present
                               if (typeof miniCache?.delete === 'function') {
@@ -3189,15 +3253,16 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const size = formatBytes(b.sizeBytes || 0);
 
                 // Use label if available, otherwise show friendly time
-                const displayName = b.label || formatRelativeTime(created);
+                const beforeRestore = /-pre-restore$/.test(b.id) ? ' (before a restore)' : '';
+                const displayName = b.label || formatRelativeTime(created) + beforeRestore;
 
                 const summary = document.createElement('div');
                 summary.className = 'backup-summary';
                 summary.innerHTML = `
                                         <div class="left">
                     <i class="fas fa-archive"></i>
-                    <strong>${displayName}</strong>
-                                        <span class="subtle">• ${count} files • ${size}</span>
+                    <strong>${escapeHtml(displayName)}</strong>
+                                        <span class="subtle">• ${count} file${count === 1 ? '' : 's'} • ${size}</span>
                   </div>
                   <div class="right">
                                         <button class="btn btn-link btn-sm" title="Toggle details"><i class="fas fa-chevron-down"></i></button>
@@ -3254,8 +3319,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             <div class="file-left">
                                 <i class="fas ${icon}"></i>
                                 <div class="file-text">
-                                    <div class="file-title">${label}</div>
-                                    <div class="file-subtle">${subtitle}</div>
+                                    <div class="file-title">${escapeHtml(label)}</div>
+                                    <div class="file-subtle">${escapeHtml(subtitle)}</div>
                                 </div>
                             </div>
                             <div class="file-right">
@@ -3277,12 +3342,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                 });
                                 const j2 = await r2.json().catch(() => ({}));
                                 if (!r2.ok) throw new Error(j2?.error || 'Restore failed');
-                                window.notify?.toast({
-                                    type: 'success',
-                                    title: 'Restored',
-                                    message: label,
-                                    duration: 2500,
-                                });
+                                // The state from before the restore is now in the list as well
+                                renderConfigBackups().catch(() => {});
+                                await reportRestored(f.name, label, j2);
                             } catch (e) {
                                 window.notify?.toast({
                                     type: 'error',
@@ -3315,7 +3377,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 btnDelete.addEventListener('click', async () => {
                     const ok = await confirmAction({
                         title: 'Delete backup',
-                        message: 'Delete this backup?',
+                        message: `Delete the backup "${displayName}"? This cannot be undone.`,
                         okText: 'Delete',
                         okClass: 'btn-error',
                     });
@@ -3390,6 +3452,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         const daysEl = document.getElementById('input-cfg-backup-retention-days');
         const keep = Math.max(1, Math.min(60, Number(keepEl?.value || 5)));
         const maxAgeDays = Math.max(0, Math.min(365, Number(daysEl?.value || 0)));
+        const age = maxAgeDays ? `, and everything older than ${maxAgeDays} days` : '';
+        const ok = await confirmAction({
+            title: 'Clean up backups',
+            message: `Delete all configuration backups except the newest ${keep}${age}?`,
+            okText: 'Delete',
+            okClass: 'btn-error',
+        });
+        if (!ok) return;
         try {
             btnCleanupCfgBackups.classList.add('btn-loading');
             const r = await fetch('/api/admin/config-backups/cleanup', {
@@ -3476,7 +3546,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 credentials: 'include',
                 body: JSON.stringify(payload),
             });
-            if (!r.ok) throw new Error('Save failed');
+            if (!r.ok) throw await responseError(r, 'Save failed');
             if (!silent) {
                 window.notify?.toast({ type: 'success', title: 'Schedule saved', duration: 2000 });
             }
@@ -3644,6 +3714,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
     }
 
     function showSection(id) {
+        // Start another section at its top instead of at the scroll position of the previous one
+        if (document.getElementById(id)?.hidden) {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        }
         const sections = document.querySelectorAll('.app-section');
         sections.forEach(s => {
             s.classList.remove('active');
@@ -3657,10 +3731,19 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         // Single authoritative nav sync (no other code should toggle .active)
         ensureNavActive(id);
 
-        // Show/hide Configure Dashboard Cards button only on dashboard
-        const btnConfigureCards = document.getElementById('btn-configure-cards');
-        if (btnConfigureCards) {
-            btnConfigureCards.style.display = id === 'section-dashboard' ? '' : 'none';
+        // Status checks only run on the page that shows them
+        if (id !== 'section-media-sources') {
+            window.stopPlexStatusPolling?.();
+            window.stopJellyfinStatusPolling?.();
+        }
+        if (id !== 'section-operations') {
+            window.stopMqttStatusRefresh?.();
+        } else if (opsFormLoaded) {
+            if (document.getElementById('mqtt.enabled')?.checked) {
+                window.startMqttStatusRefresh?.();
+            }
+        } else {
+            refreshOperationsPanels();
         }
 
         // Lazy device section initialization (if user clicked sidebar directly, hash routing may not fire init)
@@ -3680,30 +3763,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 /* device section lazy-init failed (user can refresh or navigate again) */
             }
         }
-        // Update header title for basic context switch
+        // The page header only holds dashboard actions; other sections have their own header
         const pageHeader = document.querySelector('.page-header');
-        const h1 = pageHeader?.querySelector('h1');
-        const subtitle = pageHeader?.querySelector('p');
-        if (pageHeader && h1) {
-            if (id === 'section-media-sources') {
-                // Hide the big page header; Media Sources now has its own panel header
-                pageHeader.style.display = 'none';
-            } else if (id === 'section-operations') {
-                // Hide the big page header for Operations (use compact in-panel header)
-                pageHeader.style.display = 'none';
-            } else if (id === 'section-devices') {
-                // Hide the big page header for Device Management (use compact in-panel header)
-                pageHeader.style.display = 'none';
-            } else if (id === 'section-display') {
-                // Hide the big page header for Display Settings (compact panel)
-                pageHeader.style.display = 'none';
-            } else {
-                // Default (Dashboard and any other sections using the big header)
-                pageHeader.style.display = '';
-                h1.innerHTML = '<i class="fas fa-gauge-high"></i> Dashboard';
-                if (subtitle) subtitle.textContent = 'Devices, media, and health at a glance';
-            }
-        }
+        if (pageHeader) pageHeader.hidden = id !== 'section-dashboard';
 
         // Ensure Operations number inputs are enhanced when the section becomes visible
         if (id === 'section-operations') {
@@ -3765,36 +3827,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
         }
 
-        // Toggle Admin v2 Display preview visibility based on active section
-        try {
-            const pvc = document.getElementById('display-preview-container');
-            if (pvc) {
-                pvc.style.display = id === 'section-display' ? 'block' : 'none';
-                // When returning to Display, nudge the preview to its proper anchor
-                if (id === 'section-display') {
-                    try {
-                        // Do it twice across frames to allow layout to settle
-                        window.__previewReanchor?.();
-                        requestAnimationFrame(() => window.__previewReanchor?.());
-                    } catch (_) {
-                        /* slider bar re-render (input event) failed (cosmetic) */
-                    }
-                }
-            }
-        } catch (_) {
-            /* display preview reanchor nested attempt failed (will retry on next activation) */
-        }
-
-        // Show/hide Activity pill - only show on dashboard
-        const activityPill = document.getElementById('perf-activity');
-        if (activityPill) {
-            if (id === 'section-dashboard') {
-                activityPill.style.display = '';
-            } else {
-                activityPill.style.display = 'none';
-            }
-        }
-
         // Live dashboard KPIs: start/stop polling based on active section
         try {
             if (id === 'section-dashboard') {
@@ -3810,8 +3842,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
         // Lazy-init Display section when it becomes visible
         try {
-            if (id === 'section-display' && !window.__displayInit) {
-                window.__displayInit = true;
+            if (id === 'section-display') {
                 initDisplaySection();
                 // Lazily initialize the floating live preview for Display
                 try {
@@ -4071,35 +4102,17 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         setIf('showMetadata', c.showMetadata !== false);
         setIf('showClearLogo', c.showClearLogo !== false);
         setIf('showRottenTomatoes', c.showRottenTomatoes === true);
-        // Map 0–100 schema -> 0–10 UI (snap to .0 or .5). If value looks like 0–10 already, keep it.
+        // Stored as 0-100, shown as 0-10 in steps of 0.5
         (function () {
-            const raw = c.rottenTomatoesMinimumScore;
-            if (raw == null) return setIf('rottenTomatoesMinimumScore', 0);
-            const num = Number(raw);
-            if (!Number.isFinite(num)) return setIf('rottenTomatoesMinimumScore', 0);
-            const uiRaw = num > 10 ? num / 10 : num;
-            // Clamp 0..10 and snap to nearest 0.5
-            const clamped = Math.min(10, Math.max(0, uiRaw));
-            const snapped = Math.round(clamped * 2) / 2;
-            setIf('rottenTomatoesMinimumScore', snapped);
+            const num = Number(c.rottenTomatoesMinimumScore ?? 0);
+            const ui = Number.isFinite(num) ? Math.min(10, Math.max(0, num / 10)) : 0;
+            setIf('rottenTomatoesMinimumScore', Math.round(ui * 2) / 2);
         })();
         const us = c.uiScaling || {};
         setIf('uiScaling_global', us.global ?? 100);
         setIf('uiScaling_content', us.content ?? 100);
         setIf('uiScaling_clearlogo', us.clearlogo ?? 100);
         setIf('uiScaling_clock', us.clock ?? 100);
-        // Sync
-        setIf('syncEnabled', c.syncEnabled !== false);
-        setIf('syncAlignMaxDelayMs', c.syncAlignMaxDelayMs ?? 1200);
-
-        // Sync card: keep contents visible regardless of switch state (per request)
-        try {
-            const delayRow = document.getElementById('syncAlignMaxDelayMs')?.closest('.form-row');
-            if (delayRow) delayRow.style.display = '';
-        } catch (_) {
-            /* preview container show/hide failed (dashboard continues) */
-        }
-
         // Screensaver: no screensaver-only numeric fields to hydrate here (refresh lives under Operations)
 
         // Wallart
@@ -4132,10 +4145,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 color: filmCards.accentColor || '#b40f0f',
                 defaultColor: '#b40f0f',
                 presets: COLOR_PRESETS,
-                onColorChange: color => {
-                    // Update hidden input for form submission
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'FILMCARDS_ACCENT_COLOR_UPDATE',
                 refreshIframe: false, // Don't refresh - postMessage listener handles live update
                 iframeId: 'display-preview-frame',
@@ -4205,10 +4215,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 color: artistCards.accentColor || '#143c8c',
                 defaultColor: '#143c8c',
                 presets: COLOR_PRESETS,
-                onColorChange: color => {
-                    // Update hidden input for form submission
-                    hiddenInputMusic.value = color;
-                },
+                input: hiddenInputMusic,
                 messageType: 'ARTISTCARDS_ACCENT_COLOR_UPDATE',
                 refreshIframe: false, // Don't refresh - postMessage listener handles live update
                 iframeId: 'display-preview-frame',
@@ -4550,19 +4557,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 label: 'Border Color',
                 color: savedColor,
                 defaultColor: '#ffffff',
-                presets: [
-                    '#ffffff',
-                    '#ff0000',
-                    '#00ff00',
-                    '#0066ff',
-                    '#ffcc00',
-                    '#ff00ff',
-                    '#00ffff',
-                    '#ff6600',
-                ],
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                presets: COLOR_PRESETS,
+                input: hiddenInput,
                 refreshIframe: false,
             });
 
@@ -4846,11 +4842,17 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         try {
             const posterEl = document.getElementById('showPoster');
             const metaEl = document.getElementById('showMetadata');
+            let metaBefore = null; // choice to put back when the poster is switched on again
             const applyDep = () => {
                 const enabled = !!posterEl?.checked;
                 if (metaEl) {
+                    if (!enabled && !metaEl.disabled) metaBefore = metaEl.checked;
                     metaEl.disabled = !enabled;
                     if (!enabled) metaEl.checked = false;
+                    else if (metaBefore !== null) {
+                        metaEl.checked = metaBefore;
+                        metaBefore = null;
+                    }
                     const label = metaEl.closest('.form-row');
                     if (label) label.style.opacity = enabled ? '' : '.7';
                 }
@@ -6248,6 +6250,12 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         return Object.keys(cinemaUpdate).length > 0 ? cinemaUpdate : undefined;
     }
 
+    // Whole number from a field value; only an empty or invalid field gives the fallback (0 is valid)
+    function intOr(value, fallback) {
+        const n = parseInt(value, 10);
+        return Number.isFinite(n) ? n : fallback;
+    }
+
     function collectDisplayFormPatch() {
         const val = id => {
             const el = getVal(id);
@@ -6277,14 +6285,13 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             showMetadata: val('showMetadata'),
             showClearLogo: val('showClearLogo'),
             showRottenTomatoes: val('showRottenTomatoes'),
-            // Map 0–10 UI -> 0–100 schema; snap to nearest 0.5 and clamp 0..10; tolerate already-100 scale
+            // Shown as 0-10 in steps of 0.5, stored as 0-100
             rottenTomatoesMinimumScore: (function () {
                 const v = val('rottenTomatoesMinimumScore');
                 if (v == null) return 0;
                 const n = Number(v);
                 if (!Number.isFinite(n)) return 0;
-                const ui = n <= 10 ? n : n / 10;
-                const clamped = Math.min(10, Math.max(0, ui));
+                const clamped = Math.min(10, Math.max(0, n));
                 const snapped = Math.round(clamped * 2) / 2;
                 return Math.round(snapped * 10);
             })(),
@@ -6295,8 +6302,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 clock: val('uiScaling_clock'),
             },
             // Sync
-            syncEnabled: val('syncEnabled'),
-            syncAlignMaxDelayMs: val('syncAlignMaxDelayMs'),
             // Modes
             cinemaMode: cinemaEnabled,
             // Preview orientation for screensaver/wallart (not saved to config, just for preview)
@@ -6334,9 +6339,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         parseInt(val('wallartMode_musicMode_albumRotationSeconds')) || 15,
                     sortMode: val('wallartMode_musicMode_sortMode') || 'weighted-random',
                     sortWeights: {
-                        recent: parseInt(val('wallartMode_musicMode_sortWeight_recent')) || 20,
-                        popular: parseInt(val('wallartMode_musicMode_sortWeight_popular')) || 30,
-                        random: parseInt(val('wallartMode_musicMode_sortWeight_random')) || 50,
+                        recent: intOr(val('wallartMode_musicMode_sortWeight_recent'), 20),
+                        popular: intOr(val('wallartMode_musicMode_sortWeight_popular'), 30),
+                        random: intOr(val('wallartMode_musicMode_sortWeight_random'), 50),
                     },
                     artistCards: {
                         accentColor:
@@ -6380,25 +6385,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             })(),
             // Screensaver specific: none (backgroundRefreshMinutes managed in Operations)
         };
-        // Root Route (landing vs redirect)
-        try {
-            const behavior = (
-                document.getElementById('rootRoute_behavior')?.value || 'landing'
-            ).trim();
-            const defaultMode = (
-                document.getElementById('rootRoute_defaultMode')?.value || 'screensaver'
-            ).trim();
-            const statusCodeStr = (
-                document.getElementById('rootRoute_statusCode')?.value || '302'
-            ).trim();
-            const bypassParam = (
-                document.getElementById('rootRoute_bypassParam')?.value || 'landing'
-            ).trim();
-            const statusCode = Number(statusCodeStr) === 307 ? 307 : 302;
-            patch.rootRoute = { behavior, defaultMode, statusCode, bypassParam };
-        } catch (_) {
-            /* rootRoute UI not present; skip adding to patch */
-        }
         // If screensaver active, ensure other modes disabled
         if (active === 'screensaver') {
             patch.cinemaMode = false;
@@ -6407,16 +6393,185 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         return patch;
     }
 
-    async function initDisplaySection() {
-        try {
-            // Skip server config load if in profile edit mode - profile will load its own settings
-            if (window.__profileEditMode) {
-                console.log('[initDisplaySection] Skipping - in profile edit mode');
-                return;
-            }
+    function bindDisplayHandlers() {
+        if (displayHandlersBound) return;
+        displayHandlersBound = true;
 
+        // Guardrail: also warn immediately when the Trailer toggle is turned on.
+        try {
+            const trailerToggle = document.getElementById('cinemaTrailerEnabled');
+            if (trailerToggle && !trailerToggle.__posterramaTrailerWarnBound) {
+                trailerToggle.__posterramaTrailerWarnBound = true;
+                trailerToggle.addEventListener('change', () => {
+                    try {
+                        if (!trailerToggle.checked) return;
+                        const baseCfg =
+                            (window.__profileEditMode && window.__profileOriginalConfigBackup) ||
+                            window.__serverConfig ||
+                            {};
+                        const env = window.__serverEnv || {};
+                        // Force enabled=true for this check so it fires immediately on toggle.
+                        const merged = {
+                            ...baseCfg,
+                            cinema: {
+                                ...(baseCfg.cinema || {}),
+                                promotional: {
+                                    ...(baseCfg.cinema?.promotional || {}),
+                                    trailer: {
+                                        ...(baseCfg.cinema?.promotional?.trailer || {}),
+                                        enabled: true,
+                                    },
+                                },
+                            },
+                        };
+                        maybeWarnMissingTrailerPrereqs({ config: merged, env });
+                    } catch (_) {
+                        /* ignore */
+                    }
+                });
+            }
+        } catch (_) {
+            /* optional */
+        }
+
+        // Save handler
+        const saveBtn = document.getElementById('btn-save-display');
+        saveBtn?.addEventListener('click', async () => {
+            try {
+                // Never write a profile's settings to the global config
+                if (window.__profileEditMode) {
+                    document.getElementById('btn-profile-edit-save')?.click();
+                    return;
+                }
+                if (displayFormSource !== 'global') {
+                    throw new Error(
+                        'The current settings have not been loaded yet, so nothing was saved. Reload the page and try again.'
+                    );
+                }
+                if (!fieldsAreValid('section-display')) return;
+                saveBtn.classList.add('btn-loading');
+                const patch = collectDisplayFormPatch();
+                // Only used by the live preview
+                delete patch.previewOrientation;
+
+                // Validate games-only mode requires RomM
+                if (patch?.wallartMode?.gamesOnly) {
+                    const cfg = await (async () => {
+                        try {
+                            const r = await fetch('/api/admin/config', {
+                                credentials: 'include',
+                            });
+                            if (!r.ok) return null;
+                            const j = await r.json();
+                            return j?.config || j || {};
+                        } catch (_) {
+                            return null;
+                        }
+                    })();
+
+                    const mediaServers = cfg?.mediaServers || [];
+                    const rommServer = mediaServers.find(s => s.type === 'romm');
+                    const rommEnabled = rommServer?.enabled && rommServer?.url;
+
+                    if (!rommEnabled) {
+                        window.notify?.toast({
+                            type: 'warning',
+                            title: 'Games-only mode disabled',
+                            message:
+                                'RomM must be enabled and configured to use games-only mode. The setting has been disabled.',
+                            duration: 4000,
+                        });
+                        // Disable the setting
+                        patch.wallartMode.gamesOnly = false;
+                        const gamesOnlyCheckbox = document.getElementById('wallartMode_gamesOnly');
+                        if (gamesOnlyCheckbox) gamesOnlyCheckbox.checked = false;
+                    }
+                }
+
+                await (typeof saveConfigPatch === 'function'
+                    ? saveConfigPatch(patch, {})
+                    : (async () => {
+                          const r = await fetch('/api/admin/config', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              credentials: 'include',
+                              body: JSON.stringify({ config: patch, env: {} }),
+                          });
+                          if (!r.ok) throw await responseError(r, 'Save failed');
+                          try {
+                              if (typeof miniCache?.delete === 'function')
+                                  miniCache.delete('/api/admin/config|GET');
+                              if (typeof inflight?.delete === 'function')
+                                  inflight.delete('/api/admin/config|GET');
+                          } catch (_) {
+                              /* config cache invalidation best-effort (non-fatal) */
+                          }
+                      })());
+
+                // Notify all tabs/windows to reload config via BroadcastChannel
+                try {
+                    const channel = new BroadcastChannel('posterrama-config');
+                    channel.postMessage({
+                        type: 'config-updated',
+                        timestamp: Date.now(),
+                        settings: patch,
+                    });
+                    channel.close();
+                } catch (e) {
+                    console.warn('[Admin] BroadcastChannel not supported or failed:', e);
+                }
+
+                window.notify?.toast({
+                    type: 'success',
+                    title: 'Display saved',
+                    message: 'Settings saved successfully',
+                    duration: 2000,
+                });
+
+                // Clear unsaved changes tracking
+                if (window.__unsavedTracker) {
+                    window.__unsavedTracker.clear('section-display');
+                }
+            } catch (e) {
+                window.notify?.toast({
+                    type: 'error',
+                    title: 'Save failed',
+                    message: e?.message || 'Could not save display settings',
+                    duration: 3500,
+                });
+            } finally {
+                saveBtn?.classList.remove('btn-loading');
+            }
+        });
+    }
+
+    // The Operations fields show the stored settings, so saving them is safe
+    let opsFormLoaded = false;
+    let opsLoad = null;
+
+    // What the Display form currently holds: null (nothing usable yet), 'global' or 'profile'
+    let displayFormSource = null;
+    let displayLoad = null;
+    let displayHandlersBound = false;
+
+    // Show the global settings in the Display form, unless they (or a profile) are already in it
+    function initDisplaySection() {
+        bindDisplayHandlers();
+        if (window.__profileEditMode || displayFormSource === 'global') return Promise.resolve();
+        if (!displayLoad) {
+            displayLoad = loadDisplaySection().finally(() => {
+                displayLoad = null;
+            });
+        }
+        return displayLoad;
+    }
+
+    async function loadDisplaySection() {
+        try {
             // Prefill
             const cfg = await loadAdminConfig();
+            // A profile was opened while the request was running
+            if (window.__profileEditMode) return;
             // Store config globally for dashboard cards and other features
             window.__serverConfig = cfg?.config || cfg;
             // Store env snapshot globally for best-effort warnings
@@ -6425,43 +6580,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             maybeWarnMissingTrailerPrereqs(cfg);
             hydrateDisplayForm(cfg);
 
-            // Guardrail: also warn immediately when the Trailer toggle is turned on.
-            try {
-                const trailerToggle = document.getElementById('cinemaTrailerEnabled');
-                if (trailerToggle && !trailerToggle.__posterramaTrailerWarnBound) {
-                    trailerToggle.__posterramaTrailerWarnBound = true;
-                    trailerToggle.addEventListener('change', () => {
-                        try {
-                            if (!trailerToggle.checked) return;
-                            const baseCfg =
-                                (window.__profileEditMode &&
-                                    window.__profileOriginalConfigBackup) ||
-                                window.__serverConfig ||
-                                {};
-                            const env = window.__serverEnv || {};
-                            // Force enabled=true for this check so it fires immediately on toggle.
-                            const merged = {
-                                ...baseCfg,
-                                cinema: {
-                                    ...(baseCfg.cinema || {}),
-                                    promotional: {
-                                        ...(baseCfg.cinema?.promotional || {}),
-                                        trailer: {
-                                            ...(baseCfg.cinema?.promotional?.trailer || {}),
-                                            enabled: true,
-                                        },
-                                    },
-                                },
-                            };
-                            maybeWarnMissingTrailerPrereqs({ config: merged, env });
-                        } catch (_) {
-                            /* ignore */
-                        }
-                    });
-                }
-            } catch (_) {
-                /* optional */
-            }
+            // The Cinema cards are filled by cinema-ui.js
+            window.__setCinemaConfig?.((cfg?.config || cfg)?.cinema || {});
 
             // Trigger Music Mode visibility update after config is loaded
             try {
@@ -6497,23 +6617,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 /* games mode visibility trigger failed */
             }
 
-            // Hydrate Root Route UI
-            try {
-                const c = cfg?.config || cfg || {};
-                const rr = c.rootRoute || {};
-                const setSel = (id, val) => {
-                    const el = document.getElementById(id);
-                    if (el && val != null) el.value = String(val);
-                };
-                setSel('rootRoute_behavior', rr.behavior || 'landing');
-                setSel('rootRoute_defaultMode', rr.defaultMode || 'screensaver');
-                setSel('rootRoute_statusCode', String(rr.statusCode == 307 ? 307 : 302));
-                const bp = document.getElementById('rootRoute_bypassParam');
-                if (bp) bp.value = rr.bypassParam || 'landing';
-            } catch (_) {
-                /* missing rootRoute UI elements - safe to ignore */
-            }
-
             // Default radio based on cfg
             const w = (cfg?.config || cfg)?.wallartMode || {};
             const mode = (cfg?.config || cfg)?.cinemaMode
@@ -6537,103 +6640,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 /* forcePreviewUpdate best-effort (preview will refresh on next interaction) */
             }
 
-            // Save handler
-            const saveBtn = document.getElementById('btn-save-display');
-            saveBtn?.addEventListener('click', async () => {
-                try {
-                    saveBtn.classList.add('btn-loading');
-                    const patch = collectDisplayFormPatch();
-
-                    // Validate games-only mode requires RomM
-                    if (patch?.wallartMode?.gamesOnly) {
-                        const cfg = await (async () => {
-                            try {
-                                const r = await fetch('/api/admin/config', {
-                                    credentials: 'include',
-                                });
-                                if (!r.ok) return null;
-                                const j = await r.json();
-                                return j?.config || j || {};
-                            } catch (_) {
-                                return null;
-                            }
-                        })();
-
-                        const mediaServers = cfg?.mediaServers || [];
-                        const rommServer = mediaServers.find(s => s.type === 'romm');
-                        const rommEnabled = rommServer?.enabled && rommServer?.url;
-
-                        if (!rommEnabled) {
-                            window.notify?.toast({
-                                type: 'warning',
-                                title: 'Games-only mode disabled',
-                                message:
-                                    'RomM must be enabled and configured to use games-only mode. The setting has been disabled.',
-                                duration: 4000,
-                            });
-                            // Disable the setting
-                            patch.wallartMode.gamesOnly = false;
-                            const gamesOnlyCheckbox =
-                                document.getElementById('wallartMode_gamesOnly');
-                            if (gamesOnlyCheckbox) gamesOnlyCheckbox.checked = false;
-                        }
-                    }
-
-                    await (typeof saveConfigPatch === 'function'
-                        ? saveConfigPatch(patch, {})
-                        : (async () => {
-                              const r = await fetch('/api/admin/config', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  credentials: 'include',
-                                  body: JSON.stringify({ config: patch, env: {} }),
-                              });
-                              if (!r.ok) throw new Error('Save failed');
-                              try {
-                                  if (typeof miniCache?.delete === 'function')
-                                      miniCache.delete('/api/admin/config|GET');
-                                  if (typeof inflight?.delete === 'function')
-                                      inflight.delete('/api/admin/config|GET');
-                              } catch (_) {
-                                  /* config cache invalidation best-effort (non-fatal) */
-                              }
-                          })());
-
-                    // Notify all tabs/windows to reload config via BroadcastChannel
-                    try {
-                        const channel = new BroadcastChannel('posterrama-config');
-                        channel.postMessage({
-                            type: 'config-updated',
-                            timestamp: Date.now(),
-                            settings: patch,
-                        });
-                        channel.close();
-                    } catch (e) {
-                        console.warn('[Admin] BroadcastChannel not supported or failed:', e);
-                    }
-
-                    window.notify?.toast({
-                        type: 'success',
-                        title: 'Display saved',
-                        message: 'Settings saved successfully',
-                        duration: 2000,
-                    });
-
-                    // Clear unsaved changes tracking
-                    if (window.__unsavedTracker) {
-                        window.__unsavedTracker.clear('section-display');
-                    }
-                } catch (e) {
-                    window.notify?.toast({
-                        type: 'error',
-                        title: 'Save failed',
-                        message: e?.message || 'Could not save display settings',
-                        duration: 3500,
-                    });
-                } finally {
-                    saveBtn?.classList.remove('btn-loading');
-                }
-            });
+            displayFormSource = 'global';
+            window.__unsavedTracker?.capture('section-display');
         } catch (e) {
             window.notify?.toast({
                 type: 'error',
@@ -6657,321 +6665,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         let previewWin = null;
         let lastPayload = null;
         let debounceTimer = null;
-        // Track whether the user has manually moved the PiP; if so, don't auto-reanchor
-        let userHasMovedPreview = false;
         // Preview-only orientation state for non-cinema modes
         const previewOrientation = 'landscape'; // 'landscape' | 'portrait'
         // Store in window so collectDisplayFormPatch can access it
         window.__previewOrientation = previewOrientation;
-        // Remember user's custom anchor after drag so we can preserve it across changes
-        let lastUserAnchor = null; // { ax, ay }
-        // Remember the last precise auto-anchor we placed to (when not user-moved)
-        let lastAutoAnchor = null; // { ax, ay }
-        // Anchor padding inside the Active Mode section (top-right inset)
-        const ANCHOR_INSET = 8;
-
-        // Compute the current visual top-right anchor point of the preview shell (window content)
-        function getTopRightAnchorPoint() {
-            const shell = container.querySelector('.preview-shell');
-            const srect = shell?.getBoundingClientRect?.();
-            if (!srect) {
-                const crect = container.getBoundingClientRect();
-                return { ax: crect.right, ay: crect.top };
-            }
-            return { ax: srect.right, ay: srect.top };
-        }
-
-        // Compute the desired anchor at the Active Mode card (top-right with padding)
-        function getActiveModeAnchorPoint(inset = ANCHOR_INSET) {
-            const card =
-                document.getElementById('card-active-mode') ||
-                document.getElementById('section-display');
-            if (!card) return getTopRightAnchorPoint();
-            const r = card.getBoundingClientRect();
-            return { ax: r.right - inset, ay: r.top + inset };
-        }
-
-        // Position the container so that its visual top-right corner sits at the given anchor
-        function setPositionFromTopRightAnchor(anchor) {
-            if (!anchor) return;
-            // Measure current visual top-right of the preview shell, then correct by the delta to target
-            const crect = container.getBoundingClientRect();
-            const shell = container.querySelector('.preview-shell');
-            const srect = shell?.getBoundingClientRect?.() || crect;
-            const currentAx = srect.right;
-            const currentAy = srect.top;
-            const dx = anchor.ax - currentAx;
-            const dy = anchor.ay - currentAy;
-            // Prefer existing computed left/top if available to avoid snapping relative to 0,0
-            const cs = window.getComputedStyle(container);
-            const parsedLeft = parseFloat(cs.left);
-            const parsedTop = parseFloat(cs.top);
-            const baseLeft = isFinite(parsedLeft)
-                ? parsedLeft
-                : isFinite(parseFloat(container.style.left))
-                  ? parseFloat(container.style.left)
-                  : crect.left;
-            const baseTop = isFinite(parsedTop)
-                ? parsedTop
-                : isFinite(parseFloat(container.style.top))
-                  ? parseFloat(container.style.top)
-                  : crect.top;
-            const l = baseLeft + dx;
-            const t = baseTop + dy;
-            container.style.left = l + 'px';
-            container.style.top = t + 'px';
-            container.style.right = 'auto';
-            container.style.bottom = 'auto';
-            // Post-set micro-correction to eliminate any fractional drift after layout settles
-            requestAnimationFrame(() => {
-                try {
-                    const s2 = shell?.getBoundingClientRect?.();
-                    if (!s2) return;
-                    const fixDx = anchor.ax - s2.right;
-                    const fixDy = anchor.ay - s2.top;
-                    if (Math.abs(fixDx) > 0.1 || Math.abs(fixDy) > 0.1) {
-                        const curLeft = parseFloat(container.style.left) || 0;
-                        const curTop = parseFloat(container.style.top) || 0;
-                        container.style.left = curLeft + fixDx + 'px';
-                        container.style.top = curTop + fixDy + 'px';
-                    }
-                    // Ensure final position respects header and Display content bounds
-                    clampWithinViewport(0);
-                } catch (_) {
-                    /* plex port sanitization setup failed (user input still validated server-side) */
-                }
-            });
-        }
-
-        function setVisible(on) {
-            container.style.display = on ? 'block' : 'none';
-            if (on) positionAtActiveMode();
-        }
-
-        // Compute visual metrics for the preview shell (accounts for CSS transform scale)
-        function getVisualShellMetrics() {
-            const shell = container.querySelector('.preview-shell');
-            const Lw = shell?.clientWidth || container.offsetWidth || 420; // layout width (shell)
-            const Lh = shell?.clientHeight || container.offsetHeight || 250; // layout height (shell)
-            const srect = shell?.getBoundingClientRect?.() || {
-                width: Lw,
-                height: Lh,
-                left: 0,
-                top: 0,
-            };
-            const crect = container.getBoundingClientRect?.() || { left: 0, top: 0 };
-            const Vw = srect.width || Lw; // visual width after scale
-            const Vh = srect.height || Lh; // visual height after scale
-            // With transform-origin set to 'top right', the visual box's top-right corner anchors
-            // to the shell's top-right. The offset between the visual box and the container is
-            // fully represented by the shell's boundingClientRect vs container rect.
-            const offsetX = srect.left - crect.left || 0;
-            const offsetY = srect.top - crect.top || 0;
-            return { Vw, Vh, offsetX, offsetY };
-        }
-
-        // Clamp the current container position so the visual box stays below the navbar
-        // and within the left/right edges of the Display Settings content. Bottom is
-        // still clamped to the viewport as before.
-        function clampWithinViewport(margin = 0) {
-            try {
-                const { Vw, Vh, offsetX, offsetY } = getVisualShellMetrics();
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-
-                // Top bound: below the fixed navbar plus a small inset
-                const nav = document.querySelector('.navbar');
-                const navRect = nav?.getBoundingClientRect?.();
-                const headerBottom = navRect ? navRect.bottom : 0;
-                const topInset = 8; // visual breathing room from navbar
-
-                // Horizontal bounds: constrain to Display Settings content outer border
-                const contentEl =
-                    document.querySelector('#panel-display .panel-content') ||
-                    document.querySelector('#section-display .panel-content') ||
-                    document.getElementById('section-display');
-                const contentRect = contentEl?.getBoundingClientRect?.();
-
-                const boundLeft = contentRect ? contentRect.left : 0;
-                const boundRight = contentRect ? contentRect.right : vw;
-
-                const minLeft = boundLeft - offsetX; // keep visual box's left >= content left
-                const maxLeft = Math.max(minLeft, boundRight - offsetX - Vw); // keep right <= content right
-                const minTop = Math.max(0, headerBottom + topInset - offsetY); // below navbar
-                const maxTop = Math.max(minTop, vh - margin - offsetY - Vh); // bottom to viewport
-                const rect = container.getBoundingClientRect();
-                const left = Math.min(Math.max(rect.left, minLeft), maxLeft);
-                const top = Math.min(Math.max(rect.top, minTop), maxTop);
-                const l = Math.round(left);
-                const t = Math.round(top);
-                container.style.top = t + 'px';
-                container.style.left = l + 'px';
-                container.style.right = 'auto';
-                container.style.bottom = 'auto';
-            } catch (_) {
-                /* posterpack jellyfin library fetch failed (lists may remain empty) */
-            }
-        }
-
-        // Position the preview near the top-right of the Active Mode card
-        function positionAtActiveMode() {
-            try {
-                // If the user has manually moved the preview, do not re-anchor; just ensure it's clamped
-                if (userHasMovedPreview) {
-                    clampWithinViewport(0);
-                    return;
-                }
-                const anchor = getActiveModeAnchorPoint(ANCHOR_INSET);
-                setPositionFromTopRightAnchor(anchor);
-                lastAutoAnchor = anchor;
-            } catch (_) {
-                /* header toggle text wiring failed (visual label remains static) */
-            }
-        }
-
-        // Unified re-anchor helper used by resize/transition handlers
-        function reanchorToCorrectPoint() {
-            try {
-                const anchor = userHasMovedPreview
-                    ? lastUserAnchor || getTopRightAnchorPoint()
-                    : getActiveModeAnchorPoint(ANCHOR_INSET);
-                setPositionFromTopRightAnchor(anchor);
-                if (!userHasMovedPreview) lastAutoAnchor = anchor;
-            } catch (_) {
-                /* force header toggle text refresh failed (non-critical) */
-            }
-        }
-
-        // Expose a safe global nudge for re-anchoring after section navigation.
-        // Waits for the Active Mode card to be measurable to avoid anchoring to a fallback.
-        window.__previewReanchor = () => {
-            try {
-                // Make sure Display section is actually active and fully visible
-                const section = document.getElementById('section-display');
-                if (!section || !section.classList.contains('active')) return;
-
-                // Ensure container reflects the current form mode and scale before measuring
-                try {
-                    const payload = collectPreviewPayload();
-                    applyContainerMode(payload);
-                    updateFrameScale();
-                } catch (_) {
-                    /* ensure jf libs discovery attempt failed (genre counts may be incomplete) */
-                }
-
-                // Disable transitions briefly to avoid visual drift when snapping
-                container.classList.add('no-transition');
-                setTimeout(() => container.classList.remove('no-transition'), 80);
-
-                // If we have a remembered precise auto-anchor and the user hasn't moved it,
-                // apply it immediately while we wait for the card to stabilize.
-                if (!userHasMovedPreview && lastAutoAnchor) {
-                    try {
-                        setPositionFromTopRightAnchor(lastAutoAnchor);
-                        clampWithinViewport(0);
-                    } catch (_) {
-                        /* jellyfin genre counts fetch (selected libs) failed - falling back */
-                    }
-                }
-
-                let tries = 0;
-                const maxTries = 24; // allow a few frames for layout/transition
-                let lastRect = null;
-                const tol = 0.5; // px tolerance for rect stability
-
-                const isStable = (a, b) => {
-                    if (!a || !b) return false;
-                    return (
-                        Math.abs(a.left - b.left) < tol &&
-                        Math.abs(a.top - b.top) < tol &&
-                        Math.abs(a.right - b.right) < tol &&
-                        Math.abs(a.bottom - b.bottom) < tol
-                    );
-                };
-
-                const tryAnchor = () => {
-                    try {
-                        // Wait for the section to be fully opaque (avoid measuring mid-transition)
-                        const st = window.getComputedStyle(section);
-                        if (parseFloat(st.opacity || '1') < 0.99) {
-                            return requestAnimationFrame(tryAnchor);
-                        }
-
-                        const card = document.getElementById('card-active-mode');
-                        const rect = card?.getBoundingClientRect?.();
-                        const cardReady = !!rect && rect.width > 1 && rect.height > 1;
-
-                        if (!userHasMovedPreview && cardReady) {
-                            // Check stability across frames
-                            if (lastRect && isStable(lastRect, rect)) {
-                                const anchor = {
-                                    ax: rect.right - ANCHOR_INSET,
-                                    ay: rect.top + ANCHOR_INSET,
-                                };
-                                setPositionFromTopRightAnchor(anchor);
-                                clampWithinViewport(0);
-                                lastAutoAnchor = anchor;
-                                return; // done
-                            }
-                            lastRect = rect;
-                        } else if (userHasMovedPreview) {
-                            // Preserve user anchor immediately, but ignore invalid/zero anchors
-                            let anchor = lastUserAnchor;
-                            const valid =
-                                !!anchor &&
-                                isFinite(anchor.ax) &&
-                                isFinite(anchor.ay) &&
-                                (anchor.ax !== 0 || anchor.ay !== 0);
-                            if (!valid) {
-                                // Try to measure current shell; if not valid yet, retry next frame
-                                const p = getTopRightAnchorPoint();
-                                const ok =
-                                    !!p &&
-                                    isFinite(p.ax) &&
-                                    isFinite(p.ay) &&
-                                    (p.ax !== 0 || p.ay !== 0);
-                                if (ok) anchor = p;
-                            }
-                            if (anchor) {
-                                setPositionFromTopRightAnchor(anchor);
-                                clampWithinViewport(0);
-                                return; // done
-                            }
-                            if (tries++ < maxTries) return requestAnimationFrame(tryAnchor);
-                        }
-
-                        if (tries++ < maxTries) {
-                            requestAnimationFrame(() => {
-                                // Keep scale updated in case layout changed
-                                try {
-                                    updateFrameScale();
-                                } catch (_) {
-                                    /* preview scale refresh failed (will retry on next frame) */
-                                }
-                                tryAnchor();
-                            });
-                        } else {
-                            // Final fallback: if we have a remembered anchor, use it; else standard re-anchor
-                            if (!userHasMovedPreview && lastAutoAnchor) {
-                                setPositionFromTopRightAnchor(lastAutoAnchor);
-                                clampWithinViewport(0);
-                            } else {
-                                reanchorToCorrectPoint();
-                                clampWithinViewport(0);
-                            }
-                        }
-                    } catch (_) {
-                        /* nested wrapper collapse (dedupe) failed (benign) */
-                    }
-                };
-
-                // Kick off the retry loop on the next frame
-                requestAnimationFrame(tryAnchor);
-            } catch (_) {
-                /* aria-hidden attribute set failed (cosmetic only) */
-            }
-        };
-
         function collectPreviewPayload() {
             // Reuse existing patch builder; it produces the shape expected by /preview runtime
             const payload = collectDisplayFormPatch();
@@ -7143,8 +6840,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             // Wait a frame then rescale to accommodate CSS transitions
             requestAnimationFrame(() => {
                 updateFrameScale();
-                // After scale change, re-anchor to corner to account for visual size
-                positionAtActiveMode();
             });
             try {
                 // Force portrait for Cinema in the preview content regardless of form value
@@ -7203,44 +6898,18 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         frame.addEventListener('load', () => {
             previewWin = frame.contentWindow;
             // If we're in profile edit mode, skip sendUpdate - the profile loading handles it
-            if (window.__profileEditMode) {
-                positionAtActiveMode();
-                return;
-            }
+            if (window.__profileEditMode) return;
             // Initial sync after iframe is ready
             sendUpdate();
-            positionAtActiveMode();
-            // Listen to container/shell size changes for smooth updates
-            try {
-                const onResizeOrShell = () => {
-                    updateFrameScale();
-                    reanchorToCorrectPoint();
-                };
-                if (window.ResizeObserver) {
-                    const shell = container.querySelector('.preview-shell');
-                    const ro = new ResizeObserver(onResizeOrShell);
-                    if (shell) ro.observe(shell);
-                    // Also re-anchor precisely after width/height/transform transitions settle
-                    shell?.addEventListener('transitionend', e => {
-                        if (
-                            e &&
-                            (e.propertyName === 'width' ||
-                                e.propertyName === 'height' ||
-                                e.propertyName === 'transform')
-                        ) {
-                            // Allow final style to apply, then rescale and re-anchor
-                            requestAnimationFrame(() => {
-                                updateFrameScale();
-                                reanchorToCorrectPoint();
-                            });
-                        }
-                    });
-                }
-                window.addEventListener('resize', onResizeOrShell);
-            } catch (_) {
-                /* aria-hidden attribute sync failed (modal accessibility may be stale) */
-            }
         });
+
+        // The iframe is scaled to fit, so follow every size change of the frame around it
+        if (window.ResizeObserver) {
+            const shell = container.querySelector('.preview-shell');
+            if (shell) new ResizeObserver(updateFrameScale).observe(shell);
+        } else {
+            window.addEventListener('resize', updateFrameScale);
+        }
 
         // If the iframe already loaded before this wiring, use current contentWindow and try an initial send
         try {
@@ -7280,46 +6949,18 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 lastPayload = next;
                 hardReset();
             } else {
-                // Orientation change: maintain anchor
-                try {
-                    const anchor = userHasMovedPreview
-                        ? lastUserAnchor || getTopRightAnchorPoint()
-                        : getActiveModeAnchorPoint(ANCHOR_INSET);
-                    setPositionFromTopRightAnchor(anchor);
-                } catch (_) {
-                    /* device metrics inline update failed (non-critical) */
-                }
                 debouncedSend();
             }
         });
 
-        // Zoom toggle: default 0.8x → 1.4x (and back). Preserve top-right anchor across zoom changes.
-        // On mobile, toggle between 1x and 1.5x for better visibility
-        // Use a shared handler for both click and touch to ensure mobile reliability
-        const isMobileView = () => window.innerWidth <= 768;
+        // Zoom button: enlarge the preview over the content, and back
         const handleZoomToggle = () => {
-            try {
-                const shell = container.querySelector('.preview-shell');
-                if (!shell) return;
-                // Capture current anchor before changing scale
-                const anchor = userHasMovedPreview
-                    ? lastUserAnchor || getTopRightAnchorPoint()
-                    : getActiveModeAnchorPoint(ANCHOR_INSET);
-                const current = getComputedStyle(shell).getPropertyValue('--preview-scale').trim();
-                const currVal = current ? parseFloat(current) : isMobileView() ? 1 : 0.8;
-                // Mobile: toggle 1 <-> 1.5, Desktop: toggle 0.8 <-> 1.4
-                const baseVal = isMobileView() ? 1 : 0.8;
-                const zoomedVal = isMobileView() ? 1.5 : 1.4;
-                const nextVal = Math.abs(currVal - zoomedVal) < 0.01 ? baseVal : zoomedVal;
-                shell.style.setProperty('--preview-scale', String(nextVal));
-                // After transform, re-anchor twice to account for async layout/transform
-                requestAnimationFrame(() => {
-                    setPositionFromTopRightAnchor(anchor);
-                    requestAnimationFrame(() => setPositionFromTopRightAnchor(anchor));
-                });
-            } catch (_) {
-                /* aria-hidden attribute sync failed (modal accessibility may be stale) */
-            }
+            const zoomed = container.classList.toggle('zoomed');
+            const label = zoomed ? 'Make preview smaller' : 'Enlarge preview';
+            zoomBtn.title = label;
+            zoomBtn.setAttribute('aria-label', label);
+            const icon = zoomBtn.querySelector('i');
+            if (icon) icon.className = `fas fa-search-${zoomed ? 'minus' : 'plus'}`;
         };
         // Track if touch just fired to prevent double-triggering on devices that emit both
         let zoomTouchFired = false;
@@ -7362,11 +7003,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     } catch (_) {
                         /* orientation update failed */
                     }
-                    requestAnimationFrame(() => {
-                        updateFrameScale();
-                        reanchorToCorrectPoint();
-                        requestAnimationFrame(reanchorToCorrectPoint);
-                    });
+                    requestAnimationFrame(updateFrameScale);
                     // Update the preview content too
                     sendUpdate();
                 });
@@ -7384,30 +7021,12 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } catch (_) {
                     /* populate existing locations failed (datalist will simply be empty) */
                 }
-                requestAnimationFrame(() => {
-                    updateFrameScale();
-                    // Maintain the anchor across mode switches
-                    reanchorToCorrectPoint();
-                    requestAnimationFrame(reanchorToCorrectPoint);
-                });
+                requestAnimationFrame(updateFrameScale);
                 // Update the preview content too
                 sendUpdate();
             });
         });
 
-        // Ensure visibility aligns with current section on init
-        const isDisplayActive = document
-            .getElementById('section-display')
-            ?.classList.contains('active');
-        setVisible(!!isDisplayActive);
-        if (isDisplayActive) {
-            // Avoid initial pop: disable transitions for a tick
-            container.classList.add('no-transition');
-            setTimeout(() => container.classList.remove('no-transition'), 80);
-            positionAtActiveMode();
-            // One more nudge next frame for absolute parity
-            requestAnimationFrame(() => reanchorToCorrectPoint());
-        }
         // Initialize container classes based on current form for correct aspect immediately
         try {
             const payload0 = collectPreviewPayload();
@@ -7418,190 +7037,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         // Initial scale sync
         requestAnimationFrame(updateFrameScale);
 
-        // ----- Draggable behavior for the preview (container moves) -----
-        (function makeDraggable() {
-            const grip = container.querySelector('.preview-drag-handle');
-            if (!grip) return;
-
-            let dragging = false;
-            let startX = 0;
-            let startY = 0;
-            let startTop = 0;
-            let startLeft = 0;
-            let minTop = 0;
-            let maxTop = 0;
-            let minLeft = 0;
-            let maxLeft = 0;
-            let rafId = null;
-            let pending = null; // {left, top}
-
-            function computeBounds() {
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-                // Use the same visual metrics helper to account for scale and chrome offsets
-                const { Vw, Vh, offsetX, offsetY } = getVisualShellMetrics();
-
-                // Top bound: below navbar
-                const nav = document.querySelector('.navbar');
-                const navRect = nav?.getBoundingClientRect?.();
-                const headerBottom = navRect ? navRect.bottom : 0;
-                const topInset = 8;
-
-                // Left/right bounds: Display Settings content area
-                const contentEl =
-                    document.querySelector('#panel-display .panel-content') ||
-                    document.querySelector('#section-display .panel-content') ||
-                    document.getElementById('section-display');
-                const contentRect = contentEl?.getBoundingClientRect?.();
-
-                const boundLeft = contentRect ? contentRect.left : 0;
-                const boundRight = contentRect ? contentRect.right : vw;
-
-                minTop = Math.max(0, headerBottom + topInset - offsetY);
-                maxTop = Math.max(minTop, vh - 8 - offsetY - Vh); // keep existing bottom clamp to viewport
-                minLeft = boundLeft - offsetX;
-                maxLeft = Math.max(minLeft, boundRight - offsetX - Vw);
-            }
-
-            function setPos(left, top) {
-                container.style.top = top + 'px';
-                container.style.left = left + 'px';
-                container.style.right = 'auto';
-                container.style.bottom = 'auto';
-            }
-
-            function scheduleMove(left, top) {
-                pending = { left, top };
-                if (rafId) return;
-                rafId = requestAnimationFrame(() => {
-                    rafId = null;
-                    if (!pending) return;
-                    setPos(pending.left, pending.top);
-                    pending = null;
-                });
-            }
-
-            function onPointerDown(e) {
-                try {
-                    // Use pointer events for unified mouse/touch/pen handling
-                    grip.setPointerCapture?.(e.pointerId);
-                    dragging = true;
-                    container.classList.add('dragging');
-                    startX = e.clientX;
-                    startY = e.clientY;
-                    const rect = container.getBoundingClientRect();
-                    startTop = rect.top;
-                    startLeft = rect.left;
-                    computeBounds();
-                    e.preventDefault();
-                } catch (_) {
-                    /* overlay rect debug logging failed (diagnostic only) */
-                }
-            }
-
-            function onPointerMove(e) {
-                if (!dragging) return;
-                const dx = e.clientX - startX;
-                const dy = e.clientY - startY;
-                let left = startLeft + dx;
-                let top = startTop + dy;
-                // Clamp to precomputed bounds
-                if (left < minLeft) left = minLeft;
-                else if (left > maxLeft) left = maxLeft;
-                if (top < minTop) top = minTop;
-                else if (top > maxTop) top = maxTop;
-                scheduleMove(left, top);
-                e.preventDefault();
-            }
-
-            function onPointerUp(e) {
-                const wasDragging = dragging;
-                dragging = false;
-                container.classList.remove('dragging');
-                if (wasDragging) {
-                    // Mark that the user has intentionally moved the PiP; suppress future auto-reanchors
-                    userHasMovedPreview = true;
-                    try {
-                        // Snap to integer pixel positions before storing anchor
-                        const rect = container.getBoundingClientRect();
-                        container.style.left = Math.round(rect.left) + 'px';
-                        container.style.top = Math.round(rect.top) + 'px';
-                        lastUserAnchor = getTopRightAnchorPoint();
-                    } catch (_) {
-                        /* hovercard status live-refresh failed (will retry next cycle) */
-                    }
-                }
-                try {
-                    grip.releasePointerCapture?.(e.pointerId);
-                } catch (_) {
-                    /* live reconcile diff check failed (non-fatal; will retry next cycle) */
-                }
-            }
-
-            // Prefer Pointer Events; fall back to mouse/touch if not supported
-            const supportsPointer = 'onpointerdown' in window;
-            if (supportsPointer) {
-                grip.addEventListener('pointerdown', onPointerDown);
-                window.addEventListener('pointermove', onPointerMove, { passive: false });
-                window.addEventListener('pointerup', onPointerUp);
-                window.addEventListener('pointercancel', onPointerUp);
-            } else {
-                // Fallback (rare)
-                const onDown = ev => {
-                    dragging = true;
-                    container.classList.add('dragging');
-                    const e = ev.touches ? ev.touches[0] : ev;
-                    startX = e.clientX;
-                    startY = e.clientY;
-                    const rect = container.getBoundingClientRect();
-                    startTop = rect.top;
-                    startLeft = rect.left;
-                    computeBounds();
-                    document.addEventListener('mousemove', onMove);
-                    document.addEventListener('mouseup', onUp);
-                    document.addEventListener('touchmove', onMove, { passive: false });
-                    document.addEventListener('touchend', onUp);
-                    ev.preventDefault();
-                };
-                const onMove = ev => {
-                    if (!dragging) return;
-                    const e = ev.touches ? ev.touches[0] : ev;
-                    const dx = e.clientX - startX;
-                    const dy = e.clientY - startY;
-                    let left = startLeft + dx;
-                    let top = startTop + dy;
-                    if (left < minLeft) left = minLeft;
-                    else if (left > maxLeft) left = maxLeft;
-                    if (top < minTop) top = minTop;
-                    else if (top > maxTop) top = maxTop;
-                    scheduleMove(left, top);
-                    if (ev.cancelable) ev.preventDefault();
-                };
-                const onUp = () => {
-                    const wasDragging = dragging;
-                    dragging = false;
-                    container.classList.remove('dragging');
-                    if (wasDragging) userHasMovedPreview = true;
-                    document.removeEventListener('mousemove', onMove);
-                    document.removeEventListener('mouseup', onUp);
-                    document.removeEventListener('touchmove', onMove);
-                    document.removeEventListener('touchend', onUp);
-                };
-                grip.addEventListener('mousedown', onDown);
-                grip.addEventListener('touchstart', onDown, { passive: false });
-            }
-        })();
-
-        // Optional: developer hook to reset/snap back to the corner on demand
-        window.__resetPreviewPosition = () => {
-            try {
-                userHasMovedPreview = false;
-                positionAtActiveMode();
-            } catch (_) {
-                /* slider preset button click failed (user can adjust manually) */
-            }
-        };
-
         // Mobile preview toggle functionality
         (function initMobilePreview() {
             const isMobile = () => window.innerWidth <= 768;
@@ -7610,19 +7045,24 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 return;
             }
 
-            // Remove any existing mobile-expanded class to start collapsed
-            container.classList.remove('mobile-expanded');
-
             // Create mobile toggle tab element - APPEND TO BODY, not container!
             let tab = document.querySelector('.mobile-preview-tab');
 
             if (!tab) {
-                tab = document.createElement('div');
+                tab = document.createElement('button');
+                tab.type = 'button';
                 tab.className = 'mobile-preview-tab';
-                tab.innerHTML = '<i class="fas fa-chevron-left"></i>';
+                tab.innerHTML = '<i class="fas fa-chevron-left" aria-hidden="true"></i>';
                 tab.title = 'Toggle preview';
+                tab.setAttribute('aria-label', 'Toggle preview');
                 document.body.appendChild(tab); // Append to body instead of container!
             }
+
+            const setExpanded = expanded => {
+                container.classList.toggle('mobile-expanded', expanded);
+                tab.setAttribute('aria-expanded', String(expanded));
+            };
+            setExpanded(false);
 
             // Show/hide tab based on section visibility
             const updateTabVisibility = () => {
@@ -7632,10 +7072,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     tab.style.display = isDisplayActive ? 'flex' : 'none';
 
                     // If leaving display settings, also hide the preview
-                    if (!isDisplayActive && container.classList.contains('mobile-expanded')) {
-                        container.classList.remove('mobile-expanded');
-                        container.style.display = 'none';
-                    }
+                    if (!isDisplayActive) setExpanded(false);
                 }
             };
 
@@ -7663,14 +7100,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             tab.addEventListener('click', e => {
                 e.preventDefault();
                 e.stopPropagation();
-                container.classList.toggle('mobile-expanded');
-
-                // Show/hide container
-                if (container.classList.contains('mobile-expanded')) {
-                    container.style.display = 'block';
-                } else {
-                    container.style.display = 'none';
-                }
+                setExpanded(!container.classList.contains('mobile-expanded'));
             });
 
             // Close preview when clicking outside on mobile
@@ -7681,8 +7111,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     container.classList.contains('mobile-expanded') &&
                     isMobile()
                 ) {
-                    container.classList.remove('mobile-expanded');
-                    container.style.display = 'none';
+                    setExpanded(false);
                 }
             };
 
@@ -7760,15 +7189,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
         } catch (_) {
             /* portal relocation after showOverlay failed (overlay remains visible) */
-        }
-        // Focus first focusable element inside modal for accessibility
-        try {
-            const first = m.querySelector(
-                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-            );
-            first?.focus?.();
-        } catch (_) {
-            /* focus-first element not found (accessibility enhancement optional) */
         }
     }
     // Unified overlay show helper (for legacy direct handlers using classList only)
@@ -7944,6 +7364,15 @@ window.COLOR_PRESETS = COLOR_PRESETS;
     } catch (_) {
         /* exposing modal open/close helpers failed (non-critical) */
     }
+    // Filter lists that only listen to the mouse: open them with Enter or Space as well
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.defaultPrevented || !e.target.matches?.('.ms-control')) return;
+        e.preventDefault();
+        e.target.dispatchEvent(
+            new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        );
+    });
     // Global backdrop click handler (capture outside inner modal)
     document.addEventListener('click', e => {
         try {
@@ -7955,12 +7384,47 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             if (!inner && overlay.classList.contains('open')) {
                 // Click directly on backdrop area
                 const id = overlay.id;
-                if (id) closeModal(id);
+                // Its own close button also runs the clean-up of the dialog's button handlers.
+                // Otherwise a confirmation left open here would be answered by the next one.
+                const closeBtn = overlay.querySelector('.modal-close, [data-close-modal]');
+                if (closeBtn) closeBtn.click();
+                else if (id) closeModal(id);
             }
         } catch (_) {
             /* backdrop click-to-close failed (ignored) */
         }
     });
+    // Tells what a restored backup file still needs before it is in use
+    async function reportRestored(file, label, { restartRequired, restartReasons } = {}) {
+        if (restartRequired) {
+            const reasons = (restartReasons || []).filter(name => name !== file);
+            const changed = reasons.length ? ` Changed: ${reasons.join(', ')}.` : '';
+            const restart = await confirmAction({
+                title: 'Restored, restart needed',
+                message: `The ${label} file is restored. Part of it only takes effect after a restart.${changed}`,
+                okText: 'Restart now',
+                okIcon: 'power-off',
+            });
+            if (restart) return window.triggerRestartAndPoll();
+            window.notify?.toast({
+                type: 'warning',
+                title: 'Restart needed',
+                message: `Use Restart in the settings menu to put the restored ${label} file into use.`,
+                duration: 8000,
+            });
+            return;
+        }
+        // The forms on this page still show the settings from before
+        const reload = file === 'config.json' || file === '.env';
+        window.notify?.toast({
+            type: 'success',
+            title: 'Restored',
+            message: reload ? `${label}. Reloading this page…` : label,
+            duration: 2500,
+        });
+        if (reload) setTimeout(() => location.reload(), 1200);
+    }
+
     async function confirmAction({
         title = 'Confirm',
         message = 'Are you sure?',
@@ -7981,10 +7445,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 titleEl = document.getElementById('modal-confirm-title');
                 bodyEl = document.getElementById('modal-confirm-body');
                 okBtn = document.getElementById('modal-confirm-ok');
-                if (titleEl) titleEl.innerHTML = `<i class="fas fa-question-circle"></i> ${title}`;
+                if (titleEl)
+                    titleEl.innerHTML = `<i class="fas fa-question-circle"></i> ${escapeHtml(title)}`;
                 if (bodyEl) {
-                    // Allow simple HTML (strong, em) in message
-                    bodyEl.innerHTML = message;
+                    // Simple markup only (strong, em, code, br)
+                    setRichText(bodyEl, message);
                 }
                 if (okBtn) {
                     // Preserve foundational button classes (btn + btn-secondary btn-sm) while applying accent override.
@@ -8000,7 +7465,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         String(okClass || '').includes('btn-danger') ||
                         /delete|remove|clear/i.test(okText || '');
                     const icon = okIcon || (isDanger ? 'trash' : 'check');
-                    okBtn.innerHTML = `<i class="fas fa-${icon}"></i><span>${okText}</span>`;
+                    okBtn.innerHTML = `<i class="fas fa-${icon}"></i><span>${escapeHtml(okText)}</span>`;
                 }
             }
             applyContent();
@@ -8026,25 +7491,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const closeBtns = overlay.querySelectorAll('[data-close-modal]');
             okBtn?.addEventListener('click', onOk);
             closeBtns.forEach(b => b.addEventListener('click', onCancel));
-            // Esc key support
-            overlay.addEventListener(
-                'keydown',
-                e => {
-                    if (e.key === 'Escape') {
-                        e.stopPropagation();
-                        onCancel();
-                    }
-                },
-                { once: true }
-            );
             // Focus the primary action for accessibility
-            setTimeout(() => {
-                try {
-                    okBtn?.focus();
-                } catch (_) {
-                    /* focus on OK button failed (accessibility enhancement optional) */
-                }
-            }, 0);
+            okBtn?.focus();
             overlay.classList.add('open');
         });
     }
@@ -8073,18 +7521,21 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
             const dialog = document.createElement('div');
             dialog.className = 'modal-dialog';
+            dialog.setAttribute('role', 'alertdialog');
+            dialog.setAttribute('aria-modal', 'true');
+            dialog.setAttribute('aria-labelledby', 'restore-confirm-title');
             dialog.style.cssText =
                 'background:#1a1a1a;border:1px solid rgba(220,38,38,0.5);border-radius:8px;padding:24px;max-width:500px;width:90%;box-shadow:0 4px 20px rgba(220,38,38,0.3);';
 
             dialog.innerHTML = `
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
                     <i class="fas fa-exclamation-triangle" style="color:#dc2626;font-size:24px;"></i>
-                    <h3 style="margin:0;color:#dc2626;font-size:18px;">Restore Configuration File</h3>
+                    <h3 id="restore-confirm-title" style="margin:0;color:#dc2626;font-size:18px;">Restore Configuration File</h3>
                 </div>
                 <div style="background:rgba(220,38,38,0.1);border-left:3px solid #dc2626;padding:12px;margin-bottom:16px;border-radius:4px;">
                     <p style="margin:0 0 8px 0;color:#fca5a5;font-weight:600;">⚠️ Warning: Destructive Action</p>
                     <p style="margin:0;color:#fecaca;font-size:14px;">
-                        This will <strong>overwrite</strong> your current ${label} with the backup from <strong>${backup.id}</strong>. 
+                        This will <strong>overwrite</strong> your current ${escapeHtml(label)} with the backup from <strong>${escapeHtml(backup.id)}</strong>. 
                         Your existing configuration will be automatically backed up before restore.
                     </p>
                 </div>
@@ -8093,14 +7544,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         <i class="fas fa-info-circle"></i> Backup Details:
                     </div>
                     <div style="background:rgba(255,255,255,0.05);padding:12px;border-radius:4px;font-size:13px;color:#cbd5e1;">
-                        <div><strong>ID:</strong> ${backup.id}</div>
+                        <div><strong>ID:</strong> ${escapeHtml(backup.id)}</div>
                         <div><strong>Created:</strong> ${new Date(backup.createdAt).toLocaleString()}</div>
-                        <div><strong>File:</strong> ${label}</div>
-                        ${backup.label ? `<div><strong>Label:</strong> ${backup.label}</div>` : ''}
+                        <div><strong>File:</strong> ${escapeHtml(label)}</div>
+                        ${backup.label ? `<div><strong>Label:</strong> ${escapeHtml(backup.label)}</div>` : ''}
                     </div>
                 </div>
                 <div style="margin-bottom:20px;">
-                    <label style="display:block;color:#94a3b8;font-size:14px;margin-bottom:8px;font-weight:600;">
+                    <label for="restore-confirm-input" style="display:block;color:#94a3b8;font-size:14px;margin-bottom:8px;font-weight:600;">
                         Type <span style="color:#dc2626;font-family:monospace;">RESTORE</span> to confirm:
                     </label>
                     <input type="text" id="restore-confirm-input" autocomplete="off" spellcheck="false"
@@ -8134,24 +7585,21 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             // Confirm button
             confirmBtn.addEventListener('click', () => {
                 if (input.value.trim().toUpperCase() === 'RESTORE') {
-                    modal.remove();
-                    resolve(true);
+                    close(true);
                 }
             });
 
             // Cancel button
-            cancelBtn.addEventListener('click', () => {
-                modal.remove();
-                resolve(false);
-            });
+            cancelBtn.addEventListener('click', () => close(false));
 
             // Escape key
             const handleEscape = e => {
-                if (e.key === 'Escape') {
-                    modal.remove();
-                    resolve(false);
-                    document.removeEventListener('keydown', handleEscape);
-                }
+                if (e.key === 'Escape') close(false);
+            };
+            const close = confirmed => {
+                modal.remove();
+                document.removeEventListener('keydown', handleEscape);
+                resolve(confirmed);
             };
             document.addEventListener('keydown', handleEscape);
 
@@ -8167,10 +7615,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
             // Cleanup on modal removal
             modal.addEventListener('click', e => {
-                if (e.target === modal) {
-                    modal.remove();
-                    resolve(false);
-                }
+                if (e.target === modal) close(false);
             });
         });
     }
@@ -8191,7 +7636,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         <i class="fas fa-folder-open"></i> ${s.name}
                     </div>
                     <div class="unsaved-section-details">
-                        ${s.count} unsaved change${s.count > 1 ? 's' : ''}${s.fields.length > 0 ? ': ' + s.fields.join(', ') : ''}
+                        ${s.count} unsaved change${s.count > 1 ? 's' : ''}${s.fields.length > 0 ? ': ' + escapeHtml(s.fields.join(', ')) : ''}
                     </div>
                 </div>
             `
@@ -8204,9 +7649,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             overlay.id = 'modal-unsaved-changes';
 
             overlay.innerHTML = `
-                <div class="modal modal-sm">
+                <div class="modal modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title">
                     <div class="modal-header">
-                        <div class="modal-title">
+                        <div class="modal-title" id="unsaved-title">
                             <i class="fas fa-exclamation-triangle" style="color: var(--color-warning, #fbbf24);"></i>
                             Unsaved Changes
                         </div>
@@ -8267,7 +7712,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
             const cleanup = () => {
                 overlay.remove();
-                document.getElementById('unsaved-modal-styles')?.remove();
+                style.remove();
+                document.removeEventListener('keydown', escHandler);
             };
 
             // Event handlers
@@ -8298,7 +7744,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const escHandler = e => {
                 if (e.key === 'Escape') {
                     cleanup();
-                    document.removeEventListener('keydown', escHandler);
                     resolve('stay');
                 }
             };
@@ -8358,13 +7803,31 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 this.updateIndicator(sectionId);
             },
 
+            // Current value of a field in the form used for comparison
+            read(input) {
+                if (input.type === 'checkbox') return input.checked;
+                if (input.type === 'radio') return input.checked ? input.value : null;
+                return input.value;
+            },
+
+            // Take the values now in the form as the saved state (after loading or saving)
+            capture(sectionId) {
+                this.init(sectionId);
+                this.changes.get(sectionId).clear();
+                const initials = this.initialValues.get(sectionId);
+                initials.clear();
+                document
+                    .getElementById(sectionId)
+                    ?.querySelectorAll('input, select, textarea')
+                    .forEach(input => {
+                        if (input.id) initials.set(input.id, this.read(input));
+                    });
+                this.updateIndicator(sectionId);
+            },
+
             // Clear all changes for a section (after save)
             clear(sectionId) {
-                if (this.changes.has(sectionId)) {
-                    this.changes.get(sectionId).clear();
-                    this.initialValues.get(sectionId).clear();
-                }
-                this.updateIndicator(sectionId);
+                this.capture(sectionId);
             },
 
             // Revert all changed fields to their initial values (for discard)
@@ -8473,57 +7936,44 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         function setupChangeTracking() {
             const sections = ['section-display', 'section-operations'];
 
-            const getInputValue = input => {
-                if (input.type === 'checkbox') return input.checked;
-                if (input.type === 'radio') return input.checked ? input.value : null;
-                return input.value;
-            };
-
-            // Capture initial values for all existing inputs
-            const captureInitialValues = (sectionId, container) => {
-                const inputs = container.querySelectorAll('input, select, textarea');
-                inputs.forEach(input => {
-                    if (!input.id) return;
-                    unsavedTracker.storeInitial(sectionId, input.id, getInputValue(input));
-                });
-            };
-
             sections.forEach(sectionId => {
                 const container = document.getElementById(sectionId);
                 if (!container) return;
 
-                // Capture initial values for existing inputs
-                captureInitialValues(sectionId, container);
+                // The section may already have been loaded and edited; do not overwrite that baseline
+                if (!unsavedTracker.initialValues.has(sectionId)) {
+                    unsavedTracker.capture(sectionId);
+                }
 
                 // Use event delegation on the container - catches all current and future inputs
-                const handleChange = debounce(e => {
+                // One click (a preset) can change many fields, so remember each until the next flush
+                const touched = new Set();
+                const flush = debounce(() => {
+                    touched.forEach(input =>
+                        unsavedTracker.markField(sectionId, input.id, unsavedTracker.read(input))
+                    );
+                    touched.clear();
+                }, 100);
+                const handleChange = e => {
                     const input = e.target;
-                    if (!input || !input.id) return;
+                    if (!input?.id) return;
                     if (!['INPUT', 'SELECT', 'TEXTAREA'].includes(input.tagName)) return;
 
-                    // Store initial value if not already stored (for dynamically created inputs)
+                    // A field that was added later: its value now is the starting point
                     if (!unsavedTracker.initialValues.get(sectionId)?.has(input.id)) {
-                        // This is a new dynamic input - capture its current value as initial
-                        // before the change event fully processes
-                        unsavedTracker.storeInitial(sectionId, input.id, getInputValue(input));
+                        unsavedTracker.storeInitial(
+                            sectionId,
+                            input.id,
+                            unsavedTracker.read(input)
+                        );
                     }
-                    unsavedTracker.markField(sectionId, input.id, getInputValue(input));
-                }, 100);
+                    touched.add(input);
+                    flush();
+                };
 
                 container.addEventListener('change', handleChange, true);
                 container.addEventListener('input', handleChange, true);
             });
-
-            // Re-capture initial values after config is loaded (delayed to ensure config loaded)
-            setTimeout(() => {
-                sections.forEach(sectionId => {
-                    const container = document.getElementById(sectionId);
-                    if (!container) return;
-                    // Clear and re-capture with loaded values
-                    unsavedTracker.initialValues.set(sectionId, new Map());
-                    captureInitialValues(sectionId, container);
-                });
-            }, 2000);
         }
 
         // Delay to let DOM stabilize
@@ -9896,8 +9346,12 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     }
                 } catch (e) {
                     console.warn('2FA menu action failed:', e);
-                    // Fallback: just open settings section
-                    showSection('settings');
+                    window.notify?.toast?.({
+                        type: 'error',
+                        title: 'Two-Factor',
+                        message: e?.message || 'Could not start two-factor setup',
+                        duration: 4000,
+                    });
                 }
             })();
         });
@@ -10878,6 +10332,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         async function triggerRestartAndPoll({
             title = 'Restarting…',
             message = 'Posterrama is restarting. This may take a few seconds.',
+            newPort = null,
         } = {}) {
             // Persistent toast so users get feedback even if POST fails mid-restart
             const t = window.notify?.toast({
@@ -10896,10 +10351,19 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
             const start = Date.now();
             const timeoutMs = 120000; // 2 minutes safety cap
+            // After a port change this address no longer answers, and this page may not ask the new
+            // one whether it is ready. So give it some time after this one has stopped.
+            const moved = newPort ? new URL(location.href) : null;
+            if (moved) moved.port = String(newPort);
+            let stoppedAt = 0;
             const poll = async () => {
                 try {
                     const r = await fetch('/health?_=' + Date.now(), { cache: 'no-store' });
-                    if (r.ok) {
+                    const uptime = r.ok ? (await r.json().catch(() => ({}))).uptime : null;
+                    // Until it stops, the old server still answers; only a new one is younger
+                    // than this request
+                    const isNew = uptime === undefined || uptime * 1000 < Date.now() - start;
+                    if (r.ok && isNew) {
                         t?.dismiss && t.dismiss();
                         window.notify?.toast({
                             type: 'success',
@@ -10912,6 +10376,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     }
                 } catch (_) {
                     /* server likely down; keep polling */
+                    stoppedAt ||= Date.now();
+                    if (moved && Date.now() - stoppedAt > 10000) {
+                        location.assign(moved.href);
+                        return;
+                    }
                 }
                 if (Date.now() - start < timeoutMs) {
                     setTimeout(poll, 1500);
@@ -10919,9 +10388,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     t?.dismiss && t.dismiss();
                     window.notify?.toast({
                         type: 'warning',
-                        title: 'Still restarting',
+                        title: 'No restart seen',
                         message:
-                            'Server not reachable yet. You can refresh manually when it’s back.',
+                            'The server did not come back yet. Check that it is running, then reload this page.',
                         duration: 6000,
                     });
                 }
@@ -10984,14 +10453,20 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         if (result === 'save') {
                             // Click save buttons for each section with changes
                             for (const section of unsaved) {
-                                const btnId = tracker.saveButtonMap[section.id];
-                                if (btnId) {
-                                    const btn = document.getElementById(btnId);
-                                    if (btn) {
-                                        btn.click();
-                                        await new Promise(r => setTimeout(r, 400));
-                                    }
-                                }
+                                const btn = document.getElementById(
+                                    tracker.saveButtonMap[section.id]
+                                );
+                                if (!btn) continue;
+                                btn.click();
+                                const until = Date.now() + 15000;
+                                do {
+                                    await new Promise(r => setTimeout(r, 100));
+                                } while (
+                                    btn.classList.contains('btn-loading') &&
+                                    Date.now() < until
+                                );
+                                // Not saved (the save itself told why): stay with the changes
+                                if (tracker.hasChanges(section.id)) return;
                             }
                         } else if (result === 'discard') {
                             // Revert fields to their original values
@@ -11876,9 +11351,12 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         window.__miniCache = miniCache; // Expose for cache clearing
         const MINI_TTL = 10 * 1000; // 10s
         window.dedupJSON = async function (url, opts = {}) {
-            const key = `${url}|${opts.method || 'GET'}`;
+            const method = String(opts.method || 'GET').toUpperCase();
+            const isGet = method === 'GET';
+            // Requests with a body only share an in-flight call when the body is identical
+            const key = isGet ? `${url}|GET` : `${url}|${method}|${opts.body || ''}`;
             const now = Date.now();
-            const cached = miniCache.get(key);
+            const cached = isGet ? miniCache.get(key) : undefined;
             if (cached && now - cached.ts < MINI_TTL) {
                 return {
                     ok: cached.status >= 200 && cached.status < 300,
@@ -11898,14 +11376,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } catch (_) {
                     data = null;
                 }
-                // Only cache successful 2xx responses; avoid caching 202-building or errors
-                if (res.ok && status >= 200 && status < 300) {
+                // Only cache successful 2xx GET responses; avoid caching 202-building or errors
+                if (isGet && res.ok && status >= 200 && status < 300) {
                     miniCache.set(key, { ts: Date.now(), data, status });
                 }
                 return { ok: res.ok, json: async () => data, status };
             })()
                 .catch(err => {
-                    return { ok: false, status: 0, error: err };
+                    return { ok: false, status: 0, error: err, json: async () => null };
                 })
                 .finally(() => inflight.delete(key));
             inflight.set(key, p);
@@ -12432,8 +11910,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         })
                         .join('\n');
                     const title = `Likely duplicates (reasons per item):\n${tipList}`;
-                    const safeTitle = title.replace(/"/g, '&quot;');
-                    const safeIds = listIds.join(',').replace(/"/g, '&quot;');
+                    const safeTitle = escapeHtml(title);
+                    const safeIds = escapeHtml(listIds.join(','));
                     return `<span class="status-pill sp-dupes js-dupes-hover" title="${safeTitle}" data-dupes-ids="${safeIds}" data-dupes-title="${safeTitle}"><i class="fas fa-clone"></i> Dupes: ${dupeList.length}</span>`;
                 })();
                 // Get profile name for device (avoid showing raw GUID while profiles load)
@@ -12456,11 +11934,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 // Show thumbnail only if URL exists AND device is not offline
                 const hasNowplay = !!thumbSrc && status !== 'offline';
                 const thumbRightHtml = hasNowplay
-                    ? `<div class="nowplay-thumb nowplay-thumb-right js-media-hover" data-device-id="${d.id}"><img src="${thumbSrc}" alt="${thumbAlt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="48" height="72" onerror="this.parentElement.remove();this.closest('.device-card').classList.remove('has-nowplay');"></div>`
+                    ? `<div class="nowplay-thumb nowplay-thumb-right js-media-hover" data-device-id="${escapeHtml(d.id)}"><img src="${escapeHtml(thumbSrc)}" alt="${thumbAlt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="48" height="72" onerror="this.parentElement.remove();this.closest('.device-card').classList.remove('has-nowplay');"></div>`
                     : '';
                 // Title rendering handled via live reconcile; no separate inline row here
                 return `
-                                <div class="device-card${dupeList && dupeList.length ? ' has-dupes' : ''}${hasNowplay ? ' has-nowplay' : ''}" data-id="${d.id}" data-status="${status}" data-room="${(room || '').toLowerCase().replace(/\s+/g, '-')}" data-dupes-count="${dupeList ? dupeList.length : 0}">
+                                <div class="device-card${dupeList && dupeList.length ? ' has-dupes' : ''}${hasNowplay ? ' has-nowplay' : ''}" data-id="${d.id}" data-status="${status}" data-room="${escapeHtml((room || '').toLowerCase().replace(/\s+/g, '-'))}" data-dupes-count="${dupeList ? dupeList.length : 0}">
                                     ${d.wsConnected && state.syncEnabled !== false ? '<div class="device-corner"><span class="synced-dot" role="status" aria-label="Device will align to sync ticks" title="Device will align to sync ticks"></span></div>' : ''}
                                                                         <div class="device-card-header">
                                                                                 <div class="device-select-wrap">
@@ -12558,14 +12036,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                     </div>
                                 </div>`;
             }
-            function escapeHtml(s) {
-                return String(s || '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#039;');
-            }
             // Collapse secondary per-card actions into a kebab menu when space is tight
             function collapseCardActions(card) {
                 try {
@@ -12586,7 +12056,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         menu.innerHTML = secondary
                             .map(
                                 (btn, idx) =>
-                                    `<div class="dropdown-item" data-card-idx="${idx}">${btn.title || btn.getAttribute('aria-label') || 'Action'}</div>`
+                                    `<div class="dropdown-item" data-card-idx="${idx}">${escapeHtml(btn.title || btn.getAttribute('aria-label') || 'Action')}</div>`
                             )
                             .join('');
                         // Hide secondary buttons and show kebab
@@ -13097,7 +12567,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             function populateMergeOptions() {
                 if (!mergeSource || !mergeTarget) return;
                 const opts = state.all
-                    .map(d => `<option value="${d.id}">${escapeHtml(d.name || d.id)}</option>`)
+                    .map(
+                        d =>
+                            `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name || d.id)}</option>`
+                    )
                     .join('');
                 mergeSource.innerHTML = opts;
                 mergeTarget.innerHTML = opts;
@@ -13278,27 +12751,16 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const btn = ev.target?.closest('[data-copy]');
                         if (!btn) return;
                         const val = btn.getAttribute('data-copy') || '';
-                        try {
-                            await navigator.clipboard.writeText(val);
-                            window.notify?.toast({ type: 'success', title: 'Copied to clipboard' });
-                        } catch (_) {
-                            // Fallback: create a temporary textarea to copy from
-                            const ta = document.createElement('textarea');
-                            ta.value = val;
-                            ta.setAttribute('readonly', '');
-                            ta.style.position = 'fixed';
-                            ta.style.opacity = '0';
-                            ta.style.pointerEvents = 'none';
-                            document.body.appendChild(ta);
-                            ta.select();
-                            try {
-                                document.execCommand?.('copy');
-                            } catch (_) {
-                                /* display section lazy init failed (user can still navigate manually) */
-                            }
-                            window.getSelection()?.removeAllRanges?.();
-                            document.body.removeChild(ta);
-                        }
+                        const copied = await copyText(val);
+                        window.notify?.toast(
+                            copied
+                                ? { type: 'success', title: 'Copied to clipboard' }
+                                : {
+                                      type: 'warning',
+                                      title: 'Copy failed',
+                                      message: 'Select the text and copy it yourself',
+                                  }
+                        );
                     });
                     container._copyBound = true;
                 }
@@ -13549,931 +13011,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 return overrideModal.openOverrideFor(ids);
             }
 
-            async function _openOverrideForLegacy(ids) {
-                if (!Array.isArray(ids) || !ids.length) return;
-                const overlay = document.getElementById('modal-override');
-                const textarea = document.getElementById('override-json');
-                if (overlay) __showOverlay(overlay, 'modal-override');
-                const applyBtn = document.getElementById('btn-override-apply');
-                const statusEl = document.getElementById('override-json-status');
-                const formatBtn = document.getElementById('override-format');
-                const clearBtn = document.getElementById('override-clear');
-                const cleanBtn = document.getElementById('override-clean');
-                const mixedBadge = document.getElementById('mode-mixed-badge');
-                const conflictWrap = document.getElementById('override-conflicts');
-                const conflictCountEl = document.getElementById('conflict-count');
-                const conflictList = document.getElementById('conflict-list');
-                const conflictEmpty = document.getElementById('conflicts-empty');
-                const conflictsBody = document.getElementById('conflicts-body');
-                const conflictsToggle = document.getElementById('conflicts-toggle');
-                const conflictsRescan = document.getElementById('conflicts-rescan');
-                const seg = document.getElementById('mode-segment');
-                const snippetsWrap = document.getElementById('override-snippets');
-                let originalPerDevice = {}; // id -> settingsOverride object
-                let conflictData = { paths: [], map: {} }; // map[path] => { values:Set<string>, samples:[{device,value}] }
-                function deriveMode(obj) {
-                    if (!obj || typeof obj !== 'object') return 'general';
-                    if (obj.cinemaMode === true || (obj.cinema && typeof obj.cinema === 'object'))
-                        return 'cinema';
-                    if (
-                        (obj.wallartMode &&
-                            typeof obj.wallartMode === 'object' &&
-                            obj.wallartMode.enabled) ||
-                        (obj.wallart && typeof obj.wallart === 'object')
-                    )
-                        return 'wallart';
-                    return 'general';
-                }
-                function normalizeLegacy(obj) {
-                    if (obj && obj.wallart && !obj.wallartMode) {
-                        // attempt shallow transform if legacy key used
-                        obj.wallartMode = obj.wallartMode || {};
-                        if (obj.wallart.duration && !obj.wallartMode.transitionInterval)
-                            obj.wallartMode.transitionInterval = obj.wallart.duration;
-                        delete obj.wallart; // remove legacy key
-                    }
-                }
-                async function loadOverrides(ids) {
-                    const collected = [];
-                    for (const id of ids) {
-                        try {
-                            const dev = await fetchJSON(`/api/devices/${encodeURIComponent(id)}`);
-                            if (
-                                dev &&
-                                dev.settingsOverride &&
-                                typeof dev.settingsOverride === 'object'
-                            ) {
-                                collected.push(dev.settingsOverride);
-                            }
-                        } catch (_) {
-                            /* per-device overrides load best-effort; skip on failure */
-                        }
-                    }
-                    return collected;
-                }
-                // Load overrides for all selected devices
-                let mode = 'general';
-                const plexUsernames = []; // Track plexUsername per device
-                if (textarea) {
-                    const all = await loadOverrides(ids);
-                    originalPerDevice = {};
-                    all.forEach((o, i) => {
-                        originalPerDevice[ids[i]] = JSON.parse(JSON.stringify(o || {}));
-                    });
-
-                    // Load plexUsername from each device
-                    for (const id of ids) {
-                        try {
-                            const devRes = await fetchJSON(
-                                `/api/devices/${encodeURIComponent(id)}`
-                            );
-                            if (devRes && devRes.plexUsername) {
-                                plexUsernames.push(devRes.plexUsername);
-                            }
-                        } catch (e) {
-                            // Device not found or error, skip
-                        }
-                    }
-
-                    // Set plexUsername field value
-                    const plexUsernameInput = document.getElementById('override-plex-username');
-                    if (plexUsernameInput) {
-                        // If all devices have same username, show it; otherwise show placeholder
-                        if (
-                            plexUsernames.length === ids.length &&
-                            new Set(plexUsernames).size === 1
-                        ) {
-                            plexUsernameInput.value = plexUsernames[0] || '';
-                        } else if (plexUsernames.length > 0) {
-                            plexUsernameInput.value = '';
-                            plexUsernameInput.placeholder = '(multiple values)';
-                        } else {
-                            plexUsernameInput.value = '';
-                            plexUsernameInput.placeholder = 'Enter Plex username for this device';
-                        }
-                    }
-
-                    if (all.length === 1) {
-                        const obj = all[0];
-                        normalizeLegacy(obj);
-                        textarea.value = JSON.stringify(obj, null, 2);
-                        mode = deriveMode(obj);
-                    } else if (all.length > 1) {
-                        // Determine if mixed
-                        const modes = new Set();
-                        all.forEach(o => modes.add(deriveMode(o)));
-                        if (modes.size === 1) {
-                            const merged = all.reduce((acc, cur) => Object.assign(acc, cur), {});
-                            normalizeLegacy(merged);
-                            textarea.value = JSON.stringify(merged, null, 2);
-                            mode = [...modes][0];
-                        } else {
-                            mode = '__mixed';
-                            textarea.value = '{}';
-                        }
-                    } else if (!textarea.dataset.userEdited) {
-                        textarea.value =
-                            '{\n  "wallartMode": { "enabled": true, "animationType": "fade" }\n}';
-                        mode = 'wallart';
-                    }
-                }
-
-                const SNIPPET_SETS = {
-                    general: [
-                        { label: 'syncEnabled', json: { syncEnabled: true } },
-                        {
-                            label: 'transitionIntervalSeconds',
-                            json: { transitionIntervalSeconds: 45 },
-                        },
-                        { label: 'transitionEffect=fade', json: { transitionEffect: 'fade' } },
-                        { label: 'effectPauseTime=2', json: { effectPauseTime: 2 } },
-                        { label: 'uiScaling.content', json: { uiScaling: { content: 110 } } },
-                        { label: 'clockFormat=12h', json: { clockFormat: '12h' } },
-                    ],
-                    wallart: [
-                        { label: 'wallartMode.enabled', json: { wallartMode: { enabled: true } } },
-                        {
-                            label: 'wallartMode.density=high',
-                            json: { wallartMode: { density: 'high' } },
-                        },
-                        {
-                            label: 'wallartMode.animationType=fade',
-                            json: { wallartMode: { animationType: 'fade' } },
-                        },
-                        {
-                            label: 'wallartMode.itemsPerScreen=40',
-                            json: { wallartMode: { itemsPerScreen: 40 } },
-                        },
-                        {
-                            label: 'wallartMode.refreshRate=4',
-                            json: { wallartMode: { refreshRate: 4 } },
-                        },
-                        {
-                            label: 'wallartMode.ambientGradient',
-                            json: { wallartMode: { ambientGradient: true } },
-                        },
-                    ],
-                    cinema: [
-                        {
-                            label: 'cinema.header.style=neon',
-                            json: { cinema: { header: { style: 'neon' } } },
-                        },
-                        {
-                            label: 'cinema.footer.type=marquee',
-                            json: { cinema: { footer: { type: 'marquee' } } },
-                        },
-                        {
-                            label: 'cinema.footer.type=specs',
-                            json: { cinema: { footer: { type: 'specs' } } },
-                        },
-                        {
-                            label: 'cinema.footer.type=tagline',
-                            json: { cinema: { footer: { type: 'tagline' } } },
-                        },
-                        {
-                            label: 'cinema.ambilight.enabled',
-                            json: { cinema: { ambilight: { enabled: true } } },
-                        },
-                        {
-                            label: 'cinema.ambilight.strength=80',
-                            json: { cinema: { ambilight: { strength: 80 } } },
-                        },
-                        {
-                            label: 'cinema.header.text',
-                            json: { cinema: { header: { text: 'Now Showing' } } },
-                        },
-                    ],
-                };
-
-                let mixedInfo = mode === '__mixed';
-                function setSegmentActive(val) {
-                    if (!seg) return;
-                    seg.querySelectorAll('.seg-btn').forEach(btn => {
-                        const m = btn.getAttribute('data-mode');
-                        const active = m === val;
-                        btn.setAttribute('aria-checked', active ? 'true' : 'false');
-                        btn.classList.toggle('active', active);
-                    });
-                    // Reposition sliding indicator when a concrete mode is active
-                    if (!mixedInfo) positionIndicator();
-                }
-                if (!mixedInfo) setSegmentActive(mode);
-                if (mixedBadge) mixedBadge.hidden = !mixedInfo;
-
-                function positionIndicator() {
-                    try {
-                        if (!seg) return;
-                        const ind = seg.querySelector('.seg-indicator');
-                        if (!ind) return;
-                        if (mixedInfo) {
-                            ind.style.width = '0px';
-                            return;
-                        }
-                        const active = seg.querySelector('.seg-btn[aria-checked="true"]');
-                        if (!active) {
-                            ind.style.width = '0px';
-                            return;
-                        }
-                        // Compute offset relative to segment container (which is position:relative)
-                        const left = active.offsetLeft;
-                        const width = active.offsetWidth;
-                        ind.style.left = left + 'px';
-                        ind.style.width = width + 'px';
-                    } catch (e) {
-                        /* noop */
-                    }
-                }
-
-                // Wire interaction (once) for segmented control
-                if (seg && !seg._wired) {
-                    seg._wired = true;
-                    seg.addEventListener('click', ev => {
-                        const btn = ev.target?.closest?.('.seg-btn');
-                        if (!btn || !seg.contains(btn)) return;
-                        const val = btn.getAttribute('data-mode');
-                        if (!val) return;
-                        // Leaving mixed state if user selects a mode
-                        if (mixedInfo) {
-                            mixedInfo = false;
-                            if (mixedBadge) mixedBadge.hidden = true;
-                        }
-                        setSegmentActive(val);
-                        renderSnippets();
-                    });
-                    // Keyboard navigation (Left/Right / Arrow keys + Home/End)
-                    seg.addEventListener('keydown', ev => {
-                        const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
-                        if (!keys.includes(ev.key)) return;
-                        const buttons = Array.from(seg.querySelectorAll('.seg-btn'));
-                        if (!buttons.length) return;
-                        const current = seg.querySelector('.seg-btn[aria-checked="true"]');
-                        let idx = buttons.indexOf(current);
-                        if (ev.key === 'ArrowLeft')
-                            idx = (idx + buttons.length - 1) % buttons.length;
-                        else if (ev.key === 'ArrowRight') idx = (idx + 1) % buttons.length;
-                        else if (ev.key === 'Home') idx = 0;
-                        else if (ev.key === 'End') idx = buttons.length - 1;
-                        const target = buttons[idx];
-                        if (target) {
-                            ev.preventDefault();
-                            if (mixedInfo) {
-                                mixedInfo = false;
-                                if (mixedBadge) mixedBadge.hidden = true;
-                            }
-                            const val = target.getAttribute('data-mode');
-                            setSegmentActive(val);
-                            renderSnippets();
-                            target.focus();
-                        }
-                    });
-                    // Recalculate on resize (debounced via rAF)
-                    let resizeRaf = null;
-                    window.addEventListener('resize', () => {
-                        if (resizeRaf) cancelAnimationFrame(resizeRaf);
-                        resizeRaf = requestAnimationFrame(positionIndicator);
-                    });
-                    // Initial positioning after first layout paint
-                    requestAnimationFrame(positionIndicator);
-                }
-
-                function renderSnippets() {
-                    if (!snippetsWrap) return;
-                    const activeSeg = seg?.querySelector('.seg-btn[aria-checked="true"]');
-                    const mode = mixedInfo
-                        ? 'general'
-                        : activeSeg
-                          ? activeSeg.getAttribute('data-mode')
-                          : 'general';
-                    snippetsWrap.innerHTML = '';
-                    (SNIPPET_SETS[mode] || []).forEach(sn => {
-                        const b = document.createElement('button');
-                        b.type = 'button';
-                        b.className = 'ov-snippet';
-                        b.textContent = sn.label;
-                        b.dataset.overrideSnippet = JSON.stringify(sn.json);
-                        b.addEventListener('click', () => applySnippet(JSON.stringify(sn.json)));
-                        snippetsWrap.appendChild(b);
-                    });
-                }
-
-                function applySnippet(str) {
-                    if (!textarea) return;
-                    textarea.dataset.userEdited = '1';
-                    let frag;
-                    try {
-                        frag = JSON.parse(str);
-                    } catch (_) {
-                        return;
-                    }
-                    let baseObj = {};
-                    try {
-                        baseObj = JSON.parse(textarea.value || '{}');
-                    } catch (_) {
-                        baseObj = {};
-                    }
-                    const merged = (function deepMerge(t, s) {
-                        if (s && typeof s === 'object' && !Array.isArray(s)) {
-                            Object.entries(s).forEach(([k, v]) => {
-                                if (v && typeof v === 'object' && !Array.isArray(v))
-                                    t[k] = deepMerge(
-                                        t[k] && typeof t[k] === 'object' ? t[k] : {},
-                                        v
-                                    );
-                                else t[k] = v;
-                            });
-                            return t;
-                        }
-                        return s;
-                    })(baseObj, frag);
-                    textarea.value = JSON.stringify(merged, null, 2);
-                    textarea.dispatchEvent(new Event('input'));
-                }
-
-                renderSnippets();
-                if (mixedInfo && statusEl) {
-                    statusEl.className = 'override-status neutral';
-                    statusEl.innerHTML =
-                        '<i class="fas fa-info-circle icon"></i>Multiple modes selected. Editing will apply a unified override to all.';
-                }
-
-                function buildConflicts() {
-                    const devIds = Object.keys(originalPerDevice);
-                    if (devIds.length <= 1) {
-                        conflictData = { paths: [], map: {} };
-                        return;
-                    }
-                    const map = {};
-                    for (const id of devIds) {
-                        const root = originalPerDevice[id] || {};
-                        walk(root, '', (p, v) => {
-                            if (!map[p]) map[p] = { values: new Set(), samples: [] };
-                            const key = JSON.stringify(v);
-                            map[p].values.add(key);
-                            if (map[p].samples.length < 12)
-                                map[p].samples.push({ device: id, value: v });
-                        });
-                    }
-                    const paths = Object.keys(map).filter(p => map[p].values.size > 1);
-                    conflictData = { paths, map };
-                }
-                function walk(obj, base, cb) {
-                    if (obj && typeof obj === 'object') {
-                        for (const k of Object.keys(obj)) {
-                            const path = base ? base + '.' + k : k;
-                            const val = obj[k];
-                            if (val && typeof val === 'object' && !Array.isArray(val)) {
-                                cb(path, val);
-                                walk(val, path, cb);
-                            } else cb(path, val);
-                        }
-                    }
-                }
-                function renderConflicts() {
-                    if (!conflictWrap) return;
-                    conflictList.innerHTML = '';
-                    if (!conflictData.paths.length) {
-                        if (conflictCountEl) conflictCountEl.textContent = '0';
-                        conflictWrap.hidden = true;
-                        return;
-                    }
-                    conflictWrap.hidden = false;
-                    conflictCountEl.textContent = String(conflictData.paths.length);
-                    const sorted = conflictData.paths.slice().sort();
-                    conflictEmpty.hidden = true;
-                    sorted.forEach(p => {
-                        const info = conflictData.map[p];
-                        const li = document.createElement('li');
-                        li.className = 'conflict-item';
-                        const pathEl = document.createElement('span');
-                        pathEl.className = 'c-path';
-                        pathEl.textContent = p;
-                        li.appendChild(pathEl);
-                        const valuesWrap = document.createElement('div');
-                        valuesWrap.className = 'conflict-values';
-                        const rendered = new Set();
-                        info.samples.forEach(s => {
-                            const k = JSON.stringify(s.value);
-                            if (rendered.has(k)) return;
-                            rendered.add(k);
-                            const vBtn = document.createElement('div');
-                            vBtn.className = 'conflict-value';
-
-                            // Removed nested function - using top-level ensureLibrarySelectionIntegrity instead
-                            vBtn.title =
-                                'Device: ' +
-                                s.device +
-                                '\nClick to apply this value across all devices';
-                            let label =
-                                typeof s.value === 'object'
-                                    ? JSON.stringify(s.value)
-                                    : String(s.value);
-                            if (label.length > 60) label = label.slice(0, 57) + '…';
-                            vBtn.textContent = label;
-                            vBtn.addEventListener('click', () =>
-                                applyConflictValue(p, s.value, vBtn)
-                            );
-                            valuesWrap.appendChild(vBtn);
-                        });
-                        li.appendChild(valuesWrap);
-                        conflictList.appendChild(li);
-                    });
-                }
-                function setPath(obj, path, val) {
-                    const parts = path.split('.');
-                    let cur = obj;
-                    for (let i = 0; i < parts.length - 1; i++) {
-                        const k = parts[i];
-                        if (!cur[k] || typeof cur[k] !== 'object') cur[k] = {};
-                        cur = cur[k];
-                    }
-                    cur[parts[parts.length - 1]] = val;
-                }
-                function applyConflictValue(path, value, el) {
-                    Object.keys(originalPerDevice).forEach(id => {
-                        setPath(originalPerDevice[id], path, value);
-                    });
-                    // Rebuild canonical merged object from first device
-                    const firstId = Object.keys(originalPerDevice)[0];
-                    const canon = JSON.parse(JSON.stringify(originalPerDevice[firstId] || {}));
-                    textarea.value = JSON.stringify(canon, null, 2);
-                    el.classList.add('applied');
-                    buildConflicts();
-                    renderConflicts();
-                    updateSnippetState();
-                    if (statusEl) setStatus('success', 'Conflict value applied');
-                }
-                function currentModeValue() {
-                    if (mixedInfo) return '__mixed';
-                    const active = seg?.querySelector('.seg-btn[aria-checked="true"]');
-                    return active ? active.getAttribute('data-mode') : 'general';
-                }
-                function updateSnippetState() {
-                    const disabled =
-                        currentModeValue() === '__mixed' || conflictData.paths.length > 0;
-                    snippetsWrap?.querySelectorAll('.ov-snippet').forEach(b => {
-                        b.disabled = disabled;
-                        b.title = disabled
-                            ? 'Disabled while mixed or conflicts unresolved'
-                            : 'Insert snippet';
-                    });
-                }
-                function selectSegment(newMode) {
-                    if (mixedInfo) {
-                        showConfirm(
-                            'Unify Mixed Overrides',
-                            'Switching mode will unify overrides across devices and discard conflicting keys that do not apply to the chosen mode. Continue?',
-                            () => {
-                                mixedInfo = false;
-                                mixedBadge && (mixedBadge.hidden = true);
-                                setSegmentActive(newMode);
-                                cleanupForMode(newMode);
-                                buildConflicts();
-                                renderConflicts();
-                                updateSnippetState();
-                                setStatus('info', 'Mode switched to ' + formatModeWord(newMode));
-                            }
-                        );
-                        return;
-                    }
-                    const cur = currentModeValue();
-                    if (cur === newMode) return;
-                    setSegmentActive(newMode);
-                    cleanupForMode(newMode);
-                    buildConflicts();
-                    renderConflicts();
-                    updateSnippetState();
-                    setStatus('info', 'Mode switched to ' + formatModeWord(newMode));
-                }
-                seg?.addEventListener('click', e => {
-                    const btn = e.target.closest('.seg-btn');
-                    if (!btn) return;
-                    selectSegment(btn.getAttribute('data-mode'));
-                });
-                seg?.addEventListener('keydown', e => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', ' ', 'Enter'].includes(e.key))
-                        return;
-                    const buttons = Array.from(seg.querySelectorAll('.seg-btn'));
-                    let idx = buttons.findIndex(b => b.getAttribute('aria-checked') === 'true');
-                    if (idx === -1) idx = 0;
-                    let next = idx;
-                    if (e.key === 'ArrowRight') next = (idx + 1) % buttons.length;
-                    else if (e.key === 'ArrowLeft')
-                        next = (idx - 1 + buttons.length) % buttons.length;
-                    else if (e.key === 'Home') next = 0;
-                    else if (e.key === 'End') next = buttons.length - 1;
-                    if (next !== idx) {
-                        e.preventDefault();
-                        selectSegment(buttons[next].getAttribute('data-mode'));
-                    } else if (e.key === ' ' || e.key === 'Enter') {
-                        e.preventDefault();
-                        selectSegment(buttons[idx].getAttribute('data-mode'));
-                    }
-                });
-                conflictsToggle?.addEventListener('click', () => {
-                    if (conflictsBody) conflictsBody.hidden = !conflictsBody.hidden;
-                });
-                conflictsRescan?.addEventListener('click', () => {
-                    buildConflicts();
-                    renderConflicts();
-                    updateSnippetState();
-                });
-                // Initial conflict build
-                buildConflicts();
-                renderConflicts();
-                updateSnippetState();
-                if (mixedBadge) mixedBadge.hidden = mode !== '__mixed';
-
-                // Custom confirm modal helper
-                function showConfirm(title, message, onOk) {
-                    const overlay = document.getElementById('modal-confirm');
-                    if (!overlay) {
-                        if (confirm(message)) onOk?.();
-                        return;
-                    }
-                    const msgEl = document.getElementById('confirm-message');
-                    const titleEl = document.getElementById('confirm-title');
-                    const okBtn = document.getElementById('confirm-ok');
-                    const cancelBtn = document.getElementById('confirm-cancel');
-                    if (titleEl)
-                        titleEl.innerHTML =
-                            '<i class="fas fa-circle-question"></i> ' +
-                            escapeHtml(title || 'Confirm');
-                    if (msgEl) msgEl.textContent = message;
-                    overlay.hidden = false;
-                    overlay.classList.add('open');
-                    const cleanup = () => {
-                        overlay.classList.remove('open');
-                        overlay.hidden = true;
-                        okBtn && okBtn.removeEventListener('click', okHandler);
-                        cancelBtn && cancelBtn.removeEventListener('click', cancelHandler);
-                    };
-                    function okHandler() {
-                        try {
-                            onOk?.();
-                        } finally {
-                            cleanup();
-                        }
-                    }
-                    function cancelHandler() {
-                        cleanup();
-                    }
-                    okBtn?.addEventListener('click', okHandler, { once: true });
-                    cancelBtn?.addEventListener('click', cancelHandler, { once: true });
-                }
-                // Multi-choice variant for dual-mode resolution
-                function showChoice(options) {
-                    // options: { title, message, choices:[{label,mode,primary}], onSelect(mode), onCancel }
-                    const overlay = document.getElementById('modal-confirm');
-                    if (!overlay) {
-                        // Fallback to simple confirm sequence
-                        const picked = confirm(
-                            options.message + '\nKeep Wall Art? (Cancel = Cinema)'
-                        );
-                        options.onSelect?.(picked ? 'wallart' : 'cinema');
-                        return;
-                    }
-                    const msgEl = document.getElementById('confirm-message');
-                    const titleEl = document.getElementById('confirm-title');
-                    const okBtn = document.getElementById('confirm-ok');
-                    const cancelBtn = document.getElementById('confirm-cancel');
-                    if (titleEl)
-                        titleEl.innerHTML =
-                            '<i class="fas fa-circle-question"></i> ' +
-                            escapeHtml(options.title || 'Choose');
-                    if (msgEl) msgEl.textContent = options.message;
-                    // Repurpose existing two buttons: make OK = first choice, Cancel = second choice (or cancel)
-                    const wallartChoice =
-                        options.choices?.find(c => c.mode === 'wallart') || options.choices?.[0];
-                    const cinemaChoice =
-                        options.choices?.find(c => c.mode === 'cinema') || options.choices?.[1];
-                    if (okBtn && wallartChoice) okBtn.textContent = wallartChoice.label;
-                    if (cancelBtn && cinemaChoice) cancelBtn.textContent = cinemaChoice.label;
-                    overlay.hidden = false;
-                    overlay.classList.add('open');
-                    function cleanup() {
-                        overlay.classList.remove('open');
-                        overlay.hidden = true;
-                        if (okBtn) okBtn.textContent = 'OK';
-                        if (cancelBtn) cancelBtn.textContent = 'Cancel';
-                        okBtn && okBtn.removeEventListener('click', okHandler);
-                        cancelBtn && cancelBtn.removeEventListener('click', cancelHandler);
-                    }
-                    function okHandler() {
-                        try {
-                            options.onSelect?.(wallartChoice.mode);
-                        } finally {
-                            cleanup();
-                        }
-                    }
-                    function cancelHandler() {
-                        try {
-                            options.onSelect?.(cinemaChoice.mode);
-                        } finally {
-                            cleanup();
-                        }
-                    }
-                    okBtn?.addEventListener('click', okHandler, { once: true });
-                    cancelBtn?.addEventListener('click', cancelHandler, { once: true });
-                }
-                function formatModeWord(modeVal) {
-                    const label = modeVal === 'general' ? 'screensaver' : modeVal;
-                    const cls =
-                        modeVal === 'wallart'
-                            ? 'pill-wallart'
-                            : modeVal === 'cinema'
-                              ? 'pill-cinema'
-                              : 'pill-screensaver';
-                    return '<span class="mode-pill ' + cls + '">' + escapeHtml(label) + '</span>';
-                }
-
-                function cleanupForMode(curMode) {
-                    if (!textarea) return;
-                    // Parse existing JSON; treat invalid/empty as empty object instead of aborting
-                    let obj;
-                    try {
-                        const raw = (textarea.value || '').trim();
-                        obj = raw ? JSON.parse(raw) : {};
-                    } catch {
-                        obj = {}; // fallback
-                    }
-                    if (curMode === '__mixed') return; // never mutate while mixed
-                    const keep = {};
-                    const genericKeys = [
-                        'syncEnabled',
-                        'transitionIntervalSeconds',
-                        'transitionEffect',
-                        'effectPauseTime',
-                        'uiScaling',
-                        'clockFormat',
-                    ];
-                    genericKeys.forEach(k => {
-                        if (obj && typeof obj === 'object' && k in obj) keep[k] = obj[k];
-                    });
-                    if (curMode === 'wallart') {
-                        // Activate wallart; preserve previous wallart settings
-                        if (obj.wallartMode && typeof obj.wallartMode === 'object') {
-                            keep.wallartMode = { ...obj.wallartMode };
-                        } else if (obj.wallart && typeof obj.wallart === 'object') {
-                            keep.wallartMode = { ...obj.wallart };
-                        } else {
-                            keep.wallartMode = {};
-                        }
-                        keep.wallartMode.enabled = true;
-                        // Preserve cinema config (inactive) if present
-                        if (obj.cinema && typeof obj.cinema === 'object') {
-                            keep.cinema = { ...obj.cinema };
-                        }
-                        keep.cinemaMode = false;
-                    } else if (curMode === 'cinema') {
-                        // Activate cinema; retain full wallart config but disable it
-                        keep.cinemaMode = true;
-                        keep.cinema =
-                            obj.cinema && typeof obj.cinema === 'object'
-                                ? { ...obj.cinema }
-                                : { header: { text: 'Now Showing' } };
-                        if (obj.wallartMode && typeof obj.wallartMode === 'object') {
-                            keep.wallartMode = { ...obj.wallartMode, enabled: false };
-                        } else if (obj.wallart && typeof obj.wallart === 'object') {
-                            keep.wallartMode = { ...obj.wallart, enabled: false };
-                        } else {
-                            keep.wallartMode = { enabled: false };
-                        }
-                    } else {
-                        // Screensaver/general: preserve both configs but mark them inactive
-                        if (obj.wallartMode && typeof obj.wallartMode === 'object') {
-                            keep.wallartMode = { ...obj.wallartMode, enabled: false };
-                        } else if (obj.wallart && typeof obj.wallart === 'object') {
-                            keep.wallartMode = { ...obj.wallart, enabled: false };
-                        } else {
-                            keep.wallartMode = { enabled: false };
-                        }
-                        if (obj.cinema && typeof obj.cinema === 'object') {
-                            keep.cinema = { ...obj.cinema }; // retained for later use
-                        }
-                        keep.cinemaMode = false;
-                    }
-                    textarea.value = JSON.stringify(keep, null, 2);
-                    // Immediately re-parse to update status/apply button state
-                    tryParse();
-                }
-                cleanBtn?.addEventListener('click', () => {
-                    const cur = currentModeValue();
-                    cleanupForMode(cur === '__mixed' ? 'general' : cur);
-                });
-
-                function setStatus(state, msg) {
-                    if (!statusEl) return;
-                    statusEl.className = 'override-status ' + state;
-                    let icon = '';
-                    if (state === 'success') icon = '<i class="fas fa-check icon"></i>';
-                    else if (state === 'error')
-                        icon = '<i class="fas fa-exclamation-triangle icon"></i>';
-                    else icon = '<i class="fas fa-info-circle icon"></i>';
-                    statusEl.innerHTML = icon + msg;
-                }
-                function tryParse() {
-                    if (!textarea) return null;
-                    const raw = textarea.value.trim();
-                    if (!raw) {
-                        setStatus('neutral', 'Empty – will clear overrides');
-                        applyBtn && (applyBtn.disabled = false);
-                        textarea.classList.remove('invalid', 'valid');
-                        return {};
-                    }
-                    try {
-                        const obj = JSON.parse(raw);
-                        setStatus(
-                            'success',
-                            'Valid JSON (' +
-                                Object.keys(obj).length +
-                                ' root key' +
-                                (Object.keys(obj).length === 1 ? '' : 's') +
-                                ')'
-                        );
-                        textarea.classList.add('valid');
-                        textarea.classList.remove('invalid');
-                        if (applyBtn) applyBtn.disabled = false;
-                        maybePromptDualMode(obj);
-                        return obj;
-                    } catch (e) {
-                        setStatus('error', e.message.split('\n')[0]);
-                        textarea.classList.add('invalid');
-                        textarea.classList.remove('valid');
-                        if (applyBtn) applyBtn.disabled = true;
-                        return null;
-                    }
-                }
-                let dualModePromptShown = false;
-                function maybePromptDualMode(obj) {
-                    if (dualModePromptShown) return;
-                    if (!obj || typeof obj !== 'object') return;
-                    // Detect wallart enabled
-                    const wallartOn = !!(
-                        obj.wallartMode?.enabled ||
-                        obj.wallart?.enabled ||
-                        (obj.wallartMode &&
-                            obj.wallartMode.enabled !== false &&
-                            obj.wallartMode.enabled !== 0)
-                    );
-                    // Detect cinema enabled (explicit true). A cinema object alone does not force activation unless cinemaMode true.
-                    const cinemaOn = obj.cinemaMode === true;
-                    if (wallartOn && cinemaOn) {
-                        dualModePromptShown = true;
-                        showChoice({
-                            title: 'Choose a Mode',
-                            message:
-                                "Both Wall Art and Cinema are enabled. Select which mode to keep; the other mode's keys will be removed.",
-                            choices: [
-                                { label: 'Keep Wall Art', mode: 'wallart' },
-                                { label: 'Keep Cinema', mode: 'cinema' },
-                            ],
-                            onSelect: modeChosen => {
-                                cleanupForMode(modeChosen);
-                                buildConflicts();
-                                renderConflicts();
-                                updateSnippetState();
-                                setSegmentActive(modeChosen);
-                                setStatus(
-                                    'info',
-                                    'Resolved dual mode – kept ' + formatModeWord(modeChosen)
-                                );
-                            },
-                        });
-                    }
-                }
-                // Initial validation
-                tryParse();
-                if (textarea && !textarea._bound) {
-                    textarea.addEventListener('input', () => {
-                        textarea.dataset.userEdited = '1';
-                        tryParse();
-                    });
-                    textarea._bound = true;
-                }
-                if (formatBtn && !formatBtn._bound) {
-                    formatBtn.addEventListener('click', () => {
-                        const obj = tryParse();
-                        if (obj) {
-                            textarea.value = JSON.stringify(obj, null, 2);
-                            tryParse();
-                        }
-                    });
-                    formatBtn._bound = true;
-                }
-                if (clearBtn && !clearBtn._bound) {
-                    clearBtn.addEventListener('click', () => {
-                        textarea.value = '';
-                        tryParse();
-                    });
-                    clearBtn._bound = true;
-                }
-                if (snippetsWrap && !snippetsWrap._bound) {
-                    snippetsWrap.addEventListener('click', e => {
-                        const btn = e.target.closest('.ov-snippet');
-                        if (!btn) return;
-                        const data = btn.getAttribute('data-override-snippet');
-                        if (!data) return;
-                        let frag;
-                        try {
-                            frag = JSON.parse(data);
-                        } catch (_) {
-                            return;
-                        }
-                        const base = tryParse() || {};
-                        function deepMerge(t, s) {
-                            Object.keys(s).forEach(k => {
-                                if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) {
-                                    if (!t[k] || typeof t[k] !== 'object') t[k] = {};
-                                    deepMerge(t[k], s[k]);
-                                } else {
-                                    t[k] = s[k];
-                                }
-                            });
-                            return t;
-                        }
-                        const merged = deepMerge(JSON.parse(JSON.stringify(base)), frag);
-                        textarea.value = JSON.stringify(merged, null, 2);
-                        tryParse();
-                    });
-                    snippetsWrap._bound = true;
-                }
-                if (applyBtn) {
-                    const newBtn = applyBtn.cloneNode(true);
-                    applyBtn.parentNode.replaceChild(newBtn, applyBtn);
-                    newBtn.addEventListener('click', async () => {
-                        const parsed = tryParse();
-                        if (parsed === null) {
-                            window.notify?.toast?.({
-                                type: 'error',
-                                title: 'Invalid JSON',
-                                message: 'Please fix errors before applying.',
-                            });
-                            return;
-                        }
-                        const payload = parsed || {};
-                        const plexUsernameInput = document.getElementById('override-plex-username');
-                        const plexUsername = plexUsernameInput
-                            ? plexUsernameInput.value.trim()
-                            : '';
-
-                        let ok = 0,
-                            fail = 0;
-                        for (const id of ids) {
-                            try {
-                                const patchData = { settingsOverride: payload };
-                                // Add plexUsername if provided (or null to clear)
-                                if (plexUsername) {
-                                    patchData.plexUsername = plexUsername;
-                                } else if (plexUsernameInput && plexUsernameInput.value === '') {
-                                    // Empty string = clear the field
-                                    patchData.plexUsername = null;
-                                }
-                                await fetchJSON(`/api/devices/${encodeURIComponent(id)}`, {
-                                    method: 'PATCH',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify(patchData),
-                                });
-                                ok++;
-                            } catch (_) {
-                                fail++;
-                            }
-                        }
-                        // Removed deprecated 'Override Debug' informational toast.
-                        document.getElementById('modal-override')?.classList.remove('open');
-                        // After applying overrides, refresh the config so mode pill reflects changes promptly
-                        try {
-                            const r = await fetch('/api/admin/config', { cache: 'no-cache' });
-                            if (r.ok) {
-                                const cfg = await r.json();
-                                if (cfg && (cfg.config || cfg)) {
-                                    hydrateDisplayForm(cfg.config || cfg);
-                                }
-                            } else {
-                                if (__debugOn)
-                                    console.debug(
-                                        '[Admin] Failed to refresh config after overrides'
-                                    );
-                            }
-                        } catch (e) {
-                            if (__debugOn)
-                                console.debug('[Admin] Refresh error after overrides', e);
-                        }
-                        if (ok)
-                            window.notify?.toast({
-                                type: 'success',
-                                title: 'Overrides applied',
-                                message: `${ok}/${ids.length} updated`,
-                            });
-                        if (fail)
-                            window.notify?.toast({
-                                type: 'error',
-                                title: 'Some failed',
-                                message: `${fail} failed`,
-                            });
-                        await loadDevices();
-                    });
-                }
-            }
             async function openSendCmdFor(ids) {
                 if (!Array.isArray(ids) || !ids.length) return;
                 const overlay = document.getElementById('modal-sendcmd');
@@ -15407,7 +13944,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 rooms.forEach(r => {
                     const slug = slugify(r);
                     parts.push(
-                        `<div class="dropdown-item" data-device-filter="location:${slug}"><i class="fas fa-location-dot"></i> ${r.replace(/</g, '&lt;')}</div>`
+                        `<div class="dropdown-item" data-device-filter="location:${slug}"><i class="fas fa-location-dot"></i> ${escapeHtml(r)}</div>`
                     );
                 });
                 if (hasUnassigned) {
@@ -15567,9 +14104,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     return;
                 }
 
-                // Backup current config
+                // Global config: needed for guardrails and for what a profile does not contain
                 try {
-                    originalConfigBackup = await fetchJSON('/get-config').catch(() => null);
+                    originalConfigBackup = await loadAdminConfig()
+                        .then(j => j?.config || null)
+                        .catch(() => null);
                     // Expose backup for guardrail warnings (e.g., trailer prerequisites) while editing profiles
                     window.__profileOriginalConfigBackup = originalConfigBackup;
                 } catch (e) {
@@ -15579,6 +14118,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 // Set profile edit mode (also set global flag for initDisplaySection check)
                 profileEditMode = true;
                 window.__profileEditMode = true;
+                displayFormSource = 'profile';
                 editingProfileId = profileId;
                 document.body.classList.add('profile-edit-mode');
 
@@ -15635,10 +14175,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
 
             /**
-             * Exit profile edit mode - restores original config
-             * @param {boolean} restoreConfig - Whether to restore the original config
+             * Exit profile edit mode. The form still holds the profile's values, so the global
+             * settings are loaded again the next time Display Settings is opened.
              */
-            async function exitProfileEditMode(restoreConfig = true) {
+            function exitProfileEditMode() {
                 profileEditMode = false;
                 window.__profileEditMode = false;
                 editingProfileId = null;
@@ -15654,11 +14194,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const banner = document.getElementById('profile-edit-banner');
                 if (banner) banner.style.display = 'none';
 
-                // Restore original config if requested
-                if (restoreConfig && originalConfigBackup) {
-                    hydrateDisplayForm(originalConfigBackup);
-                }
-
+                displayFormSource = null;
+                window.__unsavedTracker?.clear('section-display');
                 originalConfigBackup = null;
                 console.log('[Profile] Exited profile edit mode');
             }
@@ -15701,6 +14238,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
                     // Carry over any other settings
                     ...settings,
+
+                    // Not part of a profile; decides whether Games only is available
+                    mediaServers: originalConfigBackup?.mediaServers || settings.mediaServers,
                 };
 
                 console.log(
@@ -15720,8 +14260,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 // Hydrate the form with profile settings
                 hydrateDisplayForm(configFromProfile);
 
-                // Also hydrate cinema-ui.js managed elements (mounted separately)
-                hydrateCinemaUI(settings.cinema || {});
+                // The Cinema cards are filled by cinema-ui.js
+                window.__setCinemaConfig?.(settings.cinema || {});
+                window.__unsavedTracker?.capture('section-display');
 
                 // Note: Preview mode forcing is handled by enterProfileEditMode after navigation
 
@@ -15731,68 +14272,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     message: `Editing profile: ${profile.name}`,
                     duration: 2000,
                 });
-            }
-
-            /**
-             * Hydrate cinema UI elements that are managed by cinema-ui.js
-             * These are mounted separately and not handled by hydrateDisplayForm
-             * @param {Object} cinema - Cinema settings object
-             */
-            function hydrateCinemaUI(cinema) {
-                const c = cinema || {};
-                const h = c.header || {};
-                const f = c.footer || {};
-                const hTypo = h.typography || {};
-                const fTypo = f.typography || {};
-
-                // Helper to set element value
-                const setEl = (id, val) => {
-                    const el = document.getElementById(id);
-                    if (!el || val === undefined || val === null) return;
-                    if (el.type === 'checkbox') {
-                        el.checked = !!val;
-                    } else {
-                        el.value = String(val);
-                    }
-                    // Trigger change event for any listeners
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                };
-
-                // Header settings
-                setEl('cin-h-enabled', h.enabled);
-                setEl('cin-h-style', h.style);
-                setEl('cin-h-presets', h.text);
-                setEl('cin-h-font', hTypo.fontFamily);
-                setEl('cin-h-size', hTypo.fontSize);
-                setEl('cin-h-shadow', hTypo.textShadow);
-                setEl('cin-h-entrance', h.entranceAnimation);
-                setEl('cin-h-texteffect', h.textEffect);
-                setEl('cin-h-decoration', h.decoration);
-                setEl('cin-h-tst', hTypo.textStroke);
-                setEl('cin-h-tst-intensity', hTypo.textStrokeIntensity);
-
-                // Footer settings
-                setEl('cin-f-enabled', f.enabled);
-                setEl('cin-f-type', f.type);
-                setEl('cin-f-presets', f.marqueeText);
-                setEl('cin-f-tagline-marquee', f.taglineMarquee);
-                setEl('cin-f-style', f.marqueeStyle);
-                setEl('cin-f-s-style', f.specsStyle);
-                setEl('cin-f-font', fTypo.fontFamily);
-                setEl('cin-f-size', fTypo.fontSize);
-                setEl('cin-f-shadow', fTypo.textShadow);
-                setEl('cin-f-tst', fTypo.textStroke);
-                setEl('cin-f-tst-intensity', fTypo.textStrokeIntensity);
-
-                // Ambilight settings
-                const a = c.ambilight || {};
-                setEl('cin-a-enabled', a.enabled);
-                setEl('cin-a-strength', a.strength);
-                setEl('cin-a-blur', a.blurRadius);
-                setEl('cin-a-opacity', a.opacity != null ? a.opacity * 100 : null);
-                setEl('cin-a-animation', a.animation);
-
-                console.log('[Profile] Hydrated cinema UI with profile settings');
             }
 
             /**
@@ -15814,12 +14293,19 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     return;
                 }
 
+                if (!fieldsAreValid('section-display')) return;
                 const saveBtn = document.getElementById('btn-profile-edit-save');
                 if (saveBtn) saveBtn.classList.add('btn-loading');
 
                 try {
                     // Collect current form values
                     const patch = collectDisplayFormPatch();
+                    delete patch.previewOrientation;
+                    // Device Sync is on the Operations page; keep what the profile has
+                    for (const key of ['syncEnabled', 'syncAlignMaxDelayMs']) {
+                        const value = profile.settings?.[key];
+                        if (value !== undefined) patch[key] = value;
+                    }
 
                     // Update profile with new settings (PATCH, not PUT)
                     await fetchJSON(`/api/profiles/${encodeURIComponent(editingProfileId)}`, {
@@ -15844,9 +14330,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     }
 
                     // Reload profiles and exit edit mode
-                    // Pass false - don't restore original config since we're navigating away anyway
                     await loadProfiles();
-                    await exitProfileEditMode(false);
+                    exitProfileEditMode();
 
                     // Navigate back to Devices section
                     if (typeof showSection === 'function') {
@@ -15867,7 +14352,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             document
                 .getElementById('btn-profile-edit-cancel')
                 ?.addEventListener('click', async () => {
-                    await exitProfileEditMode(true);
+                    exitProfileEditMode();
                     // Navigate back to Devices section
                     if (typeof showSection === 'function') {
                         showSection('section-devices');
@@ -15916,7 +14401,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
                     try {
                         // Fetch current config to use as default settings
-                        const currentConfig = await fetchJSON('/get-config').catch(() => ({}));
+                        const currentConfig = (await fetchJSON('/get-config')) || {};
+                        // Sources are global, not part of a profile
+                        delete currentConfig.mediaServers;
+                        delete currentConfig.localDirectory;
 
                         // Create the profile with current settings as default
                         const response = await fetchJSON('/api/profiles', {
@@ -15957,8 +14445,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
             }
 
-            // Expose globally
-            window.createNewProfile = createNewProfile;
+            ['btn-create-profile', 'btn-create-profile-empty'].forEach(id => {
+                document.getElementById(id)?.addEventListener('click', createNewProfile);
+            });
 
             async function loadProfiles() {
                 try {
@@ -16665,7 +15154,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                 .concat(
                                     rooms.map(
                                         r =>
-                                            `<option value="${r.replace(/"/g, '&quot;')}">${r.replace(/</g, '&lt;')}</option>`
+                                            `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`
                                     )
                                 )
                                 .concat(['<option value="__new__">+ Add new location…</option>']);
@@ -18153,7 +16642,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         statusEl.innerHTML = `
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <i class="fas fa-exclamation-circle" style="color: var(--color-error);"></i>
-                                <span>${result.error || 'Failed to change password'}</span>
+                                <span>${escapeHtml(result.error || 'Failed to change password')}</span>
                             </div>
                         `;
                         statusEl.className = 'status-message error';
@@ -18169,7 +16658,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     statusEl.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <i class="fas fa-wifi" style="color: var(--color-error);"></i>
-                            <span>An error occurred: ${error.message}</span>
+                            <span>An error occurred: ${escapeHtml(error.message)}</span>
                         </div>
                     `;
                     statusEl.className = 'status-message error';
@@ -18245,13 +16734,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
                 closeModal('modal-revoke-api-key');
                 btnApiRevokeConfirm.classList.remove('btn-loading');
-                // Clear and hide the API key input
                 const input = document.getElementById('api-key-input');
                 if (input) input.value = '';
-                const displayEl = document.getElementById('api-key-display');
-                if (displayEl) displayEl.classList.add('is-hidden');
-                // Disable revoke button
-                if (btnApiRevoke) btnApiRevoke.disabled = true;
+                await refreshApiKeyStatus();
             } catch (e) {
                 window.notify?.toast({
                     type: 'error',
@@ -18273,22 +16758,22 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         btnApiCopy?.addEventListener('click', async () => {
             const input = document.getElementById('api-key-input');
             if (!input || !input.value) return;
-            try {
-                await navigator.clipboard.writeText(input.value);
-                window.notify?.toast({
-                    type: 'success',
-                    title: 'Copied',
-                    message: 'API key copied to clipboard',
-                    duration: 2000,
-                });
-            } catch (_) {
-                window.notify?.toast({
-                    type: 'warning',
-                    title: 'Clipboard blocked',
-                    message: 'Copy not permitted in this context',
-                    duration: 2500,
-                });
-            }
+            const copied = await copyText(input.value);
+            window.notify?.toast(
+                copied
+                    ? {
+                          type: 'success',
+                          title: 'Copied',
+                          message: 'API key copied to clipboard',
+                          duration: 2000,
+                      }
+                    : {
+                          type: 'warning',
+                          title: 'Copy failed',
+                          message: 'Show the key with the eye button and copy it yourself',
+                          duration: 4000,
+                      }
+            );
         });
 
         // OPERATIONS: Refresh Media
@@ -18491,23 +16976,80 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             ensureBtnSpinner
         );
 
+        // Set while an update or rollback started here runs, until its outcome has been shown
+        let updateWatch = null;
+
         async function pollUpdateStatusOnce() {
+            let status = null;
             try {
                 const r = await fetch('/api/admin/update/status', { credentials: 'include' });
-                if (!r.ok) throw new Error('Status failed');
-                const s = await r.json();
-                applyUpdateStatusToUI(s);
-                return s;
-            } catch (e) {
-                // Non-fatal; keep idle
-                return null;
+                if (r.ok) status = await r.json();
+            } catch (_) {
+                /* restarting: see below */
             }
+            if (status) {
+                applyUpdateStatusToUI(status);
+                reportUpdateOutcome(status);
+            } else if (updateWatch) {
+                // The update restarts the server, so it does not answer for a while
+                updateWatch.busySeen = true;
+                applyUpdateStatusToUI({
+                    isUpdating: true,
+                    phase: 'restarting',
+                    progress: 95,
+                    message: 'Posterrama is restarting. Waiting for it to answer…',
+                });
+            }
+            return status;
+        }
+
+        function watchUpdate(name) {
+            updateWatch?.toast?.dismiss?.();
+            updateWatch = {
+                name,
+                busySeen: false,
+                // The updater needs a moment to report; until then the status is of an older run
+                ignoreOldUntil: Date.now() + 20000,
+                toast: window.notify?.toast({
+                    type: 'info',
+                    title: `${name} started`,
+                    message: 'The progress is shown under Operations, Automatic Updates.',
+                    duration: 0,
+                }),
+            };
+            startUpdatePolling();
+        }
+        window.__watchUpdate = watchUpdate;
+
+        function stopWatchingUpdate() {
+            updateWatch?.toast?.dismiss?.();
+            updateWatch = null;
+        }
+
+        function reportUpdateOutcome(status) {
+            if (!updateWatch) return;
+            if (status.isUpdating) {
+                updateWatch.busySeen = true;
+                return;
+            }
+            if (!updateWatch.busySeen && Date.now() < updateWatch.ignoreOldUntil) {
+                startUpdatePolling();
+                return;
+            }
+            const failed = status.phase === 'error';
+            const { name } = updateWatch;
+            stopWatchingUpdate();
+            window.notify?.toast({
+                type: failed ? 'error' : 'success',
+                title: failed ? `${name} failed` : `${name} finished`,
+                message: status.message || status.error || '',
+                duration: failed ? 0 : 10000,
+            });
         }
 
         let updatePollTimer = null;
         function startUpdatePolling() {
-            stopUpdatePolling();
-            updatePollTimer = setInterval(pollUpdateStatusOnce, 1500);
+            if (!updatePollTimer) updatePollTimer = setInterval(pollUpdateStatusOnce, 1500);
         }
         function stopUpdatePolling() {
             if (updatePollTimer) {
@@ -18526,6 +17068,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const barEl = document.getElementById('update-progress-bar');
             const msgEl = document.getElementById('update-message');
             const isUpdating = !!status?.isUpdating;
+            for (const btn of [btnStartUpdate, btnRollbackUpdate]) {
+                if (btn) btn.disabled = isUpdating;
+            }
             if (isUpdating) {
                 idle.style.display = 'none';
                 prog.style.display = '';
@@ -18542,17 +17087,24 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             } else {
                 prog.style.display = 'none';
                 idle.style.display = '';
-                if (idlePill) idlePill.style.display = '';
+                const failed = status?.phase === 'error';
+                const finished = failed || status?.phase === 'completed';
+                // Can hold instructions, for example to install another Node.js version
+                idle.textContent = finished ? status.message || status.error || '' : '';
+                idle.classList.toggle('is-error', failed);
+                if (idlePill) {
+                    idlePill.style.display = '';
+                    idlePill.textContent = failed ? 'Failed' : 'Ready';
+                    idlePill.classList.toggle('status-error', failed);
+                    idlePill.classList.toggle('status-success', !failed);
+                }
                 if (phaseEl) phaseEl.style.display = 'none';
                 if (pctEl) pctEl.style.display = 'none';
                 stopUpdatePolling();
             }
         }
 
-        async function refreshUpdateStatusUI() {
-            const s = await pollUpdateStatusOnce();
-            if (!s || !s.isUpdating) stopUpdatePolling();
-        }
+        const refreshUpdateStatusUI = pollUpdateStatusOnce;
 
         btnStartUpdate?.addEventListener('click', async () => {
             // Open confirmation modal like legacy Management
@@ -18560,27 +17112,37 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         });
 
         btnRollbackUpdate?.addEventListener('click', async () => {
+            const ok = await confirmAction({
+                title: 'Roll back',
+                message:
+                    'Put back the version from before the last update? Posterrama is not available while this runs.',
+                okText: 'Roll back',
+                okClass: 'btn-warning',
+                okIcon: 'undo',
+            });
+            if (!ok) return;
             try {
                 btnRollbackUpdate.classList.add('btn-loading');
+                watchUpdate('Rollback');
+                // Under PM2 the restart cuts this request off; the status tells how it ended
                 const r = await fetch('/api/admin/update/rollback', {
                     method: 'POST',
                     credentials: 'include',
-                });
+                }).catch(() => null);
+                // 502 and 504: a proxy lost the connection
+                if (!r || r.status === 502 || r.status === 504) return;
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j?.error || 'Rollback failed');
-                window.notify?.toast({
-                    type: 'success',
-                    title: 'Rollback complete',
-                    message: j?.message || 'Application rolled back',
-                    duration: 4000,
-                });
-                await refreshUpdateStatusUI();
+                updateWatch && (updateWatch.busySeen = true);
+                await pollUpdateStatusOnce();
             } catch (e) {
+                stopWatchingUpdate();
+                stopUpdatePolling();
                 window.notify?.toast({
                     type: 'error',
                     title: 'Rollback failed',
                     message: e?.message || 'Unable to rollback',
-                    duration: 5000,
+                    duration: 0,
                 });
             } finally {
                 btnRollbackUpdate.classList.remove('btn-loading');
@@ -18604,7 +17166,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 arr.forEach(b => {
                     const row = document.createElement('div');
                     row.className = 'chip';
-                    row.innerHTML = `<div class="left"><i class="fas fa-archive"></i><span class="title">${b.name || b.version || 'Backup'}</span></div><span class="subtle">${(b.created || b.timestamp || '').toString()}</span>`;
+                    row.innerHTML = `<div class="left"><i class="fas fa-archive"></i><span class="title">${escapeHtml(b.name || b.version || 'Backup')}</span></div><span class="subtle">${escapeHtml((b.created || b.timestamp || '').toString())}</span>`;
                     list.appendChild(row);
                 });
             } catch (e) {
@@ -18615,6 +17177,13 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         btnCleanupBackups?.addEventListener('click', async () => {
             const keepEl = document.getElementById('input-keep-backups');
             const keepCount = Math.max(1, Math.min(20, Number(keepEl?.value || 5)));
+            const ok = await confirmAction({
+                title: 'Clean up update backups',
+                message: `Delete all update backups except the newest ${keepCount}?`,
+                okText: 'Delete',
+                okClass: 'btn-error',
+            });
+            if (!ok) return;
             try {
                 btnCleanupBackups.classList.add('btn-loading');
                 const r = await fetch('/api/admin/update/cleanup', {
@@ -18795,15 +17364,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 () => {
                     try {
                         showSection('section-display');
-                        // Ensure the display section is initialized and mode badges reflect state
-                        if (!window.__displayInit) {
-                            // Lazy init if available
-                            try {
-                                window.admin2?.initDisplaySection?.();
-                            } catch (_) {
-                                /* display section lazy init failed (user may open manually) */
-                            }
-                        }
                     } catch (_) {
                         /* display settings metric navigation failed (ignored) */
                     }
@@ -18829,7 +17389,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
         try {
             const r = await fetch('/api/admin/update-check', { credentials: 'include' });
-            const j = r.ok ? await r.json() : null;
+            if (!r.ok) throw new Error('Update check failed');
+            const j = await r.json();
             const hasUpdate = !!j?.hasUpdate;
             const current = j?.currentVersion || '—';
             const latest = j?.latestVersion || '—';
@@ -18838,7 +17399,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 content.innerHTML = `
                                     <div class="update-status-ok">
                                         <i class="fas fa-check-circle"></i>
-                                        <div>Already up to date (v${current})</div>
+                                        <div>Already up to date (v${escapeHtml(current)})</div>
                                     </div>
                                     <div class="update-repair-box">
                                         <div class="title"><i class="fas fa-hammer"></i> Repair / Force Reinstall</div>
@@ -18852,14 +17413,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                     <div class="update-grid">
                                         <div class="update-box">
                                             <div class="subtle">Current</div>
-                                            <div class="version">v${current}</div>
+                                            <div class="version">v${escapeHtml(current)}</div>
                                         </div>
                                         <div class="update-box update-box-available">
                                             <div class="available-label">Available</div>
-                                            <div class="version">v${latest}</div>
+                                            <div class="version">v${escapeHtml(latest)}</div>
                                         </div>
                                     </div>
-                                    ${notes ? `<div class="release-notes"><div class="subtle heading">Release notes</div><div class="notes-content">${notes}</div></div>` : ''}
+                                    ${notes ? `<div class="release-notes"><div class="subtle heading">Release notes</div><div class="notes-content">${escapeHtml(notes)}</div></div>` : ''}
                                 `;
                 btnConfirm.disabled = false;
                 btnConfirm.querySelector('span').textContent = `Update to v${latest}`;
@@ -18872,22 +17433,15 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             btnForce.replaceWith(btnForce.cloneNode(true));
             const freshConfirm = document.getElementById('btn-update-confirm');
             const freshForce = document.getElementById('btn-update-force');
-            freshConfirm?.addEventListener(
-                'click',
-                async () => {
-                    await startUpdate(false);
-                },
-                { once: true }
-            );
-            freshForce?.addEventListener(
-                'click',
-                async () => {
-                    await startUpdate(true);
-                },
-                { once: true }
-            );
+            freshConfirm?.addEventListener('click', async () => {
+                await startUpdate(false);
+            });
+            freshForce?.addEventListener('click', async () => {
+                await startUpdate(true);
+            });
         } catch (e) {
-            content.innerHTML = '<div class="subtle">Failed to load update info</div>';
+            content.innerHTML =
+                '<div class="subtle">Could not check for updates. Check the internet connection of the server and try again.</div>';
             btnConfirm.disabled = true;
         }
     }
@@ -18911,21 +17465,13 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             } catch (_) {
                 /* aria-hidden attribute sync failed (modal accessibility may be stale) */
             }
-            window.notify?.toast({
-                type: 'info',
-                title: 'Updating…',
-                message: j?.message || 'Auto-update started',
-                duration: 0,
-            });
-            // Begin polling status; UI hook will pick it up
-            // eslint-disable-next-line no-undef
-            await pollUpdateStatusOnce();
+            window.__watchUpdate?.('Update');
         } catch (e) {
             window.notify?.toast({
                 type: 'error',
                 title: 'Update failed',
                 message: e?.message || 'Unable to start update',
-                duration: 5000,
+                duration: 10000,
             });
         } finally {
             btn?.classList.remove('btn-loading');
@@ -19049,7 +17595,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
         }
 
-        const portInput = document.getElementById('SERVER_PORT');
         // Sync Recently header toggles with hidden form checkboxes (Plex/Jellyfin)
         try {
             const plexHeader = document.getElementById('plex.recentOnlyHeader');
@@ -19116,6 +17661,42 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             /* poster->metadata dependency apply failed (manual toggling still works) */
         }
 
+        // Current config as the base for a save. Lists such as mediaServers are replaced as a whole
+        // by the server, so saving on top of a failed read would delete every other entry.
+        async function fetchConfigForSave() {
+            const failed = () =>
+                new Error(
+                    'Could not read the current settings from the server, so nothing was saved. Please try again in a moment.'
+                );
+            let res;
+            try {
+                res = await fetch('/api/admin/config', {
+                    credentials: 'include',
+                    cache: 'no-store',
+                });
+            } catch (_) {
+                throw failed();
+            }
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            if (!data || typeof data.config !== 'object' || !data.config) throw failed();
+            // Do not write the address of the example configuration back
+            for (const server of data.config.mediaServers || []) {
+                if (!server.enabled && server.hostname && !realAddress(server.hostname)) {
+                    delete server.hostname;
+                }
+            }
+            return data;
+        }
+
+        // The Media Sources forms hold blanks until the config has been shown in them once
+        let mediaSourcesShown = false;
+        function assertMediaSourcesShown() {
+            if (mediaSourcesShown) return;
+            throw new Error(
+                'The current settings have not been loaded yet, so nothing was saved. Reload the page and try again.'
+            );
+        }
+
         // Helper to fetch config, patch minimal keys, and POST back
         async function saveConfigPatch(patchConfig, patchEnv) {
             // Only send the env keys we intend to change to avoid overwriting secrets with booleans
@@ -19165,39 +17746,27 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
         // Helpers for Media Sources
         const getInput = id => document.getElementById(id);
-        const toInt = v => {
+        // Rating 0-10 with one decimal
+        const toRating = v => {
             const n = Number(v);
-            return Number.isFinite(n) ? n : undefined;
+            return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n * 10) / 10)) : 0;
         };
         // Parse a year expression like "2010, 2011, 1998, 1910-1920" to a canonical string
         function parseYearExpression(input) {
-            const raw = String(input || '').trim();
-            if (!raw) return undefined;
-            const parts = raw
+            const parts = String(input || '')
                 .split(',')
                 .map(s => s.trim())
                 .filter(Boolean);
-            const tokens = [];
-            const yearRe = /^\d{4}$/;
-            const rangeRe = /^(\d{4})\s*-\s*(\d{4})$/;
-            for (const p of parts) {
-                const y = p.match(yearRe);
-                if (y) {
-                    const year = Number(y[0]);
-                    if (year >= 1900) tokens.push(String(year));
-                    continue;
+            const tokens = parts.map(part => {
+                const [, from, to = from] = part.match(/^(\d{4})(?:\s*-\s*(\d{4}))?$/) || [];
+                if (!from || Number(from) < 1900 || Number(to) < Number(from)) {
+                    throw new Error(
+                        `Release Years: "${part}" is not a year or range. Use for example 1995, 2015-2025.`
+                    );
                 }
-                const r = p.match(rangeRe);
-                if (r) {
-                    const a = Number(r[1]);
-                    const b = Number(r[2]);
-                    if (a >= 1900 && b >= 1900 && b >= a) tokens.push(`${a}-${b}`);
-                    continue;
-                }
-                // ignore invalid piece
-            }
-            if (!tokens.length) return undefined;
-            return tokens.join(', ');
+                return part.includes('-') ? `${from}-${to}` : from;
+            });
+            return tokens.length ? tokens.join(', ') : undefined;
         }
         function setMultiSelect(id, options, selected) {
             const sel = getInput(id);
@@ -19265,11 +17834,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
         async function patchSourceEnabled(sourceKey, enabled) {
             try {
-                const cfgRes = await window.dedupJSON('/api/admin/config', {
-                    credentials: 'include',
-                });
-                const base = cfgRes.ok ? await cfgRes.json() : {};
-                const currentCfg = base?.config || base || {};
+                const currentCfg = (await fetchConfigForSave()).config;
                 const envPatch = {}; // no env changes for toggle
                 // Capture previous enabled state to decide on restart
                 const prev = (() => {
@@ -19393,11 +17958,15 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     statuses = {
                         plex: basic(
                             plex.enabled,
-                            plex.hostname && plex.port && env[plex.tokenEnvVar || 'PLEX_TOKEN']
+                            realAddress(plex.hostname) &&
+                                plex.port &&
+                                env[plex.tokenEnvVar || 'PLEX_TOKEN']
                         ),
                         jellyfin: basic(
                             jf.enabled,
-                            jf.hostname && jf.port && env[jf.tokenEnvVar || 'JELLYFIN_API_KEY']
+                            realAddress(jf.hostname) &&
+                                jf.port &&
+                                env[jf.tokenEnvVar || 'JELLYFIN_API_KEY']
                         ),
                         tmdb: basic(
                             tmdb.enabled,
@@ -19435,6 +18004,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const ok = await patchSourceEnabled('plex', !!el.checked);
                         if (!ok) el.checked = !el.checked;
                         el.disabled = false;
+                        if (!ok) return;
                         const mirror = document.getElementById('plex.enabled');
                         if (mirror) mirror.checked = el.checked;
                         loadMediaSources(true).catch(() => {});
@@ -19470,6 +18040,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const ok = await patchSourceEnabled('jellyfin', !!el.checked);
                         if (!ok) el.checked = !el.checked;
                         el.disabled = false;
+                        if (!ok) return;
                         const mirror = document.getElementById('jf.enabled');
                         if (mirror) mirror.checked = el.checked;
                         loadMediaSources(true).catch(() => {});
@@ -19496,6 +18067,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const ok = await patchSourceEnabled('tmdb', !!el.checked);
                         if (!ok) el.checked = !el.checked;
                         el.disabled = false;
+                        if (!ok) return;
                         const mirror = document.getElementById('tmdb.enabled');
                         if (mirror) mirror.checked = el.checked;
                         loadMediaSources(true).catch(() => {});
@@ -19571,28 +18143,18 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 let res;
                 if (kind === 'plex') {
                     // Use current UI values (support both dotted & legacy underscore IDs)
-                    const hostname =
-                        document.getElementById('plex.hostname')?.value?.trim() ||
-                        document.getElementById('plex_hostname')?.value?.trim();
-                    const port =
-                        document.getElementById('plex.port')?.value?.trim() ||
-                        document.getElementById('plex_port')?.value?.trim();
-                    // Get token from dataset first (actual token), fallback to input value, then global store
-                    const tokenInput =
-                        document.getElementById('plex.token') ||
-                        document.getElementById('plex_token');
-                    const token =
-                        tokenInput?.dataset?.actualToken ||
-                        tokenInput?.value?.trim() ||
-                        window.__tokenStore?.plexToken ||
-                        undefined;
+                    const hostname = document.getElementById('plex_hostname')?.value?.trim();
+                    const port = document.getElementById('plex_port')?.value?.trim();
+                    const token = secretFields.typed('plex');
+                    if (!hostname || !document.getElementById('plex.enabled')?.checked) {
+                        return new Map();
+                    }
                     // Use dedupJSON to prevent duplicate parallel requests
                     const body = JSON.stringify({
                         hostname: hostname || undefined,
                         port: port || undefined,
                         token: token || undefined,
                     });
-                    const _cacheKey = `/api/admin/plex-libraries|POST|${body}`;
                     res = await window.dedupJSON('/api/admin/plex-libraries', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -19601,28 +18163,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } else if (kind === 'jf') {
                     const hostname = document.getElementById('jf.hostname')?.value?.trim();
                     const port = document.getElementById('jf.port')?.value?.trim();
-                    // Get API key from dataset first (actual key), fallback to input value
-                    const apiKeyInput = document.getElementById('jf.apikey');
-                    let apiKey = apiKeyInput?.dataset?.actualToken || apiKeyInput?.value?.trim();
-                    if (!apiKey) {
-                        try {
-                            const cfgRes = await window.dedupJSON('/api/admin/config', {
-                                credentials: 'include',
-                            });
-                            if (cfgRes?.ok) {
-                                const cfgJson = await cfgRes.json();
-                                const servers = Array.isArray(cfgJson?.config?.mediaServers)
-                                    ? cfgJson.config.mediaServers
-                                    : [];
-                                const jfSrv = servers.find(
-                                    s => (s.type || '').toLowerCase() === 'jellyfin'
-                                );
-                                apiKey = jfSrv?.apiKey || jfSrv?.token || apiKey;
-                            }
-                        } catch (_) {
-                            /* button click stopPropagation failed (minor; event may bubble) */
-                        }
-                    }
+                    const apiKey = secretFields.typed('jellyfin');
                     if (!hostname) return new Map();
                     if (!isJellyfinEnabledCached()) return new Map();
                     try {
@@ -19685,7 +18226,18 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         }
 
         // Compute live filtered counts per source; when filters are active, use server-side uncapped preview
-        async function refreshOverviewCounts() {
+        // Many fields report a change at once while a form is filled in: count once, after the
+        // last one, and never two at the same time, so an older answer cannot replace a newer one
+        let overviewCountsTimer = null;
+        let overviewCountsRun = Promise.resolve();
+        function refreshOverviewCounts() {
+            clearTimeout(overviewCountsTimer);
+            overviewCountsTimer = setTimeout(() => {
+                overviewCountsRun = overviewCountsRun.then(computeOverviewCounts);
+            }, 250);
+        }
+
+        async function computeOverviewCounts() {
             try {
                 // Note: Cache invalidation is handled by explicit actions:
                 // - invalidateMediaItemsCache() is called by "Refresh Media" button
@@ -20297,10 +18849,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
         }
 
-        // Prevent autofill/auto-focus on sensitive fields; require explicit user click to edit
+        // Prevent autofill/auto-focus on sensitive fields
         function guardSensitiveInputs() {
             try {
-                const ids = ['plex.token', 'jf.apikey', 'tmdb.apikey'];
+                const ids = ['plex_token', 'jf.apikey', 'tmdb.apikey', 'romm.password'];
                 // If any of these were auto-focused by the browser, blur them immediately
                 try {
                     const ae = document.activeElement;
@@ -20311,33 +18863,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 ids.forEach(id => {
                     const el = document.getElementById(id);
                     if (!el || el.dataset.requireClickWired === 'true') return;
-                    // Make read-only until the user explicitly clicks/taps
+                    // Read-only until the user enters the field (mouse, touch or keyboard), so the
+                    // browser does not autofill it on load
                     el.readOnly = true;
-                    el.title = el.title || 'Click to edit';
-                    const unlock = () => {
-                        if (!el.readOnly) return;
-                        el.readOnly = false;
-                        // focus after unlocking for a smooth experience
-                        setTimeout(() => {
-                            try {
-                                el.focus({ preventScroll: true });
-                            } catch (_) {
-                                // ignore; leave as-is if items not available
-                            }
-                        }, 0);
-                    };
-                    // Pointer interactions unlock editing
-                    el.addEventListener('mousedown', unlock);
-                    el.addEventListener('touchstart', unlock, { passive: true });
-                    // If the browser tries to focus without a click (e.g., autofill), immediately blur
                     el.addEventListener('focus', () => {
-                        if (el.readOnly) {
-                            try {
-                                el.blur();
-                            } catch (_) {
-                                /* blur safeguard failed (keep readonly focus prevention best-effort) */
-                            }
-                        }
+                        el.readOnly = false;
                     });
                     el.dataset.requireClickWired = 'true';
                 });
@@ -20354,9 +18884,19 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const r = forceFresh
                 ? await fetch('/api/admin/config', { credentials: 'include' })
                 : await window.dedupJSON('/api/admin/config', { credentials: 'include' });
-            const j = r.ok ? await r.json() : {};
-            const env = j?.env || {}; // used by updateOverviewCards and subsequent helpers
-            const cfg = j?.config || j || {};
+            const j = r.ok ? await r.json().catch(() => null) : null;
+            // Keep the forms as they are instead of filling them with blanks and defaults
+            if (!j?.config) throw new Error('Could not load the media source settings');
+            const env = j.env || {}; // used by updateOverviewCards and subsequent helpers
+            const cfg = j.config;
+            try {
+                await showMediaSources(cfg, env, forceFresh);
+            } finally {
+                mediaSourcesShown = true;
+            }
+        }
+
+        async function showMediaSources(cfg, env, forceFresh) {
             // Initialize once-per-session auto-fetch guards
             window.__autoFetchedLibs = window.__autoFetchedLibs || {
                 plex: false,
@@ -20366,6 +18906,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             // Plex/Jellyfin server entries
             const plex = (cfg.mediaServers || []).find(s => s.type === 'plex') || {};
             const jf = (cfg.mediaServers || []).find(s => s.type === 'jellyfin') || {};
+            plex.hostname = realAddress(plex.hostname);
+            jf.hostname = realAddress(jf.hostname);
             try {
                 // Stronger debug logging (console.log instead of debug so it always shows) and global exposure for support
                 const plexDbg = {
@@ -20378,10 +18920,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 };
                 window.__PLEX_ENTRY = plexDbg;
                 // console.log removed: Loaded plex entry
-                // Mirror into legacy hidden inputs if they exist so older handlers / cached DOM still read values
                 const legacyHost = document.getElementById('plex_hostname');
                 const legacyPort = document.getElementById('plex_port');
-                if (legacyHost && plex.hostname) legacyHost.value = plex.hostname;
+                if (legacyHost) legacyHost.value = plex.hostname;
                 // Always set port value - use configured port or default 32400
                 if (legacyPort) {
                     legacyPort.value = plex.port != null ? plex.port : '32400';
@@ -20443,28 +18984,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             } catch (_) {
                 /* plex config status pill update failed (UI will fallback to previous state) */
             }
-            // Populate Plex host/port more defensively: if empty but we have server config values fallback
-            try {
-                // Support both dotted IDs (new) and legacy underscore IDs present in HTML
-                const hostInput = getInput('plex.hostname');
-                const portInput = getInput('plex.port');
-                const host = plex.hostname || '';
-                const portVal = plex.port != null ? String(plex.port) : '';
-                const existingHost = hostInput ? hostInput.value.trim() : '';
-                const existingPort = portInput ? portInput.value.trim() : '';
-                // Legacy env-based host/port variables removed. Use existing config values only.
-                if (hostInput) {
-                    hostInput.value = existingHost || host || '';
-                    hostInput.classList.toggle('is-placeholder', !hostInput.value);
-                }
-                if (portInput) {
-                    portInput.value = existingPort || portVal || '';
-                    portInput.classList.toggle('is-placeholder', !portInput.value);
-                }
-            } catch (_) {
-                /* plex host/port population failed (inputs may be empty) */
-            }
-
             // ---------------- Jellyfin auto wiring (mirror + auto test + libraries) ----------------
             try {
                 const jfEnabled = !!jf.enabled;
@@ -20530,8 +19049,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         (async () => {
                             try {
                                 const body = { hostname: jf.hostname, port: jf.port };
-                                const apiKeyEl = getInput('jf.apikey');
-                                if (apiKeyEl?.value) body.apiKey = apiKeyEl.value;
+                                const apiKey = secretFields.typed('jellyfin');
+                                if (apiKey) body.apiKey = apiKey;
                                 const insecureHttps = !!(
                                     document.getElementById('jf.insecureHttps')?.checked ||
                                     document.getElementById('jf.insecureHttpsHeader')?.checked
@@ -20567,139 +19086,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 console.warn('Jellyfin auto wiring failed', e);
             }
 
-            // === GLOBAL TOKEN STORE ===
-            // Always load tokens from localStorage at page init, regardless of which tab is open
-            // This ensures tokens are available even when input fields don't exist (e.g., Dashboard tab)
-            window.__tokenStore = window.__tokenStore || {};
-
-            try {
-                const plexToken = localStorage.getItem('plex_token_temp');
-                if (plexToken && plexToken !== 'EXISTING_TOKEN') {
-                    window.__tokenStore.plexToken = plexToken;
-                }
-            } catch (e) {
-                console.warn('[Token Store] Failed to load Plex token:', e);
-            }
-
-            try {
-                const jfApiKey = localStorage.getItem('jf_apikey_temp');
-                if (jfApiKey && jfApiKey !== 'EXISTING_TOKEN') {
-                    window.__tokenStore.jfApiKey = jfApiKey;
-                }
-            } catch (e) {
-                console.warn('[Token Store] Failed to load Jellyfin API key:', e);
-            }
-
-            try {
-                const tmdbApiKey = localStorage.getItem('tmdb_apikey_temp');
-                if (tmdbApiKey && tmdbApiKey !== 'EXISTING_TOKEN') {
-                    window.__tokenStore.tmdbApiKey = tmdbApiKey;
-                    console.log(
-                        '[Token Store] ✓ Loaded TMDB API key from localStorage:',
-                        tmdbApiKey.length,
-                        'chars'
-                    );
-                }
-            } catch (e) {
-                console.warn('[Token Store] Failed to load TMDB API key:', e);
-            }
-
-            if (getInput('plex.token') || getInput('plex_token')) {
-                // Show masked placeholder when a token exists, or keep empty for user to fill
-                const hasToken = !!env[plexTokenVar];
-                const el = getInput('plex.token') || getInput('plex_token');
-
-                // Try to restore token from localStorage, but only if server doesn't already have one
-                const savedToken = localStorage.getItem('plex_token_temp');
-
-                // Validate localStorage token format (Plex tokens are 15-50 chars alphanumeric)
-                const isValidToken = savedToken && /^[a-zA-Z0-9_-]{15,50}$/.test(savedToken);
-
-                // Priority: server token > localStorage token (if valid) > empty
-                // If server has token, always use that (don't trust localStorage which may be stale)
-                if (hasToken) {
-                    el.dataset.actualToken = 'EXISTING_TOKEN';
-                    el.dataset.originalToken = 'EXISTING_TOKEN';
-                    // Clear localStorage to prevent stale data
-                    localStorage.removeItem('plex_token_temp');
-                } else if (isValidToken) {
-                    // Only use localStorage token if it looks valid
-                    el.dataset.actualToken = savedToken;
-                    el.dataset.originalToken = savedToken;
-                } else {
-                    el.dataset.actualToken = '';
-                    el.dataset.originalToken = '';
-                    // Clear invalid localStorage data
-                    if (savedToken) {
-                        console.warn(
-                            '[Plex Init] Clearing invalid localStorage token:',
-                            savedToken.substring(0, 50)
-                        );
-                        localStorage.removeItem('plex_token_temp');
-                    }
-                }
-
-                if (hasToken) {
-                    // Set a special masked value that indicates token is set
-                    el.value = '••••••••••••••••••••';
-                    el.setAttribute('placeholder', 'Plex token already set');
-                    el.classList.add('token-masked');
-                } else {
-                    // No token set, let user fill it in
-                    el.value = '';
-                    el.setAttribute('placeholder', 'X-Plex-Token');
-                    el.classList.remove('token-masked');
-                }
-
-                // Capture the actual token when user types it
-                el.addEventListener(
-                    'input',
-                    e => {
-                        const val = e.target.value.trim();
-                        // Validate: not masked, looks like a token (alphanumeric, 15-30 chars typical)
-                        const isMasked = /^[•]+$/.test(val);
-                        const looksLikeToken = /^[a-zA-Z0-9_-]{15,50}$/.test(val);
-
-                        if (val && !isMasked && looksLikeToken) {
-                            // User entered a real token, store it
-                            el.dataset.actualToken = val;
-                            // Save to localStorage for persistence across reloads
-                            localStorage.setItem('plex_token_temp', val);
-                            // Also update the global token store immediately
-                            if (!window.__tokenStore) window.__tokenStore = {};
-                            window.__tokenStore.plexToken = val;
-                            console.log(
-                                '[Token Input] Saved to dataset, localStorage, and token store:',
-                                val.length,
-                                'chars'
-                            );
-                        } else if (val && !isMasked && !looksLikeToken) {
-                            console.warn(
-                                '[Token Input] Invalid token format ignored:',
-                                val.substring(0, 50)
-                            );
-                        }
-                    },
-                    { once: false }
-                );
-            }
-            // Support legacy ID used in some templates
-            (function () {
-                const el = document.getElementById('plex_token');
-                if (!el) return;
-                const hasToken = !!env[plexTokenVar];
-                if (hasToken) {
-                    // Set a special masked value that indicates token is set
-                    el.value = '••••••••••••••••••••';
-                    el.setAttribute('placeholder', 'Plex token already set');
-                    el.classList.add('token-masked');
-                } else {
-                    // No token set, let user fill it in
-                    el.value = '';
-                    el.setAttribute('placeholder', 'X-Plex-Token');
-                    el.classList.remove('token-masked');
-                }
-            })();
+            secretFields.render('plex', !!env[plexTokenVar]);
             const plexRecentlyHeader = getInput('plex.recentOnlyHeader');
             if (plexRecentlyHeader) plexRecentlyHeader.checked = !!plex.recentlyAddedOnly;
             if (getInput('plex.recentDays'))
@@ -20868,82 +19255,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 jfPortInput.value = jfPortInput.value || (jf.port != null ? String(jf.port) : '');
                 jfPortInput.classList.toggle('is-placeholder', !jfPortInput.value);
             }
-            if (getInput('jf.apikey')) {
-                // Show masked value when a key exists, or keep empty for user to fill
-                const hasKey = !!env[jfKeyVar];
-                const el = getInput('jf.apikey');
-
-                // Try to restore API key from localStorage, but only if server doesn't already have one
-                const savedKey = localStorage.getItem('jf_apikey_temp');
-
-                // Validate localStorage token format (Jellyfin API keys are 32 chars alphanumeric)
-                const isValidToken = savedKey && /^[a-zA-Z0-9]{32}$/.test(savedKey);
-
-                // Priority: server token > localStorage token (if valid) > empty
-                if (hasKey) {
-                    el.dataset.actualToken = 'EXISTING_TOKEN';
-                    el.dataset.originalToken = 'EXISTING_TOKEN';
-                    // Clear localStorage to prevent stale data
-                    localStorage.removeItem('jf_apikey_temp');
-                } else if (isValidToken) {
-                    // Only use localStorage token if it looks valid
-                    el.dataset.actualToken = savedKey;
-                    el.dataset.originalToken = savedKey;
-                } else {
-                    el.dataset.actualToken = '';
-                    el.dataset.originalToken = '';
-                    // Clear invalid localStorage data
-                    if (savedKey) {
-                        console.warn(
-                            '[Jellyfin Init] Clearing invalid localStorage token:',
-                            savedKey.substring(0, 50)
-                        );
-                        localStorage.removeItem('jf_apikey_temp');
-                    }
-                }
-
-                if (hasKey) {
-                    // Set a special masked value that indicates key is set
-                    el.value = '••••••••••••••••••••';
-                    el.setAttribute('placeholder', 'Jellyfin / Emby API Key already set');
-                    el.classList.add('token-masked');
-                } else {
-                    // No key set, let user fill it in
-                    el.value = '';
-                    el.setAttribute('placeholder', 'Jellyfin / Emby API Key');
-                    el.classList.remove('token-masked');
-                }
-
-                // Capture the actual API key when user types it
-                el.addEventListener(
-                    'input',
-                    e => {
-                        const val = e.target.value.trim();
-                        // Validate: not masked, looks like a Jellyfin API key (32 chars alphanumeric)
-                        const isMasked = /^[•]+$/.test(val);
-                        const looksLikeToken = /^[a-zA-Z0-9]{32}$/.test(val);
-
-                        if (val && !isMasked && looksLikeToken) {
-                            el.dataset.actualToken = val;
-                            localStorage.setItem('jf_apikey_temp', val);
-                            // Also update the global token store immediately
-                            if (!window.__tokenStore) window.__tokenStore = {};
-                            window.__tokenStore.jfApiKey = val;
-                            console.log(
-                                '[Jellyfin Input] Saved to dataset, localStorage, and token store:',
-                                val.length,
-                                'chars'
-                            );
-                        } else if (val && !isMasked && !looksLikeToken) {
-                            console.warn(
-                                '[Jellyfin Input] Invalid API key format ignored:',
-                                val.substring(0, 50)
-                            );
-                        }
-                    },
-                    { once: false }
-                );
-            }
+            secretFields.render('jellyfin', !!env[jfKeyVar]);
             // Initialize Jellyfin Insecure HTTPS header toggle from env or default false
             try {
                 const headerTgl = document.getElementById('jf.insecureHttpsHeader');
@@ -21050,63 +19362,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             } catch (_) {
                 /* TMDB header pill update optional; ignore */
             }
-            if (getInput('tmdb.apikey')) {
-                // Show masked value when an API key exists, or keep empty for user to fill
-                const el = getInput('tmdb.apikey');
-
-                // ALWAYS try to restore API key from localStorage first
-                const savedKey = localStorage.getItem('tmdb_apikey_temp');
-
-                // Priority: localStorage key > existing key marker > empty
-                if (savedKey && savedKey !== 'EXISTING_TOKEN') {
-                    el.dataset.actualToken = savedKey;
-                    el.dataset.originalToken = savedKey; // Track original for change detection
-                    console.log(
-                        '[TMDB Init] ✓ Restored from localStorage:',
-                        savedKey.length,
-                        'chars'
-                    );
-                } else if (tmdb.apiKey) {
-                    el.dataset.actualToken = 'EXISTING_TOKEN';
-                    el.dataset.originalToken = 'EXISTING_TOKEN';
-                } else {
-                    el.dataset.actualToken = '';
-                    el.dataset.originalToken = '';
-                }
-
-                if (tmdb.apiKey) {
-                    // Set a special masked value that indicates key is set
-                    el.value = '••••••••••••••••••••';
-                    el.setAttribute('placeholder', 'TMDB API Key already set');
-                    el.classList.add('token-masked');
-                } else {
-                    // No key set, let user fill it in
-                    el.value = '';
-                    el.setAttribute('placeholder', 'TMDB API Key');
-                    el.classList.remove('token-masked');
-                }
-
-                // Capture the actual API key when user types it
-                el.addEventListener(
-                    'input',
-                    e => {
-                        const val = e.target.value.trim();
-                        if (val && !/^[•]+$/.test(val)) {
-                            el.dataset.actualToken = val;
-                            localStorage.setItem('tmdb_apikey_temp', val);
-                            // Also update the global token store immediately
-                            if (!window.__tokenStore) window.__tokenStore = {};
-                            window.__tokenStore.tmdbApiKey = val;
-                            console.log(
-                                '[TMDB Input] Saved to dataset, localStorage, and token store:',
-                                val.length,
-                                'chars'
-                            );
-                        }
-                    },
-                    { once: false }
-                );
-            }
+            secretFields.render('tmdb', !!(tmdb.apiKey || env.TMDB_API_KEY));
             if (getInput('tmdb.category')) {
                 const el = getInput('tmdb.category');
                 el.value = tmdb.category || 'popular';
@@ -21163,9 +19419,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } else {
                     // Plain number input exists: ensure value is clamped and wrapper enhanced
                     const input = /** @type {HTMLInputElement} */ (existing);
-                    const raw = Number(tmdb.minRating);
-                    const v = Number.isFinite(raw) ? Math.min(10, Math.max(0, Math.round(raw))) : 0;
-                    input.value = String(v);
+                    input.value = String(toRating(tmdb.minRating));
                     try {
                         window.admin2?.enhanceNumberInput?.(input);
                     } catch (_) {
@@ -21236,11 +19490,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         }
                     } else {
                         const input = /** @type {HTMLInputElement} */ (existing);
-                        const raw = Number(streaming.minRating);
-                        const v = Number.isFinite(raw)
-                            ? Math.min(10, Math.max(0, Math.round(raw)))
-                            : 0;
-                        input.value = String(v);
+                        input.value = String(toRating(streaming.minRating));
                         try {
                             window.admin2?.enhanceNumberInput?.(input);
                         } catch (_) {
@@ -21318,54 +19568,10 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 if (getInput('romm.insecureHttpsHeader'))
                     getInput('romm.insecureHttpsHeader').checked = !!romm.insecureHttps;
 
-                // Password masking (similar to Plex/Jellyfin)
-                const pwdEl = getInput('romm.password');
-                if (pwdEl) {
-                    const savedPwd = localStorage.getItem('romm_password_temp');
-                    const serverHasPassword = !!romm.password; // Server sends boolean indicator
-
-                    // Priority: valid localStorage > server password marker > empty
-                    if (savedPwd && savedPwd !== 'EXISTING_PASSWORD') {
-                        pwdEl.dataset.actualToken = savedPwd;
-                        pwdEl.dataset.originalToken = savedPwd; // Track original for change detection
-                        console.log(
-                            '[RomM Init] ✓ Restored password from localStorage:',
-                            savedPwd.length,
-                            'chars'
-                        );
-                    } else if (serverHasPassword) {
-                        // Server has password but not in localStorage (different browser/cleared storage)
-                        pwdEl.dataset.actualToken = 'EXISTING_PASSWORD';
-                        pwdEl.dataset.originalToken = 'EXISTING_PASSWORD';
-                        console.log('[RomM Init] ✓ Using server password (not in localStorage)');
-                    } else {
-                        pwdEl.dataset.actualToken = '';
-                        pwdEl.dataset.originalToken = '';
-                    }
-
-                    if (serverHasPassword || savedPwd) {
-                        pwdEl.value = '••••••••••••';
-                        pwdEl.setAttribute('placeholder', 'Password already set');
-                        pwdEl.classList.add('token-masked');
-                    } else {
-                        pwdEl.value = '';
-                        pwdEl.setAttribute('placeholder', 'Password');
-                        pwdEl.classList.remove('token-masked');
-                    }
-
-                    pwdEl.addEventListener(
-                        'input',
-                        e => {
-                            const val = e.target.value.trim();
-                            if (val && !/^[•]+$/.test(val)) {
-                                pwdEl.dataset.actualToken = val;
-                                localStorage.setItem('romm_password_temp', val);
-                                console.log('[RomM Input] Password updated:', val.length, 'chars');
-                            }
-                        },
-                        { once: false }
-                    );
-                }
+                secretFields.render(
+                    'romm',
+                    !!(romm.password || (romm.passwordEnvVar && env[romm.passwordEnvVar]))
+                );
 
                 // Platform selection (multiselect)
                 const selectedPlatforms = Array.isArray(romm.selectedPlatforms)
@@ -21438,33 +19644,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             guardSensitiveInputs();
         }
 
-        // Expose Plex field debug helper
-        try {
-            window.admin2 = window.admin2 || {};
-            window.admin2.debugPlexFields = () => {
-                const hostInput =
-                    getInput('plex.hostname') || document.getElementById('plex_hostname');
-                const portInput = getInput('plex.port') || document.getElementById('plex_port');
-                const tokenInput = getInput('plex.token') || document.getElementById('plex_token');
-                return {
-                    hostValue: hostInput ? hostInput.value : null,
-                    portValue: portInput ? portInput.value : null,
-                    tokenPlaceholder: tokenInput ? tokenInput.getAttribute('placeholder') : null,
-                    classes: {
-                        host: hostInput ? hostInput.className : null,
-                        port: portInput ? portInput.className : null,
-                        token: tokenInput ? tokenInput.className : null,
-                    },
-                    idMatch: {
-                        hostUsed: hostInput ? hostInput.id : null,
-                        portUsed: portInput ? portInput.id : null,
-                        tokenUsed: tokenInput ? tokenInput.id : null,
-                    },
-                };
-            };
-        } catch (_) {
-            /* clock timezone/format row visibility toggle failed */
-        }
         // Expose for reuse
         window.admin2 = window.admin2 || {};
         window.admin2.loadMediaSources = loadMediaSources;
@@ -21489,8 +19668,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
                         // Auto-fetch libraries when panel opens (fetchPlexLibraries will wait for config)
                         try {
-                            const hostname = getInput('plex.hostname')?.value || '';
-                            const port = getInput('plex.port')?.value || '';
+                            const hostname = getInput('plex_hostname')?.value || '';
+                            const port = getInput('plex_port')?.value || '';
 
                             if (
                                 hostname &&
@@ -21723,47 +19902,30 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const enabledCheckbox =
                 getInput('plex.enabled') || document.getElementById('plex_enabled');
             const isEnabled = enabledCheckbox?.checked || false;
-            if (!isEnabled) {
-                if (!silent) {
-                    console.log('[Plex] Skipping library fetch - Plex is disabled');
-                }
-                return;
-            }
+            // The button also works before Plex is enabled, like it does for Jellyfin
+            if (!isEnabled && (silent || !refreshFilters)) return;
 
             // If any caller requests dependent refresh, mark it globally for this flight
             if (refreshFilters) window.__plexLibsRefreshRequested = true;
             // Deduplicate concurrent calls so only one request + toast occurs
             if (window.__plexLibsInFlight) return window.__plexLibsInFlight;
             window.__plexLibsInFlight = (async () => {
+                await null; // the finally below must run after this assignment
                 try {
-                    const hostname =
-                        getInput('plex.hostname')?.value ||
-                        document.getElementById('plex_hostname')?.value ||
-                        undefined;
-                    const port =
-                        getInput('plex.port')?.value ||
-                        document.getElementById('plex_port')?.value ||
-                        undefined;
-                    // Get token from: 1) dataset, 2) input value, 3) global token store, 4) undefined
-                    const tokenInput =
-                        getInput('plex.token') || document.getElementById('plex_token');
-                    const tokenRaw =
-                        tokenInput?.dataset?.actualToken ||
-                        tokenInput?.value ||
-                        window.__tokenStore?.plexToken ||
-                        undefined;
-                    // Only use token if it's a real token (not masked or EXISTING_TOKEN marker)
-                    // If not available, backend will use .env credentials automatically
-                    const isMaskedToken =
-                        tokenRaw && (/^[•]+$/.test(tokenRaw) || tokenRaw === 'EXISTING_TOKEN');
-                    const token = tokenRaw && !isMaskedToken ? tokenRaw : undefined;
+                    const hostname = document.getElementById('plex_hostname')?.value || undefined;
+                    const port = document.getElementById('plex_port')?.value || undefined;
+                    // Without a typed token the server uses the stored one
+                    const token = secretFields.typed('plex');
 
                     // Skip fetch if no connection details available (prevents server log spam)
                     if (!hostname && !token) {
                         if (!silent) {
-                            console.log(
-                                '[Plex] Skipping library fetch - no connection details configured'
-                            );
+                            window.notify?.toast({
+                                type: 'warning',
+                                title: 'Plex',
+                                message: 'Hostname is required to fetch libraries',
+                                duration: 3200,
+                            });
                         }
                         return;
                     }
@@ -21943,11 +20105,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         getInput('plex.enabled') || document.getElementById('plex_enabled');
                     const isEnabled = enabledCheckbox?.checked || false;
                     if (!isEnabled) return; // Skip auto-fetch if Plex is disabled
-                    const hostVal =
-                        getInput('plex.hostname')?.value ||
-                        document.getElementById('plex_hostname')?.value;
-                    const portVal =
-                        getInput('plex.port')?.value || document.getElementById('plex_port')?.value;
+                    const hostVal = document.getElementById('plex_hostname')?.value;
+                    const portVal = document.getElementById('plex_port')?.value;
                     const menuCount = document.querySelectorAll(
                         '#plex-ms-movies-menu .ms-option, #plex-ms-shows-menu .ms-option'
                     ).length;
@@ -22094,19 +20253,22 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             if (!chipsRoot || !optsEl || !root || !control || !search) return;
             chipsRoot.innerHTML = '<div class="subtle">Loading genres…</div>';
             try {
-                // Prefer test endpoint if user provided connection params
-                const hostname = getInput('plex.hostname')?.value;
-                const port = getInput('plex.port')?.value;
-                // Get token from dataset first (actual token), fallback to input value
-                const tokenInput = getInput('plex.token') || document.getElementById('plex_token');
-                const token = tokenInput?.dataset?.actualToken || tokenInput?.value;
+                // Use the test endpoint while the connection fields differ from what is saved
+                const hostname = getInput('plex_hostname')?.value?.trim();
+                const port = getInput('plex_port')?.value?.trim();
+                const token = secretFields.typed('plex');
+                const saved = window.__PLEX_ENTRY || {};
+                const unsavedConnection =
+                    !!token ||
+                    hostname !== String(saved.hostname || '') ||
+                    port !== String(saved.port ?? '32400');
                 let res;
-                if (hostname && port) {
+                if (hostname && port && unsavedConnection) {
                     res = await window.dedupJSON('/api/admin/plex-genres-with-counts-test', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         credentials: 'include',
-                        body: JSON.stringify({ hostname, port, token: token || undefined }),
+                        body: JSON.stringify({ hostname, port, token }),
                     });
                 } else {
                     res = await window.dedupJSON('/api/admin/plex-genres-with-counts', {
@@ -22153,7 +20315,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         const chip = document.createElement('span');
                         chip.className = 'ms-chip';
                         chip.dataset.value = v;
-                        chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                        chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                         chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                             e.stopPropagation();
                             selected.delete(v);
@@ -22313,14 +20475,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             // Deduplicate concurrent calls so only one request + toast occurs
             if (window.__jfLibsInFlight) return window.__jfLibsInFlight;
             window.__jfLibsInFlight = (async () => {
+                await null; // the finally below must run after this assignment
                 try {
                     // debug removed: Jellyfin fetch start
                     const hostname = getInput('jf.hostname')?.value || undefined;
                     const port = getInput('jf.port')?.value || undefined;
-                    // Get API key from dataset first (actual key), fallback to input value
-                    const apiKeyInput = getInput('jf.apikey');
-                    const apiKey =
-                        apiKeyInput?.dataset?.actualToken || apiKeyInput?.value || undefined;
                     const insecureHttps = !!(
                         document.getElementById('jf.insecureHttps')?.checked ||
                         document.getElementById('jf.insecureHttpsHeader')?.checked
@@ -22328,11 +20487,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     // debug removed: Jellyfin fetch resolved inputs
                     const effHostname = hostname || window.__JELLYFIN_ENTRY?.hostname;
                     const effPort = port || window.__JELLYFIN_ENTRY?.port;
-                    // Only use apiKey if it's a real key (not masked or EXISTING_TOKEN marker)
-                    // If not available or masked, backend will use .env credentials automatically
-                    const isMaskedKey =
-                        apiKey && (/^[•]+$/.test(apiKey) || apiKey === 'EXISTING_TOKEN');
-                    const effApiKey = apiKey && !isMaskedKey ? apiKey : undefined;
+                    // Without a typed key the server uses the stored one
+                    const effApiKey = secretFields.typed('jellyfin');
 
                     // Skip enabled check when explicitly requested via button click (refreshFilters=true)
                     // This allows users to fetch libraries before enabling Jellyfin
@@ -22560,7 +20716,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     const chip = document.createElement('span');
                     chip.className = 'ms-chip';
                     chip.dataset.value = v;
-                    chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                    chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                     chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                         e.stopPropagation();
                         selected.delete(v);
@@ -22732,7 +20888,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             const chip = document.createElement('span');
                             chip.className = 'ms-chip';
                             chip.dataset.value = v;
-                            chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                            chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                             chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                                 e.stopPropagation();
                                 selected.delete(v);
@@ -22770,13 +20926,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             try {
                 const hostname = getInput('jf.hostname')?.value;
                 const port = getInput('jf.port')?.value;
-                // Get API key from dataset first (actual key), fallback to input value
-                const apiKeyInput = getInput('jf.apikey');
-                const apiKeyRaw = apiKeyInput?.dataset?.actualToken || apiKeyInput?.value;
-                // Only use apiKey if it's real (not masked or EXISTING_TOKEN marker)
-                const isMaskedKey =
-                    apiKeyRaw && (/^[•]+$/.test(apiKeyRaw) || apiKeyRaw === 'EXISTING_TOKEN');
-                const apiKey = apiKeyRaw && !isMaskedKey ? apiKeyRaw : undefined;
+                const apiKey = secretFields.typed('jellyfin');
                 const movieLibraries = getMultiSelectValues('jf.movies');
                 const showLibraries = getMultiSelectValues('jf.shows');
                 // Always call the API - backend will return empty array if no libraries selected
@@ -22820,7 +20970,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             const chip = document.createElement('span');
                             chip.className = 'ms-chip';
                             chip.dataset.value = v;
-                            chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                            chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                             chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                                 e.stopPropagation();
                                 selected.delete(v);
@@ -22896,72 +21046,19 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const btn = document.getElementById('btn-plex-test');
             startBtnSpinner(btn);
             try {
-                const hostname =
-                    getInput('plex.hostname')?.value ||
-                    document.getElementById('plex_hostname')?.value ||
-                    '';
-                const port =
-                    getInput('plex.port')?.value ||
-                    document.getElementById('plex_port')?.value ||
-                    '';
-                // Get token from dataset first (actual token), fallback to input value
-                const tokenInput = getInput('plex.token') || document.getElementById('plex_token');
-                const token = tokenInput?.dataset?.actualToken || tokenInput?.value || '';
-
-                if (__debugOn) {
-                    console.debug('[Admin][Plex][Test] Token resolution', {
-                        hasDatasetToken: !!tokenInput?.dataset?.actualToken,
-                        hasInputValue: !!tokenInput?.value,
-                        tokenLength: token.length,
-                        usingDataset: !!tokenInput?.dataset?.actualToken,
-                    });
-                }
-
-                if (__debugOn) {
-                    console.debug('[Admin][Plex][Test] Resolved inputs', {
-                        fromNewHostname: getInput('plex.hostname')?.value,
-                        fromLegacyHostname: document.getElementById('plex_hostname')?.value,
-                        fromNewPort: getInput('plex.port')?.value,
-                        fromLegacyPort: document.getElementById('plex_port')?.value,
-                        finalHostname: hostname,
-                        finalPort: port,
-                    });
-                }
+                const hostname = document.getElementById('plex_hostname')?.value || '';
+                const port = document.getElementById('plex_port')?.value || '';
+                // Without a typed token the server tests with the stored one
+                const token = secretFields.typed('plex');
                 if (!hostname || !port) throw new Error('Hostname and port are required');
                 const res = await fetch('/api/admin/test-plex', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
-                    body: JSON.stringify({ hostname, port, token: token || undefined }),
+                    body: JSON.stringify({ hostname, port, token }),
                 });
                 const j = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(j?.error || 'Connection failed');
-
-                // SUCCESS! Save the token to dataset (and localStorage only if new)
-                if (token && tokenInput) {
-                    tokenInput.dataset.actualToken = token;
-                    // Only update originalToken if it wasn't set before (first-time configuration)
-                    // This prevents marking existing tokens as "changed" after test connection
-                    const isFirstTime =
-                        !tokenInput.dataset.originalToken ||
-                        tokenInput.dataset.originalToken === '';
-                    if (isFirstTime) {
-                        tokenInput.dataset.originalToken = token;
-                        // Only save to localStorage if this is first-time setup
-                        localStorage.setItem('plex_token_temp', token);
-                        console.log(
-                            '[Plex Test] Success! New token saved to dataset and localStorage:',
-                            token.length,
-                            'chars'
-                        );
-                    } else {
-                        console.log(
-                            '[Plex Test] Success! Existing token verified:',
-                            token.length,
-                            'chars (not saved to localStorage)'
-                        );
-                    }
-                }
 
                 window.notify?.toast({
                     type: 'success',
@@ -23014,13 +21111,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             try {
                 const hostname = getInput('jf.hostname')?.value || '';
                 const port = getInput('jf.port')?.value || '';
-                // Get API key from dataset first (actual key), fallback to input value
-                const apiKeyInput = getInput('jf.apikey');
-                const rawApiKey = apiKeyInput?.dataset?.actualToken || apiKeyInput?.value || '';
-                // Don't send masked values - let backend use .env credentials
-                const isMaskedKey =
-                    rawApiKey && (/^[•]+$/.test(rawApiKey) || rawApiKey === 'EXISTING_TOKEN');
-                const apiKey = isMaskedKey ? undefined : rawApiKey || undefined;
+                // Without a typed key the server tests with the stored one
+                const apiKey = secretFields.typed('jellyfin');
                 const insecureHttps = !!(
                     document.getElementById('jf.insecureHttps')?.checked ||
                     document.getElementById('jf.insecureHttpsHeader')?.checked
@@ -23039,31 +21131,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
                 const j = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(j?.error || 'Connection failed');
-
-                // SUCCESS! Save the API key to dataset (and localStorage only if new)
-                if (apiKey && apiKeyInput) {
-                    apiKeyInput.dataset.actualToken = apiKey;
-                    // Only update originalToken if it wasn't set before (first-time configuration)
-                    const isFirstTime =
-                        !apiKeyInput.dataset.originalToken ||
-                        apiKeyInput.dataset.originalToken === '';
-                    if (isFirstTime) {
-                        apiKeyInput.dataset.originalToken = apiKey;
-                        // Only save to localStorage if this is first-time setup
-                        localStorage.setItem('jf_apikey_temp', apiKey);
-                        console.log(
-                            '[Jellyfin Test] Success! New key saved to dataset and localStorage:',
-                            apiKey.length,
-                            'chars'
-                        );
-                    } else {
-                        console.log(
-                            '[Jellyfin Test] Success! Existing key verified:',
-                            apiKey.length,
-                            'chars (not saved to localStorage)'
-                        );
-                    }
-                }
 
                 window.notify?.toast({
                     type: 'success',
@@ -23224,7 +21291,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 if (!data) return;
 
                 // Update section title with server name badge
-                if (data.connected && data.serverName) {
+                if (!data.connected) {
+                    document.querySelector('#panel-plex .plex-server-badge')?.remove();
+                } else if (data.serverName) {
                     const sectionTitle = document.querySelector('#panel-plex .section-title');
                     if (sectionTitle) {
                         let serverBadge = sectionTitle.querySelector('.plex-server-badge');
@@ -23262,30 +21331,17 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const btn = document.getElementById('btn-tmdb-test');
             startBtnSpinner(btn);
             try {
-                // Get API key from dataset first (actual key), fallback to input value
-                const apiKeyInput = getInput('tmdb.apikey');
-                const apiKey = apiKeyInput?.dataset?.actualToken || apiKeyInput?.value || '';
+                // Without a typed key the server tests with the stored one
+                const apiKey = secretFields.typed('tmdb') || 'stored_key';
                 const category = getInput('tmdb.category')?.value || 'popular';
                 const res = await fetch('/api/admin/test-tmdb', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
-                    body: JSON.stringify({ apiKey: apiKey || undefined, category }),
+                    body: JSON.stringify({ apiKey, category }),
                 });
                 const j = await res.json().catch(() => ({}));
                 if (!res.ok || !j?.success) throw new Error(j?.error || 'TMDB test failed');
-
-                // SUCCESS! Save the API key to dataset, localStorage, and originalToken
-                if (apiKey && apiKeyInput) {
-                    apiKeyInput.dataset.actualToken = apiKey;
-                    apiKeyInput.dataset.originalToken = apiKey;
-                    localStorage.setItem('tmdb_apikey_temp', apiKey);
-                    console.log(
-                        '[TMDB Test] Success! Key saved to dataset and localStorage:',
-                        apiKey.length,
-                        'chars'
-                    );
-                }
 
                 window.notify?.toast({
                     type: 'success',
@@ -23393,13 +21449,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             try {
                 const url = getInput('romm.url')?.value?.trim() || '';
                 const username = getInput('romm.username')?.value?.trim() || '';
-                const passwordEl = getInput('romm.password');
-                const rawPassword =
-                    passwordEl?.dataset?.actualToken || passwordEl?.value?.trim() || '';
-
-                // Don't send masked password - let backend use environment variable
-                const isMaskedPassword = rawPassword && /^[•]+$/.test(rawPassword);
-                const password = isMaskedPassword ? undefined : rawPassword;
+                // Without a typed password the server tests with the stored one
+                const password = secretFields.typed('romm');
 
                 const insecureHttps = !!getInput('romm.insecureHttps')?.checked;
 
@@ -23419,14 +21470,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
                 const j = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(j?.error || 'Connection failed');
-
-                // Success! Save password to dataset, localStorage, and originalToken
-                if (password && passwordEl) {
-                    passwordEl.dataset.actualToken = password;
-                    passwordEl.dataset.originalToken = password;
-                    localStorage.setItem('romm_password_temp', password);
-                    console.log('[RomM Test] Success! Password saved:', password.length, 'chars');
-                }
 
                 window.notify?.toast({
                     type: 'success',
@@ -23478,15 +21521,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     );
                 }
 
-                const passwordEl = getInput('romm.password');
-                const passwordRaw =
-                    passwordEl?.dataset?.actualToken || passwordEl?.value?.trim() || '';
-                // Only use password if it's a real password (not masked or EXISTING_PASSWORD marker)
-                // If not available, backend will use config credentials automatically
-                const isMaskedPassword =
-                    passwordRaw &&
-                    (/^[•]+$/.test(passwordRaw) || passwordRaw === 'EXISTING_PASSWORD');
-                const password = passwordRaw && !isMaskedPassword ? passwordRaw : undefined;
+                const password = secretFields.typed('romm');
                 const insecureHttps = !!getInput('romm.insecureHttps')?.checked;
 
                 if (!url || !username) {
@@ -23590,10 +21625,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 }
                 // No inline 'Testing…' status; use toasts only for disabled/failure/errors
                 const region = document.getElementById('streamingSources.region')?.value || 'US';
-                let apiKey = document.getElementById('tmdb.apikey')?.value?.trim() || '';
-                // If the field shows the masked placeholder, use the stored key on the server
-                if (apiKey === '••••••••') apiKey = 'stored_key';
-                if (!apiKey) apiKey = 'stored_key';
+                const apiKey = secretFields.typed('tmdb') || 'stored_key';
                 const res = await fetch('/api/admin/test-tmdb', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -23643,8 +21675,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     const hostname = getInput('plex_hostname')?.value?.trim();
                     const port = getInput('plex_port')?.value?.trim();
                     const tokenInput = getInput('plex_token');
-                    const token = tokenInput?.value?.trim();
-                    const actualToken = tokenInput?.dataset?.actualToken;
 
                     if (!hostname) {
                         errors.push('Hostname is required when Plex is enabled');
@@ -23660,11 +21690,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         getInput('plex_port')?.classList.remove('input-error');
                     }
 
-                    // Token validation: Accept if we have actualToken (existing), or a non-empty visible token
-                    const hasValidToken =
-                        (actualToken && actualToken !== '') || (token && !/^[•]+$/.test(token));
-
-                    if (!hasValidToken) {
+                    if (!secretFields.hasValue('plex')) {
                         errors.push('Token is required when Plex is enabled');
                         tokenInput?.classList.add('input-error');
                     } else {
@@ -23677,8 +21703,6 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     const hostname = getInput('jf.hostname')?.value?.trim();
                     const port = getInput('jf.port')?.value?.trim();
                     const apiKeyInput = getInput('jf.apikey');
-                    const apiKey = apiKeyInput?.value?.trim();
-                    const actualKey = apiKeyInput?.dataset?.actualToken;
 
                     if (!hostname) {
                         errors.push('Hostname is required when Jellyfin is enabled');
@@ -23694,11 +21718,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         getInput('jf.port')?.classList.remove('input-error');
                     }
 
-                    // API Key validation: Accept if we have actualKey (existing), or a non-empty visible key
-                    const hasValidKey =
-                        (actualKey && actualKey !== '') || (apiKey && !/^[•]+$/.test(apiKey));
-
-                    if (!hasValidKey) {
+                    if (!secretFields.hasValue('jellyfin')) {
                         errors.push('API Key is required when Jellyfin is enabled');
                         apiKeyInput?.classList.add('input-error');
                     } else {
@@ -23734,18 +21754,20 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         async function savePlex() {
             const btn = document.getElementById('btn-save-plex');
 
+            if (!fieldsAreValid('panel-plex')) return;
             // Validate before saving
             const validationErrors = validateSourceConfig('plex');
             if (validationErrors.length > 0) {
                 window.notify?.toast({
                     title: 'Validation Error',
                     message: `Cannot save: ${validationErrors.join(', ')}`,
-                    severity: 'error',
+                    type: 'error',
                     duration: 5000,
                 });
                 return;
             }
 
+            let saved = false;
             btn?.classList.add('btn-loading');
             try {
                 // Capture pre-click restart intent as a fallback
@@ -23756,11 +21778,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } catch (_) {
                     /* DOMContentLoaded hook wiring failed (later load handlers still run) */
                 }
-                const cfgRes = await window.dedupJSON('/api/admin/config', {
-                    credentials: 'include',
-                });
-                const base = cfgRes.ok ? await cfgRes.json() : {};
-                const currentCfg = base?.config || base || {};
+                assertMediaSourcesShown();
+                const base = await fetchConfigForSave();
+                const currentCfg = base.config;
                 // Determine pre-save enabled state based on persisted config first (source of truth)
                 const plexToggle = getInput('plex.enabled');
                 let originalEnabled;
@@ -23787,7 +21807,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 // Update Plex fields
                 plex.enabled = !!getInput('plex.enabled')?.checked;
                 plex.recentlyAddedOnly = !!getInput('plex.recentOnlyHeader')?.checked;
-                plex.recentlyAddedDays = toInt(getInput('plex.recentDays')?.value) ?? 30;
+                plex.recentlyAddedDays = Math.max(1, intOr(getInput('plex.recentDays')?.value, 30));
                 // From multiselect hidden fields
                 plex.ratingFilter = parseCsvList(getPlexHidden('plex.ratingFilter-hidden'));
                 // Save Plex qualities as CSV (supports multiple)
@@ -23816,6 +21836,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 }
                 // Music filters
                 plex.musicFilters = {
+                    ...plex.musicFilters,
                     genres: getMultiSelectValues('plex.musicGenres'),
                     artists: getMultiSelectValues('plex.musicArtists'),
                 };
@@ -23829,87 +21850,20 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     if (val != null && String(val).trim() !== '')
                         envPatch[key] = String(val).trim();
                 };
-                const plexTokenEl = getInput('plex.token');
-                const plexToken = plexTokenEl?.value?.trim();
-                // Try to get token from data attribute, then field value, then token store
-                // Don't use localStorage directly - it's only used at page load
-                const actualToken =
-                    plexTokenEl?.dataset?.actualToken ||
-                    plexToken ||
-                    window.__tokenStore?.plexToken ||
-                    '';
-
-                // DEBUG: Log token state for troubleshooting
-                console.log(
-                    '[PLEX SAVE DEBUG] Token field value:',
-                    plexToken ? `"${plexToken.substring(0, 10)}..."` : '(empty)'
-                );
-                console.log(
-                    '[PLEX SAVE DEBUG] Token from dataset:',
-                    actualToken ? `"${actualToken.substring(0, 10)}..."` : '(empty)'
-                );
-                console.log(
-                    '[PLEX SAVE DEBUG] Token length:',
-                    actualToken ? actualToken.length : 0
-                );
-                // Check if it's a masked value (all bullet points) or the EXISTING_TOKEN marker
-                const isMaskedToken =
-                    actualToken && (/^[•]+$/.test(actualToken) || actualToken === 'EXISTING_TOKEN');
-                console.log('[PLEX SAVE DEBUG] Is masked token:', isMaskedToken);
-
-                // Check if token has actually changed from original
-                const originalToken = plexTokenEl?.dataset?.originalToken;
-                const tokenChanged = actualToken && actualToken !== originalToken;
-                console.log('[PLEX SAVE DEBUG] Original token exists:', !!originalToken);
-                console.log('[PLEX SAVE DEBUG] Token changed:', tokenChanged);
-                console.log(
-                    '[PLEX SAVE DEBUG] Will send token:',
-                    !!(actualToken && !isMaskedToken && tokenChanged)
-                );
-
-                // Only update token if user entered a NEW value (not empty, not masked, and actually changed)
-                if (actualToken && !isMaskedToken && tokenChanged) {
-                    setIfProvided(plex.tokenEnvVar, actualToken);
-                    // Save token to localStorage so it persists after page reload
-                    localStorage.setItem('plex_token_temp', actualToken);
-                    // Update original token to new value
-                    if (plexTokenEl) plexTokenEl.dataset.originalToken = actualToken;
-                    console.log(
-                        '[PLEX SAVE DEBUG] Token added to envPatch with key:',
-                        plex.tokenEnvVar
-                    );
-                    console.log('[PLEX SAVE DEBUG] Token saved to localStorage');
-                } else {
-                    console.log(
-                        '[PLEX SAVE DEBUG] Token SKIPPED - will preserve existing value on server'
-                    );
-                }
-                // If empty or masked, token is intentionally omitted so backend preserves existing value
+                // Only a newly typed token is sent; otherwise the server keeps the stored one
+                const newToken = secretFields.typed('plex');
+                setIfProvided(plex.tokenEnvVar, newToken);
                 // Persist direct hostname/port inside mediaServers entry
-                // Some templates (legacy or cached) still render inputs with ids 'plex_hostname' / 'plex_port'.
-                // Use both modern (dot) and legacy (underscore) IDs so a stale cached HTML file does not block saving.
-                const hostEl =
-                    getInput('plex.hostname') || document.getElementById('plex_hostname');
-                const portEl = getInput('plex.port') || document.getElementById('plex_port');
+                const hostEl = document.getElementById('plex_hostname');
+                const portEl = document.getElementById('plex_port');
                 const hostRaw = hostEl?.value?.trim();
                 if (hostRaw) plex.hostname = hostRaw;
+                else delete plex.hostname;
                 const portRaw = portEl?.value?.trim();
                 if (portRaw && !Number.isNaN(Number(portRaw))) plex.port = Number(portRaw);
-                // DEBUG: Log what we're sending
-                console.log('[PLEX SAVE DEBUG] envPatch keys:', Object.keys(envPatch));
-                console.log('[PLEX SAVE DEBUG] envPatch:', envPatch);
                 await saveConfigPatch({ mediaServers: servers }, envPatch);
-
-                // After successful save, clear localStorage token and update originalToken marker
-                if (Object.keys(envPatch).length > 0) {
-                    // Token was saved to server, clear localStorage and mark as saved
-                    localStorage.removeItem('plex_token_temp');
-                    if (plexTokenEl) {
-                        plexTokenEl.dataset.actualToken = 'EXISTING_TOKEN';
-                        plexTokenEl.dataset.originalToken = 'EXISTING_TOKEN';
-                    }
-                    console.log('[PLEX SAVE DEBUG] Token saved to server, localStorage cleared');
-                }
+                saved = true;
+                secretFields.markSaved('plex', newToken);
 
                 window.notify?.toast({
                     type: 'success',
@@ -23952,34 +21906,39 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
             } finally {
                 btn?.classList.remove('btn-loading');
-                // allow one auto-fetch after save on next load
-                if (window.__autoFetchedLibs) window.__autoFetchedLibs.plex = false;
-                loadMediaSources(true)
-                    .then(() => {
-                        const r = getPlexGenreFilterHidden();
-                        loadPlexGenres(r).catch(() => {});
-                        loadPlexRatings(getPlexHidden('plex.ratingFilter-hidden'));
-                        loadPlexQualities(getPlexHidden('plex.qualityFilter-hidden'));
-                    })
-                    .catch(() => {});
+                // After a failed save, keep what the user filled in
+                if (saved) {
+                    // allow one auto-fetch after save on next load
+                    if (window.__autoFetchedLibs) window.__autoFetchedLibs.plex = false;
+                    loadMediaSources(true)
+                        .then(() => {
+                            const r = getPlexGenreFilterHidden();
+                            loadPlexGenres(r).catch(() => {});
+                            loadPlexRatings(getPlexHidden('plex.ratingFilter-hidden'));
+                            loadPlexQualities(getPlexHidden('plex.qualityFilter-hidden'));
+                        })
+                        .catch(() => {});
+                }
             }
         }
 
         async function saveJellyfin() {
             const btn = document.getElementById('btn-save-jellyfin');
 
+            if (!fieldsAreValid('panel-jellyfin')) return;
             // Validate before saving
             const validationErrors = validateSourceConfig('jellyfin');
             if (validationErrors.length > 0) {
                 window.notify?.toast({
                     title: 'Validation Error',
                     message: `Cannot save: ${validationErrors.join(', ')}`,
-                    severity: 'error',
+                    type: 'error',
                     duration: 5000,
                 });
                 return;
             }
 
+            let saved = false;
             btn?.classList.add('btn-loading');
             try {
                 // Capture pre-click restart intent as a fallback
@@ -23990,11 +21949,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } catch (_) {
                     /* admin2 wrap debug export failed (diagnostic only) */
                 }
-                const cfgRes = await window.dedupJSON('/api/admin/config', {
-                    credentials: 'include',
-                });
-                const base = cfgRes.ok ? await cfgRes.json() : {};
-                const currentCfg = base?.config || base || {};
+                assertMediaSourcesShown();
+                const base = await fetchConfigForSave();
+                const currentCfg = base.config;
                 // Determine pre-save enabled state for restart decision
                 const jfToggle = getInput('jf.enabled');
                 let originalEnabled;
@@ -24019,7 +21976,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     jfIdx >= 0 ? { ...servers[jfIdx] } : { type: 'jellyfin', name: 'Jellyfin' };
                 jf.enabled = !!getInput('jf.enabled')?.checked;
                 jf.recentlyAddedOnly = !!getInput('jf.recentOnlyHeader')?.checked;
-                jf.recentlyAddedDays = toInt(getInput('jf.recentDays')?.value) ?? 30;
+                jf.recentlyAddedDays = Math.max(1, intOr(getInput('jf.recentDays')?.value, 30));
                 {
                     const expr = parseYearExpression(getInput('jf.yearFilter')?.value);
                     jf.yearFilter = expr;
@@ -24040,72 +21997,30 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     if (val != null && String(val).trim() !== '')
                         envPatch[key] = String(val).trim();
                 };
-                // Get API key from dataset first (actual key), fallback to input value
-                // Don't use localStorage directly - it's only used at page load
-                const jfKeyInput = getInput('jf.apikey');
-                const jfKey =
-                    jfKeyInput?.dataset?.actualToken ||
-                    jfKeyInput?.value?.trim() ||
-                    window.__tokenStore?.jfApiKey ||
-                    '';
-                // Check if it's a masked value (all bullet points) or EXISTING_TOKEN marker
-                const isMaskedKey = jfKey && (/^[•]+$/.test(jfKey) || jfKey === 'EXISTING_TOKEN');
-                // Get original token value that was set when page loaded
-                const originalToken = jfKeyInput?.dataset?.originalToken || '';
-                // Check if key actually changed from the original value
-                const keyChanged = jfKey && jfKey !== originalToken && !isMaskedKey;
-                // Only send to env if key actually changed from original
-                const shouldUpdateEnv = keyChanged;
-
-                if (shouldUpdateEnv) {
-                    setIfProvided(jf.tokenEnvVar, jfKey);
-                    // Don't save to localStorage - it will be set to EXISTING_TOKEN after successful save
-                    console.log(
-                        '[Jellyfin Save] Key changed - updating env:',
-                        jfKey.length,
-                        'chars (was:',
-                        originalToken.length,
-                        'chars)'
-                    );
-                } else if (isMaskedKey) {
-                    console.log(
-                        '[Jellyfin Save] Masked key detected - preserving existing env value'
-                    );
-                } else if (jfKey) {
-                    console.log(
-                        '[Jellyfin Save] Key unchanged (',
-                        jfKey.length,
-                        'chars) - skipping env update (no restart needed)'
-                    );
-                } else {
-                    console.log('[Jellyfin Save] No key provided - preserving existing env value');
-                }
-                // If empty or masked, key is intentionally omitted so backend preserves existing value
+                // Only a newly typed key is sent; otherwise the server keeps the stored one
+                const newKey = secretFields.typed('jellyfin');
+                setIfProvided(jf.tokenEnvVar, newKey);
                 // Only add JELLYFIN_INSECURE_HTTPS to envPatch if it changed (to avoid unnecessary restart)
                 const newInsecureHttps =
                     document.getElementById('jf.insecureHttpsHeader')?.checked ||
                     document.getElementById('jf.insecureHttps')?.checked
                         ? 'true'
                         : 'false';
-                const currentInsecureHttps = base?.env?.JELLYFIN_INSECURE_HTTPS || 'false';
+                const currentInsecureHttps =
+                    String(base.env?.JELLYFIN_INSECURE_HTTPS || '').toLowerCase() === 'true'
+                        ? 'true'
+                        : 'false';
                 if (newInsecureHttps !== currentInsecureHttps) {
                     envPatch.JELLYFIN_INSECURE_HTTPS = newInsecureHttps;
                 }
-                jf.hostname = getInput('jf.hostname')?.value?.trim() || jf.hostname;
+                const jfHost = getInput('jf.hostname')?.value?.trim();
+                if (jfHost) jf.hostname = jfHost;
+                else delete jf.hostname;
                 const jfPortRaw = getInput('jf.port')?.value?.trim();
                 if (jfPortRaw && !Number.isNaN(Number(jfPortRaw))) jf.port = Number(jfPortRaw);
                 await saveConfigPatch({ mediaServers: servers }, envPatch);
-
-                // After successful save, clear localStorage token and update originalToken marker
-                if (Object.keys(envPatch).some(k => k === jf.tokenEnvVar)) {
-                    // Token was saved to server, clear localStorage and mark as saved
-                    localStorage.removeItem('jf_apikey_temp');
-                    if (jfKeyInput) {
-                        jfKeyInput.dataset.actualToken = 'EXISTING_TOKEN';
-                        jfKeyInput.dataset.originalToken = 'EXISTING_TOKEN';
-                    }
-                    console.log('[Jellyfin Save] Token saved to server, localStorage cleared');
-                }
+                saved = true;
+                secretFields.markSaved('jellyfin', newKey);
 
                 window.notify?.toast({
                     type: 'success',
@@ -24144,74 +22059,58 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
             } finally {
                 btn?.classList.remove('btn-loading');
-                // allow one auto-fetch after save on next load
-                if (window.__autoFetchedLibs) window.__autoFetchedLibs.jf = false;
-                loadMediaSources(true).catch(() => {});
+                // After a failed save, keep what the user filled in
+                if (saved) {
+                    // allow one auto-fetch after save on next load
+                    if (window.__autoFetchedLibs) window.__autoFetchedLibs.jf = false;
+                    loadMediaSources(true).catch(() => {});
+                }
             }
         }
 
         async function saveTMDB() {
             const btn = document.getElementById('btn-save-tmdb');
+            if (!fieldsAreValid('panel-tmdb')) return;
+            if (getInput('tmdb.enabled')?.checked && !secretFields.hasValue('tmdb')) {
+                window.notify?.toast({
+                    title: 'Validation Error',
+                    message: 'Cannot save: API Key is required when TMDB is enabled',
+                    type: 'error',
+                    duration: 5000,
+                });
+                getInput('tmdb.apikey')?.focus();
+                return;
+            }
+            let saved = false;
             btn?.classList.add('btn-loading');
             try {
-                const cfgRes = await window.dedupJSON('/api/admin/config', {
-                    credentials: 'include',
-                });
-                const base = cfgRes.ok ? await cfgRes.json() : {};
-                const currentCfg = base?.config || base || {};
+                assertMediaSourcesShown();
+                const base = await fetchConfigForSave();
+                const currentCfg = base.config;
                 const tmdb = { ...(currentCfg.tmdbSource || {}) };
                 tmdb.enabled = !!getInput('tmdb.enabled')?.checked;
                 tmdb.category = getInput('tmdb.category')?.value || 'popular';
                 {
                     const raw = getInput('tmdb.minRating')?.value;
-                    const mr = Math.round(Number(raw));
-                    tmdb.minRating = Number.isFinite(mr)
-                        ? Math.min(10, Math.max(0, mr))
-                        : undefined;
+                    tmdb.minRating = toRating(raw);
                 }
                 {
                     const expr = parseYearExpression(getInput('tmdb.yearFilter')?.value);
-                    tmdb.yearFilter = expr;
+                    // null (not undefined) so that emptying the field clears the stored filter
+                    tmdb.yearFilter = expr ?? null;
                 }
                 // Selected genres as CSV from hidden field
                 tmdb.genreFilter = getTMDBGenreFilterHidden();
-                // Get API key from dataset first (actual key), fallback to input value
-                const tmdbApiKeyInput = getInput('tmdb.apikey');
-                const tmdbApiKeyVal =
-                    tmdbApiKeyInput?.dataset?.actualToken ||
-                    tmdbApiKeyInput?.value?.trim() ||
-                    window.__tokenStore?.tmdbApiKey ||
-                    localStorage.getItem('tmdb_apikey_temp') ||
-                    '';
-                // Check if it's a masked value (all bullet points) or EXISTING_TOKEN marker
-                const isMaskedApiKey =
-                    tmdbApiKeyVal &&
-                    (/^[•]+$/.test(tmdbApiKeyVal) || tmdbApiKeyVal === 'EXISTING_TOKEN');
-                // Only update API key if user entered a new value (not empty, not masked)
-                if (tmdbApiKeyVal && !isMaskedApiKey) {
-                    tmdb.apiKey = tmdbApiKeyVal;
-                    localStorage.setItem('tmdb_apikey_temp', tmdbApiKeyVal);
-                    // Update original token to new value
-                    if (tmdbApiKeyInput) tmdbApiKeyInput.dataset.originalToken = tmdbApiKeyVal;
-                    console.log(
-                        '[TMDB Save] Key saved to localStorage:',
-                        tmdbApiKeyVal.length,
-                        'chars'
-                    );
-                } else {
-                    // Omit apiKey so backend preserves existing value (send null to signal "don't change")
-                    tmdb.apiKey = null;
-                }
+                // null tells the server to keep the stored key
+                const newKey = secretFields.typed('tmdb');
+                tmdb.apiKey = newKey || null;
                 // Include Streaming Releases selections (server converts object -> array)
                 const streaming = {
                     enabled: !!document.getElementById('streamingSources.enabled')?.checked,
                     region: document.getElementById('streamingSources.region')?.value || 'US',
-                    minRating: (() => {
-                        const mr = Math.round(
-                            Number(document.getElementById('streamingSources.minRating')?.value)
-                        );
-                        return Number.isFinite(mr) ? Math.min(10, Math.max(0, mr)) : 0;
-                    })(),
+                    minRating: toRating(
+                        document.getElementById('streamingSources.minRating')?.value
+                    ),
                     // Map multiselect selections back to boolean flags
                     ...(() => {
                         const sel = new Set(getMultiSelectValues('streaming.providers'));
@@ -24229,6 +22128,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     newReleases: !!document.getElementById('streamingSources.newReleases')?.checked,
                 };
                 await saveConfigPatch({ tmdbSource: tmdb, streamingSources: streaming });
+                saved = true;
+                secretFields.markSaved('tmdb', newKey);
                 window.notify?.toast({
                     type: 'success',
                     title: 'Saved',
@@ -24244,31 +22145,27 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 });
             } finally {
                 btn?.classList.remove('btn-loading');
-                // Force a fresh reload so the UI immediately reflects saved values
-                loadMediaSources(true)
-                    .then(() => {
-                        // Ensure TMDB genres UI stays hydrated after save
-                        try {
-                            const curr = getTMDBGenreFilterHidden();
-                            loadTMDBGenres(curr).catch(() => {});
-                        } catch (_) {
-                            /* no-op */
-                        }
-                    })
-                    .catch(() => {});
+                // Force a fresh reload so the UI immediately reflects saved values; after a failed
+                // save, keep what the user filled in
+                if (saved) {
+                    loadMediaSources(true)
+                        .then(() => loadTMDBGenres(getTMDBGenreFilterHidden()))
+                        .catch(() => {});
+                }
             }
         }
 
         async function saveRomM() {
             const btn = document.getElementById('btn-save-romm');
 
+            if (!fieldsAreValid('panel-romm')) return;
             // Validate before saving
             const validationErrors = validateSourceConfig('romm');
             if (validationErrors.length > 0) {
                 window.notify?.toast({
                     title: 'Validation Error',
                     message: `Cannot save: ${validationErrors.join(', ')}`,
-                    severity: 'error',
+                    type: 'error',
                     duration: 5000,
                 });
                 return;
@@ -24276,11 +22173,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
 
             btn?.classList.add('btn-loading');
             try {
-                const cfgRes = await window.dedupJSON('/api/admin/config', {
-                    credentials: 'include',
-                });
-                const base = cfgRes.ok ? await cfgRes.json() : {};
-                const currentCfg = base?.config || base || {};
+                assertMediaSourcesShown();
+                const base = await fetchConfigForSave();
+                const currentCfg = base.config;
 
                 const servers = Array.isArray(currentCfg.mediaServers)
                     ? [...currentCfg.mediaServers]
@@ -24298,63 +22193,27 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 // Platform selection
                 romm.selectedPlatforms = getMultiSelectValues('romm.platforms');
 
-                // Handle password (only update if provided and not masked)
-                const passwordEl = getInput('romm.password');
-                const passwordVal =
-                    passwordEl?.dataset?.actualToken || passwordEl?.value?.trim() || '';
-                const isMasked =
-                    passwordVal &&
-                    (/^[•]+$/.test(passwordVal) || passwordVal === 'EXISTING_PASSWORD');
-
-                if (passwordVal && !isMasked) {
-                    romm.password = passwordVal;
-                    localStorage.setItem('romm_password_temp', passwordVal);
-                    // Update original token to new value
-                    if (passwordEl) passwordEl.dataset.originalToken = passwordVal;
-                    console.log('[RomM Save] Password updated:', passwordVal.length, 'chars');
-                } else if (isMasked) {
-                    console.log('[RomM Save] Using existing password (masked)');
-                }
+                // Only a newly typed password is sent; otherwise the server keeps the stored one
+                const newPassword = secretFields.typed('romm');
+                if (newPassword) romm.password = newPassword;
 
                 if (rommIdx >= 0) servers[rommIdx] = romm;
                 else servers.push(romm);
-
-                // Debug: Log what we're about to save
-                console.log('[RomM Save] Saving RomM config:', {
-                    enabled: romm.enabled,
-                    url: romm.url,
-                    username: romm.username,
-                    hasPassword: !!romm.password,
-                    passwordLength: romm.password?.length,
-                    selectedPlatforms: romm.selectedPlatforms?.length,
-                    insecureHttps: romm.insecureHttps,
-                });
 
                 // If RomM is being disabled, also disable games-only mode
                 const patch = { mediaServers: servers };
                 if (!romm.enabled) {
                     // Check if games-only mode is currently enabled
-                    const currentConfig = await (async () => {
-                        try {
-                            const r = await fetch('/api/admin/config', { credentials: 'include' });
-                            if (!r.ok) return null;
-                            const j = await r.json();
-                            return j?.config || j || {};
-                        } catch (_) {
-                            return null;
-                        }
-                    })();
-
-                    if (currentConfig?.wallartMode?.gamesOnly === true) {
-                        console.log('[RomM] Disabling games-only mode because RomM was disabled');
+                    if (currentCfg.wallartMode?.gamesOnly === true) {
                         patch.wallartMode = {
-                            ...(currentConfig.wallartMode || {}),
+                            ...currentCfg.wallartMode,
                             gamesOnly: false,
                         };
                     }
                 }
 
                 await saveConfigPatch(patch);
+                secretFields.markSaved('romm', newPassword);
                 window.notify?.toast({
                     type: 'success',
                     title: 'Saved',
@@ -24478,7 +22337,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const chip = document.createElement('span');
                 chip.className = 'ms-chip';
                 chip.dataset.value = v;
-                chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                 chip.querySelector('.ms-chip-remove').addEventListener('click', e => {
                     e.stopPropagation();
                     selected.delete(v);
@@ -24670,7 +22529,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     const chip = document.createElement('span');
                     chip.className = 'ms-chip';
                     chip.dataset.value = v;
-                    chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                    chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                     chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                         e.stopPropagation();
                         selected.delete(v);
@@ -24845,7 +22704,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             const chip = document.createElement('span');
                             chip.className = 'ms-chip';
                             chip.dataset.value = v;
-                            chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                            chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                             chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                                 e.stopPropagation();
                                 selected.delete(v);
@@ -24933,7 +22792,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             const chip = document.createElement('span');
                             chip.className = 'ms-chip';
                             chip.dataset.value = v;
-                            chip.innerHTML = `${v} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
+                            chip.innerHTML = `${escapeHtml(v)} <i class="fas fa-xmark ms-chip-remove" title="Remove"></i>`;
                             chip.querySelector('.ms-chip-remove')?.addEventListener('click', e => {
                                 e.stopPropagation();
                                 selected.delete(v);
@@ -25058,12 +22917,20 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             };
         };
 
+        // Only with the saved connection: a changed address or key is tried by the Test button
+        const connectionSaved = (saved, host, port, source) =>
+            !!saved?.hostname &&
+            saved.hostname === host &&
+            String(saved.port ?? '') === port &&
+            !secretFields.typed(source);
         const autoFetchPlexIfReady = debounce(() => {
             try {
                 const enabled = !!document.getElementById('plex.enabled')?.checked;
-                const host = document.getElementById('plex.hostname')?.value?.trim();
-                const port = document.getElementById('plex.port')?.value?.trim();
-                if (enabled && host && port) fetchPlexLibraries(true, true);
+                const host = document.getElementById('plex_hostname')?.value?.trim();
+                const port = document.getElementById('plex_port')?.value?.trim();
+                if (!enabled) return;
+                if (connectionSaved(window.__PLEX_ENTRY, host, port, 'plex'))
+                    fetchPlexLibraries(true, true);
             } catch (_) {
                 /* no-op */
             }
@@ -25074,7 +22941,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const enabled = !!document.getElementById('jf.enabled')?.checked;
                 const host = document.getElementById('jf.hostname')?.value?.trim();
                 const port = document.getElementById('jf.port')?.value?.trim();
-                if (enabled && host && port) fetchJellyfinLibraries(true);
+                if (!enabled) return;
+                if (connectionSaved(window.__JELLYFIN_ENTRY, host, port, 'jellyfin'))
+                    fetchJellyfinLibraries(true, true);
             } catch (_) {
                 /* no-op */
             }
@@ -25140,22 +23009,14 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         }
 
         // Attach listeners
-        ['plex.enabled', 'plex.hostname', 'plex.port'].forEach(id => {
-            const el = document.getElementById(id);
-            el?.addEventListener('change', autoFetchPlexIfReady);
-            // React on typing for inputs (text or number)
-            if (el && el.tagName === 'INPUT') {
-                el.addEventListener('input', autoFetchPlexIfReady);
-            }
+        ['plex.enabled', 'plex_hostname', 'plex_port'].forEach(id => {
+            // 'change' only: fetching while typing would send the stored token to half-typed hosts
+            document.getElementById(id)?.addEventListener('change', autoFetchPlexIfReady);
         });
         // Keep Plex Save label in sync when enabling/disabling
         wireSourceRestartLabel('plex');
         ['jf.enabled', 'jf.hostname', 'jf.port'].forEach(id => {
-            const el = document.getElementById(id);
-            el?.addEventListener('change', autoFetchJfIfReady);
-            if (el && el.tagName === 'INPUT' && el.type === 'text') {
-                el.addEventListener('input', autoFetchJfIfReady);
-            }
+            document.getElementById(id)?.addEventListener('change', autoFetchJfIfReady);
         });
         // Keep Jellyfin Save label in sync when enabling/disabling
         wireSourceRestartLabel('jellyfin');
@@ -25266,6 +23127,16 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             }
         });
 
+        // The server only starts or stops the promobox site at startup
+        function siteServerChanged() {
+            const enabledEl = document.getElementById('siteServer.enabled');
+            const sitePort = document.getElementById('siteServer.port');
+            const saved = enabledEl?.dataset.saved;
+            if (saved === undefined) return false;
+            const now = enabledEl.checked ? sitePort?.value : 'off';
+            return now !== saved;
+        }
+
         // Helper: update Operations save button label depending on restart requirement
         function opsRestartNeeded() {
             const portEl = document.getElementById('SERVER_PORT');
@@ -25281,7 +23152,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const current = Number(portEl.value || 4000);
             const origNum = Number(original);
             if (!Number.isFinite(current) || !Number.isFinite(origNum)) return false;
-            return current !== origNum;
+            return current !== origNum || siteServerChanged();
         }
         function updateOpsSaveButtonLabel() {
             const btn = document.getElementById('btn-save-operations');
@@ -25294,36 +23165,39 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         // Expose for later use after async loads
         window.updateOpsSaveButtonLabel = updateOpsSaveButtonLabel;
         // Wire live updates on port input
-        if (portInput) {
+        ['SERVER_PORT', 'siteServer.enabled', 'siteServer.port'].forEach(id => {
+            const field = document.getElementById(id);
             ['input', 'change'].forEach(evt =>
-                portInput.addEventListener(evt, updateOpsSaveButtonLabel)
+                field?.addEventListener(evt, updateOpsSaveButtonLabel)
             );
-        }
+        });
 
         // Unified save for Operations: saves Config Backups schedule + Server Settings + Promobox
         btnSaveOps?.addEventListener('click', async () => {
             const btn = btnSaveOps;
             try {
+                if (!opsFormLoaded) {
+                    throw new Error(
+                        'The current settings have not been loaded yet, so nothing was saved. Reload the page and try again.'
+                    );
+                }
+                if (!fieldsAreValid('section-operations')) return;
                 // Collect Server Settings
                 const portEl = document.getElementById('SERVER_PORT');
-                const serverPort = Math.max(1024, Math.min(65535, Number(portEl?.value || 4000)));
-                if (!Number.isFinite(serverPort) || serverPort < 1024 || serverPort > 65535) {
-                    return window.notify?.toast({
-                        type: 'warning',
-                        title: 'Invalid Port',
-                        message: 'Port must be between 1024 and 65535',
-                        duration: 4000,
-                    });
-                }
+                const serverPort = Number(portEl?.value || 4000);
                 // Collect Background Refresh Minutes (Media)
                 const brmInput = document.getElementById('ops.backgroundRefreshMinutes');
-                let backgroundRefreshMinutes = Number(brmInput?.value || 60);
-                if (!Number.isFinite(backgroundRefreshMinutes)) backgroundRefreshMinutes = 60;
-                backgroundRefreshMinutes = Math.max(
-                    5,
-                    Math.min(1440, Math.round(backgroundRefreshMinutes))
-                );
-                if (brmInput) brmInput.value = String(backgroundRefreshMinutes);
+                const backgroundRefreshMinutes = intOr(brmInput?.value, 60);
+                if (backgroundRefreshMinutes > 0 && backgroundRefreshMinutes < 5) {
+                    window.notify?.toast({
+                        type: 'warning',
+                        title: 'Not saved',
+                        message: 'Background refresh must be 0 (off) or 5 to 1440 minutes',
+                        duration: 5000,
+                    });
+                    brmInput.focus();
+                    return;
+                }
 
                 // Collect Client Debug Viewer
                 const clientDebugViewerEnabled = !!document.getElementById(
@@ -25349,25 +23223,13 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     'burnInPrevention.screenRefresh.enabled'
                 )?.checked;
 
-                if (!btn.querySelector('.spinner')) {
-                    const sp = document.createElement('span');
-                    sp.className = 'spinner';
-                    btn.insertBefore(sp, btn.firstChild);
-                }
-                btn.classList.add('btn-loading');
-                // First, save Config Backups schedule silently so the pill and list can refresh
-                try {
-                    await saveCfgBackupSchedule({ silent: true });
-                } catch (_) {
-                    // Proceed; errors will be surfaced by unified toast below if needed
-                }
                 // Collect Promobox
                 const enabled = !!document.getElementById('siteServer.enabled')?.checked;
                 const portVal = Number(document.getElementById('siteServer.port')?.value || 4001);
 
                 // Collect URLs
                 const baseUrlEl = document.getElementById('baseUrl');
-                const baseUrl = (baseUrlEl?.value || '').trim() || 'http://localhost:4000';
+                const baseUrl = (baseUrlEl?.value || '').trim();
 
                 // Collect MQTT
                 const mqttEnabled = !!document.getElementById('mqtt.enabled')?.checked;
@@ -25376,11 +23238,31 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const mqttBroker = (document.getElementById('mqtt.broker')?.value || '').trim();
                 const mqttPort = Number(document.getElementById('mqtt.port')?.value || 1883);
                 const mqttUsername = (document.getElementById('mqtt.username')?.value || '').trim();
-                const mqttPassword = (document.getElementById('mqtt.password')?.value || '').trim();
+                const mqttPassword = document.getElementById('mqtt.password')?.value || '';
+                // The server does not show a stored password: it stays unless another one was typed
+                // or the username, without which it has no use, was removed
+                const mqttPasswordStored =
+                    document.getElementById('mqtt.password')?.dataset.stored === 'true';
+                const mqttPasswordPatch =
+                    mqttPassword || (mqttPasswordStored && !mqttUsername ? '' : undefined);
+
+                if (mqttEnabled && !mqttBroker) {
+                    window.notify?.toast({
+                        type: 'warning',
+                        title: 'Not saved',
+                        message: 'Enter the MQTT broker host, or turn MQTT off',
+                        duration: 5000,
+                    });
+                    document.getElementById('mqtt.broker')?.focus();
+                    return;
+                }
 
                 // Collect Entry Route (rootRoute)
                 const rrBehavior =
                     document.getElementById('rootRoute_behavior')?.value || 'landing';
+                // null: no fixed mode, follow the Display settings
+                const rrDefaultMode =
+                    document.getElementById('rootRoute_defaultMode')?.value || null;
                 const rrStatusCode = Number(
                     document.getElementById('rootRoute_statusCode')?.value || '302'
                 );
@@ -25416,26 +23298,29 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const portChanged = originalPort && String(serverPort) !== originalPort;
                 const envPatch = portChanged ? { SERVER_PORT: String(serverPort) } : {};
 
-                if (portChanged) {
-                    console.log(
-                        '[Operations Save] Port changed:',
-                        originalPort,
-                        '→',
-                        serverPort,
-                        '- will restart'
-                    );
-                } else if (originalPort) {
-                    console.log(
-                        '[Operations Save] Port unchanged (',
-                        serverPort,
-                        ') - skipping env update (no restart needed)'
-                    );
+                if (!btn.querySelector('.spinner')) {
+                    const sp = document.createElement('span');
+                    sp.className = 'spinner';
+                    btn.insertBefore(sp, btn.firstChild);
+                }
+                btn.classList.add('btn-loading');
+                // First, save Config Backups schedule silently so the pill and list can refresh
+                let backupError = null;
+                try {
+                    await saveCfgBackupSchedule({ silent: true });
+                } catch (e) {
+                    backupError = e; // reported after the other settings have been saved
                 }
 
                 await saveConfigPatch(
                     {
                         serverPort: serverPort,
                         backgroundRefreshMinutes,
+                        syncEnabled: !!document.getElementById('syncEnabled')?.checked,
+                        syncAlignMaxDelayMs: Math.max(
+                            0,
+                            intOr(document.getElementById('syncAlignMaxDelayMs')?.value, 1200)
+                        ),
                         baseUrl,
                         pauseIndicator: {
                             enabled: pauseIndicatorEnabled,
@@ -25462,7 +23347,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                 host: mqttBroker,
                                 port: mqttPort,
                                 username: mqttUsername,
-                                password: mqttPassword || undefined,
+                                password: mqttPasswordPatch,
                             },
                             discovery: {
                                 enabled: mqttDiscoveryEnabled,
@@ -25471,6 +23356,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         siteServer: { enabled, port: portVal },
                         rootRoute: {
                             behavior: rrBehavior,
+                            defaultMode: rrDefaultMode,
                             statusCode: rrStatusCode === 307 ? 307 : 302,
                             bypassParam: rrBypassParam || 'landing',
                         },
@@ -25486,22 +23372,26 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         host: mqttBroker,
                         port: mqttPort,
                         username: mqttUsername,
-                        passwordLen: String(mqttPassword || '').length,
+                        password: mqttPassword,
                         discoveryEnabled: mqttDiscoveryEnabled,
                     });
-                    mqttChanged = currentHash !== (btn.dataset.originalMqttHash || '');
-                    btn.dataset.originalMqttHash = currentHash;
+                    mqttChanged = currentHash !== (btn.__savedMqtt || '');
+                    btn.__savedMqtt = currentHash;
                 } catch (_) {
                     mqttChanged = true;
                 }
 
                 // Check if restart is needed (port change OR MQTT settings change)
-                const needsRestart = btn.dataset.restartRequired === 'true' || opsRestartNeeded();
+                const needsRestart = opsRestartNeeded();
                 if (needsRestart) {
                     // eslint-disable-next-line no-undef
                     await triggerRestartAndPoll({
                         title: 'Restarting…',
-                        message: 'Configuration changed. Applying changes and restarting.',
+                        message: portChanged
+                            ? `Posterrama continues on port ${serverPort}.`
+                            : 'Configuration changed. Applying changes and restarting.',
+                        // Behind a proxy or a mapped port the address stays the same
+                        newPort: portChanged && location.port === originalPort ? serverPort : null,
                     });
                 } else {
                     if (mqttChanged) {
@@ -25524,6 +23414,15 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             ? 'Operations settings updated. MQTT will reconnect automatically.'
                             : 'Operations settings updated.',
                         duration: 4000,
+                    });
+                }
+
+                if (backupError) {
+                    window.notify?.toast({
+                        type: 'error',
+                        title: 'Backup schedule not saved',
+                        message: backupError.message || 'Please try again',
+                        duration: 5000,
                     });
                 }
 
@@ -25570,7 +23469,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             document.getElementById('siteServer.port')?.value || 4001
                         );
                         const url = `${protocol}://${host}:${port}`;
-                        status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${url}" target="_blank" rel="noopener">${url}</a></div>`;
+                        status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a></div>`;
                     } catch {
                         const host = window.location?.hostname || 'localhost';
                         const protocol = 'http';
@@ -25578,7 +23477,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                             document.getElementById('siteServer.port')?.value || 4001
                         );
                         const url = `${protocol}://${host}:${port}`;
-                        status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${url}" target="_blank" rel="noopener">${url}</a></div>`;
+                        status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a></div>`;
                     }
                 } else {
                     status.textContent = '';
@@ -25605,12 +23504,73 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         /* optional eager wire-up; safe to skip on older browsers */
     }
 
-    async function refreshOperationsPanels() {
+    function bindOperationsHandlers() {
+        const byId = id => document.getElementById(id);
+
+        byId('copy-current-url-base')?.addEventListener('click', async () => {
+            const currentUrl = window.location.origin;
+            const baseUrlEl = byId('baseUrl');
+            if (baseUrlEl) {
+                baseUrlEl.value = currentUrl;
+                baseUrlEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const copied = await copyText(currentUrl);
+            window.notify?.toast({
+                type: 'success',
+                title: copied ? 'Copied' : 'Base URL filled in',
+                message: 'Save the settings to use it as Base URL',
+                duration: 2500,
+            });
+        });
+
+        byId('burnInPrevention.enabled')?.addEventListener('change', e => {
+            const group = byId('burnInPrevention-settings');
+            if (group) group.style.display = e.target.checked ? 'block' : 'none';
+        });
+        // Choosing a level sets the switches below it
+        byId('burnInPrevention.level')?.addEventListener('change', e => {
+            const level = e.target.value;
+            const set = (name, on) => {
+                const el = byId(`burnInPrevention.${name}.enabled`);
+                if (el) el.checked = on;
+            };
+            if (!['subtle', 'moderate', 'aggressive'].includes(level)) return;
+            set('pixelShift', true);
+            set('elementCycling', level !== 'subtle');
+            set('screenRefresh', level === 'aggressive');
+        });
+        byId('mqtt.enabled')?.addEventListener('change', e => {
+            const group = byId('mqtt-settings-group');
+            if (group) group.style.display = e.target.checked ? 'block' : 'none';
+        });
+    }
+    bindOperationsHandlers();
+
+    function refreshOperationsPanels() {
+        if (!opsLoad) {
+            opsLoad = loadOperationsPanels().finally(() => {
+                opsLoad = null;
+            });
+        }
+        return opsLoad;
+    }
+
+    async function loadOperationsPanels() {
         try {
             const r = await window.dedupJSON('/api/admin/config', { credentials: 'include' });
             const j = r.ok ? await r.json() : null;
-            // Removed duplicate unused env declaration (was: const env = j?.env || {};) no longer needed.
-            const cfg = j?.config || {};
+            if (!j?.config) {
+                // Leave the fields as they are; default values must not look like stored ones
+                window.notify?.toast({
+                    type: 'error',
+                    title: 'Load failed',
+                    message:
+                        'Could not load the Operations settings. Reload the page to try again.',
+                    duration: 5000,
+                });
+                return;
+            }
+            const cfg = j.config;
             // SERVER_PORT
             const portElMain = document.getElementById('SERVER_PORT');
             if (portElMain) {
@@ -25622,36 +23582,13 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             // Base URL
             const baseUrlEl = document.getElementById('baseUrl');
             if (baseUrlEl) {
-                baseUrlEl.value = cfg?.baseUrl || 'http://localhost:4000';
+                baseUrlEl.value = realAddress(cfg?.baseUrl);
             }
             // Current URL helper
             try {
                 const currentUrl = window.location.origin;
                 const currentBaseText = document.getElementById('current-url-base-text');
                 if (currentBaseText) currentBaseText.textContent = currentUrl;
-
-                const copyBaseBtn = document.getElementById('copy-current-url-base');
-                if (copyBaseBtn) {
-                    copyBaseBtn.addEventListener('click', async () => {
-                        try {
-                            await navigator.clipboard.writeText(currentUrl);
-                            if (baseUrlEl) baseUrlEl.value = currentUrl;
-                            window.notify?.toast({
-                                type: 'success',
-                                title: 'Copied',
-                                message: 'Current URL copied to Base URL field',
-                                duration: 2000,
-                            });
-                        } catch (e) {
-                            window.notify?.toast({
-                                type: 'error',
-                                title: 'Copy failed',
-                                message: e?.message || 'Unable to copy',
-                                duration: 3000,
-                            });
-                        }
-                    });
-                }
             } catch (_) {
                 /* current url helper failed */
             }
@@ -25708,33 +23645,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         ? 'block'
                         : 'none';
                 }
-                // Add change listener for toggle
-                burnInEnabledEl.addEventListener('change', function () {
-                    if (burnInSettingsGroup) {
-                        burnInSettingsGroup.style.display = this.checked ? 'block' : 'none';
-                    }
-                });
             }
             if (burnInLevelEl) {
                 burnInLevelEl.value = cfg?.burnInPrevention?.level || 'subtle';
-                // Update checkboxes when level changes
-                burnInLevelEl.addEventListener('change', function () {
-                    const level = this.value;
-                    // Apply level presets
-                    if (level === 'subtle') {
-                        if (burnInPixelShiftEl) burnInPixelShiftEl.checked = true;
-                        if (burnInElementCyclingEl) burnInElementCyclingEl.checked = false;
-                        if (burnInScreenRefreshEl) burnInScreenRefreshEl.checked = false;
-                    } else if (level === 'moderate') {
-                        if (burnInPixelShiftEl) burnInPixelShiftEl.checked = true;
-                        if (burnInElementCyclingEl) burnInElementCyclingEl.checked = true;
-                        if (burnInScreenRefreshEl) burnInScreenRefreshEl.checked = false;
-                    } else if (level === 'aggressive') {
-                        if (burnInPixelShiftEl) burnInPixelShiftEl.checked = true;
-                        if (burnInElementCyclingEl) burnInElementCyclingEl.checked = true;
-                        if (burnInScreenRefreshEl) burnInScreenRefreshEl.checked = true;
-                    }
-                });
             }
             if (burnInPixelShiftEl) {
                 burnInPixelShiftEl.checked = cfg?.burnInPrevention?.pixelShift?.enabled !== false;
@@ -25755,6 +23668,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             const sitePill = document.getElementById('siteServer-pill');
             if (enabledEl) enabledEl.checked = !!site.enabled;
             if (portEl) portEl.value = site.port || 4001;
+            if (enabledEl) enabledEl.dataset.saved = site.enabled ? portEl?.value : 'off';
             if (portGroup) portGroup.style.display = site.enabled ? 'block' : 'none';
             if (status) {
                 status.style.display = site.enabled ? 'block' : 'none';
@@ -25767,7 +23681,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                     const protocol = 'http';
                     const port = site.port || 4001;
                     const url = `${protocol}://${host}:${port}`;
-                    status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${url}" target="_blank" rel="noopener">${url}</a></div>`;
+                    status.innerHTML = `<div class="status-line"><i class="fas fa-globe"></i> <a class="url-chip" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a></div>`;
                 } else {
                     status.textContent = '';
                 }
@@ -25791,10 +23705,16 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             if (mqttEnabledEl) mqttEnabledEl.checked = !!mqtt.enabled;
             if (mqttDiscoveryEnabledEl)
                 mqttDiscoveryEnabledEl.checked = mqtt.discovery?.enabled !== false; // Default true
-            if (mqttBrokerEl) mqttBrokerEl.value = mqtt.broker?.host || '';
+            if (mqttBrokerEl) mqttBrokerEl.value = realAddress(mqtt.broker?.host);
             if (mqttPortEl) mqttPortEl.value = mqtt.broker?.port || 1883;
             if (mqttUsernameEl) mqttUsernameEl.value = mqtt.broker?.username || '';
-            if (mqttPasswordEl) mqttPasswordEl.value = mqtt.broker?.password || '';
+            if (mqttPasswordEl) {
+                // true means: stored, but not sent to the browser
+                const hidden = mqtt.broker?.password === true;
+                mqttPasswordEl.value = hidden ? '' : mqtt.broker?.password || '';
+                mqttPasswordEl.dataset.stored = String(hidden);
+                mqttPasswordEl.placeholder = hidden ? 'Password already set' : 'Password';
+            }
             if (mqttSettingsGroup)
                 mqttSettingsGroup.style.display = mqtt.enabled ? 'block' : 'none';
             if (mqttPill) {
@@ -25807,24 +23727,17 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             try {
                 const btnSaveOps = document.getElementById('btn-save-operations');
                 if (btnSaveOps) {
-                    btnSaveOps.dataset.originalMqttHash = JSON.stringify({
+                    btnSaveOps.__savedMqtt = JSON.stringify({
                         enabled: !!mqtt.enabled,
-                        host: mqtt.broker?.host || '',
+                        host: realAddress(mqtt.broker?.host),
                         port: mqtt.broker?.port || 1883,
                         username: mqtt.broker?.username || '',
-                        passwordLen: String(mqtt.broker?.password || '').length,
+                        password: document.getElementById('mqtt.password')?.value || '',
                         discoveryEnabled: mqtt.discovery?.enabled !== false,
                     });
                 }
             } catch (_) {
                 /* noop */
-            }
-
-            // Toggle MQTT settings visibility
-            if (mqttEnabledEl && mqttSettingsGroup) {
-                mqttEnabledEl.addEventListener('change', () => {
-                    mqttSettingsGroup.style.display = mqttEnabledEl.checked ? 'block' : 'none';
-                });
             }
 
             // Trigger MQTT status panel update if MQTT is enabled
@@ -25839,6 +23752,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const bp = document.getElementById('rootRoute_bypassParam');
                 if (beh) beh.value = rr.behavior || 'landing';
                 if (code) code.value = String(rr.statusCode === 307 ? 307 : 302);
+                const mode = document.getElementById('rootRoute_defaultMode');
+                if (mode) mode.value = rr.defaultMode || '';
                 if (bp) bp.value = rr.bypassParam || 'landing';
                 // Update bypass open link text/href
                 try {
@@ -25855,21 +23770,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 } catch (_) {
                     /* noop */
                 }
-                // Apply visibility based on behavior
-                try {
-                    const behavior = beh?.value || 'landing';
-                    const wrap = document.getElementById('rootRoute_status_wrap');
-                    const statusEl = document.getElementById('rootRoute_statusCode');
-                    const utils = window.__adminUtils || {};
-                    if (typeof utils.applyRedirectStatusState === 'function') {
-                        utils.applyRedirectStatusState(behavior, statusEl, wrap);
-                    } else if (statusEl) {
-                        statusEl.disabled = behavior !== 'redirect';
-                        statusEl.setAttribute('aria-disabled', String(behavior !== 'redirect'));
-                    }
-                } catch (_) {
-                    /* non-fatal */
-                }
+                applyEntryRouteState();
             } catch (_) {
                 /* non-fatal */
             }
@@ -25877,8 +23778,23 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             if (typeof window.updateOpsSaveButtonLabel === 'function') {
                 window.updateOpsSaveButtonLabel();
             }
+            opsFormLoaded = true;
+            window.__unsavedTracker?.capture('section-operations');
         } catch (e) {
-            // non-fatal
+            console.error('Failed to show the Operations settings', e);
+        }
+    }
+
+    // The mode and status of the Entry Route only apply to a redirect
+    function applyEntryRouteState() {
+        const behavior = document.getElementById('rootRoute_behavior')?.value || 'landing';
+        for (const name of ['defaultMode', 'statusCode']) {
+            const select = document.getElementById(`rootRoute_${name}`);
+            window.__adminUtils?.applyRedirectStatusState?.(
+                behavior,
+                select,
+                select?.closest('.setting-row')
+            );
         }
     }
 
@@ -25886,25 +23802,9 @@ window.COLOR_PRESETS = COLOR_PRESETS;
     try {
         const behSel = document.getElementById('rootRoute_behavior');
         if (behSel) {
-            const applyBehaviorState = () => {
-                try {
-                    const behavior = behSel.value;
-                    const wrap = document.getElementById('rootRoute_status_wrap');
-                    const statusEl = document.getElementById('rootRoute_statusCode');
-                    const utils = window.__adminUtils || {};
-                    if (typeof utils.applyRedirectStatusState === 'function') {
-                        utils.applyRedirectStatusState(behavior, statusEl, wrap);
-                    } else if (statusEl) {
-                        statusEl.disabled = behavior !== 'redirect';
-                        statusEl.setAttribute('aria-disabled', String(behavior !== 'redirect'));
-                    }
-                } catch (_) {
-                    /* non-fatal */
-                }
-            };
             // Apply once on load to ensure sensible initial state
-            applyBehaviorState();
-            behSel.addEventListener('change', applyBehaviorState);
+            applyEntryRouteState();
+            behSel.addEventListener('change', applyEntryRouteState);
         }
 
         // Keep the bypass open link in sync with user input
@@ -26031,8 +23931,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                         font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace; 
                         letter-spacing: 0.01em;
                         color: var(--color-text-primary);
-                    ">${entry}</span>
-                    <button type="button" class="ip-remove" title="Remove ${entry}" aria-label="Remove ${entry}" style="
+                    ">${escapeHtml(entry)}</span>
+                    <button type="button" class="ip-remove" title="Remove ${escapeHtml(entry)}" aria-label="Remove ${escapeHtml(entry)}" style="
                         display: flex;
                         align-items: center;
                         justify-content: center;
@@ -26104,39 +24004,18 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         const statusEl = document.getElementById('whitelist-status');
 
         try {
-            // Get current config
-            const cfgResp = await fetch('/api/admin/config', {
-                method: 'GET',
-                credentials: 'include',
-            });
-            if (!cfgResp.ok) throw new Error('Failed to load config');
-            const fullCfg = await cfgResp.json();
-
-            // Update whitelist in config (fix both locations to ensure consistency)
-            if (!fullCfg.config.deviceMgmt) fullCfg.config.deviceMgmt = {};
-            if (!fullCfg.config.deviceMgmt.bypass) fullCfg.config.deviceMgmt.bypass = {};
-            fullCfg.config.deviceMgmt.bypass.ipAllowList = [...whitelistState.current];
-
-            // Also update the root deviceMgmt (for backwards compatibility)
-            if (!fullCfg.deviceMgmt) fullCfg.deviceMgmt = {};
-            if (!fullCfg.deviceMgmt.bypass) fullCfg.deviceMgmt.bypass = {};
-            fullCfg.deviceMgmt.bypass.ipAllowList = [...whitelistState.current];
-
-            // Save config
             const saveResp = await fetch('/api/admin/config', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify(fullCfg),
+                body: JSON.stringify({
+                    config: {
+                        deviceMgmt: { bypass: { ipAllowList: [...whitelistState.current] } },
+                    },
+                    env: {},
+                }),
             });
-
-            if (!saveResp.ok) {
-                const errorText = await saveResp.text();
-                console.error('Save failed with status:', saveResp.status, 'Response:', errorText);
-                throw new Error(`Failed to save config: ${saveResp.status} ${errorText}`);
-            }
-
-            await saveResp.text(); // Consume response
+            if (!saveResp.ok) throw await responseError(saveResp, 'Save failed');
 
             // Update state
             whitelistState.original = [...whitelistState.current];
@@ -26519,7 +24398,7 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             console.error('[HA Dashboard] Error loading devices:', error);
             console.error('[HA Dashboard] Error stack:', error.stack);
             document.getElementById('ha-dashboard-device-list').innerHTML =
-                `<p style="text-align: center; color: #ef4444;">Failed to load devices: ${error.message}</p>`;
+                `<p style="text-align: center; color: #ef4444;">Failed to load devices: ${escapeHtml(error.message)}</p>`;
         }
     }
 
@@ -26545,6 +24424,8 @@ window.COLOR_PRESETS = COLOR_PRESETS;
         if (haDashboardDevices.length === 0) {
             container.innerHTML =
                 '<p style="text-align: center; opacity: 0.6;">No devices found. Please add devices in Device Management.</p>';
+            const preview = document.getElementById('ha-dashboard-yaml-preview');
+            if (preview) preview.textContent = 'Select a device to see the YAML';
             return;
         }
 
@@ -26553,21 +24434,20 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                 const deviceName = device.name || 'Unnamed Device';
                 const deviceId = String(device.id || '');
                 const shortId = deviceId ? `${deviceId.substring(0, 8)}...` : 'no-id';
-                const safeDeviceId = String(device.id || '');
 
                 return `
-                <label class="ha-device-radio-label ${index === 0 ? 'selected' : ''}" data-label-id="${deviceId}">
+                <label class="ha-device-radio-label ${index === 0 ? 'selected' : ''}" data-label-id="${escapeHtml(deviceId)}">
                     <input 
                         type="radio" 
                         name="ha-dashboard-device" 
                         class="ha-dashboard-device-radio" 
-                        data-device-id="${safeDeviceId}" 
+                        data-device-id="${escapeHtml(deviceId)}" 
                         ${index === 0 ? 'checked' : ''}
                         onchange="updateRadioSelection(); generateHADashboard();"
                     />
                     <div class="ha-device-meta">
-                        <div class="ha-device-name">${deviceName}</div>
-                        <div class="ha-device-id">${shortId}</div>
+                        <div class="ha-device-name">${escapeHtml(deviceName)}</div>
+                        <div class="ha-device-id">${escapeHtml(shortId)}</div>
                     </div>
                     <i class="fas fa-check-circle ha-device-check" aria-hidden="true"></i>
                 </label>
@@ -26666,23 +24546,22 @@ window.COLOR_PRESETS = COLOR_PRESETS;
             return;
         }
 
-        try {
-            await navigator.clipboard.writeText(haDashboardYAML);
-            window.notify?.toast({
-                type: 'success',
-                title: 'Copied!',
-                message: 'Dashboard YAML copied to clipboard',
-                duration: 2500,
-            });
-        } catch (error) {
-            console.error('Copy error:', error);
-            window.notify?.toast({
-                type: 'error',
-                title: 'Copy failed',
-                message: 'Unable to copy to clipboard',
-                duration: 3000,
-            });
-        }
+        const copied = await copyText(haDashboardYAML);
+        window.notify?.toast(
+            copied
+                ? {
+                      type: 'success',
+                      title: 'Copied!',
+                      message: 'Dashboard YAML copied to clipboard',
+                      duration: 2500,
+                  }
+                : {
+                      type: 'error',
+                      title: 'Copy failed',
+                      message: 'Select the YAML and copy it yourself',
+                      duration: 4000,
+                  }
+        );
     }
 
     // Make HA Dashboard functions globally available for inline handlers
@@ -26735,351 +24614,6 @@ if (!document.__niwDelegatedFallback) {
     });
     document.__niwDelegatedFallback = true;
 }
-
-// ===== Override Modal Schema Assistant (keys panel + autocomplete) =====
-(function () {
-    const textarea = document.getElementById('override-json');
-    if (!textarea) return;
-    let schemaCache = null;
-    let keyIndex = [];
-    let keyIndexMap = {};
-    let acEl = null;
-    let acActive = -1;
-    const statusEl = document.getElementById('override-json-status');
-
-    function fetchSchema() {
-        if (schemaCache) return Promise.resolve(schemaCache);
-        const candidates = [
-            '/api/admin/config-schema', // new alias we added
-            '/api/admin/config/schema', // existing admin-prefixed
-            '/api/config/schema', // non-admin fallback
-        ];
-        let attempt = 0;
-        const tryNext = () => {
-            if (attempt >= candidates.length) {
-                console.warn('[override] All schema endpoints failed:', candidates);
-                if (statusEl) {
-                    statusEl.textContent = 'Schema unavailable (autocomplete limited)';
-                    statusEl.className = 'override-status warning';
-                }
-                return Promise.resolve(null);
-            }
-            const url = candidates[attempt++];
-            return fetch(url, { headers: { Accept: 'application/json' } })
-                .then(r => {
-                    if (!r.ok) throw new Error('HTTP ' + r.status);
-                    return r.json();
-                })
-                .then(js => {
-                    schemaCache = js;
-                    return js;
-                })
-                .catch(err => {
-                    console.warn('[override] schema fetch failed for', url, err.message || err);
-                    return tryNext();
-                });
-        };
-        return tryNext();
-    }
-    function buildIndex(schema, pfx = '') {
-        if (!schema || schema.type !== 'object') return;
-        const props = schema.properties || {};
-        Object.entries(props).forEach(([k, v]) => {
-            const path = pfx ? pfx + '.' + k : k;
-            keyIndex.push({
-                path,
-                type: v.type || 'any',
-                description: v.description || '',
-                schema: v,
-            });
-            keyIndexMap[path] = v;
-            if (v.type === 'object') buildIndex(v, path);
-        });
-    }
-    function ensurePanel() {
-        const list = document.getElementById('ov-keys-list');
-        const search = document.getElementById('ov-keys-search');
-        const emptyEl = document.getElementById('ov-keys-empty');
-        if (!list || !search) return;
-        let activeIndex = -1;
-        function render(filter = '') {
-            const f = filter.trim().toLowerCase();
-            list.innerHTML = '';
-            if (!f) {
-                // Show empty prompt
-                if (emptyEl) {
-                    emptyEl.textContent = 'Start typing to see matching keys.';
-                    emptyEl.style.display = 'block';
-                }
-                activeIndex = -1;
-                updateActive();
-                return;
-            }
-            let count = 0;
-            keyIndex.forEach(it => {
-                if (!it.path.toLowerCase().includes(f)) return;
-                if (count >= 400) return; // safety cap
-                const div = document.createElement('div');
-                div.className = 'ov-key-item';
-                div.dataset.path = it.path;
-                div.innerHTML = `<span class="k">${it.path}</span><span class="ov-key-type t-${it.type}">${it.type}</span>`;
-                div.title = it.description || it.path;
-                div.addEventListener('click', () => insertKey(it.path));
-                list.appendChild(div);
-                count++;
-            });
-            if (!list.children.length) {
-                if (emptyEl) {
-                    emptyEl.textContent = 'No matching keys';
-                    emptyEl.style.display = 'block';
-                }
-                activeIndex = -1;
-            } else {
-                if (emptyEl) emptyEl.style.display = 'none';
-                activeIndex = 0;
-            }
-            updateActive();
-        }
-        function updateActive() {
-            [...list.children].forEach((el, i) => el.classList.toggle('active', i === activeIndex));
-        }
-        search.addEventListener('input', () => render(search.value));
-        search.addEventListener('focus', () => {
-            if (!search.value) render(''); // will show empty prompt
-        });
-        search.addEventListener('keydown', e => {
-            const total = list.children.length;
-            if (!total) return;
-            if (e.key === 'ArrowDown') {
-                activeIndex = (activeIndex + 1) % total;
-                updateActive();
-                e.preventDefault();
-            } else if (e.key === 'ArrowUp') {
-                activeIndex = (activeIndex - 1 + total) % total;
-                updateActive();
-                e.preventDefault();
-            } else if (e.key === 'Enter' && activeIndex >= 0) {
-                const item = list.children[activeIndex];
-                if (item) {
-                    insertKey(item.dataset.path);
-                    e.preventDefault();
-                }
-            } else if (e.key === 'Escape') {
-                search.blur();
-            }
-        });
-        // initial: do not render keys list until user types
-        if (emptyEl) emptyEl.style.display = 'block';
-    }
-    // Legacy dropdown listener removed: segmented control now the single source of truth for mode flags
-    function insertKey(path) {
-        let obj = {};
-        try {
-            obj = JSON.parse(textarea.value || '{}');
-        } catch (_) {
-            obj = {};
-        }
-        const parts = path.split('.');
-        let node = obj;
-        for (let i = 0; i < parts.length; i++) {
-            const p = parts[i];
-            if (i === parts.length - 1) {
-                const schemaNode = keyIndexMap[path];
-                let val = null;
-                if (schemaNode) {
-                    if ('default' in schemaNode) val = schemaNode.default;
-                    else if (schemaNode.type === 'string') val = '';
-                    else if (schemaNode.type === 'number' || schemaNode.type === 'integer') val = 0;
-                    else if (schemaNode.type === 'boolean') val = false;
-                    else if (schemaNode.type === 'array') val = [];
-                    else if (schemaNode.type === 'object') val = {};
-                }
-                node[p] = val;
-            } else {
-                if (!node[p] || typeof node[p] !== 'object') node[p] = {};
-                node = node[p];
-            }
-        }
-        textarea.value = JSON.stringify(obj, null, 2);
-        textarea.dispatchEvent(new Event('input'));
-    }
-    function caretPos(el) {
-        return el.selectionStart;
-    }
-    function tokenBefore(text, caret) {
-        let i = caret - 1;
-        while (i >= 0 && /[A-Za-z0-9_.]/.test(text[i])) i--;
-        return text.slice(i + 1, caret);
-    }
-    function showAC(matches) {
-        hideAC();
-        if (!matches.length) return;
-        acEl = document.createElement('div');
-        acEl.className = 'ov-autocomplete';
-        matches.slice(0, 150).forEach(it => {
-            const d = document.createElement('div');
-            d.className = 'ov-autocomplete-item';
-            d.dataset.path = it.path;
-            d.innerHTML = `<span>${it.path}</span><span class="ov-key-type t-${it.type}">${it.type}</span>`;
-            d.addEventListener('mousedown', e => {
-                e.preventDefault();
-                applyAC(it.path);
-            });
-            acEl.appendChild(d);
-        });
-        document.body.appendChild(acEl);
-        positionAC();
-    }
-    function positionAC() {
-        if (!acEl) return;
-        const r = textarea.getBoundingClientRect();
-        acEl.style.top = window.scrollY + r.bottom + 4 + 'px';
-        acEl.style.left = window.scrollX + r.left + 'px';
-    }
-    function hideAC() {
-        if (acEl) {
-            acEl.remove();
-            acEl = null;
-            acActive = -1;
-        }
-    }
-    function moveAC(d) {
-        if (!acEl) return;
-        const items = [...acEl.querySelectorAll('.ov-autocomplete-item')];
-        if (!items.length) return;
-        acActive = (acActive + d + items.length) % items.length;
-        items.forEach((el, i) => el.classList.toggle('active', i === acActive));
-    }
-    function applyAC(path) {
-        const caret = caretPos(textarea);
-        const text = textarea.value;
-        const token = tokenBefore(text, caret);
-        const start = caret - token.length;
-        const before = text.slice(0, start);
-        const after = text.slice(caret);
-        textarea.value = before + path + after;
-        const newCaret = start + path.length;
-        textarea.setSelectionRange(newCaret, newCaret);
-        hideAC();
-        textarea.focus();
-    }
-    function handleAC() {
-        const caret = caretPos(textarea);
-        const text = textarea.value;
-        const token = tokenBefore(text, caret);
-        if (token.length < 2) {
-            hideAC();
-            return;
-        }
-        const lower = token.toLowerCase();
-        const matches = keyIndex.filter(k => k.path.toLowerCase().startsWith(lower));
-        if (matches.length) showAC(matches);
-        else hideAC();
-    }
-    function validateAgainstSchema() {
-        if (!schemaCache) return;
-        let obj;
-        try {
-            obj = JSON.parse(textarea.value);
-        } catch (e) {
-            if (statusEl) {
-                statusEl.textContent = 'Invalid JSON';
-                statusEl.className = 'override-status error';
-            }
-            return;
-        }
-        const unknown = [];
-        const typeMismatches = [];
-        function walk(node, prefix) {
-            if (node && typeof node === 'object' && !Array.isArray(node)) {
-                Object.entries(node).forEach(([k, v]) => {
-                    const path = prefix ? prefix + '.' + k : k;
-                    const schemaNode = keyIndexMap[path];
-                    if (!schemaNode) {
-                        unknown.push(path);
-                    } else {
-                        const expected = schemaNode.type;
-                        const actual = Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
-                        if (expected && expected !== 'any') {
-                            if (Array.isArray(expected)) {
-                                if (!expected.includes(actual))
-                                    typeMismatches.push({
-                                        path,
-                                        expected: expected.join('|'),
-                                        actual,
-                                    });
-                            } else if (expected !== actual) {
-                                typeMismatches.push({ path, expected, actual });
-                            }
-                        }
-                    }
-                    walk(v, path);
-                });
-            }
-        }
-        walk(obj, '');
-        if (statusEl) {
-            if (!unknown.length && !typeMismatches.length) {
-                statusEl.textContent = 'Valid JSON';
-                statusEl.className = 'override-status success';
-            } else {
-                const parts = [];
-                if (unknown.length) parts.push(unknown.length + ' unknown');
-                if (typeMismatches.length) parts.push(typeMismatches.length + ' type mismatches');
-                statusEl.textContent = 'Warnings: ' + parts.join(', ');
-                statusEl.className = 'override-status warning';
-            }
-        }
-    }
-    function handleInput() {
-        handleAC();
-        validateAgainstSchema();
-    }
-    textarea.addEventListener('input', handleInput);
-    textarea.addEventListener('keydown', e => {
-        if (acEl) {
-            if (e.key === 'ArrowDown') {
-                moveAC(1);
-                e.preventDefault();
-            } else if (e.key === 'ArrowUp') {
-                moveAC(-1);
-                e.preventDefault();
-            } else if (e.key === 'Enter') {
-                if (acActive >= 0) {
-                    const it = acEl.querySelectorAll('.ov-autocomplete-item')[acActive];
-                    if (it) {
-                        applyAC(it.dataset.path);
-                        e.preventDefault();
-                    }
-                }
-            } else if (e.key === 'Escape') {
-                hideAC();
-            }
-        }
-    });
-    document.addEventListener('click', e => {
-        if (acEl && !acEl.contains(e.target) && e.target !== textarea) hideAC();
-    });
-    const modal = document.getElementById('modal-override');
-    const obs = new MutationObserver(() => {
-        const open = modal.classList.contains('open');
-        if (open && !schemaCache) {
-            fetchSchema().then(s => {
-                if (!s) return;
-                keyIndex = [];
-                keyIndexMap = {};
-                buildIndex(s);
-                ensurePanel();
-                validateAgainstSchema();
-                if (statusEl) {
-                    statusEl.textContent = 'Schema loaded (' + keyIndex.length + ' keys)';
-                    statusEl.className = 'override-status success';
-                }
-            });
-        }
-    });
-    obs.observe(modal, { attributes: true, attributeFilter: ['class'] });
-})();
 
 /* ============================================= */
 /* Local Directory Management */
@@ -27391,7 +24925,7 @@ if (!document.__niwDelegatedFallback) {
                 dlg({
                     title: 'Download folder as ZIP',
                     message:
-                        `This will bundle and download all files inside:<br><code>${pathToZip}</code><br><br>` +
+                        `This will bundle and download all files inside:<br><code>${escapeHtml(pathToZip)}</code><br><br>` +
                         `Large folders may take time to prepare. Continue?`,
                     okText: 'Download',
                     okClass: 'btn-confirm-accent',
@@ -27600,16 +25134,6 @@ if (!document.__niwDelegatedFallback) {
         return removed;
     }
 
-    function escapeHtmlMotion(s) {
-        const str = String(s ?? '');
-        return str
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
     function getPosterpackMode() {
         const isMotion = !!document.getElementById('posterpack.mode.motion')?.checked;
         return isMotion ? 'motion' : 'standard';
@@ -27726,12 +25250,12 @@ if (!document.__niwDelegatedFallback) {
                 return `
                     <div data-idx="${idx}" style="display:flex; gap:10px; align-items:center; padding:8px; border:1px solid rgba(255,255,255,.08); border-radius:10px; margin:6px 0;">
                         <div style="width:40px; height:60px; background:#1f1f1f; border-radius:8px; overflow:hidden; flex:0 0 auto;">
-                            ${posterUrl ? `<img src="${escapeHtmlMotion(posterUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : ''}
+                            ${posterUrl ? `<img src="${escapeHtml(posterUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : ''}
                         </div>
                         <div style="flex:1 1 auto;">
-                            <div><strong>${escapeHtmlMotion(t)}${escapeHtmlMotion(y)}</strong></div>
-                            <div style="opacity:.8; font-size:12px;">${escapeHtmlMotion(type)}${
-                                source ? ` • ${escapeHtmlMotion(source)}` : ''
+                            <div><strong>${escapeHtml(t)}${escapeHtml(y)}</strong></div>
+                            <div style="opacity:.8; font-size:12px;">${escapeHtml(type)}${
+                                source ? ` • ${escapeHtml(source)}` : ''
                             }</div>
                         </div>
                         <div style="flex:0 0 auto; display:flex; gap:8px;">
@@ -27938,25 +25462,25 @@ if (!document.__niwDelegatedFallback) {
                         disabled ? 'not-allowed' : 'pointer'
                     }">
                         <div style="flex:0 0 auto; display:flex; align-items:center;">
-                            <label class="checkbox pp-motion-checkbox" title="Select" aria-label="Select ${escapeHtmlMotion(
+                            <label class="checkbox pp-motion-checkbox" title="Select" aria-label="Select ${escapeHtml(
                                 t
-                            )}${escapeHtmlMotion(y)}">
-                                <input type="checkbox" data-action="motion-select" data-idx="${idx}" aria-label="Select ${escapeHtmlMotion(
+                            )}${escapeHtml(y)}">
+                                <input type="checkbox" data-action="motion-select" data-idx="${idx}" aria-label="Select ${escapeHtml(
                                     t
-                                )}${escapeHtmlMotion(y)}" ${disabled ? 'disabled' : ''} ${
+                                )}${escapeHtml(y)}" ${disabled ? 'disabled' : ''} ${
                                     checked ? 'checked' : ''
                                 } />
                                 <span class="checkmark"></span>
                             </label>
                         </div>
                         <div style="width:40px; height:60px; background:#1f1f1f; border-radius:8px; overflow:hidden; flex:0 0 auto;">
-                            ${posterUrl ? `<img src="${escapeHtmlMotion(posterUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : ''}
+                            ${posterUrl ? `<img src="${escapeHtml(posterUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : ''}
                         </div>
                         <div style="flex:1 1 auto;">
-                            <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><strong>${escapeHtmlMotion(
+                            <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><strong>${escapeHtml(
                                 t
-                            )}${escapeHtmlMotion(y)}</strong></div>
-                            <div style="opacity:.8; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtmlMotion(
+                            )}${escapeHtml(y)}</strong></div>
+                            <div style="opacity:.8; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(
                                 metaLine
                             )}</div>
                         </div>
@@ -28206,7 +25730,10 @@ if (!document.__niwDelegatedFallback) {
         // If current selection is disabled (e.g., stale DOM state), auto-pick the first enabled option.
         if (current && !currentEnabled) {
             const next = options.find(o => enabledValues.has(String(o.value).toLowerCase()));
-            if (next) sourceEl.value = next.value;
+            if (next) {
+                sourceEl.value = next.value;
+                sourceEl.__syncPlaceholder?.();
+            }
         }
 
         const selected = (sourceEl.value || '').toString().trim().toLowerCase();
@@ -28365,7 +25892,7 @@ if (!document.__niwDelegatedFallback) {
         } catch (e) {
             __motionPosterpackLastResults = [];
             renderMotionPosterpackResults([]);
-            host.innerHTML = `<em>Search failed: ${escapeHtmlMotion(e?.message || String(e))}</em>`;
+            host.innerHTML = `<em>Search failed: ${escapeHtml(e?.message || String(e))}</em>`;
             setMotionSearchStatus(`Search failed: ${e?.message || String(e)}`, 'error');
             showNotification(`Search failed: ${e?.message || e}`, 'error');
         } finally {
@@ -28499,6 +26026,7 @@ if (!document.__niwDelegatedFallback) {
                 }
             };
 
+            sourceEl.__syncPlaceholder = syncPlaceholder;
             sourceEl.addEventListener('change', () => {
                 // Update disabled/enabled state + hint when user switches.
                 try {
@@ -28750,7 +26278,7 @@ if (!document.__niwDelegatedFallback) {
                         <div class="browser-empty">
                             <i class="fas fa-exclamation-triangle"></i>
                             <div>Error loading directory</div>
-                            <small>${(result && result.error) || 'Unknown error'}</small>
+                            <small>${escapeHtml((result && result.error) || 'Unknown error')}</small>
                         </div>
                     `;
                 }
@@ -29130,7 +26658,7 @@ if (!document.__niwDelegatedFallback) {
             browserContent.innerHTML = `
                 <div class="browser-empty">
                     <i class="fas fa-search"></i>
-                    <div>No results found for "${query}"</div>
+                    <div>No results found for "${escapeHtml(query)}"</div>
                     <small>Try a different search term</small>
                 </div>
             `;
@@ -29161,14 +26689,14 @@ if (!document.__niwDelegatedFallback) {
                     const zipRel = item.path;
                     const tUrl = `/local-posterpack?zip=${encodeURIComponent(zipRel)}&entry=thumbnail`;
                     iconHtml = `
-                        <div class="browser-item-icon file has-thumb" data-ziprel="${zipRel}">
+                        <div class="browser-item-icon file has-thumb" data-ziprel="${escapeHtml(zipRel)}">
                             <img class="pp-zip-thumb" src="${tUrl}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
                             <i class="fas fa-file-zipper"></i>
                         </div>`;
                 } else {
                     const iconClass = isDir ? 'fa-folder' : 'fa-file';
                     iconHtml = `
-                        <div class="browser-item-icon ${item.type}">
+                        <div class="browser-item-icon ${escapeHtml(item.type)}">
                             <i class="fas ${iconClass}"></i>
                         </div>`;
                 }
@@ -29181,20 +26709,20 @@ if (!document.__niwDelegatedFallback) {
 
                 const isSelected = selectedFiles.has(item.path);
                 return `
-            <div class="browser-item ${isSelected ? 'selected' : ''}" data-path="${item.path}" data-type="${item.type}">
+            <div class="browser-item ${isSelected ? 'selected' : ''}" data-path="${escapeHtml(item.path)}" data-type="${escapeHtml(item.type)}">
                 <div class="browser-item-checkbox">
-                    <input type="checkbox" ${isSelected ? 'checked' : ''} data-path="${item.path}" />
+                    <input type="checkbox" ${isSelected ? 'checked' : ''} data-path="${escapeHtml(item.path)}" />
                 </div>
                 ${iconHtml}
                 <div class="browser-item-name">
-                    <span class="name-text">${displayName}</span>
-                    <span class="status-pill sp-size" style="opacity: 0.6">${item.path}</span>
+                    <span class="name-text">${escapeHtml(displayName)}</span>
+                    <span class="status-pill sp-size" style="opacity: 0.6">${escapeHtml(item.path)}</span>
                     ${item.sizeBytes != null ? `<span class="status-pill sp-size">${humanSize(item.sizeBytes)}</span>` : ''}
                 </div>
                 <div class="browser-item-actions">
-                    ${isDir ? `<button class="btn btn-secondary btn-sm btn-open-folder" data-path="${item.path}" title="Open"><span class="spinner"></span><i class="fas fa-folder-open"></i><span class="hide-on-xs">Open</span></button>` : ''}
-                    ${!isDir ? `<button class="btn btn-secondary btn-sm btn-download-file" data-path="${item.path}" title="Download"><span class="spinner"></span><i class="fas fa-download"></i><span class="hide-on-xs">Download</span></button>` : ''}
-                    <button class="btn btn-error btn-sm btn-delete" data-path="${item.path}" title="Delete"><span class="spinner"></span><i class="fas fa-trash"></i><span class="hide-on-xs">Delete</span></button>
+                    ${isDir ? `<button class="btn btn-secondary btn-sm btn-open-folder" data-path="${escapeHtml(item.path)}" title="Open"><span class="spinner"></span><i class="fas fa-folder-open"></i><span class="hide-on-xs">Open</span></button>` : ''}
+                    ${!isDir ? `<button class="btn btn-secondary btn-sm btn-download-file" data-path="${escapeHtml(item.path)}" title="Download"><span class="spinner"></span><i class="fas fa-download"></i><span class="hide-on-xs">Download</span></button>` : ''}
+                    <button class="btn btn-error btn-sm btn-delete" data-path="${escapeHtml(item.path)}" title="Delete"><span class="spinner"></span><i class="fas fa-trash"></i><span class="hide-on-xs">Delete</span></button>
                 </div>
             </div>
         `;
@@ -29361,13 +26889,13 @@ if (!document.__niwDelegatedFallback) {
                     const tUrl = `/local-posterpack?zip=${encodeURIComponent(zipRel)}&entry=thumbnail`;
                     // Render both a tiny img and a fallback icon; we hide the icon once the image loads
                     iconHtml = `
-                        <div class="browser-item-icon file has-thumb" data-ziprel="${zipRel}">
+                        <div class="browser-item-icon file has-thumb" data-ziprel="${escapeHtml(zipRel)}">
                             <img class="pp-zip-thumb" src="${tUrl}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
                             <i class="fas fa-file-zipper"></i>
                         </div>`;
                 } else {
                     iconHtml = `
-                        <div class="browser-item-icon ${item.type}">
+                        <div class="browser-item-icon ${escapeHtml(item.type)}">
                             <i class="fas fa-${item.type === 'directory' ? 'folder' : 'file'}"></i>
                         </div>`;
                 }
@@ -29378,13 +26906,13 @@ if (!document.__niwDelegatedFallback) {
                         : item.name;
                 const isSelected = selectedFiles.has(item.path);
                 return `
-            <div class="browser-item ${isSelected ? 'selected' : ''}" data-path="${item.path}" data-type="${item.type}">
+            <div class="browser-item ${isSelected ? 'selected' : ''}" data-path="${escapeHtml(item.path)}" data-type="${escapeHtml(item.type)}">
                 <div class="browser-item-checkbox">
-                    <input type="checkbox" ${isSelected ? 'checked' : ''} data-path="${item.path}" />
+                    <input type="checkbox" ${isSelected ? 'checked' : ''} data-path="${escapeHtml(item.path)}" />
                 </div>
                 ${iconHtml}
                 <div class="browser-item-name">
-                    <span class="name-text">${displayName}</span>
+                    <span class="name-text">${escapeHtml(displayName)}</span>
                     ${
                         item.sizeBytes != null
                             ? `<span class="status-pill sp-size">${humanSize(item.sizeBytes)}</span>`
@@ -29400,7 +26928,7 @@ if (!document.__niwDelegatedFallback) {
                             ? item.zipPills
                                   .map(
                                       k =>
-                                          `<span class="status-pill sp-size sp-zip" data-pill="${k}">${pillLabel(k)}</span>`
+                                          `<span class="status-pill sp-size sp-zip" data-pill="${escapeHtml(k)}">${escapeHtml(pillLabel(k))}</span>`
                                   )
                                   .join(' ')
                             : ''
@@ -29410,7 +26938,7 @@ if (!document.__niwDelegatedFallback) {
                             ? item.dirPills
                                   .map(
                                       k =>
-                                          `<span class="status-pill sp-size sp-zip" data-pill="${k}">${pillLabel(k)}</span>`
+                                          `<span class="status-pill sp-size sp-zip" data-pill="${escapeHtml(k)}">${escapeHtml(pillLabel(k))}</span>`
                                   )
                                   .join(' ')
                             : ''
@@ -29419,16 +26947,16 @@ if (!document.__niwDelegatedFallback) {
                 <div class="browser-item-actions">
                     ${
                         item.type === 'directory'
-                            ? `<button class="btn btn-secondary btn-sm btn-upload-here" data-path="${item.path}" data-name="${item.name}" title="Upload"><span class="spinner"></span><i class="fas fa-upload"></i><span class="hide-on-xs">Upload</span></button>
-                               <button class="btn btn-secondary btn-sm btn-download-all" data-path="${item.path}" title="Download all"><span class="spinner"></span><i class="fas fa-file-zipper"></i><span class="hide-on-xs">Download All</span></button>`
+                            ? `<button class="btn btn-secondary btn-sm btn-upload-here" data-path="${escapeHtml(item.path)}" data-name="${escapeHtml(item.name)}" title="Upload"><span class="spinner"></span><i class="fas fa-upload"></i><span class="hide-on-xs">Upload</span></button>
+                               <button class="btn btn-secondary btn-sm btn-download-all" data-path="${escapeHtml(item.path)}" title="Download all"><span class="spinner"></span><i class="fas fa-file-zipper"></i><span class="hide-on-xs">Download All</span></button>`
                             : ''
                     }
                     ${
                         item.type === 'file'
-                            ? `<button class="btn btn-secondary btn-sm btn-download-file" data-path="${item.path}" title="Download"><span class="spinner"></span><i class="fas fa-download"></i><span class="hide-on-xs">Download</span></button>`
+                            ? `<button class="btn btn-secondary btn-sm btn-download-file" data-path="${escapeHtml(item.path)}" title="Download"><span class="spinner"></span><i class="fas fa-download"></i><span class="hide-on-xs">Download</span></button>`
                             : ''
                     }
-                    <button class="btn btn-error btn-sm btn-delete" data-path="${item.path}" title="${
+                    <button class="btn btn-error btn-sm btn-delete" data-path="${escapeHtml(item.path)}" title="${
                         item.type === 'directory' ? 'Delete contents' : 'Delete'
                     }"><span class="spinner"></span><i class="fas fa-trash"></i><span class="hide-on-xs">${
                         item.type === 'directory' ? 'Delete' : 'Delete'
@@ -29613,7 +27141,7 @@ if (!document.__niwDelegatedFallback) {
                         dlg({
                             title: 'Download folder as ZIP',
                             message:
-                                `This will bundle and download all files inside:<br><code>${p}</code><br><br>` +
+                                `This will bundle and download all files inside:<br><code>${escapeHtml(p)}</code><br><br>` +
                                 `Large folders may take time to prepare. Continue?`,
                             okText: 'Download',
                             okClass: 'btn-confirm-accent',
@@ -29636,8 +27164,8 @@ if (!document.__niwDelegatedFallback) {
                     // Use themed confirm modal; customize message for directories
                     const message =
                         type === 'directory'
-                            ? `This will remove all files and subfolders inside:<br><code>${path}</code><br><br><strong>The folder itself will be kept.</strong>`
-                            : `This will permanently delete:<br><code>${path}</code>`;
+                            ? `This will remove all files and subfolders inside:<br><code>${escapeHtml(path)}</code><br><br><strong>The folder itself will be kept.</strong>`
+                            : `This will permanently delete:<br><code>${escapeHtml(path)}</code>`;
                     const okText = type === 'directory' ? 'Delete contents' : 'Delete';
                     const okClass =
                         type === 'directory' ? 'btn-confirm-accent btn-danger-accent' : 'btn-error';
@@ -29663,11 +27191,11 @@ if (!document.__niwDelegatedFallback) {
         const parts = path.split('/').filter(Boolean);
         let currentPath = '';
 
-        let html = `<button class="breadcrumb-item" data-path="/"><i class="fas fa-home"></i></button>`;
+        let html = `<button class="breadcrumb-item" data-path="/" aria-label="Top folder"><i class="fas fa-home"></i></button>`;
 
         parts.forEach(part => {
             currentPath += '/' + part;
-            html += `<span>/</span><button class="breadcrumb-item" data-path="${currentPath}">${part}</button>`;
+            html += `<span>/</span><button class="breadcrumb-item" data-path="${escapeHtml(currentPath)}">${escapeHtml(part)}</button>`;
         });
 
         breadcrumb.innerHTML = html;
@@ -30712,9 +28240,9 @@ if (!document.__niwDelegatedFallback) {
                         const arr = Array.isArray(data?.genres) ? data.genres : [];
                         if (arr.length) return data;
                         // Fallback: if user entered Plex connection params, try test endpoint to fetch genres-with-counts directly
-                        const hostname = document.getElementById('plex.hostname')?.value;
-                        const port = document.getElementById('plex.port')?.value;
-                        const token = document.getElementById('plex.token')?.value || undefined;
+                        const hostname = document.getElementById('plex_hostname')?.value;
+                        const port = document.getElementById('plex_port')?.value;
+                        const token = secretFields.typed('plex');
                         if (hostname && port) {
                             const res2 = await fetch('/api/admin/plex-genres-with-counts-test', {
                                 method: 'POST',
@@ -31052,23 +28580,9 @@ if (!document.__niwDelegatedFallback) {
                         return { map: window.__plexLibraryNameToId, libs: null };
 
                     // Get connection details (same logic as fetchPlexLibraries)
-                    const hostname =
-                        document.getElementById('plex.hostname')?.value ||
-                        document.getElementById('plex_hostname')?.value ||
-                        undefined;
-                    const port =
-                        document.getElementById('plex.port')?.value ||
-                        document.getElementById('plex_port')?.value ||
-                        undefined;
-                    // Get token from: 1) dataset, 2) input value, 3) global token store, 4) undefined
-                    const tokenInput =
-                        document.getElementById('plex.token') ||
-                        document.getElementById('plex_token');
-                    const token =
-                        tokenInput?.dataset?.actualToken ||
-                        tokenInput?.value ||
-                        window.__tokenStore?.plexToken ||
-                        undefined;
+                    const hostname = document.getElementById('plex_hostname')?.value || undefined;
+                    const port = document.getElementById('plex_port')?.value || undefined;
+                    const token = secretFields.typed('plex');
 
                     // Use dedupJSON to prevent duplicate parallel requests
                     const r = await window.dedupJSON('/api/admin/plex-libraries', {
@@ -31383,9 +28897,9 @@ if (!document.__niwDelegatedFallback) {
                         const data = res ? await res.json().catch(() => ({})) : {};
                         const arr = Array.isArray(data?.genres) ? data.genres : [];
                         if (arr.length) return data;
-                        const hostname = document.getElementById('plex.hostname')?.value;
-                        const port = document.getElementById('plex.port')?.value;
-                        const token = document.getElementById('plex.token')?.value || undefined;
+                        const hostname = document.getElementById('plex_hostname')?.value;
+                        const port = document.getElementById('plex_port')?.value;
+                        const token = secretFields.typed('plex');
                         if (hostname && port) {
                             const res2 = await fetch('/api/admin/plex-genres-with-counts-test', {
                                 method: 'POST',
@@ -31599,7 +29113,15 @@ if (!document.__niwDelegatedFallback) {
         let progressToast = null;
         const interval = setInterval(() => {
             fetch(`/api/local/jobs/${jobId}`)
-                .then(response => response.json())
+                .then(response => {
+                    if (response.status === 404) {
+                        // Unknown to the server, for example after a restart
+                        clearInterval(interval);
+                        activePollingIntervals.delete(jobId);
+                        progressToast?.dismiss?.();
+                    }
+                    return response.json();
+                })
                 .then(result => {
                     // Server returns the job object directly. Support legacy wrappers too.
                     const job = result?.job || result;
@@ -31809,11 +29331,11 @@ if (!document.__niwDelegatedFallback) {
 
         jobElement.innerHTML = `
             <div class="job-header">
-                <div class="job-title">${job.type || 'Unknown Job'}</div>
+                <div class="job-title">${escapeHtml(job.type || 'Unknown Job')}</div>
                 <div class="job-status ${job.status}">${job.status.toUpperCase()}</div>
                 ${
                     canCancel
-                        ? `<button class="btn-cancel-job" data-job-id="${job.id}" title="Cancel job"><i class="fas fa-times"></i></button>`
+                        ? `<button class="btn-cancel-job" data-job-id="${escapeHtml(job.id)}" title="Cancel job"><i class="fas fa-times"></i></button>`
                         : ''
                 }
             </div>
@@ -31832,14 +29354,14 @@ if (!document.__niwDelegatedFallback) {
                 ${
                     job.status === 'completed'
                         ? totalsStr || 'Completed'
-                        : job.message || 'No details available'
+                        : escapeHtml(job.message || 'No details available')
                 }
                 ${
                     job.status === 'completed'
-                        ? `<span class="status-pill" style="margin-left:8px"><i class="fas fa-folder"></i> ${exportDir}</span>`
+                        ? `<span class="status-pill" style="margin-left:8px"><i class="fas fa-folder"></i> ${escapeHtml(exportDir)}</span>`
                         : ''
                 }
-                ${job.downloadUrl ? `<a href="${job.downloadUrl}" class="btn btn-outline btn-sm" style="margin-left: 10px;"><i class="fas fa-download"></i> Download</a>` : ''}
+                ${job.downloadUrl ? `<a href="${escapeHtml(job.downloadUrl)}" class="btn btn-outline btn-sm" style="margin-left: 10px;"><i class="fas fa-download"></i> Download</a>` : ''}
             </div>
         `;
 
@@ -31968,10 +29490,6 @@ if (!document.__niwDelegatedFallback) {
         const config = {
             localDirectory: {
                 enabled: document.getElementById('localDirectory.enabled')?.checked || false,
-                rootPath: 'media',
-                // Schema requires an array of absolute paths; UI currently doesn't expose inputs,
-                // so send an empty array to satisfy validation.
-                watchDirectories: [],
             },
         };
 
@@ -32259,6 +29777,12 @@ if (!document.__niwDelegatedFallback) {
         const optsEl = document.getElementById('plex-ms-music-genres-options');
         if (!chipsRoot || !optsEl) return;
 
+        // The server reads these with the saved settings
+        if (!window.__PLEX_ENTRY?.enabled) {
+            chipsRoot.innerHTML = '<div class="subtle">Save the Plex settings to load genres</div>';
+            return;
+        }
+
         chipsRoot.innerHTML = '<div class="subtle">Loading genres…</div>';
 
         try {
@@ -32326,6 +29850,13 @@ if (!document.__niwDelegatedFallback) {
         const chipsRoot = document.getElementById('plex-ms-music-artists-chips');
         const optsEl = document.getElementById('plex-ms-music-artists-options');
         if (!chipsRoot || !optsEl) return;
+
+        // The server reads these with the saved settings
+        if (!window.__PLEX_ENTRY?.enabled) {
+            chipsRoot.innerHTML =
+                '<div class="subtle">Save the Plex settings to load artists</div>';
+            return;
+        }
 
         chipsRoot.innerHTML = '<div class="subtle">Loading artists…</div>';
 
@@ -32409,9 +29940,9 @@ if (!document.__niwDelegatedFallback) {
                 .map(
                     g => `
                 <label class="checkbox" style="display:block; margin:4px 0;">
-                    <input type="checkbox" class="music-genre-checkbox" value="${g.tag}" />
+                    <input type="checkbox" class="music-genre-checkbox" value="${escapeHtml(g.tag)}" />
                     <span class="checkmark"></span>
-                    <span>${g.tag} (${g.count})</span>
+                    <span>${escapeHtml(g.tag)} (${g.count})</span>
                 </label>
             `
                 )
@@ -32462,9 +29993,9 @@ if (!document.__niwDelegatedFallback) {
                 .map(
                     artist => `
                 <label class="checkbox" style="display:block; margin:4px 0;">
-                    <input type="checkbox" class="music-artist-checkbox" value="${artist.title}" />
+                    <input type="checkbox" class="music-artist-checkbox" value="${escapeHtml(artist.title)}" />
                     <span class="checkmark"></span>
-                    <span>${artist.title} (${artist.albumCount} albums)</span>
+                    <span>${escapeHtml(artist.title)} (${artist.albumCount} albums)</span>
                 </label>
             `
                 )

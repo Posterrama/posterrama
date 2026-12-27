@@ -114,7 +114,12 @@
             // Fallback removal in case no transition
             setTimeout(() => el.remove(), 600);
         };
-        if (duration > 0) setTimeout(dismiss, Math.max(1200, duration));
+        if (duration > 0) {
+            // Leave time to read a long explanation of what went wrong
+            const isProblem = type === 'error' || type === 'warning';
+            const readingTime = isProblem ? Math.min(20000, String(message).length * 60) : 0;
+            setTimeout(dismiss, Math.max(1200, duration, readingTime));
+        }
 
         return { element: el, dismiss };
     }

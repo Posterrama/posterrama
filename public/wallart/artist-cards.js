@@ -9,12 +9,38 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
     'use strict';
 
     window.ArtistCards = {
+        _artistRotationIntervalId: null,
+        _albumRotationIntervalId: null,
+        _next: null,
+        _updateMedia: null,
+
+        // Show the next artist right away (remote control)
+        next() {
+            if (this._next) this._next();
+        },
+
+        // Use a refreshed media list from the next artist on
+        updateMedia(mediaQueue) {
+            if (this._updateMedia) this._updateMedia(mediaQueue);
+        },
+
+        stop() {
+            clearInterval(this._artistRotationIntervalId);
+            clearInterval(this._albumRotationIntervalId);
+            this._artistRotationIntervalId = null;
+            this._albumRotationIntervalId = null;
+            this._next = null;
+            this._updateMedia = null;
+        },
+
         /**
          * Initialize artist cards display
          * @param {object} params - Configuration parameters
          * @returns {object} State object with currentPosters and usedPosters
          */
         initialize(params) {
+            // A rebuild must not leave the timers of the previous layout running
+            this.stop();
             console.log('[Artist Cards] Initialize called with:', {
                 hasContainer: !!params.container,
                 mediaCount: params.mediaQueue?.length || 0,
@@ -28,25 +54,6 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 return { currentPosters: [], usedPosters: new Set() };
             }
 
-            // Inject CSS animations
-            if (!document.getElementById('artist-cards-animations')) {
-                const style = document.createElement('style');
-                style.id = 'artist-cards-animations';
-                style.textContent = `
-                    @keyframes cardFadeIn {
-                        to {
-                            opacity: 1;
-                            transform: translateY(0) scale(1);
-                        }
-                    }
-                    @keyframes albumRotate {
-                        0%, 100% { transform: scale(1); }
-                        50% { transform: scale(1.05); }
-                    }
-                `;
-                document.head.appendChild(style);
-            }
-
             // Extract accent color from config (default Deep Blue)
             const accentColor =
                 appConfig?.wallartMode?.musicMode?.artistCards?.accentColor || '#143c8c';
@@ -54,19 +61,16 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 accentColor: accentColor,
             });
 
-            // Group albums by artist
-            const artistMap = this.groupByArtist(mediaQueue);
-            let artists = Array.from(artistMap.values());
+            // Group albums by artist, and shuffle artists randomly so we see different ones each session
+            const buildArtists = queue =>
+                Array.from(this.groupByArtist(queue).values()).sort(() => Math.random() - 0.5);
+            let artists = buildArtists(mediaQueue);
             console.log('[Artist Cards] Grouped into', artists.length, 'artists');
 
             if (artists.length === 0) {
                 console.warn('[Artist Cards] No artists found after grouping');
                 return { currentPosters: [], usedPosters: new Set() };
             }
-
-            // Shuffle artists randomly so we see different ones each session
-            artists = artists.sort(() => Math.random() - 0.5);
-            console.log('[Artist Cards] Artists shuffled randomly');
 
             // Clear container and set up single card layout
             container.innerHTML = '';
@@ -99,6 +103,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
             const showArtist = () => {
                 console.log('[Artist Cards] Showing artist', currentArtistIndex);
+                clearInterval(this._albumRotationIntervalId);
                 container.innerHTML = '';
 
                 const artistData = artists[currentArtistIndex];
@@ -115,10 +120,28 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             showArtist();
 
             // Rotate to next artist using config interval
-            setInterval(() => {
+            const showNextArtist = () => {
                 currentArtistIndex = (currentArtistIndex + 1) % artists.length;
                 showArtist();
-            }, rotationSeconds * 1000);
+            };
+            const startArtistRotation = () => {
+                clearInterval(this._artistRotationIntervalId);
+                this._artistRotationIntervalId = setInterval(() => {
+                    if (!window.__posterramaPaused) showNextArtist();
+                }, rotationSeconds * 1000);
+            };
+            startArtistRotation();
+
+            this._next = () => {
+                showNextArtist();
+                startArtistRotation();
+            };
+            this._updateMedia = queue => {
+                const rebuilt = buildArtists(queue);
+                if (rebuilt.length === 0) return;
+                artists = rebuilt;
+                currentArtistIndex = -1; // The next rotation starts with the first new artist
+            };
 
             // Track all albums from all artists
             artists.forEach(artistData => {
@@ -592,7 +615,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 const albumCovers = albumGrid.querySelectorAll('img');
                 const ids = new Set();
                 albumCovers.forEach(img => {
-                    const src = img.src;
+                    const src = img.getAttribute('src'); // As in posterUrl, not resolved
                     // Extract album identifier from src
                     if (src) ids.add(src);
                 });
@@ -619,6 +642,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     clearInterval(rotationInterval);
                     return;
                 }
+                if (window.__posterramaPaused) return;
 
                 const albumCovers = albumGrid.querySelectorAll('img');
                 if (albumCovers.length === 0) return;
@@ -668,26 +692,32 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     const nextAlbum = nextAlbums[idx];
 
-                    setTimeout(() => {
-                        // Smooth fade out with scale
-                        img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
-                        img.style.opacity = '0';
-                        img.style.transform = 'scale(0.9)';
-
-                        // Change source and fade in
+                    // Load the new image first, so no empty frame fades in
+                    const preload = new Image();
+                    preload.onload = () => {
                         setTimeout(() => {
-                            img.src = nextAlbum.posterUrl || '';
-                            img.alt = nextAlbum.title || '';
+                            // Smooth fade out with scale
+                            img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+                            img.style.opacity = '0';
+                            img.style.transform = 'scale(0.9)';
 
-                            // Reset transform and fade in
+                            // Change source and fade in
                             setTimeout(() => {
-                                img.style.opacity = '1';
-                                img.style.transform = 'scale(1)';
-                            }, 50);
-                        }, 400);
-                    }, idx * 150); // Stagger by 150ms per cover
+                                img.src = nextAlbum.posterUrl || '';
+                                img.alt = nextAlbum.title || '';
+
+                                // Reset transform and fade in
+                                setTimeout(() => {
+                                    img.style.opacity = '1';
+                                    img.style.transform = 'scale(1)';
+                                }, 50);
+                            }, 400);
+                        }, idx * 150); // Stagger by 150ms per cover
+                    };
+                    preload.src = nextAlbum.posterUrl || '';
                 });
             }, albumRotationSeconds * 1000); // Use configured interval
+            this._albumRotationIntervalId = rotationInterval;
         },
 
         /**
@@ -720,6 +750,18 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
         @keyframes albumFadeIn {
             to {
                 opacity: 1;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            @keyframes cardFadeIn {
+                from {
+                    transform: none;
+                }
+                to {
+                    opacity: 1;
+                    transform: none;
+                }
             }
         }
         
