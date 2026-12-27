@@ -17,6 +17,10 @@ POSTERRAMA_USER="posterrama"
 POSTERRAMA_DIR="/opt/posterrama"
 SERVICE_NAME="posterrama"
 DEFAULT_PORT="4000"
+# Oldest Node.js version Posterrama runs on (engines.node in package.json)
+REQUIRED_NODE_MAJOR=22
+# Set when this script replaced an older Node.js: native modules and PM2 then need a refresh
+NODE_UPGRADED=false
 
 # Function to print colored output
 print_status() {
@@ -137,16 +141,48 @@ install_build_tools() {
     fi
 }
 
-# Function to install Node.js
+# Major version of a node binary, or 0 when it does not run
+node_major() {
+    local version
+    version=$("$1" --version 2>/dev/null | sed 's/^v//' | cut -d. -f1)
+    if [[ "$version" =~ ^[0-9]+$ ]]; then
+        echo "$version"
+    else
+        echo 0
+    fi
+}
+
+# An older node in /usr/local/bin comes first in the PATH of the posterrama user: replace it
+refresh_local_node() {
+    local local_node="/usr/local/bin/node"
+    local system_node="/usr/bin/node"
+
+    if [[ ! -e "$local_node" && ! -L "$local_node" ]]; then
+        return 0
+    fi
+    if [[ $(node_major "$local_node") -ge $REQUIRED_NODE_MAJOR || ! -x "$system_node" ]]; then
+        return 0
+    fi
+
+    if [[ ! -L "$local_node" ]]; then
+        print_status "Keeping the old $local_node as $local_node.old"
+        $SUDO mv -f "$local_node" "$local_node.old"
+    fi
+    print_status "Pointing $local_node to the new Node.js"
+    $SUDO ln -sf "$system_node" "$local_node"
+}
+
+# Function to install Node.js, or to upgrade a version that is too old
 install_nodejs() {
-    print_status "Installing Node.js..."
+    print_status "Checking Node.js..."
+    local PREVIOUS_NODE_VERSION=""
     
     # Check if Node.js is already installed
     if command -v node >/dev/null 2>&1; then
         NODE_VERSION=$(node --version | sed 's/v//')
         MAJOR_VERSION=$(echo "$NODE_VERSION" | cut -d. -f1)
         
-        if [[ $MAJOR_VERSION -ge 18 ]]; then
+        if [[ $MAJOR_VERSION -ge $REQUIRED_NODE_MAJOR ]]; then
             print_success "Node.js $NODE_VERSION is already installed and compatible"
             # Ensure npm is also available
             if ! command -v npm >/dev/null 2>&1; then
@@ -168,7 +204,9 @@ install_nodejs() {
                 print_warning "npm still not found, will attempt reinstall"
             fi
         else
-            print_warning "Node.js $NODE_VERSION is installed but version 18+ is required"
+            PREVIOUS_NODE_VERSION="$NODE_VERSION"
+            print_warning "Node.js $NODE_VERSION is too old: Posterrama needs version $REQUIRED_NODE_MAJOR or newer"
+            print_status "Upgrading Node.js to the current LTS version. Other programs on this machine will use it too."
         fi
     fi
     
@@ -188,23 +226,34 @@ install_nodejs() {
             ;;
         *)
             print_error "Unsupported OS for automatic Node.js installation: $OS"
-            print_status "Please install Node.js 18+ manually from https://nodejs.org/"
+            print_status "Please install Node.js $REQUIRED_NODE_MAJOR or newer manually from https://nodejs.org/"
             exit 1
             ;;
     esac
     
     # Update PATH to include Node.js binaries
     export PATH="/usr/bin:/usr/local/bin:$PATH"
+    hash -r
+    refresh_local_node
     
     # Verify installation
     if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
         NODE_VERSION=$(node --version)
+        if [[ $(node_major node) -lt $REQUIRED_NODE_MAJOR ]]; then
+            print_error "Node.js is still $NODE_VERSION at $(command -v node), but Posterrama needs version $REQUIRED_NODE_MAJOR or newer"
+            print_status "Install it manually from https://nodejs.org/ and run this script again. Nothing was changed in $POSTERRAMA_DIR."
+            exit 1
+        fi
+        if [[ -n "$PREVIOUS_NODE_VERSION" ]]; then
+            NODE_UPGRADED=true
+            print_success "Node.js upgraded from $PREVIOUS_NODE_VERSION to $NODE_VERSION"
+        fi
         NPM_VERSION=$(npm --version)
         print_success "Node.js $NODE_VERSION and npm $NPM_VERSION installed successfully"
         
         # Update npm to latest version to avoid version warnings
         print_status "Updating npm to latest version..."
-        npm install -g npm@latest 2>&1 | grep -E "(updated|changed|added)" || true
+        $SUDO npm install -g npm@latest 2>&1 | grep -E "(updated|changed|added)" || true
         
         # Verify npm update
         UPDATED_NPM_VERSION=$(npm --version)
@@ -315,7 +364,7 @@ install_pm2() {
     fi
     
     print_status "Installing PM2 globally..."
-    npm install -g pm2
+    $SUDO npm install -g pm2
     
     # Update PATH again after PM2 installation
     export PATH="/usr/bin:/usr/local/bin:$PATH"
@@ -545,7 +594,7 @@ install_posterrama() {
     if [[ "$USE_ROOT_FOR_NPM" == true ]]; then
         print_status "Using root for npm operations due to access limitations..."
         cd $POSTERRAMA_DIR
-        npm install
+        $SUDO npm install
         # Fix ownership after root npm install
         $SUDO chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR
     else
@@ -708,7 +757,7 @@ setup_service() {
     if [[ "$USE_ROOT_FOR_PM2" == true ]]; then
         print_status "Using root for PM2 operations due to access limitations..."
         cd $POSTERRAMA_DIR
-        pm2 start ecosystem.config.js
+        $SUDO pm2 start ecosystem.config.js
         # Change ownership of PM2 files to posterrama user where possible
         PM2_HOME="/root/.pm2"
         if [[ -d "$PM2_HOME" ]]; then
@@ -737,7 +786,7 @@ setup_service() {
     print_status "Saving PM2 configuration..."
     
     if [[ "$USE_ROOT_FOR_PM2" == true ]]; then
-        pm2 save
+        $SUDO pm2 save
     else
         if [[ -n "$SUDO" ]]; then
             if $SUDO -u $POSTERRAMA_USER bash -l -c "which pm2 >/dev/null 2>&1"; then
@@ -761,16 +810,12 @@ setup_service() {
     
     if [[ "$USE_ROOT_FOR_PM2" == true ]]; then
         # For root PM2, we need to generate service as root
-        pm2 startup systemd -u root --hp /root
+        $SUDO env PATH="$PATH" "$PM2_PATH" startup systemd -u root --hp /root
         # shellcheck disable=SC2034
         SERVICE_USER="root"
     else
-        if su - $POSTERRAMA_USER -c "which pm2 >/dev/null 2>&1"; then
-            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && pm2 startup systemd -u $POSTERRAMA_USER --hp $POSTERRAMA_DIR"
-        else
-            # Fallback to direct path
-            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/pm2 startup systemd -u $POSTERRAMA_USER --hp $POSTERRAMA_DIR"
-        fi
+        # Writing the systemd unit needs root; as the posterrama user PM2 only prints a command
+        $SUDO env PATH="$PATH" "$PM2_PATH" startup systemd -u $POSTERRAMA_USER --hp $POSTERRAMA_DIR
         # shellcheck disable=SC2034
         SERVICE_USER="$POSTERRAMA_USER"
     fi
@@ -903,7 +948,7 @@ update_posterrama() {
     # Backup config before update
     if [[ -f "$POSTERRAMA_DIR/config.json" ]]; then
         print_status "Backing up configuration..."
-        cp config.json "config.json.backup.$(date +%Y%m%d_%H%M%S)"
+        $SUDO cp config.json "config.json.backup.$(date +%Y%m%d_%H%M%S)"
     fi
     
     # Pull latest changes
@@ -926,7 +971,7 @@ update_posterrama() {
     # Update npm to latest version first
     print_status "Updating npm to latest version..."
     CURRENT_NPM_VERSION=$(npm --version 2>/dev/null || echo "unknown")
-    npm install -g npm@latest 2>&1 | grep -E "(updated|changed|added)" || true
+    $SUDO npm install -g npm@latest 2>&1 | grep -E "(updated|changed|added)" || true
     UPDATED_NPM_VERSION=$(npm --version 2>/dev/null || echo "unknown")
     
     if [[ "$UPDATED_NPM_VERSION" != "$CURRENT_NPM_VERSION" ]]; then
@@ -959,6 +1004,16 @@ update_posterrama() {
             su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install"
         fi
     fi
+
+    # Native modules are built for one Node.js version
+    if [[ "$NODE_UPGRADED" == true ]]; then
+        print_status "Rebuilding native modules for $(node --version)..."
+        if [[ -n "$SUDO" ]]; then
+            $SUDO -u $POSTERRAMA_USER bash -c "export PATH=/usr/local/bin:/usr/bin:/bin && cd $POSTERRAMA_DIR && npm rebuild"
+        else
+            su - $POSTERRAMA_USER -c "export PATH=/usr/local/bin:/usr/bin:/bin && cd $POSTERRAMA_DIR && npm rebuild"
+        fi
+    fi
     
     # Ensure proper permissions
     $SUDO chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR
@@ -982,8 +1037,20 @@ update_posterrama() {
         PM2_SERVICE="pm2-$POSTERRAMA_USER"
     fi
     
+    # The PM2 daemon keeps running on the old Node.js until it is replaced with "pm2 update"
+    if [[ "$NODE_UPGRADED" == true ]]; then
+        print_status "Restarting PM2 on the new Node.js..."
+        if [[ "$PM2_USER" == "root" ]]; then
+            $SUDO pm2 update
+        elif [[ -n "$SUDO" ]]; then
+            $SUDO -u $PM2_USER bash -l -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
+        else
+            su - $PM2_USER -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
+        fi
+    fi
+
     if [[ "$PM2_USER" == "root" ]]; then
-        pm2 restart all
+        $SUDO pm2 restart all
     else
         if [[ -n "$SUDO" ]]; then
             if $SUDO -u $PM2_USER bash -l -c "which pm2 >/dev/null 2>&1"; then
@@ -1073,6 +1140,10 @@ main() {
         # Perform minimal checks needed for update
         check_root
         detect_os
+        
+        # An older Posterrama may run on a Node.js that the new version no longer supports.
+        # Do this before the code changes, so a failure leaves the current install running.
+        install_nodejs
         
         # Run update
         update_posterrama

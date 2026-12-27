@@ -5,7 +5,7 @@ const updater = require('../../utils/updater');
 
 /**
  * Goal: Cover validation failure branch (simulate checksum/hash mismatch) and ensure
- * rollback is attempted after a validation error occurring post-backup & download.
+ * no rollback is attempted after a validation error occurring post-backup & download.
  *
  * Rationale: Existing tests cover rollback after applyUpdate failure, but not the
  * earlier failure window during validateDownload. This exercises the catch block
@@ -39,7 +39,7 @@ describe('updater validation failure rollback path', () => {
         updater.checkForUpdates = origCheck;
     });
 
-    test('rollback invoked when validateDownload throws (simulated checksum mismatch)', async () => {
+    test('no rollback when validateDownload throws (simulated checksum mismatch)', async () => {
         const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-updater-validate-'));
         const backupDir = path.join(tmpRoot, 'backup');
         fs.mkdirSync(backupDir, { recursive: true });
@@ -60,8 +60,8 @@ describe('updater validation failure rollback path', () => {
         expect(updater.createBackup).toHaveBeenCalled();
         expect(updater.downloadUpdate).toHaveBeenCalled();
         expect(updater.validateDownload).toHaveBeenCalled();
-        // Because backupPath is set prior to validation, rollback should be attempted
-        expect(updater.rollback).toHaveBeenCalled();
+        // Services and files are untouched at this point: a rollback would only cause downtime
+        expect(updater.rollback).not.toHaveBeenCalled();
         expect(updater.updateStatus.phase).toBe('error');
         expect(updater.updateStatus.error).toMatch(/checksum mismatch/i);
         expect(updater.updateStatus.message).toMatch(/Update failed/i);

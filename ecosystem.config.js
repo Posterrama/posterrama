@@ -13,6 +13,12 @@ function loadEnvFile() {
 
     if (fs.existsSync(envPath)) {
         const envContent = fs.readFileSync(envPath, 'utf8');
+        try {
+            // The server reads .env with the same parser, so quotes and comments mean the same
+            return require('dotenv').parse(envContent);
+        } catch (_) {
+            // Dependencies are not installed yet: read the simple cases below
+        }
         const lines = envContent.split('\n');
 
         for (const line of lines) {
@@ -56,6 +62,7 @@ module.exports = {
             // Force environment update on restart
             restart_delay: 1000,
             max_memory_restart: '8192M', // Restart if memory exceeds 8GB
+            kill_timeout: 7000, // Time to finish requests and save data (server.js needs up to 5s)
         },
     ],
 };
