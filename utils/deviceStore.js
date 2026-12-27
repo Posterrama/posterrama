@@ -42,10 +42,25 @@ const fileStore = new SafeFileStore(storePath, {
 
 let writeQueue = Promise.resolve();
 let cache = null; // in-memory cache of devices
+let loading = null; // shared promise while the store is being read from disk
+let replacing = null; // pending while replaceFile() swaps the file on disk
 
 async function readAll() {
+    // Wait for a running replacement, so changes are applied to the new devices
+    while (replacing) await replacing;
     if (cache) return cache;
 
+    // Concurrent callers must share one array: with separate copies the last write would
+    // drop the changes made in the others.
+    if (!loading) {
+        loading = loadFromDisk().finally(() => {
+            loading = null;
+        });
+    }
+    return loading;
+}
+
+async function loadFromDisk() {
     try {
         // SafeFileStore handles corruption detection and backup recovery
         const data = await fileStore.read();
@@ -96,6 +111,45 @@ async function writeAll(devices) {
         }
     });
     return writeQueue;
+}
+
+/**
+ * Reset in-memory cache so the next read comes from disk.
+ * Does not stop writes that are already queued; use replaceFile() to swap the file safely.
+ */
+function resetCache() {
+    cache = null;
+}
+
+/**
+ * Replace the store file from outside this module (e.g. restore from a backup).
+ * Queued writes finish first and new reads and changes wait until the file is replaced, so
+ * heartbeats cannot write the old devices back over it. If `replace` fails, the current
+ * devices stay active.
+ * @param {() => Promise<any>} replace - Puts the new file in place; must not call this store
+ * @returns {Promise<any>} Result of `replace`
+ */
+async function replaceFile(replace) {
+    while (replacing) await replacing;
+    let done = () => {};
+    replacing = new Promise(resolve => {
+        done = () => resolve(undefined);
+    });
+    try {
+        if (loading) await loading;
+        // Callers that already received the devices queue their write before this resumes
+        await new Promise(resolve => setImmediate(resolve));
+        // A failed write was already reported to its caller, and would block all later writes
+        await writeQueue.catch(() => {});
+        writeQueue = Promise.resolve();
+
+        const result = await replace();
+        resetCache();
+        return result;
+    } finally {
+        replacing = null;
+        done();
+    }
 }
 
 function hashSecret(secret) {
@@ -403,8 +457,10 @@ async function deleteDevice(id) {
         }
     }
 
-    const next = all.filter(d => d.id !== id);
-    const removed = next.length !== all.length;
+    // Read again: the store may have been replaced during the write above
+    const current = await readAll();
+    const next = current.filter(d => d.id !== id);
+    const removed = next.length !== current.length;
     if (removed) {
         await writeAll(next);
         // Clear any queued commands for this device
@@ -627,5 +683,7 @@ module.exports = {
     revokePairingCode,
     getActivePairings,
     mergeDevices,
+    resetCache,
+    replaceFile,
     deviceEvents, // Export EventEmitter for MQTT and other integrations
 };
