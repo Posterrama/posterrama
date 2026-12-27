@@ -35,7 +35,7 @@ module.exports = function createAdminConfigRouter({
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
     wsHub,
-    apiCache,
+    cacheManager,
     ApiError,
     asyncHandler,
     isAuthenticated,
@@ -596,15 +596,10 @@ module.exports = function createAdminConfigRouter({
                 }, 0);
             }
 
-            // Invalidate /get-config cache so changes are immediately visible
-            try {
-                if (apiCache && typeof apiCache.clearPattern === 'function') {
-                    apiCache.clearPattern('/get-config');
-                    logger.debug('Cleared /get-config cache after config update');
-                }
-            } catch (cacheErr) {
-                logger.warn('Cache invalidation failed', { error: cacheErr?.message });
-            }
+            // Drop cached /get-config responses so changes are immediately visible. clear() takes
+            // the part of the key before the first ":", and these keys look like
+            // "GET:/get-config?...".
+            cacheManager.clear('GET');
 
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({

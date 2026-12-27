@@ -2721,7 +2721,7 @@ const adminConfigRouter = createAdminConfigRouter({
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
     wsHub,
-    apiCache,
+    cacheManager,
     ApiError,
     asyncHandler,
     isAuthenticated,

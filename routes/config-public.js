@@ -8,6 +8,8 @@ const logger = require('../utils/logger');
 const deepMerge = require('../utils/deep-merge');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 
+const NO_STORE = 'no-store, no-cache, must-revalidate, proxy-revalidate';
+
 /**
  * @typedef {Object} ConfigRequestExtensions
  * @property {boolean} [deviceBypass] - Device bypass mode enabled
@@ -103,7 +105,8 @@ module.exports = function createConfigPublicRouter({
         validateGetConfigQuery,
         cacheMiddleware({
             ttl: 30000, // 30 seconds
-            cacheControl: 'public, max-age=30',
+            // Only the server may cache: it drops its copy when settings change, browsers cannot
+            cacheControl: NO_STORE,
             // Vary on device-identifying headers so cache doesn't bleed across devices
             varyHeaders: [
                 'Accept-Encoding',
@@ -141,7 +144,7 @@ module.exports = function createConfigPublicRouter({
         async (/** @type {ConfigRequest} */ req, res) => {
             // /get-config is dynamic per device/profile and should never be cached by the browser
             // or intermediary proxies. We may still do short server-side caching when allowed.
-            res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.set('Cache-Control', NO_STORE);
             res.set('Pragma', 'no-cache');
             res.set('Expires', '0');
 
@@ -701,7 +704,7 @@ module.exports = function createConfigPublicRouter({
                 // ignore
             }
             // Prevent caching of config (important for profile-based settings)
-            res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.set('Cache-Control', NO_STORE);
             res.set('Pragma', 'no-cache');
             res.set('Expires', '0');
             res.json(safeObjToSend);
