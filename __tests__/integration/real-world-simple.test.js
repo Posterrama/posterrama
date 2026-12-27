@@ -5,10 +5,17 @@
  * Focused on API endpoints that work reliably in test environment.
  */
 
+const fs = require('fs');
+const path = require('path');
 const request = require('supertest');
-const credentials = require('../../private/test-credentials.json');
 
-describe('Real World Integration - API Tests', () => {
+// Real credentials are never committed, so this suite only runs where they exist (not in CI)
+const credentialsPath = path.join(__dirname, '../../private/test-credentials.json');
+const hasCredentials = fs.existsSync(credentialsPath);
+const credentials = hasCredentials ? JSON.parse(fs.readFileSync(credentialsPath, 'utf8')) : null;
+const describeWithCredentials = hasCredentials ? describe : describe.skip;
+
+describeWithCredentials('Real World Integration - API Tests', () => {
     let app;
 
     beforeAll(() => {
