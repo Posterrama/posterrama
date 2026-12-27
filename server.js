@@ -3726,6 +3726,8 @@ const configBackupsRouter = createConfigBackupsRouter({
     cfgReadSchedule,
     cfgWriteSchedule,
     broadcastAdminEvent,
+    profilesStore,
+    cacheManager,
 });
 app.use('/', configBackupsRouter);
 

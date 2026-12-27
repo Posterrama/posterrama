@@ -180,7 +180,8 @@ async function deleteProfile(id) {
 }
 
 /**
- * Reset in-memory cache (for testing)
+ * Reset in-memory cache so the next read comes from disk
+ * (used after profiles.json is restored from a backup, and in tests)
  */
 function resetCache() {
     cache = null;

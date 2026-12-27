@@ -3233,9 +3233,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                   ? 'fa-layer-group'
                                   : f.name === 'devices.json'
                                     ? 'fa-display'
-                                    : f.name === '.env'
-                                      ? 'fa-key'
-                                      : 'fa-file-alt';
+                                    : f.name === 'profiles.json'
+                                      ? 'fa-id-card'
+                                      : f.name === '.env'
+                                        ? 'fa-key'
+                                        : 'fa-file-alt';
                         const subtitle =
                             f.name === 'config.json'
                                 ? 'Application settings'
@@ -3243,9 +3245,11 @@ window.COLOR_PRESETS = COLOR_PRESETS;
                                   ? 'Default device configuration'
                                   : f.name === 'devices.json'
                                     ? 'Registered devices list'
-                                    : f.name === '.env'
-                                      ? 'Environment variables (API keys, secrets)'
-                                      : f.name;
+                                    : f.name === 'profiles.json'
+                                      ? 'Device profiles and their display settings'
+                                      : f.name === '.env'
+                                        ? 'Environment variables (API keys, secrets)'
+                                        : f.name;
                         row.innerHTML = `
                             <div class="file-left">
                                 <i class="fas ${icon}"></i>
