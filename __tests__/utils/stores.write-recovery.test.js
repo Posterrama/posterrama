@@ -84,7 +84,6 @@ describe.each(STORES)('$name after a failed write', ({ envKey, load, patch }) =>
                 if (nr === 2) throw diskFull;
             });
 
-        await store.getAll(); // load the cache, so all changes share one array
         const results = await Promise.allSettled([
             patch(store, 'a', { name: 'A2' }),
             patch(store, 'b', { name: 'B2' }),
