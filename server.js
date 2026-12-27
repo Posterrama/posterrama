@@ -5782,7 +5782,7 @@ app.get(
                 typeof jfCfg.port !== 'undefined' &&
                 (jfCfg.token || process.env[jfCfg.tokenEnvVar])
             );
-            const tmdbConfigured = !!tmdbCfg.apiKey;
+            const tmdbConfigured = !!tmdbCfg.apiKey && tmdbCfg.apiKey !== 'your-api-key-here';
 
             const lf = global.sourceLastFetch || {};
             const fetchedAt = source => lf[source]?.timestamp || null;
