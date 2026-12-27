@@ -6,6 +6,17 @@ const logger = require('../utils/logger');
 const { logSourceError } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
 
+const REQUEST_TIMEOUT_MS = 15000;
+
+/**
+ * Hide the API key in a URL or error message before it is logged.
+ * @param {string} text
+ * @returns {string}
+ */
+function redactApiKey(text) {
+    return String(text).replace(/api_key=[^&\s"']+/g, 'api_key=***');
+}
+
 class TMDBSource {
     constructor(sourceConfig, shuffleArray, isDebug) {
         this.source = sourceConfig;
@@ -30,6 +41,9 @@ class TMDBSource {
         // Cached media items
         /** @type {Array|null} */
         this.cachedMedia = null;
+        // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
+        /** @type {Array<{type: string, message: string}>} */
+        this.fetchErrors = [];
 
         // Performance metrics
         this.metrics = {
@@ -94,6 +108,33 @@ class TMDBSource {
     }
 
     /**
+     * Fetch with a timeout, so a stalled connection cannot hold up a playlist refresh.
+     * @param {string} url
+     * @returns {Promise<Response>}
+     */
+    async request(url) {
+        try {
+            return await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        } catch (error) {
+            if (/api_key=/.test(error?.message)) error.message = redactApiKey(error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Whether the configured category has items of this media type. Categories for one type
+     * (tv_*, trending_movie_*, discover_tv, ...) must not be queried for the other one.
+     * @param {string} type - The type of media ('movie' or 'tv').
+     * @returns {boolean}
+     */
+    servesType(type) {
+        const category = this.source.category || 'popular';
+        if (/^(tv_|trending_tv|discover_tv)/.test(category)) return type === 'tv';
+        if (/^(trending_movie|discover_movie)/.test(category)) return type === 'movie';
+        return true;
+    }
+
+    /**
      * Fetches and caches genre mappings from TMDB.
      * @param {string} type - The type of media ('movie' or 'tv').
      * @returns {Promise<Map>} A promise that resolves to a Map of genre ID to name.
@@ -125,7 +166,7 @@ class TMDBSource {
             const endpoint = type === 'movie' ? '/genre/movie/list' : '/genre/tv/list';
             const response = await executeWithRetry(
                 () =>
-                    fetch(
+                    this.request(
                         `${this.baseUrl}${endpoint}?api_key=${this.source.apiKey}&language=en-US`
                     ),
                 {
@@ -209,7 +250,7 @@ class TMDBSource {
             if (Date.now() - cached.timestamp < this.cacheTTL) {
                 if (this.isDebug) {
                     logger.debug(
-                        `[TMDBSource:${this.source.name}] Using cached response for ${url}`
+                        `[TMDBSource:${this.source.name}] Using cached response for ${redactApiKey(url)}`
                     );
                 }
                 // Reflect last data readiness time even when served from cache
@@ -226,11 +267,11 @@ class TMDBSource {
         try {
             await this.rateLimitDelay();
             const response = await executeWithRetry(
-                () => fetch(url),
+                () => this.request(url),
                 {
                     source: 'tmdb',
                     operation: 'cachedApiRequest',
-                    params: { url },
+                    params: { url: redactApiKey(url) },
                 },
                 { maxRetries: 0 } // Disable retry here, use existing custom retry logic
             );
@@ -309,7 +350,7 @@ class TMDBSource {
                 operation: 'cachedApiRequest',
                 error,
                 metadata: {
-                    url: url.replace(/api_key=[^&]+/, 'api_key=***'),
+                    url: redactApiKey(url),
                     retryCount,
                     maxRetries: this.maxRetries,
                 },
@@ -325,7 +366,8 @@ class TMDBSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(type, count) {
-        if (count === 0) return [];
+        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
+        if (count === 0 || !this.servesType(type)) return [];
 
         if (this.isDebug) {
             logger.debug(
@@ -333,16 +375,22 @@ class TMDBSource {
             );
         }
 
+        const category = this.source.category || 'popular';
+
         try {
             // Fetch genre mapping first
             const genreMap = await this.fetchGenreMapping(type);
+            if (genreMap.size === 0 && this.source.genreFilter?.trim()) {
+                // The genre filter would silently drop every item
+                this.fetchErrors.push({ type, message: 'TMDB genre list unavailable' });
+            }
 
             let allItems = [];
             const itemsPerPage = 20; // TMDB returns max 20 per page
             const pagesToFetch = Math.ceil(count / itemsPerPage);
 
             // Special handling for latest endpoint (returns single item)
-            if (this.source.category === 'latest' || this.source.category === 'tv_latest') {
+            if (category === 'latest' || category === 'tv_latest') {
                 const endpoint = this.getEndpoint(type, 1);
                 const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
 
@@ -355,9 +403,11 @@ class TMDBSource {
                     logger.debug(
                         `[TMDBSource:${this.source.name}] Failed to fetch latest: ${error.message}`
                     );
+                    this.fetchErrors.push({ type, message: error.message });
                 }
             } else {
                 // Fetch multiple pages for other endpoints
+                let failuresInARow = 0;
                 for (let page = 1; page <= pagesToFetch && page <= 500; page++) {
                     const endpoint = this.getEndpoint(type, page);
                     const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
@@ -369,8 +419,8 @@ class TMDBSource {
                             // Filter results by media type for cross-category endpoints
                             let results = data.results;
                             if (
-                                this.source.category.startsWith('trending_all') ||
-                                this.source.category.startsWith('discover_')
+                                category.startsWith('trending_all') ||
+                                category.startsWith('discover_')
                             ) {
                                 results = results.filter(item => {
                                     if (type === 'movie') {
@@ -387,14 +437,18 @@ class TMDBSource {
                             allItems = allItems.concat(results);
                         }
 
+                        failuresInARow = 0;
                         // Stop if we have enough items
                         if (allItems.length >= count) break;
                     } catch (error) {
                         logger.debug(
                             `[TMDBSource:${this.source.name}] Failed to fetch page ${page}: ${error.message}`
                         );
-                        // Continue with next page instead of failing completely
-                        continue;
+                        this.fetchErrors.push({ type, message: error.message });
+                        // Continue with next page instead of failing completely, unless TMDB
+                        // seems to be unreachable
+                        failuresInARow++;
+                        if (failuresInARow >= 2) break;
                     }
                 }
             }
@@ -417,8 +471,7 @@ class TMDBSource {
             const selectedItems = count > 0 ? shuffledItems.slice(0, count) : shuffledItems;
 
             // Check if this is a streaming-related category to include streaming data
-            const includeStreaming =
-                this.source.category && this.source.category.includes('streaming');
+            const includeStreaming = category.includes('streaming');
 
             // Process items (async if streaming data needed)
             let processedItems;
@@ -458,6 +511,7 @@ class TMDBSource {
                     apiKey: this.source.apiKey ? '***' : 'missing',
                 },
             });
+            this.fetchErrors.push({ type, message: error.message });
             return [];
         }
     }
@@ -653,7 +707,7 @@ class TMDBSource {
         try {
             await this.rateLimitDelay();
             const url = `${this.baseUrl}/${mediaType}/${itemId}/watch/providers?api_key=${this.source.apiKey}`;
-            const response = await executeWithRetry(() => fetch(url), {
+            const response = await executeWithRetry(() => this.request(url), {
                 source: 'tmdb',
                 operation: 'fetchStreamingProviders',
                 params: { mediaType, itemId },

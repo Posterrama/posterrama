@@ -3,12 +3,49 @@
  * Handles fetching and processing media from a Jellyfin server.
  */
 const logger = require('../utils/logger');
+const { qualityFromSize } = require('../utils/video-quality');
 const { RequestDeduplicator } = require('../utils/request-deduplicator');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
 
-// Initialize deduplicator for Jellyfin requests
-const deduplicator = new RequestDeduplicator({ keyPrefix: 'jellyfin' });
+// Initialize deduplicator for Jellyfin requests. The HTTP client enforces the timeout of each
+// attempt; this one spans all retries together, so it only guards against a request that hangs.
+const deduplicator = new RequestDeduplicator({ keyPrefix: 'jellyfin', timeout: 15 * 60 * 1000 });
+
+// Optional item fields to request; the same list for every page of a library
+const ITEM_FIELDS = [
+    'Genres',
+    'Overview',
+    'CommunityRating',
+    'OfficialRating',
+    'UserData',
+    'ProductionYear',
+    'RunTimeTicks',
+    'Taglines',
+    'OriginalTitle',
+    'ImageTags',
+    'BackdropImageTags',
+    'MediaStreams',
+    'MediaSources',
+    'People',
+    'Studios',
+    'ProviderIds',
+    'Path',
+    'DateCreated',
+    'CriticRating',
+    'ParentId',
+    'SeriesId',
+    'SeasonId',
+    'IndexNumber',
+    'ParentIndexNumber',
+    'ChildCount',
+    'RecursiveItemCount',
+    'LockedFields',
+    'Status',
+    'AirTime',
+    'AirDays',
+    'EndDate',
+];
 
 class JellyfinSource {
     constructor(
@@ -32,6 +69,9 @@ class JellyfinSource {
         // Cached media items
         /** @type {Array|null} */
         this.cachedMedia = null;
+        // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
+        /** @type {Array<{type: string, message: string}>} */
+        this.fetchErrors = [];
 
         // Debug: log rating filters configuration
         if (this.isDebug) {
@@ -129,6 +169,7 @@ class JellyfinSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(libraryNames, type, count) {
+        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
         if (!libraryNames || libraryNames.length === 0 || count === 0) {
             return [];
         }
@@ -185,39 +226,7 @@ class JellyfinSource {
                                 parentId: library.id,
                                 includeItemTypes: type === 'movie' ? ['Movie'] : ['Series'],
                                 recursive: true,
-                                fields: [
-                                    'Genres',
-                                    'Overview',
-                                    'CommunityRating',
-                                    'OfficialRating',
-                                    'UserData',
-                                    'ProductionYear',
-                                    'RunTimeTicks',
-                                    'Taglines',
-                                    'OriginalTitle',
-                                    'ImageTags',
-                                    'BackdropImageTags',
-                                    'MediaStreams',
-                                    'MediaSources',
-                                    'People',
-                                    'Studios',
-                                    'ProviderIds',
-                                    'Path',
-                                    'Chapters',
-                                    'CriticRating',
-                                    'ParentId',
-                                    'SeriesId',
-                                    'SeasonId',
-                                    'IndexNumber',
-                                    'ParentIndexNumber',
-                                    'ChildCount',
-                                    'RecursiveItemCount',
-                                    'LockedFields',
-                                    'Status',
-                                    'AirTime',
-                                    'AirDays',
-                                    'EndDate',
-                                ],
+                                fields: ITEM_FIELDS,
                                 sortBy: [],
                                 limit: pageSize,
                                 startIndex: 0,
@@ -250,41 +259,7 @@ class JellyfinSource {
                                                 includeItemTypes:
                                                     type === 'movie' ? ['Movie'] : ['Series'],
                                                 recursive: true,
-                                                fields: firstPage.Items?.[0]
-                                                    ? Object.keys(firstPage.Items[0])
-                                                    : [
-                                                          'Genres',
-                                                          'Overview',
-                                                          'CommunityRating',
-                                                          'OfficialRating',
-                                                          'UserData',
-                                                          'ProductionYear',
-                                                          'RunTimeTicks',
-                                                          'Taglines',
-                                                          'OriginalTitle',
-                                                          'ImageTags',
-                                                          'BackdropImageTags',
-                                                          'MediaStreams',
-                                                          'MediaSources',
-                                                          'People',
-                                                          'Studios',
-                                                          'ProviderIds',
-                                                          'Path',
-                                                          'Chapters',
-                                                          'CriticRating',
-                                                          'ParentId',
-                                                          'SeriesId',
-                                                          'SeasonId',
-                                                          'IndexNumber',
-                                                          'ParentIndexNumber',
-                                                          'ChildCount',
-                                                          'RecursiveItemCount',
-                                                          'LockedFields',
-                                                          'Status',
-                                                          'AirTime',
-                                                          'AirDays',
-                                                          'EndDate',
-                                                      ],
+                                                fields: ITEM_FIELDS,
                                                 sortBy: [],
                                                 limit: pageSize,
                                                 startIndex,
@@ -301,6 +276,7 @@ class JellyfinSource {
                                     );
                                 const dedupKey = this.deduplicator.generateKey(
                                     'page',
+                                    type,
                                     library.id,
                                     startIndex,
                                     this.server.name
@@ -310,12 +286,26 @@ class JellyfinSource {
                                 );
                             }
 
-                            const batchResults = await Promise.all(batchPromises);
-                            batchResults.forEach(page => {
-                                if (page?.Items) {
-                                    libraryItems.push(...page.Items);
+                            // Keep the pages that did arrive when one of them fails
+                            const batchResults = await Promise.allSettled(batchPromises);
+                            /** @type {any} */
+                            let pageError = null;
+                            batchResults.forEach(result => {
+                                if (result.status === 'rejected') {
+                                    pageError = result.reason;
+                                } else if (result.value?.Items) {
+                                    libraryItems.push(...result.value.Items);
                                 }
                             });
+                            if (pageError) {
+                                const message = pageError?.message || String(pageError);
+                                logger.error(
+                                    `[JellyfinSource:${this.server.name}] Library "${name}" is incomplete (${libraryItems.length}/${totalItems} items):`,
+                                    { error: message, type }
+                                );
+                                this.fetchErrors.push({ type, message: `${name}: ${message}` });
+                                break;
+                            }
 
                             if (this.isDebug) {
                                 logger.debug(
@@ -340,6 +330,7 @@ class JellyfinSource {
                             type,
                         }
                     );
+                    this.fetchErrors.push({ type, message: `${name}: ${libraryError.message}` });
                     return [];
                 }
             });
@@ -472,14 +463,14 @@ class JellyfinSource {
 
             // Next stage: rating/quality/RT filters
             filteredItems = filteredItems.filter(item => {
-                // Apply Rotten Tomatoes minimum score filter using CommunityRating
-                if (this.rtMinScore > 0 && item.CommunityRating) {
-                    // CommunityRating is typically 0-10, convert RT percentage to 0-10 scale for comparison
-                    const rtScoreAsRating = this.rtMinScore / 10; // Convert percentage to 0-10 scale
-                    if (item.CommunityRating < rtScoreAsRating) {
+                // Rotten Tomatoes minimum score (a percentage). Jellyfin keeps that score in
+                // CriticRating; CommunityRating (0-10) stands in for it when there is none.
+                if (this.rtMinScore > 0) {
+                    const score = item.CriticRating || (item.CommunityRating || 0) * 10;
+                    if (score && score < this.rtMinScore) {
                         if (this.isDebug) {
                             logger.debug(
-                                `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - CommunityRating ${item.CommunityRating} below threshold ${rtScoreAsRating}`
+                                `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - score ${score} below threshold ${this.rtMinScore}`
                             );
                         }
                         return false;
@@ -505,20 +496,10 @@ class JellyfinSource {
                                     stream => stream.Type === 'Video'
                                 );
                                 if (videoStream && videoStream.Height) {
-                                    const height = videoStream.Height;
-
-                                    // Map video height to standardized quality labels
-                                    if (height <= 576) {
-                                        itemQuality = 'SD';
-                                    } else if (height <= 720) {
-                                        itemQuality = '720p';
-                                    } else if (height <= 1080) {
-                                        itemQuality = '1080p';
-                                    } else if (height >= 2160) {
-                                        itemQuality = '4K';
-                                    } else {
-                                        itemQuality = `${height}p`;
-                                    }
+                                    itemQuality = qualityFromSize(
+                                        videoStream.Width,
+                                        videoStream.Height
+                                    );
                                     break; // Use first video stream found
                                 }
                             }
@@ -590,7 +571,7 @@ class JellyfinSource {
                     }
 
                     // Official rating filter (MPAA ratings)
-                    if (filters.allowedOfficialRatings && item.OfficialRating) {
+                    if (filters.allowedOfficialRatings?.length && item.OfficialRating) {
                         if (!filters.allowedOfficialRatings.includes(item.OfficialRating)) {
                             if (this.isDebug) {
                                 logger.debug(
@@ -677,10 +658,11 @@ class JellyfinSource {
                 if (this.server.qualityFilter) {
                     logger.warn(`  - qualityFilter: "${this.server.qualityFilter}"`);
                 }
-                if (this.server.ratingFilter || this.server.ratingFilters) {
-                    logger.warn(
-                        `  - ratingFilter: ${JSON.stringify(this.server.ratingFilter || this.server.ratingFilters)}`
-                    );
+                if (this.server.ratingFilter?.length) {
+                    logger.warn(`  - ratingFilter: ${JSON.stringify(this.server.ratingFilter)}`);
+                }
+                if (this.server.ratingFilters) {
+                    logger.warn(`  - ratingFilters: ${JSON.stringify(this.server.ratingFilters)}`);
                 }
                 if (this.rtMinScore > 0) {
                     logger.warn(`  - rtMinScore: ${this.rtMinScore}`);

@@ -25,7 +25,12 @@ const socketToDevice = new WeakMap(); // ws -> deviceId
 
 let wss = null;
 
-// Pending command acknowledgements: id -> { resolve, reject, timer, deviceId }
+// Half-open detection: ping every interval, terminate sockets that did not answer the previous ping
+const PING_INTERVAL_MS = 30000;
+const awaitingPong = new WeakSet();
+let pingTimer = null;
+
+// Pending command acknowledgements: id -> { resolve, reject, timer, deviceId, ws }
 const pendingAcks = new Map();
 
 // Rate limiter for WebSocket messages (Issue #5 fix)
@@ -77,6 +82,41 @@ function closeSocket(ws, code = 1008, reason = 'Policy violation') {
             readyState: ws.readyState,
         });
     }
+}
+
+/**
+ * Ping all device sockets and terminate the ones that never answered the previous ping
+ * (power loss, unplugged network). Terminating triggers 'close', which unregisters the device.
+ * @private
+ */
+function pingDevices() {
+    for (const [deviceId, ws] of deviceToSocket) {
+        if (ws.readyState !== WebSocket.OPEN) continue;
+        try {
+            if (awaitingPong.has(ws)) {
+                logger.debug('[WS] No pong received, terminating half-open connection', {
+                    deviceId,
+                });
+                ws.terminate();
+            } else {
+                awaitingPong.add(ws);
+                ws.ping();
+            }
+        } catch (e) {
+            logger.debug('[WS] Ping failed', { error: e.message, deviceId });
+        }
+    }
+}
+
+/**
+ * Client address for logging. Matches Express `trust proxy: 1`: only the entry added by the nearest
+ * proxy (the last one) counts, because clients can put anything in front of it.
+ * @private
+ */
+function getClientIp(req) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const list = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded || '').split(',');
+    return list[list.length - 1].trim() || req.socket.remoteAddress;
 }
 
 /**
@@ -147,7 +187,9 @@ function registerConnection(ws, deviceId) {
 function unregister(ws) {
     const deviceId = socketToDevice.get(ws);
     if (deviceId) {
-        deviceToSocket.delete(deviceId);
+        // A replaced socket closes after its successor registered; that must not disconnect the device
+        const isCurrent = deviceToSocket.get(deviceId) === ws;
+        if (isCurrent) deviceToSocket.delete(deviceId);
         socketToDevice.delete(ws);
 
         // Record WebSocket disconnection metrics (Q2 2026 optimization)
@@ -155,10 +197,10 @@ function unregister(ws) {
             metrics.recordWsConnectionChange(-1);
         }
 
-        // Clean up any pending acks for this device (fail them fast)
+        // Clean up any pending acks for this connection (fail them fast)
         let cleanedUpAcks = 0;
         for (const [id, p] of pendingAcks) {
-            if (p.deviceId === deviceId) {
+            if (p.ws === ws) {
                 try {
                     clearTimeout(p.timer);
                 } catch (e) {
@@ -180,6 +222,11 @@ function unregister(ws) {
                 }
                 cleanedUpAcks++;
             }
+        }
+
+        if (!isCurrent) {
+            logger.debug('WebSocket: Replaced connection closed', { deviceId, cleanedUpAcks });
+            return;
         }
 
         // Cleanup rate limiter tracking (Issue #5 fix)
@@ -291,7 +338,7 @@ function sendCommandAwait(deviceId, { type, payload, timeoutMs }) {
             pendingAcks.delete(id);
             reject(new Error('ack_timeout'));
         }, effectiveTimeout);
-        pendingAcks.set(id, { resolve, reject, timer, deviceId });
+        pendingAcks.set(id, { resolve, reject, timer, deviceId, ws });
         try {
             sendJson(ws, msg);
         } catch (e) {
@@ -346,10 +393,12 @@ function init(httpServer, { path = '/ws/devices', verifyDevice = () => false } =
     wss = new WebSocket.Server({ server: httpServer, path });
     logger.info(`[WS] Device WebSocket listening on ${path}`);
 
+    pingTimer = setInterval(pingDevices, PING_INTERVAL_MS);
+    if (typeof pingTimer.unref === 'function') pingTimer.unref();
+    wss.on('close', () => clearInterval(pingTimer));
+
     wss.on('connection', (ws, req) => {
-        const forwarded = req.headers['x-forwarded-for'];
-        const forwardedStr = Array.isArray(forwarded) ? forwarded[0] : forwarded || '';
-        const ip = forwardedStr.split(',')[0].trim() || req.socket.remoteAddress;
+        const ip = getClientIp(req);
         logger.debug('[WS] connection from', ip);
 
         // State machine: pending -> authenticating -> authenticated -> failed
@@ -448,7 +497,10 @@ function init(httpServer, { path = '/ws/devices', verifyDevice = () => false } =
             // Future: handle other client->server messages (e.g., state reports)
         }
 
+        ws.on('pong', () => awaitingPong.delete(ws));
+
         ws.on('message', async data => {
+            awaitingPong.delete(ws);
             try {
                 // Check message size (Issue #5 fix)
                 const buffer = /** @type {Buffer} */ (data);

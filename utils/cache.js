@@ -48,7 +48,14 @@ class CacheManager {
             updateAgeOnGet: true, // LRU behavior
             updateAgeOnHas: false,
             allowStale: false,
+            // Called for every entry that leaves L1, also when the LRU evicts or expires it
+            dispose: (entry, key, reason) => {
+                if (this._movingTier) return;
+                this.releaseMemory(entry);
+                if (reason === 'evict' || reason === 'expire') this.clearTimer(key);
+            },
         });
+        this._movingTier = false;
 
         // L2: Warm tier - moderately accessed, in-memory
         /** @type {Map<string, CacheEntry>} */
@@ -286,7 +293,9 @@ class CacheManager {
                 if (this.l2Cache.size < this.config.l2MaxSize) {
                     entry.accessCount = 0; // Reset access count on demotion
                     this.l2Cache.set(key, entry);
+                    this._movingTier = true;
                     this.l1Cache.delete(key);
+                    this._movingTier = false;
                     this.stats.demotions++;
                     demoted++;
                     logger.debug('Demoted L1 → L2', { key, age });
@@ -321,6 +330,36 @@ class CacheManager {
                 l3Size: this.l3Cache.size,
             });
         }
+    }
+
+    /**
+     * Subtract an entry that left the cache from the memory total
+     */
+    releaseMemory(entry) {
+        const size = entry?.sizeBytes || 0;
+        this.memoryUsage.totalBytes = Math.max(0, this.memoryUsage.totalBytes - size);
+    }
+
+    /**
+     * Cancel the expiry timer of a key
+     */
+    clearTimer(key) {
+        clearTimeout(this.timers.get(key));
+        this.timers.delete(key);
+    }
+
+    /**
+     * Remove a key from the L2 and L3 tiers
+     */
+    deleteFromLowerTiers(key) {
+        let deleted = false;
+        for (const tier of [this.l2Cache, this.l3Cache]) {
+            if (!tier.has(key)) continue;
+            this.releaseMemory(tier.get(key));
+            tier.delete(key);
+            deleted = true;
+        }
+        return deleted;
     }
 
     /**
@@ -494,11 +533,8 @@ class CacheManager {
 
             const entrySize = this.calculateEntrySize(value);
 
-            // Update memory tracking (Issue #4 fix)
-            const existingEntry = this.cache.get(key);
-            if (existingEntry?.sizeBytes) {
-                this.memoryUsage.totalBytes -= existingEntry.sizeBytes;
-            }
+            // An older copy in L1 is released by the LRU cache itself
+            this.deleteFromLowerTiers(key);
 
             const ttlMs = typeof ttl === 'number' ? ttl : this.config.defaultTTL;
             const expiresAt = Date.now() + ttlMs;
@@ -517,15 +553,13 @@ class CacheManager {
 
             // LRU cache handles eviction automatically when maxSize is reached
             this.cache.set(key, entry, { ttl: ttlMs > 0 ? ttlMs : undefined });
-            this.memoryUsage.totalBytes += entrySize;
+            if (this.cache.peek(key) === entry) this.memoryUsage.totalBytes += entrySize;
             this.memoryUsage.largestEntry = Math.max(this.memoryUsage.largestEntry, entrySize);
 
             // Manual timer for backward compatibility (LRU has built-in TTL)
             if (ttlMs > 0 && this.timers) {
                 // Clear existing timer if updating
-                if (this.timers.has(key)) {
-                    clearTimeout(this.timers.get(key));
-                }
+                this.clearTimer(key);
                 const timer = setTimeout(() => {
                     this.delete(key);
                     logger.debug('Cache entry expired', { key });
@@ -651,29 +685,10 @@ class CacheManager {
      */
     delete(key) {
         try {
-            // Update memory tracking before delete (Issue #4 fix)
-            const entry = this.cache.get(key);
-            if (entry?.sizeBytes) {
-                this.memoryUsage.totalBytes -= entry.sizeBytes;
-            }
+            this.clearTimer(key);
 
-            // Clear timer
-            if (this.timers.has(key)) {
-                clearTimeout(this.timers.get(key));
-                this.timers.delete(key);
-            }
-
-            let deleted = false;
-
-            // Delete from all tiers if tiering enabled
-            if (this.config.enableTiering) {
-                deleted =
-                    this.l1Cache.delete(key) ||
-                    this.l2Cache.delete(key) ||
-                    this.l3Cache.delete(key);
-            } else {
-                deleted = this.cache.delete(key);
-            }
+            const deletedLower = this.deleteFromLowerTiers(key);
+            const deleted = this.cache.delete(key) || deletedLower;
 
             if (deleted) {
                 this.stats.deletes++;
@@ -697,7 +712,10 @@ class CacheManager {
 
             if (type) {
                 // Clear specific type (keys that start with type:)
-                for (const key of this.cache.keys()) {
+                const keys = [this.cache, this.l2Cache, this.l3Cache].flatMap(tier => [
+                    ...tier.keys(),
+                ]);
+                for (const key of keys) {
                     if (key.startsWith(`${type}:`)) {
                         this.delete(key);
                         cleared++;
@@ -710,8 +728,10 @@ class CacheManager {
                     clearTimeout(timer);
                 }
 
-                cleared = this.cache.size;
+                cleared = this.cache.size + this.l2Cache.size + this.l3Cache.size;
                 this.cache.clear();
+                this.l2Cache.clear();
+                this.l3Cache.clear();
                 this.timers.clear();
                 this.memoryUsage.totalBytes = 0; // Reset memory tracking (Issue #4 fix)
                 logger.info('Cache cleared completely', { cleared });
@@ -1097,6 +1117,7 @@ function cacheMiddleware(options = {}) {
         keyGenerator = req => `${req.method}:${req.originalUrl}`,
         varyHeaders = ['Accept-Encoding', 'User-Agent'],
         cacheControl = 'public, max-age=300',
+        skipIf = () => false,
     } = options;
 
     return (req, res, next) => {
@@ -1104,7 +1125,8 @@ function cacheMiddleware(options = {}) {
         if (
             req.method !== 'GET' ||
             req.headers['cache-control'] === 'no-cache' ||
-            req.query.nocache === '1'
+            req.query.nocache === '1' ||
+            skipIf(req, res)
         ) {
             return next();
         }
@@ -1132,6 +1154,9 @@ function cacheMiddleware(options = {}) {
             if (cached.contentEncoding) {
                 headers['Content-Encoding'] = cached.contentEncoding;
             }
+            if (cached.contentType) {
+                headers['Content-Type'] = cached.contentType;
+            }
 
             res.set(headers);
 
@@ -1147,9 +1172,12 @@ function cacheMiddleware(options = {}) {
         // Intercept response to cache it
         const originalSend = res.send;
         const originalJson = res.json;
+        let sentAsJson = false;
 
         res.send = function (data) {
-            if (res.statusCode === 200) {
+            // Express' res.json() ends in res.send() with the serialized body; the object itself
+            // is cached already, so that a hit is sent as JSON again
+            if (res.statusCode === 200 && !sentAsJson) {
                 // Store the Content-Encoding header if present (for compressed responses)
                 const contentEncoding = res.getHeader('Content-Encoding');
                 const entry = cacheManager.set(cacheKey, data, ttl);
@@ -1157,6 +1185,7 @@ function cacheMiddleware(options = {}) {
                     entry.contentEncoding = contentEncoding;
                 }
                 if (entry) {
+                    entry.contentType = res.getHeader('Content-Type');
                     res.set({
                         'Cache-Control': cacheControl,
                         ETag: entry.etag,
@@ -1169,6 +1198,7 @@ function cacheMiddleware(options = {}) {
         };
 
         res.json = function (data) {
+            sentAsJson = true;
             if (res.statusCode === 200) {
                 // Store the Content-Encoding header if present (for compressed responses)
                 const contentEncoding = res.getHeader('Content-Encoding');
@@ -1259,6 +1289,7 @@ class CacheDiskManager {
 
     /**
      * Get available disk space
+     * @returns {Promise<number|null>} Free bytes, or null when it cannot be determined
      */
     async getFreeDiskSpace() {
         const now = Date.now();
@@ -1288,9 +1319,9 @@ class CacheDiskManager {
                 return freeBytes;
             } catch (error) {
                 logger.warn('Failed to get free disk space', { error: error?.message || error });
-                cached.valueBytes = 0;
-                cached.atMs = Date.now();
-                return 0;
+                // Unknown is not the same as full: 0 would make the cleanup delete every image
+                cached.valueBytes = null;
+                return null;
             } finally {
                 cached.inFlight = null;
             }
@@ -1311,9 +1342,9 @@ class CacheDiskManager {
             const freeDiskSpace = await this.getFreeDiskSpace();
 
             // Check if cleanup is needed
-            const needsCleanup =
-                usage.totalSizeBytes > this.maxSizeBytes ||
-                freeDiskSpace < this.minFreeDiskSpaceBytes;
+            const diskAlmostFull = freed =>
+                freeDiskSpace !== null && freeDiskSpace + freed < this.minFreeDiskSpaceBytes;
+            const needsCleanup = usage.totalSizeBytes > this.maxSizeBytes || diskAlmostFull(0);
 
             if (!needsCleanup) {
                 return {
@@ -1352,8 +1383,7 @@ class CacheDiskManager {
             // Delete files until we're within limits
             for (const file of fileStats) {
                 const shouldDelete =
-                    currentSize > this.maxSizeBytes ||
-                    freeDiskSpace + freedSpaceBytes < this.minFreeDiskSpaceBytes;
+                    currentSize > this.maxSizeBytes || diskAlmostFull(freedSpaceBytes);
 
                 if (!shouldDelete) break;
 

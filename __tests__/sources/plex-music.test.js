@@ -100,6 +100,29 @@ describe('PlexSource - Music Support', () => {
             });
         });
 
+        test('reads libraries with more than 1000 albums page by page', async () => {
+            const total = 2300;
+            mockPlexClient.query.mockImplementation(async path => {
+                const params = new URLSearchParams(path.split('?')[1]);
+                const start = Number(params.get('X-Plex-Container-Start') || 0);
+                const size = Math.min(1000, total - start);
+                return {
+                    MediaContainer: {
+                        totalSize: total,
+                        Metadata: Array.from({ length: size }, (_, i) => ({
+                            ratingKey: String(start + i),
+                            title: `Album ${start + i}`,
+                        })),
+                    },
+                };
+            });
+
+            const result = await plexSource.fetchMusic(['Music'], total + 1);
+
+            expect(mockPlexClient.query).toHaveBeenCalledTimes(3);
+            expect(new Set(result.map(album => album.title)).size).toBe(total);
+        });
+
         test('defaults to all music libraries when selection is empty', async () => {
             mockPlexClient.query.mockResolvedValue({
                 MediaContainer: {

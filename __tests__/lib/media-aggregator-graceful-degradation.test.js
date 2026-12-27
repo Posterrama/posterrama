@@ -3,7 +3,7 @@
  * Verifies that partial source failures don't break entire aggregation
  */
 
-const { getPlaylistMedia } = require('../../lib/media-aggregator');
+const { getPlaylistMedia, resetPreviousItems } = require('../../lib/media-aggregator');
 
 // Mock all source dependencies
 jest.mock('../../sources/plex.js');
@@ -25,6 +25,7 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        resetPreviousItems();
 
         mockLogger = {
             debug: jest.fn(),

@@ -487,4 +487,39 @@ describe('Utils Cache - HTTP Caching Middleware', () => {
             expect(mockNext).toHaveBeenCalled();
         });
     });
+
+    describe('In a real Express app', () => {
+        const express = require('express');
+        const request = require('supertest');
+        const makeApp = options => {
+            let calls = 0;
+            const app = express();
+            app.get('/json', cacheMiddleware(options), (req, res) => res.json({ calls: ++calls }));
+            app.get('/text', cacheMiddleware(options), (req, res) =>
+                res.type('text/css').send(`/* ${++calls} */`)
+            );
+            return app;
+        };
+
+        test('a cached answer has the same body and content type', async () => {
+            const app = makeApp();
+            for (const path of ['/json', '/text']) {
+                const miss = await request(app).get(path);
+                const hit = await request(app).get(path);
+                expect([miss.headers['x-cache'], hit.headers['x-cache']]).toEqual(['MISS', 'HIT']);
+                expect(hit.headers['content-type']).toBe(miss.headers['content-type']);
+                expect(hit.text).toBe(miss.text);
+            }
+        });
+
+        test('skipIf bypasses the cache', async () => {
+            const app = makeApp({
+                skipIf: req => req.query.cb !== undefined,
+                keyGenerator: () => 'k',
+            });
+            await request(app).get('/json');
+            expect((await request(app).get('/json')).body).toEqual({ calls: 1 });
+            expect((await request(app).get('/json?cb=1')).body).toEqual({ calls: 2 });
+        });
+    });
 });

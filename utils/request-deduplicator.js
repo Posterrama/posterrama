@@ -86,11 +86,12 @@ class RequestDeduplicator {
      * Execute request with timeout and cleanup
      */
     async _executeRequest(key, requestFn, timestamp) {
+        let timer = null;
         try {
             // Create timeout promise
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Request timeout')), this.config.timeout)
-            );
+            const timeoutPromise = new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Request timeout')), this.config.timeout);
+            });
 
             // Race between request and timeout
             const result = await Promise.race([requestFn(), timeoutPromise]);
@@ -125,6 +126,8 @@ class RequestDeduplicator {
             this.inFlight.delete(key);
 
             throw error;
+        } finally {
+            clearTimeout(timer);
         }
     }
 

@@ -174,4 +174,37 @@ describe('configBackup utilities', () => {
             retentionDays: 10,
         });
     });
+
+    test.each(['..', '../..', '.', '', 'x/../..', '20250101-000000/../..'])(
+        'refuses the backup id %p',
+        async id => {
+            const backups = require('../../utils/configBackup');
+            await backups.createBackup();
+            await fs.mkdir(path.join(root, 'backups', 'config'), { recursive: true });
+            await expect(backups.deleteBackup(id)).rejects.toThrow('Backup not found');
+            await expect(backups.restoreFile(id, 'config.json')).rejects.toThrow(
+                'Backup not found'
+            );
+            await expect(backups.updateBackupMetadata(id, { label: 'x' })).rejects.toThrow(
+                'Backup not found'
+            );
+            await expect(fs.stat(path.join(root, 'config.json'))).resolves.toBeDefined();
+            expect(await backups.listBackups()).toHaveLength(1);
+        }
+    );
+
+    test('saving the schedule never replaces a config.json it cannot read', async () => {
+        const { writeScheduleConfig } = require('../../utils/configBackup');
+        const file = path.join(root, 'config.json');
+        await writeScheduleConfig({ enabled: false });
+        expect(JSON.parse(await fs.readFile(file, 'utf8'))).toMatchObject({
+            foo: 'bar',
+            backups: { enabled: false },
+        });
+        await fs.writeFile(file, '{"foo": "bar", damaged');
+        await expect(writeScheduleConfig({ enabled: true })).rejects.toThrow(
+            /cannot read config.json/
+        );
+        expect(await fs.readFile(file, 'utf8')).toBe('{"foo": "bar", damaged');
+    });
 });

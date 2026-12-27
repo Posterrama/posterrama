@@ -70,7 +70,7 @@ class RommSource {
                 password = process.env[this.server.passwordEnvVar];
                 if (this.isDebug) {
                     logger.debug(
-                        `[RommSource:${this.server.name}] Using password from env var: ${this.server.passwordEnvVar}`
+                        `[RommSource:${this.server.name}] Using password from the environment`
                     );
                 }
             } else if (configPassword && !isPlaceholder) {
@@ -88,6 +88,7 @@ class RommSource {
             this.client = new RommHttpClient({
                 hostname,
                 port: Number(port),
+                protocol: url.protocol === 'https:' ? 'https' : undefined,
                 username: this.server.username,
                 password: password,
                 basePath: url.pathname !== '/' ? url.pathname : '',
@@ -438,33 +439,16 @@ class RommSource {
     }
 
     /**
-     * Apply filters to ROM list
-     * @param {Array} roms - Array of ROM objects
-     * @returns {Array} Filtered ROMs
+     * Translate the configured filters to query parameters of the RomM API
+     * @returns {Object} Parameters for RommHttpClient.getRoms
      */
-    applyFilters(roms) {
-        if (!this.server.filters) {
-            return roms;
-        }
-
-        let filtered = roms;
-
-        // Filter: Favorites only
-        if (this.server.filters.favouritesOnly) {
-            filtered = filtered.filter(rom => rom.rom_user?.is_favorite);
-        }
-
-        // Filter: Playable only
-        if (this.server.filters.playableOnly) {
-            filtered = filtered.filter(rom => rom.playable);
-        }
-
-        // Filter: Exclude unidentified
-        if (this.server.filters.excludeUnidentified) {
-            filtered = filtered.filter(rom => rom.is_identified);
-        }
-
-        return filtered;
+    getFilterParams() {
+        const filters = this.server.filters || {};
+        const params = {};
+        if (filters.favouritesOnly) params.favourite = true;
+        if (filters.playableOnly) params.playable = true;
+        if (filters.excludeUnidentified) params.matched = true;
+        return params;
     }
 
     /**
@@ -531,6 +515,7 @@ class RommSource {
                             platform_id: platformId,
                             limit: limit,
                             offset: offset,
+                            ...this.getFilterParams(),
                         };
 
                         const response = await executeWithRetry(() => client.getRoms(queryParams), {
@@ -598,8 +583,7 @@ class RommSource {
 
             this.metrics.itemsProcessed = allRoms.length;
 
-            // Note: Filters are now applied at the API level (favourite, playable, matched params)
-            // No need for client-side filtering anymore
+            // Filters are applied by the RomM API, see getFilterParams()
             this.metrics.itemsFiltered = 0;
 
             // Process ROMs to Posterrama format

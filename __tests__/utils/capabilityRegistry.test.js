@@ -19,6 +19,38 @@ describe('Capability Registry', () => {
         jest.clearAllMocks();
     });
 
+    test('switching a display off and on shows at once, not with its next heartbeat', async () => {
+        const deviceStore = require('../../utils/deviceStore');
+        const wsHub = require('../../utils/wsHub');
+        jest.spyOn(deviceStore, 'getById').mockResolvedValue({ currentState: { title: 'x' } });
+        const patch = jest.spyOn(deviceStore, 'patchDevice').mockResolvedValue({});
+        capabilityRegistry.init();
+        const power = capabilityRegistry.get('power.toggle');
+
+        wsHub.sendCommand.mockReturnValue(true);
+        await power.commandHandler('d1', 'OFF');
+        expect(patch).toHaveBeenCalledWith('d1', {
+            currentState: { title: 'x', poweredOff: true },
+        });
+        await power.commandHandler('d1', 'ON');
+        expect(patch.mock.calls[1][1].currentState.poweredOff).toBe(false);
+
+        patch.mockClear();
+        wsHub.sendCommand.mockReturnValue(false); // Not connected
+        await power.commandHandler('d1', 'OFF');
+        expect(patch).not.toHaveBeenCalled();
+    });
+
+    test('the previous button sends the command that displays know', async () => {
+        const wsHub = require('../../utils/wsHub');
+        capabilityRegistry.init();
+        await capabilityRegistry.get('playback.previous').commandHandler('d1');
+        expect(wsHub.sendCommand).toHaveBeenCalledWith('d1', {
+            type: 'playback.prev',
+            payload: {},
+        });
+    });
+
     describe('Initialization', () => {
         test('initializes with core capabilities', () => {
             capabilityRegistry.init();

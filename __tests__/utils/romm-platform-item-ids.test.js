@@ -1,6 +1,13 @@
 process.env.NODE_ENV = 'test';
 
 describe('RomM platform itemId expansion', () => {
+    // The API filters on numeric ids; slugs are looked up first
+    const getPlatforms = async () => [
+        { id: 7, slug: 'n64' },
+        { id: 8, slug: 'switch' },
+        { id: 9, slug: 'ps1' },
+    ];
+
     beforeEach(() => {
         jest.resetModules();
     });
@@ -19,7 +26,7 @@ describe('RomM platform itemId expansion', () => {
 
         jest.doMock('../../sources/romm', () => {
             return function RommSourceMock(_serverConfig) {
-                this.getClient = async () => ({ getRoms });
+                this.getClient = async () => ({ getRoms, getPlatforms });
             };
         });
 
@@ -39,8 +46,8 @@ describe('RomM platform itemId expansion', () => {
         });
 
         expect(getRoms).toHaveBeenCalledTimes(2);
-        expect(getRoms.mock.calls[0][0]).toMatchObject({ platform_id: 'n64', limit: 2, offset: 0 });
-        expect(getRoms.mock.calls[1][0]).toMatchObject({ platform_id: 'n64', limit: 2, offset: 2 });
+        expect(getRoms.mock.calls[0][0]).toMatchObject({ platform_id: '7', limit: 2, offset: 0 });
+        expect(getRoms.mock.calls[1][0]).toMatchObject({ platform_id: '7', limit: 2, offset: 2 });
 
         expect(res.itemIds).toEqual([
             'romm_MainRomM_101',
@@ -59,7 +66,7 @@ describe('RomM platform itemId expansion', () => {
 
         jest.doMock('../../sources/romm', () => {
             return function RommSourceMock() {
-                this.getClient = async () => ({ getRoms });
+                this.getClient = async () => ({ getRoms, getPlatforms });
             };
         });
 
@@ -89,7 +96,7 @@ describe('RomM platform itemId expansion', () => {
 
         jest.doMock('../../sources/romm', () => {
             return function RommSourceMock() {
-                this.getClient = async () => ({ getRoms });
+                this.getClient = async () => ({ getRoms, getPlatforms });
             };
         });
 

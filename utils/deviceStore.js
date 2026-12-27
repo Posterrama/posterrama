@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const EventEmitter = require('events');
 const logger = require('./logger');
 const SafeFileStore = require('./safeFileStore');
+const { createMutex } = require('./asyncMutex');
 
 // Event emitter for device changes
 const deviceEvents = new EventEmitter();
@@ -40,62 +41,129 @@ const fileStore = new SafeFileStore(storePath, {
     useLocking: process.env.NODE_ENV !== 'test',
 });
 
-let writeQueue = Promise.resolve();
+// Serializes every read-modify-write section, so concurrent changes cannot overwrite each other
+const mutex = createMutex();
 let cache = null; // in-memory cache of devices
+let loadPromise = null; // shared by concurrent first reads
+let replacing = null; // pending while replaceFile() swaps the file on disk
 
-async function readAll() {
-    if (cache) return cache;
+/**
+ * Load the store from disk. Rejects when the file exists but cannot be read (permissions, I/O),
+ * so a temporary read problem is never mistaken for an empty store and written back.
+ */
+async function loadFromDisk() {
+    // SafeFileStore handles corruption detection and backup recovery
+    let devices = (await fileStore.read()) || [];
 
-    try {
-        // SafeFileStore handles corruption detection and backup recovery
-        const data = await fileStore.read();
-        cache = data || [];
-
-        if (!Array.isArray(cache)) {
-            logger.warn(`[Devices] Store content is not an array, resetting`);
-            cache = [];
-        }
-
-        // Migration: fully remove legacy "groups" field from devices.
-        // Persist the scrubbed store once to avoid carrying dead fields indefinitely.
-        // (Groups feature has been removed.)
-        let modified = false;
-        for (const d of cache) {
-            if (d && Object.prototype.hasOwnProperty.call(d, 'groups')) {
-                delete d.groups;
-                modified = true;
-            }
-        }
-        if (modified) {
-            try {
-                await fileStore.write(cache);
-                logger.info('[Devices] Scrubbed legacy groups field from device store');
-            } catch (e) {
-                logger.warn('[Devices] Failed to persist groups scrub migration', {
-                    error: e && e.message ? e.message : String(e),
-                });
-            }
-        }
-    } catch (error) {
-        logger.error(`[Devices] Failed to read store, using empty array:`, error);
-        cache = [];
+    if (!Array.isArray(devices)) {
+        logger.warn(`[Devices] Store content is not an array, resetting`);
+        devices = [];
     }
 
-    return cache;
+    // Migration: fully remove legacy "groups" field from devices.
+    // Persist the scrubbed store once to avoid carrying dead fields indefinitely.
+    // (Groups feature has been removed.)
+    let modified = false;
+    for (const d of devices) {
+        if (d && Object.prototype.hasOwnProperty.call(d, 'groups')) {
+            delete d.groups;
+            modified = true;
+        }
+    }
+    if (modified) {
+        try {
+            await fileStore.write(devices);
+            logger.info('[Devices] Scrubbed legacy groups field from device store');
+        } catch (e) {
+            logger.warn('[Devices] Failed to persist groups scrub migration', {
+                error: e && e.message ? e.message : String(e),
+            });
+        }
+    }
+    return devices;
 }
 
+async function loadCache() {
+    if (cache) return cache;
+    if (!loadPromise) {
+        loadPromise = loadFromDisk()
+            .then(devices => {
+                cache = devices;
+                return cache;
+            })
+            .finally(() => {
+                loadPromise = null;
+            });
+    }
+    return loadPromise;
+}
+
+/** Read-only access: an unreadable store is reported and treated as empty, but never cached. */
+async function readAll() {
+    while (replacing) await replacing;
+    try {
+        return await loadCache();
+    } catch (error) {
+        logger.error(`[Devices] Failed to read store:`, error);
+        return [];
+    }
+}
+
+/** Must only be called from inside a mutate() callback. */
 async function writeAll(devices) {
     cache = devices;
-    writeQueue = writeQueue.then(async () => {
+    try {
+        // SafeFileStore handles atomic writes, backup, and directory creation
+        await fileStore.write(devices);
+    } catch (error) {
+        logger.error(`[Devices] Failed to write store:`, error);
+        throw error;
+    }
+}
+
+/**
+ * Run a read-modify-write section exclusively.
+ * @param {(all: Array<any>) => Promise<any>} fn - Receives the current device list
+ */
+function mutate(fn) {
+    return mutex.run(async () => fn(await loadCache()));
+}
+
+/**
+ * Resolves when all pending changes have been written (or have failed). Use before shutdown.
+ * @returns {Promise<void>}
+ */
+function flush() {
+    return mutex.idle();
+}
+
+/**
+ * Replace the store file from outside this module (e.g. restore from a backup).
+ * Changes requested earlier are written first; new reads and changes wait until the file is
+ * replaced and then use the new devices, so they cannot write the old ones back over it.
+ * If `replace` fails, the current devices stay active.
+ * @param {() => Promise<any>} replace - Puts the new file in place; must not call this store
+ * @returns {Promise<any>} Result of `replace`
+ */
+function replaceFile(replace) {
+    return mutex.run(async () => {
+        const replacement = (async () => {
+            // Without a cache a failed replacement could leave nothing to fall back to
+            await loadCache().catch(() => {});
+            const result = await replace();
+            cache = null;
+            return result;
+        })();
+        replacing = replacement.then(
+            () => undefined,
+            () => undefined
+        );
         try {
-            // SafeFileStore handles atomic writes, backup, and directory creation
-            await fileStore.write(devices);
-        } catch (error) {
-            logger.error(`[Devices] Failed to write store:`, error);
-            throw error;
+            return await replacement;
+        } finally {
+            replacing = null;
         }
     });
-    return writeQueue;
 }
 
 function hashSecret(secret) {
@@ -137,7 +205,17 @@ async function registerDevice({
     installId = null,
     hardwareId = null,
 } = {}) {
-    const all = await readAll();
+    const result = await mutate(all =>
+        registerLocked(all, { name, location, installId, hardwareId })
+    );
+
+    // Emit device registered event for MQTT
+    if (result.created) deviceEvents.emit('device:registered', result.device);
+
+    return { device: result.device, secret: result.secret };
+}
+
+async function registerLocked(all, { name, location, installId, hardwareId }) {
     const now = new Date().toISOString();
     // Prefer existing match by hardwareId (cross-browser on same physical device)
     if (hardwareId) {
@@ -198,11 +276,7 @@ async function registerDevice({
     };
     all.push(device);
     await writeAll(all);
-
-    // Emit device registered event for MQTT
-    deviceEvents.emit('device:registered', device);
-
-    return { device, secret };
+    return { device, secret, created: true };
 }
 
 async function verifyDevice(id, secret) {
@@ -212,17 +286,19 @@ async function verifyDevice(id, secret) {
 }
 
 async function patchDevice(id, patch) {
-    const all = await readAll();
-    const idx = all.findIndex(d => d.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    all[idx] = { ...all[idx], ...patch, updatedAt: now };
-    await writeAll(all);
+    const patched = await mutate(async all => {
+        const idx = all.findIndex(d => d.id === id);
+        if (idx === -1) return null;
+        const next = { ...all[idx], ...patch, updatedAt: new Date().toISOString() };
+        all[idx] = next;
+        await writeAll(all);
+        return next;
+    });
 
     // Emit device patched event for MQTT
-    deviceEvents.emit('device:patched', all[idx]);
+    if (patched) deviceEvents.emit('device:patched', patched);
 
-    return all[idx];
+    return patched;
 }
 
 function genPairCode(len = 6) {
@@ -233,7 +309,10 @@ function genPairCode(len = 6) {
 }
 
 async function generatePairingCode(id, { ttlMs = 10 * 60 * 1000, requireToken = true } = {}) {
-    const all = await readAll();
+    return mutate(all => generatePairingCodeLocked(all, id, { ttlMs, requireToken }));
+}
+
+async function generatePairingCodeLocked(all, id, { ttlMs, requireToken }) {
     const idx = all.findIndex(d => d.id === id);
     if (idx === -1) return null;
     const now = Date.now();
@@ -263,7 +342,10 @@ async function generatePairingCode(id, { ttlMs = 10 * 60 * 1000, requireToken = 
 
 async function claimByPairingCode({ code, token, name, location } = /** @type {any} */ ({})) {
     if (!code) return null;
-    const all = await readAll();
+    return mutate(all => claimLocked(all, { code, token, name, location }));
+}
+
+async function claimLocked(all, { code, token, name, location }) {
     const now = Date.now();
     const codeStr = String(code).trim();
     const idx = all.findIndex(d => d.pairing && String(d.pairing.code) === codeStr);
@@ -293,7 +375,10 @@ async function claimByPairingCode({ code, token, name, location } = /** @type {a
 }
 
 async function revokePairingCode(id) {
-    const all = await readAll();
+    return mutate(all => revokeLocked(all, id));
+}
+
+async function revokeLocked(all, id) {
     const idx = all.findIndex(d => d.id === id);
     if (idx === -1) return false;
     const nowIso = new Date().toISOString();
@@ -340,49 +425,34 @@ async function getActivePairings() {
  * @returns {Promise<Object|null>} Updated device or null if not found
  */
 async function updateHeartbeat(id, { clientInfo, currentState, installId, hardwareId } = {}) {
-    const all = await readAll();
-    const idx = all.findIndex(d => d.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    all[idx].lastSeenAt = now;
-    all[idx].status = 'online';
-    // Bind or update installId if provided and different
-    if (installId && all[idx].installId !== installId) {
-        all[idx].installId = installId;
-        // Remove any other devices with the same installId, keep current
-        const currentId = all[idx].id;
-        const filtered = all.filter((d, i) => i === idx || d.installId !== installId);
-        // Rebuild array while preserving current device
-        if (filtered.length !== all.length) {
-            // Ensure current device present
-            const current = all[idx];
-            all.length = 0;
-            for (const d of filtered) all.push(d);
-            // Guarantee current device is in list
-            if (!all.find(d => d.id === currentId)) all.push(current);
-        }
-    }
-    // Bind or update hardwareId; prune others sharing same hardwareId
-    if (hardwareId && all[idx].hardwareId !== hardwareId) {
-        all[idx].hardwareId = hardwareId;
-        const currentId = all[idx].id;
-        const filtered = all.filter((d, i) => i === idx || d.hardwareId !== hardwareId);
-        if (filtered.length !== all.length) {
-            const current = all[idx];
-            all.length = 0;
-            for (const d of filtered) all.push(d);
-            if (!all.find(d => d.id === currentId)) all.push(current);
-        }
-    }
-    if (clientInfo) all[idx].clientInfo = { ...all[idx].clientInfo, ...clientInfo };
-    if (currentState) all[idx].currentState = { ...all[idx].currentState, ...currentState };
-    all[idx].updatedAt = now;
-    await writeAll(all);
+    const updated = await mutate(async all => {
+        const device = all.find(d => d.id === id);
+        if (!device) return null;
+        const now = new Date().toISOString();
+        device.lastSeenAt = now;
+        device.status = 'online';
+
+        // Bind a new installId/hardwareId and drop other devices that share it
+        const bindUnique = (field, value) => {
+            if (!value || device[field] === value) return;
+            device[field] = value;
+            const kept = all.filter(d => d === device || d[field] !== value);
+            if (kept.length !== all.length) all.splice(0, all.length, ...kept);
+        };
+        bindUnique('installId', installId);
+        bindUnique('hardwareId', hardwareId);
+
+        if (clientInfo) device.clientInfo = { ...device.clientInfo, ...clientInfo };
+        if (currentState) device.currentState = { ...device.currentState, ...currentState };
+        device.updatedAt = now;
+        await writeAll(all);
+        return device;
+    });
 
     // Emit device update event for MQTT and other listeners
-    deviceEvents.emit('device:updated', all[idx]);
+    if (updated) deviceEvents.emit('device:updated', updated);
 
-    return all[idx];
+    return updated;
 }
 
 /**
@@ -391,34 +461,19 @@ async function updateHeartbeat(id, { clientInfo, currentState, installId, hardwa
  * @returns {Promise<boolean>} True if device was deleted
  */
 async function deleteDevice(id) {
-    const all = await readAll();
-    const device = all.find(d => d.id === id);
+    const device = await mutate(async all => {
+        const found = all.find(d => d.id === id);
+        if (!found) return null;
+        await writeAll(all.filter(d => d.id !== id));
+        return found;
+    });
+    if (!device) return false;
 
-    // Before deleting, clear hardwareId to prevent auto-recovery via registerDevice
-    if (device && device.hardwareId) {
-        const idx = all.findIndex(d => d.id === id);
-        if (idx !== -1) {
-            all[idx] = { ...all[idx], hardwareId: null };
-            await writeAll(all);
-        }
-    }
-
-    const next = all.filter(d => d.id !== id);
-    const removed = next.length !== all.length;
-    if (removed) {
-        await writeAll(next);
-        // Clear any queued commands for this device
-        try {
-            commandQueue.delete(id);
-        } catch (_) {
-            /* no-op */
-        }
-        // Emit deletion event for MQTT cleanup
-        if (device) {
-            deviceEvents.emit('device:deleted', device);
-        }
-    }
-    return removed;
+    // Clear any queued commands for this device
+    commandQueue.delete(id);
+    // Emit deletion event for MQTT cleanup
+    deviceEvents.emit('device:deleted', device);
+    return true;
 }
 
 /**
@@ -433,11 +488,14 @@ async function deleteDevice(id) {
 async function mergeDevices(targetId, sourceIds = []) {
     if (!targetId || !Array.isArray(sourceIds) || sourceIds.length === 0)
         return { ok: false, merged: 0 };
-    const all = await readAll();
-    const tIdx = all.findIndex(d => d.id === targetId);
-    if (tIdx === -1) return { ok: false, merged: 0 };
+    return mutate(all => mergeLocked(all, targetId, sourceIds));
+}
+
+async function mergeLocked(all, targetId, sourceIds) {
+    const existing = all.find(d => d.id === targetId);
+    if (!existing) return { ok: false, merged: 0 };
     const nowIso = new Date().toISOString();
-    const target = { ...all[tIdx] };
+    const target = { ...existing };
     let mergedCount = 0;
 
     const uniq = arr => Array.from(new Set((arr || []).filter(Boolean)));
@@ -488,7 +546,8 @@ async function mergeDevices(targetId, sourceIds = []) {
     }
 
     target.updatedAt = nowIso;
-    all[tIdx] = target;
+    // Removing sources shifts the list, so look the target up again
+    all[all.findIndex(d => d.id === targetId)] = target;
     await writeAll(all);
     return { ok: true, merged: mergedCount, target };
 }
@@ -627,5 +686,7 @@ module.exports = {
     revokePairingCode,
     getActivePairings,
     mergeDevices,
+    flush,
+    replaceFile,
     deviceEvents, // Export EventEmitter for MQTT and other integrations
 };

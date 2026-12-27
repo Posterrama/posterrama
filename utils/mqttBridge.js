@@ -10,11 +10,18 @@
  * - Availability tracking
  */
 
+const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
 const mqtt = require('mqtt');
 const EventEmitter = require('events');
 const logger = require('./logger');
 const capabilityRegistry = require('./capabilityRegistry');
 const deviceStore = require('./deviceStore');
+const { getLocalIPAddress } = require('../lib/utils-helpers');
+
+// Entities that earlier versions published and that no longer exist
+const RETIRED_ENTITIES = [{ component: 'sensor', objectId: 'device_preset' }];
 
 class MqttBridge extends EventEmitter {
     constructor(config) {
@@ -34,9 +41,12 @@ class MqttBridge extends EventEmitter {
         this.deviceStates = new Map();
         this.discoveryPublished = new Set();
         this.discoveryFingerprints = new Map();
-        this.deviceModes = new Map(); // Track device modes to detect changes
+        this.pendingDevices = new Map(); // Newest version of devices that wait to be published
+        this.publishing = new Map(); // Publish run per device
         this.lastCameraPoster = new Map(); // Track camera poster URLs to avoid duplicate publishes
         this.lastCameraPublishAt = new Map(); // Track last publish time to periodically refresh retained images
+        this.cameraInFlight = new Map(); // Poster URL being published per device
+        this.cameraFailures = new Map(); // Last failed poster per device
         this.commandHistory = []; // Last 50 commands
         this.maxCommandHistory = 50;
         this.startTime = Date.now();
@@ -55,7 +65,24 @@ class MqttBridge extends EventEmitter {
                 });
             }
         }
-        return Array.isArray(options) ? options : [];
+        return Array.isArray(options)
+            ? options.map(option => this._toHaOption(capability, option))
+            : [];
+    }
+
+    /**
+     * Home Assistant reads the state "none" as "no value", so that option is called "off" there
+     */
+    _toHaOption(capability, value) {
+        return capability.entityType === 'select' && value === 'none' ? 'off' : value;
+    }
+
+    _fromHaOption(capability, value) {
+        const isNone =
+            capability.entityType === 'select' &&
+            value === 'off' &&
+            capability.options?.includes('none');
+        return isNone ? 'none' : value;
     }
 
     /**
@@ -94,27 +121,8 @@ class MqttBridge extends EventEmitter {
             // Setup periodic state publishing
             this.startStatePublishing();
 
-            // Listen for device changes to trigger immediate MQTT updates
-            deviceStore.deviceEvents.on('device:patched', async device => {
-                logger.debug('📡 Device patched, triggering MQTT state update', {
-                    deviceId: device.id,
-                });
-                await this.publishDeviceState(device);
-                await this.publishCameraState(device);
-            });
-
-            // Listen for heartbeat updates to immediately publish camera changes
-            deviceStore.deviceEvents.on('device:updated', async device => {
-                logger.debug('📡 Device heartbeat received, publishing state + camera', {
-                    deviceId: device.id,
-                    posterUrl: device.currentState?.posterUrl?.substring(0, 50),
-                });
-                await this.publishDeviceState(device);
-                await this.publishDeviceAvailability(device);
-                await this.publishCameraState(device);
-            });
-
-            logger.info('✅ MQTT bridge initialized successfully');
+            // Device changes reach the bridge through onDeviceUpdate()/onDeviceDelete()
+            if (this.connected) logger.info('✅ MQTT bridge initialized successfully');
         } catch (error) {
             logger.error('Failed to initialize MQTT bridge:', error);
             this.stats.errors++;
@@ -123,10 +131,11 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
-     * Connect to MQTT broker
+     * Connect to MQTT broker. Resolves when the first attempt has succeeded or failed: a broker
+     * that is not up yet is no reason to give up, the client keeps trying in the background.
      */
     async connect() {
-        return new Promise((resolve, reject) => {
+        return new Promise(resolve => {
             // Support both flat and nested config structures
             const brokerHost =
                 typeof this.config.broker === 'string'
@@ -138,16 +147,29 @@ class MqttBridge extends EventEmitter {
                     : this.config.port || 1883;
             const brokerUrl = `mqtt://${brokerHost}:${brokerPort}`;
 
-            const options = {
+            const options = /** @type {import('mqtt').IClientOptions} */ ({
                 clientId: `posterrama_${Date.now()}`,
                 clean: true,
                 reconnectPeriod: 5000,
+                reconnectOnConnackError: true, // Brokers can refuse logins while starting up
                 connectTimeout: 30000,
-            };
+                // Published by the broker when Posterrama disappears without saying goodbye
+                will: {
+                    topic: this._bridgeAvailabilityTopic(),
+                    payload: Buffer.from('offline'),
+                    qos: 1,
+                    retain: true,
+                },
+            });
 
             // Add authentication if configured - support both structures
             const username = this.config.broker?.username || this.config.username;
-            const password = this.config.broker?.password || this.config.password;
+            // A password entered in the admin panel wins, as in its connection test; the
+            // environment variable is for setups that keep it out of the configuration
+            const password =
+                this.config.broker?.password ||
+                this.config.password ||
+                process.env[this.config.broker?.passwordEnvVar];
 
             if (username) {
                 options.username = username;
@@ -155,14 +177,6 @@ class MqttBridge extends EventEmitter {
 
             if (password) {
                 options.password = password;
-            }
-
-            // Also check for password from env var (legacy)
-            if (this.config.broker?.passwordEnvVar) {
-                const envPassword = process.env[this.config.broker.passwordEnvVar];
-                if (envPassword) {
-                    options.password = envPassword;
-                }
             }
 
             // TLS support
@@ -182,42 +196,88 @@ class MqttBridge extends EventEmitter {
                 this.handleMessage(topic, message);
             });
 
+            let attemptTimer = null;
+            const firstAttemptDone = () => {
+                clearTimeout(attemptTimer);
+                resolve();
+            };
+            let failureLogged = false;
+
             this.client.on('connect', () => {
                 this.connected = true;
+                failureLogged = false;
                 this.stats.connectedAt = new Date().toISOString();
                 logger.info('✅ MQTT broker connected', { broker: brokerUrl });
 
                 // Subscribe to command topics
                 this.subscribeToCommands();
+                this._onConnected();
 
-                resolve();
+                firstAttemptDone();
             });
 
             this.client.on('error', error => {
-                logger.error('MQTT connection error:', error);
                 this.stats.errors++;
-
-                if (!this.connected) {
-                    reject(error);
+                if (failureLogged) {
+                    logger.debug('MQTT connection error:', error);
+                } else {
+                    logger.error('MQTT connection error:', error);
+                    if (!this.connected) logger.warn('MQTT broker unreachable, will keep trying');
+                    failureLogged = true;
                 }
+                firstAttemptDone();
             });
 
             this.client.on('reconnect', () => {
-                logger.warn('MQTT reconnecting...');
+                logger.debug('MQTT reconnecting...');
+            });
+
+            this.client.on('close', () => {
+                if (this.connected) logger.warn('MQTT connection lost, reconnecting');
+                this.connected = false;
             });
 
             this.client.on('offline', () => {
                 this.connected = false;
-                logger.warn('MQTT broker offline');
             });
 
-            // Connection timeout
-            setTimeout(() => {
-                if (!this.connected) {
-                    reject(new Error('MQTT connection timeout'));
-                }
-            }, options.connectTimeout);
+            attemptTimer = setTimeout(() => {
+                logger.warn('MQTT broker does not respond yet, will keep trying');
+                firstAttemptDone();
+            }, require('../config/').getTimeout('mqttFirstConnect'));
+            attemptTimer.unref?.();
         });
+    }
+
+    /**
+     * Topic that tells whether Posterrama itself is connected
+     */
+    _bridgeAvailabilityTopic() {
+        // Unique per installation: several can share a broker, and one that stops must not
+        // take the displays of the others offline
+        const installation = crypto
+            .createHash('sha256')
+            .update(`${os.hostname()}:${path.join(__dirname, '..')}`)
+            .digest('hex')
+            .slice(0, 12);
+        return `${this.config.topicPrefix || 'posterrama'}/bridge/${installation}/availability`;
+    }
+
+    /**
+     * Announce the bridge and publish everything again: the broker may have restarted and
+     * forgotten what it knew.
+     */
+    async _onConnected() {
+        this.deviceStates.clear();
+        this.discoveryPublished.clear();
+        this.lastCameraPoster.clear();
+        this.lastCameraPublishAt.clear();
+        try {
+            await this.publish(this._bridgeAvailabilityTopic(), 'online', { qos: 1, retain: true });
+            await this.publishAllDeviceStates();
+        } catch (error) {
+            logger.warn('Publishing after MQTT connect failed', { error: error?.message });
+        }
     }
 
     /**
@@ -302,6 +362,13 @@ class MqttBridge extends EventEmitter {
                 return;
             }
 
+            const device = await deviceStore.getById(deviceId);
+            if (!device) {
+                // Deleted, or a display of another Posterrama on the same broker
+                logger.debug('MQTT command for unknown device ignored', { deviceId });
+                return;
+            }
+
             logger.debug('🎮 Executing MQTT command', {
                 deviceId,
                 capabilityId: normalizedCapabilityId,
@@ -312,22 +379,24 @@ class MqttBridge extends EventEmitter {
             let value = payload;
             try {
                 const parsed = JSON.parse(payload);
-                value = parsed.value || parsed;
+                value = parsed?.value ?? parsed; // 0 and false are valid values
+                // A text such as 1984 or true stays text
+                if (capability.entityType === 'text' && typeof parsed !== 'object') value = payload;
             } catch {
                 // Not JSON, use as-is
             }
 
             // Execute command handler
+            value = this._fromHaOption(capability, value);
             await capability.commandHandler(deviceId, value);
 
             this.stats.commandsExecuted++;
 
             // Add to command history
-            const device = await deviceStore.getById(deviceId);
             this._addToCommandHistory({
                 timestamp: new Date().toISOString(),
                 deviceId,
-                deviceName: device?.name || deviceId,
+                deviceName: device.name || deviceId,
                 capabilityId: capabilityId,
                 capabilityName: capability.name,
                 payload: value,
@@ -398,44 +467,14 @@ class MqttBridge extends EventEmitter {
                 media_id: device.currentState?.mediaId || null,
                 pin_media_id: device.currentState?.pinMediaId || null,
                 last_seen: device.lastSeenAt || null,
-                preset: device.preset || '',
             };
-
-            // Check if mode changed - if so, republish discovery to update available entities
-            const currentMode = state.mode;
-            const previousMode = this.deviceModes.get(device.id);
-            const modeChanged = previousMode && previousMode !== currentMode;
-
-            if (modeChanged) {
-                logger.debug('🔄 Device mode changed, republishing discovery', {
-                    deviceId: device.id,
-                    previousMode,
-                    currentMode,
-                });
-
-                // Unpublish ALL capabilities first (to remove unavailable ones from HA)
-                await this.unpublishAllCapabilities(device);
-
-                // Clear discovery cache to force republish
-                this.discoveryPublished.delete(device.id);
-
-                // Wait a bit to ensure HA processes the unpublish
-                const timeoutConfig = require('../config/');
-                await new Promise(resolve =>
-                    setTimeout(resolve, timeoutConfig.getTimeout('mqttRepublish'))
-                );
-
-                // Republish only available capabilities for new mode
-                await this.publishDiscovery(device);
-            }
-            this.deviceModes.set(device.id, currentMode);
 
             // Add capability-specific state values
             const capabilities = capabilityRegistry.getAvailableCapabilities(device);
             for (const cap of capabilities) {
                 if (cap.stateGetter) {
                     try {
-                        const value = cap.stateGetter(device);
+                        const value = this._toHaOption(cap, cap.stateGetter(device));
                         state[cap.id] = value;
                     } catch (error) {
                         logger.error(`Error getting state for ${cap.id}:`, error);
@@ -456,7 +495,7 @@ class MqttBridge extends EventEmitter {
             }
 
             // Publish state
-            await this.publish(stateTopic, JSON.stringify(state), { qos: 1, retain: false });
+            await this.publish(stateTopic, JSON.stringify(state), { qos: 1, retain: true });
 
             this.deviceStates.set(device.id, stateKey);
             this.stats.lastPublish = new Date().toISOString();
@@ -502,6 +541,7 @@ class MqttBridge extends EventEmitter {
     async publishCameraState(device) {
         if (!this.client || !this.connected) return;
 
+        let inFlightPoster = null;
         try {
             const prefix = this.config.topicPrefix || 'posterrama';
             const cameraTopic = `${prefix}/device/${device.id}/camera`;
@@ -527,8 +567,16 @@ class MqttBridge extends EventEmitter {
                 });
                 return;
             }
-            this.lastCameraPoster.set(device.id, posterUrl);
-            this.lastCameraPublishAt.set(device.id, now);
+            // One attempt at a time per poster, and a pause after a failed one
+            const failure = this.cameraFailures.get(device.id);
+            if (
+                this.cameraInFlight.get(device.id) === posterUrl ||
+                (failure?.posterUrl === posterUrl && now - failure.at < 30 * 1000)
+            ) {
+                return;
+            }
+            this.cameraInFlight.set(device.id, posterUrl);
+            inFlightPoster = posterUrl;
 
             // Build full image URL
             const config = require('../config/');
@@ -537,10 +585,9 @@ class MqttBridge extends EventEmitter {
 
             if (posterUrl.startsWith('/')) {
                 // Local path - fetch from localhost for binary, use external URL for HA
-                const cfg = /** @type {any} */ (config);
-                const localUrl = `http://localhost:${cfg.serverPort || 4000}${posterUrl}`;
+                const localUrl = `http://localhost:${config.port}${posterUrl}`;
                 const baseUrl =
-                    this.config.externalUrl || `http://192.168.10.20:${cfg.serverPort || 4000}`;
+                    this.config.externalUrl || `http://${getLocalIPAddress()}:${config.port}`;
                 imageUrl = `${baseUrl}${posterUrl}`;
 
                 // Fetch image for MQTT camera publishing (base64)
@@ -589,7 +636,11 @@ class MqttBridge extends EventEmitter {
                 posterUrl: posterUrl, // Original path for reference
             });
 
-            await this.publish(stateTopic, statePayload, { qos: 0, retain: false });
+            await this.publish(stateTopic, statePayload, { qos: 0, retain: true });
+
+            // Only now: a poster that could not be fetched or published must be tried again
+            this.lastCameraPoster.set(device.id, posterUrl);
+            this.lastCameraPublishAt.set(device.id, Date.now());
 
             logger.debug('📷 Published camera state (thumbnail + URL)', {
                 deviceId: device.id,
@@ -601,6 +652,14 @@ class MqttBridge extends EventEmitter {
                 deviceId: device.id,
             });
             this.stats.errors++;
+            this.cameraFailures.set(device.id, {
+                posterUrl: device.currentState?.posterUrl,
+                at: Date.now(),
+            });
+        } finally {
+            if (inFlightPoster && this.cameraInFlight.get(device.id) === inFlightPoster) {
+                this.cameraInFlight.delete(device.id);
+            }
         }
     }
 
@@ -700,6 +759,15 @@ class MqttBridge extends EventEmitter {
                 }
             }
 
+            // Entities of earlier versions would otherwise stay in Home Assistant forever
+            for (const { component, objectId } of RETIRED_ENTITIES) {
+                await this.publish(
+                    `${discoveryPrefix}/${component}/posterrama_${device.id}/${objectId}/config`,
+                    '',
+                    { qos: 1, retain: true }
+                );
+            }
+
             this.discoveryPublished.add(device.id);
             this.discoveryFingerprints.set(device.id, fingerprint);
 
@@ -733,8 +801,7 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
-     * Unpublish ALL capabilities for a device (used when mode changes)
-     * This removes entities that are no longer available in the new mode
+     * Unpublish ALL capabilities for a device, so that a republish starts from scratch
      */
     async unpublishAllCapabilities(device) {
         if (!this.client || !this.connected) return;
@@ -831,10 +898,13 @@ class MqttBridge extends EventEmitter {
         // This ensures entities are unique per device
         // Format: {capability}_{deviceShort} -> e.g., "camera_preview_ae4b77cb"
         const deviceShortId = this._getDeviceShortId(device.id);
+        const entityName = `${capability.id.replace(/\./g, '_')}_${deviceShortId}`;
 
         const baseConfig = {
-            // Use object_id with device short ID to make entities unique per device
-            object_id: `${capability.id.replace(/\./g, '_')}_${deviceShortId}`,
+            // Entity id with the device short ID, unique per device. Home Assistant 2026.4 and
+            // later only read default_entity_id, versions before 2025.10 only object_id.
+            default_entity_id: `${this.getHomeAssistantComponent(capability.entityType)}.${entityName}`,
+            object_id: entityName,
             name: capability.name, // Short name without device prefix
             unique_id: `posterrama_${device.id}_${capability.id}`,
             device: {
@@ -857,9 +927,11 @@ class MqttBridge extends EventEmitter {
 
         // Add availability topic if enabled
         if (this.config.availability?.enabled) {
-            baseConfig.availability = {
-                topic: `${topicPrefix}/device/${device.id}/availability`,
-            };
+            baseConfig.availability = [
+                { topic: `${topicPrefix}/device/${device.id}/availability` },
+                { topic: this._bridgeAvailabilityTopic() },
+            ];
+            baseConfig.availability_mode = 'all';
         }
 
         const objectId = capability.id.replace(/\./g, '_');
@@ -1009,11 +1081,7 @@ class MqttBridge extends EventEmitter {
             const devices = await deviceStore.getAll();
 
             for (const device of devices) {
-                await this.publishDeviceState(device);
-                await this.publishDeviceAvailability(device);
-                // Also publish camera periodically so HA has a retained poster after restarts.
-                await this.publishCameraState(device);
-                await this.publishDiscovery(device);
+                await this.onDeviceUpdate(device);
             }
 
             this.stats.lastPublish = new Date().toISOString();
@@ -1047,22 +1115,54 @@ class MqttBridge extends EventEmitter {
     /**
      * Handle device update event from deviceStore
      */
-    async onDeviceUpdate(device) {
-        await this.publishDeviceState(device);
-        await this.publishDeviceAvailability(device);
-        await this.publishCameraState(device);
-        await this.publishDiscovery(device);
+    onDeviceUpdate(device) {
+        // One run per device at a time, always with its newest version. Overlapping runs would
+        // announce and withdraw the same entities over and over during a mode change.
+        this.pendingDevices.set(device.id, device);
+        if (!this.publishing.has(device.id)) {
+            const run = this._publishPending(device.id).finally(() =>
+                this.publishing.delete(device.id)
+            );
+            this.publishing.set(device.id, run);
+        }
+        return this.publishing.get(device.id);
+    }
+
+    async _publishPending(deviceId) {
+        while (this.pendingDevices.has(deviceId)) {
+            const device = this.pendingDevices.get(deviceId);
+            this.pendingDevices.delete(deviceId);
+            // Entities first: a mode change adds and removes some of them
+            await this.publishDiscovery(device);
+            await this.publishDeviceState(device);
+            await this.publishDeviceAvailability(device);
+            await this.publishCameraState(device);
+        }
     }
 
     /**
      * Handle device deletion event from deviceStore
      */
     async onDeviceDelete(device) {
+        this.pendingDevices.delete(device.id);
+        await this.publishing.get(device.id);
+
         // Remove all Home Assistant discovery configs for this device
         await this.unpublishDiscovery(device);
 
+        // Clear the retained messages of the device
+        if (this.connected) {
+            const base = `${this.config?.topicPrefix || 'posterrama'}/device/${device.id}`;
+            for (const topic of ['state', 'availability', 'camera', 'camera/state']) {
+                this.publish(`${base}/${topic}`, '', { qos: 1, retain: true }).catch(error =>
+                    logger.debug('Failed to clear retained topic', { topic, error: error.message })
+                );
+            }
+        }
+
         // Clean up tracking
         this.deviceStates.delete(device.id);
+        this.cameraFailures.delete(device.id);
         this.discoveryFingerprints.delete(device.id);
         this.lastCameraPoster.delete(device.id);
         this.lastCameraPublishAt.delete(device.id);
@@ -1133,6 +1233,13 @@ class MqttBridge extends EventEmitter {
         }
 
         if (this.client) {
+            if (this.connected) {
+                // A clean disconnect does not trigger the will; end() below waits for delivery
+                this.publish(this._bridgeAvailabilityTopic(), 'offline', {
+                    qos: 1,
+                    retain: true,
+                }).catch(() => {});
+            }
             await new Promise(resolve => {
                 this.client.end(false, {}, () => {
                     logger.info('✅ MQTT client disconnected');

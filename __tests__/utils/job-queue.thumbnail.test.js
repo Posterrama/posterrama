@@ -9,6 +9,7 @@ describe('JobQueue posterpack thumbnail generation', () => {
     let tmpRoot;
 
     beforeAll(() => {
+        process.env.API_ACCESS_TOKEN = 'test-token';
         originalConfig = fs.readFileSync(configPath, 'utf-8');
         const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
         tmpRoot = path.join('/tmp', `posterpack-gen-${unique}`);
@@ -23,6 +24,7 @@ describe('JobQueue posterpack thumbnail generation', () => {
     });
 
     afterAll(() => {
+        delete process.env.API_ACCESS_TOKEN;
         fs.writeFileSync(configPath, originalConfig);
         try {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -51,6 +53,7 @@ describe('JobQueue posterpack thumbnail generation', () => {
         // Trigger a local posterpack generation with options that include assets and a fake item
         const res = await require('supertest')(app)
             .post('/api/local/generate-posterpack')
+            .set('Authorization', 'Bearer test-token')
             .set('Content-Type', 'application/json')
             .send({
                 sourceType: 'local',

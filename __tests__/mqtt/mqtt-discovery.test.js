@@ -361,10 +361,12 @@ describe('MQTT Home Assistant Discovery', () => {
             await mqttBridge.publishDiscovery(device);
 
             const messages = mockClient.getPublishedMessages('homeassistant/');
-            messages.forEach(msg => {
-                const config = JSON.parse(msg.payload.toString());
-                expect(config.unique_id).toBeDefined();
-            });
+            messages
+                .filter(msg => msg.payload.toString()) // empty payloads remove old entities
+                .forEach(msg => {
+                    const config = JSON.parse(msg.payload.toString());
+                    expect(config.unique_id).toBeDefined();
+                });
         });
     });
 

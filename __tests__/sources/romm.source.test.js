@@ -299,55 +299,45 @@ describe('RommSource', () => {
         });
     });
 
-    describe('applyFilters', () => {
-        it('should filter favorites only', () => {
-            const roms = [
-                { id: 1, rom_user: { is_favorite: true } },
-                { id: 2, rom_user: { is_favorite: false } },
-                { id: 3, rom_user: null },
-            ];
-
-            rommSource.server.filters = { favouritesOnly: true };
-
-            const result = rommSource.applyFilters(roms);
-
-            expect(result).toHaveLength(1);
-            expect(result[0].id).toBe(1);
+    describe('filters and connection', () => {
+        beforeEach(() => {
+            mockClient.getRoms.mockResolvedValue({ items: [], total: 0 });
         });
 
-        it('should filter playable only', () => {
-            const roms = [{ id: 1, playable: true }, { id: 2, playable: false }, { id: 3 }];
+        it('should pass the configured filters to the RomM API', async () => {
+            rommSource.server.filters = {
+                favouritesOnly: true,
+                playableOnly: true,
+                excludeUnidentified: true,
+            };
 
-            rommSource.server.filters = { playableOnly: true };
+            await rommSource.fetchMedia('all', 'game', 10);
 
-            const result = rommSource.applyFilters(roms);
-
-            expect(result).toHaveLength(1);
-            expect(result[0].id).toBe(1);
+            expect(mockClient.getRoms).toHaveBeenCalledWith(
+                expect.objectContaining({ favourite: true, playable: true, matched: true })
+            );
         });
 
-        it('should exclude unidentified', () => {
-            const roms = [
-                { id: 1, is_identified: true },
-                { id: 2, is_identified: false },
-                { id: 3 },
-            ];
-
-            rommSource.server.filters = { excludeUnidentified: true };
-
-            const result = rommSource.applyFilters(roms);
-
-            expect(result).toHaveLength(1);
-            expect(result[0].id).toBe(1);
+        it('should not filter when nothing is configured', async () => {
+            for (const filters of [undefined, { favouritesOnly: false }]) {
+                mockClient.getRoms.mockClear();
+                rommSource.server.filters = filters;
+                await rommSource.fetchMedia('all', 'game', 10);
+                expect(Object.keys(mockClient.getRoms.mock.calls[0][0]).sort()).toEqual([
+                    'limit',
+                    'offset',
+                    'platform_id',
+                ]);
+            }
         });
 
-        it('should handle missing filters config', () => {
-            const roms = [{ id: 1 }, { id: 2 }];
-            rommSource.server.filters = null;
+        it('should use https on a custom port when the URL says so', async () => {
+            rommSource.server.url = 'https://romm.test:9443/games';
+            await rommSource.getClient();
+            const options = RommHttpClient.mock.calls.at(-1)[0];
 
-            const result = rommSource.applyFilters(roms);
-
-            expect(result).toHaveLength(2);
+            const RealClient = jest.requireActual('../../utils/romm-http-client');
+            expect(new RealClient(options).baseUrl).toBe('https://romm.test:9443/games');
         });
     });
 

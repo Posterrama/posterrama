@@ -196,7 +196,8 @@ describe('TMDB Source High-Impact Coverage Tests', () => {
 
             // Should have made API call
             expect(fetch).toHaveBeenCalledWith(
-                'https://api.themoviedb.org/3/genre/movie/list?api_key=test-api-key-12345&language=en-US'
+                'https://api.themoviedb.org/3/genre/movie/list?api_key=test-api-key-12345&language=en-US',
+                expect.objectContaining({ signal: expect.any(AbortSignal) })
             );
         });
 
@@ -297,7 +298,7 @@ describe('TMDB Source High-Impact Coverage Tests', () => {
 
             expect(Array.isArray(result)).toBe(true);
             if (result.length > 0) {
-                expect(result[0]).toHaveProperty('id');
+                expect(result[0]).toHaveProperty('key');
                 expect(result[0]).toHaveProperty('title');
             }
         });
@@ -325,6 +326,82 @@ describe('TMDB Source High-Impact Coverage Tests', () => {
             const result = await tmdb.fetchMedia('movie', 5);
 
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('Categories and media types', () => {
+        const paths = async (category, type) => {
+            const source = new TMDBSource({ apiKey: 'secret-key', category }, arr => arr, false);
+            source.minRequestInterval = 0;
+            fetch.mockReset();
+            fetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({ genres: [], results: [{ id: 1, media_type: type }] }),
+            });
+            const items = await source.fetchMedia(type, 1);
+            return {
+                items: items.length,
+                urls: fetch.mock.calls
+                    .map(([url]) => new URL(url).pathname.replace('/3', ''))
+                    .filter(path => !path.startsWith('/genre')),
+            };
+        };
+
+        test.each([
+            ['tv_popular', 'tv', '/tv/popular'],
+            ['trending_tv_day', 'tv', '/trending/tv/day'],
+            ['trending_movie_week', 'movie', '/trending/movie/week'],
+            ['discover_movie', 'movie', '/discover/movie'],
+        ])('%s is only queried for %s', async (category, type, path) => {
+            expect((await paths(category, type)).urls).toEqual([path]);
+            const other = type === 'tv' ? 'movie' : 'tv';
+            expect(await paths(category, other)).toEqual({ items: 0, urls: [] });
+        });
+
+        test.each(['popular', 'trending_all_day', 'streaming_netflix'])(
+            '%s serves both types',
+            async category => {
+                expect((await paths(category, 'movie')).items).toBe(1);
+                expect((await paths(category, 'tv')).items).toBe(1);
+            }
+        );
+    });
+
+    describe('Failures', () => {
+        let source;
+
+        beforeEach(() => {
+            source = new TMDBSource(
+                { apiKey: 'secret-key', category: 'popular', name: 'T' },
+                arr => arr,
+                true
+            );
+            source.minRequestInterval = 0;
+            source.maxRetries = 0;
+        });
+
+        test('are recorded, without giving away the API key', async () => {
+            const logger = require('../../utils/logger');
+            const spies = ['debug', 'info', 'warn', 'error'].map(level =>
+                jest.spyOn(logger, level).mockImplementation(() => {})
+            );
+            jest.spyOn(source, 'fetchGenreMapping').mockResolvedValue(new Map());
+            fetch.mockReset();
+            fetch.mockRejectedValue(
+                new Error('request to https://api.themoviedb.org/3/x?api_key=secret-key failed')
+            );
+
+            const items = await source.fetchMedia('movie', 150);
+
+            expect(items).toEqual([]);
+            expect(source.fetchErrors.length).toBeGreaterThan(0);
+            expect(source.fetchErrors[0].type).toBe('movie');
+            // Gives up after two pages in a row
+            expect(fetch).toHaveBeenCalledTimes(2);
+            const logged = JSON.stringify(spies.flatMap(spy => spy.mock.calls));
+            expect(logged).not.toContain('secret-key');
+            expect(JSON.stringify(source.fetchErrors)).not.toContain('secret-key');
+            spies.forEach(spy => spy.mockRestore());
         });
     });
 

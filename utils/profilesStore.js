@@ -2,6 +2,7 @@ const path = require('path');
 const crypto = require('crypto');
 const SafeFileStore = require('./safeFileStore');
 const deviceStore = require('./deviceStore');
+const { createMutex } = require('./asyncMutex');
 
 /**
  * Device Profiles Store
@@ -30,41 +31,100 @@ const fileStore = new SafeFileStore(storePath, {
     useLocking: process.env.NODE_ENV !== 'test',
 });
 
-let writeQueue = Promise.resolve();
+// Serializes every read-modify-write section, so concurrent changes cannot overwrite each other
+const mutex = createMutex();
 let cache = null; // in-memory cache of profiles
+let loadPromise = null; // shared by concurrent first reads
+let replacing = null; // pending while replaceFile() swaps the file on disk
 
 /**
- * Read all profiles from disk (uses cache if available)
+ * Load profiles from disk (uses cache if available). Rejects when the file exists but cannot be
+ * read, so a temporary read problem is never mistaken for an empty store and written back.
  * @returns {Promise<Array>} Array of profile objects
  */
-async function readAll() {
+async function loadCache() {
     if (cache) return cache;
-
-    try {
-        const data = await fileStore.read();
-        cache = data || [];
-
-        if (!Array.isArray(cache)) {
-            cache = [];
-        }
-    } catch (error) {
-        cache = [];
+    if (!loadPromise) {
+        loadPromise = fileStore
+            .read()
+            .then(data => {
+                cache = Array.isArray(data) ? data : [];
+                return cache;
+            })
+            .finally(() => {
+                loadPromise = null;
+            });
     }
-
-    return cache;
+    return loadPromise;
 }
 
 /**
- * Write all profiles to disk (atomic with backup)
+ * Read-only access: an unreadable store is reported and treated as empty, but never cached.
+ * @returns {Promise<Array>} Array of profile objects
+ */
+async function readAll() {
+    while (replacing) await replacing;
+    try {
+        return await loadCache();
+    } catch (error) {
+        console.error('[profilesStore] Failed to read store:', error?.message);
+        return [];
+    }
+}
+
+/**
+ * Write all profiles to disk (atomic with backup). Only call from inside a mutate() callback.
  * @param {Array} profiles - Array of profile objects
  * @returns {Promise<void>}
  */
 async function writeAll(profiles) {
     cache = profiles;
-    writeQueue = writeQueue.then(async () => {
-        await fileStore.write(profiles);
+    await fileStore.write(profiles);
+}
+
+/**
+ * Run a read-modify-write section exclusively.
+ * @param {(all: Array<any>) => Promise<any>} fn - Receives the current profile list
+ */
+function mutate(fn) {
+    return mutex.run(async () => fn(await loadCache()));
+}
+
+/**
+ * Resolves when all pending changes have been written (or have failed). Use before shutdown.
+ * @returns {Promise<void>}
+ */
+function flush() {
+    return mutex.idle();
+}
+
+/**
+ * Replace the store file from outside this module (e.g. restore from a backup).
+ * Changes requested earlier are written first; new reads and changes wait until the file is
+ * replaced and then use the new profiles, so they cannot write the old ones back over it.
+ * If `replace` fails, the current profiles stay active.
+ * @param {() => Promise<any>} replace - Puts the new file in place; must not call this store
+ * @returns {Promise<any>} Result of `replace`
+ */
+function replaceFile(replace) {
+    return mutex.run(async () => {
+        const replacement = (async () => {
+            // Without a cache a failed replacement could leave nothing to fall back to
+            await loadCache().catch(() => {});
+            const result = await replace();
+            cache = null;
+            return result;
+        })();
+        replacing = replacement.then(
+            () => undefined,
+            () => undefined
+        );
+        try {
+            return await replacement;
+        } finally {
+            replacing = null;
+        }
     });
-    return writeQueue;
 }
 
 /**
@@ -96,26 +156,27 @@ async function getById(id) {
  * @throws {Error} If profile with ID already exists
  */
 async function createProfile({ id = '', name = '', description = '', settings = {} } = {}) {
-    const all = await readAll();
-    const now = new Date().toISOString();
-    const pid = (id || '').toString().trim() || crypto.randomUUID();
+    return mutate(async all => {
+        const now = new Date().toISOString();
+        const pid = (id || '').toString().trim() || crypto.randomUUID();
 
-    if (all.some(p => p.id === pid)) {
-        throw new Error('profile_exists');
-    }
+        if (all.some(p => p.id === pid)) {
+            throw new Error('profile_exists');
+        }
 
-    const profile = {
-        id: pid,
-        name: name.toString().slice(0, 256),
-        description: description.toString().slice(0, 1024),
-        settings: settings && typeof settings === 'object' ? settings : {},
-        createdAt: now,
-        updatedAt: now,
-    };
+        const profile = {
+            id: pid,
+            name: name.toString().slice(0, 256),
+            description: description.toString().slice(0, 1024),
+            settings: settings && typeof settings === 'object' ? settings : {},
+            createdAt: now,
+            updatedAt: now,
+        };
 
-    all.push(profile);
-    await writeAll(all);
-    return profile;
+        all.push(profile);
+        await writeAll(all);
+        return profile;
+    });
 }
 
 /**
@@ -125,30 +186,31 @@ async function createProfile({ id = '', name = '', description = '', settings = 
  * @returns {Promise<Object|null>} Updated profile or null if not found
  */
 async function patchProfile(id, patch = {}) {
-    const all = await readAll();
-    const idx = all.findIndex(p => p.id === id);
+    return mutate(async all => {
+        const idx = all.findIndex(p => p.id === id);
 
-    if (idx === -1) return null;
+        if (idx === -1) return null;
 
-    const now = new Date().toISOString();
-    const allowed = ['name', 'description', 'settings'];
-    const update = {};
+        const now = new Date().toISOString();
+        const allowed = ['name', 'description', 'settings'];
+        const update = {};
 
-    for (const k of allowed) {
-        if (k in patch) update[k] = patch[k];
-    }
+        for (const k of allowed) {
+            if (k in patch) update[k] = patch[k];
+        }
 
-    // Sanitize settings if provided
-    if ('settings' in update) {
-        update.settings =
-            update.settings && typeof update.settings === 'object'
-                ? update.settings
-                : all[idx].settings || {};
-    }
+        // Sanitize settings if provided
+        if ('settings' in update) {
+            update.settings =
+                update.settings && typeof update.settings === 'object'
+                    ? update.settings
+                    : all[idx].settings || {};
+        }
 
-    all[idx] = { ...all[idx], ...update, updatedAt: now };
-    await writeAll(all);
-    return all[idx];
+        all[idx] = { ...all[idx], ...update, updatedAt: now };
+        await writeAll(all);
+        return all[idx];
+    });
 }
 
 /**
@@ -157,12 +219,13 @@ async function patchProfile(id, patch = {}) {
  * @returns {Promise<boolean>} True if deleted, false if not found
  */
 async function deleteProfile(id) {
-    const all = await readAll();
-    const next = all.filter(p => p.id !== id);
-
-    if (next.length === all.length) return false;
-
-    await writeAll(next);
+    const removed = await mutate(async all => {
+        const next = all.filter(p => p.id !== id);
+        if (next.length === all.length) return false;
+        await writeAll(next);
+        return true;
+    });
+    if (!removed) return false;
 
     // Clear profileId from all devices that had this profile assigned
     try {
@@ -180,8 +243,8 @@ async function deleteProfile(id) {
 }
 
 /**
- * Reset in-memory cache so the next read comes from disk
- * (used after profiles.json is restored from a backup, and in tests)
+ * Reset in-memory cache so the next read comes from disk.
+ * Does not stop changes that are already queued; use replaceFile() to swap the file safely.
  */
 function resetCache() {
     cache = null;
@@ -195,4 +258,6 @@ module.exports = {
     patchProfile,
     deleteProfile,
     resetCache,
+    flush,
+    replaceFile,
 };

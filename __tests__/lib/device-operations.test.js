@@ -381,17 +381,18 @@ describe('device-operations', () => {
             });
         });
 
-        it('should handle preset assignment', async () => {
+        it('should ignore the removed preset field, but keep settingsOverride', async () => {
             mockDeviceStore.getById
                 .mockResolvedValueOnce({ id: 'device-123' })
-                .mockResolvedValueOnce({ id: 'device-123', preset: 'cinema-4k' });
+                .mockResolvedValueOnce({ id: 'device-123' });
 
             await deviceOps.processDeviceUpdate(mockDeviceStore, 'device-123', {
                 preset: 'cinema-4k',
+                settingsOverride: { cinemaMode: true },
             });
 
             expect(mockDeviceStore.patchDevice).toHaveBeenCalledWith('device-123', {
-                preset: 'cinema-4k',
+                settingsOverride: { cinemaMode: true },
             });
         });
 

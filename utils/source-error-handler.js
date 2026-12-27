@@ -27,6 +27,31 @@ const DEFAULT_RETRY_CONFIG = {
  */
 const errorMetrics = {};
 
+const SECRET_KEY = /pass(word|wd)?$|token$|secret$|api_?key$|authorization$|cookie$/i;
+const SECRET_PARAM = /((?:api_?key|token|password|secret)["']?\s*[=:]\s*["']?)[^&\s"',}]+/gi;
+
+/**
+ * Copy a value for the log without credentials: sensitive fields and URL parameters are masked.
+ * Server responses and connection errors can echo the URL or headers of the request.
+ *
+ * @param {any} value - Value to copy
+ * @param {number} [depth=0] - Nesting level
+ * @returns {any} Copy that is safe to log
+ */
+function withoutSecrets(value, depth = 0) {
+    if (typeof value === 'string') return value.replace(SECRET_PARAM, '$1***');
+    if (!value || typeof value !== 'object' || Buffer.isBuffer(value)) return value;
+    if (depth > 6) return '[nested]';
+    if (Array.isArray(value)) return value.map(item => withoutSecrets(item, depth + 1));
+    if (value instanceof Error) return withoutSecrets(value.message, depth);
+    return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [
+            key,
+            SECRET_KEY.test(key) && item ? '***' : withoutSecrets(item, depth + 1),
+        ])
+    );
+}
+
 /**
  * Execute operation with automatic retry and exponential backoff
  *
@@ -41,7 +66,8 @@ const errorMetrics = {};
  */
 async function executeWithRetry(operation, context, retryConfig = {}) {
     const config = { ...DEFAULT_RETRY_CONFIG, ...retryConfig };
-    const { source, operation: operationName, params = {} } = context;
+    const { source, operation: operationName } = context;
+    const params = withoutSecrets(context.params || {});
 
     // Initialize metrics for this source/operation
     initializeMetrics(source, operationName);
@@ -81,7 +107,7 @@ async function executeWithRetry(operation, context, retryConfig = {}) {
                 source,
                 operation: operationName,
                 attempt,
-                error: normalizedError.toJSON(),
+                error: withoutSecrets(normalizedError.toJSON()),
                 params,
             });
 
@@ -90,7 +116,7 @@ async function executeWithRetry(operation, context, retryConfig = {}) {
                 logger.error('Non-retryable error, aborting', {
                     source,
                     operation: operationName,
-                    error: normalizedError.toJSON(),
+                    error: withoutSecrets(normalizedError.toJSON()),
                 });
                 throw normalizedError;
             }
@@ -101,7 +127,7 @@ async function executeWithRetry(operation, context, retryConfig = {}) {
                     source,
                     operation: operationName,
                     attempts: attempt + 1,
-                    error: normalizedError.toJSON(),
+                    error: withoutSecrets(normalizedError.toJSON()),
                 });
                 throw normalizedError;
             }

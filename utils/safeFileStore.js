@@ -46,8 +46,10 @@ class SafeFileStore {
         this.indent = options.indent !== undefined ? options.indent : 4;
         this.useLocking = options.useLocking !== false;
         this.lockStale = options.lockStale || 5000;
+        // Keep retrying longer than lockStale (default total ~8.5s), so a lock left behind by a
+        // killed process is taken over instead of failing the write
         this.lockRetries = options.lockRetries || {
-            retries: 5,
+            retries: 11,
             minTimeout: 100,
             maxTimeout: 1000,
             factor: 2,

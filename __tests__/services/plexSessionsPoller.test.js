@@ -348,62 +348,46 @@ describe('PlexSessionsPoller', () => {
             expect(poller.pollTimer).not.toBeNull();
         });
 
-        test('should stop polling after reaching maxErrors', async () => {
-            const mockError = new Error('Server offline');
-            mockGetPlexClient.mockRejectedValue(mockError);
-
+        test('should back off to 5 minutes, drop stale sessions and recover by itself', async () => {
+            const client = {
+                query: jest.fn().mockResolvedValue({
+                    MediaContainer: { Metadata: [{ title: 'Movie', sessionKey: '1' }] },
+                }),
+            };
+            mockGetPlexClient.mockResolvedValue(client);
             poller = new PlexSessionsPoller({
                 getPlexClient: mockGetPlexClient,
                 config: mockConfig,
             });
+            const emitted = [];
+            poller.on('sessions', sessions => emitted.push(sessions.length));
 
             poller.start();
+            await jest.advanceTimersByTimeAsync(0);
+            expect(poller.getSessions().sessions).toHaveLength(1);
 
-            // Simulate 5 failures
-            for (let i = 0; i < 5; i++) {
-                await jest.runOnlyPendingTimersAsync();
-                if (i < 4) {
-                    await jest.advanceTimersByTimeAsync(10000);
-                }
-            }
+            mockGetPlexClient.mockRejectedValue(new Error('Server offline'));
+            await jest.advanceTimersByTimeAsync(4 * 10000);
+            expect(poller.getSessions().sessions).toHaveLength(1); // a hiccup changes nothing
+            await jest.advanceTimersByTimeAsync(10000);
 
             expect(poller.errorCount).toBe(5);
-            expect(logger.error).toHaveBeenCalledWith(
-                'Plex sessions poller: max errors reached, stopping',
-                {
-                    totalErrors: 5,
-                    interval: 10000,
-                }
-            );
-            expect(poller.isRunning).toBe(false);
-            expect(poller.pollTimer).toBeNull();
-        });
+            expect(poller.isRunning).toBe(true);
+            expect(poller.getSessions().sessions).toEqual([]);
+            expect(emitted).toEqual([1, 0]);
 
-        test('should NOT schedule next poll after maxErrors reached', async () => {
-            const mockError = new Error('Server offline');
-            mockGetPlexClient.mockRejectedValue(mockError);
-
-            poller = new PlexSessionsPoller({
-                getPlexClient: mockGetPlexClient,
-                config: mockConfig,
-            });
-
-            poller.start();
-
-            // Simulate 5 failures
-            for (let i = 0; i < 5; i++) {
-                await jest.runOnlyPendingTimersAsync();
-                if (i < 4) {
-                    await jest.advanceTimersByTimeAsync(10000);
-                }
+            const delays = [];
+            for (let i = 0; i < 7; i++) {
+                delays.push(poller.getNextDelay() / 1000);
+                await jest.advanceTimersByTimeAsync(poller.getNextDelay());
             }
+            expect(delays).toEqual([20, 40, 80, 160, 300, 300, 300]);
 
-            expect(poller.pollTimer).toBeNull();
-
-            // Try to advance time - nothing should happen
-            const callCountBefore = mockGetPlexClient.mock.calls.length;
-            await jest.advanceTimersByTimeAsync(30000);
-            expect(mockGetPlexClient.mock.calls.length).toBe(callCountBefore);
+            mockGetPlexClient.mockResolvedValue(client);
+            await jest.advanceTimersByTimeAsync(300000);
+            expect(poller.errorCount).toBe(0);
+            expect(poller.getNextDelay()).toBe(10000);
+            expect(poller.getSessions().sessions).toHaveLength(1);
         });
 
         test('should reset error count on successful poll after errors', async () => {
@@ -567,9 +551,8 @@ describe('PlexSessionsPoller', () => {
             expect(poller.pollTimer).toBeNull();
         });
 
-        test('should stop scheduling after maxErrors without memory leak', async () => {
-            const mockError = new Error('Server offline');
-            mockGetPlexClient.mockRejectedValue(mockError);
+        test('should keep a single timer while the server is unreachable', async () => {
+            mockGetPlexClient.mockRejectedValue(new Error('Server offline'));
 
             poller = new PlexSessionsPoller({
                 getPlexClient: mockGetPlexClient,
@@ -577,25 +560,9 @@ describe('PlexSessionsPoller', () => {
             });
 
             poller.start();
+            await jest.advanceTimersByTimeAsync(60 * 60 * 1000);
 
-            // Hit maxErrors
-            for (let i = 0; i < 5; i++) {
-                await jest.runOnlyPendingTimersAsync();
-                if (i < 4) {
-                    await jest.advanceTimersByTimeAsync(10000);
-                }
-            }
-
-            // Should be stopped with no timer
-            expect(poller.isRunning).toBe(false);
-            expect(poller.pollTimer).toBeNull();
-
-            // Verify no timers leak by advancing time
-            await jest.advanceTimersByTimeAsync(100000);
-            const pendingTimersAfter = jest.getTimerCount();
-
-            // No new timers should be created
-            expect(pendingTimersAfter).toBe(0);
+            expect(jest.getTimerCount()).toBe(1);
         });
     });
 
@@ -627,8 +594,8 @@ describe('PlexSessionsPoller', () => {
                 }
             }
 
-            expect(poller.isRunning).toBe(false);
-            expect(poller.errorCount).toBe(5);
+            expect(poller.isRunning).toBe(true);
+            expect(poller.errorCount).toBeGreaterThanOrEqual(5);
 
             // Server comes back online
             mockGetPlexClient.mockResolvedValue(mockPlexClient);

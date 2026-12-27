@@ -328,4 +328,53 @@ describe('Media Aggregator - Parallel Fetching (#20)', () => {
             expect(mockLogger.error).toHaveBeenCalled();
         });
     });
+
+    test('other sources do not wait for the media servers, and the order is fixed', async () => {
+        let releaseServer;
+        const tmdbStarted = new Promise(resolve => {
+            TMDBSource.mockImplementation(config => ({
+                fetchMedia: jest.fn(async type => {
+                    resolve();
+                    if (config.category === 'bad') throw new Error('provider down');
+                    return type === 'movie' ? [{ id: config.name }] : [];
+                }),
+                getMetrics: jest.fn(() => ({})),
+            }));
+        });
+        PlexSource.mockImplementation(() => ({
+            fetchMedia: jest.fn(async () => {
+                await new Promise(resolve => (releaseServer = resolve));
+                return [{ id: 'plex' }];
+            }),
+            fetchErrors: [{ type: 'movie', message: 'partly failed' }],
+            getMetrics: jest.fn(() => ({})),
+        }));
+
+        const pending = getPlaylistMedia({
+            config: {
+                ...mockConfig,
+                mediaServers: [
+                    { type: 'plex', name: 'Slow', enabled: true, movieLibraryNames: ['Movies'] },
+                ],
+                tmdbSource: { enabled: true, apiKey: 'x' },
+                streamingSources: [
+                    { enabled: true, apiKey: 'x', name: 'Stream' },
+                    { enabled: true, apiKey: 'x', name: 'Broken', category: 'bad' },
+                ],
+            },
+            processPlexItem: mockProcessPlexItem,
+            shuffleArray: mockShuffleArray,
+            localDirectorySource: null,
+            logger: mockLogger,
+            isDebug: false,
+        });
+
+        await tmdbStarted; // would hang if TMDB waited for the server
+        await new Promise(resolve => setImmediate(resolve));
+        releaseServer();
+        const { media, errors } = await pending;
+
+        expect(media.map(item => item.id)).toEqual(['plex', 'TMDB', 'Stream']);
+        expect(errors.map(error => error.source)).toEqual(['Slow', 'Broken']);
+    });
 });

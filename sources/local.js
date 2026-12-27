@@ -1472,7 +1472,8 @@ class LocalDirectorySource {
         const enrichedMeta = isZip && file.zipMetadata ? file.zipMetadata : {};
 
         // If this media is backed by a ZIP posterpack, stream the inner entry on demand
-        let mediaUrl = `/local-media/${relUrlPath}`;
+        // Names may contain characters with a meaning in URLs, such as # ? and %
+        let mediaUrl = `/local-media/${relUrlPath.split('/').map(encodeURIComponent).join('/')}`;
         let clearlogoPath = null;
         let backgroundUrl = metadata.backgroundPath || null;
         let thumbnailUrl = metadata.thumbnailPath || null;
@@ -1484,7 +1485,8 @@ class LocalDirectorySource {
             const encoded = encodeURIComponent(relUrlPath);
             mediaUrl = `/local-posterpack?zip=${encoded}&entry=${entry}`;
             // Provide clearlogo path if available; client normalizer may pick this up
-            clearlogoPath = `/local-posterpack?zip=${encoded}&entry=clearlogo`;
+            if (!file.zipHas || file.zipHas.clearlogo)
+                clearlogoPath = `/local-posterpack?zip=${encoded}&entry=clearlogo`;
             // If ZIP contains background/thumbnail/banner/trailer/theme, expose streaming URLs
             try {
                 if (file.zipHas && file.zipHas.background) {
@@ -1511,6 +1513,7 @@ class LocalDirectorySource {
         }
 
         return {
+            type: enrichedMeta.itemType || null,
             title: enrichedMeta.title || metadata.title,
             year: enrichedMeta.year || metadata.year,
             poster: mediaUrl,
@@ -2098,6 +2101,70 @@ class LocalDirectorySource {
     }
 
     /**
+     * Resolve a requested path and guarantee that it stays inside a configured media root.
+     * Accepts absolute paths inside a root as well as UI paths relative to the primary root
+     * (with or without a leading slash). Symlinks that lead outside the roots are rejected.
+     * @param {string} requestedPath - Path supplied by the caller
+     * @param {Object} [options]
+     * @param {boolean} [options.followTarget=true] - Check where the target itself points to. Use
+     *   false when only the directory entry is touched (removing a symlink leaves its target alone).
+     * @returns {Promise<string>} Absolute path inside one of the roots
+     * @throws {Error} When the path is invalid or outside the media roots
+     */
+    async resolveContainedPath(requestedPath, { followTarget = true } = {}) {
+        const raw = typeof requestedPath === 'string' ? requestedPath.trim() : '';
+        if (!raw || raw.includes('\0')) {
+            throw new Error('Invalid path');
+        }
+
+        const roots = this.rootPaths.map(root => path.resolve(root));
+        const isWithin = (base, candidate) => {
+            const rel = path.relative(base, candidate);
+            return (
+                rel === '' ||
+                (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+            );
+        };
+
+        const absolute = path.isAbsolute(raw) ? path.resolve(raw) : null;
+        const resolved =
+            absolute && roots.some(root => isWithin(root, absolute))
+                ? absolute
+                : path.resolve(roots[0], raw.replace(/^[/\\]+/, ''));
+        if (!roots.some(root => isWithin(root, resolved))) {
+            throw new Error('Path outside configured root');
+        }
+
+        // Resolve symlinks of the deepest existing part, so missing files are checked as well
+        const realPathOf = async target => {
+            const missing = [];
+            let current = target;
+            for (;;) {
+                try {
+                    return path.join(await fs.realpath(current), ...missing);
+                } catch (error) {
+                    const parent = path.dirname(current);
+                    if (error.code !== 'ENOENT' || parent === current) throw error;
+                    missing.unshift(path.basename(current));
+                    current = parent;
+                }
+            }
+        };
+
+        const isRoot = roots.includes(resolved);
+        const real =
+            followTarget || isRoot
+                ? await realPathOf(resolved)
+                : path.join(await realPathOf(path.dirname(resolved)), path.basename(resolved));
+        const realRoots = await Promise.all(roots.map(realPathOf));
+        if (!realRoots.some(root => isWithin(root, real))) {
+            throw new Error('Path outside configured root');
+        }
+
+        return resolved;
+    }
+
+    /**
      * Clean up files and directories
      * @param {Array} operations - Array of cleanup operations
      * @param {boolean} dryRun - Whether to perform a dry run
@@ -2116,10 +2183,15 @@ class LocalDirectorySource {
 
                 if ((type === 'delete-contents' || type === 'delete') && targetPath) {
                     try {
-                        // Security check
-                        const resolvedPath = path.resolve(targetPath);
-                        if (resolvedPath.includes('..')) {
-                            throw new Error('Path traversal not allowed');
+                        // Security check: never touch anything outside the configured media roots
+                        const resolvedPath = await this.resolveContainedPath(targetPath, {
+                            followTarget: type === 'delete-contents',
+                        });
+                        if (
+                            type === 'delete' &&
+                            this.rootPaths.some(root => path.resolve(root) === resolvedPath)
+                        ) {
+                            throw new Error('Refusing to delete the media root directory');
                         }
 
                         if (type === 'delete-contents') {
@@ -2220,12 +2292,8 @@ class LocalDirectorySource {
      */
     async getFileMetadata(filePath, _refresh = false) {
         try {
-            const resolvedPath = path.resolve(filePath);
-
-            // Security check
-            if (resolvedPath.includes('..')) {
-                throw new Error('Path traversal not allowed');
-            }
+            // Security check: only report on files inside the configured media roots
+            const resolvedPath = await this.resolveContainedPath(filePath);
 
             if (!(await fs.pathExists(resolvedPath))) {
                 throw new Error('File not found');

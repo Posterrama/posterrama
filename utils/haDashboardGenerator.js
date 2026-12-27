@@ -72,7 +72,7 @@ class HADashboardGenerator {
         const deviceShortId = this._sanitizeDeviceId(deviceId);
 
         return `  - type: vertical-stack
-    title: ${deviceName}
+    title: ${JSON.stringify(deviceName)}
     cards:
       # Main device card with poster and controls
       - type: grid
@@ -157,14 +157,6 @@ class HADashboardGenerator {
                 entity_id: button.playback_next_${deviceShortId}
             icon: mdi:skip-next
             show_name: false
-          - type: button
-            tap_action:
-              action: call-service
-              service: button.press
-              target:
-                entity_id: button.playback_shuffle_${deviceShortId}
-            icon: mdi:shuffle
-            show_name: false
       
       # Now Playing - Compact info
       - type: entities
@@ -201,9 +193,6 @@ class HADashboardGenerator {
           - entity: sensor.device_location_${deviceShortId}
             name: Location
             icon: mdi:map-marker
-          - entity: sensor.device_preset_${deviceShortId}
-            name: Preset
-            icon: mdi:tune
           - entity: sensor.device_resolution_${deviceShortId}
             name: Resolution
             icon: mdi:monitor

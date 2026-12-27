@@ -17,6 +17,7 @@ class RommHttpClient {
         password,
         timeout = config.getTimeout('externalApiRomm'),
         basePath = '',
+        protocol = undefined,
         insecure = false,
         insecureHttps = false,
         retryMaxRetries = config.getTimeout('externalApiMaxRetries'),
@@ -36,7 +37,7 @@ class RommHttpClient {
 
         // Build base URL with protocol detection
         const httpsPorts = new Set([443, '443', 8443, '8443']);
-        const protocol = httpsPorts.has(port) ? 'https' : 'http';
+        const effectiveProtocol = protocol || (httpsPorts.has(port) ? 'https' : 'http');
 
         // Normalize basePath
         let normalizedBasePath = '';
@@ -48,7 +49,7 @@ class RommHttpClient {
                 normalizedBasePath = normalizedBasePath.slice(0, -1);
             }
         }
-        this.baseUrl = `${protocol}://${hostname}:${port}${normalizedBasePath}`;
+        this.baseUrl = `${effectiveProtocol}://${hostname}:${port}${normalizedBasePath}`;
 
         // OAuth2 token storage
         this.accessToken = null;
@@ -290,7 +291,11 @@ class RommHttpClient {
 
         if (params.platform_id) queryParams.append('platform_id', params.platform_id);
         if (params.search_term) queryParams.append('search_term', params.search_term);
-        if (params.favourite !== undefined) queryParams.append('favourite', params.favourite);
+        if (params.favourite !== undefined) {
+            // Newer RomM versions renamed this parameter; unknown parameters are ignored
+            queryParams.append('favourite', params.favourite);
+            queryParams.append('favorite', params.favourite);
+        }
         if (params.playable !== undefined) queryParams.append('playable', params.playable);
         if (params.matched !== undefined) queryParams.append('matched', params.matched);
         if (params.limit) queryParams.append('limit', params.limit);

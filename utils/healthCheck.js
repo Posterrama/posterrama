@@ -14,6 +14,7 @@ let cacheTimestamp = 0;
 // Specific cache for connectivity checks (longer duration to reduce noise)
 let connectivityCache = null;
 let connectivityCacheTimestamp = 0;
+let connectivityCacheConfig = null; // Plex servers the cached result is about
 const CONNECTIVITY_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 const CONNECTIVITY_CACHE_DISABLED = process.env.NODE_ENV === 'test';
 
@@ -369,6 +370,21 @@ async function checkUpdateAvailability() {
 }
 
 /**
+ * Address of a media server. The hostname setting may contain a protocol and a base path.
+ * @param {{hostname: string}} server - Server configuration
+ * @param {string} port - Port number
+ */
+function connectionTarget(server, port) {
+    const hasProtocol = /^https?:\/\//i.test(server.hostname);
+    const url = new URL(hasProtocol ? server.hostname : `http://${server.hostname}`);
+    return {
+        https: url.protocol === 'https:' || ['443', '8920'].includes(port),
+        hostname: url.hostname,
+        path: url.pathname,
+    };
+}
+
+/**
  * Check Plex server connectivity
  */
 async function checkPlexConnectivity() {
@@ -376,6 +392,15 @@ async function checkPlexConnectivity() {
         // Check if we have a cached result that's still fresh
         const now = Date.now();
         if (!CONNECTIVITY_CACHE_DISABLED) {
+            // A server that was changed or disabled must not keep its old result
+            const plexServers = ((await readConfig()).mediaServers || []).filter(
+                s => s.enabled && s.type === 'plex'
+            );
+            const currentConfig = JSON.stringify(plexServers);
+            if (currentConfig !== connectivityCacheConfig) {
+                connectivityCache = null;
+                connectivityCacheConfig = currentConfig;
+            }
             if (
                 connectivityCache &&
                 now - connectivityCacheTimestamp < CONNECTIVITY_CACHE_DURATION
@@ -524,13 +549,17 @@ async function checkPlexConnectivityFallback() {
 
             try {
                 // Simple connection test
-                const protocol = port === '443' ? https : http;
+                const target = connectionTarget(server, port);
+                const protocol = target.https ? https : http;
                 const result = await new Promise((resolve, _reject) => {
                     const req = protocol.request(
                         {
-                            hostname,
+                            hostname: target.hostname,
                             port,
-                            path: '/',
+                            path: target.path,
+                            ...(target.https && server.insecureHttps === true
+                                ? { rejectUnauthorized: false }
+                                : {}),
                             method: 'HEAD',
                             timeout: 5000,
                         },
@@ -552,6 +581,7 @@ async function checkPlexConnectivityFallback() {
                     });
 
                     req.on('timeout', () => {
+                        req.destroy?.();
                         resolve({
                             status: 'error',
                             message: 'Connection timeout',
@@ -707,13 +737,17 @@ async function checkJellyfinConnectivityFallback() {
 
             try {
                 // Simple connection test (HEAD to root)
-                const protocol = port === '443' ? https : http;
+                const target = connectionTarget(server, port);
+                const protocol = target.https ? https : http;
                 const result = await new Promise((resolve, _reject) => {
                     const req = protocol.request(
                         {
-                            hostname,
+                            hostname: target.hostname,
                             port,
-                            path: '/',
+                            path: target.path,
+                            ...(target.https && server.insecureHttps === true
+                                ? { rejectUnauthorized: false }
+                                : {}),
                             method: 'HEAD',
                             timeout: 5000,
                         },
@@ -735,6 +769,7 @@ async function checkJellyfinConnectivityFallback() {
                     });
 
                     req.on('timeout', () => {
+                        req.destroy?.();
                         resolve({
                             status: 'error',
                             message: 'Connection timeout',
