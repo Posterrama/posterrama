@@ -71,7 +71,7 @@ describe('device-operations', () => {
             );
         });
 
-        it('should generate default name if not provided', async () => {
+        it('leaves an absent name empty, so that a known device keeps its own', async () => {
             const params = {
                 body: {},
                 headers: {},
@@ -82,9 +82,7 @@ describe('device-operations', () => {
             await deviceOps.processDeviceRegistration(mockDeviceStore, params);
 
             expect(mockDeviceStore.registerDevice).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    name: expect.stringMatching(/^Device \d{4}-\d{2}-\d{2}$/),
-                })
+                expect.objectContaining({ name: '' })
             );
         });
 

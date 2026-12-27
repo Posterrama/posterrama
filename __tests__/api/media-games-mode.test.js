@@ -22,7 +22,7 @@ const { schemas } = require('../../middleware/validate');
 const pass = (req, res, next) => next();
 const game = { key: 'romm_R_1', type: 'game', title: 'Salt Racer', posterUrl: '/g.png' };
 
-function createApp(rommServer = {}) {
+function createApp(rommServer = {}, cache = []) {
     const config = {
         wallartMode: { gamesOnly: false },
         mediaServers: [{ type: 'romm', enabled: true, name: 'R', url: 'http://r', ...rommServer }],
@@ -43,7 +43,7 @@ function createApp(rommServer = {}) {
             processPlexItem: jest.fn(),
             getPlexLibraries: jest.fn(),
             shuffleArray: items => items,
-            getPlaylistCache: () => ({ cache: [] }),
+            getPlaylistCache: () => ({ cache }),
             isPlaylistRefreshing: () => false,
             readConfig: async () => config,
             cacheDiskManager: {},
@@ -98,4 +98,18 @@ test.each([
     ['anything', false],
 ])('mode=%s in the media query', (mode, allowed) => {
     expect(!schemas.getMediaQuery.validate({ mode }).error).toBe(allowed);
+});
+
+test('film cards use the playlist without Plex, and nobody sees where the files are', async () => {
+    const film = {
+        key: 'jellyfin_J_1',
+        type: 'movie',
+        title: 'Salt',
+        filePaths: ['/volume1/films/Salt.mkv'],
+        fileDetails: [{ file: '/volume1/films/Salt.mkv' }],
+    };
+    const { body } = await request(createApp({}, [film]))
+        .get('/get-media?filmCards=1')
+        .expect(200);
+    expect(body).toEqual([{ key: 'jellyfin_J_1', type: 'movie', title: 'Salt' }]);
 });

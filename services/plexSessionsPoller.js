@@ -221,6 +221,8 @@ class PlexSessionsPoller extends EventEmitter {
                     tagline: session.tagline,
                     summary: session.summary,
                     genres: session.Genre ? session.Genre.map(g => g.tag) : [],
+                    directors: session.Director ? session.Director.map(d => d.tag) : [],
+                    studio: session.studio || null,
                     // Date fields for context-aware headers
                     addedAt: session.addedAt, // Unix timestamp when added to Plex
                     originallyAvailableAt: session.originallyAvailableAt, // Release date (YYYY-MM-DD)

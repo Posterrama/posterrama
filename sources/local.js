@@ -2235,7 +2235,12 @@ class LocalDirectorySource {
                         } else {
                             // Full delete of file or directory
                             if (!dryRun) {
+                                const stat = await fs.stat(resolvedPath).catch(() => null);
                                 await fs.remove(resolvedPath);
+                                // The details stored next to a media file go with it
+                                if (stat?.isFile()) {
+                                    await fs.remove(this.getMetadataPath(resolvedPath));
+                                }
                             }
                             results.operations.push({
                                 type: 'delete',
@@ -2244,36 +2249,13 @@ class LocalDirectorySource {
                             });
                         }
 
-                        // If caller deleted or cleared the 'complete' root, ensure its subdirectories exist again
-                        // We do this after either delete-contents or delete operations (only when not a dryRun)
-                        if (!dryRun) {
-                            for (const base of this.rootPaths) {
-                                const completeRoot = path.join(base, this.directories.complete);
-                                if (
-                                    resolvedPath === completeRoot ||
-                                    // handle delete-contents on complete root
-                                    (type === 'delete-contents' && resolvedPath === completeRoot)
-                                ) {
-                                    try {
-                                        // Recreate the known subdirectories under complete
-                                        await fs.ensureDir(path.join(completeRoot, 'plex-export'));
-                                        await fs.ensureDir(
-                                            path.join(completeRoot, 'jellyfin-emby-export')
-                                        );
-                                        await fs.ensureDir(path.join(completeRoot, 'tmdb-export'));
-                                        await fs.ensureDir(path.join(completeRoot, 'romm-export'));
-                                        await fs.ensureDir(path.join(completeRoot, 'manual'));
-                                        logger.info(
-                                            'LocalDirectorySource: Recreated complete/* subdirectories after cleanup operation'
-                                        );
-                                    } catch (e) {
-                                        logger.warn(
-                                            `LocalDirectorySource: Failed to recreate complete subdirectories: ${e?.message}`
-                                        );
-                                    }
-                                }
-                            }
-                        }
+                        // The app needs its own folders: put them back when one was deleted or cleared
+                        const own = this.rootPaths.some(base =>
+                            Object.values(this.directories).some(
+                                name => path.resolve(base, name) === resolvedPath
+                            )
+                        );
+                        if (!dryRun && own) await this.createDirectoryStructure();
                     } catch (error) {
                         results.errors.push({
                             path: targetPath,

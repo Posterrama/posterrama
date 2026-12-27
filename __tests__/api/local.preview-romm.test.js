@@ -5,7 +5,9 @@ const request = require('supertest');
 
 // Mock RommSource to avoid network calls
 jest.mock('../../sources/romm', () => {
+    const { coverUrl } = jest.requireActual('../../sources/romm');
     return class MockRommSource {
+        static coverUrl = coverUrl;
         constructor(_server, _shuffleArray, _isDebug) {
             // no-op
         }

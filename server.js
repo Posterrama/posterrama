@@ -4879,12 +4879,21 @@ app.post(
         // so we can call it directly. We'll await it to give feedback to the user.
         await refreshPlaylistCache();
 
-        const { cache: playlistCache } = getPlaylistCache();
+        const { cache: playlistCache, errors = [] } = getPlaylistCache();
         const itemCount = playlistCache ? playlistCache.length : 0;
-        const message = `Media playlist successfully refreshed. ${itemCount} items found. Cache cleared: ${cleared} entries.`;
+        const failed = [...new Set(errors.map(e => e.source))];
+        const message = failed.length
+            ? `Could not reach ${failed.join(', ')}. ${itemCount} items available.`
+            : `Media playlist successfully refreshed. ${itemCount} items found. Cache cleared: ${cleared} entries.`;
         if (isDebug) logger.debug(`[Admin API] ${message}`);
 
-        res.json({ success: true, message: message, itemCount: itemCount, cacheCleared: cleared });
+        res.json({
+            success: failed.length === 0 || itemCount > 0,
+            message,
+            itemCount,
+            cacheCleared: cleared,
+            ...(failed.length && { failedSources: failed }),
+        });
     })
 );
 
@@ -5219,12 +5228,7 @@ app.post(
             if (finished) return;
             finished = true;
 
-            try {
-                client.removeAllListeners?.();
-            } catch (_) {
-                /* noop */
-            }
-
+            // The listeners stay: an error without a listener would stop the whole server
             try {
                 client.end?.(true);
             } catch (_) {

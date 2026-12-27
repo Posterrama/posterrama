@@ -4094,7 +4094,6 @@ const secretFields = createSecretFields({
             setIf('transitionIntervalSeconds', normalized);
         })();
         setIf('transitionEffect', c.transitionEffect || 'kenburns');
-        setIf('effectPauseTime', c.effectPauseTime);
         setIf('clockWidget', c.clockWidget !== false);
         setIf('clockFormat', c.clockFormat || '24h');
         setIf('clockTimezone', c.clockTimezone || 'auto');
@@ -4162,7 +4161,6 @@ const secretFields = createSecretFields({
         setIf('wallartMode_parallaxDepth_layerCount', parallaxDepth.layerCount ?? 3);
         setIf('wallartMode_parallaxDepth_speed', parallaxDepth.speed ?? 1.0);
         setIf('wallartMode_parallaxDepth_depthScale', parallaxDepth.depthScale ?? 1.3);
-        setIf('wallartMode_parallaxDepth_smoothScroll', parallaxDepth.smoothScroll !== false);
         setIf('wallartMode_parallaxDepth_perspective', parallaxDepth.perspective ?? 1000);
 
         // Music Mode
@@ -5634,11 +5632,9 @@ const secretFields = createSecretFields({
         try {
             const elInterval = document.getElementById('transitionIntervalSeconds');
             const elEffect = document.getElementById('transitionEffect');
-            const elPause = document.getElementById('effectPauseTime');
             const elClock = document.getElementById('clockWidget');
             const pillInt = document.getElementById('saver-summary-interval');
             const pillEff = document.getElementById('saver-summary-effect');
-            const pillPause = document.getElementById('saver-summary-pause');
             const pillClock = document.getElementById('saver-summary-clock');
 
             const effLabel = val => {
@@ -5653,23 +5649,11 @@ const secretFields = createSecretFields({
                         return String(val || '—');
                 }
             };
-            const pauseRow = elPause?.closest('.form-row') || null;
-            const applyPauseVisibility = () => {
-                const isKB = String(elEffect?.value || '').toLowerCase() === 'kenburns';
-                if (pauseRow) pauseRow.style.display = isKB ? 'none' : '';
-                if (elPause) elPause.disabled = isKB;
-            };
             const applySummary = () => {
                 if (pillInt && elInterval)
                     pillInt.textContent = `Every ${elInterval.value || '—'} s`;
                 if (pillEff && elEffect)
                     pillEff.textContent = `Effect: ${effLabel(elEffect.value)}`;
-                if (pillPause && elPause) {
-                    const isKB = String(elEffect?.value || '').toLowerCase() === 'kenburns';
-                    pillPause.textContent = isKB
-                        ? 'Pause: —'
-                        : `Pause: ${elPause.value != null && elPause.value !== '' ? elPause.value : '—'} s`;
-                }
                 if (pillClock && elClock)
                     pillClock.textContent = `Clock: ${elClock.checked ? 'On' : 'Off'}`;
             };
@@ -5684,22 +5668,12 @@ const secretFields = createSecretFields({
                     }
                 });
                 elEffect?.addEventListener(ev, () => {
-                    applyPauseVisibility();
                     applySummary();
                     // Trigger preview update when transition effect changes
                     try {
                         window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
                     } catch (_) {
                         /* posterpack jellyfin primary fallback fetch failed (will attempt other sources) */
-                    }
-                });
-                elPause?.addEventListener(ev, () => {
-                    applySummary();
-                    // Trigger preview update when pause time changes
-                    try {
-                        window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
-                    } catch (_) {
-                        /* preset ultrawide apply failed (manual adjustment still possible) */
                     }
                 });
                 elClock?.addEventListener(ev, () => {
@@ -5712,7 +5686,6 @@ const secretFields = createSecretFields({
                     }
                 });
             });
-            applyPauseVisibility();
             applySummary();
 
             // Presets
@@ -5720,7 +5693,7 @@ const secretFields = createSecretFields({
             const btnStd = document.getElementById('saver-preset-standard');
             const btnLively = document.getElementById('saver-preset-lively');
             const btnReset = document.getElementById('saver-preset-reset');
-            const setVals = ({ interval, effect, pause }) => {
+            const setVals = ({ interval, effect }) => {
                 if (typeof interval === 'number' && elInterval) {
                     elInterval.value = String(interval);
                     elInterval.dispatchEvent(new Event('input', { bubbles: true }));
@@ -5729,11 +5702,6 @@ const secretFields = createSecretFields({
                 if (typeof effect === 'string' && elEffect) {
                     elEffect.value = effect;
                     elEffect.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-                if (typeof pause === 'number' && elPause) {
-                    elPause.value = String(pause);
-                    elPause.dispatchEvent(new Event('input', { bubbles: true }));
-                    elPause.dispatchEvent(new Event('change', { bubbles: true }));
                 }
                 applySummary();
             };
@@ -5747,16 +5715,12 @@ const secretFields = createSecretFields({
                 }
             };
             btnChill?.addEventListener('click', () =>
-                onPreset({ interval: 30, effect: 'kenburns', pause: 0 })
+                onPreset({ interval: 30, effect: 'kenburns' })
             );
-            btnStd?.addEventListener('click', () =>
-                onPreset({ interval: 15, effect: 'fade', pause: 2 })
-            );
-            btnLively?.addEventListener('click', () =>
-                onPreset({ interval: 8, effect: 'slide', pause: 0.5 })
-            );
+            btnStd?.addEventListener('click', () => onPreset({ interval: 15, effect: 'fade' }));
+            btnLively?.addEventListener('click', () => onPreset({ interval: 8, effect: 'slide' }));
             btnReset?.addEventListener('click', () =>
-                onPreset({ interval: 12, effect: 'kenburns', pause: 1 })
+                onPreset({ interval: 12, effect: 'kenburns' })
             );
         } catch (_) {
             /* screensaver summary/preset wiring failed (form still editable) */
@@ -6263,7 +6227,6 @@ const secretFields = createSecretFields({
                 return Math.max(5, Math.trunc(n));
             })(),
             transitionEffect: val('transitionEffect'),
-            effectPauseTime: val('effectPauseTime'),
             clockWidget: val('clockWidget'),
             clockFormat: val('clockFormat'),
             clockTimezone: val('clockTimezone'),
@@ -6310,7 +6273,6 @@ const secretFields = createSecretFields({
                     layerCount: parseInt(val('wallartMode_parallaxDepth_layerCount')) || 3,
                     speed: parseFloat(val('wallartMode_parallaxDepth_speed')) || 1.0,
                     depthScale: parseFloat(val('wallartMode_parallaxDepth_depthScale')) || 1.3,
-                    smoothScroll: val('wallartMode_parallaxDepth_smoothScroll'),
                     perspective: parseInt(val('wallartMode_parallaxDepth_perspective')) || 1000,
                 },
                 musicMode: {

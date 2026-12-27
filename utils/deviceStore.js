@@ -215,11 +215,18 @@ async function registerDevice({
     return { device: result.device, secret: result.secret };
 }
 
+/** Displays report every 20 seconds */
+const isInUse = device => Date.now() - Date.parse(device.lastSeenAt || 0) < 60 * 1000;
+
 async function registerLocked(all, { name, location, installId, hardwareId }) {
     const now = new Date().toISOString();
-    // Prefer existing match by hardwareId (cross-browser on same physical device)
-    if (hardwareId) {
-        const byHwIdx = all.findIndex(d => d.hardwareId && d.hardwareId === hardwareId);
+    // The same browser is always the same device. A match by hardwareId finds a device that lost its
+    // browser data, but two TVs of one model share that id: never take over one that is in use.
+    const known = installId && all.some(d => d.installId === installId);
+    if (hardwareId && !known) {
+        const byHwIdx = all.findIndex(
+            d => d.hardwareId === hardwareId && !(installId && d.installId && isInUse(d))
+        );
         if (byHwIdx !== -1) {
             const newSecret = crypto.randomBytes(32).toString('hex');
             all[byHwIdx] = {
@@ -262,7 +269,7 @@ async function registerLocked(all, { name, location, installId, hardwareId }) {
         installId: installId || null,
         hardwareId: hardwareId || null,
         secretHash: hashSecret(secret),
-        name,
+        name: name || `Device ${now.slice(0, 10)}`,
         location,
         tags: [],
         createdAt: now,

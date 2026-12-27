@@ -170,7 +170,8 @@
                         console.debug('[Landing] Redirecting to mode:', targetMode);
                     
                         // Redirect to the appropriate mode page
-                        window.location.replace('/' + targetMode);
+                        // Keep the query: it can hold a pairing code
+                        window.location.replace('/' + targetMode + window.location.search);
                         return true;
                     } catch (e) {
                         console.error('[Landing] Failed to fetch config for auto-redirect:', e);

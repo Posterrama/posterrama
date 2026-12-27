@@ -36,7 +36,7 @@ export function buildModeUrl(mode) {
         p = (p || '/').replace(/\/+/, '/');
         p = p.replace(/\/+/g, '/');
         if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
-        p = p.replace(/[^/]+$/, '/');
+        p = p.replace(/[^/]+$/, '');
         return p;
     })(window.location.pathname);
 

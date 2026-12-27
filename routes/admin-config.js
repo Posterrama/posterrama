@@ -233,8 +233,10 @@ module.exports = function createAdminConfigRouter({
             const broker = configForResponse.mqtt?.broker;
             if (broker?.password) broker.password = true;
             // The admin UI expects text here; this marker is recognized when it comes back
-            if (configForResponse.tmdbSource?.apiKey) {
-                configForResponse.tmdbSource.apiKey = 'EXISTING_TOKEN';
+            const tmdb = configForResponse.tmdbSource;
+            if (tmdb?.apiKey === 'your-api-key-here') tmdb.apiKey = '';
+            if (tmdb?.apiKey) {
+                tmdb.apiKey = 'EXISTING_TOKEN';
             }
 
             // Collect env vars from original config (not the response copy)

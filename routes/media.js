@@ -242,6 +242,23 @@ module.exports = function createMediaRouter({
 }) {
     const router = express.Router();
 
+    // Anyone on the network can read these, so where files are on the server stays out
+    router.use(['/get-media', '/get-media-by-key', '/api/media/lookup'], (req, res, next) => {
+        const hidePaths = item => {
+            if (!item || typeof item !== 'object') return item;
+            // eslint-disable-next-line no-unused-vars
+            const { filePaths, fileDetails, ...rest } = item;
+            return rest;
+        };
+        const json = res.json.bind(res);
+        res.json = body => {
+            if (Array.isArray(body)) return json(body.map(hidePaths));
+            if (body?.result) return json({ ...body, result: hidePaths(body.result) });
+            return json(hidePaths(body));
+        };
+        next();
+    });
+
     // Games of the last successful answer of RomM
     const GAMES_FRESH_MS = 60 * 1000;
     let lastGames = { key: '', items: [], at: 0 };
@@ -1753,12 +1770,11 @@ module.exports = function createMediaRouter({
 
             // Check if music mode is requested
             const musicMode = wallartMode.musicMode || {};
-            const isMusicModeEnabled = musicMode.enabled === true;
             const isMusicModeRequest =
                 req.query?.musicMode === '1' || req.query?.musicMode === 'true';
 
             // If music mode is active, fetch and return music albums instead (bypass regular cache)
-            if (isMusicModeEnabled && isMusicModeRequest) {
+            if (isMusicModeRequest) {
                 try {
                     // Find enabled Plex server
                     const PlexSourceClass = getPlexSource();
@@ -1815,12 +1831,11 @@ module.exports = function createMediaRouter({
             }
 
             // Check if film cards mode is requested
-            const isFilmCardsModeEnabled = wallartMode.layoutVariant === 'filmCards';
             const isFilmCardsModeRequest =
                 req.query?.filmCards === '1' || req.query?.filmCards === 'true';
 
             // If film cards mode is active, fetch more items directly from source (bypass 300-item cache)
-            if (isFilmCardsModeEnabled && isFilmCardsModeRequest) {
+            if (isFilmCardsModeRequest) {
                 try {
                     // Find enabled Plex server
                     const PlexSourceClass = getPlexSource();
@@ -1829,16 +1844,15 @@ module.exports = function createMediaRouter({
                     );
 
                     if (!plexServer) {
-                        noteMissingPlex('Film Cards mode');
-                        return res.json([]);
+                        // Other sources: group the films of the playlist
+                        return next();
                     }
 
                     // Get movie library names from server config
                     const movieLibraries =
                         plexServer.movieLibraryNames || plexServer.libraryNames || [];
                     if (movieLibraries.length === 0) {
-                        logger.warn('Film Cards mode enabled but no movie libraries configured');
-                        return res.json([]);
+                        return next();
                     }
 
                     const count = parseInt(req.query?.count, 10) || 1000;
@@ -1850,7 +1864,7 @@ module.exports = function createMediaRouter({
                         data: null,
                         key: '',
                     };
-                    const cacheKey = `${movieLibraries.join(',')}:${count}`;
+                    const cacheKey = JSON.stringify([plexServer, count]);
                     const cacheTTL = 30 * 60 * 1000; // 30 minutes
                     const now = Date.now();
 
@@ -1886,6 +1900,8 @@ module.exports = function createMediaRouter({
                     );
 
                     const movies = await plexSource.fetchMedia(movieLibraries, 'movie', count);
+                    // Plex is down, or nothing passes the filters
+                    if (!movies.length) return next();
 
                     logger.info(
                         `[Film Cards Mode] Returning ${movies.length} movies (cached for 30min)`
@@ -1904,8 +1920,7 @@ module.exports = function createMediaRouter({
                     logger.error(`[Film Cards Mode] Failed to fetch movies: ${err.message}`, {
                         error: err.stack,
                     });
-                    // Return empty array on error
-                    return res.json([]);
+                    return next();
                 }
             }
 

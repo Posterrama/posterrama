@@ -194,6 +194,8 @@ class JellyfinSessionsPoller extends EventEmitter {
             summary: item.Overview || null,
             tagline: item.Taglines?.[0] || null,
             genres: item.Genres || [],
+            directors: (item.People || []).filter(p => p.Type === 'Director').map(p => p.Name),
+            studio: item.Studios?.[0]?.Name || null,
             contentRating: item.OfficialRating || null,
             rating: item.CommunityRating || null,
             originallyAvailableAt: item.PremiereDate ? item.PremiereDate.slice(0, 10) : null,

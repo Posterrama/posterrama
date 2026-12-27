@@ -689,18 +689,6 @@
             "default": "kenburns"
         },
         {
-            "id": "screensaver-effect-pause",
-            "title": "Effect Pause Time",
-            "category": "Screensaver",
-            "keywords": ["pause", "effect", "wait", "still"],
-            "description": "Pause duration after transition.",
-            "help": "How many seconds the image remains still after the transition animation completes. Adds a moment of calm before the next transition begins.",
-            "section": "display",
-            "showMode": "screensaver",
-            "setting": "effectPauseTime",
-            "default": "3"
-        },
-        {
             "id": "screensaver-transition-interval",
             "title": "Transition Interval",
             "category": "Screensaver",
@@ -2027,18 +2015,6 @@
             "showMode": "wallart",
             "setting": "wallartMode_parallaxDepth_speed",
             "default": "1"
-        },
-        {
-            "id": "wallart-parallax-smooth-scroll",
-            "title": "Parallax - Smooth Scroll",
-            "category": "Wallart",
-            "keywords": ["wallart", "parallax", "smooth", "scroll", "easing"],
-            "description": "Enable smooth scrolling.",
-            "help": "When enabled, scrolling has a smooth easing effect instead of linear movement.",
-            "section": "display",
-            "showMode": "wallart",
-            "setting": "wallartMode_parallaxDepth_smoothScroll",
-            "default": "Enabled"
         },
         {
             "id": "wallart-music-weight-recent",

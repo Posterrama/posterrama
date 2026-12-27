@@ -2513,6 +2513,7 @@
                 "bypassParam": {
                     "description": "Query parameter name that, when present, forces landing (useful for admin/dev).",
                     "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]*$",
                     "default": "landing"
                 }
             },

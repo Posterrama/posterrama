@@ -721,7 +721,8 @@ class CapabilityRegistry {
             min: 0,
             max: 10,
             step: 1,
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
+            // No transition uses it; not offering it also removes it from Home Assistant
+            availableWhen: () => false,
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, { effectPauseTime: parseInt(value) });
             },

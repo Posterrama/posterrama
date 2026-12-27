@@ -456,7 +456,9 @@ module.exports = function createFrontendPagesRouter({
                 const basePath = /^(\/[\w.~-]+)+\/?$/.test(String(xfPrefix))
                     ? String(xfPrefix).replace(/\/$/, '')
                     : '';
-                const location = `${basePath}${targetPath}`;
+                // Keep the query: it can hold a pairing code
+                const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
+                const location = `${basePath}${targetPath}${query}`;
                 const status = Number(rr.statusCode) === 307 ? 307 : 302;
                 res.setHeader('Cache-Control', 'no-store');
                 res.setHeader('Pragma', 'no-cache');

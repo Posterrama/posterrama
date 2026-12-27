@@ -19,7 +19,6 @@ module.exports = function createAdminLibrariesRouter({
 }) {
     const express = require('express');
     const config = require('../config/');
-    const { cacheManager } = require('../utils/cache');
     const router = express.Router();
 
     /**
@@ -112,32 +111,9 @@ module.exports = function createAdminLibrariesRouter({
                     retryBaseDelay: 300,
                 });
 
-                // Step 1: Get VirtualFolders (cached for 5 minutes)
-                const cacheKey = `jellyfin:virtualfolders:${hostname}:${port}`;
-
-                let virtualFolders = cacheManager.get(cacheKey);
-
-                if (!virtualFolders) {
-                    if (isDebug) {
-                        logger.debug('[Jellyfin Libraries] Fetching /Library/VirtualFolders...');
-                    }
-                    const vfResponse = await client.http.get('/Library/VirtualFolders');
-                    virtualFolders = vfResponse?.data || [];
-
-                    // Cache for 5 minutes
-                    cacheManager.set(cacheKey, virtualFolders, 300);
-                    if (isDebug) {
-                        logger.debug(
-                            `[Jellyfin Libraries] Cached ${virtualFolders.length} VirtualFolders`
-                        );
-                    }
-                } else {
-                    if (isDebug) {
-                        logger.debug(
-                            `[Jellyfin Libraries] Using cached VirtualFolders (${virtualFolders.length})`
-                        );
-                    }
-                }
+                // Step 1: Get VirtualFolders. Not cached: this call also checks the address and the key
+                const virtualFolders =
+                    (await client.http.get('/Library/VirtualFolders'))?.data || [];
 
                 // Step 2: Get counts in parallel for all libraries
                 if (isDebug) {
