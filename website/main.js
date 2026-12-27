@@ -62,14 +62,26 @@ const onSleep = $('#on-sleep');
 let stage = 0;
 let shown = null;
 
+// Where the words sit on a screen (0 to 1), and which point of the text goes there. Each line only
+// gets a new transform: anything that needs layout is rounded to whole pixels and would shake.
+const words = [
+    ['.marquee', 0.5, 0, '-50%, -125%'],
+    ['.credits-line', 0.5, 1, '-50%, 50%'],
+    ['#on-sleep time', 0.96, 0.05, '-100%, 0'],
+    ['#on-sleep p', 0.245, 0.91, '0, -100%'],
+].map(([selector, ...place]) => [$(selector), ...place]);
+
 function overlay(el, strength, x, y, z, w, h) {
     el.style.opacity = strength;
     if (strength <= 0) return;
     const a = room.project(x - w / 2, y + h / 2, z);
     const b = room.project(x + w / 2, y - h / 2, z);
-    el.style.transform = `translate(${a[0]}px, ${a[1]}px)`;
-    el.style.width = `${b[0] - a[0]}px`;
-    el.style.height = `${b[1] - a[1]}px`;
+    words.forEach(([line, u, v, anchor]) => {
+        if (line.parentElement !== el) return;
+        const left = a[0] + (b[0] - a[0]) * u;
+        const top = a[1] + (b[1] - a[1]) * v;
+        line.style.transform = `translate(${left}px, ${top}px) translate(${anchor})`;
+    });
 }
 
 function caption(poster) {
@@ -88,15 +100,17 @@ if (room) {
     };
 }
 
+// Scrolling only switches the text on and off; CSS does the fading. Moving it along from here
+// competes with the scrolling of the browser itself, and then the text shakes.
 function copyVisibility(y) {
     const vh = window.innerHeight;
     spans.forEach(({ copy, from, to }, i) => {
-        const enter = i === 0 ? 1 : clamp((y - from + vh * 0.22) / (vh * 0.3));
-        const leave = clamp((to + vh * (i === 0 ? 0.28 : 0.2) - y) / (vh * 0.24));
-        const last = i === spans.length - 1;
-        copy.style.setProperty('--show', Math.min(enter, last ? 1 : leave));
-        copy.style.setProperty('--rise', `${(1 - enter) * 3.5 - (last ? 0 : (1 - leave) * 3)}rem`);
-        copy.inert = Math.min(enter, last ? 1 : leave) < 0.05;
+        const entered = i === 0 || y > from - vh * 0.1;
+        const left = i < spans.length - 1 && y > to + vh * 0.1;
+        const lit = entered && !left;
+        if (copy.inert === !lit) return;
+        copy.classList.toggle('lit', lit);
+        copy.inert = !lit;
     });
 }
 
