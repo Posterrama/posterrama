@@ -3,7 +3,8 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Posterrama API Documentation</title>
+    <title>API - Posterrama</title>
+    <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4">
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4">
     
     <style>
@@ -11,13 +12,43 @@
             margin: 0;
             padding: 0;
         }
+        @font-face {
+            font-family: Archivo;
+            src: url('/fonts/archivo.woff2') format('woff2');
+            font-weight: 100 900;
+        }
+        /* The colours of Posterrama on the documentation */
+        .light-mode {
+            --scalar-font: Archivo, system-ui, sans-serif;
+            --scalar-background-1: #fff;
+            --scalar-background-2: #f4f1ec;
+            --scalar-background-3: #d9d2c5;
+            --scalar-border-color: #d8d0c3;
+            --scalar-color-1: #17120e;
+            --scalar-color-2: #5f564a;
+            --scalar-color-3: #5f564a;
+            --scalar-color-accent: #b93f16;
+            --scalar-background-accent: #b93f1614;
+        }
+        .dark-mode {
+            --scalar-font: Archivo, system-ui, sans-serif;
+            --scalar-background-1: #0c0a09;
+            --scalar-background-2: #161210;
+            --scalar-background-3: #1b1613;
+            --scalar-border-color: #352d27;
+            --scalar-color-1: #f5eee1;
+            --scalar-color-2: #b8ad9d;
+            --scalar-color-3: #b8ad9d;
+            --scalar-color-accent: #ff8a5c;
+            --scalar-background-accent: #ff8a5c1f;
+        }
     </style>
 </head>
 <body>
     <script
         id="api-reference"
         data-url="/api-docs/swagger.json"
-        data-configuration='{"theme":"moon"}'
+        data-configuration='{"theme":"none","withDefaultFonts":false,"showDeveloperTools":"never","telemetry":false,"agent":{"disabled":true},"mcp":{"disabled":true}}'
     ></script>
     
     <script

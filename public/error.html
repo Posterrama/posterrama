@@ -2,52 +2,37 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Error - posterrama</title>
-        <meta name="description" content="An error occurred while loading Posterrama. Return to the dashboard or retry your request." />
-        <link rel="stylesheet" href="/admin.css" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" />
-        <link
-            rel="stylesheet"
-            href="/vendor/fontawesome/css/all.min.css"
-        />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <title>Something went wrong - Posterrama</title>
+        <meta name="theme-color" content="#0c0a09" />
+        <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png?v=3" />
+        <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=3" />
+        <link rel="preload" href="/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/app.css" />
+        <link rel="stylesheet" href="/entry.css" />
     </head>
     <body>
-        <div class="auth-container">
-            <div class="auth-box panel">
-                <div class="panel-content">
-                    <h1 class="auth-title">
-                        <div class="auth-title-row">
-                            <i class="fas fa-exclamation-triangle" style="color: #e8439b; font-size: 1.5rem;"></i>
-                            <span class="auth-title-text">Error</span>
-                        </div>
-                        <span class="auth-title-brand">posterrama</span>
-                    </h1>
-
-                    <div class="error-alert" id="error-message">
-                        An error occurred. Please try again.
-                    </div>
-
-                    <div class="auth-actions">
-                        <a href="/admin/login" class="btn auth-btn-primary btn-sm">
-                            <i class="fas fa-arrow-left" aria-hidden="true"></i>
-                            <span>Back to Login</span>
-                        </a>
-                    </div>
+        <div class="entry">
+            <div class="posters-wall" aria-hidden="true"></div>
+            <main>
+                <div class="mark">
+                    <img src="/icons/posterrama-icon.svg?v=4" alt="" />
+                    Posterrama
                 </div>
-            </div>
+                <div class="intro">
+                    <h1>That did not work</h1>
+                    <p class="soft" id="message">Something went wrong. Try it again.</p>
+                </div>
+                <a class="btn go" href="/admin/login">Back to the login</a>
+            </main>
         </div>
-
+        <script src="/entry.js"></script>
         <script>
-            // Parse error message from URL parameters
-            const urlParams = new URLSearchParams(window.location.search);
-            const errorMessage = urlParams.get('error');
-
-            if (errorMessage) {
-                const errorElement = document.getElementById('error-message');
-                // Anyone can put text in this link, so show it as plain text only
-                errorElement.textContent = errorMessage;
-            }
+            // Anyone can put text in this link, so it is shown as plain text only
+            const message = new URLSearchParams(location.search).get('error');
+            if (message) document.getElementById('message').textContent = message;
         </script>
     </body>
 </html>

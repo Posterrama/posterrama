@@ -2,295 +2,140 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Setup - Admin posterrama</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <title>Welcome - Posterrama</title>
+        <meta name="theme-color" content="#0c0a09" />
         <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16x16.png?v=3" />
         <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png?v=3" />
         <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=3" />
-        <link rel="stylesheet" href="/admin.css" />
-        <link
-            rel="stylesheet"
-            href="/vendor/fontawesome/css/all.min.css"
-        />
+        <link rel="preload" href="/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/app.css" />
+        <link rel="stylesheet" href="/entry.css" />
     </head>
     <body>
-        <div class="auth-container">
-            <!-- Step 1: Admin Account -->
-            <div id="step1" class="auth-box panel">
-                <div class="panel-content">
-                    <h1 class="auth-title">
-                        <div class="auth-title-row">
-                            <i class="fas fa-rocket" style="opacity:.9; color: var(--color-primary);"></i>
-                            <span class="auth-title-text">Setup</span>
+        <div class="entry">
+            <div class="posters-wall" aria-hidden="true"></div>
+            <main>
+                <div class="mark">
+                    <img src="/icons/posterrama-icon.svg?v=4" alt="" />
+                    Posterrama
+                </div>
+                <section class="step" id="account">
+                    <div class="intro">
+                        <h1>Welcome to Posterrama</h1>
+                        <p class="soft">Choose a name and a password. You need them to change how your screens look.</p>
+                    </div>
+                    <form>
+                        <div class="field">
+                            <label for="username">Name</label>
+                            <input class="input" type="text" id="username" name="username" required autocomplete="username" autocapitalize="off" spellcheck="false" autofocus />
                         </div>
-                        <span class="auth-title-brand">posterrama</span>
-                    </h1>
-                    <h2 style="text-align:center; font-size:1.05rem; font-weight:600; margin:0 0 .75rem; color: var(--color-text-primary);">Step 1: Create Admin Account</h2>
-                    <p style="text-align:center; margin:0 0 1.25rem; font-size:.85rem; line-height:1.4; color: var(--color-text-secondary);">Create an administrator account to continue.</p>
-                    <form id="admin-form" class="form-compact">
-                        <div class="form-group">
-                            <label for="username">Username</label>
-                            <input type="text" id="username" name="username" required placeholder="Admin username" autocomplete="username" />
-                        </div>
-                        <div class="form-group">
+                        <div class="field">
                             <label for="password">Password</label>
-                            <input type="password" id="password" name="password" required minlength="8" placeholder="Password (min 8 chars)" autocomplete="new-password" />
+                            <div class="with-button">
+                                <input class="input" type="password" id="password" name="password" required autocomplete="new-password" minlength="8" aria-describedby="rule" />
+                                <button type="button" class="btn" data-shows="password" aria-pressed="false">Show</button>
+                            </div>
+<small id="rule">At least 8 characters</small>
                         </div>
-                        <div class="auth-actions">
-                            <button type="submit" class="btn auth-btn-primary btn-sm" id="continueStep1">
-                                <span class="spinner" aria-hidden="true"></span>
-                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                                <span>Continue</span>
-                            </button>
-                        </div>
-                        <div id="errorStep1" class="error-inline" role="alert" aria-live="assertive"></div>
+                        <p class="error" role="alert" hidden></p>
+                        <button type="submit" class="btn go">Continue</button>
                     </form>
-                </div>
-            </div>
+                </section>
 
-            <!-- Step 2: 2FA Setup (Initially Hidden) -->
-            <div id="step2" class="auth-box panel steps-hidden">
-                <div class="panel-content">
-                    <h1 class="auth-title">
-                        <div class="auth-title-row">
-                            <i class="fas fa-shield-alt" style="opacity:.9; color: var(--color-primary);"></i>
-                            <span class="auth-title-text">Setup</span>
-                        </div>
-                        <span class="auth-title-brand">posterrama</span>
-                    </h1>
-                    <h2 style="text-align:center; font-size:1.05rem; font-weight:600; margin:0 0 .75rem; color: var(--color-text-primary);">Step 2: Two-Factor Authentication</h2>
-                    <p style="text-align:center; margin:0 0 1.25rem; font-size:.85rem; line-height:1.4; color: var(--color-text-secondary);">Would you like to enable 2FA to secure your admin panel?</p>
-                    <div class="setup-choice">
-                        <div class="choice-compact">
-                            <div class="choice-info">
-                                <h3>🔒 Two-Factor Authentication</h3>
-                                <p>Adds an extra layer of security using an authenticator app. <strong>Recommended for production environments.</strong></p>
-                            </div>
-                            <div class="choice-buttons">
-                                <button type="button" id="enable-2fa-btn" class="btn auth-btn-primary btn-sm"><i class="fas fa-shield-alt"></i><span>Enable 2FA</span></button>
-                                <button type="button" id="skip-2fa-btn" class="btn auth-btn-secondary btn-sm"><i class="fas fa-forward"></i><span>Skip for now</span></button>
-                            </div>
-                        </div>
+                <section class="step" id="choice" hidden>
+                    <div class="intro">
+                        <h1>Log in with a code too?</h1>
+                        <p class="soft">With an authenticator app on your phone, a stolen password is not enough to get in. Wise when Posterrama can be reached from outside your home. You can also do it later.</p>
                     </div>
-                    <div class="setup-note"><i class="fas fa-info-circle"></i> You can always enable 2FA later from the admin panel settings.</div>
-                    <div id="errorStep2" class="error-inline" role="alert" aria-live="assertive"></div>
-                </div>
-            </div>
+                    <form>
+                        <p class="error" role="alert" hidden></p>
+                        <button type="button" class="btn go" id="with">Yes, with my phone</button>
+                        <button type="button" class="btn" id="without">Not now</button>
+                    </form>
+                </section>
 
-            <!-- Step 3: 2FA Configuration (Initially Hidden) -->
-            <div id="step3" class="auth-box panel steps-hidden">
-                <div class="panel-content">
-                    <h1 class="auth-title">
-                        <div class="auth-title-row">
-                            <i class="fas fa-mobile-alt" style="opacity:.9; color: var(--color-primary);"></i>
-                            <span class="auth-title-text">Setup</span>
-                        </div>
-                        <span class="auth-title-brand">posterrama</span>
-                    </h1>
-                    <h2 style="text-align:center; font-size:1.05rem; font-weight:600; margin:0 0 .75rem; color: var(--color-text-primary);">Step 3: Configure 2FA</h2>
-                    <ol class="info-list">
-                        <li>Install an authenticator app (Google Authenticator, Authy, Microsoft Authenticator, etc.)</li>
-                        <li>Scan the QR code below with your authenticator app</li>
-                        <li>Enter the 6-digit code from your app to complete setup</li>
-                        <li><strong>Note:</strong> Your account is created after the code has been verified</li>
+                <section class="step" id="scan" hidden>
+                    <h1>Scan this with your app</h1>
+                    <ol>
+                        <li>Open an authenticator app on your phone, such as Google Authenticator or 1Password.</li>
+                        <li>Scan this picture, or type the key below it.</li>
+                        <li>Enter the six digits the app shows.</li>
                     </ol>
-                    <div id="qr-container" style="text-align:center; margin:1.25rem 0">
-                        <!-- QR code will be inserted here -->
-                    </div>
-                    <form id="verify-2fa-form" class="form-compact">
-                        <div class="form-group">
-                            <label for="token">Verification code</label>
-                            <input type="text" id="token" name="token" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="6-digit code" required style="text-align:center; letter-spacing:.25rem;" />
+                    <img class="qr" alt="Code to scan with your authenticator app" />
+                    <p class="soft small mono" id="key"></p>
+                    <form>
+                        <div class="field">
+                            <label for="token">Code</label>
+                            <input class="input code" type="text" id="token" name="token" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" title="Six digits" />
                         </div>
-                        <div class="step-actions">
-                            <button type="button" id="back-to-choice" class="btn auth-btn-secondary btn-sm"><i class="fas fa-arrow-left"></i><span>Back</span></button>
-                            <button type="submit" class="btn auth-btn-primary btn-sm" style="flex:1"><i class="fas fa-check"></i><span>Verify & Complete</span></button>
-                        </div>
+                        <p class="error" role="alert" hidden></p>
+                        <button type="submit" class="btn go">Finish</button>
+                        <button type="button" class="btn" id="back">Back</button>
                     </form>
-                    <div id="errorStep3" class="error-inline" role="alert" aria-live="assertive"></div>
-                </div>
-            </div>
+                </section>
+
+                <section class="step" id="ready" hidden>
+                    <div class="intro">
+                        <h1>Ready to begin</h1>
+                        <p class="soft">Your account is made. After logging in you connect your library and your first screen.</p>
+                    </div>
+                    <a class="btn go" href="/admin/login">Log in</a>
+                </section>
+            </main>
         </div>
-        <!-- Setup complete message, only shown when ?complete=1 is in the URL -->
+        <script src="/entry.js"></script>
         <script>
-            let adminCredentials = null;
+            const steps = ['account', 'choice', 'scan', 'ready'];
+            const el = id => document.getElementById(id);
+            const form = id => el(id).querySelector('form');
+            const show = id => {
+                for (const step of steps) el(step).hidden = step !== id;
+                el(id).querySelector('input, .go')?.focus();
+            };
+            let account;
+            // Runs the work of a button, and says what is wrong below the form of that step
+            const act = (step, button, work) => {
+                entry.problem(form(step), '');
+                entry.busy(button, () =>
+                    work().catch(error => entry.problem(form(step), error.message))
+                );
+            };
+            const send = more => entry.send('/admin/setup', { ...account, ...more });
 
-            // Setup wizard functionality
-            document.addEventListener('DOMContentLoaded', function () {
-                const step1 = document.getElementById('step1');
-                const step2 = document.getElementById('step2');
-                const step3 = document.getElementById('step3');
-                const adminForm = document.getElementById('admin-form');
-                const enable2faBtn = document.getElementById('enable-2fa-btn');
-                const skip2faBtn = document.getElementById('skip-2fa-btn');
-                const verify2faForm = document.getElementById('verify-2fa-form');
-                const backToChoiceBtn = document.getElementById('back-to-choice');
-
-                // Step 1: Admin account creation
-                adminForm.addEventListener('submit', async function (e) {
-                    e.preventDefault();
-
-                    const username = document.getElementById('username').value;
-                    const password = document.getElementById('password').value;
-                    const errorBox = document.getElementById('errorStep1');
-                    if (errorBox) { errorBox.textContent=''; errorBox.classList.remove('show'); }
-
-                    if (!username || !password) {
-                        if (errorBox) { errorBox.textContent = 'Please fill in all fields'; errorBox.classList.add('show'); }
-                        return;
-                    }
-
-                    if (password.length < 8) {
-                        if (errorBox) { errorBox.textContent = 'Password must be at least 8 characters long'; errorBox.classList.add('show'); }
-                        return;
-                    }
-
-                    // Store credentials for later use
-                    adminCredentials = { username, password };
-
-                    // Move to step 2
-                    step1.style.display = 'none';
-                    step2.style.display = 'block';
-                });
-
-                // Step 2: 2FA choice
-                skip2faBtn.addEventListener('click', async function () {
-                    // Complete setup without 2FA
-                    await completeSetup();
-                });
-
-                enable2faBtn.addEventListener('click', async function () {
-                    // Move to step 3 and setup 2FA
-                    step2.style.display = 'none';
-                    step3.style.display = 'block';
-                    await initiate2FASetup();
-                });
-
-                // Step 3: 2FA verification
-                verify2faForm.addEventListener('submit', async function (e) {
-                    e.preventDefault();
-                    const token = document.getElementById('token').value.trim();
-                    const err3 = document.getElementById('errorStep3');
-                    if (err3) { err3.textContent=''; err3.classList.remove('show'); }
-                    if (!/^\d{6}$/.test(token)) {
-                        if (err3) { err3.textContent='Please enter a 6-digit code'; err3.classList.add('show'); }
-                        return;
-                    }
-                    await verify2FA(token);
-                });
-
-                backToChoiceBtn.addEventListener('click', goBackToStep2);
+            form('account').addEventListener('submit', event => {
+                event.preventDefault();
+                const username = el('username').value.trim();
+                if (!username) return entry.problem(form('account'), 'Enter a name');
+                account = { username, password: el('password').value };
+                show('choice');
             });
-
-            function showStepError(step, message) {
-                const box = document.getElementById(`errorStep${step}`);
-                if (!box) return;
-                box.textContent = message || '';
-                box.classList.toggle('show', Boolean(message));
-            }
-
-            // Posts to /admin/setup and returns the JSON answer; throws with the server's message on failure
-            async function postSetup(fields) {
-                const response = await fetch('/admin/setup', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                        Accept: 'application/json',
-                    },
-                    body: new URLSearchParams({
-                        username: adminCredentials.username,
-                        password: adminCredentials.password,
-                        ...fields,
-                    }),
+            el('without').addEventListener('click', event =>
+                act('choice', event.target, async () => {
+                    await send({ enable2fa: 'false' });
+                    show('ready');
+                })
+            );
+            el('with').addEventListener('click', event =>
+                act('choice', event.target, async () => {
+                    // Nothing is saved yet: that happens when the code is right
+                    const answer = await send({ enable2fa: 'true' });
+                    document.querySelector('.qr').src = answer.qrCodeDataUrl;
+                    el('key').textContent = answer.secret || '';
+                    el('token').value = '';
+                    show('scan');
+                })
+            );
+            form('scan').addEventListener('submit', event => {
+                event.preventDefault();
+                act('scan', form('scan').querySelector('.go'), async () => {
+                    await send({ enable2fa: 'true', totp_code: el('token').value });
+                    show('ready');
                 });
-                let data = null;
-                try {
-                    data = await response.json();
-                } catch (_) {
-                    // Not JSON (e.g. an error page from a proxy); handled below
-                }
-                if (!response.ok || !data) {
-                    throw new Error((data && data.error) || `Server returned status ${response.status}`);
-                }
-                return data;
-            }
-
-            async function completeSetup() {
-                showStepError(2, '');
-                const buttons = document.querySelectorAll('#step2 button');
-                buttons.forEach(b => (b.disabled = true));
-                try {
-                    await postSetup({ enable2fa: 'false' });
-                    window.location.href = '/setup.html?complete=1';
-                } catch (error) {
-                    console.error('Setup error:', error);
-                    showStepError(2, 'Setup failed: ' + error.message);
-                    buttons.forEach(b => (b.disabled = false));
-                }
-            }
-
-            async function initiate2FASetup() {
-                showStepError(2, '');
-                showStepError(3, '');
-                document.getElementById('token').value = '';
-                document.getElementById('qr-container').textContent = '';
-                try {
-                    // Nothing is saved yet: the server keeps the secret until the code is verified
-                    const setupData = await postSetup({ enable2fa: 'true' });
-                    const img = document.createElement('img');
-                    img.src = setupData.qrCodeDataUrl;
-                    img.alt = 'QR code for your authenticator app';
-                    document.getElementById('qr-container').replaceChildren(img);
-                    document.getElementById('token').focus();
-                } catch (error) {
-                    console.error('2FA setup error:', error);
-                    goBackToStep2();
-                    showStepError(2, '2FA setup failed: ' + error.message);
-                }
-            }
-
-            function goBackToStep2() {
-                document.getElementById('step3').style.display = 'none';
-                document.getElementById('step2').style.display = 'block';
-            }
-
-            async function verify2FA(token) {
-                // Prevent double execution
-                if (verify2FA.isRunning) {
-                    return;
-                }
-                verify2FA.isRunning = true;
-                showStepError(3, '');
-
-                try {
-                    await postSetup({ enable2fa: 'true', totp_code: token });
-                    window.location.href = '/setup.html?complete=1&tfa=1';
-                } catch (error) {
-                    console.error('2FA verification error:', error);
-                    showStepError(3, 'Verification failed: ' + error.message);
-                } finally {
-                    verify2FA.isRunning = false;
-                }
-            }
-
-            // Original setup complete handling
-            if (window.location.search.includes('complete=1')) {
-                const with2FA = new URLSearchParams(window.location.search).get('tfa') === '1';
-                const msg = document.createElement('div');
-                msg.setAttribute('role', 'status');
-                msg.className = 'setup-complete-message';
-                msg.innerHTML = `<i class='fas fa-rocket'></i> <strong>Setup complete${with2FA ? ' with 2FA' : ''}!<br>You can now log in.<br>Redirecting shortly...</strong>`;
-                document.querySelector('.auth-container').prepend(msg);
-                const style = document.createElement('style');
-                style.textContent = `.setup-complete-message {\n  margin: 2rem auto 1rem auto;\n  padding: 2rem 1.5rem;\n  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);\n  border-left: 5px solid #6366f1;\n  color: #e0e7ff;\n  font-size: 1.15rem;\n  font-weight: 500;\n  box-shadow: 0 8px 32px rgba(99,102,241,0.18);\n  border-radius: 14px;\n  text-align: center;\n  letter-spacing: 0.01em;\n  max-width: 400px;\n}\n.setup-complete-message strong {\n  color: #a5b4fc;\n  font-weight: 600;\n  display: block;\n  margin-top: 0.5rem;\n}\n.setup-complete-message i.fa-rocket {\n  color: #6366f1;\n  margin-right: 0.8rem;\n  font-size: 1.5rem;\n  vertical-align: middle;\n}`;
-                document.head.appendChild(style);
-                setTimeout(function () {
-                    window.location.href = '/admin/login';
-                }, 5000);
-            }
+            });
+            el('back').addEventListener('click', () => show('choice'));
+            if (new URLSearchParams(location.search).has('complete')) show('ready');
         </script>
     </body>
 </html>

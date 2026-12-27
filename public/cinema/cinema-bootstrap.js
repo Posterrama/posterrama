@@ -38,7 +38,7 @@
             } catch (_) {
                 window.appConfig = cfg;
             }
-            // Also expose as __serverConfig for consistency with admin.js
+            // Also expose as __serverConfig
             try {
                 window.__serverConfig = cfg;
             } catch (_) {

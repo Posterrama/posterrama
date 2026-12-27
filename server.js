@@ -2103,8 +2103,10 @@ const {
 
 // Disable ALL caching for admin files - they must ALWAYS be fresh
 app.use((req, res, next) => {
-    // Admin files: admin.html, admin.js, admin.css, logs.html, logs.js, device-mgmt.js
-    const isAdminFile = /\/(admin|logs|device-mgmt)\.(html|js|css)/.test(req.url);
+    // The admin with its modules, the pages around it (login, setup) and the script of the displays
+    const isAdminFile = /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt)\.(html|js|css)/.test(
+        req.url
+    );
 
     if (isAdminFile) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -2768,47 +2770,8 @@ function schedulePlaylistBackgroundRefresh() {
  */
 // @ts-ignore - Express router overload with middleware
 app.get('/admin/logs', isAuthenticated, (req, res) => {
-    // This route serves the dedicated live log viewer page with auto-versioning.
-    const filePath = path.join(publicDir, 'logs.html');
-
-    fs.readFile(filePath, 'utf8', (err, contents) => {
-        if (err) {
-            logger.error('Error reading logs.html:', err);
-            return res.sendFile(filePath); // Fallback to static file
-        }
-
-        // Get current asset versions
-        const versions = getAssetVersions(__dirname);
-
-        // Replace asset version placeholders with individual file versions
-        let stamped = contents.replace(
-            /admin\.css\?v=[^"&\s]+/g,
-            `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-        );
-
-        stamped = stamped.replace(
-            /logs\.css\?v=[^"&\s]+/g,
-            `logs.css?v=${versions['logs.css'] || ASSET_VERSION}`
-        );
-
-        stamped = stamped.replace(
-            /logs\.js\?v=[^"&\s]+/g,
-            `logs.js?v=${versions['logs.js'] || ASSET_VERSION}`
-        );
-
-        stamped = stamped.replace(
-            /admin-logs-viewer\.js\?v=[^"&\s]+/g,
-            `admin-logs-viewer.js?v=${versions['js/admin-logs-viewer.js'] || ASSET_VERSION}`
-        );
-
-        stamped = stamped.replace(
-            /admin-logs-viewer\.css\?v=[^"&\s]+/g,
-            `admin-logs-viewer.css?v=${versions['css/admin-logs-viewer.css'] || ASSET_VERSION}`
-        );
-
-        res.setHeader('Cache-Control', 'no-cache'); // always fetch latest HTML shell
-        res.send(stamped);
-    });
+    // The log is a part of the admin
+    res.redirect('/admin#system/logs');
 });
 
 // --- API Endpoints ---
@@ -2841,9 +2804,7 @@ const authRouter = createAuthRouter({
     isAdminSetup,
     writeEnvFile,
     restartPM2ForEnvUpdate,
-    getAssetVersions: () => getAssetVersions(__dirname),
     isDebug,
-    ASSET_VERSION,
     isAuthenticated,
     authLimiter,
     asyncHandler,
@@ -6741,7 +6702,8 @@ if (require.main === module) {
 
         // Disable caching for admin files on site server too
         siteApp.use((req, res, next) => {
-            const isAdminFile = /\/(admin|logs|device-mgmt)\.(html|js|css)/.test(req.url);
+            const isAdminFile =
+                /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt)\.(html|js|css)/.test(req.url);
 
             if (isAdminFile) {
                 res.setHeader(

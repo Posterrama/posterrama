@@ -135,7 +135,6 @@ function deviceBypassMiddleware(req, _res, next) {
             const isAdminRequest =
                 req.url?.includes('/admin') ||
                 req.url?.includes('/api/admin') ||
-                req.url?.includes('/logs.html') ||
                 req.url?.includes('.css') ||
                 req.url?.includes('.js') ||
                 req.url?.includes('favicon.ico');

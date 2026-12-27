@@ -15,7 +15,6 @@ This folder contains Posterrama’s developer documentation.
 ## Frontend
 
 - **Frontend architecture:** `FRONTEND-ARCHITECTURE.md`
-- **Frontend analysis:** `FRONTEND-ANALYSIS.md`
 
 ## Reference
 

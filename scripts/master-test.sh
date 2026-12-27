@@ -259,7 +259,7 @@ check_code_quality() {
     fi
     
     check "No large JavaScript files" "quality"
-    LARGE_FILES=$(find . -name "*.js" -size +500k ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./dist/*" ! -path "./public/admin.js" 2>/dev/null)
+    LARGE_FILES=$(find . -name "*.js" -size +500k ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./dist/*" 2>/dev/null)
     if [[ -z "$LARGE_FILES" ]]; then
         pass
     else
@@ -580,16 +580,16 @@ check_documentation() {
         fail "README.md missing"
     fi
     
-    check "Help documentation coverage" "docs"
-    if [[ -f "__tests__/docs/help-documentation-coverage.test.js" ]]; then
-        if npm test -- __tests__/docs/help-documentation-coverage.test.js --silent 2>&1 | grep -q "PASS"; then
+    check "Every setting has a place in the admin" "docs"
+    if [[ -f "__tests__/public/admin-ui.test.js" ]]; then
+        if npm test -- __tests__/public/admin-ui.test.js --silent 2>&1 | grep -q "PASS"; then
             pass
-            echo -e "    ${GREEN}✓${NC} All settings documented in help system"
+            echo -e "    ${GREEN}✓${NC} All settings can be changed in the admin"
         else
-            fail "Help documentation incomplete - run 'npm test -- __tests__/docs/help-documentation-coverage.test.js'"
+            fail "A setting is missing in the admin - run 'npm test -- __tests__/public/admin-ui.test.js'"
         fi
     else
-        warn "Help documentation test not found"
+        warn "Admin test not found"
     fi
     
     check "OpenAPI spec generation" "docs"

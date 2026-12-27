@@ -1,7 +1,7 @@
 // Posterrama PWA Service Worker
-// Version 2.2.11 - Only cache display pages
+// Version 3.0.0 - Only cache display pages
 
-const CACHE_NAME = 'posterrama-pwa-v2.2.11';
+const CACHE_NAME = 'posterrama-pwa-v3.0.0';
 const MEDIA_CACHE_NAME = 'posterrama-media-v1.1.1';
 
 // Cache limits to avoid QuotaExceededError
@@ -127,12 +127,11 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // Always fetch latest admin and logs assets from network (no SW cache). Fallback to cache only if offline.
+    // The admin and the pages around it always come fresh from the server, so that their parts fit
+    // together after an update. From the cache only when offline.
     if (
-        url.pathname === '/admin.js' ||
-        url.pathname === '/admin.css' ||
-        url.pathname === '/logs.js' ||
-        url.pathname === '/logs.css'
+        url.pathname.startsWith('/admin-ui/') ||
+        /^\/(app|entry)\.css$|^\/(entry|theme|welcome|no-media)\.js$/.test(url.pathname)
     ) {
         event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match(request)));
         return;

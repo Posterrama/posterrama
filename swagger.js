@@ -1336,8 +1336,14 @@ function generateSwaggerSpec(req = null) {
                                 format: 'uri',
                                 description: 'A data URI of the QR code image that can be scanned.',
                             },
+                            secret: {
+                                type: 'string',
+                                description:
+                                    'The same secret as text, for an authenticator app that cannot scan.',
+                            },
                         },
                         example: {
+                            secret: 'JBSWY3DPEHPK3PXP',
                             qrCodeDataUrl:
                                 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
                         },

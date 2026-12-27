@@ -72,8 +72,8 @@ echo ""
 
 echo "📄 Static Assets:"
 test_endpoint "Logo" "/logo.png" 200 || ((failures++))
-test_endpoint "Admin CSS" "/admin.css" 200 || ((failures++))
-test_endpoint "Admin JS" "/admin.js" 200 || ((failures++))
+test_endpoint "Admin styles" "/app.css" 200 || ((failures++))
+test_endpoint "Admin script" "/admin-ui/app.js" 200 || ((failures++))
 echo ""
 
 echo "🎨 Display Modes:"

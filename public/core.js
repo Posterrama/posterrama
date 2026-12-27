@@ -82,23 +82,6 @@
         script.src = '/promo/promo-box-overlay.js?v=' + Date.now();
         script.async = true;
         document.body.appendChild(script);
-
-        // Also load Font Awesome for the GitHub icon if not already present
-        if (!document.querySelector('link[href*="fontawesome"]')) {
-            const fa = document.createElement('link');
-            fa.rel = 'stylesheet';
-            fa.href = '/vendor/fontawesome/css/all.min.css';
-            document.head.appendChild(fa);
-        }
-
-        // Load Google Fonts for promo box if not already present
-        if (!document.querySelector('link[href*="fonts.googleapis.com"]')) {
-            const fonts = document.createElement('link');
-            fonts.rel = 'stylesheet';
-            fonts.href =
-                'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=Kalam:wght@400;700&display=swap';
-            document.head.appendChild(fonts);
-        }
     };
 
     Core.getActiveMode = function getActiveMode(cfg) {

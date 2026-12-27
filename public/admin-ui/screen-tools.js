@@ -1,0 +1,836 @@
+// Everything one or more screens can be told to do, and the dialogs that belong to it.
+import {
+    h,
+    fill,
+    button,
+    toast,
+    warn,
+    dialog,
+    confirm,
+    formDialog,
+    field,
+    loading,
+    note,
+    copy,
+    plural,
+    debounce,
+    icon,
+    ago,
+} from './ui.js';
+import { get, post, patch, del, on, loadSettings } from './api.js';
+import { select } from './fields.js';
+
+const api = id => `/api/devices/${encodeURIComponent(id)}`;
+export const nameOf = screen => screen.name || 'Screen without a name';
+export const MODE_NAMES = { screensaver: 'Screensaver', wallart: 'Wallart', cinema: 'Cinema' };
+
+export function stateOf(screen) {
+    if (screen.wsConnected) return 'live';
+    const seen = Date.parse(screen.lastSeenAt);
+    if (!seen) return 'new';
+    return screen.status === 'offline' ? 'offline' : 'online';
+}
+export const isOn = screen => ['live', 'online'].includes(stateOf(screen));
+export const isDark = screen => !!screen.currentState?.poweredOff;
+export const modeOf = screen =>
+    screen.currentState?.mode ||
+    screen.clientInfo?.mode ||
+    screen.settingsOverride?.mode ||
+    'screensaver';
+
+/** The same browser on the same screen that registered twice */
+export function twins(screen, all) {
+    const print = one =>
+        one.clientInfo?.userAgent && one.clientInfo?.screen?.w
+            ? `${one.clientInfo.userAgent}|${one.clientInfo.screen.w}x${one.clientInfo.screen.h}|${one.name}`
+            : null;
+    return all.filter(
+        one =>
+            one.id !== screen.id &&
+            ((screen.hardwareId && one.hardwareId === screen.hardwareId) ||
+                (screen.installId && one.installId === screen.installId) ||
+                (print(screen) && print(screen) === print(one)))
+    );
+}
+
+/* ---- Commands ---- */
+
+/** Tell screens to do something and say in one message how that went */
+export async function command(screens, type, { payload = {}, done } = {}) {
+    const wait = !type.startsWith('playback.');
+    const results = await Promise.all(
+        screens.map(async screen => {
+            try {
+                const answer = await post(`${api(screen.id)}/command?wait=${wait}`, {
+                    type,
+                    payload,
+                });
+                if (answer?.queued) return 'later';
+                return answer?.ack?.status === 'timeout' ? 'silent' : 'ok';
+            } catch (error) {
+                console.error(error);
+                return 'failed';
+            }
+        })
+    );
+    const count = kind => results.filter(one => one === kind).length;
+    const many = screens.length > 1;
+    const who = many ? n => plural(n, 'screen') : () => nameOf(screens[0]);
+    if (count('failed')) throw new Error(`${who(count('failed'))} could not be reached`);
+    if (count('silent')) warn(`${who(count('silent'))} did not answer in time`);
+    else if (count('later'))
+        toast(
+            `${who(count('later'))} ${count('later') === 1 ? 'is' : 'are'} not connected now and will do this later`
+        );
+    else if (done) toast(many ? `${done}: ${plural(screens.length, 'screen')}` : done);
+    return results;
+}
+
+export async function setMode(screens, mode) {
+    await Promise.all(
+        screens.map(screen => {
+            const now = screen.settingsOverride || {};
+            return patch(api(screen.id), {
+                settingsOverride: {
+                    ...now,
+                    mode,
+                    cinemaMode: mode === 'cinema',
+                    wallartMode: { ...now.wallartMode, enabled: mode === 'wallart' },
+                },
+            });
+        })
+    );
+    await command(screens, 'mode.navigate', { payload: { mode } });
+}
+
+/** What a screen has of its own, in words */
+export function ownSettings(screen) {
+    const own = screen.settingsOverride || {};
+    const list = [];
+    if (own.mode) list.push(`always ${MODE_NAMES[own.mode]?.toLowerCase() || own.mode}`);
+    if (own.cinema?.pinnedMediaKey) list.push('one fixed film');
+    if (screen.plexUsername || own.cinema?.nowPlaying?.filterUser) list.push('one viewer');
+    const known = ['mode', 'cinemaMode', 'wallartMode', 'cinema'];
+    const wall = Object.keys(own.wallartMode || {}).filter(key => key !== 'enabled');
+    if (Object.keys(own).some(key => !known.includes(key)) || wall.length)
+        list.push('other settings');
+    return list;
+}
+
+export async function clearOwn(screens) {
+    const sure = await confirm({
+        title:
+            screens.length > 1
+                ? `Reset ${plural(screens.length, 'screen')}?`
+                : `Reset ${nameOf(screens[0])}?`,
+        text: 'Everything set for this screen alone is removed. It looks like the other screens again.',
+        yes: 'Reset',
+    });
+    if (!sure) return;
+    await Promise.all(screens.map(one => patch(api(one.id), { settingsOverride: {} })));
+    await command(screens, 'core.mgmt.reload', { done: 'Looks like the others again' });
+}
+
+export const setProfile = async (screens, profileId) => {
+    await Promise.all(screens.map(one => patch(api(one.id), { profileId: profileId || null })));
+    toast('Saved');
+};
+
+/* ---- Name, place and removing ---- */
+
+export const rename = screen =>
+    formDialog({
+        title: 'Name and place',
+        content: () => [
+            field(
+                'Name',
+                h('input', {
+                    class: 'input',
+                    name: 'name',
+                    required: true,
+                    maxlength: 60,
+                    value: screen.name || '',
+                })
+            ),
+            field(
+                'Place',
+                h('input', {
+                    class: 'input',
+                    name: 'place',
+                    maxlength: 60,
+                    value: screen.location || '',
+                    placeholder: 'Living room',
+                }),
+                'Only to recognise it.'
+            ),
+        ],
+        submit: form =>
+            patch(api(screen.id), {
+                name: form.elements.name.value.trim(),
+                location: form.elements.place.value.trim(),
+            }),
+    });
+
+export async function remove(screens) {
+    const one = screens.length === 1;
+    const sure = await confirm({
+        title: one
+            ? `Remove ${nameOf(screens[0])}?`
+            : `Remove ${plural(screens.length, 'screen')}?`,
+        text: `${one ? 'It disappears' : 'They disappear'} from this list. To use ${one ? 'it' : 'them'} again, add ${one ? 'it' : 'them'} once more.`,
+        yes: 'Remove',
+        danger: true,
+    });
+    if (!sure) return false;
+    await Promise.all(screens.map(screen => del(api(screen.id))));
+    toast(one ? 'Screen removed' : `${plural(screens.length, 'screen')} removed`);
+    return true;
+}
+
+export async function merge(target, all) {
+    const same = twins(target, all);
+    const chosen = new Set(same.map(one => one.id));
+    const others = [...same, ...all.filter(one => one.id !== target.id && !same.includes(one))];
+    return formDialog({
+        title: `Merge with ${nameOf(target)}`,
+        yes: 'Merge',
+        content: () => [
+            h(
+                'p',
+                {},
+                `Choose the double ones. They are removed; ${nameOf(target)} stays with its name and settings.`
+            ),
+            others.map(one => {
+                const box = h('input', {
+                    type: 'checkbox',
+                    checked: chosen.has(one.id),
+                    onChange: () => (box.checked ? chosen.add(one.id) : chosen.delete(one.id)),
+                });
+                const size = one.clientInfo?.screen;
+                return h(
+                    'label',
+                    { class: 'check' },
+                    box,
+                    h(
+                        'span',
+                        {},
+                        nameOf(one),
+                        h(
+                            'span',
+                            { class: 'soft small' },
+                            ` ${[size?.w && `${size.w} × ${size.h}`, `seen: ${ago(one.lastSeenAt).toLowerCase()}`].filter(Boolean).join(', ')}`
+                        )
+                    )
+                );
+            }),
+        ],
+        submit: async () => {
+            if (!chosen.size) throw new Error('Choose at least one screen');
+            await post(`${api(target.id)}/merge`, { sourceIds: [...chosen] });
+            toast('Merged');
+        },
+    });
+}
+
+/* ---- Connecting ---- */
+
+const random = () =>
+    crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+
+/** Adds a screen. With the id of a screen whose code was scanned, that screen carries on by itself. */
+export async function add(scanned) {
+    let made;
+    await formDialog({
+        title: scanned ? 'Add this screen' : 'Add a screen',
+        yes: scanned ? 'Add' : 'Continue',
+        content: () => [
+            h(
+                'p',
+                {},
+                scanned
+                    ? 'You scanned the code of a new screen. Give it a name, and it connects by itself.'
+                    : 'Any device with a browser can be a screen: a TV, a tablet or a small computer behind a monitor.'
+            ),
+            field(
+                'Name',
+                h('input', {
+                    class: 'input',
+                    name: 'name',
+                    required: true,
+                    maxlength: 60,
+                    placeholder: 'TV in the living room',
+                })
+            ),
+            field(
+                'Place',
+                h('input', {
+                    class: 'input',
+                    name: 'place',
+                    maxlength: 60,
+                    placeholder: 'Living room',
+                }),
+                'Only to recognise it. You can leave it empty.'
+            ),
+        ],
+        submit: async form => {
+            const install = scanned || random();
+            // The screen fills in its hardware id itself, as only that id at its own address counts
+            const hardware = scanned ? undefined : random();
+            // Without the login of this browser, or the server would take this browser for the screen
+            made = await post(
+                '/api/devices/register',
+                {
+                    name: form.elements.name.value.trim(),
+                    location: form.elements.place.value.trim(),
+                    installId: install,
+                    hardwareId: hardware,
+                },
+                {
+                    credentials: 'omit',
+                    headers: {
+                        'x-install-id': install,
+                        ...(hardware && { 'x-hardware-id': hardware }),
+                    },
+                }
+            );
+        },
+    });
+    const id = made?.deviceId || made?.id || made?.device?.id;
+    if (!id) return;
+    if (scanned) {
+        toast('Added. The screen connects within a few seconds.');
+        return id;
+    }
+    const screen = await get(api(id)).catch(() => ({ id }));
+    await connect(screen, true);
+    return id;
+}
+
+export async function connect(screen, fresh) {
+    let timer;
+    let connected = false;
+    const box = h('div', { class: 'form' }, loading());
+    const start = Date.now();
+    const make = async () => {
+        const answer = await post(`${api(screen.id)}/pairing-code`, {
+            ttlMs: 600000,
+            requireToken: false,
+        });
+        const address = `${location.origin}/?pair=${answer.code}`;
+        const local = /^(localhost|127\.|\[::1\])/.test(location.host);
+        const left = h('span', { class: 'soft' });
+        const ends = Date.now() + (answer.expiresInMs || 600000);
+        fill(
+            box,
+            local &&
+                note(
+                    'You opened Posterrama as “localhost”. Other devices cannot use that address: open this page at the address of this computer in your network first.',
+                    { kind: 'warn' }
+                ),
+            h(
+                'p',
+                {},
+                'On the new screen, open this address in the browser. On a phone or tablet, scan the code.'
+            ),
+            h(
+                'div',
+                { class: 'with-button' },
+                h('input', {
+                    class: 'input mono',
+                    readonly: true,
+                    value: address,
+                    'aria-label': 'Address',
+                    onFocus: e => e.target.select(),
+                }),
+                button('Copy', { onClick: () => copy(address, 'Address copied') })
+            ),
+            h('img', {
+                class: 'qr',
+                width: 200,
+                height: 200,
+                alt: 'QR code with the address',
+                src: `/api/qr?format=svg&text=${encodeURIComponent(address)}`,
+            }),
+            h(
+                'p',
+                { class: 'code' },
+                h('span', { class: 'soft' }, 'Or type this code there: '),
+                h('b', { class: 'mono' }, `${answer.code.slice(0, 3)} ${answer.code.slice(3)}`)
+            ),
+            left
+        );
+        clearInterval(timer);
+        timer = setInterval(async () => {
+            const rest = Math.round((ends - Date.now()) / 1000);
+            if (rest <= 0) {
+                clearInterval(timer);
+                fill(
+                    box,
+                    h('p', {}, 'This code is no longer valid.'),
+                    button('Make a new code', { go: true, onClick: make })
+                );
+                return;
+            }
+            left.textContent = `Waiting for the screen. Valid for ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}.`;
+            if (rest % 3) return;
+            const now = await get(api(screen.id)).catch(() => null);
+            if (
+                now &&
+                (now.wsConnected || Date.parse(now.lastSeenAt) > start) &&
+                Date.parse(now.lastSeenAt) > start
+            ) {
+                connected = true;
+                clearInterval(timer);
+                box.close?.();
+            }
+        }, 1000);
+    };
+    await dialog({
+        title: fresh ? 'Connect the screen' : `Connect ${nameOf(screen)} again`,
+        body: close => {
+            box.close = close;
+            make().catch(error =>
+                fill(
+                    box,
+                    h('p', { class: 'error' }, error.message),
+                    button('Try again', { onClick: make })
+                )
+            );
+            return box;
+        },
+        foot: close => button(fresh ? 'Later' : 'Close', { onClick: () => close() }),
+        onClose: () => clearInterval(timer),
+    });
+    if (connected) toast(`${nameOf(screen)} is connected`);
+}
+
+/* ---- Remote control ---- */
+
+export const remote = screen =>
+    dialog({
+        title: `Remote for ${nameOf(screen)}`,
+        body: () => {
+            const send = (type, payload) => () => command([screen], type, { payload });
+            const key = (label, glyph, run, area) =>
+                button(label, {
+                    square: true,
+                    icon: glyph,
+                    onClick: run,
+                    style: `grid-area: ${area}`,
+                });
+            return h(
+                'div',
+                { class: 'pad' },
+                key('Previous poster', 'left', send('remote.key', { key: 'left' }), 'left'),
+                key('Pause or continue', 'pause', send('playback.toggle'), 'mid'),
+                key('Next poster', 'right', send('remote.key', { key: 'right' }), 'right'),
+                key('Screen on or off', 'power', send('power.toggle'), 'top'),
+                key('Load the page again', 'reload', send('core.mgmt.reload'), 'bottom')
+            );
+        },
+        foot: close => button('Done', { onClick: () => close() }),
+    });
+
+/* ---- Settings of one screen ---- */
+
+/** Search for a film; calls back with { key, title } */
+function filmPicker(chosen, onPick) {
+    const now = h('div');
+    const results = h('div', { class: 'posters pick' });
+    let turn = 0;
+    const search = debounce(async () => {
+        const query = input.value.trim();
+        const mine = ++turn;
+        if (query.length < 2) return fill(results);
+        const answer = await get(
+            `/api/admin/media/search?q=${encodeURIComponent(query)}&type=all&source=any&limit=24`
+        ).catch(error => ({ error }));
+        if (mine !== turn) return;
+        const found = answer.results || [];
+        fill(
+            results,
+            found.map(film =>
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        title: `${film.title}${film.year ? ` (${film.year})` : ''}`,
+                        onClick: () => {
+                            draw(film);
+                            onPick(film);
+                            input.value = '';
+                            fill(results);
+                        },
+                    },
+                    h('img', { src: film.posterUrl, alt: film.title, loading: 'lazy' })
+                )
+            ),
+            !found.length &&
+                h('p', { class: 'soft' }, answer.error ? answer.error.message : 'Nothing found')
+        );
+    }, 250);
+    const input = h('input', {
+        class: 'input',
+        type: 'search',
+        placeholder: 'Search a title',
+        'aria-label': 'Search a title',
+        onInput: search,
+    });
+    const draw = film =>
+        fill(
+            now,
+            film &&
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        class: 'chip',
+                        'aria-label': `Remove ${film.title}`,
+                        onClick: () => {
+                            draw();
+                            onPick(null);
+                        },
+                    },
+                    film.title,
+                    icon('close')
+                )
+        );
+    draw(chosen);
+    if (chosen?.key && chosen.title === chosen.key)
+        get(`/api/admin/media/details?key=${encodeURIComponent(chosen.key)}`).then(
+            answer => {
+                const title = answer?.details?.title;
+                if (title && now.firstChild) draw({ ...chosen, title });
+            },
+            () => {}
+        );
+    return h('div', { style: { display: 'grid', gap: '10px' } }, now, input, results);
+}
+
+export async function own(screens) {
+    const [users, { config }] = await Promise.all([
+        get('/api/plex/users').catch(() => ({})),
+        loadSettings(),
+    ]);
+    const first = screens[0];
+    const now = first.settingsOverride?.cinema || {};
+    const names = (users.users || []).map(one => one.username || one.title).filter(Boolean);
+    let mode = screens.every(one => one.settingsOverride?.mode === first.settingsOverride?.mode)
+        ? first.settingsOverride?.mode || ''
+        : null;
+    let film = now.pinnedMediaKey ? { key: now.pinnedMediaKey, title: now.pinnedMediaKey } : null;
+    let filmTouched = false;
+    const viewer = first.plexUsername || now.nowPlaying?.filterUser || '';
+    let person = viewer;
+    let priority = now.nowPlaying?.priority || '';
+    let source = now.nowPlaying?.sourcePreference || 'auto';
+    const same = [['', 'As under Look']];
+    return formDialog({
+        title:
+            screens.length > 1
+                ? `Only for these ${screens.length} screens`
+                : `Only for ${nameOf(first)}`,
+        content: () => [
+            h(
+                'p',
+                { class: 'soft' },
+                'What you choose here goes before the settings under Look. For a whole look of its own, make a profile there.'
+            ),
+            screens.length > 1 && note('The choices below go to all of these screens.'),
+            field(
+                'Shows',
+                select(
+                    [
+                        ...(mode === null ? [[null, 'Different now']] : []),
+                        ...same,
+                        ...Object.entries(MODE_NAMES),
+                    ],
+                    mode,
+                    value => (mode = value)
+                )
+            ),
+            h('h3', {}, 'In cinema'),
+            field(
+                'Always this film',
+                filmPicker(film, picked => {
+                    film = picked;
+                    filmTouched = true;
+                }),
+                'Leave it empty to change posters as usual.'
+            ),
+            field(
+                'With more than one viewer',
+                select(
+                    [
+                        ...same,
+                        ['first', 'Who started first'],
+                        ['random', 'One at random'],
+                        ['user', 'One particular person'],
+                    ],
+                    priority,
+                    value => {
+                        priority = value;
+                    }
+                )
+            ),
+            field(
+                'Person',
+                names.length
+                    ? select(
+                          [['', 'Everyone'], ...names.map(name => [name, name])],
+                          viewer,
+                          value => {
+                              person = value;
+                              // Choosing somebody only works with that way of choosing
+                              if (value) priority = 'user';
+                          }
+                      )
+                    : h('input', {
+                          class: 'input',
+                          value: viewer,
+                          placeholder: 'Name in Plex',
+                          onInput: event => (person = event.target.value.trim()),
+                      }),
+                'Shows what this person is watching. Needs “Now playing” under Look.'
+            ),
+            (config.mediaServers || []).filter(
+                one => one.enabled && ['plex', 'jellyfin'].includes(one.type)
+            ).length > 1 &&
+                field(
+                    'Look first at',
+                    select(
+                        [
+                            ['auto', 'Both'],
+                            ['plex', 'Plex'],
+                            ['jellyfin', 'Jellyfin'],
+                        ],
+                        source,
+                        value => (source = value)
+                    )
+                ),
+        ],
+        submit: async () => {
+            if (priority === 'user' && !person)
+                throw new Error('Choose a person, or another way with more than one viewer');
+            await Promise.all(
+                screens.map(screen => {
+                    const next = JSON.parse(JSON.stringify(screen.settingsOverride || {}));
+                    if (mode === '') {
+                        delete next.mode;
+                        delete next.cinemaMode;
+                        if (next.wallartMode) delete next.wallartMode.enabled;
+                    } else if (mode) {
+                        next.mode = mode;
+                        next.cinemaMode = mode === 'cinema';
+                        next.wallartMode = { ...next.wallartMode, enabled: mode === 'wallart' };
+                    }
+                    const cinema = (next.cinema ||= {});
+                    const playing = (cinema.nowPlaying ||= {});
+                    const put = (object, key, value) =>
+                        value ? (object[key] = value) : delete object[key];
+                    if (filmTouched || screens.length === 1)
+                        put(cinema, 'pinnedMediaKey', film?.key);
+                    put(playing, 'priority', priority);
+                    put(playing, 'filterUser', person);
+                    put(playing, 'sourcePreference', source === 'auto' ? '' : source);
+                    if (!Object.keys(playing).length) delete cinema.nowPlaying;
+                    if (!Object.keys(cinema).length) delete next.cinema;
+                    if (next.wallartMode && !Object.keys(next.wallartMode).length)
+                        delete next.wallartMode;
+                    return patch(api(screen.id), {
+                        settingsOverride: next,
+                        plexUsername: person || null,
+                    });
+                })
+            );
+            const moved = mode && screens.filter(one => modeOf(one) !== mode);
+            if (moved?.length) await command(moved, 'mode.navigate', { payload: { mode } });
+            else await command(screens, 'core.mgmt.reload');
+            toast('Saved');
+        },
+    });
+}
+
+/* ---- For solving a problem ---- */
+
+export async function liveLog(screen) {
+    let paused = false;
+    let last = Date.now();
+    const lines = h('div', { class: 'log mono', role: 'log', tabindex: '0' });
+    const wait = h('p', { class: 'soft' }, 'Waiting for the screen');
+    lines.append(wait);
+    const ask = enabled =>
+        post(`${api(screen.id)}/command?wait=false`, {
+            type: 'core.mgmt.enableRemoteLogs',
+            payload: { enabled },
+        }).catch(() => {});
+    const filter = h('input', {
+        class: 'input',
+        type: 'search',
+        placeholder: 'Show only lines with',
+        'aria-label': 'Filter',
+        onInput: () => apply(),
+    });
+    const apply = () => {
+        const word = filter.value.trim().toLowerCase();
+        for (const line of lines.children)
+            line.hidden = !!word && !line.textContent.toLowerCase().includes(word);
+    };
+    const stop = on('device-log', data => {
+        if (data?.deviceId !== screen.id || paused) return;
+        last = Date.now();
+        wait.remove();
+        const bottom = lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 40;
+        const level = String(data.level || 'log').toLowerCase();
+        const extra =
+            data.data === undefined ||
+            data.data === null ||
+            (Array.isArray(data.data) && !data.data.length)
+                ? ''
+                : ` ${typeof data.data === 'string' ? data.data : JSON.stringify(data.data)}`;
+        lines.append(
+            h(
+                'div',
+                { class: level },
+                h('time', {}, new Date(data.t || Date.now()).toLocaleTimeString('en-GB')),
+                ` ${data.message || ''}${extra}`
+            )
+        );
+        while (lines.children.length > 1000) lines.firstChild.remove();
+        apply();
+        if (bottom) lines.scrollTop = lines.scrollHeight;
+    });
+    ask(true);
+    const timer = setInterval(() => Date.now() - last > 15000 && ask(true), 15000);
+    await dialog({
+        title: `Live log of ${nameOf(screen)}`,
+        wide: true,
+        body: () => [filter, lines],
+        foot: close => {
+            const hold = button('Pause', {
+                icon: 'pause',
+                onClick: () => {
+                    paused = !paused;
+                    hold.setLabel(paused ? 'Continue' : 'Pause');
+                },
+            });
+            return [
+                hold,
+                button('Copy', {
+                    icon: 'copy',
+                    onClick: () => copy([...lines.children].map(one => one.textContent).join('\n')),
+                }),
+                button('Done', { onClick: () => close() }),
+            ];
+        },
+        onClose: () => {
+            stop();
+            clearInterval(timer);
+            ask(false);
+        },
+    });
+}
+
+export const other = screens =>
+    formDialog({
+        title: 'Send another command',
+        yes: 'Send',
+        content: () => [
+            h('p', { class: 'soft' }, 'For developers. The commands are in the API documentation.'),
+            field(
+                'Command',
+                h('input', {
+                    class: 'input mono',
+                    name: 'type',
+                    required: true,
+                    placeholder: 'core.mgmt.reload',
+                    maxlength: 80,
+                })
+            ),
+            field(
+                'With (JSON)',
+                h('textarea', { class: 'input mono', name: 'payload', rows: 4, placeholder: '{}' })
+            ),
+        ],
+        submit: async form => {
+            let payload = {};
+            const text = form.elements.payload.value.trim();
+            try {
+                if (text) payload = JSON.parse(text);
+            } catch (_) {
+                throw new Error('This is not valid JSON');
+            }
+            await command(screens, form.elements.type.value.trim(), { payload, done: 'Sent' });
+        },
+    });
+
+export function details(screen, profiles) {
+    const info = screen.clientInfo || {};
+    const size = info.screen;
+    const now = screen.currentState || {};
+    const browser = (agent => {
+        const name = [
+            [/Edg\//, 'Edge'],
+            [/SamsungBrowser/, 'Samsung browser'],
+            [/Firefox\//, 'Firefox'],
+            [/OPR\//, 'Opera'],
+            [/Chrome\//, 'Chrome'],
+            [/Safari\//, 'Safari'],
+        ].find(([test]) => test.test(agent))?.[1];
+        const system = [
+            [/Web0S|webOS/i, 'an LG TV'],
+            [/Tizen/, 'a Samsung TV'],
+            [/CrKey/, 'a Chromecast'],
+            [/AFT|Silk/, 'a Fire TV'],
+            [/Android/, 'Android'],
+            [/iPad/, 'an iPad'],
+            [/iPhone/, 'an iPhone'],
+            [/Windows/, 'Windows'],
+            [/Mac OS/, 'a Mac'],
+            [/Linux/, 'Linux'],
+        ].find(([test]) => test.test(agent))?.[1];
+        return [name || 'Browser', system && `on ${system}`].filter(Boolean).join(' ');
+    })(info.userAgent || '');
+    const list = [
+        ['Place', screen.location],
+        ['Shows now', now.title && `${now.title}${now.year ? ` (${now.year})` : ''}`],
+        [
+            'Look',
+            profiles.find(one => one.id === screen.profileId)?.name || 'The same as all screens',
+        ],
+        ['Of its own', ownSettings(screen).join(', ')],
+        [
+            'Size',
+            size?.w &&
+                `${size.w} × ${size.h}${size.dpr > 1 ? `, sharpness ${Number(size.dpr).toFixed(1)}×` : ''}`,
+        ],
+        ['Runs in', info.userAgent && browser],
+        [
+            'Connection',
+            {
+                live: 'Live',
+                online: 'Reports once in a while',
+                offline: 'None',
+                new: 'Not connected yet',
+            }[stateOf(screen)],
+        ],
+        ['Last seen', ago(screen.lastSeenAt)],
+        ['Added', screen.createdAt && ago(screen.createdAt)],
+        ['Id', screen.id],
+    ].filter(([, value]) => value);
+    return dialog({
+        title: nameOf(screen),
+        body: () =>
+            h(
+                'dl',
+                { class: 'facts' },
+                list.map(([name, value]) => [
+                    h('dt', {}, name),
+                    h('dd', { class: name === 'Id' ? 'mono' : '' }, value),
+                ])
+            ),
+        foot: close => button('Done', { onClick: () => close() }),
+    });
+}

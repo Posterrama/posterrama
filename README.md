@@ -5,7 +5,7 @@ Free, open source and hosted by you.</p>
 
 <p align="center"><a href="https://posterrama.app/"><b>See it on a wall</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#now-showing">Now showing</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#home-assistant">Home Assistant</a></p>
 
-<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/badge/version-4.1.0-blue.svg"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
+<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/badge/version-4.5.0-blue.svg"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
 
 ## Install
 
@@ -31,9 +31,9 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 
 ![Screensaver mode: something to look at when nothing is on. Full-screen artwork with the title, tagline, year and rating.](docs/images/screensaver.webp)
 
-![Device Management: every room gets its own programme. The hallway, living room, home cinema and kitchen tablet are live, each with its own mode and poster.](docs/images/rooms.webp)
+![Screens: every room gets its own programme. The hallway, living room, home cinema and kitchen tablet are live, each with its own mode and poster.](docs/images/rooms.webp)
 
-![Display Settings: press a look and watch it change. The Neon preset in the admin page, with the result on a portrait screen beside it.](docs/images/studio.webp)
+![Look: press a look and watch it change. The Neon look on the admin page, with the result on a portrait screen beside it.](docs/images/studio.webp)
 
 <p align="center">These are pictures. <a href="https://posterrama.app/"><b>Walk through the real room</b></a>, change the wall and turn off the lights.</p>
 
@@ -50,8 +50,9 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby, RomM and TMDB. Choose the libraries, and filter by genre, rating or quality.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
-<tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page. Device Management is in beta.</td></tr>
+<tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
+<tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
 <tr><td><b>OLED care</b></td><td>Optional burn-in protection shifts the picture by a few pixels.</td></tr>
 <tr><td><b>Under the hood</b></td><td>Backups of your settings, a cache in memory and on disk, logs and metrics, and a documented API. Works behind a reverse proxy.</td></tr>
 </table>

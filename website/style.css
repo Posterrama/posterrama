@@ -816,37 +816,39 @@ fieldset input:focus-visible + i {
     pointer-events: none;
 }
 
+/* As on the Look page of the admin */
 .panel {
     position: relative;
-    width: min(49rem, 100% - 2 * var(--edge));
+    width: min(46rem, 100% - 2 * var(--edge));
     margin: 0 auto;
-    padding: 0.9rem 1.2rem 1.3rem;
-    border-radius: 0.9rem;
-    border: 1px solid rgb(255 255 255 / 0.1);
-    background: linear-gradient(135deg, #242530, #303240);
-    color: #c0caf5;
-    font:
-        400 1rem/1.4 system-ui,
-        sans-serif;
+    padding: 1.1rem 1.4rem 1.5rem;
+    border: 1px solid #352d27;
+    border-radius: 0.6rem;
+    background: #0c0a09;
+    color: #f5eee1;
 }
 
 .panel-bar {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding-bottom: 0.8rem;
-    margin-bottom: 1rem;
-    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    justify-content: space-between;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1.1rem;
+    border-bottom: 1px solid #352d27;
 }
 
-.panel-bar b {
-    margin-left: auto;
+.panel-bar strong {
+    font:
+        400 1.9rem/1 'League Gothic',
+        sans-serif;
+}
+
+.panel-bar span {
+    padding: 0.35rem 0.9rem;
+    border-radius: 0.35rem;
+    background: #f5eee1;
+    color: #0c0a09;
     font-weight: 600;
-    font-size: 0.9rem;
-    color: #e0af68;
-    padding: 0.25rem 0.8rem;
-    border-radius: 2rem;
-    border: 1px solid rgb(224 175 104 / 0.45);
 }
 
 .panel fieldset {
@@ -855,56 +857,286 @@ fieldset input:focus-visible + i {
 }
 
 .panel legend {
-    display: flex;
     float: none;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0 0 0.7rem;
-    color: inherit;
+    margin: 0 0 0.8rem;
     font-weight: 600;
 }
 
 .panel fieldset > div {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.5rem;
-}
-
-/* Icons: Font Awesome Free, CC BY 4.0 */
-.panel i {
-    width: 1.25rem;
-    height: 1rem;
-    flex: none;
-    background: currentcolor;
-    mask: url('img/look-icons.webp') calc(var(--n) * -1.25rem) 0 / 16.25rem 1rem no-repeat;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
 }
 
 .panel label span {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
     min-height: 2.75rem;
-    padding: 0.4rem;
-    border-radius: 0.35rem;
-    font-size: 0.93rem;
+    padding: 0 1.1rem;
+    border: 1px solid #352d27;
+    border-radius: 2rem;
     white-space: nowrap;
-    color: #a9b1d6;
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.08),
-        0 0 0 1px rgb(0 0 0 / 0.35);
     transition:
         background 0.25s,
         color 0.25s;
 }
 
 .panel input:hover + span {
-    background: rgb(122 162 247 / 0.12);
+    border-color: #b8ad9d;
 }
 
 .panel input:checked + span {
-    background: #3d59a1;
-    color: #fff;
+    border-color: #f5eee1;
+    background: #f5eee1;
+    color: #0c0a09;
+}
+
+/* The desk: the admin page, by day and by night */
+
+.desk {
+    --window: min(74rem, 100vw - 2 * var(--edge), 118vh);
+    padding-bottom: clamp(7rem, 18vh, 12rem);
+}
+
+.stage {
+    --line: 50%;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: clip;
+}
+
+.stage > * {
+    grid-area: 1 / 1;
+}
+
+.side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: clamp(5rem, 13vh, 9rem) var(--edge) clamp(4rem, 12vh, 8rem);
+    text-align: center;
+}
+
+.side p {
+    margin: 1.4rem 0 clamp(2.4rem, 6vh, 4rem);
+    font-size: 1.25rem;
+    text-wrap: balance;
+}
+
+.side img {
+    display: block;
+    width: var(--window);
+    height: auto;
+    border-radius: 0.75rem;
+}
+
+.day {
+    background: #e9dfcd;
+    color: #14100d;
+}
+
+.day p {
+    color: #51463c;
+}
+
+.day img {
+    box-shadow:
+        0 0 0 1px rgb(70 45 20 / 0.16),
+        0 2.5rem 5rem rgb(70 45 20 / 0.3);
+}
+
+.night {
+    background: #15100e;
+    color: var(--ivory);
+    clip-path: inset(0 0 0 var(--line));
+}
+
+.night p {
+    color: var(--soft);
+}
+
+.night img {
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.13),
+        0 2.5rem 6rem rgb(0 0 0 / 0.8);
+}
+
+.line {
+    position: absolute;
+    inset: 0 auto 0 var(--line);
+    width: 2px;
+    margin-left: -1px;
+    background: #ff8a5c;
+    pointer-events: none;
+}
+
+.line i {
+    position: absolute;
+    top: 62%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: #ff8a5c;
+    box-shadow: 0 0.5rem 1.6rem rgb(0 0 0 / 0.35);
+    translate: -50% -50%;
+}
+
+.line i::before,
+.line i::after {
+    content: '';
+    grid-area: 1 / 1;
+    width: 0.65rem;
+    height: 0.65rem;
+    border: solid #14100d;
+    border-width: 0 0 2.5px 2.5px;
+    transform: translateX(-0.5rem) rotate(45deg);
+}
+
+.line i::after {
+    transform: translateX(0.5rem) rotate(225deg);
+}
+
+.stage input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+}
+
+.stage input::-webkit-slider-thumb {
+    width: 3.5rem;
+    height: 100vh;
+}
+
+.stage:has(input:focus-visible) .line i {
+    outline: 3px solid var(--ivory);
+    outline-offset: 4px;
+}
+
+.shots {
+    display: grid;
+    gap: clamp(6rem, 17vh, 11rem);
+    padding-top: clamp(6rem, 17vh, 11rem);
+    overflow: clip;
+}
+
+.shot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+    align-items: center;
+    gap: clamp(2rem, 4.5vw, 5rem);
+    margin: 0;
+    padding-right: var(--edge);
+}
+
+.shot.turned {
+    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+    padding: 0 0 0 var(--edge);
+}
+
+.shot.turned > img {
+    order: 1;
+    border-radius: 0.75rem 0 0 0.75rem;
+    transform-origin: right;
+    --from: 9%;
+}
+
+.shot > img {
+    --from: -9%;
+    width: 100%;
+    height: auto;
+    border-radius: 0 0.75rem 0.75rem 0;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.12),
+        0 2.5rem 6rem rgb(0 0 0 / 0.7);
+}
+
+.shot h3 {
+    font: 400 clamp(2.6rem, 4vw, 4.4rem) / 0.94 var(--display);
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+
+.shot p {
+    margin-top: 1.2rem;
+    color: var(--soft);
+    max-width: 26rem;
+}
+
+.shot.phones {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+    padding-left: var(--edge);
+}
+
+.phones > div {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.phones img {
+    flex: 0 1 17rem;
+    min-width: 0;
+    width: 0;
+    height: auto;
+    border: 0.5rem solid #221b17;
+    border-radius: 2.4rem;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.16),
+        0 2rem 4rem rgb(0 0 0 / 0.65);
+}
+
+.phones img:nth-child(1) {
+    rotate: -7deg;
+    margin-right: -2rem;
+}
+
+.phones img:nth-child(2) {
+    z-index: 1;
+}
+
+.phones img:nth-child(3) {
+    rotate: 7deg;
+    margin-left: -2rem;
+}
+
+/* The windows slide in from the side they hang on, as far as you scroll */
+@media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        .shot > img {
+            animation: slide-in linear both;
+            animation-timeline: view();
+            animation-range: entry 0% cover 42%;
+        }
+
+        .phones img {
+            animation: fan-out linear both;
+            animation-timeline: view();
+            animation-range: entry 0% cover 45%;
+        }
+    }
+}
+
+@keyframes slide-in {
+    from {
+        translate: var(--from) 0;
+        scale: 0.94;
+    }
+}
+
+@keyframes fan-out {
+    from {
+        rotate: 0deg;
+        translate: 0 14%;
+    }
 }
 
 /* Finale */
@@ -1104,23 +1336,38 @@ footer {
         --h: clamp(24rem, 58vh, 32rem);
     }
 
-    .panel {
-        padding: 0.8rem 0.9rem 1rem;
+    /* A window cut out of the page, large enough to see what is on it */
+    .side img {
+        width: auto;
+        height: 26rem;
+        max-width: none;
+        justify-self: start;
     }
 
-    .panel legend {
-        display: flex;
+    .shot,
+    .shot.turned,
+    .shot.phones {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 var(--edge);
     }
 
-    .panel fieldset > div {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.4rem;
+    .shot > img,
+    .shot.turned > img {
+        order: 0;
+        min-height: 21rem;
+        object-fit: cover;
+        object-position: 100% 0;
+        border-radius: 0.6rem;
     }
 
-    .panel label span {
-        gap: 0.25rem;
-        padding: 0.4rem 0.1rem;
-        font-size: 0.85rem;
+    .shot.turned > img {
+        object-position: 0 0;
+    }
+
+    .phones img {
+        flex-basis: 11rem;
+        border-width: 0.3rem;
+        border-radius: 1.5rem;
     }
 
     .command {
@@ -1138,19 +1385,6 @@ footer {
 }
 
 @media (max-width: 23rem) {
-    .panel fieldset > div {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .panel-bar {
-        font-size: 0.9rem;
-        white-space: nowrap;
-    }
-
-    .panel-bar b {
-        font-size: 0.75rem;
-        padding: 0.2rem 0.5rem;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

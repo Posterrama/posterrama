@@ -2,97 +2,65 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>2FA Verification - posterrama</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <title>Two-step login - Posterrama</title>
+        <meta name="theme-color" content="#0c0a09" />
         <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16x16.png?v=3" />
         <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png?v=3" />
         <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=3" />
-        <link rel="stylesheet" href="/admin.css" />
-        <link
-            rel="stylesheet"
-            href="/vendor/fontawesome/css/all.min.css"
-        />
+        <link rel="preload" href="/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/app.css" />
+        <link rel="stylesheet" href="/entry.css" />
     </head>
     <body>
-        <div class="auth-container">
-            <div class="auth-box panel">
-                <div class="panel-content">
-                    <h1 class="auth-title">
-                        <div class="auth-title-row">
-                            <i class="fas fa-user-lock" style="opacity:.9; color: var(--color-primary);"></i>
-                            <span class="auth-title-text">2FA Verification</span>
-                        </div>
-                        <span class="auth-title-brand">posterrama</span>
-                    </h1>
-
-                    <p class="helper">Enter the 6-digit code from your authenticator app to complete your login.</p>
-
-                    <div id="error-message" class="error-message" role="alert" aria-live="assertive"></div>
-
-                    <form action="/admin/2fa-verify" method="POST" class="form-compact">
-                        <div class="form-group">
-                            <label for="totp_code">Verification code</label>
-                            <input
-                                type="text"
-                                id="totp_code"
-                                name="totp_code"
-                                required
-                                pattern="\d{6}"
-                                maxlength="6"
-                                autocomplete="one-time-code"
-                                inputmode="numeric"
-                                autocapitalize="off"
-                                spellcheck="false"
-                                placeholder="Enter 6-digit code"
-                                autofocus
-                            />
-                        </div>
-
-                        <div class="auth-actions">
-                            <button type="submit" id="verifyBtn" class="btn auth-btn-primary btn-sm">
-                                <span class="spinner" aria-hidden="true"></span>
-                                <i class="fas fa-key" aria-hidden="true"></i>
-                                <span>Verify</span>
-                            </button>
-                        </div>
-                    </form>
+        <div class="entry">
+            <div class="posters-wall" aria-hidden="true"></div>
+            <main>
+                <div class="mark">
+                    <img src="/icons/posterrama-icon.svg?v=4" alt="" />
+                    Posterrama
                 </div>
-            </div>
-            <div class="auth-footer">
-                <a href="/admin/login" class="btn auth-btn-secondary btn-sm"><i class="fas fa-arrow-left" aria-hidden="true"></i><span>Back to Login</span></a>
-            </div>
+                <div class="intro">
+                    <h1>Enter your code</h1>
+                    <p class="soft">The six digits for Posterrama in your authenticator app.</p>
+                </div>
+                <form id="verify" method="POST" action="/admin/2fa-verify">
+                    <div class="field">
+                        <label for="totp_code">Code</label>
+                        <input class="input code" type="text" id="totp_code" name="totp_code" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" title="Six digits" autofocus />
+                    </div>
+                    <p class="error" role="alert" hidden></p>
+                    <button type="submit" class="btn go">Log in</button>
+                </form>
+                <p class="foot"><a class="link" href="/admin/login">Back to the password</a></p>
+            </main>
         </div>
+        <script src="/entry.js"></script>
         <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                const errorMessageContainer = document.getElementById('error-message');
-                const urlParams = new URLSearchParams(window.location.search);
-
-                if (urlParams.has('error')) {
-                    errorMessageContainer.textContent =
-                        urlParams.get('error') === 'rate_limited'
-                            ? 'Too many attempts. Please wait a few minutes and try again.'
-                            : 'Invalid or expired code. Please try again.';
-                    errorMessageContainer.classList.add('show');
-
-                    // Clear the input and focus it for a quick retry
-                    const codeInput = document.getElementById('totp_code');
-                    if (codeInput) {
-                        codeInput.value = '';
-                        codeInput.focus();
-                    }
-                }
-                const form = document.querySelector('form');
-                const verifyBtn = document.getElementById('verifyBtn');
-                form?.addEventListener('submit', () => {
-                    if (!verifyBtn) return;
-                    verifyBtn.classList.add('btn-loading');
-                    verifyBtn.disabled = true;
-                    verifyBtn.setAttribute('data-original-label', verifyBtn.querySelector('span:last-child')?.textContent || 'Verify');
-                    const labelSpan = verifyBtn.querySelector('span:last-child');
-                    if (labelSpan) labelSpan.textContent = 'Verifying...';
-                });
+            const form = document.getElementById('verify');
+            const code = form.totp_code;
+            const wrong = new URLSearchParams(location.search).get('error');
+            if (wrong)
+                entry.problem(
+                    form,
+                    wrong === 'rate_limited'
+                        ? 'Too many attempts. Try again in a few minutes.'
+                        : 'That code is not right, or it is no longer valid. Try the newest one.'
+                );
+            const send = () => {
+                form.querySelector('.go').disabled = true;
+                form.submit();
+            };
+            // Six digits are enough: no need to press the button
+            code.addEventListener('input', () => {
+                const digits = code.value.replace(/\D/g, '');
+                if (digits !== code.value) code.value = digits;
+                if (digits.length === 6) send();
+            });
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                send();
             });
         </script>
     </body>

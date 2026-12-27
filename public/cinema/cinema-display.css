@@ -39,12 +39,9 @@ body {
     color: #fff;
 }
 
-/* Debug visuals removed for production */
-
 /* =================================================================
    LOADER & ERROR
    ================================================================= */
-/* Loader removed - no longer needed */
 
 #error-message {
     position: fixed;
@@ -125,8 +122,6 @@ body[data-orientation='portrait-flipped'] #poster {
     max-height: 75vh;
 }
 
-/* TEXT METADATA and CONTROLS sections removed - not used in cinema mode */
-
 /* =================================================================
    CINEMA HEADER (dynamically inserted by cinema-display.js)
    ================================================================= */
@@ -161,28 +156,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 /* Classic Style */
-.cinema-header.style-classic {
-    font-size: 3rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    color: #fff;
-    text-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.9);
-}
 
 /* Neon Style */
-.cinema-header.style-neon {
-    font-size: 3rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    color: #ff00ff;
-    text-shadow:
-        0 0 20px #ff00ff,
-        0 0 40px #ff00ff,
-        0 0 60px #ff00ff;
-    animation: flicker 3s infinite;
-}
 
 @keyframes flicker {
     0%,
@@ -195,23 +170,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 /* Minimal Style */
-.cinema-header.style-minimal {
-    font-size: 1.75rem;
-    font-weight: 500;
-    text-transform: none;
-    letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.8);
-}
 
 /* Theatre Style */
-.cinema-header.style-theatre {
-    font-size: 2.5rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #ffd700;
-    text-shadow: 0 0.25rem 0.75rem rgba(255, 215, 0, 0.6);
-}
 
 /* =================================================================
    HEADER DECORATIONS (only when no animation)
@@ -603,28 +563,6 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 /* Marquee Styles */
-.cinema-footer-marquee.style-classic .cinema-footer-marquee-content {
-    color: #fff;
-    text-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.9);
-}
-
-.cinema-footer-marquee.style-neon .cinema-footer-marquee-content {
-    color: #00ffff;
-    text-shadow:
-        0 0 1.25rem #00ffff,
-        0 0 2.5rem #00ffff;
-}
-
-.cinema-footer-marquee.style-minimal .cinema-footer-marquee-content {
-    font-size: 1.5rem;
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.7);
-}
-
-.cinema-footer-marquee.style-theatre .cinema-footer-marquee-content {
-    color: #ffd700;
-    text-shadow: 0 0.25rem 0.5rem rgba(255, 215, 0, 0.6);
-}
 
 /* =================================================================
    MOVIE INFO SECTION (Metadata Display) - HORIZONTAL LAYOUT
@@ -935,28 +873,8 @@ body[data-orientation='portrait-flipped'] #poster {
 /* Style variations for spec items */
 
 /* Dark Glass - text only, dark blurred background */
-.cinema-footer-specs.dark-glass .cinema-spec-item {
-    background: rgba(0, 0, 0, 0.7);
-    color: inherit;
-    backdrop-filter: blur(0.5rem);
-    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
-}
-.cinema-footer-specs.dark-glass .cinema-spec-item i,
-.cinema-footer-specs.dark-glass .cinema-spec-item .material-symbols-rounded {
-    display: none;
-}
 
 /* Glass - text only, light frosted background */
-.cinema-footer-specs.glass .cinema-spec-item {
-    background: rgba(255, 255, 255, 0.15);
-    color: inherit;
-    backdrop-filter: blur(0.5rem);
-    border: 0.0625rem solid rgba(255, 255, 255, 0.2);
-}
-.cinema-footer-specs.glass .cinema-spec-item i,
-.cinema-footer-specs.glass .cinema-spec-item .material-symbols-rounded {
-    display: none;
-}
 
 /* Icons Only - icons without text, no background */
 .cinema-footer-specs.icons-only .cinema-spec-item {
@@ -1060,21 +978,6 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 /* Badge Styles */
-.cinema-footer-specs.badge-style-filled .cinema-spec-badge {
-    background: rgba(255, 255, 255, 0.2);
-    color: #fff;
-}
-
-.cinema-footer-specs.badge-style-outlined .cinema-spec-badge {
-    background: transparent;
-    border: 0.125rem solid rgba(255, 255, 255, 0.5);
-    color: #fff;
-}
-
-.cinema-footer-specs.badge-style-minimal .cinema-spec-badge {
-    background: transparent;
-    color: rgba(255, 255, 255, 0.7);
-}
 
 /* =================================================================
    AMBILIGHT EFFECT (dynamically inserted by cinema-display.js)
@@ -1126,15 +1029,6 @@ body[data-orientation='portrait-flipped'] {
     #meta-info {
         font-size: 0.95rem;
         gap: 1rem;
-    }
-
-    .cinema-header.style-classic,
-    .cinema-header.style-neon {
-        font-size: 2rem;
-    }
-
-    .cinema-header.style-theatre {
-        font-size: 1.75rem;
     }
 
     .cinema-footer-marquee-content {
@@ -2961,44 +2855,10 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 }
 
 /* Ticker style - scrolling text */
-.cinema-announcement.style-ticker {
-    overflow: hidden;
-    white-space: nowrap;
-}
-
-.cinema-announcement.style-ticker .announcement-text {
-    display: inline-block;
-    animation: tickerScroll 15s linear infinite;
-}
-
-@keyframes tickerScroll {
-    0% {
-        transform: translateX(100%);
-    }
-    100% {
-        transform: translateX(-100%);
-    }
-}
 
 /* Static style */
-.cinema-announcement.style-static {
-    /* Default styling */
-}
 
 /* Flash style - attention grabbing */
-.cinema-announcement.style-flash {
-    animation: announcementFlash 1.5s ease-in-out infinite;
-}
-
-@keyframes announcementFlash {
-    0%,
-    100% {
-        background: linear-gradient(90deg, #ff6b6b, #ee5a24);
-    }
-    50% {
-        background: linear-gradient(90deg, #ee5a24, #ff6b6b);
-    }
-}
 
 /* =================================================================
    TYPOGRAPHY UTILITY CLASSES
@@ -3815,12 +3675,6 @@ body.cinema-tint-active::after {
 }
 
 /* Glow effect */
-.timeline-border-container.glow-active .timeline-border-top,
-.timeline-border-container.glow-active .timeline-border-right,
-.timeline-border-container.glow-active .timeline-border-bottom,
-.timeline-border-container.glow-active .timeline-border-left {
-    box-shadow: 0 0 10px 2px var(--timeline-border-color, #e50914);
-}
 
 /* =================================================================
    PAUSE INDICATOR (D-pad controls)
@@ -3963,7 +3817,6 @@ body.cinema-tint-active::after {
     .anim-slide,
     .cinema-badge-coming-soon,
     .cinema-awards-badge,
-    .cinema-announcement.style-flash,
     .entrance-typewriter .typewriter-inner::after,
     body.cinema-overlay-oldMovie #poster::after,
     body.cinema-overlay-vhs #poster::after {
@@ -3980,8 +3833,7 @@ body.cinema-tint-active::after {
     }
 
     .anim-marquee,
-    .cinema-footer-marquee-content,
-    .cinema-announcement.style-ticker .announcement-text {
+    .cinema-footer-marquee-content {
         display: block;
         animation: none !important;
         transform: none !important;

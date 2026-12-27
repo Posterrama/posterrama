@@ -50,7 +50,7 @@ describe('GitHub Service - checkForUpdates', () => {
 
         expect(semver.lt).toHaveBeenCalledWith('0.9.0', '1.0.0');
         expect(semver.diff).toHaveBeenCalledWith('0.9.0', '1.0.0');
-        expect(logger.info).toHaveBeenCalledWith('Version comparison completed', {
+        expect(logger.debug).toHaveBeenCalledWith('Version comparison completed', {
             current: '0.9.0',
             latest: '1.0.0',
             hasUpdate: true,

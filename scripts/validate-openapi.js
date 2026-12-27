@@ -98,8 +98,6 @@ function validateOpenAPISpec() {
         '/wallart',
         '/cinema',
         '/admin-analytics',
-        '/admin.css',
-        '/admin.js',
         '/image',
         '/proxy',
         '/setup.html',

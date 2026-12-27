@@ -47,6 +47,10 @@ module.exports = function createFrontendPagesRouter({
     getConfig,
 }) {
     const router = express.Router();
+    const appVersion = require('../package.json').version;
+    // One version for all files of the operating pages; the files themselves are never cached
+    const adminAssetVersion = () =>
+        getAssetVersions(path.dirname(publicDir))['app.css'] || ASSET_VERSION;
 
     const debugViewerPresence = {
         value: null,
@@ -109,7 +113,7 @@ module.exports = function createFrontendPagesRouter({
         const versions = getAssetVersions(path.resolve(publicDir, '..'));
         const debugViewerScript = `\n    <script src="/debug-viewer.js?v=${versions['debug-viewer.js'] || ASSET_VERSION}"></script>`;
 
-        logger.info('[DebugViewer] Injecting debug-viewer.js script');
+        logger.debug('[DebugViewer] Injecting debug-viewer.js script');
 
         // Inject before closing </head> tag
         return html.replace('</head>', `${debugViewerScript}\n</head>`);
@@ -179,55 +183,6 @@ module.exports = function createFrontendPagesRouter({
 
     /**
      * @swagger
-     * /admin.css:
-     *   get:
-     *     summary: Serve admin CSS with cache busting
-     *     description: Serves the admin panel CSS file with no-cache headers to ensure latest version is always loaded
-     *     tags: ['Frontend']
-     *     responses:
-     *       200:
-     *         description: Admin CSS file
-     *         content:
-     *           text/css:
-     *             schema:
-     *               type: string
-     */
-    // @ts-ignore - Express router overload issue
-    router.get('/admin.css', (req, res) => {
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-        res.sendFile(path.join(publicDir, 'admin.css'));
-    });
-
-    /**
-     * @swagger
-     * /admin.js:
-     *   get:
-     *     summary: Serve admin JavaScript with cache busting
-     *     description: Serves the admin panel JavaScript file with no-cache headers to ensure latest version is always loaded
-     *     tags: ['Frontend']
-     *     responses:
-     *       200:
-     *         description: Admin JavaScript file
-     *         content:
-     *           application/javascript:
-     *             schema:
-     *               type: string
-     */
-    // @ts-ignore - Express router overload issue
-    router.get('/admin.js', (req, res) => {
-        // Aggressive cache-busting for admin.js to ensure users always get latest version
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-        res.setHeader('Last-Modified', new Date().toUTCString());
-        res.setHeader('ETag', `"${Date.now()}"`);
-        res.sendFile(path.join(publicDir, 'admin.js'));
-    });
-
-    /**
-     * @swagger
      * /logs:
      *   get:
      *     summary: Redirect to admin logs
@@ -273,7 +228,7 @@ module.exports = function createFrontendPagesRouter({
      */
     // @ts-ignore - Express router overload issue with isAuthenticated middleware
     router.get('/performance', requestLimiter, isAuthenticated, (req, res) => {
-        res.sendFile(path.join(publicDir, 'performance.html'));
+        res.redirect('/admin#system/performance');
     });
 
     /**
@@ -376,33 +331,9 @@ module.exports = function createFrontendPagesRouter({
                 fs.readFile(filePath, 'utf8', (err, contents) => {
                     if (err) return next(err);
 
-                    const versions = getAssetVersions(path.dirname(publicDir));
                     const stamped = contents
-                        .replace(
-                            /admin\.css\?v=[^"&\s]+/g,
-                            `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-                        )
-                        .replace(
-                            /admin\.js\?v=[^"&\s]+/g,
-                            `admin.js?v=${versions['admin.js'] || ASSET_VERSION}`
-                        )
-                        .replace(
-                            /admin-utils\.js\?v=[^"&\s]+/g,
-                            `admin-utils.js?v=${versions['admin-utils.js'] || ASSET_VERSION}`
-                        )
-                        .replace(
-                            /\/css\/admin-logs-viewer\.css\?v=[^"&\s]+/g,
-                            `/css/admin-logs-viewer.css?v=${versions['css/admin-logs-viewer.css'] || ASSET_VERSION}`
-                        )
-                        .replace(
-                            /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
-                            `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
-                        )
-                        .replace(
-                            /cinema-ui\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                            `cinema-ui.js?v=${versions['cinema/cinema-ui.js'] || ASSET_VERSION}`
-                        )
-                        .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
+                        .replace(/\{\{ASSET_VERSION\}\}/g, adminAssetVersion())
+                        .replace(/\{\{APP_VERSION\}\}/g, appVersion);
 
                     res.setHeader('Cache-Control', 'no-cache');
                     res.send(stamped);
@@ -429,6 +360,7 @@ module.exports = function createFrontendPagesRouter({
         requestLimiter,
         (/** @type {FrontendRequest} */ req, res, next) => {
             // Configurable root redirect
+            let stay = false;
             try {
                 let cfg = null;
                 try {
@@ -449,6 +381,8 @@ module.exports = function createFrontendPagesRouter({
                 const behavior = rr.behavior || 'landing';
                 const bypassParam = rr.bypassParam || 'landing';
                 const wantsBypass = bypassParam && typeof req.query?.[bypassParam] !== 'undefined';
+
+                stay = behavior === 'redirect' || wantsBypass;
 
                 if (behavior === 'redirect' && !wantsBypass) {
                     let mode = rr.defaultMode;
@@ -483,10 +417,7 @@ module.exports = function createFrontendPagesRouter({
             }
 
             // Log device access (deduplicated)
-            const isAdminAccess =
-                req.headers.referer?.includes('/admin') ||
-                req.headers.referer?.includes('/logs.html') ||
-                req.deviceBypass;
+            const isAdminAccess = req.headers.referer?.includes('/admin') || req.deviceBypass;
 
             if (!isAdminAccess) {
                 const ip = req.ip;
@@ -522,41 +453,8 @@ module.exports = function createFrontendPagesRouter({
             fs.readFile(filePath, 'utf8', (err, contents) => {
                 if (err) return next(err);
 
-                const versions = getAssetVersions(path.dirname(publicDir));
-                const stamped = contents
-                    .replace(
-                        /style\.css\?v=[^"&\s]+/g,
-                        `style.css?v=${versions['style.css'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/wallart\/wallart\.css(\?v=[^"'\s>]+)?/g,
-                        `/wallart/wallart.css?v=${versions['wallart/wallart.css'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /device-mgmt\.js\?v=[^"&\s]+/g,
-                        `device-mgmt.js?v=${versions['device-mgmt.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /landing\.js\?v=[^"&\s]+/g,
-                        `landing.js?v=${versions['landing.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /lazy-loading\.js\?v=[^"&\s]+/g,
-                        `lazy-loading.js?v=${versions['lazy-loading.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
-                        `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/manifest\.json(\?v=[^"'\s>]+)?/g,
-                        `/manifest.json?v=${versions['manifest.json'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/sw\.js(\?v=[^"'\s>]+)?/g,
-                        `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
-                    )
-                    .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
+                // Who asks for this page while the address normally shows posters, wants to stay
+                const stamped = contents.replace('{{STAY}}', String(stay));
 
                 res.setHeader('Cache-Control', 'no-cache');
                 res.send(stamped);

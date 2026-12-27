@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Posterrama API",
-        "version": "4.1.0",
+        "version": "4.5.0",
         "description": "Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.",
         "contact": {
             "name": "Posterrama Project",
@@ -1538,9 +1538,14 @@
                         "type": "string",
                         "format": "uri",
                         "description": "A data URI of the QR code image that can be scanned."
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "The same secret as text, for an authenticator app that cannot scan."
                     }
                 },
                 "example": {
+                    "secret": "JBSWY3DPEHPK3PXP",
                     "qrCodeDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
                 }
             },
@@ -11454,48 +11459,6 @@
                     },
                     "302": {
                         "description": "Redirect to /admin/login if not in 2FA flow"
-                    }
-                },
-                "security": []
-            }
-        },
-        "/admin.css": {
-            "get": {
-                "summary": "Serve admin CSS with cache busting",
-                "description": "Serves the admin panel CSS file with no-cache headers to ensure latest version is always loaded",
-                "tags": ["Frontend"],
-                "responses": {
-                    "200": {
-                        "description": "Admin CSS file",
-                        "content": {
-                            "text/css": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
-                    }
-                },
-                "security": []
-            }
-        },
-        "/admin.js": {
-            "get": {
-                "summary": "Serve admin JavaScript with cache busting",
-                "description": "Serves the admin panel JavaScript file with no-cache headers to ensure latest version is always loaded",
-                "tags": ["Frontend"],
-                "responses": {
-                    "200": {
-                        "description": "Admin JavaScript file",
-                        "content": {
-                            "application/javascript": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
                     }
                 },
                 "security": []

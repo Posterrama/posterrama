@@ -505,10 +505,14 @@ class RommSource {
             } else if (this.server.selectedPlatforms && this.server.selectedPlatforms.length > 0) {
                 // Use configured platforms
                 const allPlatforms = await this.getAvailablePlatforms();
-                const platformMap = new Map(allPlatforms.map(p => [p.slug, p.id]));
-                platformsToFetch = this.server.selectedPlatforms
-                    .map(slug => platformMap.get(slug))
-                    .filter(Boolean);
+                // The admin stores ids; a config written by hand may have slugs
+                platformsToFetch = allPlatforms
+                    .filter(p =>
+                        this.server.selectedPlatforms.some(
+                            chosen => String(chosen) === String(p.id) || chosen === p.slug
+                        )
+                    )
+                    .map(p => p.id);
             }
 
             if (platformsToFetch.length === 0) {

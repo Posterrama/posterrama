@@ -1,0 +1,981 @@
+// Look: how the screens look, with a live preview of every change.
+import {
+    h,
+    fill,
+    icon,
+    button,
+    seg,
+    toast,
+    warn,
+    menu,
+    dialog,
+    confirm,
+    note,
+    debounce,
+    busy,
+    plural,
+} from './ui.js';
+import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
+import { fields, getPath, setPath, describe, select, askText } from './fields.js';
+import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
+
+const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const small = (url, width) =>
+    url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+
+const FIELDS = allLookFields();
+const LISTS = [
+    'cinema.presets.headerTexts',
+    'cinema.presets.footerTexts',
+    'cinema.presets.customStyles',
+];
+const MOMENT_KEYS = MOMENTS.map(one => `cinema.header.contextHeaders.${one.id}`);
+/** Everything this page can change; the rest of the settings stays untouched */
+export const KEYS = [
+    'cinemaMode',
+    'wallartMode.enabled',
+    ...FIELDS.map(one => one.field.key),
+    ...MOMENT_KEYS,
+    ...LISTS,
+];
+const DISPLAY = [...new Set(KEYS.map(key => key.split('.')[0]))];
+
+/* The draft outlives the page, so looking something up elsewhere does not lose it */
+const state = {
+    target: '', // '' for every screen, else the id of a profile
+    base: null,
+    draft: null,
+    config: null, // all settings of the server
+    env: {},
+    profiles: [],
+    history: [],
+    topic: '',
+    direction: '',
+};
+
+/** The settings as shown: what is stored, with the usual value where nothing is stored yet */
+function complete(stored) {
+    const config = clone(stored) || {};
+    for (const { field } of FIELDS)
+        if (getPath(config, field.key) === undefined) setPath(config, field.key, clone(field.def));
+    MOMENTS.forEach((one, i) => {
+        if (getPath(config, MOMENT_KEYS[i]) === undefined) setPath(config, MOMENT_KEYS[i], one.def);
+    });
+    const order = 'cinema.header.contextHeaders.priorityOrder';
+    if (getPath(config, order)?.length !== MOMENTS.length)
+        setPath(
+            config,
+            order,
+            MOMENTS.map(one => one.id)
+        );
+    for (const key of LISTS) if (!Array.isArray(getPath(config, key))) setPath(config, key, []);
+    const mode = modeOf(config);
+    setPath(config, 'cinemaMode', mode === 'cinema');
+    setPath(config, 'wallartMode.enabled', mode === 'wallart');
+    return config;
+}
+
+const changedKeys = () =>
+    state.draft
+        ? KEYS.filter(key => !same(getPath(state.base, key), getPath(state.draft, key)))
+        : [];
+
+async function load(target = state.target) {
+    const { config, env } = await loadSettings(true);
+    state.config = config;
+    state.env = env || {};
+    state.profiles = await get('/api/profiles').catch(() => []);
+    if (!Array.isArray(state.profiles)) state.profiles = [];
+    const profile = state.profiles.find(one => one.id === target);
+    state.target = profile ? target : '';
+    state.base = complete(profile ? profile.settings : config);
+    state.draft = clone(state.base);
+    state.history = [];
+}
+
+export async function show(root, app, path) {
+    if (!changedKeys().length) await load();
+    // A profile can be opened from elsewhere: #look/profile/<id>
+    if (path[0] === 'profile') {
+        if (path[1] !== state.target && (await mayLeave())) await load(path[1]);
+        history.replaceState(null, '', '#look');
+        path = [];
+    }
+    state.topic = path[0] || '';
+
+    const v = key => {
+        const known = FIELDS.find(one => one.field.key === key)?.field;
+        const stored = getPath(state.draft, key);
+        return known?.read ? known.read(stored) : stored;
+    };
+
+    /* ---- Head ---- */
+    const status = h('span', { class: 'soft', role: 'status' });
+    const undo = button('Undo', { icon: 'undo', onClick: () => back() });
+    const save = button('Save', { go: true, onClick: () => store() });
+    const target = button('', { onClick: () => chooseTarget(), 'aria-haspopup': 'menu' });
+    const head = h(
+        'header',
+        { class: 'head' },
+        h('div', { class: 'look-title' }, h('h1', {}, 'Look'), target),
+        h('div', { class: 'actions' }, status, undo, save)
+    );
+
+    /* ---- Preview ---- */
+    const frame = h('iframe', { title: 'Live preview', tabindex: '-1', scrolling: 'no' });
+    const screen = h('div', { class: 'preview-screen' }, frame);
+    const stage = h('div', { class: 'preview-stage' }, screen);
+    const direction = seg(
+        [
+            ['landscape', 'Lying down'],
+            ['portrait', 'Upright'],
+        ],
+        'landscape',
+        next => {
+            state.direction = next;
+            place();
+            send();
+        },
+        { 'aria-label': 'Try the preview' }
+    );
+    const caption = h('span', { class: 'soft small' });
+    const films = h('div', { class: 'strip' });
+    const strip = h(
+        'div',
+        { class: 'preview-films', hidden: true },
+        h('span', {}, 'Try it with another poster'),
+        films
+    );
+    const drawFilms = () => {
+        strip.hidden = !state.films?.length || modeOf(state.draft) === 'wallart';
+        if (films.children.length || !state.films) return;
+        fill(
+            films,
+            state.films.map(film =>
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        title: film.title,
+                        'aria-label': film.title,
+                        onClick: () => play('show', '', film.id),
+                    },
+                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
+                )
+            )
+        );
+    };
+    const preview = h(
+        'section',
+        { class: 'look-preview wall', 'aria-label': 'Live preview' },
+        stage,
+        strip,
+        h(
+            'div',
+            { class: 'preview-tools' },
+            h(
+                'div',
+                { class: 'group' },
+                button('Another film', { icon: 'skip', onClick: () => play('next') }),
+                button('Large', { icon: 'full', onClick: () => screen.requestFullscreen?.() })
+            ),
+            caption,
+            direction
+        )
+    );
+    const portrait = () => {
+        const mode = modeOf(state.draft);
+        if (mode === 'cinema') return true;
+        const set = v(
+            mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation'
+        );
+        return set === 'auto' ? state.direction === 'portrait' : set.includes('portrait');
+    };
+    const place = () => {
+        const mode = modeOf(state.draft);
+        const upright = portrait();
+        const base = upright ? [1080, 1920] : [1920, 1080];
+        const box = stage.getBoundingClientRect();
+        if (!box.width) return;
+        const scale = document.fullscreenElement
+            ? Math.min(window.innerWidth / base[0], window.innerHeight / base[1])
+            : Math.min((box.width - 14) / base[0], (box.height - 14) / base[1]);
+        screen.style.width = `${base[0] * scale}px`;
+        screen.style.height = `${base[1] * scale}px`;
+        frame.style.width = `${base[0]}px`;
+        frame.style.height = `${base[1]}px`;
+        const key = { cinema: 'cinema', wallart: 'wallartMode', screensaver: 'screensaverMode' }[
+            mode
+        ];
+        const turned = String(v(`${key}.orientation`)).endsWith('-flipped');
+        frame.style.transform = `scale(${scale})${turned ? ` translate(${base[0]}px, ${base[1]}px) rotate(180deg)` : ''}`;
+        const auto = mode !== 'cinema' && v(`${key}.orientation`) === 'auto';
+        direction.hidden = !auto;
+        direction.set(upright ? 'portrait' : 'landscape');
+        caption.textContent = auto ? '' : turned ? 'Shown turned around, as the screen hangs' : '';
+    };
+    const send = debounce(() => {
+        const mode = modeOf(state.draft);
+        if (frame.dataset.mode !== mode) return openPreview();
+        const payload = Object.fromEntries(DISPLAY.map(key => [key, state.draft[key]]));
+        payload.previewOrientation = portrait() ? 'portrait' : 'landscape';
+        if (mode === 'cinema') payload.cinemaOrientation = 'portrait';
+        frame.contentWindow?.postMessage(
+            { type: 'posterrama.preview.update', payload: clone(payload) },
+            location.origin
+        );
+    }, 120);
+    const openPreview = () => {
+        const mode = modeOf(state.draft);
+        frame.dataset.mode = mode;
+        frame.src = `/${mode}?preview=1&cb=${Date.now()}`;
+        place();
+    };
+    frame.addEventListener('load', () => {
+        send();
+        // The page inside starts listening a moment after it has loaded
+        setTimeout(send, 900);
+        setTimeout(send, 2500);
+    });
+    const play = (what, effect, id) => {
+        if (effect)
+            return frame.contentWindow?.postMessage(
+                { type: 'CINEMA_PREVIEW_TRANSITION', transition: effect },
+                location.origin
+            );
+        const player = frame.contentWindow?.__posterramaPlayback;
+        if (player?.[what]) player[what](id);
+        else warn('The preview is still starting');
+    };
+
+    /* ---- Settings ---- */
+    const panel = h('section', { class: 'look-panel', 'aria-label': 'Settings' });
+    const invalid = new Map();
+    let drawn = null; // the fields on screen
+
+    const change = (key, value, field) => {
+        const before = clone(state.draft);
+        setPath(state.draft, key, value);
+        for (const to of field?.copies || [])
+            setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
+        if (field?.clears && value) setPath(state.draft, field.clears, false);
+        if (same(before, state.draft)) return;
+        const last = state.history.at(-1);
+        // Dragging a slider or typing is one step
+        if (last?.key === key && Date.now() - last.at < 1200) last.at = Date.now();
+        else state.history.push({ key, at: Date.now(), draft: before });
+        if (state.history.length > 100) state.history.shift();
+        changed();
+    };
+    const changeAll = (set, exact) => {
+        state.history.push({ key: null, at: 0, draft: clone(state.draft) });
+        for (const [key, value] of Object.entries(set)) {
+            setPath(state.draft, key, clone(value));
+            const field = !exact && FIELDS.find(one => one.field.key === key)?.field;
+            if (!field) continue;
+            for (const to of field.copies || [])
+                setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
+        }
+        changed();
+        draw();
+    };
+    const back = () => {
+        const step = state.history.pop();
+        if (!step) return;
+        state.draft = step.draft;
+        invalid.clear();
+        changed();
+        draw();
+    };
+    // Another mode is a big step: say what saving does, also when search opened that mode
+    const going = () => {
+        const mode = modeOf(state.draft);
+        return mode === modeOf(state.base)
+            ? ''
+            : `. Saving turns on ${MODES.find(one => one[0] === mode)[1]}`;
+    };
+    const changed = () => {
+        const keys = changedKeys();
+        // Which mode it is takes two settings, but is one choice
+        const count =
+            keys.length -
+            (keys.includes('cinemaMode') && keys.includes('wallartMode.enabled') ? 1 : 0);
+        status.textContent = invalid.size
+            ? 'One setting is not right yet'
+            : count
+              ? `${plural(count, 'change')} not saved${going()}`
+              : 'Everything is saved';
+        undo.disabled = !state.history.length;
+        save.disabled = !count || !!invalid.size;
+        app.badge('look', count, `${plural(count, 'change')} not saved`);
+        drawn?.refresh();
+        place();
+        send();
+        drawFilms();
+    };
+
+    const ctx = {
+        value: v,
+        get: field => v(field.key) ?? field.def,
+        set: (field, value) => {
+            if (field.atLeast && !value.length) {
+                warn('At least one effect stays chosen');
+                value = [field.atLeast];
+                setTimeout(() => drawn?.refresh());
+            }
+            const before = getPath(state.draft, field.key);
+            change(field.key, field.write ? field.write(value) : value, field);
+            // An effect that is chosen is shown at once
+            if (field.key.endsWith('singleTransition')) play('', value);
+            if (field.key.endsWith('enabledTransitions')) {
+                const added = value.find(one => !before?.includes(one));
+                if (added) play('', added);
+            }
+            if (field.needs) checkNeeds();
+        },
+        invalid: (field, message) => {
+            if (message) invalid.set(field.key, message);
+            else invalid.delete(field.key);
+            changed();
+        },
+    };
+
+    /* Kinds of settings that only exist here */
+    const ownTexts = () =>
+        getPath(state.draft, LISTS[0]).filter(
+            text => typeof text === 'string' && !TEXTS.includes(text)
+        );
+    const textInput = (value, set, label) => {
+        const input = h('input', {
+            class: 'input',
+            value: value ?? '',
+            maxlength: 80,
+            'aria-label': label,
+            onInput: () => set(input.value),
+        });
+        const pick = button('Choose a text', {
+            square: true,
+            icon: 'down',
+            onClick: () =>
+                menu(pick, [
+                    ...ownTexts().map(text => ({ label: text, run: () => apply(text) })),
+                    ownTexts().length && 'line',
+                    ...TEXTS.map(text => ({ label: text, run: () => apply(text) })),
+                    ownTexts().length && 'line',
+                    ownTexts().length && {
+                        label: 'Clean up my own texts',
+                        icon: 'trash',
+                        run: cleanTexts,
+                    },
+                ]),
+        });
+        const apply = text => {
+            input.value = text;
+            set(text);
+        };
+        const node = h('div', { class: 'with-button' }, input, pick);
+        node.set = next => {
+            if (document.activeElement !== input) input.value = next ?? '';
+        };
+        return node;
+    };
+    const cleanTexts = () =>
+        dialog({
+            title: 'My own texts',
+            body: () => {
+                const list = h('div');
+                const drawList = () =>
+                    fill(
+                        list,
+                        ownTexts().map(text =>
+                            h(
+                                'div',
+                                { class: 'row' },
+                                h('div', { class: 'what' }, text),
+                                button('Remove', {
+                                    onClick: () => {
+                                        const rest = getPath(state.draft, LISTS[0]).filter(
+                                            one => one !== text
+                                        );
+                                        change(LISTS[0], rest);
+                                        change(LISTS[1], rest);
+                                        drawList();
+                                    },
+                                })
+                            )
+                        ),
+                        !ownTexts().length &&
+                            h('p', { class: 'soft' }, 'There are no own texts left.')
+                    );
+                drawList();
+                return list;
+            },
+            foot: close => button('Done', { go: true, onClick: () => close() }),
+        });
+    const special = field => {
+        if (field.type === 'text-choice')
+            return {
+                ...field,
+                type: 'custom',
+                draw: (value, set) => textInput(value, set, field.label),
+            };
+        if (field.type === 'moments')
+            return {
+                ...field,
+                type: 'order',
+                items: MOMENTS.map((one, i) => ({
+                    ...one,
+                    control: () => {
+                        const input = textInput(
+                            v(MOMENT_KEYS[i]),
+                            text => change(MOMENT_KEYS[i], text.trim() ? text : null),
+                            `Text when: ${one.label}`
+                        );
+                        input.firstChild.placeholder = 'Not used';
+                        input.style.gridColumn = '1 / -1';
+                        return input;
+                    },
+                })),
+            };
+        if (field.type === 'viewer')
+            return {
+                ...field,
+                type: 'custom',
+                draw: (value, set) => {
+                    const box = h('div', {}, h('span', { class: 'soft' }, 'Loading'));
+                    let shown = value;
+                    let list;
+                    box.set = next => {
+                        shown = next;
+                        list?.set(next);
+                    };
+                    get('/api/plex/users').then(
+                        answer => {
+                            const names = (answer?.users || [])
+                                .map(one => one.username || one.title)
+                                .filter(Boolean);
+                            list = select(
+                                [['', 'Choose a person'], ...names.map(name => [name, name])],
+                                shown,
+                                set,
+                                {
+                                    'aria-label': field.label,
+                                }
+                            );
+                            fill(
+                                box,
+                                list,
+                                !names.length &&
+                                    h(
+                                        'p',
+                                        { class: 'soft small' },
+                                        answer?.error || 'Plex knows no users'
+                                    )
+                            );
+                        },
+                        error => fill(box, h('p', { class: 'error small' }, error.message))
+                    );
+                    return box;
+                },
+            };
+        return field;
+    };
+
+    /* What some settings need from the library */
+    const has = {
+        romm: () =>
+            (state.config.mediaServers || []).some(
+                one => one.type === 'romm' && one.enabled && one.url
+            ),
+        music: () =>
+            (state.config.mediaServers || []).some(
+                one => one.type === 'plex' && one.enabled && one.musicLibraryNames?.length
+            ),
+        tmdb: () => !!(state.config.tmdbSource?.apiKey || state.env.TMDB_API_KEY),
+    };
+    const NEEDS = {
+        romm: ['Games come from RomM, which is not set up yet.', 'library/romm', 'Set up RomM'],
+        music: [
+            'Music comes from a music library in Plex, and none is chosen yet.',
+            'library/plex',
+            'Set up Plex',
+        ],
+        tmdb: [
+            'This needs a free key of TMDB, and there is none yet.',
+            'library/tmdb',
+            'Add a key',
+        ],
+    };
+    const needs = h('div', { style: { display: 'grid', gap: '10px' } });
+    const checkNeeds = () => {
+        const topic = topics().find(one => one.id === state.topic);
+        const missing = new Set(
+            (topic?.fields || [])
+                .filter(field => field.needs && v(field.key) && !has[field.needs]())
+                .map(field => field.needs)
+        );
+        fill(
+            needs,
+            [...missing].map(id =>
+                note(NEEDS[id][0], {
+                    kind: 'warn',
+                    action: button(NEEDS[id][2], {
+                        small: true,
+                        onClick: () => app.go(NEEDS[id][1]),
+                    }),
+                })
+            )
+        );
+    };
+
+    const topics = () => TOPICS[modeOf(state.draft)].filter(topic => !topic.when || topic.when(v));
+    const summary = topic => {
+        if (topic.summary) return topic.summary(v);
+        const parts = [];
+        for (const field of topic.fields) {
+            if (parts.length === 3) break;
+            if (field.when && !field.when(v)) continue;
+            const value = v(field.key);
+            if (field.type === 'switch') {
+                if (value) parts.push(field.label);
+            } else if (['select', 'choice', 'range'].includes(field.type)) {
+                if (value !== field.def || parts.length < 2) parts.push(describe(field, value));
+            } else if (field.type === 'text-choice' && value) parts.push(`“${value}”`);
+        }
+        return (
+            parts.filter(Boolean).join(', ') ||
+            (topic.fields[0].type === 'switch' ? 'Off' : 'Nothing chosen')
+        );
+    };
+    const active = look =>
+        Object.entries(look.set).every(([key, value]) => same(getPath(state.draft, key), value));
+
+    function draw(focus) {
+        const mode = modeOf(state.draft);
+        const topic = topics().find(one => one.id === state.topic);
+        drawn = null;
+        if (topic) {
+            drawn = fields(topic.fields.map(special), ctx);
+            const lead = h(
+                'div',
+                { class: 'topic-head' },
+                button('All settings', {
+                    square: true,
+                    plain: true,
+                    icon: 'back',
+                    onClick: () => app.go('look'),
+                }),
+                h('h2', { tabindex: '-1' }, topic.title)
+            );
+            fill(
+                panel,
+                lead,
+                topic.help && h('p', { class: 'soft' }, topic.help),
+                topic.presets &&
+                    h(
+                        'div',
+                        { class: 'chips' },
+                        topic.presets.map(one =>
+                            h(
+                                'button',
+                                {
+                                    type: 'button',
+                                    class: 'chip',
+                                    onClick: () => changeAll(one.set),
+                                },
+                                one.label
+                            )
+                        )
+                    ),
+                needs,
+                drawn
+            );
+            checkNeeds();
+            if (focus) lead.querySelector('h2').focus({ preventScroll: true });
+        } else {
+            const looks =
+                LOOKS[mode === 'wallart' && v('wallartMode.musicMode.enabled') ? 'music' : mode];
+            const mine = getPath(state.draft, LISTS[2]);
+            fill(
+                panel,
+                seg(
+                    MODES.map(([id, label]) => [id, label]),
+                    mode,
+                    next => {
+                        state.history.push({ key: 'mode', at: 0, draft: clone(state.draft) });
+                        setPath(state.draft, 'cinemaMode', next === 'cinema');
+                        setPath(state.draft, 'wallartMode.enabled', next === 'wallart');
+                        changed();
+                        draw();
+                        panel.querySelector('.seg [aria-pressed=true]').focus();
+                    },
+                    { 'aria-label': 'What the screens show' }
+                ),
+                h('p', { class: 'soft' }, MODES.find(one => one[0] === mode)[2]),
+                h(
+                    'section',
+                    { class: 'block' },
+                    h('h3', { style: { 'margin-bottom': '10px' } }, 'Ready-made looks'),
+                    h(
+                        'div',
+                        { class: 'chips' },
+                        looks.map(look =>
+                            h(
+                                'button',
+                                {
+                                    type: 'button',
+                                    class: 'chip',
+                                    'aria-pressed': String(active(look)),
+                                    onClick: () => changeAll(look.set),
+                                },
+                                look.label
+                            )
+                        )
+                    )
+                ),
+                mode === 'cinema' &&
+                    h(
+                        'section',
+                        { class: 'block' },
+                        h('h3', { style: { 'margin-bottom': '10px' } }, 'My own looks'),
+                        h(
+                            'div',
+                            { class: 'chips' },
+                            mine.map(look => {
+                                const chip = h(
+                                    'button',
+                                    {
+                                        type: 'button',
+                                        class: 'chip',
+                                        onClick: () => menu(chip, lookMenu(look)),
+                                    },
+                                    look.name
+                                );
+                                return chip;
+                            }),
+                            h(
+                                'button',
+                                { type: 'button', class: 'chip', onClick: keepLook },
+                                icon('plus'),
+                                'Keep this look'
+                            )
+                        )
+                    ),
+                h(
+                    'nav',
+                    { class: 'topics', 'aria-label': 'Settings for this look' },
+                    topics().map(one => {
+                        const count = one.fields.filter(
+                            field =>
+                                !same(
+                                    getPath(state.base, field.key),
+                                    getPath(state.draft, field.key)
+                                )
+                        ).length;
+                        return h(
+                            'a',
+                            { href: `#look/${one.id}` },
+                            h(
+                                'span',
+                                {},
+                                h('b', {}, one.title),
+                                h('span', { class: 'soft small' }, summary(one))
+                            ),
+                            count ? h('span', { class: 'dot', title: 'Changed, not saved' }) : null,
+                            icon('next')
+                        );
+                    })
+                )
+            );
+        }
+        panel.scrollTop = 0;
+    }
+
+    /* A look of your own keeps these parts of the cinema settings */
+    const PARTS = [
+        'poster',
+        'background',
+        'globalEffects',
+        'metadata',
+        'promotional',
+        'header',
+        'footer',
+        'ambilight',
+        'orientation',
+    ];
+    const LETTERS = [
+        'fontFamily',
+        'textColorMode',
+        'textColor',
+        'tonSurTonIntensity',
+        'textEffect',
+    ];
+    async function keepLook() {
+        const name = await askText({
+            title: 'Keep this look',
+            label: 'Name',
+            yes: 'Keep',
+            maxlength: 40,
+            help: 'Saved together with the rest when you press Save.',
+        });
+        if (!name) return;
+        const now = clone(state.draft.cinema);
+        const look = { id: `custom_${Date.now()}`, name };
+        for (const part of PARTS) look[part] = now[part];
+        look.typography = Object.fromEntries(LETTERS.map(key => [key, now.globalEffects[key]]));
+        change(LISTS[2], [...getPath(state.draft, LISTS[2]), look]);
+        draw();
+    }
+    const lookMenu = look => [
+        {
+            label: 'Use this look',
+            icon: 'check',
+            run: () => {
+                const set = {};
+                const walk = (value, path) => {
+                    if (value && typeof value === 'object' && !Array.isArray(value))
+                        for (const [key, part] of Object.entries(value))
+                            walk(part, `${path}.${key}`);
+                    else if (value !== undefined) set[path] = value;
+                };
+                for (const part of PARTS) walk(look[part], `cinema.${part}`);
+                walk(look.typography, 'cinema.globalEffects');
+                changeAll(set, true);
+            },
+        },
+        {
+            label: 'Remove',
+            icon: 'trash',
+            danger: true,
+            run: () => {
+                change(
+                    LISTS[2],
+                    getPath(state.draft, LISTS[2]).filter(one => one.id !== look.id)
+                );
+                draw();
+            },
+        },
+    ];
+
+    /* ---- Save ---- */
+    async function store() {
+        const keys = changedKeys();
+        if (!keys.length) return;
+        // A text that was typed can be chosen again later
+        const texts = getPath(state.draft, LISTS[0]).filter(Boolean);
+        for (const key of ['cinema.header.text', 'cinema.footer.marqueeText', ...MOMENT_KEYS]) {
+            const text = getPath(state.draft, key);
+            if (keys.includes(key) && text && !TEXTS.includes(text) && !texts.includes(text))
+                texts.push(text);
+        }
+        if (!same(texts, getPath(state.draft, LISTS[0]))) {
+            setPath(state.draft, LISTS[0], texts);
+            setPath(state.draft, LISTS[1], texts);
+            keys.push(LISTS[0], LISTS[1]);
+        }
+        if (state.target) {
+            const profile = state.profiles.find(one => one.id === state.target);
+            const settings = clone(profile.settings) || {};
+            for (const key of KEYS) setPath(settings, key, clone(getPath(state.draft, key)));
+            await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { settings });
+            profile.settings = settings;
+        } else {
+            // On top of what the server has now, so a change made elsewhere is not undone
+            const { config } = await loadSettings(true);
+            const send = {};
+            for (const top of new Set(keys.map(key => key.split('.')[0])))
+                send[top] = clone(config[top]);
+            for (const key of keys) setPath(send, key, clone(getPath(state.draft, key)));
+            // A setting that was never stored gets its usual value along with its neighbours
+            for (const key of KEYS) {
+                const top = key.split('.')[0];
+                if (top in send && getPath(send, key) === undefined)
+                    setPath(send, key, clone(getPath(state.draft, key)));
+            }
+            await saveSettings(send);
+        }
+        state.base = clone(state.draft);
+        state.history = [];
+        changed();
+        draw();
+        toast(
+            state.target
+                ? `Saved in “${name()}”`
+                : 'Saved. Your screens follow within a few seconds.'
+        );
+    }
+
+    /* ---- For which screens ---- */
+    const name = () => state.profiles.find(one => one.id === state.target)?.name || 'All screens';
+    async function chooseTarget() {
+        const profiles = state.profiles.map(one => ({
+            label: one.name || 'Without a name',
+            icon: one.id === state.target ? 'check' : 'screens',
+            run: () => open(one.id),
+        }));
+        menu(target, [
+            { label: 'All screens', icon: state.target ? 'screens' : 'check', run: () => open('') },
+            profiles.length && { title: 'Profiles, for some of your screens' },
+            ...profiles,
+            'line',
+            {
+                label: 'New profile',
+                icon: 'plus',
+                run: () => newProfile().then(id => id && open(id)),
+            },
+            state.target && { label: `Rename “${name()}”`, icon: 'edit', run: rename },
+            state.target && {
+                label: `Remove “${name()}”`,
+                icon: 'trash',
+                danger: true,
+                run: remove,
+            },
+            changedKeys().length && 'line',
+            changedKeys().length && {
+                label: 'Undo all changes',
+                icon: 'undo',
+                run: () => open(state.target, true),
+            },
+        ]);
+    }
+    async function mayLeave() {
+        if (!changedKeys().length) return true;
+        return confirm({
+            title: 'Leave these changes?',
+            text: `${plural(changedKeys().length, 'change')} in “${name()}” will be lost.`,
+            yes: 'Leave them',
+            no: 'Go back',
+            danger: true,
+        });
+    }
+    async function open(id, sure) {
+        if (!sure && !(await mayLeave())) return;
+        await load(id);
+        invalid.clear();
+        titles();
+        openPreview();
+        changed();
+        draw();
+    }
+    async function rename() {
+        const next = await askText({
+            title: 'Rename profile',
+            label: 'Name',
+            value: name(),
+            yes: 'Rename',
+        });
+        if (!next) return;
+        await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { name: next });
+        state.profiles.find(one => one.id === state.target).name = next;
+        titles();
+    }
+    async function remove() {
+        if (await removeProfile(state.profiles.find(one => one.id === state.target)))
+            await open('', true);
+    }
+    const titles = () => {
+        target.setLabel(`For: ${state.target ? name() : 'all screens'}`);
+        if (!target.querySelector('.icon')) target.append(icon('down'));
+    };
+
+    fill(root, head, h('div', { class: 'look' }, preview, panel));
+    titles();
+    draw();
+
+    if (!state.films)
+        get('/get-media').then(
+            list => {
+                // Spread over the whole library
+                const titles = new Map();
+                for (const film of Array.isArray(list) ? list : [])
+                    if (film.posterUrl) titles.set(film.title, film);
+                const all = [...titles.values()];
+                const step = Math.max(1, Math.floor(all.length / 14));
+                state.films = all.filter((_, i) => i % step === 0).slice(0, 14);
+                drawFilms();
+                place();
+            },
+            () => {}
+        );
+    const resize = new ResizeObserver(place);
+    resize.observe(stage);
+    document.addEventListener('fullscreenchange', place);
+    const stop = on('config-updated', () => {
+        // Saved elsewhere: show it, unless there is work here that is not saved
+        if (changedKeys().length) return;
+        busy(save, async () => {
+            const before = JSON.stringify(state.base);
+            await load();
+            if (JSON.stringify(state.base) === before) return;
+            changed();
+            draw();
+        });
+    });
+    /** A search result can be in another mode: #look/<topic>/<mode> */
+    const toMode = mode => {
+        if (!MODES.some(one => one[0] === mode) || mode === modeOf(state.draft)) return;
+        change('cinemaMode', mode === 'cinema');
+        change('wallartMode.enabled', mode === 'wallart');
+    };
+    return {
+        shown() {
+            toMode(path[1]);
+            if (path[1]) draw();
+            openPreview();
+            changed();
+        },
+        open(next) {
+            if (next[0] === 'profile')
+                return open(next[1]).then(() => history.replaceState(null, '', '#look'));
+            state.topic = next[0] || '';
+            toMode(next[1]);
+            draw(true);
+            changed();
+        },
+        leave() {
+            resize.disconnect();
+            document.removeEventListener('fullscreenchange', place);
+            send.cancel();
+            stop();
+        },
+    };
+}
+
+/** Make a profile that starts as the look of all screens. Resolves with its id. */
+export async function newProfile() {
+    const name = await askText({
+        title: 'New profile',
+        label: 'Name',
+        yes: 'Create',
+        help: 'A look for some of your screens, for example “Kids room”. It starts as the look of all screens.',
+    });
+    if (!name) return;
+    const { config } = await loadSettings(true);
+    const settings = {};
+    for (const key of KEYS) {
+        const value = getPath(config, key);
+        if (value !== undefined) setPath(settings, key, clone(value));
+    }
+    const made = await post('/api/profiles', { name, description: '', settings });
+    toast(`“${name}” is made. Give it to a screen under Screens.`);
+    return made?.id || made?.profile?.id;
+}
+
+export async function removeProfile(profile) {
+    const screens = await get('/api/devices').catch(() => []);
+    const used = screens.filter(one => one.profileId === profile.id).length;
+    const sure = await confirm({
+        title: `Remove “${profile.name}”?`,
+        text: used
+            ? `${plural(used, 'screen')} will go back to the look of all screens.`
+            : 'No screen uses this profile.',
+        yes: 'Remove',
+        danger: true,
+    });
+    if (!sure) return false;
+    await del(`/api/profiles/${encodeURIComponent(profile.id)}`);
+    toast('Profile removed');
+    return true;
+}

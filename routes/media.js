@@ -385,8 +385,6 @@ module.exports = function createMediaRouter({
                     );
                     if (!rommServer) return res.json([]);
                     const platforms = rommServer.selectedPlatforms || [];
-                    if (!platforms.length) return res.json([]);
-
                     const rommSource = new RommSource(rommServer, shuffleArray, isDebug);
                     const ROMM_GAMES_LIMIT = 2000;
                     const games = await rommSource.fetchMedia(

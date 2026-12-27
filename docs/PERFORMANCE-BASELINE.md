@@ -72,6 +72,5 @@ du -sh public/
 
 ## Related Docs
 
-- `FRONTEND-ANALYSIS.md`
 - `DEPLOYMENT-GUIDE.md`
 - `SCRIPTS-OVERVIEW.md`
