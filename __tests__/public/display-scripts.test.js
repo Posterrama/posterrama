@@ -40,7 +40,7 @@ describe('error page', () => {
             '<div id="error-message"></div>',
             `https://example.test/error.html?error=${encodeURIComponent(message)}`
         );
-        win.eval(/<script>([\s\S]*?)<\/script>/.exec(read('error.html'))[1]);
+        win.eval(new JSDOM(read('error.html')).window.document.querySelector('script').textContent);
         const el = win.document.getElementById('error-message');
         expect(el.textContent).toBe(message);
         expect(el.children).toHaveLength(0);
