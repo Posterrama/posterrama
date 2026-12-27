@@ -1,10 +1,13 @@
 const fs = require('fs').promises;
 const path = require('path');
 const https = require('https');
+const { createWriteStream } = require('fs');
+const { pipeline } = require('stream');
 const { exec } = require('child_process');
 const { promisify } = require('util');
 const execAsync = promisify(exec);
 const AdmZip = require('adm-zip');
+const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
@@ -26,6 +29,10 @@ class AutoUpdater {
         this.tempDir = path.resolve(this.appRoot, 'temp');
         this.statusFile = path.resolve(this.appRoot, 'logs', 'updater-status.json');
         this.deferStop = false;
+        // True from the moment services stop or files change: only then there is something to undo
+        this.installTouched = false;
+        // Whether PM2 took care of the last (re)start
+        this.servicesStarted = false;
         this.targetUid = null;
         this.targetGid = null;
     }
@@ -60,6 +67,92 @@ class AutoUpdater {
     }
 
     /**
+     * Status of the current or last update. The work happens in a separate process, which reports
+     * through a status file.
+     * @returns {Promise<{status: Object, isUpdating: boolean}>}
+     */
+    async readStatus() {
+        if (this.updateInProgress) return { status: this.getStatus(), isUpdating: true };
+
+        let saved;
+        try {
+            saved = JSON.parse(await fs.readFile(this.statusFile, 'utf8'));
+        } catch (_) {
+            return { status: this.getStatus(), isUpdating: false };
+        }
+        const status = {
+            phase: saved.phase || this.updateStatus.phase,
+            progress: saved.progress ?? this.updateStatus.progress,
+            message: saved.message || this.updateStatus.message,
+            error: saved.error || null,
+            startTime: saved.startTime || null,
+            backupPath: saved.backupPath || null,
+        };
+        if (['idle', 'completed', 'error'].includes(status.phase)) {
+            return { status, isUpdating: false };
+        }
+
+        const isRestarting =
+            status.phase === 'restarting' || (status.phase === 'rollback' && status.progress >= 90);
+        if (isRestarting) {
+            // The updater still checks whether the new version works, and this process may be the one
+            // that was just started
+            if (!this.isUpdaterGone(saved) || process.uptime() < 5) {
+                return { status, isUpdating: true };
+            }
+            Object.assign(status, {
+                phase: 'completed',
+                progress: 100,
+                message: saved.message || 'Restart complete',
+            });
+        } else if (this.isUpdaterGone(saved)) {
+            Object.assign(status, {
+                phase: 'error',
+                error: 'The update stopped unexpectedly',
+                message: `The update stopped unexpectedly during the step "${saved.phase}". See logs/updater-worker.log.`,
+            });
+        } else {
+            return { status, isUpdating: true };
+        }
+
+        // Best-effort: remember the outcome
+        try {
+            await fs.writeFile(
+                this.statusFile,
+                JSON.stringify({ ...saved, ...status, ts: new Date().toISOString() })
+            );
+        } catch (_) {
+            // ignore
+        }
+        return { status, isUpdating: false };
+    }
+
+    async pathExists(target) {
+        return fs.access(target).then(
+            () => true,
+            () => false
+        );
+    }
+
+    /**
+     * Whether the process that wrote an unfinished status no longer exists, or has been silent for
+     * longer than its slowest step can take
+     */
+    isUpdaterGone(saved) {
+        const silentMs = Date.now() - new Date(saved.ts || 0).getTime();
+        if (!(silentMs < 15 * 60 * 1000)) return true;
+        if (!saved.pid) return false;
+        // Written by this very process, which is not updating anything now
+        if (saved.pid === process.pid) return true;
+        try {
+            process.kill(saved.pid, 0);
+            return false;
+        } catch (error) {
+            return error.code === 'ESRCH';
+        }
+    }
+
+    /**
      * Check if update is currently in progress
      */
     isUpdating() {
@@ -85,15 +178,17 @@ class AutoUpdater {
             backupPath: null,
         };
         this.deferStop = !!deferStop;
+        this.installTouched = false;
         // Detect desired file ownership before making changes
         await this.detectOwnership();
         await this.writeStatus();
 
+        let updateInfo = null;
         try {
             logger.info('Starting automatic update process', { targetVersion });
 
             // Step 1: Check for updates
-            const updateInfo = await this.checkForUpdates(targetVersion);
+            updateInfo = await this.checkForUpdates(targetVersion);
             if (!updateInfo.hasUpdate && !targetVersion && !force) {
                 this.updateStatus.phase = 'completed';
                 this.updateStatus.progress = 100;
@@ -160,6 +255,7 @@ class AutoUpdater {
                 : 'Stopping services...';
             await this.writeStatus();
             if (!dryRun) {
+                this.installTouched = true;
                 await this.stopServices();
             }
 
@@ -199,34 +295,16 @@ class AutoUpdater {
                 this.updateStatus.message = 'Restarting services via PM2...';
                 await this.writeStatus();
 
-                // Kick off restart but do not block the status progression; if it takes
-                // too long or fails, we still mark completion so the UI doesn’t hang.
                 try {
-                    let serviceStartRaceMs = 5000;
-                    try {
-                        const timeoutConfig = require('../config/');
-                        if (timeoutConfig && typeof timeoutConfig.getTimeout === 'function') {
-                            const configured = timeoutConfig.getTimeout('serviceStartRace');
-                            if (Number.isFinite(configured) && configured > 0) {
-                                serviceStartRaceMs = configured;
-                            }
-                        }
-                    } catch (_e) {
-                        // best-effort; fall back to default
-                    }
-
-                    await Promise.race([
-                        this.startServices(),
-                        new Promise(resolve => setTimeout(resolve, serviceStartRaceMs)),
-                    ]);
+                    await this.startServices();
                 } catch (_e) {
                     // best-effort
                 }
+                await this.confirmAppRuns(updateInfo.latestVersion);
 
-                // Mark completed immediately after issuing restart
                 this.updateStatus.phase = 'completed';
                 this.updateStatus.progress = 100;
-                this.updateStatus.message = `Successfully updated to version ${updateInfo.latestVersion}`;
+                this.updateStatus.message = this.completionMessage(updateInfo.latestVersion);
                 this.updateInProgress = false;
                 await this.writeStatus();
             } else {
@@ -250,6 +328,7 @@ class AutoUpdater {
                 await this.writeStatus();
                 if (!dryRun) {
                     await this.verifyUpdate(updateInfo.latestVersion);
+                    await this.confirmAppRuns(updateInfo.latestVersion);
                 }
 
                 // Cleanup
@@ -259,7 +338,9 @@ class AutoUpdater {
 
                 this.updateStatus.phase = 'completed';
                 this.updateStatus.progress = 100;
-                this.updateStatus.message = `Successfully updated to version ${updateInfo.latestVersion}`;
+                this.updateStatus.message = dryRun
+                    ? `Dry-run: simulated update to version ${updateInfo.latestVersion}`
+                    : this.completionMessage(updateInfo.latestVersion);
                 this.updateInProgress = false;
                 await this.writeStatus();
             }
@@ -291,16 +372,27 @@ class AutoUpdater {
             this.updateInProgress = false;
             await this.writeStatus();
 
-            // Attempt rollback if backup exists (not in dry-run)
-            if (!dryRun && this.updateStatus.backupPath) {
+            // Before the services stop nothing has changed, so there is nothing to roll back
+            if (!dryRun && this.installTouched && this.updateStatus.backupPath) {
+                let outcome;
                 try {
                     await this.rollback();
-                    this.updateStatus.message += ' (Rolled back to previous version)';
+                    outcome = 'Rolled back to previous version';
+                    if (
+                        this.servicesStarted &&
+                        !(await this.waitForApp(updateInfo.currentVersion))
+                    ) {
+                        outcome += ', but Posterrama does not answer yet: check the PM2 logs';
+                    }
                 } catch (rollbackError) {
                     logger.error('Rollback failed', { error: rollbackError.message });
-                    this.updateStatus.message +=
-                        ' (Rollback failed - manual intervention required)';
+                    outcome = 'Rollback failed - manual intervention required';
                 }
+                // The rollback reports its own progress: end with the reason of the failure
+                this.updateStatus.phase = 'error';
+                this.updateStatus.error = error.message;
+                this.updateStatus.message = `Update failed: ${error.message} (${outcome})`;
+                await this.writeStatus();
             }
 
             throw error;
@@ -317,6 +409,10 @@ class AutoUpdater {
         const currentVersion = packageJson.version;
 
         if (targetVersion) {
+            // Ends up in a URL and a file name
+            if (!semver.valid(targetVersion)) {
+                throw new Error('Invalid version number');
+            }
             // Manual version specification
             return {
                 currentVersion,
@@ -351,6 +447,8 @@ class AutoUpdater {
             'backups',
             '.git',
             'image_cache',
+            'cache',
+            'media',
             'sessions',
             'coverage',
             'screenshots',
@@ -401,48 +499,64 @@ class AutoUpdater {
 
         logger.info('Downloading update', { downloadUrl, downloadPath });
 
+        await this.downloadFile(downloadUrl, downloadPath);
+        return downloadPath;
+    }
+
+    /**
+     * Download a file over HTTPS, following redirects
+     */
+    downloadFile(url, destination, redirectsLeft = 5) {
         return new Promise((resolve, reject) => {
-            const file = require('fs').createWriteStream(downloadPath);
             const request = https.get(
-                downloadUrl,
-                {
-                    headers: {
-                        'User-Agent': 'Posterrama-AutoUpdater/1.0',
-                    },
-                },
+                url,
+                { headers: { 'User-Agent': 'Posterrama-AutoUpdater/1.0' } },
                 response => {
-                    if (response.statusCode === 302 || response.statusCode === 301) {
-                        // Handle redirect
-                        return https
-                            .get(response.headers.location, redirectResponse => {
-                                redirectResponse.pipe(file);
-                                file.on('finish', () => {
-                                    file.close();
-                                    resolve(downloadPath);
-                                });
-                            })
-                            .on('error', reject);
+                    const { statusCode, headers } = response;
+                    if ([301, 302, 303, 307, 308].includes(statusCode) && headers.location) {
+                        response.resume();
+                        if (redirectsLeft <= 0) return reject(new Error('Too many redirects'));
+                        const next = new URL(headers.location, url).toString();
+                        return resolve(this.downloadFile(next, destination, redirectsLeft - 1));
                     }
-
-                    if (response.statusCode !== 200) {
-                        reject(new Error(`Download failed with status ${response.statusCode}`));
-                        return;
+                    if (statusCode !== 200) {
+                        response.resume();
+                        return reject(new Error(`Download failed with status ${statusCode}`));
                     }
-
-                    response.pipe(file);
-                    file.on('finish', () => {
-                        file.close();
-                        resolve(downloadPath);
-                    });
+                    pipeline(response, createWriteStream(destination), error =>
+                        error ? reject(error) : resolve(undefined)
+                    );
                 }
             );
-
             request.on('error', reject);
             request.setTimeout(60000, () => {
-                request.destroy();
-                reject(new Error('Download timeout'));
+                request.destroy(new Error('Download timeout'));
             });
         });
+    }
+
+    /**
+     * Stop when the downloaded release needs a newer Node.js than the one that runs it. The current
+     * installation is still untouched at this point.
+     */
+    assertNodeVersion(downloadPath, running = process.version) {
+        const entry = new AdmZip(downloadPath)
+            .getEntries()
+            .filter(({ entryName }) => /^([^/]+\/)?package\.json$/.test(entryName))
+            .sort((a, b) => a.entryName.length - b.entryName.length)[0];
+        if (!entry) return;
+        const release = JSON.parse(entry.getData().toString('utf8'));
+        const required = release.engines?.node;
+        if (!required || !semver.validRange(required) || semver.satisfies(running, required))
+            return;
+
+        const minimum = semver.minVersion(required)?.major;
+        throw new Error(
+            `Posterrama ${release.version} needs Node.js ${minimum} or newer, but this server runs ${running}. ` +
+                'Nothing was changed and Posterrama keeps running. Upgrade Node.js first by running the ' +
+                'installer again (curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash) ' +
+                'or from https://nodejs.org/, then start the update again.'
+        );
     }
 
     /**
@@ -480,6 +594,8 @@ class AutoUpdater {
         } catch (error) {
             throw new Error(`Invalid update package: ${error.message}`);
         }
+
+        this.assertNodeVersion(downloadPath);
     }
 
     /**
@@ -518,6 +634,9 @@ class AutoUpdater {
 
         const extractPath = path.join(this.tempDir, 'extracted');
 
+        // A failed earlier attempt may have left another version here
+        await fs.rm(extractPath, { recursive: true, force: true });
+
         // Extract the update
         const zip = new AdmZip(downloadPath);
         zip.extractAllTo(extractPath, true);
@@ -534,40 +653,29 @@ class AutoUpdater {
             }
         }
 
-        // Preserve important files/directories
-        const preserveItems = ['config.json', '.env', 'image_cache', 'sessions', 'logs', 'cache'];
-
-        const preservedData = {};
-        for (const item of preserveItems) {
-            const itemPath = path.join(this.appRoot, item);
-            try {
-                const stats = await fs.stat(itemPath);
-                if (stats.isDirectory()) {
-                    preservedData[item] = await this.copyDirectoryToMemory(itemPath);
-                } else {
-                    preservedData[item] = await fs.readFile(itemPath, 'utf8');
-                }
-            } catch (error) {
-                // Item doesn't exist, skip
-                logger.debug(`Preserve item ${item} not found, skipping`);
-            }
-        }
-
-        // Copy new files
-        await this.copyDirectory(sourceDir, this.appRoot, ['node_modules']);
-
-        // Restore preserved data
-        for (const [item, data] of Object.entries(preservedData)) {
-            const itemPath = path.join(this.appRoot, item);
-            try {
-                if (typeof data === 'string') {
-                    await fs.writeFile(itemPath, data);
-                } else {
-                    await this.restoreDirectoryFromMemory(itemPath, data);
-                }
-                logger.debug(`Restored preserved item: ${item}`);
-            } catch (error) {
-                logger.warn(`Failed to restore ${item}`, { error: error.message });
+        // A release never replaces user data. Leaving it in place also keeps large folders such as
+        // the image cache out of memory.
+        const userData = [
+            'node_modules',
+            'config.json',
+            '.env',
+            'devices.json',
+            'profiles.json',
+            'image_cache',
+            'sessions',
+            'logs',
+            'cache',
+            'media',
+            'backups',
+        ];
+        for (const item of await fs.readdir(sourceDir)) {
+            if (userData.includes(item)) continue;
+            const from = path.join(sourceDir, item);
+            const to = path.join(this.appRoot, item);
+            if ((await fs.stat(from)).isDirectory()) {
+                await this.copyDirectory(from, to, ['node_modules']);
+            } else {
+                await fs.copyFile(from, to);
             }
         }
 
@@ -638,13 +746,15 @@ class AutoUpdater {
      */
     async startServices() {
         logger.info('Starting services');
+        this.servicesStarted = false;
 
         try {
             // When deferStop is enabled, prefer a pm2 restart of the app instead of start
             const cmd = this.deferStop
                 ? 'pm2 restart posterrama || pm2 start ecosystem.config.js'
-                : 'pm2 start ecosystem.config.js || echo "PM2 not available, manual start required"';
+                : 'pm2 start ecosystem.config.js';
             await execAsync(cmd, { cwd: this.appRoot });
+            this.servicesStarted = true;
 
             // Give it a moment to start
             const config = require('../config/');
@@ -652,9 +762,52 @@ class AutoUpdater {
 
             logger.info('Services started successfully');
         } catch (error) {
-            logger.warn('Failed to start services automatically', { error: error.message });
+            logger.warn('Failed to start services automatically, manual start required', {
+                error: error.message,
+            });
             // Don't throw - manual restart might be needed
         }
+    }
+
+    completionMessage(version) {
+        return this.servicesStarted
+            ? `Successfully updated to version ${version}`
+            : `Version ${version} is installed. Restart Posterrama to use it.`;
+    }
+
+    /**
+     * Fail the update when PM2 restarted Posterrama but the new version does not come up
+     */
+    async confirmAppRuns(version) {
+        // Without PM2 the restart is up to the user
+        if (!this.servicesStarted) return;
+        if (!(await this.waitForApp(version))) {
+            throw new Error(`Version ${version} was installed but did not start`);
+        }
+    }
+
+    /**
+     * Wait until the server answers with the expected version
+     * @returns {Promise<boolean>}
+     */
+    async waitForApp(version, timeoutMs = require('../config/').getTimeout('serviceHealthy')) {
+        const read = file => fs.readFile(path.join(this.appRoot, file), 'utf8').catch(() => '');
+        const config = JSON.parse((await read('config.json')) || '{}');
+        const port = dotenv.parse(await read('.env')).SERVER_PORT || config.serverPort || 4000;
+
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+            try {
+                const response = await fetch(`http://127.0.0.1:${port}/health`, {
+                    signal: AbortSignal.timeout(5000),
+                });
+                if ((await response.json()).version === version) return true;
+            } catch (_) {
+                // Not started yet
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        return false;
     }
 
     /**
@@ -689,8 +842,18 @@ class AutoUpdater {
      */
     async rollback() {
         if (!this.updateStatus.backupPath) {
-            throw new Error('No backup available for rollback');
+            // The update ran in another process: use the backup it made, or else the newest one
+            const { status } = await this.readStatus();
+            const [newest] = await this.listBackups();
+            const known = status.backupPath && (await this.pathExists(status.backupPath));
+            const backupPath = known ? status.backupPath : newest?.path;
+            if (!backupPath) {
+                throw new Error('No backup available for rollback');
+            }
+            this.updateStatus.backupPath = backupPath;
         }
+        // Inside the PM2 process itself, "pm2 stop" would end the rollback halfway
+        if (process.env.pm_id !== undefined) this.deferStop = true;
 
         logger.info('Starting rollback', { backupPath: this.updateStatus.backupPath });
 
@@ -704,10 +867,17 @@ class AutoUpdater {
             await this.stopServices();
 
             // Restore from backup
-            await this.copyDirectory(this.updateStatus.backupPath, this.appRoot);
+            await this.copyDirectory(this.updateStatus.backupPath, this.appRoot, [
+                'backup-manifest.json',
+            ]);
 
             // Reinstall dependencies
             await this.updateDependencies();
+
+            // Recorded first: restarting may end this very process
+            this.updateStatus.progress = 90;
+            this.updateStatus.message = 'Previous version restored';
+            await this.writeStatus();
 
             // Start services
             await this.startServices();

@@ -102,9 +102,10 @@
                 <span id="time-hours">00</span>
                 <span id="time-separator">:</span>
                 <span id="time-minutes">00</span>
+                <span id="time-ampm" class="time-ampm"></span>
             </div>
         </div>
-        <div id="clearlogo-container"><img id="clearlogo" src="" alt="ClearLogo" /></div>
+        <div id="clearlogo-container"><img id="clearlogo" alt="" /></div>
         <div id="info-container">
             <div id="poster-wrapper">
                 <a id="poster-link" href="#" target="_blank" rel="noopener noreferrer">
@@ -119,6 +120,7 @@
                 <div id="meta-info">
                     <span id="year"></span>
                     <span id="rating"></span>
+                    <span id="content-rating"></span>
                 </div>
             </div>
         </div>
@@ -172,12 +174,11 @@
                 // Hint for SW stamping: server stamps this path in routed responses
         try { window.__swUrl = '/sw.js?v={{ASSET_VERSION}}'; } catch (e) {}
     </script>
-    </script>
-    <script>
-        // start is now invoked by the bootstrap above
-    </script>
         <script>
-            try { window.PosterramaCore && window.PosterramaCore.startAutoExitPoll({ currentMode: 'screensaver', intervalMs: 15000 }); } catch (e) {}
+            // core.js is deferred, so it is only available once the document has been parsed
+            document.addEventListener('DOMContentLoaded', () => {
+                try { window.PosterramaCore && window.PosterramaCore.startAutoExitPoll({ currentMode: 'screensaver', intervalMs: 15000 }); } catch (e) {}
+            });
         </script>
     </body>
 </html>

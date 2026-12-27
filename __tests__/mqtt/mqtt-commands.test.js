@@ -72,6 +72,7 @@ describe('MQTT Command Routing', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockDeviceStore.getById.mockImplementation(id => ({ id, name: 'Test Device' }));
 
         // Setup capabilityRegistry mock
         capabilityRegistry.has.mockReturnValue(true);

@@ -122,6 +122,40 @@ describe('Plex Helpers', () => {
 
             expect(client1).toBe(client2);
         });
+
+        it('should create a new client when the connection settings change', async () => {
+            const { createCompatiblePlexClient } = require('../../utils/plex-client-ctrl');
+            createCompatiblePlexClient.mockClear();
+            const serverConfig = { name: 'S', hostname: 'a', port: 32400, token: 't1' };
+
+            await plexHelpers.getPlexClient(serverConfig);
+            await plexHelpers.getPlexClient({ ...serverConfig, token: 't2' });
+            await plexHelpers.getPlexClient({ ...serverConfig, token: 't2', hostname: 'b' });
+
+            expect(
+                createCompatiblePlexClient.mock.calls.map(([o]) => [o.hostname, o.token])
+            ).toEqual([
+                ['a', 't1'],
+                ['a', 't2'],
+                ['b', 't2'],
+            ]);
+        });
+
+        it('should share one connection attempt and retry after a failure', async () => {
+            const { createCompatiblePlexClient } = require('../../utils/plex-client-ctrl');
+            createCompatiblePlexClient.mockClear();
+            createCompatiblePlexClient.mockRejectedValueOnce(new Error('offline'));
+            const serverConfig = { name: 'S', hostname: 'a', port: 32400, token: 't' };
+
+            const attempts = await Promise.allSettled([
+                plexHelpers.getPlexClient(serverConfig),
+                plexHelpers.getPlexClient(serverConfig),
+            ]);
+            expect(attempts.map(a => a.status)).toEqual(['rejected', 'rejected']);
+            expect(createCompatiblePlexClient).toHaveBeenCalledTimes(1);
+
+            await expect(plexHelpers.getPlexClient(serverConfig)).resolves.toBeDefined();
+        });
     });
 
     describe('clearPlexClients', () => {
@@ -176,6 +210,28 @@ describe('Plex Helpers', () => {
             name: 'TestServer',
             type: 'plex',
         };
+
+        it('should accept an item with a poster but no background art', async () => {
+            mockPlex.query.mockResolvedValue({
+                MediaContainer: {
+                    Metadata: [
+                        { type: 'movie', title: 'Poster only', ratingKey: '5', thumb: '/t' },
+                    ],
+                },
+            });
+
+            const result = await plexHelpers.processPlexItem(
+                { key: '/library/metadata/5' },
+                serverConfig,
+                mockPlex
+            );
+
+            expect(result).toMatchObject({
+                title: 'Poster only',
+                posterUrl: '/image?server=TestServer&path=%2Ft',
+                backgroundUrl: null,
+            });
+        });
 
         it('should return null if itemSummary has no key', async () => {
             const result = await plexHelpers.processPlexItem({}, serverConfig, mockPlex);

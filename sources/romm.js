@@ -70,7 +70,7 @@ class RommSource {
                 password = process.env[this.server.passwordEnvVar];
                 if (this.isDebug) {
                     logger.debug(
-                        `[RommSource:${this.server.name}] Using password from env var: ${this.server.passwordEnvVar}`
+                        `[RommSource:${this.server.name}] Using password from the environment`
                     );
                 }
             } else if (configPassword && !isPlaceholder) {
@@ -88,6 +88,7 @@ class RommSource {
             this.client = new RommHttpClient({
                 hostname,
                 port: Number(port),
+                protocol: url.protocol === 'https:' ? 'https' : undefined,
                 username: this.server.username,
                 password: password,
                 basePath: url.pathname !== '/' ? url.pathname : '',
@@ -184,6 +185,18 @@ class RommSource {
     }
 
     /**
+     * Cover of a game: the address at the metadata provider, or through the image proxy when RomM
+     * only has the file (uploaded, or found next to the game)
+     */
+    static coverUrl(rom, serverName) {
+        if (rom.url_cover) return rom.url_cover;
+        const path = rom.path_cover_large || rom.path_cover_small;
+        return path?.startsWith('/')
+            ? `/image?server=${encodeURIComponent(serverName)}&path=${encodeURIComponent(path)}`
+            : null;
+    }
+
+    /**
      * Process RomM ROM item to Posterrama format
      * @param {Object} rom - RomM ROM object
      * @returns {Object} Posterrama media item
@@ -270,6 +283,8 @@ class RommSource {
             };
         }
 
+        const coverUrl = RommSource.coverUrl(rom, serverName);
+
         return {
             // Core identification
             id: sourceId,
@@ -284,16 +299,20 @@ class RommSource {
             serverName: serverName,
 
             // Images
-            poster: rom.url_cover || null,
-            posterUrl: rom.url_cover || null,
-            thumb: rom.url_cover || null,
-            thumbnailUrl: rom.url_cover || null,
+            poster: coverUrl,
+            posterUrl: coverUrl,
+            thumb: coverUrl,
+            thumbnailUrl: coverUrl,
             backgroundUrl: null, // RomM doesn't have background images for ROMs
             clearLogoUrl: null,
             screenshots: rom.merged_screenshots || [],
 
             // Game-specific fields
-            platform: rom.platform_name || 'Unknown',
+            platform:
+                rom.platform_custom_name ||
+                rom.platform_name ||
+                rom.platform_display_name ||
+                'Unknown',
             platformId: rom.platform_id,
             platformSlug: rom.platform_slug || null,
             platformDisplayName: rom.platform_display_name || rom.platform_name || null,
@@ -418,7 +437,7 @@ class RommSource {
             userScreenshots: rom.user_screenshots || [],
 
             // Sibling ROMs (different regions/versions of same game)
-            siblings: rom.siblings || [],
+            siblings: rom.siblings || rom.sibling_roms || [],
 
             // Provider-specific metadata (full objects for advanced use)
             igdbMetadata: igdbData,
@@ -438,33 +457,16 @@ class RommSource {
     }
 
     /**
-     * Apply filters to ROM list
-     * @param {Array} roms - Array of ROM objects
-     * @returns {Array} Filtered ROMs
+     * Translate the configured filters to query parameters of the RomM API
+     * @returns {Object} Parameters for RommHttpClient.getRoms
      */
-    applyFilters(roms) {
-        if (!this.server.filters) {
-            return roms;
-        }
-
-        let filtered = roms;
-
-        // Filter: Favorites only
-        if (this.server.filters.favouritesOnly) {
-            filtered = filtered.filter(rom => rom.rom_user?.is_favorite);
-        }
-
-        // Filter: Playable only
-        if (this.server.filters.playableOnly) {
-            filtered = filtered.filter(rom => rom.playable);
-        }
-
-        // Filter: Exclude unidentified
-        if (this.server.filters.excludeUnidentified) {
-            filtered = filtered.filter(rom => rom.is_identified);
-        }
-
-        return filtered;
+    getFilterParams() {
+        const filters = this.server.filters || {};
+        const params = {};
+        if (filters.favouritesOnly) params.favourite = true;
+        if (filters.playableOnly) params.playable = true;
+        if (filters.excludeUnidentified) params.matched = true;
+        return params;
     }
 
     /**
@@ -531,6 +533,7 @@ class RommSource {
                             platform_id: platformId,
                             limit: limit,
                             offset: offset,
+                            ...this.getFilterParams(),
                         };
 
                         const response = await executeWithRetry(() => client.getRoms(queryParams), {
@@ -598,8 +601,7 @@ class RommSource {
 
             this.metrics.itemsProcessed = allRoms.length;
 
-            // Note: Filters are now applied at the API level (favourite, playable, matched params)
-            // No need for client-side filtering anymore
+            // Filters are applied by the RomM API, see getFilterParams()
             this.metrics.itemsFiltered = 0;
 
             // Process ROMs to Posterrama format

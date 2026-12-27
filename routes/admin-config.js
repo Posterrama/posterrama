@@ -3,11 +3,107 @@
  * Server configuration management and connection testing endpoints
  */
 
+const crypto = require('crypto');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
+const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
+const {
+    assertEnvValues,
+    getServerConfig,
+    getStoredSecret,
+    isSecretPlaceholder,
+    resolveSecret,
+} = require('../lib/config-helpers');
+
+const CONFIG_SCHEMA_PATH = path.join(__dirname, '..', 'config.schema.json');
+
+// Checkbox in the admin UI -> category in config.json
+const STREAMING_CATEGORIES = {
+    netflix: 'streaming_netflix',
+    disney: 'streaming_disney',
+    prime: 'streaming_prime',
+    hbo: 'streaming_hbo',
+    hulu: 'streaming_hulu',
+    apple: 'streaming_apple',
+    paramount: 'streaming_paramount',
+    crunchyroll: 'streaming_crunchyroll',
+    newReleases: 'streaming_new_releases',
+};
+
+/**
+ * Convert the admin UI's streaming settings to config.json entries. Switching the feature off
+ * keeps the chosen providers, region and minimum rating as entries with enabled: false.
+ */
+function streamingObjectToArray(settings) {
+    return Object.entries(STREAMING_CATEGORIES)
+        .filter(([provider]) => settings[provider])
+        .map(([, category]) => ({
+            enabled: !!settings.enabled,
+            category,
+            watchRegion: settings.region || 'US',
+            minRating: settings.minRating || 0,
+        }));
+}
+
+/** Reverse of streamingObjectToArray, for the admin UI. */
+function streamingArrayToObject(entries, maxItems) {
+    const sources = entries.filter(s => s && typeof s === 'object');
+    const active = sources.filter(s => s.enabled);
+    // While the feature is on, only its enabled providers count. While it is off, the entries
+    // are the choices to come back to.
+    const relevant = active.length ? active : sources;
+    const categories = new Set(relevant.map(s => s.category));
+    return {
+        enabled: active.length > 0,
+        region: relevant[0]?.watchRegion || 'US',
+        maxItems,
+        minRating: relevant[0]?.minRating || 0,
+        ...Object.fromEntries(
+            Object.entries(STREAMING_CATEGORIES).map(([key, category]) => [
+                key,
+                categories.has(category),
+            ])
+        ),
+    };
+}
+
+/**
+ * Put stored secrets back where the client sent a mask, marker or boolean instead of one.
+ * Mutates nextConfig.
+ */
+function restoreStoredSecrets(nextConfig, existingConfig) {
+    const existingServers = Array.isArray(existingConfig.mediaServers)
+        ? existingConfig.mediaServers
+        : [];
+    (Array.isArray(nextConfig.mediaServers) ? nextConfig.mediaServers : []).forEach(
+        (server, index) => {
+            if (!server || typeof server !== 'object') return;
+            const sameType = existingServers.filter(s => s?.type === server.type);
+            const existing =
+                sameType.find(s => s.name === server.name) ||
+                (existingServers[index]?.type === server.type ? existingServers[index] : null) ||
+                (sameType.length === 1 ? sameType[0] : null);
+            const field = server.type === 'romm' ? 'password' : 'token';
+            // An empty string means the user cleared it; absent means the client left it out
+            if (server[field] === '' || !isSecretPlaceholder(server[field])) return;
+            if (typeof existing?.[field] === 'string') server[field] = existing[field];
+            else delete server[field];
+        }
+    );
+    const tmdb = nextConfig.tmdbSource;
+    if (tmdb && tmdb.apiKey !== '' && tmdb.apiKey != null && isSecretPlaceholder(tmdb.apiKey)) {
+        tmdb.apiKey = existingConfig.tmdbSource?.apiKey ?? '';
+    }
+    const broker = nextConfig.mqtt?.broker;
+    if (broker && broker.password !== '' && isSecretPlaceholder(broker.password)) {
+        const stored = existingConfig.mqtt?.broker?.password;
+        if (typeof stored === 'string') broker.password = stored;
+        else delete broker.password;
+    }
+}
 
 // Cache for RomM platform counts (30 minute TTL)
 const rommPlatformCache = new Map();
@@ -36,13 +132,13 @@ module.exports = function createAdminConfigRouter({
     schedulePlaylistBackgroundRefresh,
     wsHub,
     cacheManager,
+    apiCache,
     ApiError,
     asyncHandler,
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
     serverIPAddress,
-    port,
 }) {
     const router = express.Router();
 
@@ -62,47 +158,28 @@ module.exports = function createAdminConfigRouter({
         obj[key] = value;
     };
 
-    // Helper to mask sensitive values in logs
-    const maskSensitive = value => {
-        if (!value) return value;
-        const str = String(value);
-        if (str.length <= 8) return '***';
-        return str.substring(0, 4) + '...' + str.substring(str.length - 4);
-    };
-
     /**
      * @swagger
-     * /api/admin/config-schema:
+     * /api/admin/config:
      *   get:
-     *     summary: Get configuration schema
-     *     description: Returns JSON schema for configuration validation and autocomplete
+     *     summary: Get the current configuration
+     *     description: Returns config.json and the settings from .env. Tokens and passwords are left out; the response only tells whether they are set.
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []
      *     responses:
      *       200:
-     *         description: Configuration schema
+     *         description: Current configuration
      *         content:
      *           application/json:
      *             schema:
      *               type: object
-     *       401:
-     *         description: Unauthorized
+     *               properties:
+     *                 config:
+     *                   type: object
+     *                 env:
+     *                   type: object
      */
-    router.get('/api/admin/config-schema', isAuthenticated, (req, res) => {
-        return asyncHandler(async (_req, _res) => {
-            try {
-                const schemaPath = path.join(__dirname, '..', 'config.schema.json');
-                const raw = await fs.promises.readFile(schemaPath, 'utf8');
-                const schema = JSON.parse(raw);
-                _res.json(schema);
-            } catch (e) {
-                logger.error('[Admin Config] Failed to read config schema:', e);
-                _res.status(500).json({ error: 'failed_to_read_schema' });
-            }
-        })(req, res);
-    });
-
     router.get(
         '/api/admin/config',
         isAuthenticated,
@@ -120,69 +197,11 @@ module.exports = function createAdminConfigRouter({
 
             // Convert streaming sources array to object format for admin panel
             if (currentConfig.streamingSources && Array.isArray(currentConfig.streamingSources)) {
-                const streamingArray = currentConfig.streamingSources;
-                const streamingObject = {
-                    enabled: streamingArray.some(source => source.enabled),
-                    region: 'US',
-                    maxItems: 20,
-                    minRating: 0,
-                    netflix: false,
-                    disney: false,
-                    prime: false,
-                    hbo: false,
-                    newReleases: false,
-                };
-
-                // Extract settings from first enabled source
-                const firstEnabled = streamingArray.find(source => source.enabled);
-                if (firstEnabled) {
-                    streamingObject.region = firstEnabled.watchRegion || 'US';
+                currentConfig.streamingSources = streamingArrayToObject(
+                    currentConfig.streamingSources,
                     // Reflect fixed per-provider limits in the admin view
-                    streamingObject.maxItems =
-                        FIXED_LIMITS.STREAMING_MOVIES_PER_PROVIDER +
-                            FIXED_LIMITS.STREAMING_TV_PER_PROVIDER || 20;
-                    streamingObject.minRating = firstEnabled.minRating || 0;
-                }
-
-                // Set provider checkboxes based on enabled sources
-                streamingArray.forEach(source => {
-                    if (source.enabled) {
-                        switch (source.category) {
-                            case 'streaming_netflix':
-                                streamingObject.netflix = true;
-                                break;
-                            case 'streaming_disney':
-                                streamingObject.disney = true;
-                                break;
-                            case 'streaming_prime':
-                                streamingObject.prime = true;
-                                break;
-                            case 'streaming_hbo':
-                                streamingObject.hbo = true;
-                                break;
-                            case 'streaming_hulu':
-                                streamingObject.hulu = true;
-                                break;
-                            case 'streaming_apple':
-                                streamingObject.apple = true;
-                                break;
-                            case 'streaming_paramount':
-                                streamingObject.paramount = true;
-                                break;
-                            case 'streaming_crunchyroll':
-                                streamingObject.crunchyroll = true;
-                                break;
-                            case 'streaming_new_releases':
-                                streamingObject.newReleases = true;
-                                break;
-                        }
-                    }
-                });
-
-                currentConfig.streamingSources = streamingObject;
-                logger.debug(
-                    '[Streaming Debug] Converted streaming array to object for admin panel:',
-                    JSON.stringify(streamingObject, null, 2)
+                    FIXED_LIMITS.STREAMING_MOVIES_PER_PROVIDER +
+                        FIXED_LIMITS.STREAMING_TV_PER_PROVIDER || 20
                 );
             }
 
@@ -191,6 +210,7 @@ module.exports = function createAdminConfigRouter({
             const envVarsToExpose = {
                 SERVER_PORT: process.env.SERVER_PORT,
                 DEBUG: process.env.DEBUG,
+                JELLYFIN_INSECURE_HTTPS: process.env.JELLYFIN_INSECURE_HTTPS,
             };
 
             // TMDB key may be provided via environment; expose presence only (boolean).
@@ -204,12 +224,19 @@ module.exports = function createAdminConfigRouter({
                 configForResponse.mediaServers.forEach(server => {
                     // Ensure server is a valid object before processing to prevent crashes
                     if (server && typeof server === 'object') {
-                        // Strip plaintext passwords from RomM config (security)
-                        if (server.type === 'romm' && server.password) {
-                            server.password = !!server.password; // Replace with boolean indicator
-                        }
+                        // Stored secrets stay on the server; true means "there is one"
+                        if (server.password) server.password = true;
+                        if (server.token) server.token = true;
                     }
                 });
+            }
+            const broker = configForResponse.mqtt?.broker;
+            if (broker?.password) broker.password = true;
+            // The admin UI expects text here; this marker is recognized when it comes back
+            const tmdb = configForResponse.tmdbSource;
+            if (tmdb?.apiKey === 'your-api-key-here') tmdb.apiKey = '';
+            if (tmdb?.apiKey) {
+                tmdb.apiKey = 'EXISTING_TOKEN';
             }
 
             // Collect env vars from original config (not the response copy)
@@ -294,10 +321,16 @@ module.exports = function createAdminConfigRouter({
                     'Invalid request body. "config" and "env" properties are required.'
                 );
             }
+            const isPlainObject = value => typeof value === 'object' && !Array.isArray(value);
+            if (!isPlainObject(newConfig) || !isPlainObject(newEnv)) {
+                throw new ApiError(400, '"config" and "env" must be objects.');
+            }
 
             // Read existing config for merging and mode change detection
             const existingConfig = await readConfig();
             const mergedConfig = deepMerge({}, existingConfig, newConfig);
+
+            restoreStoredSecrets(mergedConfig, existingConfig);
 
             // Detect MQTT changes so we can reconnect the in-process bridge (no full restart required)
             let mqttChanged = false;
@@ -316,62 +349,24 @@ module.exports = function createAdminConfigRouter({
                 max: 3600,
                 fallback: Number(existingConfig.transitionIntervalSeconds ?? 10),
             });
-            normalizeIntField(mergedConfig, 'backgroundRefreshMinutes', {
-                min: 5,
-                max: 1440,
-                fallback: Number(existingConfig.backgroundRefreshMinutes ?? 60),
-            });
-
-            // Fix RomM password corruption: if password is boolean (from masked GET response),
-            // restore it from existing config to prevent validation errors
-            if (Array.isArray(mergedConfig.mediaServers)) {
-                mergedConfig.mediaServers.forEach((server, index) => {
-                    if (server && server.type === 'romm' && typeof server.password === 'boolean') {
-                        const existingServer = existingConfig.mediaServers?.[index];
-                        if (existingServer && typeof existingServer.password === 'string') {
-                            server.password = existingServer.password;
-                            logger.debug(
-                                `[Admin API] Restored RomM password from boolean to string (server index ${index})`
-                            );
-                        }
-                    }
+            // 0 turns background refresh off
+            if (mergedConfig.backgroundRefreshMinutes !== 0) {
+                normalizeIntField(mergedConfig, 'backgroundRefreshMinutes', {
+                    min: 5,
+                    max: 1440,
+                    fallback: Number(existingConfig.backgroundRefreshMinutes ?? 60),
                 });
+            }
+
+            // null removes the key: the entry route then follows the active display mode
+            if (mergedConfig.rootRoute?.defaultMode === null) {
+                delete mergedConfig.rootRoute.defaultMode;
             }
 
             // Convert streamingSources object back to array if needed (admin UI sends object)
             if (mergedConfig.streamingSources && !Array.isArray(mergedConfig.streamingSources)) {
-                const streamingObj = mergedConfig.streamingSources;
-                const streamingArray = [];
-
-                // Helper to add provider
-                const addProvider = (category, enabled) => {
-                    if (enabled) {
-                        streamingArray.push({
-                            enabled: true,
-                            category,
-                            watchRegion: streamingObj.region || 'US',
-                            minRating: streamingObj.minRating || 0,
-                        });
-                    }
-                };
-
-                // Convert each provider checkbox to array entry
-                if (streamingObj.enabled) {
-                    addProvider('streaming_netflix', streamingObj.netflix);
-                    addProvider('streaming_disney', streamingObj.disney);
-                    addProvider('streaming_prime', streamingObj.prime);
-                    addProvider('streaming_hbo', streamingObj.hbo);
-                    addProvider('streaming_hulu', streamingObj.hulu);
-                    addProvider('streaming_apple', streamingObj.apple);
-                    addProvider('streaming_paramount', streamingObj.paramount);
-                    addProvider('streaming_crunchyroll', streamingObj.crunchyroll);
-                    addProvider('streaming_new_releases', streamingObj.newReleases);
-                }
-
-                mergedConfig.streamingSources = streamingArray;
-                logger.debug(
-                    '[Streaming Debug] Converted streaming object to array for config.json:',
-                    JSON.stringify(streamingArray, null, 2)
+                mergedConfig.streamingSources = streamingObjectToArray(
+                    mergedConfig.streamingSources
                 );
             }
 
@@ -505,6 +500,41 @@ module.exports = function createAdminConfigRouter({
                 logger.warn('[Admin API] Mode change detection failed:', e?.message || e);
             }
 
+            // Prepare env variables for writing (sanitize and validate)
+            const sanitizedEnv = {};
+            Object.entries(newEnv).forEach(([key, value]) => {
+                if (key === 'NODE_ENV') {
+                    logger.warn('[Admin API] Skipping NODE_ENV write (managed by PM2)');
+                    return;
+                }
+                if (
+                    typeof value === 'string' ||
+                    typeof value === 'number' ||
+                    typeof value === 'boolean'
+                ) {
+                    // Never write a mask or marker over a stored secret (empty clears it)
+                    if (
+                        /token|password|secret|api_?key/i.test(key) &&
+                        value !== '' &&
+                        isSecretPlaceholder(value)
+                    ) {
+                        logger.debug(`[Admin API] Keeping stored value of ${key}`);
+                        return;
+                    }
+                    sanitizedEnv[key] = String(value);
+                } else if (value === null || value === undefined) {
+                    // Skip null/undefined values (don't write to .env)
+                    logger.debug(`[Admin API] Skipping null/undefined env value for ${key}`);
+                }
+            });
+
+            // Refuse now: after config.json is written, half of the change would be saved
+            assertEnvValues(sanitizedEnv);
+
+            const restartReasons = RESTART_CONFIG_KEYS.filter(
+                key => JSON.stringify(existingConfig[key]) !== JSON.stringify(mergedConfig[key])
+            );
+
             // Write config.json
             await writeConfig(mergedConfig, config);
             logger.info('[Admin API] Successfully wrote config.json');
@@ -519,25 +549,6 @@ module.exports = function createAdminConfigRouter({
                     error: e?.message || String(e),
                 });
             }
-
-            // Prepare env variables for writing (sanitize and validate)
-            const sanitizedEnv = {};
-            Object.entries(newEnv).forEach(([key, value]) => {
-                if (key === 'NODE_ENV') {
-                    logger.warn('[Admin API] Skipping NODE_ENV write (managed by PM2)');
-                    return;
-                }
-                if (
-                    typeof value === 'string' ||
-                    typeof value === 'number' ||
-                    typeof value === 'boolean'
-                ) {
-                    sanitizedEnv[key] = String(value);
-                } else if (value === null || value === undefined) {
-                    // Skip null/undefined values (don't write to .env)
-                    logger.debug(`[Admin API] Skipping null/undefined env value for ${key}`);
-                }
-            });
 
             // Write .env if there are changes
             if (Object.keys(sanitizedEnv).length > 0) {
@@ -596,10 +607,16 @@ module.exports = function createAdminConfigRouter({
                 }, 0);
             }
 
-            // Drop cached /get-config responses so changes are immediately visible. clear() takes
-            // the part of the key before the first ":", and these keys look like
-            // "GET:/get-config?...".
-            cacheManager.clear('GET');
+            // Drop cached responses so the new settings are visible immediately
+            try {
+                // /get-config lives in the shared cache manager. clear() takes the part of the key
+                // before the first ":", and these keys look like "GET:/get-config?...".
+                cacheManager?.clear?.('GET');
+                // /get-media lives in the API cache
+                apiCache?.clear?.();
+            } catch (cacheErr) {
+                logger.warn('Cache invalidation failed', { error: cacheErr?.message });
+            }
 
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({
@@ -607,6 +624,8 @@ module.exports = function createAdminConfigRouter({
                 message: 'Configuration saved successfully',
                 modeChanged: !!broadcastModeChange,
                 targetMode: broadcastModeChange || undefined,
+                restartRequired: restartReasons.length > 0,
+                restartReasons,
             });
 
             // Restart PM2 after response if environment variables changed
@@ -643,8 +662,7 @@ module.exports = function createAdminConfigRouter({
         isAuthenticated,
         asyncHandler(async (_req, res) => {
             try {
-                const schemaPath = path.join(__dirname, 'config.schema.json');
-                const raw = await fs.promises.readFile(schemaPath, 'utf8');
+                const raw = await fs.promises.readFile(CONFIG_SCHEMA_PATH, 'utf8');
                 res.type('application/json').send(raw);
             } catch (e) {
                 logger.error('[Admin API] Failed to read config.schema.json:', e && e.message);
@@ -678,8 +696,7 @@ module.exports = function createAdminConfigRouter({
         isAuthenticated,
         asyncHandler(async (_req, res) => {
             try {
-                const schemaPath = path.join(__dirname, 'config.schema.json');
-                const raw = await fs.promises.readFile(schemaPath, 'utf8');
+                const raw = await fs.promises.readFile(CONFIG_SCHEMA_PATH, 'utf8');
                 res.type('application/json').send(raw);
             } catch (e) {
                 logger.error(
@@ -715,8 +732,7 @@ module.exports = function createAdminConfigRouter({
         isAuthenticated,
         asyncHandler(async (_req, res) => {
             try {
-                const schemaPath = path.join(__dirname, 'config.schema.json');
-                const raw = await fs.promises.readFile(schemaPath, 'utf8');
+                const raw = await fs.promises.readFile(CONFIG_SCHEMA_PATH, 'utf8');
                 res.type('application/json').send(raw);
             } catch (e) {
                 logger.error(
@@ -761,54 +777,28 @@ module.exports = function createAdminConfigRouter({
         express.json(),
         asyncHandler(async (req, res) => {
             if (isDebug) logger.debug('[Admin API] Received request to test Plex connection.');
-            let { hostname, token } = req.body; // token is now optional
+            let { hostname } = req.body;
             const { port: portValue } = req.body;
-
-            // DEBUG: Log what we received
-            logger.debug('[Plex Test] Request body:', {
-                hostname,
-                token: token ? `${token.substring(0, 5)}...(${token.length})` : 'not provided',
-                port: portValue,
-            });
 
             if (!hostname || !portValue) {
                 throw new ApiError(400, 'Hostname and port are required for the test.');
             }
 
             // Sanitize hostname to remove http(s):// prefix
-            if (hostname) {
-                hostname = hostname.trim().replace(/^https?:\/\//, '');
-            }
+            hostname = String(hostname)
+                .trim()
+                .replace(/^https?:\/\//, '');
 
-            // If no token is provided in the request, use the one from the server's config.
+            // Without a new token, test with the stored one (server enabled or disabled)
+            const token = resolveSecret(
+                req.body.token,
+                getStoredSecret(config.mediaServers.find(s => s.type === 'plex'))
+            );
             if (!token) {
-                if (isDebug)
-                    logger.debug(
-                        '[Plex Test] No token provided in request, attempting to use existing server token.'
-                    );
-                // Find the Plex server config (enabled or disabled)
-                const plexServerConfig = config.mediaServers.find(s => s.type === 'plex');
-
-                if (plexServerConfig && plexServerConfig.tokenEnvVar) {
-                    token = process.env[plexServerConfig.tokenEnvVar];
-                    logger.debug('[Plex Test] Using token from env:', {
-                        envVar: plexServerConfig.tokenEnvVar,
-                        tokenExists: !!token,
-                        tokenLength: token ? token.length : 0,
-                        tokenPreview: token ? `${token.substring(0, 5)}...` : 'empty',
-                    });
-                    if (!token) {
-                        throw new ApiError(
-                            400,
-                            'Connection test failed: No new token was provided, and no token is configured on the server.'
-                        );
-                    }
-                } else {
-                    throw new ApiError(
-                        500,
-                        'Connection test failed: Could not find Plex server configuration on the server.'
-                    );
-                }
+                throw new ApiError(
+                    400,
+                    'Connection test failed: No new token was provided, and no token is configured on the server.'
+                );
             }
 
             try {
@@ -820,7 +810,7 @@ module.exports = function createAdminConfigRouter({
                 });
                 // Querying the root is a lightweight way to check credentials and reachability.
                 const result = await testClient.query('/');
-                const serverName = result?.MediaContainer?.friendlyName;
+                const serverName = result?.friendlyName || result?.MediaContainer?.friendlyName;
 
                 if (serverName) {
                     res.json({
@@ -839,16 +829,16 @@ module.exports = function createAdminConfigRouter({
                     logger.error('[Plex Test] Connection failed', {
                         error: error.message,
                         hostname,
-                        port,
+                        port: portValue,
                     });
                 let userMessage = 'Connection failed. Please check the hostname, port, and token.';
                 if (error.code === 'ECONNREFUSED' || error.message.includes('ECONNREFUSED')) {
-                    userMessage = `Connection refused to ${hostname}:${port}. Is Plex running on this address? Check if the hostname and port are correct.`;
+                    userMessage = `Connection refused to ${hostname}:${portValue}. Is Plex running on this address? Check if the hostname and port are correct.`;
                 } else if (error.message.includes('401 Unauthorized')) {
                     userMessage =
                         'Connection failed: Unauthorized. The Plex token is incorrect or has expired.';
                 } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = `Connection timed out to ${hostname}:${port}. Is the server reachable? Check firewall settings.`;
+                    userMessage = `Connection timed out to ${hostname}:${portValue}. Is the server reachable? Check firewall settings.`;
                 } else if (error.code === 'ENOTFOUND' || error.message.includes('ENOTFOUND')) {
                     userMessage = `Hostname "${hostname}" not found. Please check if the hostname is correct.`;
                 }
@@ -907,8 +897,8 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            const { hostname, port, tokenEnvVar } = plexServer;
-            const token = tokenEnvVar && process.env[tokenEnvVar] ? process.env[tokenEnvVar] : null;
+            const { hostname, port } = plexServer;
+            const token = getStoredSecret(plexServer);
 
             if (!hostname || !token) {
                 return res.json({
@@ -979,37 +969,11 @@ module.exports = function createAdminConfigRouter({
         asyncHandler(async (req, res) => {
             if (isDebug) logger.debug('[Admin API] Received request to fetch Plex libraries.');
 
-            // Extract request parameters (avoid logging large objects)
-            let { hostname, port, token } = req.body;
-
-            // DEBUG: Log extracted values only (not entire body to avoid OOM)
-            if (isDebug) {
-                logger.debug('[Plex Libraries] Extracted values:', {
-                    hostname,
-                    port: port,
-                    portType: typeof port,
-                    token: token ? `${token.substring(0, 5)}...(${token.length})` : 'MISSING',
-                });
-            }
-
-            // Sanitize hostname
-            if (hostname) {
-                hostname = hostname.trim().replace(/^https?:\/\//, '');
-            }
-
-            // Fallback to configured values if not provided in the request
-            const plexServerConfig = config.mediaServers.find(s => s.type === 'plex');
-
-            // Only use config fallback if request didn't provide values
-            if (!hostname && plexServerConfig?.hostname) {
-                hostname = plexServerConfig.hostname.trim().replace(/^https?:\/\//, '');
-            }
-            if (!port && typeof plexServerConfig?.port !== 'undefined') {
-                port = plexServerConfig.port;
-            }
-            if (!token && plexServerConfig?.tokenEnvVar) {
-                token = process.env[plexServerConfig.tokenEnvVar];
-            }
+            const { hostname, port, token } = getServerConfig({
+                config,
+                serverType: 'plex',
+                requestBody: req.body || {},
+            });
 
             // Final validation: ensure we have all required connection details
             if (!hostname || !port || !token) {
@@ -1021,7 +985,10 @@ module.exports = function createAdminConfigRouter({
             }
 
             // Check cache first (use hostname+port+token as key)
-            const cacheKey = `${hostname}:${port}:${token.substring(0, 10)}`;
+            const cacheKey = crypto
+                .createHash('sha256')
+                .update(`${hostname}:${port}:${token}`)
+                .digest('hex');
             const cached = plexLibrariesCache.get(cacheKey);
             if (cached && Date.now() - cached.timestamp < PLEX_LIBRARIES_CACHE_TTL) {
                 if (isDebug) logger.debug('[Plex Libraries] Returning cached result');
@@ -1043,12 +1010,12 @@ module.exports = function createAdminConfigRouter({
                     allSections.map(async dir => {
                         let itemCount = 0;
 
-                        // Only fetch count for movie and show libraries
-                        if (dir.type === 'movie' || dir.type === 'show') {
+                        // Music libraries ('artist') are counted in albums, which is what is shown
+                        if (['movie', 'show', 'artist'].includes(dir.type)) {
                             try {
                                 // Add timeout wrapper for individual library count queries (5 seconds per library)
                                 const countPromise = client.query(
-                                    `/library/sections/${dir.key}/all?X-Plex-Container-Start=0&X-Plex-Container-Size=1`
+                                    `/library/sections/${dir.key}/${dir.type === 'artist' ? 'albums' : 'all'}?X-Plex-Container-Start=0&X-Plex-Container-Size=1`
                                 );
 
                                 const timeoutPromise = new Promise((_, reject) =>
@@ -1170,7 +1137,7 @@ module.exports = function createAdminConfigRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             if (isDebug) logger.debug('[Admin API] Received request to test Jellyfin connection.');
-            let { hostname, apiKey } = req.body; // apiKey is now optional
+            let { hostname } = req.body;
             const { port: portValue, insecureHttps } = req.body;
 
             if (!hostname || !portValue) {
@@ -1182,104 +1149,25 @@ module.exports = function createAdminConfigRouter({
                 hostname = hostname.trim().replace(/^https?:\/\//, '');
             }
 
-            // If no API key is provided in the request, use the one from the server's config.
-            if (!apiKey) {
-                if (isDebug)
-                    logger.debug(
-                        '[Jellyfin Test] No API key provided in request, attempting to use existing server API key.'
-                    );
-                // Find any Jellyfin server config (enabled or disabled) to get the API key
-                const jellyfinServerConfig = config.mediaServers.find(s => s.type === 'jellyfin');
-
-                if (jellyfinServerConfig && jellyfinServerConfig.tokenEnvVar) {
-                    apiKey = process.env[jellyfinServerConfig.tokenEnvVar];
-                    if (isDebug) {
-                        logger.debug(
-                            `[Jellyfin Test] Found config with tokenEnvVar: ${jellyfinServerConfig.tokenEnvVar}`
-                        );
-                        logger.debug(
-                            `[Jellyfin Test] process.env value exists: ${!!apiKey}, length: ${apiKey ? apiKey.length : 0}, masked: ${maskSensitive(apiKey)}`
-                        );
-                        if (!apiKey) {
-                            logger.debug(
-                                `[Jellyfin Test] process.env.${jellyfinServerConfig.tokenEnvVar} is undefined, checking .env file...`
-                            );
-                        }
-                    }
-                    // Fallback: read from .env if process.env is not yet updated
-                    if (!apiKey) {
-                        try {
-                            const envText = await readEnvFile();
-                            if (isDebug) {
-                                logger.debug(
-                                    `[Jellyfin Test] Reading .env file, looking for ${jellyfinServerConfig.tokenEnvVar}`
-                                );
-                            }
-                            const re = new RegExp(
-                                `^${jellyfinServerConfig.tokenEnvVar}\\s*=\\s*"?([^"\n]*)"?`,
-                                'm'
-                            );
-                            const m = envText.match(re);
-                            if (m && m[1]) {
-                                apiKey = m[1].trim();
-                                // Update process.env for future use
-                                process.env[jellyfinServerConfig.tokenEnvVar] = apiKey;
-                                if (isDebug)
-                                    logger.debug(
-                                        `[Jellyfin Test] Successfully loaded ${jellyfinServerConfig.tokenEnvVar} from .env (len=${apiKey.length}, masked=${maskSensitive(apiKey)}).`
-                                    );
-                            } else {
-                                if (isDebug) {
-                                    logger.debug(
-                                        `[Jellyfin Test] .env regex failed to match. Raw .env content for ${jellyfinServerConfig.tokenEnvVar}:`
-                                    );
-                                    const lines = envText
-                                        .split('\n')
-                                        .filter(line =>
-                                            line.includes(jellyfinServerConfig.tokenEnvVar)
-                                        );
-                                    lines.forEach(line =>
-                                        logger.debug(`[Jellyfin Test] .env line: "${line}"`)
-                                    );
-
-                                    // Try a more flexible regex
-                                    const flexibleRe = new RegExp(
-                                        `${jellyfinServerConfig.tokenEnvVar}\\s*=\\s*(.*)`,
-                                        'm'
-                                    );
-                                    const flexMatch = envText.match(flexibleRe);
-                                    if (flexMatch) {
-                                        logger.debug(
-                                            `[Jellyfin Test] Flexible regex matched: "${flexMatch[1]}"`
-                                        );
-                                        apiKey = flexMatch[1]
-                                            .replace(/^["']/, '')
-                                            .replace(/["']$/, '')
-                                            .trim();
-                                        process.env[jellyfinServerConfig.tokenEnvVar] = apiKey;
-                                        logger.debug(
-                                            `[Jellyfin Test] Used flexible parsing, got key (len=${apiKey.length}, masked=${maskSensitive(apiKey)})`
-                                        );
-                                    }
-                                }
-                            }
-                        } catch (e) {
-                            if (isDebug)
-                                logger.debug('[Jellyfin Test] .env fallback failed:', e.message);
-                        }
-                    }
-                    if (!apiKey) {
-                        throw new ApiError(
-                            400,
-                            'Connection test failed: No new API key was provided, and no API key is configured on the server.'
-                        );
-                    }
-                } else {
-                    throw new ApiError(
-                        400,
-                        'Connection test failed: No API key provided and no Jellyfin server configuration found.'
-                    );
+            // Without a new API key, test with the stored one (server enabled or disabled)
+            const jellyfinServer = config.mediaServers.find(s => s.type === 'jellyfin');
+            let storedKey = getStoredSecret(jellyfinServer);
+            if (!storedKey && jellyfinServer?.tokenEnvVar) {
+                // process.env can lag behind when .env was edited by hand
+                try {
+                    storedKey = require('dotenv').parse(await readEnvFile())[
+                        jellyfinServer.tokenEnvVar
+                    ];
+                } catch (e) {
+                    logger.debug('[Jellyfin Test] Could not read .env:', e.message);
                 }
+            }
+            const apiKey = resolveSecret(req.body.apiKey, storedKey);
+            if (!apiKey) {
+                throw new ApiError(
+                    400,
+                    'Connection test failed: No new API key was provided, and no API key is configured on the server.'
+                );
             }
 
             const port = parseInt(portValue, 10);
@@ -1288,17 +1176,6 @@ module.exports = function createAdminConfigRouter({
             }
 
             try {
-                if (isDebug) {
-                    logger.debug(`[Jellyfin Test] About to create client with:`);
-                    logger.debug(`[Jellyfin Test] - hostname: ${hostname}`);
-                    logger.debug(`[Jellyfin Test] - port: ${port}`);
-                    logger.debug(
-                        `[Jellyfin Test] - apiKey length: ${apiKey ? apiKey.length : 0}, masked: ${maskSensitive(apiKey)}`
-                    );
-                    logger.debug(
-                        `[Jellyfin Test] - insecureHttps: ${typeof insecureHttps !== 'undefined' ? !!insecureHttps : process.env.JELLYFIN_INSECURE_HTTPS === 'true'}`
-                    );
-                }
                 const client = await createJellyfinClient({
                     hostname,
                     port,
@@ -1365,6 +1242,8 @@ module.exports = function createAdminConfigRouter({
      *     summary: Test RomM connection
      *     description: Validates RomM server credentials and connectivity
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1449,9 +1328,8 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            const { hostname, port, apiKey, tokenEnvVar, insecureHttps } = jellyfinServer;
-            const actualApiKey =
-                tokenEnvVar && process.env[tokenEnvVar] ? process.env[tokenEnvVar] : apiKey;
+            const { hostname, port, insecureHttps } = jellyfinServer;
+            const actualApiKey = getStoredSecret(jellyfinServer);
 
             if (!hostname || !actualApiKey) {
                 return res.json({
@@ -1498,7 +1376,7 @@ module.exports = function createAdminConfigRouter({
         '/api/admin/test-romm',
         isAuthenticated,
         asyncHandler(async (req, res) => {
-            let { url, username, password, insecureHttps } = req.body;
+            let { url, username, insecureHttps } = req.body;
 
             // Fallback to configured values if not provided in the request
             const config = await readConfig();
@@ -1511,43 +1389,7 @@ module.exports = function createAdminConfigRouter({
                 username = rommServerConfig.username;
             }
 
-            // Check if password is masked or placeholder
-            const isMaskedPassword =
-                password &&
-                (/^[•]+$/.test(password) ||
-                    password === 'EXISTING_TOKEN' ||
-                    password === 'EXISTING_PASSWORD');
-
-            if (!password || isMaskedPassword) {
-                // Try environment variable first (preferred), then config password
-                if (
-                    rommServerConfig?.passwordEnvVar &&
-                    process.env[rommServerConfig.passwordEnvVar]
-                ) {
-                    password = process.env[rommServerConfig.passwordEnvVar];
-                    logger.debug(
-                        `[RomM Test] Using password from env var: ${rommServerConfig.passwordEnvVar}`
-                    );
-                } else if (
-                    rommServerConfig?.password &&
-                    typeof rommServerConfig.password === 'string' &&
-                    rommServerConfig.password.length > 0
-                ) {
-                    // Only skip obvious placeholders
-                    const lowerPass = rommServerConfig.password.toLowerCase();
-                    if (
-                        lowerPass !== 'dummy' &&
-                        lowerPass !== 'password' &&
-                        lowerPass !== 'changeme' &&
-                        lowerPass !== 'placeholder'
-                    ) {
-                        password = rommServerConfig.password;
-                        logger.debug('[RomM Test] Using password from config.json');
-                    } else {
-                        logger.warn(`[RomM Test] Ignoring placeholder password: ${lowerPass}`);
-                    }
-                }
-            }
+            const password = resolveSecret(req.body.password, getStoredSecret(rommServerConfig));
             if (typeof insecureHttps === 'undefined' && rommServerConfig?.insecureHttps) {
                 insecureHttps = rommServerConfig.insecureHttps;
             }
@@ -1556,10 +1398,8 @@ module.exports = function createAdminConfigRouter({
                 url,
                 username: username ? '***' : undefined,
                 hasPassword: !!password,
-                passwordLength: password?.length || 0,
-                passwordType: typeof password,
                 insecureHttps,
-                usedFallback: !req.body.password && !!password,
+                usedStoredPassword: !!password && isSecretPlaceholder(req.body.password),
             });
 
             if (!url || !username || !password) {
@@ -1590,6 +1430,7 @@ module.exports = function createAdminConfigRouter({
                     username,
                     password,
                     basePath,
+                    protocol: urlObj.protocol.replace(':', ''),
                     insecureHttps: !!insecureHttps,
                     timeout: 15000,
                 });
@@ -1644,6 +1485,8 @@ module.exports = function createAdminConfigRouter({
      *     summary: Fetch available platforms from RomM
      *     description: Returns list of gaming platforms available in RomM server
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1673,7 +1516,7 @@ module.exports = function createAdminConfigRouter({
         '/api/admin/romm-platforms',
         isAuthenticated,
         asyncHandler(async (req, res) => {
-            let { url, username, password, insecureHttps } = req.body;
+            let { url, username, insecureHttps } = req.body;
 
             // Fallback to configured values if not provided in the request
             const config = await readConfig();
@@ -1686,43 +1529,7 @@ module.exports = function createAdminConfigRouter({
                 username = rommServerConfig.username;
             }
 
-            // Check if password is masked or placeholder
-            const isMaskedPassword =
-                password &&
-                (/^[•]+$/.test(password) ||
-                    password === 'EXISTING_TOKEN' ||
-                    password === 'EXISTING_PASSWORD');
-
-            if (!password || isMaskedPassword) {
-                // Try environment variable first (preferred), then config password
-                if (
-                    rommServerConfig?.passwordEnvVar &&
-                    process.env[rommServerConfig.passwordEnvVar]
-                ) {
-                    password = process.env[rommServerConfig.passwordEnvVar];
-                    logger.debug(
-                        `[RomM Platforms] Using password from env var: ${rommServerConfig.passwordEnvVar}`
-                    );
-                } else if (
-                    rommServerConfig?.password &&
-                    typeof rommServerConfig.password === 'string' &&
-                    rommServerConfig.password.length > 0
-                ) {
-                    // Only skip obvious placeholders
-                    const lowerPass = rommServerConfig.password.toLowerCase();
-                    if (
-                        lowerPass !== 'dummy' &&
-                        lowerPass !== 'password' &&
-                        lowerPass !== 'changeme' &&
-                        lowerPass !== 'placeholder'
-                    ) {
-                        password = rommServerConfig.password;
-                        logger.debug('[RomM Platforms] Using password from config.json');
-                    } else {
-                        logger.warn(`[RomM Platforms] Ignoring placeholder password: ${lowerPass}`);
-                    }
-                }
-            }
+            const password = resolveSecret(req.body.password, getStoredSecret(rommServerConfig));
             if (typeof insecureHttps === 'undefined' && rommServerConfig?.insecureHttps) {
                 insecureHttps = rommServerConfig.insecureHttps;
             }
@@ -1732,7 +1539,7 @@ module.exports = function createAdminConfigRouter({
                 username: username ? '***' : undefined,
                 hasPassword: !!password,
                 insecureHttps,
-                usedFallback: !req.body.password && !!password,
+                usedStoredPassword: !!password && isSecretPlaceholder(req.body.password),
             });
 
             if (!url || !username || !password) {
@@ -1763,6 +1570,7 @@ module.exports = function createAdminConfigRouter({
                     username,
                     password,
                     basePath,
+                    protocol: urlObj.protocol.replace(':', ''),
                     insecureHttps: !!insecureHttps,
                     timeout: 15000,
                 });

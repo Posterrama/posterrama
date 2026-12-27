@@ -316,7 +316,7 @@ class CapabilityRegistry {
             icon: 'mdi:skip-previous',
             availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
-                return wsHub.sendCommand(deviceId, { type: 'playback.previous', payload: {} });
+                return wsHub.sendCommand(deviceId, { type: 'playback.prev', payload: {} });
             },
         });
 
@@ -337,6 +337,22 @@ class CapabilityRegistry {
      */
     registerPowerCapabilities() {
         const wsHub = require('./wsHub');
+        const deviceStore = require('./deviceStore');
+
+        // The display itself reports its power state only with the next heartbeat. Without this
+        // the switch in Home Assistant jumps back until then.
+        const setPower = async (deviceId, on) => {
+            const type = on ? 'power.on' : 'power.off';
+            const sent = await wsHub.sendCommand(deviceId, { type, payload: {} });
+            if (!sent) return sent;
+            const device = await deviceStore.getById(deviceId);
+            if (device) {
+                await deviceStore.patchDevice(deviceId, {
+                    currentState: { ...device.currentState, poweredOff: !on },
+                });
+            }
+            return sent;
+        };
 
         this.register('power.toggle', {
             name: 'Power',
@@ -345,8 +361,7 @@ class CapabilityRegistry {
             icon: 'mdi:power',
             commandHandler: (deviceId, value) => {
                 // For switches, value is 'ON' or 'OFF'
-                const type = value === 'OFF' ? 'power.off' : 'power.on';
-                return wsHub.sendCommand(deviceId, { type, payload: {} });
+                return setPower(deviceId, value !== 'OFF');
             },
             stateGetter: device => {
                 // Switch state: true = ON (powered on), false = OFF (powered off)
@@ -363,7 +378,7 @@ class CapabilityRegistry {
                 return device.currentState?.poweredOff === true;
             },
             commandHandler: deviceId => {
-                return wsHub.sendCommand(deviceId, { type: 'power.on', payload: {} });
+                return setPower(deviceId, true);
             },
         });
 
@@ -376,7 +391,7 @@ class CapabilityRegistry {
                 return device.currentState?.poweredOff !== true;
             },
             commandHandler: deviceId => {
-                return wsHub.sendCommand(deviceId, { type: 'power.off', payload: {} });
+                return setPower(deviceId, false);
             },
         });
     }
@@ -619,7 +634,7 @@ class CapabilityRegistry {
                 'Feature Presentation',
             ];
             try {
-                const config = require('../config');
+                const config = require('../config/');
                 const headerList = config?.config?.cinema?.presets?.headerTexts;
                 const footerList = config?.config?.cinema?.presets?.footerTexts;
                 const headerRaw = Array.isArray(headerList) ? headerList : [];
@@ -706,7 +721,8 @@ class CapabilityRegistry {
             min: 0,
             max: 10,
             step: 1,
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
+            // No transition uses it; not offering it also removes it from Home Assistant
+            availableWhen: () => false,
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, { effectPauseTime: parseInt(value) });
             },
@@ -1955,8 +1971,8 @@ class CapabilityRegistry {
                 return true;
             },
             stateGetter: device => {
-                const p = this.getCinemaSetting(device, 'nowPlaying.priority', null);
-                return p ? String(p) : 'global';
+                // Only what this display overrides, otherwise 'global' could never show
+                return String(device.settingsOverride?.cinema?.nowPlaying?.priority || 'global');
             },
         });
 
@@ -1968,7 +1984,7 @@ class CapabilityRegistry {
             affectsDiscovery: true,
             optionsGetter: device => {
                 const selected = String(
-                    this.getCinemaSetting(device, 'nowPlaying.filterUser', '') || ''
+                    device.settingsOverride?.cinema?.nowPlaying?.filterUser || ''
                 ).trim();
                 const users = [];
 
@@ -1985,8 +2001,10 @@ class CapabilityRegistry {
                 }
 
                 try {
-                    const poller = global.__posterramaSessionsPoller;
-                    const sessions = poller?.getSessions?.()?.sessions || [];
+                    const sessions = [
+                        global.__posterramaSessionsPoller,
+                        global.__posterramaJellyfinSessionsPoller,
+                    ].flatMap(poller => poller?.getSessions?.()?.sessions || []);
                     sessions.forEach(s => {
                         const u = s?.User?.title || s?.username;
                         if (u) users.push(String(u).trim());
@@ -1998,12 +2016,13 @@ class CapabilityRegistry {
                     a.localeCompare(b)
                 );
                 const list = selected && !uniq.includes(selected) ? [selected, ...uniq] : uniq;
-                return list.length ? list : selected ? [selected] : [''];
+                // Without a way back, a chosen user could never be cleared
+                return ['global', ...list.filter(name => name !== 'global')];
             },
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: async (deviceId, value) => {
                 const user = String(value || '').trim();
-                if (!user) {
+                if (!user || user === 'global') {
                     await applyAndPersistSettingsWithDeletes(
                         deviceId,
                         { cinema: { nowPlaying: {} } },
@@ -2017,7 +2036,7 @@ class CapabilityRegistry {
                 return true;
             },
             stateGetter: device => {
-                return this.getCinemaSetting(device, 'nowPlaying.filterUser', '') || '';
+                return device.settingsOverride?.cinema?.nowPlaying?.filterUser || 'global';
             },
         });
 
@@ -2576,15 +2595,6 @@ class CapabilityRegistry {
                 if (lastSeen && (now.getTime() - lastSeen.getTime()) / 1000 < 60) return 'online';
                 return 'offline';
             },
-        });
-
-        // Preset
-        this.register('device.preset', {
-            name: 'Preset',
-            category: 'sensor',
-            entityType: 'sensor',
-            icon: 'mdi:palette',
-            stateGetter: device => device.preset || 'Default',
         });
 
         // Location

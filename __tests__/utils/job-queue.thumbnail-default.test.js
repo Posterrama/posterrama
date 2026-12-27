@@ -9,6 +9,7 @@ describe('JobQueue thumbnail default-on when config flag missing', () => {
     let tmpRoot;
 
     beforeAll(() => {
+        process.env.API_ACCESS_TOKEN = 'test-token';
         originalConfig = fs.readFileSync(configPath, 'utf-8');
         const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
         tmpRoot = path.join('/tmp', `posterpack-gen-default-${unique}`);
@@ -24,6 +25,7 @@ describe('JobQueue thumbnail default-on when config flag missing', () => {
     });
 
     afterAll(() => {
+        delete process.env.API_ACCESS_TOKEN;
         fs.writeFileSync(configPath, originalConfig);
         try {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -55,6 +57,7 @@ describe('JobQueue thumbnail default-on when config flag missing', () => {
 
         const res = await require('supertest')(app)
             .post('/api/local/generate-posterpack')
+            .set('Authorization', 'Bearer test-token')
             .set('Content-Type', 'application/json')
             .send({
                 sourceType: 'local',

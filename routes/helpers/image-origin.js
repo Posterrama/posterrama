@@ -1,0 +1,395 @@
+/**
+ * Decides where the public /image proxy may fetch from, and fetches it.
+ *
+ * The proxy needs no login, so it must never reach anything else than the configured media
+ * servers and the known artwork hosts, and must only ever return raster images.
+ */
+
+const https = require('https');
+const nodeFetch = require('node-fetch');
+
+const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
+
+// Artwork hosts that end up in item data: TMDB (own source), and the metadata providers that
+// Plex, Jellyfin and RomM pass on as absolute URLs. A host also matches its subdomains.
+const ARTWORK_HOSTS = [
+    'tmdb.org',
+    'thetvdb.com',
+    'fanart.tv',
+    'plex.tv',
+    'media-amazon.com',
+    'coverartarchive.org',
+    'igdb.com',
+    'steamgriddb.com',
+    'mobygames.com',
+    'screenscraper.fr',
+    'retroachievements.org',
+    'launchbox-app.com',
+];
+
+const HTTPS_PORTS = {
+    plex: ['443'],
+    jellyfin: ['443', '8920'],
+    romm: ['443', '8443'],
+};
+
+// Only image endpoints: the request carries the server's token, and media servers also act on
+// plain GET requests (library scans, watched state, ...).
+const IMAGE_PATHS = {
+    plex: /^\/(library\/(metadata|collections|parts|media|people)\/|library\/sections\/[^/]+\/(composite|thumb|art)\b|playlists\/[^/]+\/composite\b|composite\/|photo\/|:\/resources\/)/i,
+    jellyfin: /\/(Images|UserImage)(\/|$)/i,
+    romm: /^\/(assets|api\/raw\/assets)\//i,
+};
+const PLEX_ACTIONS =
+    /\/(refresh|analyze|match|unmatch|merge|split|rate|scrobble|unscrobble|progress|timeline)(\/|$)/i;
+
+class ImageProxyError extends Error {
+    constructor(reason, message, details = {}) {
+        super(message);
+        this.name = 'ImageProxyError';
+        this.reason = reason;
+        this.details = details;
+    }
+}
+
+function normalizeBasePath(pathname) {
+    const trimmed = (pathname || '').replace(/\/+$/, '');
+    return trimmed && !trimmed.startsWith('/') ? `/${trimmed}` : trimmed;
+}
+
+/**
+ * Work out the base URL of a media server, the same way the API clients do: https on the
+ * server's usual TLS ports, otherwise the protocol written in the hostname, otherwise http.
+ *
+ * @param {object} server - Entry from config.mediaServers
+ * @returns {{origin: string, hostname: string, port: string, basePath: string, insecure: boolean}|null}
+ */
+function resolveServerBase(server) {
+    if (!server) return null;
+    let raw = String((server.type === 'romm' ? server.url : server.hostname) || '').trim();
+    if (!raw) return null;
+
+    const hasProtocol = /^https?:\/\//i.test(raw);
+    let port = server.port ? String(server.port) : '';
+    if (!hasProtocol) {
+        const secure =
+            server.protocol === 'https' ||
+            (HTTPS_PORTS[server.type] || []).includes(port) ||
+            (server.type === 'plex' && process.env.PLEX_USE_HTTPS === 'true');
+        raw = `${secure ? 'https' : 'http'}://${raw}`;
+    }
+
+    let url;
+    try {
+        url = new URL(raw);
+    } catch (_) {
+        return null;
+    }
+    if (server.type === 'romm') {
+        port = url.port;
+        if (port && HTTPS_PORTS.romm.includes(port)) url.protocol = 'https:';
+    } else {
+        if (port) url.port = port;
+        // The API clients talk https on these ports, whatever the hostname says
+        if ((HTTPS_PORTS[server.type] || []).includes(port) && url.protocol === 'http:') {
+            url.protocol = 'https:';
+            url.port = port;
+        }
+    }
+
+    const insecureEnv = { jellyfin: 'JELLYFIN_INSECURE_HTTPS', romm: 'ROMM_INSECURE_HTTPS' };
+    return {
+        origin: url.origin,
+        hostname: url.hostname.toLowerCase(),
+        port: url.port || (url.protocol === 'https:' ? '443' : '80'),
+        basePath: normalizeBasePath(server.basePath || url.pathname),
+        insecure: server.insecureHttps === true || process.env[insecureEnv[server.type]] === 'true',
+    };
+}
+
+function secretFor(server) {
+    if (server.type === 'romm') {
+        return server.passwordEnvVar && process.env[server.passwordEnvVar]
+            ? process.env[server.passwordEnvVar]
+            : server.password;
+    }
+    return server.token || process.env[server.tokenEnvVar];
+}
+
+function authHeaders(server) {
+    const secret = secretFor(server);
+    if (server.type === 'plex') return { 'X-Plex-Token': secret };
+    if (server.type === 'jellyfin') {
+        // Jellyfin 12 only accepts the first, Emby only the second
+        return { Authorization: `MediaBrowser Token="${secret}"`, 'X-Emby-Token': secret };
+    }
+    const basic = Buffer.from(`${server.username}:${secret}`).toString('base64');
+    return { Authorization: `Basic ${basic}` };
+}
+
+/**
+ * Build the request for an image path on a configured media server.
+ *
+ * @param {object} server - Entry from config.mediaServers
+ * @param {string} imagePath - Path (and query) as stored in the item
+ * @param {{quality?: number, width?: number}} size - Requested size; default is full quality
+ * @returns {{url: string, headers: object, insecure: boolean}}
+ */
+function buildServerImageRequest(server, imagePath, { quality = 100, width = 0 } = {}) {
+    const incomplete = { plex: 'plexIncomplete', jellyfin: 'jellyfinIncomplete' };
+    if (!IMAGE_PATHS[server.type]) {
+        throw new ImageProxyError('unsupportedServer', 'Unsupported server type', {
+            serverType: server.type,
+        });
+    }
+    const base = resolveServerBase(server);
+    const portKnown = server.type === 'romm' || server.port;
+    if (!base || !portKnown || !secretFor(server)) {
+        throw new ImageProxyError(
+            incomplete[server.type] || 'unsupportedServer',
+            'Connection details incomplete'
+        );
+    }
+
+    if (!imagePath.startsWith('/') || /^\/[/\\]/.test(imagePath) || imagePath.includes('\\')) {
+        throw new ImageProxyError('blocked', 'Image path must be an absolute path');
+    }
+    const withBase =
+        base.basePath && imagePath !== base.basePath && !imagePath.startsWith(`${base.basePath}/`)
+            ? base.basePath + imagePath
+            : imagePath;
+    const url = new URL(withBase, base.origin);
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.basePath)) {
+        throw new ImageProxyError('blocked', 'Image path leaves the media server');
+    }
+    const serverPath = url.pathname.slice(base.basePath.length);
+    if (
+        !IMAGE_PATHS[server.type].test(serverPath) ||
+        (server.type === 'plex' && PLEX_ACTIONS.test(serverPath))
+    ) {
+        throw new ImageProxyError('blocked', 'Not an image path');
+    }
+
+    // The credential travels in a header only
+    for (const key of ['api_key', 'ApiKey', 'X-Plex-Token', 'X-Emby-Token']) {
+        url.searchParams.delete(key);
+    }
+
+    const fullQuality = quality >= 50 && width === 0;
+    let target = url;
+    if (server.type === 'plex' && !fullQuality) {
+        const thumbWidth = width || 400;
+        target = new URL(`${base.basePath}/photo/:/transcode`, base.origin);
+        target.search = new URLSearchParams({
+            width: String(thumbWidth),
+            height: String(Math.round(thumbWidth * 1.5)), // Poster aspect ratio
+            minSize: '1',
+            upscale: '0',
+            url: serverPath + url.search,
+        }).toString();
+    } else if (server.type === 'jellyfin') {
+        const defaults = fullQuality
+            ? { maxWidth: 1000, maxHeight: 1500, quality: 100 }
+            : { maxWidth: width || 400, quality: Math.max(quality, 50) };
+        const present = new Set([...url.searchParams.keys()].map(k => k.toLowerCase()));
+        for (const [key, value] of Object.entries(defaults)) {
+            if (!present.has(key.toLowerCase())) url.searchParams.set(key, String(value));
+        }
+    }
+    return { url: target.href, headers: authHeaders(server), insecure: base.insecure };
+}
+
+function effectivePort(url) {
+    return url.port || (url.protocol === 'https:' ? '443' : '80');
+}
+
+/** The configured server a URL points at (same host and port), if any. */
+function findServerForUrl(url, servers) {
+    const hostname = url.hostname.toLowerCase();
+    const port = effectivePort(url);
+    for (const server of servers || []) {
+        const base = resolveServerBase(server);
+        if (base && base.hostname === hostname && base.port === port) return { server, base };
+    }
+    return null;
+}
+
+function isArtworkHost(url) {
+    if (!['80', '443'].includes(effectivePort(url))) return false;
+    const hostname = url.hostname.toLowerCase();
+    const extra = String(process.env.IMAGE_PROXY_ALLOWED_HOSTS || '')
+        .split(',')
+        .map(h => h.trim().toLowerCase())
+        .filter(Boolean);
+    return [...ARTWORK_HOSTS, ...extra].some(h => hostname === h || hostname.endsWith(`.${h}`));
+}
+
+/**
+ * Check a direct image URL against the allow-list.
+ *
+ * @param {string} rawUrl
+ * @param {Array<object>} servers - config.mediaServers
+ * @returns {{url: string, headers: object, insecure: boolean}}
+ */
+function buildDirectImageRequest(rawUrl, servers) {
+    const url = new URL(rawUrl);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) {
+        throw new ImageProxyError('blocked', 'URL not allowed', { host: url.hostname });
+    }
+    const match = findServerForUrl(url, servers);
+    if (match) {
+        const serverPath = url.pathname.startsWith(match.base.basePath)
+            ? url.pathname.slice(match.base.basePath.length)
+            : url.pathname;
+        const pattern = IMAGE_PATHS[match.server.type];
+        if (
+            !pattern?.test(serverPath) ||
+            (match.server.type === 'plex' && PLEX_ACTIONS.test(serverPath))
+        ) {
+            throw new ImageProxyError('blocked', 'Not an image path', { host: url.hostname });
+        }
+        return { url: url.href, headers: {}, insecure: match.base.insecure };
+    }
+    if (isArtworkHost(url)) return { url: url.href, headers: {}, insecure: false };
+    throw new ImageProxyError('blocked', 'Host is not a configured media server or artwork host', {
+        host: url.hostname,
+    });
+}
+
+const EXTENSION_BY_TYPE = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/pjpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+    'image/avif': '.avif',
+    'image/bmp': '.bmp',
+    'image/x-icon': '.ico',
+    'image/vnd.microsoft.icon': '.ico',
+};
+const TYPE_BY_EXTENSION = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif',
+    '.bmp': 'image/bmp',
+    '.ico': 'image/x-icon',
+};
+
+function sniffExtension(buffer) {
+    if (buffer.length < 12) return null;
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return '.jpg';
+    if (buffer.readUInt32BE(0) === 0x89504e47) return '.png';
+    const ascii = buffer.toString('latin1', 0, 12);
+    if (ascii.startsWith('GIF8')) return '.gif';
+    if (ascii.startsWith('RIFF') && ascii.endsWith('WEBP')) return '.webp';
+    if (ascii.slice(4) === 'ftypavif' || ascii.slice(4) === 'ftypavis') return '.avif';
+    return null;
+}
+
+/** File extension for a raster image response, or null when it is anything else. */
+function imageExtension(contentType, buffer) {
+    const declared = String(contentType || '')
+        .split(';')[0]
+        .trim()
+        .toLowerCase();
+    return sniffExtension(buffer) || EXTENSION_BY_TYPE[declared] || null;
+}
+
+const insecureAgent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
+
+async function readBody(body, expectedLength) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of body) {
+        size += chunk.length;
+        if (size > MAX_IMAGE_BYTES) {
+            body.destroy?.();
+            throw new ImageProxyError('invalidContent', 'Image is too large');
+        }
+        chunks.push(chunk);
+    }
+    if (expectedLength && size < expectedLength) {
+        throw new Error(`Incomplete image: ${size} of ${expectedLength} bytes`);
+    }
+    return Buffer.concat(chunks);
+}
+
+/**
+ * Fetch an image completely, following redirects only to places the proxy may reach itself.
+ *
+ * @param {{url: string, headers: object, insecure: boolean}} request
+ * @param {{servers: Array<object>, timeoutMs: number, fetch?: Function}} options
+ * @returns {Promise<{buffer: Buffer, extension: string, contentType: string}>}
+ */
+async function fetchImage(request, { servers, timeoutMs, fetch = nodeFetch }) {
+    const signal = AbortSignal.timeout(timeoutMs);
+    let current = request;
+
+    for (let hop = 0; ; hop++) {
+        const isHttps = current.url.startsWith('https:');
+        const response = await fetch(current.url, {
+            method: 'GET',
+            headers: current.headers,
+            redirect: 'manual',
+            signal,
+            ...(isHttps && current.insecure ? { agent: insecureAgent } : {}),
+        });
+
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+            response.body?.destroy?.();
+            const location = response.headers.get('location');
+            if (!location || hop >= MAX_REDIRECTS) {
+                throw new ImageProxyError('httpError', 'Too many or invalid redirects', {
+                    status: response.status,
+                });
+            }
+            const from = new URL(current.url);
+            const next = new URL(location, from);
+            if (next.origin === from.origin) {
+                current = { ...current, url: next.href };
+            } else if (
+                next.hostname === from.hostname &&
+                next.protocol === 'https:' &&
+                !next.username
+            ) {
+                // http to https on the same host: the credential stays with the server
+                current = { ...current, url: next.href };
+            } else {
+                current = buildDirectImageRequest(next.href, servers);
+            }
+            continue;
+        }
+
+        if (!response.ok) {
+            response.body?.destroy?.();
+            throw new ImageProxyError('httpError', 'Image request failed', {
+                status: response.status,
+            });
+        }
+
+        const encoded = response.headers.get('content-encoding');
+        const length = encoded ? 0 : Number(response.headers.get('content-length')) || 0;
+        const buffer = await readBody(response.body, length);
+        const extension = imageExtension(response.headers.get('content-type'), buffer);
+        if (!extension) {
+            throw new ImageProxyError('invalidContent', 'Response is not a supported image', {
+                contentType: response.headers.get('content-type'),
+            });
+        }
+        return { buffer, extension, contentType: TYPE_BY_EXTENSION[extension] };
+    }
+}
+
+module.exports = {
+    ImageProxyError,
+    TYPE_BY_EXTENSION,
+    resolveServerBase,
+    buildServerImageRequest,
+    buildDirectImageRequest,
+    fetchImage,
+};

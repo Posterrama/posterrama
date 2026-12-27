@@ -12,10 +12,7 @@
         <link rel="stylesheet" href="/admin.css" />
         <link
             rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-            integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
-            crossorigin="anonymous"
-            referrerpolicy="no-referrer"
+            href="/vendor/fontawesome/css/all.min.css"
         />
     </head>
     <body>
@@ -36,6 +33,7 @@
 
                     <form action="/admin/2fa-verify" method="POST" class="form-compact">
                         <div class="form-group">
+                            <label for="totp_code">Verification code</label>
                             <input
                                 type="text"
                                 id="totp_code"
@@ -72,7 +70,10 @@
                 const urlParams = new URLSearchParams(window.location.search);
 
                 if (urlParams.has('error')) {
-                    errorMessageContainer.textContent = 'Invalid or expired code. Please try again.';
+                    errorMessageContainer.textContent =
+                        urlParams.get('error') === 'rate_limited'
+                            ? 'Too many attempts. Please wait a few minutes and try again.'
+                            : 'Invalid or expired code. Please try again.';
                     errorMessageContainer.classList.add('show');
 
                     // Clear the input and focus it for a quick retry

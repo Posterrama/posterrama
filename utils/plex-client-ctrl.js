@@ -6,6 +6,7 @@
  * object-oriented interface to the Plex Media Server API.
  */
 const logger = require('./logger');
+const { qualityFromSize } = require('./video-quality');
 
 // Cache for ESM import
 let PlexServerClass = null;
@@ -50,7 +51,12 @@ async function createModernPlexClient({ hostname, port, token, timeout }) {
     }
 
     // Construct base URL
-    const protocol = process.env.PLEX_USE_HTTPS === 'true' ? 'https' : 'http';
+    // Same rule as the image proxy (routes/helpers/image-origin.js)
+    const secure =
+        /^\s*https:\/\//i.test(hostname) ||
+        String(port) === '443' ||
+        process.env.PLEX_USE_HTTPS === 'true';
+    const protocol = secure ? 'https' : 'http';
     const baseurl = `${protocol}://${sanitizedHostname}:${port}`;
 
     try {
@@ -66,8 +72,71 @@ async function createModernPlexClient({ hostname, port, token, timeout }) {
         return plex;
     } catch (error) {
         logger.error(`Failed to connect to Plex server at ${baseurl}: ${error.message}`);
+        // fetch hides the reason (ECONNREFUSED, ENOTFOUND, ...) in nested causes
+        for (let cause = error; cause && !error.code; cause = cause.cause) {
+            if (cause.code) error.code = cause.code;
+        }
         throw error;
     }
+}
+
+/**
+ * Plex reports timestamps in epoch seconds; @ctrl/plex turns them into Date objects.
+ * @param {Date|number|string|undefined} value
+ * @returns {number|undefined} Epoch seconds
+ */
+function toEpochSeconds(value) {
+    const seconds = value instanceof Date ? Math.floor(value.getTime() / 1000) : Number(value);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/**
+ * Convert a library item to the metadata format of the Plex API
+ * @param {object} item - Item with the property names of @ctrl/plex
+ * @returns {object} Legacy metadata object
+ */
+function toLegacyItem(item) {
+    return {
+        ratingKey: item.ratingKey,
+        key: item.key,
+        guid: item.guid,
+        type: item.type,
+        title: item.title,
+        titleSort: item.titleSort,
+        summary: item.summary,
+        rating: item.rating,
+        year: item.year,
+        thumb: item.thumb,
+        art: item.art,
+        duration: item.duration,
+        addedAt: toEpochSeconds(item.addedAt),
+        updatedAt: toEpochSeconds(item.updatedAt),
+        contentRating: item.contentRating,
+        studio: item.studio,
+        tagline: item.tagline,
+        // Media array (needed for quality detection)
+        Media:
+            item.media?.map(m => {
+                // @ctrl/plex leaves out Plex's own videoResolution
+                const quality = qualityFromSize(m.width, m.height);
+                const videoResolution = quality ? quality.toLowerCase().replace('p', '') : null;
+
+                return {
+                    videoResolution: videoResolution,
+                    videoCodec: m.videoCodec,
+                    audioCodec: m.audioCodec,
+                    audioChannels: m.audioChannels,
+                    width: m.width,
+                    height: m.height,
+                    bitrate: m.bitrate,
+                };
+            }) || [],
+        Genre: item.genres?.map(g => ({ tag: g.tag })) || [],
+        Director: item.directors?.map(d => ({ tag: d.tag })) || [],
+        Writer: item.writers?.map(w => ({ tag: w.tag })) || [],
+        Role: item.roles?.map(r => ({ tag: r.tag })) || [],
+        Country: item.countries?.map(c => ({ tag: c.tag })) || [],
+    };
 }
 
 /**
@@ -130,9 +199,43 @@ class PlexClientAdapter {
             }
 
             // Section content query: /library/sections/{id}/all
-            const sectionMatch = path.match(/^\/library\/sections\/(\d+)\/all/);
+            const sectionMatch = path.match(/^\/library\/sections\/(\d+)\/all(?:\?(.*))?$/);
             if (sectionMatch) {
-                const sectionId = sectionMatch[1];
+                const [, sectionId, queryString] = sectionMatch;
+                const params = new URLSearchParams(queryString || '');
+
+                // Page of a section: let the server do the paging instead of loading everything
+                if (params.has('X-Plex-Container-Start') || params.has('X-Plex-Container-Size')) {
+                    if (!params.has('X-Plex-Container-Start')) {
+                        params.set('X-Plex-Container-Start', '0');
+                    }
+                    const data = await this.plex.query(
+                        `/library/sections/${sectionId}/all?${params}`
+                    );
+                    const container = data?.MediaContainer || {};
+                    const page = container.Metadata || [];
+                    const start = Number(params.get('X-Plex-Container-Start')) || 0;
+
+                    return {
+                        MediaContainer: {
+                            size: page.length,
+                            totalSize: Number(container.totalSize ?? start + page.length),
+                            Metadata: page.map(item =>
+                                toLegacyItem({
+                                    ...item,
+                                    key: item.key?.replace('/children', ''),
+                                    media: item.Media,
+                                    genres: item.Genre,
+                                    directors: item.Director,
+                                    writers: item.Writer,
+                                    roles: item.Role,
+                                    countries: item.Country,
+                                })
+                            ),
+                        },
+                    };
+                }
+
                 const library = await this.plex.library();
                 const section = await library.sectionByID(sectionId);
                 const items = await section.all();
@@ -142,58 +245,7 @@ class PlexClientAdapter {
                     MediaContainer: {
                         size: items.length,
                         totalSize: items.length, // Important: needed for library counts in admin
-                        Metadata: items.map(item => ({
-                            ratingKey: item.ratingKey,
-                            key: item.key,
-                            guid: item.guid,
-                            type: item.type,
-                            title: item.title,
-                            titleSort: item.titleSort,
-                            summary: item.summary,
-                            rating: item.rating,
-                            year: item.year,
-                            thumb: item.thumb,
-                            art: item.art,
-                            duration: item.duration,
-                            addedAt: item.addedAt,
-                            updatedAt: item.updatedAt,
-                            contentRating: item.contentRating,
-                            studio: item.studio,
-                            tagline: item.tagline,
-                            // Media array (needed for quality detection)
-                            Media:
-                                item.media?.map(m => {
-                                    // Derive videoResolution from height (like Plex does)
-                                    let videoResolution = null;
-                                    if (m.height) {
-                                        const h = Number(m.height);
-                                        if (h >= 2160) videoResolution = '4k';
-                                        else if (h >= 1080) videoResolution = '1080';
-                                        else if (h >= 720) videoResolution = '720';
-                                        else videoResolution = 'sd';
-                                    }
-
-                                    return {
-                                        videoResolution: videoResolution,
-                                        videoCodec: m.videoCodec,
-                                        audioCodec: m.audioCodec,
-                                        audioChannels: m.audioChannels,
-                                        width: m.width,
-                                        height: m.height,
-                                        bitrate: m.bitrate,
-                                    };
-                                }) || [],
-                            // Genre mapping
-                            Genre: item.genres?.map(g => ({ tag: g.tag })) || [],
-                            // Director mapping
-                            Director: item.directors?.map(d => ({ tag: d.tag })) || [],
-                            // Writer mapping
-                            Writer: item.writers?.map(w => ({ tag: w.tag })) || [],
-                            // Role/Actor mapping
-                            Role: item.roles?.map(r => ({ tag: r.tag })) || [],
-                            // Country mapping
-                            Country: item.countries?.map(c => ({ tag: c.tag })) || [],
-                        })),
+                        Metadata: items.map(toLegacyItem),
                     },
                 };
             }

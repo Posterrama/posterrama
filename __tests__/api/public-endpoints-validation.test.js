@@ -354,13 +354,13 @@ describe('Public API Endpoints Validation', () => {
     });
 
     describe('Security Validation', () => {
-        test('should have proper CORS headers', async () => {
+        test('should not send CORS headers to origins that are not listed in CORS_ORIGINS', async () => {
             const res = await request(app)
                 .get('/get-config')
                 .set('Origin', 'http://localhost:3000')
                 .expect(200);
 
-            expect(res.headers).toHaveProperty('access-control-allow-origin');
+            expect(res.headers).not.toHaveProperty('access-control-allow-origin');
         });
 
         test('should sanitize response headers', async () => {

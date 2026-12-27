@@ -23,32 +23,11 @@
         return n;
     };
 
-    // Working state to persist changes across section switches (until Save)
+    // Unsaved choices of this page. Kept in memory only: after a reload the form shows the stored
+    // settings, also when these were changed elsewhere (another tab, a restored backup).
+    let workingState = { presets: {} };
     function getWorkingState() {
-        try {
-            let s = window.__cinemaWorkingState;
-            if (!s) {
-                const fromSS = sessionStorage.getItem('cinemaWorkingState');
-                s = fromSS ? JSON.parse(fromSS) : {};
-                window.__cinemaWorkingState = s;
-            }
-            if (!s.presets) s.presets = {};
-            return s;
-        } catch (_) {
-            // failed to parse working state from sessionStorage; start fresh
-            window.__cinemaWorkingState = { presets: {} };
-            return window.__cinemaWorkingState;
-        }
-    }
-    function saveWorkingState() {
-        try {
-            sessionStorage.setItem(
-                'cinemaWorkingState',
-                JSON.stringify(window.__cinemaWorkingState || {})
-            );
-        } catch (_) {
-            // swallow manage modal wiring errors (non-critical UI enhancement)
-        }
+        return workingState;
     }
 
     /**
@@ -211,6 +190,7 @@
                 ...(getItems() || []).filter(p => !systemPresets.includes(p)),
             ];
 
+            const notice = message => window.showToast?.(message, 'warning');
             let selected = '';
             const renderList = () => {
                 const items = getItems() || [];
@@ -250,9 +230,9 @@
             };
             const onAdd = () => {
                 const val = (inputEl.value || '').trim();
-                if (!val) return;
+                if (!val) return notice('Type a text first');
                 // Don't allow adding system preset names as custom
-                if (systemPresets.includes(val)) return;
+                if (systemPresets.includes(val)) return notice(`"${val}" is a built-in text`);
                 const cur = getItems() || [];
                 if (!cur.includes(val)) {
                     const next = [...cur, val];
@@ -272,15 +252,15 @@
             };
             const onRename = () => {
                 const val = (inputEl.value || '').trim();
-                if (!val || !selected) return;
+                if (!selected) return notice('Select a text to rename');
+                if (!val) return notice('Type the new text first');
                 // Don't allow renaming to system preset names
-                if (systemPresets.includes(val)) return;
+                if (systemPresets.includes(val)) return notice(`"${val}" is a built-in text`);
                 const cur = getItems() || [];
                 const idx = cur.indexOf(selected);
-                if (idx < 0) return;
+                if (idx < 0) return notice('Select a text to rename');
                 if (cur.includes(val) && val !== selected) {
-                    // avoid duplicate names by early-return
-                    return;
+                    return notice(`"${val}" already exists`);
                 }
                 const next = [...cur];
                 next[idx] = val;
@@ -295,9 +275,9 @@
                 }
             };
             const onDelete = async () => {
-                if (!selected) return;
+                if (!selected) return notice('Select a text to delete');
                 const cur = getItems() || [];
-                if (!cur.includes(selected)) return;
+                if (!cur.includes(selected)) return notice('Select a text to delete');
                 const ok = await confirmActionShim({
                     title: 'Delete Text',
                     message: `Remove “${selected}” from custom presets?`,
@@ -333,7 +313,8 @@
                 }
             };
 
-            titleEl.innerHTML = `<i class="fas fa-list"></i> ${title}`;
+            titleEl.innerHTML = '<i class="fas fa-list"></i> ';
+            titleEl.append(title);
             if (inputLabel) inputLabel.textContent = contextLabel;
             if (inputEl) inputEl.placeholder = placeholder;
             selected = (selectEl?.value || '').trim();
@@ -362,12 +343,13 @@
     async function loadAdminConfig() {
         try {
             const r = await fetch('/api/admin/config', { credentials: 'include' });
-            const j = await r.json();
-            return j?.config || {};
+            const j = r.ok ? await r.json() : null;
+            if (j?.config) return j.config;
+            console.error('Cinema UI: failed to load config', r.status);
         } catch (e) {
             console.error('Cinema UI: failed to load config', e);
-            return {};
         }
+        return null;
     }
     // Note: Saving is handled by the main Display Save button in admin.js.
     // This module only collects values and updates UI; no direct POSTs here.
@@ -385,6 +367,9 @@
         'Home Cinema',
         'Feature Presentation',
     ];
+
+    // Settings without a control in this form. They are saved back unchanged.
+    const stored = { ambilight: undefined, hideAllUI: undefined, selectedPreset: '' };
 
     // Local working state for user presets (shared between header and footer)
     let userTextPresets = [];
@@ -606,7 +591,6 @@
                     } else {
                         ws.header.contextHeaders[key] = val;
                     }
-                    saveWorkingState();
                 });
             });
         };
@@ -657,7 +641,6 @@
             ws.header = ws.header || {};
             ws.header.contextHeaders = ws.header.contextHeaders || {};
             ws.header.contextHeaders.priorityOrder = [...priorityOrder];
-            saveWorkingState();
             // Mark as unsaved changes
             markCinemaSettingsDirty();
         });
@@ -899,7 +882,6 @@
                 ws.header = ws.header || {};
                 ws.header.contextHeaders = ws.header.contextHeaders || {};
                 ws.header.contextHeaders.default = defaultSel.value;
-                saveWorkingState();
             });
         }
 
@@ -948,7 +930,6 @@
             ws.header = ws.header || {};
             ws.header.contextHeaders = ws.header.contextHeaders || {};
             ws.header.contextHeaders.priorityOrder = [...priorityOrder];
-            saveWorkingState();
             // Mark as unsaved changes
             markCinemaSettingsDirty();
         });
@@ -969,7 +950,6 @@
             ws.header = ws.header || {};
             ws.header.contextHeaders = ws.header.contextHeaders || {};
             ws.header.contextHeaders.enabled = ctxEnabledCheckbox.checked;
-            saveWorkingState();
         });
 
         // Wire decoration visibility based on textEffect and entranceAnimation
@@ -1032,9 +1012,7 @@
                 color: typo.color || '#ffffff',
                 defaultColor: '#ffffff',
                 presets: CINEMA_COLOR_PRESETS,
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'CINEMA_HEADER_COLOR_UPDATE',
                 refreshIframe: false,
                 iframeId: 'display-preview-frame',
@@ -1069,7 +1047,6 @@
                     const combined = [...SYSTEM_TEXT_PRESETS, ...userTextPresets];
                     ws.presets.headerTexts = combined;
                     ws.presets.footerTexts = combined;
-                    saveWorkingState();
                     // Also refresh footer dropdown
                     const footerSel = document.getElementById('cin-f-presets');
                     if (footerSel) {
@@ -1090,7 +1067,6 @@
             ws.header = Object.assign({}, ws.header, {
                 text: document.getElementById('cin-h-presets')?.value || '',
             });
-            saveWorkingState();
             try {
                 window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
             } catch (e) {
@@ -1369,9 +1345,7 @@
                 color: typo.color || '#cccccc',
                 defaultColor: '#cccccc',
                 presets: CINEMA_COLOR_PRESETS,
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'CINEMA_FOOTER_COLOR_UPDATE',
                 refreshIframe: false,
                 iframeId: 'display-preview-frame',
@@ -1406,7 +1380,6 @@
                     const combined = [...SYSTEM_TEXT_PRESETS, ...userTextPresets];
                     ws.presets.headerTexts = combined;
                     ws.presets.footerTexts = combined;
-                    saveWorkingState();
                     // Also refresh header dropdown
                     const headerSel = document.getElementById('cin-h-presets');
                     if (headerSel) {
@@ -1427,7 +1400,6 @@
             ws.footer = Object.assign({}, ws.footer, {
                 marqueeText: document.getElementById('cin-f-presets')?.value || '',
             });
-            saveWorkingState();
             try {
                 window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
             } catch (e) {
@@ -1442,7 +1414,6 @@
             ws.footer = Object.assign({}, ws.footer, {
                 taglineMarquee: e.target.checked,
             });
-            saveWorkingState();
             try {
                 window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
             } catch (e2) {
@@ -1522,7 +1493,7 @@
 
         // Load custom presets from config
         const presets = c.presets || {};
-        if (Array.isArray(presets.customStyles) && presets.customStyles.length > 0) {
+        if (Array.isArray(presets.customStyles)) {
             customPresets = presets.customStyles;
             saveCustomPresetsToWorkingState();
         }
@@ -1533,7 +1504,6 @@
             ($('#cinemaColorFilter').value = globalEffects.colorFilter || 'none');
         $('#cinemaContrast') && ($('#cinemaContrast').value = globalEffects.contrast || 100);
         $('#cinemaBrightness') && ($('#cinemaBrightness').value = globalEffects.brightness || 100);
-        $('#cinemaHideAllUI') && ($('#cinemaHideAllUI').checked = !!globalEffects.hideAllUI);
 
         // Global Typography controls
         $('#cinemaGlobalFont') &&
@@ -1552,8 +1522,10 @@
         updateGlobalColorModeVisibility(isTonSurTon);
 
         // Selected Preset - restore selection
-        if ($('#cinemaPresetSelect') && c.selectedPreset) {
-            $('#cinemaPresetSelect').value = c.selectedPreset;
+        stored.selectedPreset = c.selectedPreset || '';
+        populateCustomPresetsDropdown();
+        if ($('#cinemaPresetSelect')) {
+            $('#cinemaPresetSelect').value = stored.selectedPreset;
         }
 
         // Background controls
@@ -1616,6 +1588,12 @@
         const transitionsGrid = document.getElementById('enabledTransitionsGrid');
         if (transitionsGrid && !transitionsGrid.__posterramaPreviewWired) {
             transitionsGrid.__posterramaPreviewWired = true;
+
+            transitionsGrid.addEventListener('change', e => {
+                if (transitionsGrid.querySelector('input:checked')) return;
+                e.target.checked = true;
+                window.showToast?.('Keep at least one transition enabled', 'warning');
+            });
 
             // Ensure each toggle-row gets a small preview button
             transitionsGrid.querySelectorAll('label.toggle-row').forEach(row => {
@@ -1961,9 +1939,7 @@
                 color: (globalEffects && globalEffects.tintColor) || '#ff6b00',
                 defaultColor: '#ff6b00',
                 presets: CINEMA_COLOR_PRESETS,
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'CINEMA_TINT_COLOR_UPDATE',
                 refreshIframe: false,
                 iframeId: 'display-preview-frame',
@@ -1989,9 +1965,7 @@
                 color: bg.solidColor || '#000000',
                 defaultColor: '#000000',
                 presets: CINEMA_COLOR_PRESETS,
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'CINEMA_BACKGROUND_COLOR_UPDATE',
                 refreshIframe: false,
                 iframeId: 'display-preview-frame',
@@ -2015,9 +1989,7 @@
                 color: poster.frameColor || '#333333',
                 defaultColor: '#333333',
                 presets: CINEMA_COLOR_PRESETS,
-                onColorChange: color => {
-                    hiddenInput.value = color;
-                },
+                input: hiddenInput,
                 messageType: 'CINEMA_FRAME_COLOR_UPDATE',
                 refreshIframe: false,
                 iframeId: 'display-preview-frame',
@@ -2043,13 +2015,11 @@
                 color: (globalEffects && globalEffects.textColor) || '#ffffff',
                 defaultColor: '#ffffff',
                 presets: CINEMA_COLOR_PRESETS,
+                input: hiddenInput,
                 onColorChange: color => {
-                    hiddenInput.value = color;
-                    // Sync to header and footer color inputs
-                    const headerColorInput = $('#cin-h-color');
-                    const footerColorInput = $('#cin-f-color');
-                    if (headerColorInput) headerColorInput.value = color;
-                    if (footerColorInput) footerColorInput.value = color;
+                    // The header and footer pickers follow the global color
+                    setFieldValue($('#cin-h-color'), color);
+                    setFieldValue($('#cin-f-color'), color);
                 },
                 messageType: 'CINEMA_GLOBAL_TEXT_COLOR_UPDATE',
                 refreshIframe: false,
@@ -2067,6 +2037,7 @@
         const createSimpleColorPicker = (containerId, inputId, label, defaultColor) => {
             const container = document.getElementById(containerId);
             if (!container) return;
+            if (!/^#[a-f\d]{6}$/i.test(defaultColor)) defaultColor = '#000000';
 
             container.innerHTML = `
                 <div class="form-row">
@@ -2585,21 +2556,10 @@
             setFieldValue($('#cin-f-tst-intensity'), typo.tonSurTonIntensity, 'input');
         }
 
-        // Text Effect (shadow) - Issue #126: textEffect is now separate from shadow
+        // Text Effect: a shadow or glow around the header and footer text
         if (typo.textEffect) {
             setFieldValue($('#cinemaGlobalTextEffect'), typo.textEffect);
-            // Map to advanced text effect dropdown if it exists
-            setFieldValue($('#cin-h-texteffect'), typo.textEffect);
-        }
-
-        // Shadow (basic shadow effects)
-        if (typo.shadow) {
-            setFieldValue($('#cin-h-shadow'), typo.shadow);
-            // Footer has fewer options, map to closest match
-            const footerValue = ['none', 'subtle', 'dramatic'].includes(typo.shadow)
-                ? typo.shadow
-                : 'subtle';
-            setFieldValue($('#cin-f-shadow'), footerValue);
+            applyGlobalShadow(typo.textEffect);
         }
     }
 
@@ -2637,18 +2597,6 @@
             });
         }
 
-        // Global Text Color → sync to header + footer color
-        const globalColorInput = $('#cinemaGlobalTextColor');
-        if (globalColorInput) {
-            globalColorInput.addEventListener('input', () => {
-                const value = globalColorInput.value;
-                const headerColorInput = $('#cin-h-color');
-                const footerColorInput = $('#cin-f-color');
-                if (headerColorInput) headerColorInput.value = value;
-                if (footerColorInput) footerColorInput.value = value;
-            });
-        }
-
         // Global Ton-sur-ton Intensity → sync to header + footer intensity
         const globalIntensitySlider = $('#cinemaGlobalTstIntensity');
         if (globalIntensitySlider) {
@@ -2672,21 +2620,18 @@
             });
         }
 
-        // Global Text Effect → sync to header textEffect (Issue #126: now syncs to advanced text effect)
+        // Global Text Effect → sync to the header and footer shadow, which have the same options
         const globalEffectSelect = $('#cinemaGlobalTextEffect');
-        if (globalEffectSelect) {
-            globalEffectSelect.addEventListener('change', () => {
-                const value = globalEffectSelect.value;
-                // Sync to advanced text effect dropdown
-                const headerTextEffectSelect = $('#cin-h-texteffect');
-                if (headerTextEffectSelect) headerTextEffectSelect.value = value;
-                // Also sync shadow to none when using advanced effect (to avoid conflicts)
-                if (value !== 'none' && value !== 'subtle' && value !== 'dramatic') {
-                    const headerShadowSelect = $('#cin-h-shadow');
-                    if (headerShadowSelect) headerShadowSelect.value = 'none';
-                }
-            });
-        }
+        globalEffectSelect?.addEventListener('change', () =>
+            applyGlobalShadow(globalEffectSelect.value)
+        );
+    }
+
+    function applyGlobalShadow(value) {
+        setFieldValue($('#cin-h-shadow'), value);
+        // The footer has fewer options, use the closest match
+        const footerValue = ['none', 'subtle', 'dramatic'].includes(value) ? value : 'subtle';
+        setFieldValue($('#cin-f-shadow'), footerValue);
     }
 
     function updateGlobalColorModeVisibility(isTonSurTon) {
@@ -2700,7 +2645,6 @@
     let customPresets = [];
 
     function loadCustomPresets() {
-        // Load from config via working state or fetch from server
         const ws = getWorkingState();
         if (ws.customPresets) {
             customPresets = ws.customPresets;
@@ -2711,12 +2655,13 @@
     function saveCustomPresetsToWorkingState() {
         const ws = getWorkingState();
         ws.customPresets = customPresets;
-        saveWorkingState();
     }
 
     function populateCustomPresetsDropdown() {
         const select = document.getElementById('cinemaPresetSelect');
         if (!select) return;
+
+        const current = select.options.length > 1 ? select.value : stored.selectedPreset;
 
         // Clear existing options except the placeholder
         while (select.options.length > 1) {
@@ -2730,6 +2675,9 @@
             option.textContent = preset.name;
             select.appendChild(option);
         });
+        if (customPresets.some(preset => `custom:${preset.id}` === current)) {
+            select.value = current;
+        }
 
         // Update placeholder text (shorter for compact layout)
         if (select.options[0]) {
@@ -2776,7 +2724,7 @@
                 tintColor: $('#cinemaTintColor')?.value || '#ff6b00',
                 contrast: parseInt($('#cinemaContrast')?.value || '100', 10),
                 brightness: parseInt($('#cinemaBrightness')?.value || '100', 10),
-                hideAllUI: !!$('#cinemaHideAllUI')?.checked,
+                hideAllUI: !!stored.hideAllUI,
             },
             typography: {
                 fontFamily: $('#cinemaGlobalFont')?.value || 'cinematic',
@@ -2858,11 +2806,7 @@
                     tonSurTonIntensity: parseInt($('#cin-f-tst-intensity')?.value || '45', 10),
                 },
             },
-            // Ambilight
-            ambilight: {
-                enabled: $('#cin-a-enabled')?.checked || false,
-                strength: parseInt($('#cin-a-strength')?.value || '60', 10),
-            },
+            ...(stored.ambilight && { ambilight: stored.ambilight }),
             // Orientation
             orientation: $('#cinemaOrientation')?.value || 'auto',
         };
@@ -2933,9 +2877,6 @@
             if (preset.globalEffects.tintColor) {
                 setFieldValue($('#cinemaTintColor'), preset.globalEffects.tintColor);
             }
-            if ($('#cinemaHideAllUI')) {
-                $('#cinemaHideAllUI').checked = !!preset.globalEffects.hideAllUI;
-            }
         }
 
         // Apply typography
@@ -2953,25 +2894,19 @@
                 setFieldValue($('#cinemaMetadataLayout'), meta.layout);
             }
             // Checkboxes
-            if ($('#cinemaShowYear')) $('#cinemaShowYear').checked = meta.showYear !== false;
-            if ($('#cinemaShowRuntime'))
-                $('#cinemaShowRuntime').checked = meta.showRuntime !== false;
-            if ($('#cinemaShowRating')) $('#cinemaShowRating').checked = meta.showRating !== false;
-            if ($('#cinemaShowCertification'))
-                $('#cinemaShowCertification').checked = !!meta.showCertification;
-            if ($('#cinemaShowGenre')) $('#cinemaShowGenre').checked = !!meta.showGenre;
-            if ($('#cinemaShowDirector')) $('#cinemaShowDirector').checked = !!meta.showDirector;
-            if ($('#cinemaShowStudioLogo'))
-                $('#cinemaShowStudioLogo').checked = !!meta.showStudioLogo;
+            setFieldValue($('#cinemaShowYear'), meta.showYear !== false);
+            setFieldValue($('#cinemaShowRuntime'), meta.showRuntime !== false);
+            setFieldValue($('#cinemaShowRating'), meta.showRating !== false);
+            setFieldValue($('#cinemaShowCertification'), !!meta.showCertification);
+            setFieldValue($('#cinemaShowGenre'), !!meta.showGenre);
+            setFieldValue($('#cinemaShowDirector'), !!meta.showDirector);
+            setFieldValue($('#cinemaShowStudioLogo'), !!meta.showStudioLogo);
             // Specs
             if (meta.specs) {
-                if ($('#cinemaShowResolution'))
-                    $('#cinemaShowResolution').checked = meta.specs.showResolution !== false;
-                if ($('#cinemaShowAudio'))
-                    $('#cinemaShowAudio').checked = meta.specs.showAudio !== false;
-                if ($('#cinemaShowHDR')) $('#cinemaShowHDR').checked = meta.specs.showHDR !== false;
-                if ($('#cinemaShowAspectRatio'))
-                    $('#cinemaShowAspectRatio').checked = !!meta.specs.showAspectRatio;
+                setFieldValue($('#cinemaShowResolution'), meta.specs.showResolution !== false);
+                setFieldValue($('#cinemaShowAudio'), meta.specs.showAudio !== false);
+                setFieldValue($('#cinemaShowHDR'), meta.specs.showHDR !== false);
+                setFieldValue($('#cinemaShowAspectRatio'), !!meta.specs.showAspectRatio);
                 if (meta.specs.style) setFieldValue($('#cinemaSpecsStyle'), meta.specs.style);
                 if (meta.specs.iconSet) setFieldValue($('#cinemaSpecsIconSet'), meta.specs.iconSet);
             }
@@ -2980,18 +2915,17 @@
         // Apply promotional settings
         if (preset.promotional) {
             const promo = preset.promotional;
-            if ($('#cinemaRatingBadge')) $('#cinemaRatingBadge').checked = !!promo.showRating;
-            if ($('#cinemaWatchProviders'))
-                $('#cinemaWatchProviders').checked = !!promo.showWatchProviders;
-            if ($('#cinemaAwardsBadge')) $('#cinemaAwardsBadge').checked = !!promo.showAwardsBadge;
+            setFieldValue($('#cinemaRatingBadge'), !!promo.showRating);
+            setFieldValue($('#cinemaWatchProviders'), !!promo.showWatchProviders);
+            setFieldValue($('#cinemaAwardsBadge'), !!promo.showAwardsBadge);
             // Trailer settings
             if (promo.trailer) {
                 const t = promo.trailer;
-                if ($('#cinemaTrailerEnabled')) $('#cinemaTrailerEnabled').checked = !!t.enabled;
+                setFieldValue($('#cinemaTrailerEnabled'), !!t.enabled);
                 if (t.delay !== undefined)
                     setFieldValue($('#cinemaTrailerDelay'), t.delay, 'input');
-                if ($('#cinemaTrailerMuted')) $('#cinemaTrailerMuted').checked = t.muted !== false;
-                if ($('#cinemaTrailerLoop')) $('#cinemaTrailerLoop').checked = t.loop !== false;
+                setFieldValue($('#cinemaTrailerMuted'), t.muted !== false);
+                setFieldValue($('#cinemaTrailerLoop'), t.loop !== false);
                 if (t.quality) setFieldValue($('#cinemaTrailerQuality'), t.quality);
                 if (t.autohide) setFieldValue($('#cinemaTrailerAutohide'), t.autohide);
                 if (t.reshow) setFieldValue($('#cinemaTrailerReshow'), t.reshow);
@@ -2999,7 +2933,7 @@
             // QR Code settings
             if (promo.qrCode) {
                 const qr = promo.qrCode;
-                if ($('#cinemaQREnabled')) $('#cinemaQREnabled').checked = !!qr.enabled;
+                setFieldValue($('#cinemaQREnabled'), !!qr.enabled);
                 if (qr.urlType) setFieldValue($('#cinemaQRUrlType'), qr.urlType);
                 if (qr.url !== undefined) setFieldValue($('#cinemaQRUrl'), qr.url);
                 if (qr.position) setFieldValue($('#cinemaQRPosition'), qr.position);
@@ -3010,7 +2944,7 @@
         // Apply header settings
         if (preset.header) {
             const h = preset.header;
-            if ($('#cin-h-enabled')) $('#cin-h-enabled').checked = !!h.enabled;
+            setFieldValue($('#cin-h-enabled'), !!h.enabled);
             if (h.text) setFieldValue($('#cin-h-presets'), h.text);
             if (h.typography) {
                 const ht = h.typography;
@@ -3022,7 +2956,7 @@
                 if (ht.textEffect) setFieldValue($('#cin-h-texteffect'), ht.textEffect);
                 if (ht.entranceAnimation) setFieldValue($('#cin-h-entrance'), ht.entranceAnimation);
                 if (ht.decoration) setFieldValue($('#cin-h-decoration'), ht.decoration);
-                if ($('#cin-h-tst')) $('#cin-h-tst').checked = !!ht.tonSurTon;
+                setFieldValue($('#cin-h-tst'), !!ht.tonSurTon);
                 if (ht.tonSurTonIntensity !== undefined)
                     setFieldValue($('#cin-h-tst-intensity'), ht.tonSurTonIntensity, 'input');
             }
@@ -3031,11 +2965,10 @@
         // Apply footer settings
         if (preset.footer) {
             const f = preset.footer;
-            if ($('#cin-f-enabled')) $('#cin-f-enabled').checked = !!f.enabled;
+            setFieldValue($('#cin-f-enabled'), !!f.enabled);
             if (f.type) setFieldValue($('#cin-f-type'), f.type);
             if (f.marqueeText) setFieldValue($('#cin-f-presets'), f.marqueeText);
-            if ($('#cin-f-tagline-marquee'))
-                $('#cin-f-tagline-marquee').checked = !!f.taglineMarquee;
+            setFieldValue($('#cin-f-tagline-marquee'), !!f.taglineMarquee);
             if (f.typography) {
                 const ft = f.typography;
                 if (ft.fontFamily) setFieldValue($('#cin-f-font'), ft.fontFamily);
@@ -3043,19 +2976,14 @@
                     setFieldValue($('#cin-f-size'), ft.fontSize, 'input');
                 if (ft.color) setFieldValue($('#cin-f-color'), ft.color);
                 if (ft.shadow) setFieldValue($('#cin-f-shadow'), ft.shadow);
-                if ($('#cin-f-tst')) $('#cin-f-tst').checked = !!ft.tonSurTon;
+                setFieldValue($('#cin-f-tst'), !!ft.tonSurTon);
                 if (ft.tonSurTonIntensity !== undefined)
                     setFieldValue($('#cin-f-tst-intensity'), ft.tonSurTonIntensity, 'input');
             }
         }
 
-        // Apply ambilight settings
-        if (preset.ambilight) {
-            if ($('#cin-a-enabled')) $('#cin-a-enabled').checked = !!preset.ambilight.enabled;
-            if (preset.ambilight.strength !== undefined) {
-                setFieldValue($('#cin-a-strength'), preset.ambilight.strength, 'input');
-            }
-        }
+        // Ambilight has no controls; keep the value for the next save
+        if (preset.ambilight) stored.ambilight = preset.ambilight;
 
         // Apply orientation
         if (preset.orientation) {
@@ -3080,13 +3008,6 @@
         const saveBtn = document.getElementById('cinemaPresetSave');
         const deleteBtn = document.getElementById('cinemaPresetDelete');
         const presetsMount = document.getElementById('cinema-presets-mount');
-
-        console.log('[Cinema] wirePresets called', {
-            presetSelect,
-            saveBtn,
-            deleteBtn,
-            presetsMount,
-        });
 
         // Wire quick preset buttons (icon buttons)
         if (presetsMount) {
@@ -3122,13 +3043,10 @@
 
         // Save current settings as new preset (using modal)
         if (saveBtn) {
-            console.log('[Cinema] Wiring save button');
             saveBtn.addEventListener('click', () => {
-                console.log('[Cinema] Save button clicked');
                 const modal = document.getElementById('modal-cinema-preset-save');
                 const input = document.getElementById('cinema-preset-name-input');
                 const okBtn = document.getElementById('cinema-preset-save-ok');
-                console.log('[Cinema] Modal elements:', { modal, input, okBtn });
                 if (!modal || !input || !okBtn) {
                     console.error('[Cinema] Missing modal elements for save');
                     return;
@@ -3143,7 +3061,11 @@
                 // Handle save
                 const handleSave = async () => {
                     const name = input.value.trim();
-                    if (!name) return;
+                    if (!name) {
+                        window.showToast?.('Enter a name for the preset', 'warning');
+                        input.focus();
+                        return;
+                    }
 
                     const id = `custom_${Date.now()}`;
                     const settings = collectCurrentSettingsAsPreset();
@@ -3181,8 +3103,10 @@
                                     selectedPreset: `custom:${id}`,
                                     poster: settings.poster,
                                     background: settings.background,
-                                    globalEffects: settings.globalEffects,
-                                    typography: settings.typography,
+                                    globalEffects: {
+                                        ...settings.globalEffects,
+                                        ...settings.typography,
+                                    },
                                     metadata: settings.metadata,
                                     promotional: settings.promotional,
                                     header: settings.header,
@@ -3204,7 +3128,9 @@
                         }
                     } catch (err) {
                         console.error('[Cinema] Failed to save preset:', err);
-                        window.showToast?.('Failed to save preset', 'error');
+                        customPresets = customPresets.filter(p => p.id !== id);
+                        populateCustomPresetsDropdown();
+                        window.showToast?.(`Failed to save preset: ${err.message}`, 'error');
                     }
                 };
 
@@ -3240,10 +3166,7 @@
 
         // Delete custom preset (using modal with preset list)
         if (deleteBtn) {
-            console.log('[Cinema] Wiring delete button');
             deleteBtn.addEventListener('click', () => {
-                console.log('[Cinema] Delete button clicked');
-
                 const modal = document.getElementById('modal-cinema-preset-delete');
                 const listContainer = document.getElementById('cinema-preset-delete-list');
                 const emptyMsg = document.getElementById('cinema-preset-delete-empty');
@@ -3267,7 +3190,8 @@
                         item.className = 'btn btn-secondary btn-sm cinema-preset-delete-item';
                         item.style.cssText = 'text-align:left; justify-content:flex-start;';
                         item.dataset.presetId = preset.id;
-                        item.innerHTML = `<i class="fas fa-palette" aria-hidden="true"></i> <span>${preset.name}</span>`;
+                        item.innerHTML = `<i class="fas fa-palette" aria-hidden="true"></i> <span></span>`;
+                        item.querySelector('span').textContent = preset.name;
                         item.addEventListener('click', () => {
                             // Deselect all, select this one
                             listContainer
@@ -3295,13 +3219,10 @@
                     const preset = customPresets.find(p => p.id === selectedPresetId);
                     const presetName = preset?.name || 'Preset';
 
+                    const wasSelected = presetSelect?.value === `custom:${selectedPresetId}`;
+                    const before = customPresets;
                     customPresets = customPresets.filter(p => p.id !== selectedPresetId);
                     populateCustomPresetsDropdown();
-
-                    // If deleted preset was selected in dropdown, reset it
-                    if (presetSelect && presetSelect.value === `custom:${selectedPresetId}`) {
-                        presetSelect.value = '';
-                    }
 
                     // Close modal
                     modal.classList.remove('open');
@@ -3315,6 +3236,7 @@
                                     presets: {
                                         customStyles: customPresets,
                                     },
+                                    ...(wasSelected && { selectedPreset: '' }),
                                 },
                             });
                             // Also update workingState to keep in sync
@@ -3329,7 +3251,9 @@
                         }
                     } catch (err) {
                         console.error('[Cinema] Failed to delete preset:', err);
-                        window.showToast?.('Failed to delete preset', 'error');
+                        customPresets = before;
+                        populateCustomPresetsDropdown();
+                        window.showToast?.(`Failed to delete preset: ${err.message}`, 'error');
                     }
                 };
 
@@ -3431,7 +3355,7 @@
                 tintColor: $('#cinemaTintColor')?.value || '#ff6b00',
                 contrast: parseInt($('#cinemaContrast')?.value || '100', 10),
                 brightness: parseInt($('#cinemaBrightness')?.value || '100', 10),
-                hideAllUI: !!$('#cinemaHideAllUI')?.checked,
+                hideAllUI: !!stored.hideAllUI,
                 // Global typography master controls
                 fontFamily: $('#cinemaGlobalFont')?.value || 'cinematic',
                 textColorMode: $('#cinemaGlobalTextColorMode')?.value || 'custom',
@@ -3443,9 +3367,7 @@
         };
     }
 
-    function collectCinemaOnly(baseCfg) {
-        const _cfg = baseCfg || {};
-
+    function collectCinemaOnly() {
         // Collect priority order from sortable container
         const sortableContainer = document.querySelector('.ctx-sortable-container');
         const priorityOrderArr = sortableContainer
@@ -3527,10 +3449,6 @@
                 tonSurTonIntensity: parseInt($('#cin-f-tst-intensity')?.value || '45', 10),
             },
         };
-        const ambilight = {
-            enabled: $('#cin-a-enabled')?.checked || false,
-            strength: parseInt($('#cin-a-strength')?.value || '60', 10),
-        };
         // Now Playing settings
         const nowPlaying = {
             enabled: $('#cinemaNowPlayingEnabled')?.checked || false,
@@ -3555,7 +3473,7 @@
             orientation,
             header,
             footer,
-            ambilight,
+            ...(stored.ambilight && { ambilight: stored.ambilight }),
             nowPlaying,
             rotationIntervalMinutes,
             presets,
@@ -3563,15 +3481,47 @@
         };
     }
 
-    async function init() {
-        const cfg = await loadAdminConfig();
-        const cm = $('#card-cinema');
-        if (!cm) return;
+    // Show a cinema config in all controls of the Cinema cards
+    function mountControls(cinema) {
+        workingState = { presets: {} };
+        stored.ambilight = cinema?.ambilight;
+        stored.hideAllUI = cinema?.globalEffects?.hideAllUI;
+        const cfg = { cinema: cinema || {} };
         mountHeader($('#cinema-header-mount'), cfg);
         mountFooter($('#cinema-footer-mount'), cfg);
         // Mount enhanced controls (Issue #35)
         mountEnhancedControls(cfg);
         mountNowPlaying(cfg);
+    }
+
+    async function init() {
+        const cm = $('#card-cinema');
+        if (!cm) return;
+        let ready = false; // the controls show a real config instead of defaults
+        // Used by admin.js: open a profile, or return from one to the global settings
+        window.__setCinemaConfig = cinema => {
+            mountControls(cinema);
+            ready = true;
+            // Let dependent UI (summary, conditional rows) follow
+            $('#cin-h-enabled')?.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        // Lets admin.js merge the Cinema controls into its save payload. Returns nothing while only
+        // defaults are shown, so they cannot overwrite the stored settings.
+        window.__collectCinemaConfig = () => {
+            if (!ready) return undefined;
+            try {
+                return collectCinemaOnly();
+            } catch (e) {
+                console.error('Cinema UI: failed to collect config', e);
+                return undefined;
+            }
+        };
+        const cfg = await loadAdminConfig();
+        // admin.js may have shown a config while this request was running
+        if (!ready) {
+            mountControls(cfg?.cinema);
+            ready = !!cfg;
+        }
         // Initialize presets functionality (no longer overwrites the HTML mount)
         try {
             const slot = document.getElementById('cinema-presets-mount');
@@ -3595,7 +3545,6 @@
                         '<span class="status-pill" id="cin-sum-orient" title="Orientation">Orientation: —</span>',
                         '<span class="status-pill" id="cin-sum-header" title="Header status">Header: —</span>',
                         '<span class="status-pill" id="cin-sum-footer" title="Footer type">Footer: —</span>',
-                        '<span class="status-pill" id="cin-sum-ambilight" title="Ambilight strength">Ambilight: —</span>',
                     ].join('');
 
                     slot.appendChild(summaryTitle);
@@ -3607,7 +3556,6 @@
                     orient: document.getElementById('cin-sum-orient'),
                     header: document.getElementById('cin-sum-header'),
                     footer: document.getElementById('cin-sum-footer'),
-                    ambi: document.getElementById('cin-sum-ambilight'),
                 };
                 const refreshSummary = () => {
                     const orientSel = document.getElementById('cinemaOrientation');
@@ -3619,8 +3567,6 @@
                     const fType = document.getElementById('cin-f-type')?.value || 'specs';
                     const fStyleSpecs = document.getElementById('cin-f-s-style')?.value || 'subtle';
                     const fStyleMarq = document.getElementById('cin-f-style')?.value || 'classic';
-                    const ambiOn = document.getElementById('cin-a-enabled')?.checked;
-                    const ambiStr = document.getElementById('cin-a-strength')?.value || '0';
                     if (pills.orient) pills.orient.textContent = `Orientation: ${orient}`;
                     if (pills.header)
                         pills.header.textContent = hOn
@@ -3630,10 +3576,6 @@
                         pills.footer.textContent = fOn
                             ? `Footer: ${fType} (${fType === 'specs' ? fStyleSpecs : fStyleMarq})`
                             : 'Footer: off';
-                    if (pills.ambi)
-                        pills.ambi.textContent = ambiOn
-                            ? `Ambilight: ${ambiStr}%`
-                            : 'Ambilight: off';
                 };
                 // Initial and reactive updates
                 refreshSummary();
@@ -3644,15 +3586,6 @@
         } catch (_) {
             // presets card mount failed (slot not present)
         }
-        // Expose a collector for admin.js to merge into its save payload
-        window.__collectCinemaConfig = () => {
-            try {
-                return collectCinemaOnly(cfg || {});
-            } catch (e) {
-                console.error('Cinema UI: failed to collect config', e);
-                return undefined;
-            }
-        };
     }
     document.addEventListener('DOMContentLoaded', init);
 })();

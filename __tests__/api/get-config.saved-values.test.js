@@ -1,0 +1,72 @@
+const express = require('express');
+const request = require('supertest');
+
+const config = require('../../config/');
+const schema = require('../../config.schema.json');
+const createConfigPublicRouter = require('../../routes/config-public');
+
+// Not for displays: server settings, secrets, and fields the display gets in another form
+const NOT_PUBLIC = [
+    'backups',
+    'baseUrl',
+    'cache',
+    'cinemaMode',
+    'port',
+    'previewOrientation',
+    'serverName',
+    'serverPort',
+    'someInt',
+    'testKeyConfig',
+];
+
+/** A valid value that differs from both the saved one and the default */
+function otherValue(property, current) {
+    const type = [].concat(property.type)[0];
+    if (property.enum) {
+        return property.enum.find(v => v !== current && v !== property.default && v !== null);
+    }
+    if (type === 'boolean') return !(property.default ?? false);
+    if (type === 'integer' || type === 'number') {
+        const base = property.default ?? property.minimum ?? 1;
+        return base + 1 > (property.maximum ?? Infinity) ? base - 1 : base + 1;
+    }
+    return undefined;
+}
+
+test('/get-config returns the saved value of every simple setting, not its default', async () => {
+    const before = config.config;
+    const saved = {};
+    for (const [key, property] of Object.entries(schema.properties)) {
+        if (key.startsWith('$') || NOT_PUBLIC.includes(key)) continue;
+        const value = otherValue(property, before[key]);
+        if (value !== undefined) saved[key] = value;
+    }
+    expect(Object.keys(saved)).toEqual(
+        expect.arrayContaining(['transitionIntervalSeconds', 'clockWidget', 'syncEnabled'])
+    );
+
+    const app = express();
+    app.use(
+        '/get-config',
+        createConfigPublicRouter({
+            config,
+            validateGetConfigQuery: (req, res, next) => next(),
+            cacheMiddleware: () => (req, res, next) => next(),
+            isDebug: false,
+            deviceStore: { getAll: async () => [], getById: async () => null },
+            profilesStore: { getAll: async () => [], getById: async () => null },
+        })
+    );
+    // cinema.orientation takes precedence over the older top-level cinemaOrientation
+    const cinema = { ...before.cinema, orientation: saved.cinemaOrientation };
+    config.config = { ...before, ...saved, cinema };
+    config.syncBackingFields();
+    try {
+        const { body } = await request(app).get('/get-config').expect(200);
+        const received = Object.fromEntries(Object.keys(saved).map(key => [key, body[key]]));
+        expect(received).toEqual(saved);
+    } finally {
+        config.config = before;
+        config.syncBackingFields();
+    }
+});

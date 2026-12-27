@@ -220,7 +220,7 @@ describe('MQTT State Publishing', () => {
             expect(message.options.qos).toBe(1);
         });
 
-        test('does not retain state messages', async () => {
+        test('retains state messages, so Home Assistant knows them after a restart', async () => {
             const device = {
                 id: 'test-device-1',
                 name: 'Test Device',
@@ -234,7 +234,7 @@ describe('MQTT State Publishing', () => {
             const message = mockClient.getLastPublishedMessage(
                 'posterrama/device/test-device-1/state'
             );
-            expect(message.options.retain).toBe(false);
+            expect(message.options.retain).toBe(true);
         });
 
         test('skips publishing if not connected', async () => {

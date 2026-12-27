@@ -77,10 +77,7 @@
         <!-- Font Awesome for icons -->
         <link
             rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css"
-            integrity="sha512-1ycn6IcaQQ40/MKBW2W4Rhis/DbILU74C1vSrLJxCq57o941Ym01SwNsOMqvEBFlcgUa6xLiPY/NS5R+E6ztJQ=="
-            crossorigin="anonymous"
-            referrerpolicy="no-referrer"
+            href="/vendor/fontawesome/css/all.min.css"
         />
 
         <!-- Client-side Logger for controlled debugging -->
@@ -318,21 +315,11 @@
                     return false;
                 }
             }
-            async function ensureMediaQueue(force = false) {
+            // Fetch the media for the current settings, without touching window.mediaQueue.
+            // Resolves to an empty array on failure or while the server is still building its list.
+            async function fetchMediaItems(force = false) {
                 window.debugLog && window.debugLog('WALLART_ENSURE_MEDIA_START', {});
                 try {
-                    if (!force && Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) {
-                        window.debugLog && window.debugLog('WALLART_MEDIA_ALREADY_EXISTS', { count: window.mediaQueue.length });
-                        return true;
-                    }
-
-                    if (force) {
-                        try {
-                            window.mediaQueue = [];
-                        } catch (_) {
-                            /* best-effort */
-                        }
-                    }
                     // Check if games-only mode is enabled
                     const gamesOnly = window.appConfig?.wallartMode?.gamesOnly === true;
                     
@@ -374,7 +361,7 @@
                                 mode: 'cors',
                             });
 
-                            if (!res.ok) return false;
+                            if (!res.ok) return [];
                             const data = await res.json();
                             const items =
                                 Array.isArray(data)
@@ -382,9 +369,7 @@
                                     : Array.isArray(data?.results)
                                       ? data.results
                                       : [];
-                            if (!items.length) return false;
-                            window.mediaQueue = items;
-                            return true;
+                            return items;
                         }
 
                         // Use POST so we can send preview config without encoding into the URL.
@@ -426,9 +411,7 @@
                         const data = await resp.json();
                         const items =
                             Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
-                        if (!items.length) return false;
-                        window.mediaQueue = items;
-                        return true;
+                        return items;
                     }
 
                     // Non-preview (or no special mode): fall back to public endpoints.
@@ -458,7 +441,7 @@
                                     credentials: 'same-origin',
                                     mode: 'cors',
                                 });
-                                if (!res.ok) return false;
+                                if (!res.ok) return [];
                                 const data = await res.json();
                                 const items =
                                     Array.isArray(data)
@@ -466,9 +449,7 @@
                                         : Array.isArray(data?.results)
                                           ? data.results
                                           : [];
-                                if (!items.length) return false;
-                                window.mediaQueue = items;
-                                return true;
+                                return items;
                             }
 
                             count = 500; // Balanced count for reasonable loading time and variety
@@ -522,7 +503,7 @@
                     
                     if (!res.ok) {
                         window.debugLog && window.debugLog('WALLART_MEDIA_FETCH_FAIL', { status: res.status, statusText: res.statusText });
-                        return false;
+                        return [];
                     }
                     
                     // Clone response before reading to avoid Safari bodyUsed issues
@@ -541,32 +522,11 @@
                     const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
                     if (!items.length) {
                         window.debugLog && window.debugLog('WALLART_MEDIA_EMPTY', {});
-                        return false;
+                        return [];
                     }
                     
-                    // OPTIMIZATION: Preload first 10 posters immediately for instant display
-                    const preloadCount = Math.min(10, items.length);
-                    for (let i = 0; i < preloadCount; i++) {
-                        const posterUrl = items[i]?.posterUrl || items[i]?.poster_path;
-                        if (posterUrl) {
-                            const img = new Image();
-                            img.fetchPriority = i < 3 ? 'high' : 'low';
-                            img.src = posterUrl;
-                        }
-                    }
-                    
-                    try {
-                        if (!Object.getOwnPropertyDescriptor(window, 'mediaQueue')) {
-                            Object.defineProperty(window, 'mediaQueue', { value: items, writable: true });
-                        } else {
-                            window.mediaQueue = items;
-                        }
-                    } catch (e) {
-                        window.debugLog && window.debugLog('WALLART_MEDIA_DEFINE_ERROR', { error: e.message });
-                        window.mediaQueue = items;
-                    }
-                    window.debugLog && window.debugLog('WALLART_ENSURE_MEDIA_SUCCESS', { count: items.length, preloaded: preloadCount });
-                    return true;
+                    window.debugLog && window.debugLog('WALLART_ENSURE_MEDIA_SUCCESS', { count: items.length });
+                    return items;
                 } catch (e) {
                     window.debugLog && window.debugLog('WALLART_ENSURE_MEDIA_FAIL', { 
                         error: e.message, 
@@ -574,9 +534,40 @@
                         errorStack: e.stack?.substring(0, 200),
                         isSafari: /^((?!chrome|android).)*safari/i.test(navigator.userAgent)
                     });
-                    return false;
+                    return [];
                 }
             }
+
+            // Only the latest request may fill the queue: settings can change while one is running
+            let mediaRequest = 0;
+            async function ensureMediaQueue(force = false) {
+                if (!force && Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) {
+                    return true;
+                }
+                const request = ++mediaRequest;
+                if (force) window.mediaQueue = [];
+
+                const items = await fetchMediaItems(force);
+                if (request !== mediaRequest) {
+                    return Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0;
+                }
+                if (!items.length) return false;
+
+                // OPTIMIZATION: Preload first 10 posters immediately for instant display
+                items.slice(0, 10).forEach((item, i) => {
+                    const posterUrl = item?.posterUrl || item?.poster_path;
+                    if (posterUrl) {
+                        const img = new Image();
+                        img.fetchPriority = i < 3 ? 'high' : 'low';
+                        img.src = posterUrl;
+                    }
+                });
+                window.mediaQueue = items;
+                return true;
+            }
+
+            // Used by wallart-display for the periodic refresh
+            window.fetchMediaItems = fetchMediaItems;
 
             // Expose a refetch helper for live preview updates (admin iframe -> wallart preview)
             // Signature: window.fetchMedia(force = false) -> Promise<boolean>
@@ -679,47 +670,6 @@
         });
     </script>
     
-    <!-- Listen for config changes and refresh on games/music mode toggle -->
-    <script>
-        (function() {
-            try {
-                // Store initial config state
-                let currentGamesOnly = window.appConfig?.wallartMode?.gamesOnly;
-                let currentMusicMode = window.appConfig?.wallartMode?.musicMode?.enabled;
-                
-                // Listen for config updates via BroadcastChannel
-                const configChannel = new BroadcastChannel('posterrama-config');
-                configChannel.onmessage = (event) => {
-                    if (event.data && event.data.type === 'config-updated') {
-                        const settings = event.data.settings || {};
-                        
-                        // Check if games mode or music mode changed
-                        const newGamesOnly = settings.wallartMode?.gamesOnly;
-                        const newMusicMode = settings.wallartMode?.musicMode?.enabled;
-                        
-                        // Reload if games mode toggled
-                        if (newGamesOnly !== undefined && newGamesOnly !== currentGamesOnly) {
-                            console.log('[Wallart] Games mode changed, reloading...', { old: currentGamesOnly, new: newGamesOnly });
-                            window.location.reload();
-                            return;
-                        }
-                        
-                        // Reload if music mode toggled
-                        if (newMusicMode !== undefined && newMusicMode !== currentMusicMode) {
-                            console.log('[Wallart] Music mode changed, reloading...', { old: currentMusicMode, new: newMusicMode });
-                            window.location.reload();
-                            return;
-                        }
-                    }
-                };
-                
-                console.log('[Wallart] Config change listener initialized');
-            } catch (e) {
-                console.warn('[Wallart] BroadcastChannel not supported:', e);
-            }
-        })();
-    </script>
-        
         <!-- PWA Service Worker Registration -->
         <script>
             if ('serviceWorker' in navigator) {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Posterrama - Cache Browser</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=3">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <style>
         * {
             margin: 0;
@@ -556,6 +556,10 @@
         const modalInfo = document.getElementById('modalInfo');
         const closeModal = document.getElementById('closeModal');
 
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+        }
+
         async function fetchCacheData() {
             content.innerHTML = '<div class="loading"><i class="fas fa-spinner"></i> Loading cached posters...</div>';
 
@@ -578,7 +582,7 @@
                     <div class="error">
                         <i class="fas fa-exclamation-triangle"></i>
                         <h2>Failed to load cache data</h2>
-                        <p>${err.message}</p>
+                        <p>${escapeHtml(err.message)}</p>
                         <p style="margin-top: 1rem; font-size: 0.875rem; color: #888;">
                             Make sure you're logged in as admin. 
                             <a href="/admin" style="color: #8ab4f8;">Go to Admin</a>
@@ -630,12 +634,12 @@
                 else if (file.sizeKB >= 50) sizeClass = 'medium';
 
                 card.innerHTML = `
-                    <img src="${file.url}" alt="Cached poster" loading="lazy" onerror="this.src='/fallback-poster.png'">
+                    <img src="${escapeHtml(file.url)}" alt="Cached poster" loading="lazy" onerror="this.src='/fallback-poster.png'">
                     <span class="size-badge ${sizeClass}">${file.sizeKB} KB</span>
                     <div class="info-overlay">
                         <div class="info-text">
                             <div>${new Date(file.mtime).toLocaleDateString()}</div>
-                            <div style="font-size: 0.6rem; color: #888; word-break: break-all;">${file.filename.substring(0, 20)}...</div>
+                            <div style="font-size: 0.6rem; color: #888; word-break: break-all;">${escapeHtml(file.filename.substring(0, 20))}...</div>
                         </div>
                     </div>
                 `;
@@ -751,9 +755,9 @@
 
                     <h3><i class="fas fa-question-circle"></i> Why Multiple Versions?</h3>
                     <div class="explanation-box">
-                        <p><strong>${a.explanation.whyMultipleVersions}</strong></p>
+                        <p><strong>${escapeHtml(a.explanation.whyMultipleVersions)}</strong></p>
                         <p style="margin-top: 0.5rem; color: #888; font-size: 0.8rem;">
-                            Technical: ${a.explanation.qualityKeyFormula}
+                            Technical: ${escapeHtml(a.explanation.qualityKeyFormula)}
                         </p>
                     </div>
 
@@ -771,7 +775,7 @@
                     <div class="error">
                         <i class="fas fa-exclamation-triangle"></i>
                         <h3>Failed to analyze cache</h3>
-                        <p>${err.message}</p>
+                        <p>${escapeHtml(err.message)}</p>
                     </div>
                 `;
                 analysisLoading.style.display = 'none';

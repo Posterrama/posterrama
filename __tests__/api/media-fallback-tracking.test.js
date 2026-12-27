@@ -173,11 +173,11 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
             );
         });
 
-        test('should include all 7 tracked fallback reasons', async () => {
+        test('should include all 9 tracked fallback reasons', async () => {
             const response = await request(app).get('/api/media/fallback-metrics');
 
             const reasons = Object.keys(response.body.metrics.byReason);
-            expect(reasons).toHaveLength(7);
+            expect(reasons).toHaveLength(9);
             expect(reasons).toContain('serverNotFound');
             expect(reasons).toContain('plexIncomplete');
             expect(reasons).toContain('jellyfinIncomplete');

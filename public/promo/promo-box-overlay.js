@@ -73,7 +73,7 @@
                     <!-- One-liner installation section -->
                     <div class="oneliner-install">
                         <p class="oneliner-text">Install instantly with one command:</p>
-                        <div class="oneliner-command" onclick="window.__copyPromoCommand(this)">
+                        <div class="oneliner-command" role="button" tabindex="0" aria-label="Copy the install command" onclick="window.__copyPromoCommand(this)" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.__copyPromoCommand(this); }">
                             <code>curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash</code>
                             <span class="copy-indicator">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -146,36 +146,37 @@
      */
     window.__copyPromoCommand = function (element) {
         const code = element.querySelector('code').textContent;
-        navigator.clipboard
-            .writeText(code)
-            .then(() => {
-                const indicator = element.querySelector('.copy-indicator');
-                const originalSVG = indicator.innerHTML;
-                indicator.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="20,6 9,17 4,12"></polyline>
-                </svg>`;
-                setTimeout(() => {
-                    indicator.innerHTML = originalSVG;
-                }, 2000);
-            })
-            .catch(() => {
-                // Fallback for older browsers
-                const textArea = document.createElement('textarea');
-                textArea.value = code;
-                document.body.appendChild(textArea);
-                textArea.select();
-                document.execCommand('copy');
-                document.body.removeChild(textArea);
 
-                const indicator = element.querySelector('.copy-indicator');
-                const originalSVG = indicator.innerHTML;
-                indicator.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="20,6 9,17 4,12"></polyline>
-                </svg>`;
-                setTimeout(() => {
-                    indicator.innerHTML = originalSVG;
-                }, 2000);
-            });
+        const showCopied = () => {
+            const indicator = element.querySelector('.copy-indicator');
+            if (!indicator || indicator.dataset.copied) return;
+            const originalSVG = indicator.innerHTML;
+            indicator.dataset.copied = 'true';
+            indicator.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="20,6 9,17 4,12"></polyline>
+            </svg>`;
+            setTimeout(() => {
+                indicator.innerHTML = originalSVG;
+                delete indicator.dataset.copied;
+            }, 2000);
+        };
+
+        // For older browsers, and for pages without https, where navigator.clipboard is missing
+        const copyWithSelection = () => {
+            const textArea = document.createElement('textarea');
+            textArea.value = code;
+            document.body.appendChild(textArea);
+            textArea.select();
+            const copied = document.execCommand('copy');
+            document.body.removeChild(textArea);
+            if (copied) showCopied();
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(showCopied).catch(copyWithSelection);
+        } else {
+            copyWithSelection();
+        }
     };
 
     /**

@@ -6,6 +6,8 @@
 const logger = require('../utils/logger');
 const EventEmitter = require('events');
 
+const MAX_BACKOFF_MS = 5 * 60 * 1000;
+
 class PlexSessionsPoller extends EventEmitter {
     constructor({ getPlexClient, config, pollInterval = 10000 }) {
         super();
@@ -81,6 +83,7 @@ class PlexSessionsPoller extends EventEmitter {
             if (!plexServer) {
                 // No Plex server configured, stop polling
                 logger.debug('No Plex server configured, skipping sessions poll');
+                this.clearSessions();
                 this.scheduleNextPoll();
                 return;
             }
@@ -123,6 +126,8 @@ class PlexSessionsPoller extends EventEmitter {
                         if (resolution === '1080') resolution = '1080p';
                         else if (resolution === '720') resolution = '720p';
                         else if (resolution === '4K' || resolution === '2160') resolution = '4K';
+                        // Plex names everything below 720p by its height
+                        else if (Number(resolution) < 720) resolution = 'SD';
                     }
 
                     // Video codec
@@ -216,6 +221,8 @@ class PlexSessionsPoller extends EventEmitter {
                     tagline: session.tagline,
                     summary: session.summary,
                     genres: session.Genre ? session.Genre.map(g => g.tag) : [],
+                    directors: session.Director ? session.Director.map(d => d.tag) : [],
+                    studio: session.studio || null,
                     // Date fields for context-aware headers
                     addedAt: session.addedAt, // Unix timestamp when added to Plex
                     originallyAvailableAt: session.originallyAvailableAt, // Release date (YYYY-MM-DD)
@@ -258,6 +265,8 @@ class PlexSessionsPoller extends EventEmitter {
 
                     // Timestamps
                     timestamp: Date.now(),
+
+                    serverName: plexServer.name,
                 };
             });
 
@@ -278,6 +287,9 @@ class PlexSessionsPoller extends EventEmitter {
                 this.emit('sessions', processedSessions);
             }
 
+            if (this.errorCount >= this.maxErrors) {
+                logger.info('Plex sessions poller: server is reachable again');
+            }
             // Reset error count on success
             this.errorCount = 0;
         } catch (error) {
@@ -292,12 +304,11 @@ class PlexSessionsPoller extends EventEmitter {
             }
 
             if (this.errorCount === this.maxErrors) {
-                logger.error('Plex sessions poller: max errors reached, stopping', {
+                logger.error('Plex sessions poller: server unreachable, slowing down', {
                     totalErrors: this.errorCount,
-                    interval: this.pollInterval,
+                    nextAttempt: `${this.getNextDelay()}ms`,
                 });
-                this.stop();
-                return;
+                this.clearSessions();
             }
         }
 
@@ -306,12 +317,36 @@ class PlexSessionsPoller extends EventEmitter {
     }
 
     /**
+     * Drop sessions that can no longer be verified, so displays do not keep showing them
+     */
+    clearSessions() {
+        if (this.lastSessions.length === 0) return;
+        this.lastSessions = [];
+        this.lastUpdate = Date.now();
+        this.emit('sessions', []);
+    }
+
+    /**
+     * Delay until the next poll: the normal interval, backing off up to 5 minutes while the
+     * server stays unreachable
+     */
+    getNextDelay() {
+        const excess = this.errorCount - this.maxErrors;
+        if (excess < 0) return this.pollInterval;
+        return Math.max(
+            this.pollInterval,
+            Math.min(MAX_BACKOFF_MS, this.pollInterval * Math.pow(2, Math.min(excess, 20) + 1))
+        );
+    }
+
+    /**
      * Schedule next poll
      */
     scheduleNextPoll() {
         if (!this.isRunning) return;
 
-        this.pollTimer = setTimeout(() => this.poll(), this.pollInterval);
+        clearTimeout(this.pollTimer);
+        this.pollTimer = setTimeout(() => this.poll(), this.getNextDelay());
     }
 
     /**

@@ -82,13 +82,51 @@ const safeForJson = value => {
 };
 
 /**
- * GET /api/admin/logs
- * Fetch historical logs with pagination and filtering
- * Query params:
- *   - level: Filter by log level (INFO, WARN, ERROR, DEBUG)
- *   - search: Search term to filter log messages
- *   - limit: Number of logs per page (default: 100, max: 1000)
- *   - offset: Number of logs to skip from newest (default: 0)
+ * @swagger
+ * /api/admin/logs:
+ *   get:
+ *     summary: Get the most recent application logs
+ *     description: Log entries kept in memory, oldest first, one page at a time.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: level
+ *         schema:
+ *           type: string
+ *         description: Only this log level (INFO, WARN, ERROR, DEBUG)
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *         description: Only entries that contain this text
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 100
+ *           maximum: 1000
+ *       - in: query
+ *         name: offset
+ *         schema:
+ *           type: integer
+ *           default: 0
+ *         description: Number of entries to skip, counted from the newest
+ *     responses:
+ *       200:
+ *         description: One page of log entries
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 logs:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/LogEntry'
  */
 router.get('/logs', (req, res) => {
     try {
@@ -150,8 +188,27 @@ router.get('/logs', (req, res) => {
 });
 
 /**
- * GET /api/admin/logs/stream
- * Server-Sent Events (SSE) stream for real-time log updates
+ * @swagger
+ * /api/admin/logs/stream:
+ *   get:
+ *     summary: Follow the logs live
+ *     description: Server-sent events with every new log entry.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: level
+ *         schema:
+ *           type: string
+ *         description: Only this log level
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           text/event-stream:
+ *             schema:
+ *               type: string
  */
 router.get('/logs/stream', (req, res) => {
     // Set SSE headers
@@ -221,8 +278,21 @@ router.get('/logs/stream', (req, res) => {
 });
 
 /**
- * GET /api/admin/logs/files
- * List available log files in the logs directory
+ * @swagger
+ * /api/admin/logs/files:
+ *   get:
+ *     summary: List the log files
+ *     description: Names, sizes and dates of the files in the logs folder.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
  */
 router.get('/logs/files', async (req, res) => {
     try {
@@ -260,11 +330,32 @@ router.get('/logs/files', async (req, res) => {
 });
 
 /**
- * GET /api/admin/logs/download
- * Download a specific log file or current memory logs
- * Query params:
- *   - file: Log filename to download (e.g., 'combined.log')
- *   - format: Export format for memory logs ('txt' or 'json', default: 'txt')
+ * @swagger
+ * /api/admin/logs/download:
+ *   get:
+ *     summary: Download logs
+ *     description: One log file, or the entries kept in memory when no file is given.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: file
+ *         schema:
+ *           type: string
+ *         description: Name of the log file
+ *       - in: query
+ *         name: format
+ *         schema:
+ *           type: string
+ *         description: Format of the entries in memory, txt (default) or json
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           text/plain:
+ *             schema:
+ *               type: string
  */
 router.get('/logs/download', async (req, res) => {
     try {
@@ -323,7 +414,7 @@ router.get('/logs/download', async (req, res) => {
 
                 const os = require('os');
                 const packageJson = require('../package.json');
-                const config = require('../config');
+                const config = require('../config/');
 
                 // Helper function to format timestamps in locale time (matching logger format)
                 const formatLocaleTimestamp = date => {
@@ -410,7 +501,7 @@ router.get('/logs/download', async (req, res) => {
                 lines.push('## CONFIGURATION');
                 lines.push(divider);
                 lines.push(`Admin Port:            ${config.port || 4000}`);
-                lines.push(`Site Port:             ${config.env?.SITE_PORT || 4001}`);
+                lines.push(`Site Port:             ${config.siteServer?.port || 4001}`);
                 lines.push('');
 
                 // Media Sources Status
@@ -580,8 +671,21 @@ router.get('/logs/download', async (req, res) => {
 });
 
 /**
- * POST /api/admin/logs/clear
- * Clear the in-memory log buffer (does not delete log files)
+ * @swagger
+ * /api/admin/logs/clear:
+ *   post:
+ *     summary: Clear the logs in memory
+ *     description: Empties the list in the admin panel. The log files stay.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
  */
 router.post('/logs/clear', (req, res) => {
     try {
@@ -605,8 +709,21 @@ router.post('/logs/clear', (req, res) => {
 });
 
 /**
- * GET /api/admin/logs/stats
- * Get statistics about current logs
+ * @swagger
+ * /api/admin/logs/stats:
+ *   get:
+ *     summary: Get log statistics
+ *     description: Number of entries per level.
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
  */
 router.get('/logs/stats', (req, res) => {
     try {

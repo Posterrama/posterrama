@@ -6,6 +6,7 @@
 const os = require('os');
 const crypto = require('crypto');
 const logger = require('./logger');
+const { qualityFromSize } = require('./video-quality');
 const config = require('../config/');
 const BaseHttpClient = require('../lib/http-client-base');
 
@@ -25,6 +26,7 @@ class JellyfinHttpClient extends BaseHttpClient {
         apiKey,
         timeout = config.getTimeout('externalApiJellyfin'),
         basePath = '',
+        protocol = undefined,
         insecure = false,
         insecureHttps = false,
         retryMaxRetries = config.getTimeout('externalApiMaxRetries'),
@@ -36,6 +38,7 @@ class JellyfinHttpClient extends BaseHttpClient {
             port,
             timeout,
             basePath,
+            protocol,
             insecure: insecure || insecureHttps || process.env.JELLYFIN_INSECURE_HTTPS === 'true',
             retryMaxRetries,
             retryBaseDelay,
@@ -45,6 +48,8 @@ class JellyfinHttpClient extends BaseHttpClient {
         });
 
         this.apiKey = apiKey;
+        /** Base path found by trying, when the configuration has none */
+        this.detectedBasePath = '';
 
         // Cached user id (best-effort) for endpoints that require /Users/{userId}/...
         this._cachedUserId = null;
@@ -109,6 +114,8 @@ class JellyfinHttpClient extends BaseHttpClient {
         const UserAgentBuilder = require('./userAgent');
         this.http = this.createAxiosInstance({
             headers: {
+                // Jellyfin 12 only accepts this header; the others are for older servers
+                Authorization: embyAuthHeader,
                 'X-Emby-Token': this.apiKey,
                 'X-MediaBrowser-Token': this.apiKey,
                 'X-Emby-Authorization': embyAuthHeader,
@@ -142,24 +149,14 @@ class JellyfinHttpClient extends BaseHttpClient {
                     );
                 }
             }
-            try {
-                const url = new URL((config.baseURL || '') + (config.url || ''));
-                if (!url.searchParams.has('api_key')) {
-                    if (!config.params) config.params = {};
-                    if (!('api_key' in config.params)) {
-                        config.params.api_key = this.apiKey;
-                    }
-                }
-            } catch (_) {
-                // If URL parsing fails (relative complex paths), fallback to params only
-                if (!config.params) config.params = {};
-                if (!('api_key' in config.params)) {
-                    config.params.api_key = this.apiKey;
-                }
+            // `api_key` is the name older servers know, Jellyfin 12 only accepts `ApiKey`
+            config.params = { ...config.params };
+            for (const name of ['api_key', 'ApiKey']) {
+                if (!(name in config.params)) config.params[name] = this.apiKey;
             }
             if (this.__jfDebug) {
                 const paramsSafe = { ...(config.params || {}) };
-                if ('api_key' in paramsSafe) paramsSafe.api_key = '[redacted]';
+                paramsSafe.api_key = paramsSafe.ApiKey = '[redacted]';
                 logger.debug('[JellyfinHttpClient] Params:', paramsSafe);
             }
             return config;
@@ -326,9 +323,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                 logger.debug('[JellyfinHttpClient] Testing authentication with /Users endpoint');
                 if (this.__jfDebug) {
                     logger.debug(
-                        `[JellyfinHttpClient] Testing auth with /Users, apiKey length: ${
-                            this.apiKey ? this.apiKey.length : 0
-                        }`
+                        `[JellyfinHttpClient] Testing auth with /Users, apiKey ${this.apiKey ? 'configured' : 'missing'}`
                     );
                 }
                 await this.http.get('/Users');
@@ -354,7 +349,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         if (this.__jfDebug) {
                             logger.debug(`[JellyfinHttpClient] Retrying with query param fallback`);
                         }
-                        await this.http.get(`/Users?api_key=${encodeURIComponent(this.apiKey)}`);
+                        await this.http.get('/Users', { headers: { Authorization: null } });
                         logger.debug(
                             '[JellyfinHttpClient] Authentication successful via query param'
                         );
@@ -495,7 +490,13 @@ class JellyfinHttpClient extends BaseHttpClient {
                 params.append('SortBy', sortBy.join(','));
             }
 
-            const response = await this.http.get(`/Items?${params}`);
+            // Large pages with full metadata take a while to build on the server
+            const response =
+                limit >= 500
+                    ? await this.http.get(`/Items?${params}`, {
+                          timeout: Math.max(this.timeout, 120000),
+                      })
+                    : await this.http.get(`/Items?${params}`);
             return response.data;
         });
     }
@@ -517,17 +518,15 @@ class JellyfinHttpClient extends BaseHttpClient {
                 params.Fields = fields.join(',');
             }
 
-            // Jellyfin/Emby deployments differ: some expose item details under /Items/{id},
-            // others require /Users/{userId}/Items/{id}. Try the global route first, then
-            // fall back when we have a userId and see a 404.
+            // An API key belongs to no user, and Jellyfin then answers 400 to /Items/{id}; other
+            // versions answer 404. Asking on behalf of a user works for both.
             try {
                 const response = await this.http.get(`/Items/${encodeURIComponent(id)}`, {
                     params,
                 });
                 return response.data;
             } catch (e) {
-                const status = e?.response?.status;
-                if (status === 404) {
+                if ([400, 404].includes(e?.response?.status)) {
                     const fallbackUserId = userId || (await this.getCurrentUserId());
                     if (fallbackUserId) {
                         const response = await this.http.get(
@@ -551,6 +550,7 @@ class JellyfinHttpClient extends BaseHttpClient {
         // Add API key for authentication (required for image access)
         if (this.apiKey) {
             params.append('api_key', this.apiKey);
+            params.append('ApiKey', this.apiKey);
         }
 
         // Add optional parameters
@@ -620,6 +620,7 @@ class JellyfinHttpClient extends BaseHttpClient {
         try {
             const genreCounts = new Map();
             const sampleSize = fullScan ? 10000 : 50;
+            let partial = false;
 
             // Process all libraries in parallel for faster response
             const libraryPromises = libraryIds.map(async libraryId => {
@@ -637,6 +638,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         },
                     });
 
+                    if (response.data.TotalRecordCount > sampleSize) partial = true;
                     if (response.data.Items) {
                         response.data.Items.forEach(item => {
                             if (item.Genres && Array.isArray(item.Genres)) {
@@ -679,7 +681,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                 .map(([genre, count]) => ({ genre, count }))
                 .sort((a, b) => a.genre.localeCompare(b.genre));
 
-            return { genres: result, partial: !fullScan };
+            return { genres: result, partial };
         } catch (error) {
             throw new Error(`Failed to fetch genres with counts: ${error.message}`);
         }
@@ -795,14 +797,28 @@ class JellyfinHttpClient extends BaseHttpClient {
     }
 
     /**
+     * Items linked to an item. Jellyfin wants to know for which user, also with an API key.
+     * @param {string} itemId
+     * @param {'SpecialFeatures'|'LocalTrailers'} kind
+     * @returns {Promise<Array>}
+     */
+    async getItemExtras(itemId, kind) {
+        const userId = await this.getCurrentUserId();
+        const response = await this.http.get(`/Items/${itemId}/${kind}`, {
+            params: userId ? { userId } : {},
+        });
+        const data = response.data;
+        return Array.isArray(data) ? data : data?.Items || [];
+    }
+
+    /**
      * Get special features (trailers, behind the scenes, etc.) for an item
      * @param {string} itemId - The Jellyfin item ID
      * @returns {Promise<Array>} Array of special feature objects
      */
     async getSpecialFeatures(itemId) {
         try {
-            const response = await this.http.get(`/Items/${itemId}/SpecialFeatures`);
-            return response.data.Items || [];
+            return await this.getItemExtras(itemId, 'SpecialFeatures');
         } catch (error) {
             // Silently return empty array if endpoint fails (not all items have special features)
             this.debug(
@@ -817,8 +833,7 @@ class JellyfinHttpClient extends BaseHttpClient {
      */
     async getLocalTrailers(itemId) {
         try {
-            const response = await this.http.get(`/Items/${itemId}/LocalTrailers`);
-            return response.data || [];
+            return await this.getItemExtras(itemId, 'LocalTrailers');
         } catch (error) {
             this.debug(
                 `[JellyfinHttpClient] No local trailers for item ${itemId}: ${error.message}`
@@ -850,6 +865,7 @@ class JellyfinHttpClient extends BaseHttpClient {
         try {
             const qualityCounts = new Map();
             const sampleSize = fullScan ? 10000 : 50;
+            let partial = false;
 
             this.debug(
                 `[JellyfinHttpClient] Starting ${fullScan ? 'FULL' : 'SAMPLE'} quality scan (limit: ${sampleSize})`
@@ -874,6 +890,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         `[JellyfinHttpClient] Library ${libraryId}: Found ${response.Items ? response.Items.length : 0} items (includeItemTypes: ['Movie', 'Series']) - LIMIT: 50`
                     );
 
+                    if (response.TotalRecordCount > sampleSize) partial = true;
                     if (response.Items) {
                         response.Items.forEach(item => {
                             let videoStream = null;
@@ -903,22 +920,10 @@ class JellyfinHttpClient extends BaseHttpClient {
 
                             // Process the video stream if found
                             if (videoStream && videoStream.Height) {
-                                let quality;
-                                const height = videoStream.Height;
-
-                                // Map video height to standardized quality labels
-                                if (height <= 576) {
-                                    quality = 'SD';
-                                } else if (height <= 720) {
-                                    quality = '720p';
-                                } else if (height <= 1080) {
-                                    quality = '1080p';
-                                } else if (height >= 2160) {
-                                    quality = '4K';
-                                } else {
-                                    // For other resolutions, create a label based on height
-                                    quality = `${height}p`;
-                                }
+                                const quality = qualityFromSize(
+                                    videoStream.Width,
+                                    videoStream.Height
+                                );
 
                                 libraryQualities.set(
                                     quality,
@@ -971,7 +976,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                     return a.quality.localeCompare(b.quality);
                 });
 
-            return { qualities: result, partial: !fullScan };
+            return { qualities: result, partial };
         } catch (error) {
             throw new Error(`Failed to fetch qualities with counts: ${error.message}`);
         }

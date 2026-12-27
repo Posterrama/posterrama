@@ -55,43 +55,6 @@ module.exports = function createAdminObservableRouter({
 
     /**
      * @swagger
-     * /api/admin/logs:
-     *   get:
-     *     summary: Get the most recent application logs
-     *     description: >
-     *       Retrieves a list of the most recent log entries stored in memory.
-     *       This is useful for debugging from the admin panel without direct server access.
-     *     tags: ['Admin']
-     *     security:
-     *       - bearerAuth: []
-     *     responses:
-     *       200:
-     *         description: An array of log objects.
-     *         content:
-     *           application/json:
-     *             schema:
-     *               type: array
-     *               items:
-     *                 $ref: '#/components/schemas/LogEntry'
-     */
-    // @ts-ignore - Express router overload issue with isAuthenticated middleware
-    router.get('/api/admin/logs', isAuthenticated, (req, res) => {
-        const { level, limit, offset, testOnly } = req.query;
-        res.setHeader('Cache-Control', 'no-store'); // Prevent browser caching of log data
-
-        const parsedLimit = parseInt(String(limit || '1000'), 10) || 1000;
-        const parsedOffset = parseInt(String(offset || '0'), 10) || 0;
-        const testOnlyMode = testOnly === 'true';
-
-        // Base logger returns chronological (oldest->newest) for the selected window.
-        // For the admin UI, we want newest-first so latest entries appear at the top.
-        const chronological = logger.getRecentLogs(level, parsedLimit, parsedOffset, testOnlyMode);
-        const newestFirst = chronological.slice().reverse();
-        res.json(newestFirst);
-    });
-
-    /**
-     * @swagger
      * /api/admin/logs/level:
      *   get:
      *     summary: Get current log level configuration

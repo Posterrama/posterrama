@@ -71,4 +71,24 @@ describe('CacheDiskManager.getFreeDiskSpace (non-blocking + cached)', () => {
         expect(v1).toBe(200);
         expect(v2).toBe(200);
     });
+
+    test('an unknown amount of free space does not trigger the cleanup', async () => {
+        jest.spyOn(fs.promises, 'statfs').mockRejectedValue(new Error('ENOSYS'));
+        const image = path.join(tempDir, 'poster.jpg');
+        fs.writeFileSync(image, 'image');
+
+        const mgr = new CacheDiskManager(tempDir, {});
+        expect(await mgr.getFreeDiskSpace()).toBeNull();
+        expect(await mgr.cleanupCache()).toMatchObject({ cleaned: false, deletedFiles: 0 });
+        expect(fs.existsSync(image)).toBe(true);
+    });
+
+    test('a disk that is really full is still cleaned', async () => {
+        jest.spyOn(fs.promises, 'statfs').mockResolvedValue({ bavail: 0, bsize: 4096 });
+        const image = path.join(tempDir, 'poster.jpg');
+        fs.writeFileSync(image, 'image');
+
+        await new CacheDiskManager(tempDir, {}).cleanupCache();
+        expect(fs.existsSync(image)).toBe(false);
+    });
 });

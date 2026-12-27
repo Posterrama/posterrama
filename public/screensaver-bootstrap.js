@@ -61,7 +61,8 @@ function getDeviceHeaders() {
     try {
         // Try PosterramaDevice first
         if (window.PosterramaDevice && typeof window.PosterramaDevice.getState === 'function') {
-            const devState = window.PosterramaDevice.getState();
+            // getState() is null when device management is bypassed
+            const devState = window.PosterramaDevice.getState() || {};
             if (devState.deviceId) headers['X-Device-Id'] = devState.deviceId;
             if (devState.installId) headers['X-Install-Id'] = devState.installId;
             if (devState.hardwareId) headers['X-Hardware-Id'] = devState.hardwareId;
@@ -125,12 +126,10 @@ async function ensureConfig() {
 }
 
 /**
- * Ensure media queue is loaded into window.mediaQueue
+ * Fetch the media list. Resolves to an empty array while the server is still building it.
  */
-async function ensureMediaQueue() {
+async function fetchMediaItems() {
     try {
-        if (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) return true;
-
         const count = 12; // fetch multiple items so screensaver can rotate
         const type = (window.appConfig && window.appConfig.type) || 'movies';
 
@@ -164,11 +163,24 @@ async function ensureMediaQueue() {
             mode: 'cors',
         });
 
-        if (!res.ok) return false;
+        if (!res.ok) return [];
 
         const data = await res.json();
-        const items = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+        return Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+    } catch (err) {
+        console.error('[Screensaver] Fetch media failed:', err.message, err.name);
+        return [];
+    }
+}
 
+/**
+ * Ensure media queue is loaded into window.mediaQueue
+ */
+async function ensureMediaQueue() {
+    try {
+        if (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) return true;
+
+        const items = await fetchMediaItems();
         if (!items.length) return false;
 
         try {
@@ -185,8 +197,7 @@ async function ensureMediaQueue() {
         }
 
         return true;
-    } catch (err) {
-        console.error('[Screensaver] Fetch media failed:', err.message, err.name);
+    } catch (_) {
         return false;
     }
 }
@@ -286,6 +297,16 @@ export async function startScreensaver() {
             typeof window.PosterramaScreensaver.start === 'function'
         ) {
             window.PosterramaScreensaver.start();
+        }
+
+        // Pick up library changes on displays that stay on for weeks
+        if (window.PosterramaCore && window.PosterramaCore.startMediaRefresh) {
+            window.PosterramaCore.startMediaRefresh(async () => {
+                const items = await fetchMediaItems();
+                if (!items.length) return false;
+                window.PosterramaScreensaver.updateMediaQueue(items);
+                return true;
+            });
         }
     } catch (_) {
         // Silently fail - screensaver will show error state

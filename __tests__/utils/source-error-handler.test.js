@@ -318,3 +318,38 @@ describe('DEFAULT_RETRY_CONFIG', () => {
         });
     });
 });
+
+describe('logging', () => {
+    it('never contains credentials', async () => {
+        const logger = require('../../utils/logger');
+        const spies = ['info', 'warn', 'error'].map(level =>
+            jest.spyOn(logger, level).mockImplementation(() => {})
+        );
+        const error = Object.assign(
+            new Error('GET https://media.test/Users?api_key=hunter2&x=1 failed'),
+            {
+                response: {
+                    status: 500,
+                    data: {
+                        url: '/a?X-Plex-Token=hunter2',
+                        headers: { 'X-Emby-Token': 'hunter2' },
+                    },
+                },
+            }
+        );
+        const params = { url: 'https://x.test/?api_key=hunter2&page=2', password: 'hunter2' };
+
+        await expect(
+            executeWithRetry(
+                jest.fn().mockRejectedValue(error),
+                { source: 'jellyfin', operation: 'connect', params },
+                { maxRetries: 1, baseDelay: 1 }
+            )
+        ).rejects.toThrow();
+
+        const logged = JSON.stringify(spies.flatMap(spy => spy.mock.calls));
+        expect(logged).not.toContain('hunter2');
+        expect(logged).toContain('page=2'); // the rest stays useful
+        expect(params.password).toBe('hunter2'); // the caller's object is untouched
+    });
+});

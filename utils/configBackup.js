@@ -45,6 +45,19 @@ async function statIfExists(filePath) {
     }
 }
 
+/**
+ * Directory of an existing backup. IDs come from the admin API, so anything that is not an ID we
+ * hand out ourselves (such as '../..') is refused.
+ */
+async function resolveBackupDir(backupId) {
+    const id = String(backupId);
+    if (!/^\d{8}-\d{6}(-pre-restore)*$/.test(id)) throw new Error('Backup not found');
+    const dir = path.join(BACKUP_DIR, id);
+    const st = await statIfExists(dir);
+    if (!st || !st.isDirectory()) throw new Error('Backup not found');
+    return dir;
+}
+
 async function createBackup(options = {}) {
     await ensureDir(BACKUP_DIR);
     const id = nowId();
@@ -175,16 +188,34 @@ async function cleanupOldBackups(keep = 5, maxAgeDays = 0) {
     return { deleted, kept: list.length - deleted };
 }
 
+/** Posterrama does not start with a config.json that is damaged or has values out of range */
+async function assertUsableConfig(file) {
+    let restored;
+    try {
+        restored = JSON.parse(await fsp.readFile(file, 'utf8'));
+    } catch (error) {
+        throw new Error(`The config.json in this backup is damaged: ${error.message}`);
+    }
+    const { checkConfigRanges } = require('../config/range-validation');
+    const { errors, startupErrors } = checkConfigRanges(restored, null);
+    if (errors.length || startupErrors.length) {
+        const details = [
+            ...errors.map(e => `${e.field} ${e.message}`),
+            ...startupErrors.slice(0, 10),
+        ].join('; ');
+        throw new Error(`The config.json in this backup cannot be used: ${details}`);
+    }
+}
+
 async function restoreFile(backupId, fileName, auditContext) {
     if (!FILE_WHITELIST.includes(fileName)) {
         throw new Error('File not allowed');
     }
-    const dir = path.join(BACKUP_DIR, String(backupId));
-    const st = await statIfExists(dir);
-    if (!st || !st.isDirectory()) throw new Error('Backup not found');
+    const dir = await resolveBackupDir(backupId);
     const src = path.join(dir, fileName);
     const srcSt = await statIfExists(src);
     if (!srcSt || !srcSt.isFile()) throw new Error('File not found in backup');
+    if (fileName === 'config.json') await assertUsableConfig(src);
     const dst = path.join(ROOT, fileName);
     await ensureDir(path.dirname(dst));
     // Make an implicit safety copy of current file if exists
@@ -205,9 +236,7 @@ async function restoreFile(backupId, fileName, auditContext) {
     return { ok: true };
 }
 async function deleteBackup(backupId, auditContext) {
-    const dir = path.join(BACKUP_DIR, String(backupId));
-    const st = await statIfExists(dir);
-    if (!st || !st.isDirectory()) throw new Error('Backup not found');
+    const dir = await resolveBackupDir(backupId);
     await fsp.rm(dir, { recursive: true, force: true });
 
     auditLog('backup.deleted', { backupId, reason: 'manual' }, auditContext);
@@ -215,9 +244,7 @@ async function deleteBackup(backupId, auditContext) {
     return { ok: true };
 }
 async function updateBackupMetadata(backupId, updates = {}) {
-    const dir = path.join(BACKUP_DIR, String(backupId));
-    const st = await statIfExists(dir);
-    if (!st || !st.isDirectory()) throw new Error('Backup not found');
+    const dir = await resolveBackupDir(backupId);
 
     const metaPath = path.join(dir, 'meta.json');
     let meta = {};
@@ -228,7 +255,7 @@ async function updateBackupMetadata(backupId, updates = {}) {
         // If meta.json doesn't exist, create minimal metadata
         meta = {
             id: backupId,
-            createdAt: new Date(st.mtimeMs).toISOString(),
+            createdAt: new Date((await fsp.stat(dir)).mtimeMs).toISOString(),
             files: [],
             label: '',
             note: '',
@@ -272,6 +299,14 @@ async function readScheduleConfig() {
 }
 
 async function writeScheduleConfig(cfg) {
+    if (cfg?.time && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cfg.time)) {
+        throw new Error('time must be between 00:00 and 23:59');
+    }
+    for (const field of ['retention', 'retentionDays']) {
+        if (cfg?.[field] != null && !Number.isFinite(Number(cfg[field]))) {
+            throw new Error(`${field} must be a number`);
+        }
+    }
     const backupConfig = {
         enabled: cfg && cfg.enabled !== false,
         time: (cfg && cfg.time) || '02:30',
@@ -288,14 +323,28 @@ async function writeScheduleConfig(cfg) {
     // Read current config.json and update backups section
     let config = {};
     try {
-        const raw = await fsp.readFile(CONFIG_FILE, 'utf8');
-        config = JSON.parse(raw);
-    } catch (_) {
-        // If config.json doesn't exist or is invalid, create minimal config
+        config = JSON.parse(await fsp.readFile(CONFIG_FILE, 'utf8'));
+    } catch (error) {
+        // Without a config.json there is nothing to lose. Any other problem must not replace a
+        // damaged or unreadable config with one that only holds the schedule.
+        if (error.code !== 'ENOENT') {
+            throw new Error(
+                `Backup schedule not saved: cannot read config.json (${error.message})`
+            );
+        }
     }
 
     config.backups = backupConfig;
-    await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+    const tempFile = `${CONFIG_FILE}.${process.pid}.${Date.now()}.tmp`;
+    try {
+        await fsp.writeFile(tempFile, JSON.stringify(config, null, 2), 'utf8');
+        await fsp.rename(tempFile, CONFIG_FILE);
+    } catch (error) {
+        await fsp.rm(tempFile, { force: true }).catch(() => {});
+        // A single file mounted into a container cannot be replaced, only overwritten
+        if (error.code !== 'EBUSY' && error.code !== 'EXDEV') throw error;
+        await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+    }
     return backupConfig;
 }
 

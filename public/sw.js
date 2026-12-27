@@ -1,7 +1,7 @@
 // Posterrama PWA Service Worker
-// Version 2.2.9 - Bypass SW cache for critical modules
+// Version 2.2.10 - Only cache display pages
 
-const CACHE_NAME = 'posterrama-pwa-v2.2.9';
+const CACHE_NAME = 'posterrama-pwa-v2.2.10';
 const MEDIA_CACHE_NAME = 'posterrama-media-v1.1.1';
 
 // Cache limits to avoid QuotaExceededError
@@ -194,12 +194,19 @@ self.addEventListener('fetch', event => {
         event.respondWith(
             fetch(request)
                 .then(networkResponse => {
-                    const copy = networkResponse.clone();
-                    caches.open(CACHE_NAME).then(cache => {
-                        safeCachePut(cache, request, copy, APP_CACHE_MAX_ITEMS).catch(
-                            () => undefined
-                        );
-                    });
+                    // Keep error pages, login redirects and admin pages out of the cache
+                    if (
+                        networkResponse.ok &&
+                        !networkResponse.redirected &&
+                        isDisplayPage(url.pathname)
+                    ) {
+                        const copy = networkResponse.clone();
+                        caches.open(CACHE_NAME).then(cache => {
+                            safeCachePut(cache, request, copy, APP_CACHE_MAX_ITEMS).catch(
+                                () => undefined
+                            );
+                        });
+                    }
                     return networkResponse;
                 })
                 .catch(() => {
@@ -249,7 +256,12 @@ self.addEventListener('fetch', event => {
                     .catch(() => undefined);
 
                 // Return cached immediately if present, else wait for network
-                return cached || fetchPromise || new Response('Offline', { status: 503 });
+                return (
+                    cached ||
+                    fetchPromise.then(
+                        response => response || new Response('Offline', { status: 503 })
+                    )
+                );
             })
         );
         return;
@@ -262,6 +274,11 @@ self.addEventListener('fetch', event => {
             .catch(() => caches.match(request))
     );
 });
+
+// Helper function to check if a path is one of the pages a display shows
+function isDisplayPage(pathname) {
+    return /^\/(?:(?:index|cinema|wallart|screensaver|no-media)(?:\.html)?)?$/.test(pathname);
+}
 
 // Helper function to check if a path is a static asset
 function isStaticAsset(pathname) {

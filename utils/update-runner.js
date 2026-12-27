@@ -41,6 +41,10 @@ async function flushLogs() {
     }
 }
 
+// PM2 signals every process that descends from the app, also this one, when it restarts the app. The
+// check that the new version starts, and the rollback when it does not, come after that.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
+
 async function main() {
     try {
         // Parse args: support --version X or -v X

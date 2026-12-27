@@ -208,7 +208,9 @@ function createCacheMiddleware(options = {}) {
             const shouldCache =
                 res.statusCode >= 200 &&
                 res.statusCode < 300 &&
-                !(data && (data.status === 'building' || data.status === 'failed'));
+                !(data && (data.status === 'building' || data.status === 'failed')) &&
+                // An empty list usually means the sources are not loaded yet
+                !(Array.isArray(data) && data.length === 0);
 
             if (shouldCache) {
                 apiCache.set(cacheKey, data, ttl);

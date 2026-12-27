@@ -9,8 +9,8 @@
 <div align="center">
 
 <p style="margin: 0; line-height: 1.1;">
-  <a href="https://github.com/Posterrama/posterrama"><img alt="Version" src="https://img.shields.io/badge/version-3.0.1-blue.svg"></a>
-  <a href="https://nodejs.org/"><img alt="Node.js" src="https://img.shields.io/badge/node.js-%E2%89%A518.0.0-blue"></a>
+  <a href="https://github.com/Posterrama/posterrama"><img alt="Version" src="https://img.shields.io/badge/version-4.0.0-blue.svg"></a>
+  <a href="https://nodejs.org/"><img alt="Node.js" src="https://img.shields.io/badge/node.js-%E2%89%A522.13-blue"></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
   <img alt="API Docs" src="https://img.shields.io/badge/API-Docs-85EA2D.svg?logo=swagger&logoColor=white">
 </p>
@@ -297,7 +297,7 @@ Setup is straightforward—enable MQTT in Posterrama settings, point it to your 
 - **RAM**: 2GB minimum, 4GB+ recommended for larger libraries (5000+ items)
 - **Storage**: 2GB for application + cache space for images
 - **OS**: Linux (Ubuntu, Debian, CentOS, RHEL), macOS, or Windows with Node.js support
-- **Node.js**: v18+ supported (v20 LTS recommended)
+- **Node.js**: v22.13 or newer (LTS version recommended)
 - **Network**: Stable connection to media servers (Plex/Jellyfin / Emby)
 
 **Performance notes:**
@@ -320,8 +320,8 @@ curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.
 sudo apt-get update
 sudo apt-get install -y git curl build-essential
 
-# Install Node.js (v18+ supported, v20 LTS recommended)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Install Node.js (v22.13 or newer)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # Verify

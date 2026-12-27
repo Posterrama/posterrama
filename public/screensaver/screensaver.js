@@ -20,7 +20,52 @@
             isPinned: false,
             pinnedMediaId: null,
             isTransitioning: false,
+            posterToken: 0,
+            transitionToken: 0,
+            loadToken: 0,
+            loadingSince: 0,
+            clockTimer: null,
+            keysBound: false,
+            appliedSettings: null,
         };
+
+        // Settings that affect timing/cycling and require a restart of the cycler
+        const RESTART_SETTINGS = ['transitionEffect', 'transitionIntervalSeconds'];
+        // Settings that only need a UI update
+        const VISUAL_SETTINGS = [
+            'showPoster',
+            'showMetadata',
+            'clockWidget',
+            'clockFormat',
+            'clockTimezone',
+            'showClearlogo',
+            'showClearLogo', // Note: admin sends showClearLogo, config has showClearlogo
+            'showRottenTomatoes',
+            'rottenTomatoesMinimumScore',
+            'uiElementScaling',
+            'uiScaling', // Handle nested uiScaling object
+        ];
+        // Snapshot of the settings this module acts on. core.js updates window.appConfig before it
+        // dispatches settingsUpdated, so the previous values have to be remembered here.
+        const snapshotSettings = config => {
+            const snap = {};
+            [...RESTART_SETTINGS, ...VISUAL_SETTINGS].forEach(key => {
+                snap[key] = JSON.stringify(config[key]);
+            });
+            snap.orientation = config.screensaverMode?.orientation || 'auto';
+            return snap;
+        };
+        const prefersReducedMotion = () => {
+            try {
+                return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            } catch (_) {
+                return false;
+            }
+        };
+        // Quote a URL for use in a CSS url() value
+        const cssUrl = url =>
+            `url("${String(url).replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+        const isUsableUrl = url => !!url && url !== 'null' && url !== 'undefined';
         // Small helpers for DOM access
         const $ = sel => document.getElementById(sel);
         const setText = (id, val) => {
@@ -67,23 +112,27 @@
             try {
                 const poster = $('poster');
                 if (!poster) return;
+                // Ignore a slow full-size image once another poster has been requested
+                const token = ++_state.posterToken;
                 if (url) {
                     // PROGRESSIVE LOADING: Show thumbnail first for instant feedback
                     const thumbUrl = url.includes('?')
                         ? `${url}&quality=30&width=400`
                         : `${url}?quality=30&width=400`;
 
-                    poster.style.backgroundImage = `url('${thumbUrl}')`;
+                    poster.style.backgroundImage = cssUrl(thumbUrl);
                     poster.style.filter = 'blur(3px)';
                     poster.style.transition = 'filter 0.5s ease-out';
 
                     // Load full quality in background
                     const fullImg = new Image();
                     fullImg.onload = () => {
-                        poster.style.backgroundImage = `url('${url}')`;
+                        if (token !== _state.posterToken) return;
+                        poster.style.backgroundImage = cssUrl(url);
                         poster.style.filter = 'none';
                     };
                     fullImg.onerror = () => {
+                        if (token !== _state.posterToken) return;
                         // Keep thumbnail, remove blur
                         poster.style.filter = 'none';
                     };
@@ -110,6 +159,11 @@
                     _rtIcon = document.createElement('img');
                     _rtIcon.id = 'rt-icon';
                     _rtIcon.alt = 'Rotten Tomatoes';
+                    // No badge rather than a broken image
+                    _rtIcon.onerror = () => {
+                        _rtBadge.classList.remove('visible');
+                        _rtBadge.style.display = 'none';
+                    };
                 }
                 if (!_rtIcon.isConnected) _rtBadge.appendChild(_rtIcon);
                 if (!_rtBadge.isConnected || _rtBadge.parentNode !== poster) {
@@ -120,18 +174,46 @@
                 return null;
             }
         };
+        // Icon for a Rotten Tomatoes score, or '' when there is nothing to show
+        const getRtIconUrl = rt => {
+            if (!rt) return '';
+            // The score is a number or a string like "93%". Old exports have 'rating' instead.
+            const score = parseFloat(rt.score || rt.rating);
+            let icon = String(rt.icon || '').toLowerCase();
+            if (!icon) {
+                if (!(score > 0)) return '';
+                icon = score >= 85 ? 'certified-fresh' : score >= 60 ? 'fresh' : 'rotten';
+            }
+            const min = Number(window.appConfig?.rottenTomatoesMinimumScore) || 0;
+            if (min > 0 && !(score >= min)) return '';
+            if (icon === 'fresh') return '/icons/rt-fresh.svg';
+            if (icon.startsWith('certified')) return '/icons/rt-certified-fresh.svg';
+            return '/icons/rt-rotten.svg';
+        };
+        // Rating on a scale of 10 with one decimal, or '' without a usable rating
+        const formatRating = value => {
+            const rating = parseFloat(value);
+            if (!(rating > 0)) return '';
+            return (rating > 10 ? rating / 10 : rating).toFixed(1);
+        };
         const setClearlogo = url => {
             try {
                 const el = $('clearlogo');
                 if (!el) return;
 
-                // Just set/clear the src - visibility is controlled by ensureVisibility()
+                // Hidden until the image has loaded, so a missing or broken logo never shows.
+                // Whether logos are enabled is up to ensureVisibility().
+                if (url && el.getAttribute('src') === url) return;
+                el.classList.remove('loaded');
+                el.onload = () => {
+                    el.classList.add('loaded');
+                    api.ensureVisibility();
+                };
+                el.onerror = () => el.classList.remove('loaded');
                 if (url) {
                     el.src = url;
-                    el.style.opacity = '1';
                 } else {
                     el.removeAttribute('src');
-                    el.style.opacity = '0';
                 }
             } catch (_) {
                 /* noop */
@@ -164,7 +246,8 @@
                 setText('title', item?.title || '');
                 setText('tagline', item?.tagline || '');
                 setText('year', item?.year ? String(item.year) : '');
-                setText('rating', item?.contentRating || item?.officialRating || '');
+                setText('rating', formatRating(item?.rating));
+                setText('content-rating', item?.contentRating || item?.officialRating || '');
                 // Poster
                 if (posterVisible && item?.posterUrl) {
                     setPoster(item.posterUrl);
@@ -217,56 +300,11 @@
                 try {
                     const allowRt = !window.IS_PREVIEW && window.appConfig?.showRottenTomatoes;
                     const badge = ensureRtBadgeAttached();
-                    if (
-                        allowRt &&
-                        item?.rottenTomatoes &&
-                        (item.rottenTomatoes.score ||
-                            item.rottenTomatoes.icon ||
-                            item.rottenTomatoes.rating) &&
-                        badge &&
-                        _rtIcon
-                    ) {
-                        // Backwards compatibility: fallback to 'rating' if 'score' is missing (old Jellyfin exports)
-                        const score = Number(
-                            item.rottenTomatoes.score || item.rottenTomatoes.rating || 0
-                        );
-
-                        // Calculate icon from score if missing (old Jellyfin exports)
-                        let icon = String(item.rottenTomatoes.icon || '').toLowerCase();
-                        if (!icon && score > 0) {
-                            if (score >= 85) {
-                                icon = 'certified-fresh';
-                            } else if (score >= 60) {
-                                icon = 'fresh';
-                            } else {
-                                icon = 'rotten';
-                            }
-                        }
-
-                        // Optional minimum score filter
-                        const min = Number(window.appConfig?.rottenTomatoesMinimumScore || 0);
-                        if (!Number.isFinite(min) || score >= min) {
-                            let iconUrl = '';
-                            switch (icon) {
-                                case 'fresh':
-                                    iconUrl = '/icons/rt-fresh.svg';
-                                    break;
-                                case 'certified-fresh':
-                                case 'certified':
-                                    iconUrl = '/icons/rt-certified-fresh.svg';
-                                    break;
-                                case 'rotten':
-                                default:
-                                    iconUrl = '/icons/rt-rotten.svg';
-                                    break;
-                            }
-                            _rtIcon.src = iconUrl;
-                            badge.classList.add('visible');
-                        } else {
-                            badge.classList.remove('visible');
-                        }
-                    } else if (badge) {
-                        badge.classList.remove('visible');
+                    const iconUrl = allowRt ? getRtIconUrl(item?.rottenTomatoes) : '';
+                    if (badge) {
+                        badge.classList.toggle('visible', !!iconUrl);
+                        badge.style.display = iconUrl ? 'block' : 'none';
+                        if (iconUrl) _rtIcon.src = iconUrl;
                     }
                 } catch (_) {
                     /* noop */
@@ -292,6 +330,7 @@
                 try {
                     if (_state.started) return;
                     _state.started = true;
+                    _state.appliedSettings = snapshotSettings(window.appConfig || {});
 
                     // Add a mode class so shared CSS selectors can apply consistently.
                     try {
@@ -342,6 +381,10 @@
 
                                 if (hoursEl) hoursEl.textContent = hoursStr;
                                 if (minutesEl) minutesEl.textContent = minutes;
+                                setText(
+                                    'time-ampm',
+                                    format === '12h' ? (now.getHours() < 12 ? 'AM' : 'PM') : ''
+                                );
                             } catch (e) {
                                 console.error('[Clock] Error in updateClock:', e);
                                 // Fallback to simple local time on error - but respect format!
@@ -368,7 +411,8 @@
                         };
                         _clockUpdateFn = updateClock; // Store for later use
                         updateClock(); // Initial update
-                        setInterval(updateClock, 1000); // Update every second
+                        if (_state.clockTimer) clearInterval(_state.clockTimer);
+                        _state.clockTimer = setInterval(updateClock, 1000); // Update every second
                     } catch (_) {
                         /* clock update is optional */
                     }
@@ -483,12 +527,10 @@
                                         window.__posterramaPlayback &&
                                             window.__posterramaPlayback.resume &&
                                             window.__posterramaPlayback.resume();
-                                        pauseBtn.classList.remove('is-paused');
                                     } else {
                                         window.__posterramaPlayback &&
                                             window.__posterramaPlayback.pause &&
                                             window.__posterramaPlayback.pause();
-                                        pauseBtn.classList.add('is-paused');
                                     }
                                 } catch (_) {
                                     /* noop */
@@ -501,76 +543,45 @@
                                 }
                                 showControls();
                             };
-                        // Keyboard controls to match legacy
-                        // Note: Pause indicator functions are defined outside this try block
-                        // so they can be accessed by window.__posterramaPlayback
+                        // Keyboard, D-pad and remote control
+                        const onKeydown = e => {
+                            const tag = e.target && e.target.tagName;
+                            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+                            showControls();
+                            const playback = window.__posterramaPlayback;
+                            if (!playback) return;
 
-                        document.addEventListener('keydown', e => {
-                            try {
-                                showControls();
-                            } catch (_) {
-                                /* noop */
+                            switch (e.key) {
+                                case 'ArrowRight':
+                                    e.preventDefault();
+                                    playback.next();
+                                    break;
+                                case 'ArrowLeft':
+                                    e.preventDefault();
+                                    playback.prev();
+                                    break;
+                                case ' ':
+                                case 'Enter':
+                                case 'MediaPlayPause':
+                                    e.preventDefault();
+                                    if (e.repeat) break;
+                                    if (_state.paused) playback.resume();
+                                    else playback.pause();
+                                    break;
+                                case 'MediaPause':
+                                    e.preventDefault();
+                                    if (!_state.paused) playback.pause();
+                                    break;
+                                case 'MediaPlay':
+                                    e.preventDefault();
+                                    if (_state.paused) playback.resume();
+                                    break;
                             }
-                            if (e.key === 'ArrowRight') {
-                                e.preventDefault();
-                                if (typeof hidePauseIndicator === 'function') hidePauseIndicator();
-                                try {
-                                    window.__posterramaPlayback &&
-                                        window.__posterramaPlayback.next &&
-                                        window.__posterramaPlayback.next();
-                                } catch (_) {
-                                    /* noop */
-                                }
-                            } else if (e.key === 'ArrowLeft') {
-                                e.preventDefault();
-                                if (typeof hidePauseIndicator === 'function') hidePauseIndicator();
-                                try {
-                                    window.__posterramaPlayback &&
-                                        window.__posterramaPlayback.prev &&
-                                        window.__posterramaPlayback.prev();
-                                } catch (_) {
-                                    /* noop */
-                                }
-                            } else if (
-                                e.key === ' ' ||
-                                e.key === 'Enter' ||
-                                e.key === 'MediaPlayPause'
-                            ) {
-                                e.preventDefault();
-                                try {
-                                    if (_state.paused) {
-                                        window.__posterramaPlayback &&
-                                            window.__posterramaPlayback.resume &&
-                                            window.__posterramaPlayback.resume();
-                                        if (pauseBtn) pauseBtn.classList.remove('is-paused');
-                                    } else {
-                                        window.__posterramaPlayback &&
-                                            window.__posterramaPlayback.pause &&
-                                            window.__posterramaPlayback.pause();
-                                        if (pauseBtn) pauseBtn.classList.add('is-paused');
-                                    }
-                                } catch (_) {
-                                    /* noop */
-                                }
-                                // Note: triggerLiveBeat() removed - playback hooks already send it
-                            } else if (e.key === 'MediaPause') {
-                                e.preventDefault();
-                                if (!_state.paused) {
-                                    window.__posterramaPlayback &&
-                                        window.__posterramaPlayback.pause &&
-                                        window.__posterramaPlayback.pause();
-                                    if (pauseBtn) pauseBtn.classList.add('is-paused');
-                                }
-                            } else if (e.key === 'MediaPlay') {
-                                e.preventDefault();
-                                if (_state.paused) {
-                                    window.__posterramaPlayback &&
-                                        window.__posterramaPlayback.resume &&
-                                        window.__posterramaPlayback.resume();
-                                    if (pauseBtn) pauseBtn.classList.remove('is-paused');
-                                }
-                            }
-                        });
+                        };
+                        if (!_state.keysBound) {
+                            _state.keysBound = true;
+                            document.addEventListener('keydown', onKeydown);
+                        }
                     } catch (_) {
                         /* noop */
                     }
@@ -640,16 +651,36 @@
                         }
                     };
 
+                    const setPaused = paused => {
+                        _state.paused = paused;
+                        window.__posterramaPaused = paused;
+                        const pauseBtn = document.getElementById('pause-button');
+                        if (pauseBtn) pauseBtn.classList.toggle('is-paused', paused);
+                        if (paused) {
+                            showPauseIndicator();
+                        } else {
+                            setPinned(false);
+                            hidePauseIndicator();
+                        }
+                    };
+
+                    // A pinned item stays on screen until it is unpinned or someone moves on. The
+                    // globals are reported to the server in the heartbeat.
+                    const setPinned = pinned => {
+                        _state.isPinned = pinned;
+                        _state.pinnedMediaId = pinned
+                            ? window.__posterramaCurrentMediaId || null
+                            : null;
+                        window.__posterramaPinned = pinned;
+                        window.__posterramaPinnedMediaId = _state.pinnedMediaId;
+                    };
+
                     // Playback exposure for device mgmt
                     try {
                         window.__posterramaPlayback = {
                             next: () => {
                                 try {
-                                    _state.paused = false;
-                                    _state.isPinned = false;
-                                    _state.pinnedMediaId = null;
-                                    window.__posterramaPaused = false;
-                                    hidePauseIndicator();
+                                    setPaused(false);
                                     api.showNextBackground({ forceNext: true });
                                 } catch (_) {
                                     /* noop */
@@ -657,30 +688,14 @@
                             },
                             prev: () => {
                                 try {
-                                    _state.paused = false;
-                                    _state.isPinned = false;
-                                    _state.pinnedMediaId = null;
-                                    window.__posterramaPaused = false;
-                                    hidePauseIndicator();
-                                    const items = Array.isArray(window.mediaQueue)
-                                        ? window.mediaQueue
-                                        : [];
-                                    if (items.length) {
-                                        _state.idx = (_state.idx - 1 + items.length) % items.length;
-                                    }
-                                    api.showNextBackground({ keepIndex: true });
+                                    setPaused(false);
+                                    api.showNextBackground({ forceNext: true, step: -1 });
                                 } catch (_) {
                                     /* noop */
                                 }
                             },
                             pause: () => {
-                                _state.paused = true;
-                                try {
-                                    window.__posterramaPaused = true;
-                                } catch (_) {
-                                    /* noop */
-                                }
-                                showPauseIndicator();
+                                setPaused(true);
                                 try {
                                     triggerLiveBeat();
                                 } catch (_) {
@@ -688,17 +703,19 @@
                                 }
                             },
                             resume: () => {
-                                _state.paused = false;
-                                _state.isPinned = false;
-                                _state.pinnedMediaId = null;
-                                try {
-                                    window.__posterramaPaused = false;
-                                } catch (_) {
-                                    /* noop */
-                                }
-                                hidePauseIndicator();
+                                setPaused(false);
                                 // Note: triggerLiveBeat() removed - showNextBackground sends it
                                 api.showNextBackground({ forceNext: true });
+                            },
+                            pin: () => {
+                                // Nothing to hold on to yet
+                                if (!window.__posterramaCurrentMedia) return;
+                                setPinned(true);
+                                triggerLiveBeat();
+                            },
+                            unpin: () => {
+                                setPinned(false);
+                                triggerLiveBeat();
                             },
                             remoteKey: key => {
                                 try {
@@ -718,53 +735,6 @@
                     } catch (_) {
                         /* noop */
                     }
-
-                    // === D-pad / Remote Control Keyboard Handler ===
-                    try {
-                        const togglePause = () => {
-                            if (_state.paused) {
-                                window.__posterramaPlayback.resume();
-                            } else {
-                                window.__posterramaPlayback.pause();
-                            }
-                        };
-
-                        document.addEventListener('keydown', e => {
-                            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')
-                                return;
-
-                            switch (e.key) {
-                                case 'ArrowRight':
-                                    e.preventDefault();
-                                    window.__posterramaPlayback.next();
-                                    break;
-                                case 'ArrowLeft':
-                                    e.preventDefault();
-                                    window.__posterramaPlayback.prev();
-                                    break;
-                                case ' ':
-                                case 'Enter':
-                                case 'MediaPlayPause':
-                                    e.preventDefault();
-                                    togglePause();
-                                    break;
-                                case 'MediaPause':
-                                    e.preventDefault();
-                                    if (!_state.paused) {
-                                        window.__posterramaPlayback.pause();
-                                    }
-                                    break;
-                                case 'MediaPlay':
-                                    e.preventDefault();
-                                    if (_state.paused) {
-                                        window.__posterramaPlayback.resume();
-                                    }
-                                    break;
-                            }
-                        });
-                    } catch (_) {
-                        /* D-pad init best-effort */
-                    }
                 } catch (_) {
                     /* noop */
                 }
@@ -780,6 +750,11 @@
                         clearInterval(_state.cycleTimer);
                         _state.cycleTimer = null;
                     }
+                    if (_state.clockTimer) {
+                        clearInterval(_state.clockTimer);
+                        _state.clockTimer = null;
+                    }
+                    clearTimeout(_state.syncTimer);
                     _state.started = false;
                 } catch (_) {
                     /* noop */
@@ -793,10 +768,7 @@
                         _state.cycleTimer = null;
                     }
                     // Determine interval and effect
-                    const intervalMs = Math.max(
-                        5000,
-                        Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
-                    );
+                    const intervalMs = getIntervalMs();
                     _state.cycleTimer = setInterval(() => {
                         try {
                             if (_state.paused || _state.isPinned) return;
@@ -832,6 +804,47 @@
                     /* noop */
                 }
             },
+            // The server announces every change shortly in advance (Device Sync). All screens then
+            // change at that moment, to the same item.
+            onSyncTick(tick) {
+                const config = window.appConfig || {};
+                const periodMs = Number(tick?.periodMs);
+                const nextAt = Number(tick?.nextAt);
+                if (!_state.started || !(periodMs > 0) || !(nextAt > 0)) return;
+                if (config.syncEnabled === false) return;
+                if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                // A screen with an interval of its own (device profile) keeps its own pace
+                if (periodMs !== getIntervalMs()) return;
+
+                // Measured on the server's clock, as the clock of a display can be off
+                const delay = Math.max(0, nextAt - Number(tick.serverTime || Date.now()));
+                if (delay > Number(config.syncAlignMaxDelayMs ?? 1200)) return;
+
+                const slot = Math.round(nextAt / periodMs);
+                if (slot === _state.syncedSlot) return;
+                const position = syncedPosition(slot);
+                if (position === -1) return;
+
+                // Load the image now, so it is there on time
+                const item = window.mediaQueue[_state.order[position]];
+                const url = [item.backgroundUrl, item.posterUrl].find(isUsableUrl);
+                if (url) new Image().src = url;
+
+                // This change replaces the one of our own timer
+                clearInterval(_state.cycleTimer);
+                clearTimeout(_state.syncTimer);
+                _state.syncTimer = setTimeout(() => {
+                    _state.syncedSlot = slot;
+                    if (!_state.started) return;
+                    api.startCycler();
+                    if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                    // The list can have been replaced in the meantime
+                    const target = syncedPosition(slot);
+                    if (target === -1) return;
+                    _state.idx = target;
+                    api.showNextBackground({ keepIndex: true, forceNext: true });
+                }, delay);
+            },
             // Advance to next media item and transition layers
             showNextBackground(opts = {}) {
                 try {
@@ -841,6 +854,16 @@
 
                     // Don't rotate if poster is pinned
                     if (_state.isPinned && !opts.forceNext) {
+                        return;
+                    }
+
+                    // Let a slow image finish loading instead of replacing it on every tick
+                    if (
+                        !opts.forceNext &&
+                        !opts.retry &&
+                        _state.loadingSince &&
+                        Date.now() - _state.loadingSince < 30000
+                    ) {
                         return;
                     }
 
@@ -867,21 +890,27 @@
                     const total = items.length;
                     if (total === 0) return; // nothing to do
 
-                    // Next index
-                    if (opts.keepIndex) {
-                        _state.idx = Math.max(0, Math.min(_state.idx, total - 1));
-                    } else if (opts.forceNext) {
-                        _state.idx = (_state.idx + 1) % Math.max(total, 1);
-                    } else {
-                        _state.idx = (_state.idx + 1) % Math.max(total, 1);
+                    // Pick the item to show, skipping items without a background image
+                    const step = opts.step || (opts.keepIndex ? 0 : 1);
+                    const itemAt = i =>
+                        items[_state.order && _state.order.length === total ? _state.order[i] : i];
+                    const wrap = i => ((i % total) + total) % total;
+                    const startIdx = step
+                        ? wrap(_state.idx + step)
+                        : Math.max(0, Math.min(_state.idx, total - 1));
+                    let nextUrl = null;
+                    for (const field of ['backgroundUrl', 'posterUrl']) {
+                        for (let i = 0; i < total && !nextUrl; i++) {
+                            const candidate = wrap(startIdx + i * (step || 1));
+                            const url = itemAt(candidate)?.[field];
+                            if (isUsableUrl(url)) {
+                                _state.idx = candidate;
+                                nextUrl = url;
+                            }
+                        }
                     }
-                    const mappedIdx =
-                        _state.order && _state.order.length === total
-                            ? _state.order[Math.max(0, _state.idx % total)]
-                            : Math.max(0, _state.idx % total);
-                    const nextItem = items[mappedIdx] || items[0];
-                    const nextUrl = nextItem?.backgroundUrl || null;
-                    if (!nextUrl || nextUrl === 'null' || nextUrl === 'undefined') return;
+                    if (!nextUrl) return;
+                    const nextItem = itemAt(_state.idx);
 
                     // Expose current media EARLY (before image load) for accurate initial heartbeat
                     try {
@@ -917,10 +946,6 @@
                         }
                     }
 
-                    // Choose inactive/active layers from globals if present
-                    const active = window.activeLayer || la;
-                    const inactive = window.inactiveLayer || lb;
-
                     const resetLayer = layer => {
                         try {
                             layer.style.animation = 'none';
@@ -955,13 +980,11 @@
                     };
 
                     const getTimings = () => {
-                        const intervalMs = Math.max(
-                            5000,
-                            Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
-                        );
-                        const effect = String(
-                            window.appConfig?.transitionEffect || 'slide'
-                        ).toLowerCase();
+                        const intervalMs = getIntervalMs();
+                        // Reduced motion: keep rotating, but only cross-fade
+                        const effect = prefersReducedMotion()
+                            ? 'fade'
+                            : String(window.appConfig?.transitionEffect || 'slide').toLowerCase();
 
                         // Keep non-KenBurns transitions short so the image is mostly static.
                         // Ken Burns animates continuously for the full interval.
@@ -988,8 +1011,32 @@
                     })();
 
                     // Preload next image before switching
+                    const loadToken = ++_state.loadToken;
+                    _state.loadingSince = Date.now();
                     const img = new Image();
+                    img.onerror = () => {
+                        if (loadToken !== _state.loadToken) return;
+                        _state.loadingSince = 0;
+                        // Broken image: move on to the next item, but do not loop endlessly
+                        const retry = (opts.retry || 0) + 1;
+                        if (retry <= Math.min(3, total - 1)) {
+                            api.showNextBackground({
+                                ...opts,
+                                keepIndex: false,
+                                step: opts.step || 1,
+                                retry,
+                            });
+                        }
+                    };
                     img.onload = () => {
+                        // A newer request has replaced this one
+                        if (loadToken !== _state.loadToken) return;
+                        _state.loadingSince = 0;
+                        const transitionToken = ++_state.transitionToken;
+                        const isCurrent = () => transitionToken === _state.transitionToken;
+                        // Choose inactive/active layers from globals if present
+                        const active = window.activeLayer || la;
+                        const inactive = window.inactiveLayer || lb;
                         try {
                             const { effect, intervalMs, transitionMs } = getTimings();
 
@@ -1012,7 +1059,7 @@
                             resetLayer(inactive);
 
                             // Prepare inactive background
-                            inactive.style.backgroundImage = `url('${nextUrl}')`;
+                            inactive.style.backgroundImage = cssUrl(nextUrl);
 
                             // Fast path: first paint or forced immediate
                             if (opts.immediate) {
@@ -1056,6 +1103,7 @@
                                 // Foreground: fade-out then fade-in
                                 setSceneVars({ ms: halfOutMs, xPx: 0, opacity: 0 });
                                 setTimeout(() => {
+                                    if (!isCurrent()) return;
                                     try {
                                         updateInfo(nextItem);
                                         api.ensureVisibility();
@@ -1066,6 +1114,7 @@
                                 }, halfOutMs);
 
                                 setTimeout(() => {
+                                    if (!isCurrent()) return;
                                     try {
                                         window.activeLayer = inactive;
                                         window.inactiveLayer = active;
@@ -1095,6 +1144,7 @@
                                 // Foreground: slide-out left, jump right, slide-in
                                 setSceneVars({ ms: halfOutMs, xPx: -slideOffsetPx, opacity: 0 });
                                 setTimeout(() => {
+                                    if (!isCurrent()) return;
                                     try {
                                         updateInfo(nextItem);
                                         api.ensureVisibility();
@@ -1109,6 +1159,7 @@
                                 }, halfOutMs);
 
                                 setTimeout(() => {
+                                    if (!isCurrent()) return;
                                     try {
                                         window.activeLayer = inactive;
                                         window.inactiveLayer = active;
@@ -1179,6 +1230,7 @@
                                 }
 
                                 setTimeout(() => {
+                                    if (!isCurrent()) return;
                                     try {
                                         window.activeLayer = inactive;
                                         window.inactiveLayer = active;
@@ -1232,7 +1284,6 @@
                     const clearlogoVisible =
                         window.appConfig?.showClearlogo !== false &&
                         window.appConfig?.showClearLogo !== false; // Handle both spellings
-                    const rtVisible = window.appConfig?.showRottenTomatoes !== false;
 
                     const infoContainer = document.getElementById('info-container');
                     const posterWrapper = document.getElementById('poster-wrapper');
@@ -1259,19 +1310,14 @@
                     // Apply UI scaling via CSS custom properties
                     try {
                         const uiScaling = window.appConfig?.uiScaling || {};
-                        const globalScale = (uiScaling.global || 100) / 100;
-                        const contentScale = (uiScaling.content || 100) / 100;
-                        const clearlogoScale = (uiScaling.clearlogo || 100) / 100;
-                        const clockScale = (uiScaling.clock || 100) / 100;
+                        // The global scale multiplies the one of each element
+                        const scaleOf = key =>
+                            ((uiScaling[key] || 100) / 100) * ((uiScaling.global || 100) / 100);
+                        const contentScale = scaleOf('content');
+                        const clearlogoScale = scaleOf('clearlogo');
+                        const clockScale = scaleOf('clock');
 
                         const root = document.documentElement;
-
-                        // Apply global scale to root font size (affects everything using rem units)
-                        if (globalScale !== 1) {
-                            root.style.fontSize = `${globalScale * 16}px`;
-                        } else {
-                            root.style.fontSize = '';
-                        }
 
                         // Apply content scale via CSS variable (used by #info-container and #poster-wrapper)
                         root.style.setProperty('--content-scale', String(contentScale));
@@ -1287,27 +1333,10 @@
 
                     // Toggle clearlogo - respect both setting and URL availability
                     if (clearlogoEl) {
-                        const hasUrl = clearlogoEl.src && clearlogoEl.src !== '';
-                        if (clearlogoVisible && hasUrl) {
-                            clearlogoEl.style.opacity = '1';
-                        } else {
-                            clearlogoEl.style.opacity = '0';
-                        }
-                    }
-
-                    // Toggle Rotten Tomatoes badge
-                    try {
-                        if (_rtBadge) {
-                            if (rtVisible) {
-                                _rtBadge.style.opacity = '1';
-                                _rtBadge.style.display = 'block';
-                            } else {
-                                _rtBadge.style.opacity = '0';
-                                _rtBadge.style.display = 'none';
-                            }
-                        }
-                    } catch (_) {
-                        /* RT badge toggle is optional */
+                        clearlogoEl.style.opacity =
+                            clearlogoVisible && clearlogoEl.classList.contains('loaded')
+                                ? '1'
+                                : '0';
                     }
 
                     // If any is visible, ensure the container is shown
@@ -1426,98 +1455,55 @@
             // Live settings apply (from preview mode, WebSocket, etc.)
             applySettings(patch = {}) {
                 try {
-                    // Get current config for comparison
-                    const oldConfig = window.appConfig || {};
-
-                    // Settings that affect timing/cycling and require restart
-                    const restartSettings = ['transitionEffect', 'transitionIntervalSeconds'];
-
-                    // Visual settings that only need UI update
-                    const visualSettings = [
-                        'showPoster',
-                        'showMetadata',
-                        'clockWidget',
-                        'clockFormat',
-                        'clockTimezone',
-                        'showClearlogo',
-                        'showClearLogo', // Note: admin sends showClearLogo, config has showClearlogo
-                        'showRottenTomatoes',
-                        'uiElementScaling',
-                        'uiScaling', // Handle nested uiScaling object
-                    ];
-
-                    // Check if any restart settings ACTUALLY CHANGED VALUE
-                    let needsRestart = false;
-                    for (const key of restartSettings) {
-                        if (key in patch && patch[key] !== oldConfig[key]) {
-                            needsRestart = true;
-                            break;
-                        }
-                    }
-
-                    // Check if any visual settings changed VALUE
-                    let hasVisualChanges = false;
-                    let clockSettingsChanged = false;
-
-                    for (const key of visualSettings) {
-                        if (key in patch) {
-                            // Handle nested uiScaling object
-                            if (key === 'uiScaling' && typeof patch[key] === 'object') {
-                                const oldUiScaling = oldConfig.uiScaling || {};
-                                const newUiScaling = patch[key] || {};
-                                const scalingKeys = ['global', 'content', 'clearlogo', 'clock'];
-                                for (const sk of scalingKeys) {
-                                    if (
-                                        newUiScaling[sk] != null &&
-                                        newUiScaling[sk] !== oldUiScaling[sk]
-                                    ) {
-                                        hasVisualChanges = true;
-                                        break;
-                                    }
-                                }
-                            } else if (patch[key] !== oldConfig[key]) {
-                                hasVisualChanges = true;
-
-                                // Track if clock-related settings changed
-                                if (key === 'clockFormat' || key === 'clockTimezone') {
-                                    clockSettingsChanged = true;
-                                }
-                            }
-                        }
-                    }
-
-                    // Special handling for showClearLogo vs showClearlogo mismatch
-                    if ('showClearLogo' in patch && !('showClearlogo' in patch)) {
-                        patch.showClearlogo = patch.showClearLogo;
-                        if (patch.showClearlogo !== oldConfig.showClearlogo) {
-                            hasVisualChanges = true;
-                        }
-                    }
-
-                    if (!needsRestart && !hasVisualChanges) {
-                        return;
-                    }
-
-                    // window.appConfig is already updated by core.js
-
-                    // Always update visibility for visual elements
-                    api.ensureVisibility();
-
-                    // If clock settings changed, force immediate clock update
-                    if (clockSettingsChanged && _clockUpdateFn) {
-                        _clockUpdateFn();
-                    }
-
-                    // Apply preview orientation if provided (for preview mode only)
+                    // Preview orientation (admin preview only)
                     if (patch.previewOrientation) {
                         const isPortrait = patch.previewOrientation === 'portrait';
                         document.body.classList.toggle('preview-portrait', isPortrait);
                         document.body.classList.toggle('preview-landscape', !isPortrait);
                     }
 
-                    // Apply screensaver orientation (auto/portrait/landscape/flipped variants)
-                    if (patch.screensaverMode?.orientation) {
-                        applyOrientation(patch.screensaverMode.orientation);
+                    // Special handling for showClearLogo vs showClearlogo mismatch
+                    if (
+                        'showClearLogo' in patch &&
+                        !('showClearlogo' in patch) &&
+                        window.appConfig
+                    ) {
+                        window.appConfig.showClearlogo = patch.showClearLogo;
+                    }
+
+                    // window.appConfig is already updated by core.js: compare it with what this
+                    // display last applied
+                    const before = _state.appliedSettings;
+                    const after = snapshotSettings(window.appConfig || patch);
+                    _state.appliedSettings = after;
+                    // Not started yet: start() will use the current config
+                    if (!before) return;
+
+                    const changed = key => before[key] !== after[key];
+                    const needsRestart = RESTART_SETTINGS.some(changed);
+                    const hasVisualChanges = VISUAL_SETTINGS.some(changed);
+
+                    // Screensaver orientation (auto/portrait/landscape/flipped variants)
+                    if (changed('orientation')) applyOrientation(after.orientation);
+
+                    if (!needsRestart && !hasVisualChanges) {
+                        return;
+                    }
+
+                    // Always update visibility for visual elements (also refreshes the clock)
+                    api.ensureVisibility();
+
+                    // Poster and badge content is only filled in when a new item is shown
+                    if (
+                        changed('showPoster') ||
+                        changed('showRottenTomatoes') ||
+                        changed('rottenTomatoesMinimumScore')
+                    ) {
+                        const current = window.__posterramaCurrentMedia;
+                        if (current && !_state.isTransitioning) {
+                            updateInfo(current);
+                            api.ensureVisibility();
+                        }
                     }
 
                     // Only restart cycler if timing/effect changed
@@ -1547,7 +1533,60 @@
                 }
             },
             applyOrientation,
+            // Replace the media list without changing what is on screen
+            updateMediaQueue(items) {
+                if (!Array.isArray(items) || items.length === 0) return;
+                const old = Array.isArray(window.mediaQueue) ? window.mediaQueue : [];
+                const inOrder =
+                    _state.order && _state.order.length === old.length
+                        ? _state.order.map(i => old[i])
+                        : old;
+                const merged = window.PosterramaCore.mergeMediaQueue(inOrder, _state.idx, items);
+                window.mediaQueue = merged.items;
+                _state.order = merged.items.map((_, i) => i);
+                _state.idx = merged.index;
+            },
         };
+
+        function getIntervalMs() {
+            return Math.max(
+                5000,
+                Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
+            );
+        }
+
+        // Position (in _state.order) of the item every synced screen shows in a time slot. Each
+        // round goes through the whole list, in an order that follows from the items themselves.
+        function syncedPosition(slot) {
+            const items = Array.isArray(window.mediaQueue) ? window.mediaQueue : [];
+            const total = items.length;
+            if (total === 0 || !_state.order || _state.order.length !== total) return -1;
+            const round = Math.floor(slot / total);
+            if (_state.syncRound !== round || _state.syncItems !== items) {
+                _state.syncRound = round;
+                _state.syncItems = items;
+                _state.syncOrder = items
+                    .map((item, i) => {
+                        const key = String(item?.key || item?.id || item?.posterUrl || '');
+                        return { i, key, rank: hash(`${round}:${key}`) };
+                    })
+                    .sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : 1))
+                    .map(entry => entry.i);
+            }
+            return _state.order.indexOf(_state.syncOrder[slot % total]);
+        }
+
+        // FNV-1a with a final mix, so that similar keys end up far apart
+        function hash(text) {
+            let h = 0x811c9dc5;
+            for (let i = 0; i < text.length; i++) {
+                h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+            }
+            h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+            return (h ^ (h >>> 13)) >>> 0;
+        }
+
+        window.__posterramaOnSyncTick = tick => api.onSyncTick(tick);
 
         // Apply orientation with auto detection and flipped support
         function applyOrientation(orientation) {

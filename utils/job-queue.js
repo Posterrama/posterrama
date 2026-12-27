@@ -14,6 +14,7 @@ try {
 }
 const logger = require('./logger');
 const { createExportLogger } = require('./export-logger');
+const { getJellyfinClient } = require('../lib/jellyfin-helpers');
 
 function isProbablyImageBuffer(buf) {
     try {
@@ -222,6 +223,7 @@ class JobQueue extends EventEmitter {
             logs: [],
         };
 
+        this.cleanupOldJobs();
         this.jobs.set(jobId, job);
 
         logger.info(`JobQueue: Added job ${jobId}`, {
@@ -297,6 +299,7 @@ class JobQueue extends EventEmitter {
             },
         };
 
+        this.cleanupOldJobs();
         this.jobs.set(jobId, job);
         logger.info(`JobQueue: Added job ${jobId}`, { type: job.type, title: payload?.title });
 
@@ -597,7 +600,15 @@ class JobQueue extends EventEmitter {
                     job.logs.push(`Fetching items from library: ${libraryId}`);
                     this.emit('jobProgress', job);
 
-                    const items = await sourceAdapter.fetchLibraryItems(libraryId);
+                    const fetched = await sourceAdapter.fetchLibraryItems(libraryId);
+                    const items = fetched.filter(
+                        item => !['artist', 'album', 'track'].includes(item?.type)
+                    );
+                    if (items.length < fetched.length) {
+                        job.logs.push(
+                            `Skipped library ${libraryId}: posterpacks cannot be made from music`
+                        );
+                    }
                     allItems.push(...items);
 
                     job.logs.push(`Found ${items.length} items in library ${libraryId}`);
@@ -713,14 +724,15 @@ class JobQueue extends EventEmitter {
                           }
                       }
                       if (allowedRatingsP.length) {
-                          const r = it.contentRating || it.rating || null;
+                          const r = it.contentRating || null;
                           const norm = r ? String(r).trim().toUpperCase() : '';
                           if (!norm || !allowedRatingsP.includes(norm)) {
                               excludeCounters.plex_rating++;
                               return false;
                           }
                       }
-                      if (allowedQualP.length) {
+                      // Shows have no quality of their own
+                      if (allowedQualP.length && it.type !== 'show') {
                           const lbl = it.qualityLabel || mapResToLabel(it.videoResolution);
                           if (lbl && !allowedQualP.includes(lbl)) {
                               excludeCounters.plex_quality++;
@@ -740,7 +752,7 @@ class JobQueue extends EventEmitter {
                           }
                       }
                       if (allowedRatingsJ.length) {
-                          const r = it.officialRating || it.rating || null;
+                          const r = it.officialRating || it.contentRating || null;
                           const norm = r ? String(r).trim().toUpperCase() : '';
                           if (!norm || !allowedRatingsJ.includes(norm)) {
                               excludeCounters.jellyfin_rating++;
@@ -1683,14 +1695,12 @@ class JobQueue extends EventEmitter {
                             `JobQueue: No Jellyfin server config found for trailer download`
                         );
                     } else {
-                        const { hostname, port = 8096, apiKey } = serverConfig;
-                        const protocol = port === 8920 || port === 443 ? 'https' : 'http';
-                        const jellyfinUrl = `${protocol}://${hostname}:${port}`;
+                        // The client knows the API key, protocol and base path of the server
+                        const client = await getJellyfinClient(serverConfig);
 
                         logger.info(`JobQueue: Downloading Jellyfin trailer`, {
                             title: item.title,
                             itemId: trailer.key,
-                            jellyfinUrl,
                         });
 
                         if (exportLogger) {
@@ -1701,16 +1711,10 @@ class JobQueue extends EventEmitter {
                         }
 
                         // Jellyfin Download API: /Items/{ItemId}/Download
-                        const downloadUrl = `${jellyfinUrl}/Items/${trailer.key}/Download?api_key=${apiKey}`;
-
-                        // @ts-ignore - axios.get exists but TypeScript doesn't recognize require('axios') type
-                        const response = await axios.get(downloadUrl, {
+                        const response = await client.http.get(`/Items/${trailer.key}/Download`, {
                             responseType: 'arraybuffer',
                             timeout: 120000, // 2 minutes for large videos
                             maxContentLength: 500 * 1024 * 1024, // 500MB max
-                            headers: {
-                                'X-Emby-Token': apiKey,
-                            },
                         });
 
                         if (response.status === 200 && response.data) {
@@ -1867,9 +1871,7 @@ class JobQueue extends EventEmitter {
                     );
 
                     if (serverConfig) {
-                        const { hostname, port = 8096, apiKey } = serverConfig;
-                        const protocol = port === 8920 || port === 443 ? 'https' : 'http';
-                        const jellyfinUrl = `${protocol}://${hostname}:${port}`;
+                        const client = await getJellyfinClient(serverConfig);
 
                         logger.info(`JobQueue: Downloading Jellyfin theme music`, {
                             title: item.title,
@@ -1877,16 +1879,10 @@ class JobQueue extends EventEmitter {
                         });
 
                         // Download theme music using /Items/{ItemId}/Download
-                        const downloadUrl = `${jellyfinUrl}/Items/${themeSongId}/Download?api_key=${apiKey}`;
-
-                        // @ts-ignore - axios.get exists but TypeScript doesn't recognize require('axios') type
-                        const response = await axios.get(downloadUrl, {
+                        const response = await client.http.get(`/Items/${themeSongId}/Download`, {
                             responseType: 'arraybuffer',
                             timeout: 60000,
                             maxContentLength: 50 * 1024 * 1024, // 50MB max for audio
-                            headers: {
-                                'X-Emby-Token': apiKey,
-                            },
                             validateStatus: status => status === 200,
                         });
 
@@ -2376,7 +2372,7 @@ class JobQueue extends EventEmitter {
                 logger.debug(`JobQueue: Using mocked HTTP client for test`);
             } else {
                 // Create localhost client for Posterrama's /image endpoint
-                const port = process.env.PORT || this.config?.server?.port || 4000;
+                const { port } = require('../config/');
                 const baseURL = `http://localhost:${port}`;
                 // @ts-ignore - axios.create exists but TypeScript doesn't recognize require('axios') type
                 httpClient = axios.create({

@@ -326,4 +326,55 @@ describe('Cache Memory Management (Issue #4)', () => {
             expect(cache.get('empty-array').value).toEqual([]);
         });
     });
+
+    describe('memory total stays equal to what is stored', () => {
+        const stored = c =>
+            [c.l1Cache, c.l2Cache, c.l3Cache]
+                .flatMap(tier => [...tier.values()])
+                .reduce((sum, entry) => sum + entry.sizeBytes, 0);
+
+        const create = options => {
+            cache.cleanup();
+            cache = new CacheManager({ enableMemoryMonitoring: false, ...options });
+        };
+
+        it('after evictions and overwrites', () => {
+            create({ l1MaxSize: 3 });
+            for (let i = 0; i < 20; i++) cache.set(`key${i}`, 'a'.repeat(100 + i));
+            cache.set('key19', 'b');
+
+            expect(cache.l1Cache.size).toBe(3);
+            expect(cache.memoryUsage.totalBytes).toBe(stored(cache));
+            expect(cache.timers.size).toBe(3);
+        });
+
+        it('after expiry', async () => {
+            create({});
+            cache.set('short', 'a'.repeat(100), 10);
+            cache.set('long', 'a'.repeat(50), 60000);
+            await new Promise(resolve => setTimeout(resolve, 40));
+
+            expect(cache.get('short')).toBeNull();
+            expect(cache.memoryUsage.totalBytes).toBe(stored(cache));
+            expect(cache.memoryUsage.totalBytes).toBe(52);
+        });
+
+        it('when entries move between tiers', () => {
+            create({ enableTiering: true, demotionAge: -1 });
+            cache.set('a', 'a'.repeat(100));
+            cache.set('b', 'b'.repeat(100));
+            cache.manageTiers();
+            expect(cache.l1Cache.size).toBe(0);
+            expect(cache.memoryUsage.totalBytes).toBe(204);
+
+            cache.set('a', 'new');
+            expect(cache.get('a').value).toBe('new');
+            expect(cache.memoryUsage.totalBytes).toBe(stored(cache));
+
+            cache.delete('b');
+            cache.clear();
+            expect(cache.memoryUsage.totalBytes).toBe(0);
+            expect(stored(cache)).toBe(0);
+        });
+    });
 });

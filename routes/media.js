@@ -6,16 +6,25 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
-const fs = require('fs');
-const { PassThrough } = require('stream');
 
 // Import enrichment functions for extras support
 const { enrichPlexItemWithExtras } = require('../lib/plex-helpers');
-const { enrichJellyfinItemWithExtras } = require('../lib/jellyfin-helpers');
-const { getJellyfinClient, processJellyfinItem } = require('../lib/jellyfin-helpers');
+const {
+    enrichJellyfinItemWithExtras,
+    getJellyfinClient,
+    jellyfinImageUrl,
+    processJellyfinItem,
+} = require('../lib/jellyfin-helpers');
 
 // Metrics tracking
 const metricsManager = require('../utils/metrics');
+const {
+    ImageProxyError,
+    TYPE_BY_EXTENSION,
+    buildServerImageRequest,
+    buildDirectImageRequest,
+    fetchImage,
+} = require('./helpers/image-origin');
 
 // Fallback image tracking for monitoring upstream health
 const fallbackMetrics = {
@@ -28,9 +37,25 @@ const fallbackMetrics = {
         httpError: 0,
         networkError: 0,
         cacheError: 0,
+        blocked: 0,
+        invalidContent: 0,
     },
     lastFallbacks: [], // Last 20 fallback events with timestamp and reason
 };
+
+/**
+ * Music settings are stored in two places: the filters with the server, the order and the minimum
+ * rating with the display settings
+ */
+function musicSettings(serverFilters, musicMode) {
+    const { minRating, sortMode, sortWeights } = musicMode || {};
+    return {
+        ...serverFilters,
+        minRating: minRating || serverFilters.minRating,
+        sortMode: sortMode || serverFilters.sortMode,
+        sortWeights: sortWeights || serverFilters.sortWeights,
+    };
+}
 
 /**
  * Track fallback image usage for monitoring upstream health
@@ -217,6 +242,35 @@ module.exports = function createMediaRouter({
 }) {
     const router = express.Router();
 
+    // Anyone on the network can read these, so where files are on the server stays out
+    router.use(['/get-media', '/get-media-by-key', '/api/media/lookup'], (req, res, next) => {
+        const hidePaths = item => {
+            if (!item || typeof item !== 'object') return item;
+            // eslint-disable-next-line no-unused-vars
+            const { filePaths, fileDetails, ...rest } = item;
+            return rest;
+        };
+        const json = res.json.bind(res);
+        res.json = body => {
+            if (Array.isArray(body)) return json(body.map(hidePaths));
+            if (body?.result) return json({ ...body, result: hidePaths(body.result) });
+            return json(hidePaths(body));
+        };
+        next();
+    });
+
+    // Games of the last successful answer of RomM
+    const GAMES_FRESH_MS = 60 * 1000;
+    let lastGames = { key: '', items: [], at: 0 };
+
+    // Displays ask for these modes on every refresh, also when there is only Jellyfin
+    const missingPlexNoted = new Set();
+    const noteMissingPlex = feature => {
+        if (missingPlexNoted.has(feature)) return;
+        missingPlexNoted.add(feature);
+        logger.info(`${feature} needs a Plex server; none is enabled, so it stays empty`);
+    };
+
     // --- Admin preview utilities (authenticated) ---
     // Allows the admin live preview iframe to fetch media according to UNSAVED settings.
     // This is intentionally separate from /get-media (public) which is gated by saved config.
@@ -374,7 +428,7 @@ module.exports = function createMediaRouter({
                     const albums = await plexSource.fetchMusic(
                         musicLibraries,
                         count || 50,
-                        musicFilters
+                        musicSettings(musicFilters, effectiveWallartMode.musicMode)
                     );
                     return res.json(albums);
                 } catch (err) {
@@ -694,33 +748,28 @@ module.exports = function createMediaRouter({
                                     ? serverConfig.selectedPlatforms
                                     : [];
 
-                                const batches = [];
-                                if (selectedPlatforms.length) {
-                                    for (const platformId of selectedPlatforms) {
-                                        batches.push(
+                                const answers = await Promise.allSettled(
+                                    (selectedPlatforms.length ? selectedPlatforms : [null]).map(
+                                        platform =>
                                             client.getRoms({
-                                                platform_id: platformId,
+                                                ...(platform && { platform_id: platform }),
                                                 search_term: q,
                                                 limit: Math.min(50, wanted),
                                                 offset: 0,
                                             })
-                                        );
-                                        if (batches.length >= 3) break;
-                                    }
-                                } else {
-                                    batches.push(
-                                        client.getRoms({
-                                            search_term: q,
-                                            limit: Math.min(50, wanted),
-                                            offset: 0,
-                                        })
-                                    );
-                                }
+                                    )
+                                );
 
-                                for (const p of batches) {
+                                for (const answer of answers) {
                                     if (results.length >= limit) break;
                                     if (added >= wanted) break;
-                                    const payload = await p;
+                                    if (answer.status === 'rejected') {
+                                        logger.warn(
+                                            `[Media Search] RomM search failed: ${answer.reason?.message}`
+                                        );
+                                        continue;
+                                    }
+                                    const payload = answer.value;
                                     const roms = Array.isArray(payload?.items)
                                         ? payload.items
                                         : Array.isArray(payload?.results)
@@ -742,15 +791,14 @@ module.exports = function createMediaRouter({
                                             ''
                                         ).toString();
                                         if (!title) continue;
-                                        const posterAbs = rom?.url_cover
-                                            ? String(rom.url_cover)
-                                            : null;
-                                        const posterUrl = posterAbs
-                                            ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                            : null;
+                                        const cover = RommSource.coverUrl(rom, serverConfig.name);
+                                        const posterUrl = /^https?:/.test(cover || '')
+                                            ? `/image?url=${encodeURIComponent(cover)}`
+                                            : cover;
                                         const platform =
                                             rom?.platform_custom_name ||
                                             rom?.platform_name ||
+                                            rom?.platform_display_name ||
                                             rom?.platform?.name ||
                                             rom?.platform?.short_name ||
                                             null;
@@ -926,28 +974,18 @@ module.exports = function createMediaRouter({
                                 if (mappedType === 'movie' && !wantMovie) continue;
                                 if (mappedType === 'series' && !wantSeries) continue;
 
-                                let posterUrl = null;
-                                try {
-                                    if (item?.ImageTags?.Primary) {
-                                        const primaryUrl = client.getImageUrl(id, 'Primary');
-                                        posterUrl = `/image?url=${encodeURIComponent(primaryUrl)}`;
-                                    }
-                                } catch (_) {
-                                    posterUrl = null;
-                                }
-                                const backdropUrl = (() => {
-                                    try {
-                                        const hasBackdrop =
-                                            !!item?.ImageTags?.Backdrop ||
-                                            (Array.isArray(item?.BackdropImageTags) &&
-                                                item.BackdropImageTags.length > 0);
-                                        if (!hasBackdrop) return null;
-                                        const backdrop = client.getImageUrl(id, 'Backdrop');
-                                        return `/image?url=${encodeURIComponent(backdrop)}`;
-                                    } catch (_) {
-                                        return null;
-                                    }
-                                })();
+                                // Through the server name: the API key stays on the server
+                                const imageUrl = (type, tag) =>
+                                    jellyfinImageUrl(serverConfig, client, id, type, { tag });
+                                const primaryTag = item?.ImageTags?.Primary;
+                                const backdropTag =
+                                    item?.BackdropImageTags?.[0] || item?.ImageTags?.Backdrop;
+                                const posterUrl = primaryTag
+                                    ? imageUrl('Primary', primaryTag)
+                                    : null;
+                                const backdropUrl = backdropTag
+                                    ? imageUrl('Backdrop', backdropTag)
+                                    : null;
 
                                 results.push({
                                     key: compositeKey,
@@ -1554,11 +1592,12 @@ module.exports = function createMediaRouter({
                     gamesOnlyParam: req.query?.gamesOnly,
                     isGamesOnlyEnabled,
                     isGamesOnlyRequest,
-                    willBypassCache: isGamesOnlyEnabled && isGamesOnlyRequest,
+                    willBypassCache: isGamesOnlyRequest,
                 });
             }
 
-            if (isGamesOnlyEnabled && isGamesOnlyRequest) {
+            // Displays ask for games when their own settings say so, also when the general setting is off
+            if (isGamesOnlyRequest) {
                 // Games mode active - fetch games directly, bypass cache
                 try {
                     const RommSource = require('../sources/romm');
@@ -1572,25 +1611,38 @@ module.exports = function createMediaRouter({
                     }
 
                     const platforms = rommServer.selectedPlatforms || [];
-                    if (platforms.length === 0) {
-                        logger.warn('Games mode enabled but no platforms selected');
-                        return res.json([]);
-                    }
-
                     const rommSource = new RommSource(rommServer, shuffleArray, isDebug);
                     // Default to fetching all games (2000 max) instead of just 100
                     const count = parseInt(req.query?.count, 10) || 2000;
                     const ROMM_GAMES_LIMIT = 2000;
 
                     logger.info(
-                        `[Games Mode] Fetching up to ${count} games from platforms: ${platforms.join(', ')}`
+                        `[Games Mode] Fetching up to ${count} games from platforms: ${platforms.join(', ') || '(all)'}`
                     );
 
-                    const games = await rommSource.fetchMedia(
+                    // While RomM is down, keep showing the games it had before
+                    const gamesKey = JSON.stringify([
+                        rommServer.url,
                         platforms,
-                        'game',
-                        Math.min(count, ROMM_GAMES_LIMIT)
-                    );
+                        rommServer.filters,
+                    ]);
+                    const known = lastGames.key === gamesKey ? lastGames : null;
+                    let games = known?.items || [];
+                    if (!known || Date.now() - known.at > GAMES_FRESH_MS) {
+                        const fetched = await rommSource
+                            .fetchMedia(platforms, 'game', ROMM_GAMES_LIMIT)
+                            .catch(error => {
+                                logger.warn(`[Games Mode] RomM is not available: ${error.message}`);
+                                return [];
+                            });
+                        if (fetched.length || !rommSource.metrics.errorCount) {
+                            games = fetched;
+                            lastGames = { key: gamesKey, items: fetched, at: Date.now() };
+                        } else if (known) {
+                            // Do not make every display wait for a server that is down
+                            known.at = Date.now();
+                        }
+                    }
 
                     // Also include locally generated RomM posterpacks (complete/romm-export and manual)
                     // so game mode rotation can use posterpack assets.
@@ -1718,12 +1770,11 @@ module.exports = function createMediaRouter({
 
             // Check if music mode is requested
             const musicMode = wallartMode.musicMode || {};
-            const isMusicModeEnabled = musicMode.enabled === true;
             const isMusicModeRequest =
                 req.query?.musicMode === '1' || req.query?.musicMode === 'true';
 
             // If music mode is active, fetch and return music albums instead (bypass regular cache)
-            if (isMusicModeEnabled && isMusicModeRequest) {
+            if (isMusicModeRequest) {
                 try {
                     // Find enabled Plex server
                     const PlexSourceClass = getPlexSource();
@@ -1732,7 +1783,7 @@ module.exports = function createMediaRouter({
                     );
 
                     if (!plexServer) {
-                        logger.warn('Music mode requested but no Plex server is configured');
+                        noteMissingPlex('Music mode');
                         return res.json([]);
                     }
 
@@ -1764,7 +1815,7 @@ module.exports = function createMediaRouter({
                     const musicAlbums = await plexSource.fetchMusic(
                         musicLibraries,
                         count,
-                        musicFilters
+                        musicSettings(musicFilters, musicMode)
                     );
 
                     logger.info(`[Music Mode] Returning ${musicAlbums.length} music albums`);
@@ -1780,12 +1831,11 @@ module.exports = function createMediaRouter({
             }
 
             // Check if film cards mode is requested
-            const isFilmCardsModeEnabled = wallartMode.layoutVariant === 'filmCards';
             const isFilmCardsModeRequest =
                 req.query?.filmCards === '1' || req.query?.filmCards === 'true';
 
             // If film cards mode is active, fetch more items directly from source (bypass 300-item cache)
-            if (isFilmCardsModeEnabled && isFilmCardsModeRequest) {
+            if (isFilmCardsModeRequest) {
                 try {
                     // Find enabled Plex server
                     const PlexSourceClass = getPlexSource();
@@ -1794,16 +1844,15 @@ module.exports = function createMediaRouter({
                     );
 
                     if (!plexServer) {
-                        logger.warn('Film Cards mode requested but no Plex server is configured');
-                        return res.json([]);
+                        // Other sources: group the films of the playlist
+                        return next();
                     }
 
                     // Get movie library names from server config
                     const movieLibraries =
                         plexServer.movieLibraryNames || plexServer.libraryNames || [];
                     if (movieLibraries.length === 0) {
-                        logger.warn('Film Cards mode enabled but no movie libraries configured');
-                        return res.json([]);
+                        return next();
                     }
 
                     const count = parseInt(req.query?.count, 10) || 1000;
@@ -1815,7 +1864,7 @@ module.exports = function createMediaRouter({
                         data: null,
                         key: '',
                     };
-                    const cacheKey = `${movieLibraries.join(',')}:${count}`;
+                    const cacheKey = JSON.stringify([plexServer, count]);
                     const cacheTTL = 30 * 60 * 1000; // 30 minutes
                     const now = Date.now();
 
@@ -1851,6 +1900,8 @@ module.exports = function createMediaRouter({
                     );
 
                     const movies = await plexSource.fetchMedia(movieLibraries, 'movie', count);
+                    // Plex is down, or nothing passes the filters
+                    if (!movies.length) return next();
 
                     logger.info(
                         `[Film Cards Mode] Returning ${movies.length} movies (cached for 30min)`
@@ -1869,8 +1920,7 @@ module.exports = function createMediaRouter({
                     logger.error(`[Film Cards Mode] Failed to fetch movies: ${err.message}`, {
                         error: err.stack,
                     });
-                    // Return empty array on error
-                    return res.json([]);
+                    return next();
                 }
             }
 
@@ -2259,6 +2309,12 @@ module.exports = function createMediaRouter({
         // @ts-ignore - Express router overload issue with validation middleware
         validateMediaKeyParam,
         asyncHandler(async (req, res) => {
+            // Covers every source and key format; what follows fetches Plex items outside the playlist
+            const listed = getPlaylistCache?.()?.cache?.find(
+                item => (item?.key || item?.id) === req.params.key
+            );
+            if (listed) return res.json(listed);
+
             const keyParts = req.params.key.split('-'); // e.g., ['plex', 'My', 'Server', '12345']
             if (keyParts.length < 3) {
                 // Must have at least type, name, and key
@@ -2323,7 +2379,7 @@ module.exports = function createMediaRouter({
      *           type: string
      *           format: uri
      *           maxLength: 2048
-     *         description: Direct URL to proxy (for Jellyfin and external images). Alternative to server+path parameters.
+     *         description: Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters.
      *     responses:
      *       200:
      *         description: The requested image.
@@ -2342,307 +2398,145 @@ module.exports = function createMediaRouter({
             const imageCacheDir = path.join(process.cwd(), 'image_cache');
             const { server: serverName, path: imagePath, url: directUrl } = req.query;
 
-            if (isDebug) {
-                logger.debug(
-                    `[Image Proxy] Request: ${directUrl ? `URL: "${directUrl}"` : `Server: "${serverName}", Path: "${imagePath}"`}`
-                );
-            }
-
             // Check if we have either server+path or direct URL
             if ((!serverName || !imagePath) && !directUrl) {
-                if (isDebug)
-                    logger.debug(
-                        '[Image Proxy] Bad request: either (server name and image path) or direct URL is required.'
-                    );
                 return res
                     .status(400)
                     .send('Either (server name and image path) or direct URL is required');
             }
 
-            // Create a unique and safe filename for the cache
-            // Include quality/width in cache key so high-res and low-res are cached separately
+            const sendFallback = (reason, context = {}) => {
+                trackFallback(
+                    reason,
+                    { serverName: serverName || 'direct', path: imagePath, ...context },
+                    logger
+                );
+                return res.redirect('/fallback-poster.png');
+            };
+            const setImageHeaders = (extension, cacheState) => {
+                res.setHeader('Content-Type', TYPE_BY_EXTENSION[extension]);
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+                res.setHeader('Cache-Control', 'public, max-age=86400'); // 24 hours
+                res.setHeader('X-Cache', cacheState);
+            };
+
+            // Work out where the image may come from before looking at the cache, so a URL that
+            // is not allowed never gets an answer from an earlier request.
             const quality = parseInt(req.query.quality, 10) || 100;
             const width = parseInt(req.query.width, 10) || 0;
+            const servers = Array.isArray(config.mediaServers) ? config.mediaServers : [];
+            let imageRequest;
+            try {
+                if (directUrl) {
+                    imageRequest = buildDirectImageRequest(directUrl, servers);
+                } else {
+                    const serverConfig = servers.find(s => s.name === serverName);
+                    if (!serverConfig) {
+                        logger.error('[Image Proxy] Server configuration not found', {
+                            serverName,
+                            requestId: req.id,
+                        });
+                        return sendFallback('serverNotFound');
+                    }
+                    imageRequest = buildServerImageRequest(serverConfig, imagePath, {
+                        quality,
+                        width,
+                    });
+                }
+            } catch (error) {
+                if (!(error instanceof ImageProxyError)) throw error;
+                logger.warn(`[Image Proxy] ${error.message}`, {
+                    reason: error.reason,
+                    serverName: serverName || 'direct',
+                    ...error.details,
+                    requestId: req.id,
+                });
+                return sendFallback(error.reason, error.details);
+            }
+
+            // Quality/width are part of the cache key so high-res and low-res are cached separately
             const qualitySuffix = quality < 50 || width > 0 ? `-q${quality}-w${width}` : '-hires';
             const cacheKey = directUrl
                 ? `${directUrl}${qualitySuffix}`
                 : `${serverName}-${imagePath}${qualitySuffix}`;
             const cacheHash = crypto.createHash('sha256').update(cacheKey).digest('hex');
-            const fileExtension = directUrl
-                ? path.extname(new URL(directUrl).pathname) || '.jpg'
-                : path.extname(imagePath) || '.jpg';
-            const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${fileExtension}`);
 
-            // 1. Check if file exists in cache
-            try {
-                await fsp.access(cachedFilePath);
-                if (isDebug)
-                    logger.debug(
-                        `[Image Cache] HIT: Serving "${directUrl || imagePath}" from cache file: ${cachedFilePath}`
-                    );
-                res.setHeader('Cache-Control', 'public, max-age=86400'); // 24 hours
-                res.setHeader('X-Cache', 'HIT');
+            // 1. Serve from cache. The extension follows the real image type, which is not known
+            // up front; other extensions (left by older versions) are never served.
+            for (const extension of Object.keys(TYPE_BY_EXTENSION)) {
+                const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${extension}`);
+                try {
+                    await fsp.access(cachedFilePath);
+                } catch (_) {
+                    continue;
+                }
+                if (isDebug) logger.debug('[Image Cache] HIT', { file: cachedFilePath });
+                setImageHeaders(extension, 'HIT');
                 return res.sendFile(cachedFilePath);
-            } catch (e) {
-                // File does not exist, proceed to fetch
-                if (isDebug)
-                    logger.debug(
-                        `[Image Cache] MISS: "${directUrl || imagePath}". Fetching from origin.`
-                    );
             }
 
-            let imageUrl;
-            const fetchOptions = { method: 'GET', headers: {} };
-
-            // 2. Handle direct URL proxying (for Jellyfin and external images)
-            if (directUrl) {
-                imageUrl = directUrl;
-                if (isDebug) logger.debug(`[Image Proxy] Using direct URL: ${imageUrl}`);
-            } else {
-                // 3. Handle server-based proxying (for Plex)
-                const serverConfig = config.mediaServers.find(s => s.name === serverName);
-                if (!serverConfig) {
-                    logger.error('[Image Proxy] Server configuration not found', {
-                        serverName,
-                        requestPath: req.path,
-                        requestId: req.id,
-                    });
-                    trackFallback('serverNotFound', { serverName, path: imagePath }, logger);
-                    return res.redirect('/fallback-poster.png');
-                }
-
-                if (serverConfig.type === 'plex') {
-                    const token = process.env[serverConfig.tokenEnvVar];
-                    if (!token || !serverConfig.hostname || !serverConfig.port) {
-                        logger.error('[Image Proxy] Plex connection details incomplete', {
-                            serverName,
-                            tokenEnvVar: serverConfig.tokenEnvVar,
-                            hasToken: !!token,
-                            hasHostname: !!serverConfig.hostname,
-                            hasPort: !!serverConfig.port,
-                            requestId: req.id,
-                        });
-                        trackFallback('plexIncomplete', { serverName, path: imagePath }, logger);
-                        return res.redirect('/fallback-poster.png');
-                    }
-
-                    // Check for quality/width parameters to determine transcode size
-                    const quality = parseInt(req.query.quality, 10) || 100;
-                    const width = parseInt(req.query.width, 10) || 0;
-
-                    const encodedPath = encodeURIComponent(imagePath);
-
-                    if (quality >= 50 && width === 0) {
-                        // High quality request - use ORIGINAL image directly (no transcode)
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}`;
-                    } else {
-                        // Low quality thumbnail - transcode to small size for fast loading
-                        const thumbWidth = width || 400;
-                        const thumbHeight = Math.round(thumbWidth * 1.5); // Poster aspect ratio
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}/photo/:/transcode?width=${thumbWidth}&height=${thumbHeight}&minSize=1&upscale=0&url=${encodedPath}&X-Plex-Token=${token}`;
-                    }
-                    fetchOptions.headers['X-Plex-Token'] = token;
-                } else if (serverConfig.type === 'jellyfin') {
-                    const token = process.env[serverConfig.tokenEnvVar];
-                    if (!token || !serverConfig.hostname || !serverConfig.port) {
-                        logger.error('[Image Proxy] Jellyfin connection details incomplete', {
-                            serverName,
-                            tokenEnvVar: serverConfig.tokenEnvVar,
-                            hasToken: !!token,
-                            hasHostname: !!serverConfig.hostname,
-                            hasPort: !!serverConfig.port,
-                            requestId: req.id,
-                        });
-                        trackFallback(
-                            'jellyfinIncomplete',
-                            { serverName, path: imagePath },
-                            logger
-                        );
-                        return res.redirect('/fallback-poster.png');
-                    }
-
-                    // Check for quality/width parameters
-                    const quality = parseInt(req.query.quality, 10) || 100;
-                    const width = parseInt(req.query.width, 10) || 0;
-
-                    // For high quality requests, add maxWidth/maxHeight to get full resolution
-                    if (quality >= 50 && width === 0) {
-                        // Add quality parameters for high-res images
-                        const separator = imagePath.includes('?') ? '&' : '?';
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}${separator}maxWidth=1000&maxHeight=1500&quality=100`;
-                        logger.info(`[Image Proxy] HIGH-RES Jellyfin request`, {
-                            path: imagePath,
-                            resolution: '1000x1500',
-                        });
-                    } else {
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}`;
-                        logger.info(`[Image Proxy] LOW-RES Jellyfin request`, {
-                            path: imagePath,
-                            quality,
-                            width,
-                        });
-                    }
-                    fetchOptions.headers['X-Emby-Token'] = token;
-                } else {
-                    logger.error('[Image Proxy] Unsupported server type', {
-                        serverType: serverConfig.type,
-                        serverName,
-                        requestId: req.id,
-                    });
-                    trackFallback(
-                        'unsupportedServer',
-                        { serverName, serverType: serverConfig.type, path: imagePath },
-                        logger
-                    );
-                    return res.redirect('/fallback-poster.png');
-                }
-            }
-
-            if (isDebug) logger.debug(`[Image Proxy] Fetching from origin URL: ${imageUrl}`);
-
+            // 2. Fetch the complete image from its origin
+            let image;
             try {
-                // Enforce a hard timeout so bad DNS / hung connections don't stall the server (and tests)
-                const timeoutMs = Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 8000;
-                const signal =
-                    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-                        ? AbortSignal.timeout(timeoutMs)
-                        : (() => {
-                              const controller = new AbortController();
-                              setTimeout(() => controller.abort(), timeoutMs);
-                              return controller.signal;
-                          })();
-
-                const mediaServerResponse = await fetch(imageUrl, { ...fetchOptions, signal });
-
-                if (!mediaServerResponse.ok) {
-                    logger.warn('[Image Proxy] Request failed', {
-                        status: mediaServerResponse.status,
-                        serverName: serverName || 'direct',
-                        path: imagePath,
-                        directUrl: directUrl ? '[redacted]' : undefined,
-                        requestId: req.id,
-                    });
-                    trackFallback(
-                        'httpError',
-                        {
-                            serverName: serverName || 'direct',
-                            status: mediaServerResponse.status,
-                            path: imagePath,
-                        },
-                        logger
-                    );
-                    return res.redirect('/fallback-poster.png');
-                }
-
-                // Set headers on the client response
-                res.setHeader('Cache-Control', 'public, max-age=86400'); // 86400 seconds = 24 hours
-                res.setHeader('X-Cache', 'MISS');
-                const contentType = mediaServerResponse.headers.get('content-type');
-                res.setHeader('Content-Type', contentType || 'image/jpeg');
-
-                // 3. Pipe the response to both the client and the cache file
-                // Use PassThrough to tee the stream to multiple destinations without buffering
-                const passthrough = new PassThrough();
-                mediaServerResponse.body.pipe(passthrough);
-
-                const fileStream = fs.createWriteStream(cachedFilePath);
-                passthrough.pipe(fileStream);
-                passthrough.pipe(res);
-
-                // Handle stream errors gracefully
-                fileStream.on('error', err => {
-                    logger.warn('[Image Cache] Failed to write cache file', {
-                        path: cachedFilePath,
-                        error: err.message,
-                    });
-                    // Don't interrupt the response stream to client
-                });
-
-                passthrough.on('error', err => {
-                    logger.error('[Image Proxy] Passthrough stream error', {
-                        error: err.message,
-                        imagePath,
-                    });
-                });
-
-                fileStream.on('finish', async () => {
-                    if (isDebug)
-                        logger.debug(
-                            `[Image Cache] SUCCESS: Saved "${imagePath}" to cache: ${cachedFilePath}`
-                        );
-
-                    // Check if auto cleanup is enabled and perform cleanup if needed
-                    const config = await readConfig();
-                    if (config.cache?.autoCleanup !== false) {
-                        // Ensure disk manager reflects the latest on-disk settings before cleanup
-                        try {
-                            if (
-                                cacheDiskManager &&
-                                typeof cacheDiskManager.updateConfig === 'function'
-                            ) {
-                                cacheDiskManager.updateConfig(config.cache || {});
-                            }
-                        } catch (e) {
-                            logger.warn('Failed to refresh cache config before cleanup', {
-                                error: e?.message,
-                            });
-                        }
-                        try {
-                            const cleanupResult = await cacheDiskManager.cleanupCache();
-                            if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
-                                logger.info('Automatic cache cleanup performed', {
-                                    trigger: 'image_cache_write',
-                                    deletedFiles: cleanupResult.deletedFiles,
-                                    freedSpaceMB: cleanupResult.freedSpaceMB,
-                                });
-                            }
-                        } catch (cleanupError) {
-                            logger.warn('Automatic cache cleanup failed', {
-                                error: cleanupError.message,
-                                trigger: 'image_cache_write',
-                            });
-                        }
-                    }
-                });
-
-                fileStream.on('error', err => {
-                    logger.error('[Image Cache] Failed to write to cache file', {
-                        cachedFilePath,
-                        error: err.message,
-                        requestId: req.id,
-                    });
-                    // If caching fails, the user still gets the image, so we just log the error.
-                    // We should also clean up the potentially partial file.
-                    fsp.unlink(cachedFilePath).catch(unlinkErr => {
-                        logger.error('[Image Cache] Failed to clean up partial cache file', {
-                            cachedFilePath,
-                            error: unlinkErr.message,
-                            requestId: req.id,
-                        });
-                    });
+                image = await fetchImage(imageRequest, {
+                    servers,
+                    // Hard timeout so bad DNS / hung connections don't stall the server
+                    timeoutMs: Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 15000,
+                    fetch,
                 });
             } catch (error) {
-                logger.error('[Image Proxy] Network or fetch error', {
+                const known = error instanceof ImageProxyError;
+                logger[known ? 'warn' : 'error']('[Image Proxy] Request failed', {
                     serverName: serverName || 'direct',
                     path: imagePath,
                     errorName: error.name,
-                    errorMessage: error.message,
-                    cause: error.cause,
-                    isAbortError: error.name === 'AbortError',
-                    isConnectionReset: error.message.startsWith('read ECONNRESET'),
+                    // Fetch errors repeat the URL, which can hold an API key
+                    errorMessage: known ? error.message : error.code || error.type || error.name,
+                    ...(known ? error.details : {}),
                     requestId: req.id,
                 });
-                trackFallback(
-                    'networkError',
-                    {
-                        serverName: serverName || 'direct',
-                        errorName: error.name,
-                        errorMessage: error.message,
-                        path: imagePath,
-                    },
-                    logger
-                );
-                res.redirect('/fallback-poster.png');
+                return sendFallback(known ? error.reason : 'networkError', {
+                    errorName: error.name,
+                    ...(known ? error.details : {}),
+                });
+            }
+
+            setImageHeaders(image.extension, 'MISS');
+            res.send(image.buffer);
+
+            // 3. Store it. Write-then-rename, so a cached file is always complete.
+            const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${image.extension}`);
+            const tempPath = path.join(
+                imageCacheDir,
+                `.${cacheHash}.${crypto.randomBytes(6).toString('hex')}.tmp`
+            );
+            try {
+                await fsp.writeFile(tempPath, image.buffer);
+                await fsp.rename(tempPath, cachedFilePath);
+            } catch (error) {
+                logger.warn('[Image Cache] Failed to write cache file', { error: error.message });
+                await fsp.unlink(tempPath).catch(() => {});
+                return;
+            }
+
+            try {
+                const currentConfig = await readConfig();
+                if (currentConfig.cache?.autoCleanup === false) return;
+                // Ensure disk manager reflects the latest on-disk settings before cleanup
+                cacheDiskManager?.updateConfig?.(currentConfig.cache || {});
+                const cleanupResult = await cacheDiskManager.cleanupCache();
+                if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
+                    logger.info('Automatic cache cleanup performed', {
+                        trigger: 'image_cache_write',
+                        deletedFiles: cleanupResult.deletedFiles,
+                        freedSpaceMB: cleanupResult.freedSpaceMB,
+                    });
+                }
+            } catch (cleanupError) {
+                logger.warn('Automatic cache cleanup failed', {
+                    error: cleanupError.message,
+                    trigger: 'image_cache_write',
+                });
             }
         })
     );
@@ -2739,7 +2633,7 @@ module.exports = function createMediaRouter({
                     : null);
 
             if (!tmdbApiKey) {
-                logger.warn('[get-trailer] TMDB API key not configured', { tmdbEnvVar });
+                logger.warn('[get-trailer] TMDB API key not configured');
                 // Return 200 so clients (cinema QR) can silently skip without noisy console errors.
                 return res.status(200).json({
                     success: false,

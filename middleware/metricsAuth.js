@@ -13,6 +13,17 @@
  * (mirrors the behavior in lib/auth-helpers.js).
  */
 
+const crypto = require('crypto');
+
+/**
+ * Compare in constant time. Repeated headers and query parameters arrive as arrays: refuse those.
+ */
+function matchesToken(candidate, token) {
+    if (typeof candidate !== 'string' || !candidate) return false;
+    const digest = value => crypto.createHash('sha256').update(value).digest();
+    return crypto.timingSafeEqual(digest(candidate), digest(token));
+}
+
 /**
  * @param {{ logger: { debug?: Function, info?: Function, warn?: Function, error?: Function } }} deps
  * @returns {import('express').RequestHandler}
@@ -28,6 +39,7 @@ function createMetricsAuth({ logger }) {
 
             const authHeader = String(req.headers.authorization || '');
             const xApiKey = req.headers['x-api-key'];
+            // Kept for scrapers that cannot send headers. Never log this value or the full URL.
             const qApiKey = req.query && (req.query.apiKey || req.query.apikey);
 
             if (process.env.NODE_ENV === 'test') {
@@ -38,15 +50,19 @@ function createMetricsAuth({ logger }) {
 
             const apiToken = String(process.env.API_ACCESS_TOKEN || '').trim();
             if (apiToken) {
-                const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader);
-                const bearerToken = bearerMatch ? String(bearerMatch[1] || '').trim() : '';
+                const bearerToken = /^Bearer\s/i.test(authHeader)
+                    ? authHeader.slice('Bearer '.length).trim()
+                    : '';
 
-                if (bearerToken === apiToken || xApiKey === apiToken || qApiKey === apiToken) {
-                    return next();
-                }
-
-                // Support raw token in Authorization header (similar to isAuthenticated)
-                if (authHeader && authHeader.trim() === apiToken) {
+                if (
+                    [
+                        bearerToken,
+                        xApiKey,
+                        qApiKey,
+                        // Raw token in the Authorization header (similar to isAuthenticated)
+                        authHeader.trim(),
+                    ].some(candidate => matchesToken(candidate, apiToken))
+                ) {
                     return next();
                 }
             }

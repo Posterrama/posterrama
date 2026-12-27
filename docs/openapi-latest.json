@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Posterrama API",
-        "version": "3.0.1",
+        "version": "4.0.0",
         "description": "Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.",
         "contact": {
             "name": "Posterrama Project",
@@ -311,6 +311,17 @@
                     },
                     "restored": {
                         "type": "boolean"
+                    },
+                    "restartRequired": {
+                        "type": "boolean",
+                        "description": "For config.json and .env: part of the restored values only works after a restart"
+                    },
+                    "restartReasons": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Names of the settings that need the restart"
                     },
                     "backup": {
                         "$ref": "#/components/schemas/BackupRecord"
@@ -1021,7 +1032,7 @@
                     },
                     "rottenTomatoesMinimumScore": {
                         "type": "number",
-                        "description": "Minimum score (scale 0-10) for an item to be included if it has a Rotten Tomatoes rating. A value of 7.5 corresponds to 75%."
+                        "description": "Minimum score (0-100, a percentage) for an item to be included if it has a Rotten Tomatoes rating. 0 disables the filter."
                     },
                     "kenBurnsEffect": {
                         "type": "object",
@@ -1056,6 +1067,7 @@
                     },
                     "backgroundUrl": {
                         "type": "string",
+                        "nullable": true,
                         "format": "uri",
                         "description": "URL to the background/backdrop image, proxied through /proxy endpoint to hide server details.",
                         "example": "/proxy?server=MyPlexServer&path=/library/metadata/12345/art/1234567890"
@@ -1707,13 +1719,13 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "The name of the check performed",
-                        "example": "Connection: Plex Server (plex)"
+                        "description": "Name of the health check (e.g., configuration, filesystem, cache, plex_connectivity, jellyfin_connectivity, device_sla, cache_efficiency, performance, update_available)",
+                        "example": "jellyfin_connectivity"
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["ok", "warn", "error"],
-                        "description": "The status of the check",
+                        "enum": ["ok", "warning", "error"],
+                        "description": "Status of this specific check",
                         "example": "ok"
                     },
                     "message": {
@@ -1733,7 +1745,7 @@
                 "properties": {
                     "status": {
                         "type": "string",
-                        "enum": ["ok", "error", "error"],
+                        "enum": ["ok", "warning", "error"],
                         "description": "Overall health status of the application",
                         "example": "ok"
                     },
@@ -2139,6 +2151,72 @@
                         "prerelease": false
                     }
                 }
+            },
+            "PlaybackSessions": {
+                "type": "object",
+                "properties": {
+                    "sessions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "ratingKey": {
+                                    "type": "string"
+                                },
+                                "key": {
+                                    "type": "string"
+                                },
+                                "type": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "grandparentTitle": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "year": {
+                                    "type": "number"
+                                },
+                                "thumb": {
+                                    "type": "string"
+                                },
+                                "art": {
+                                    "type": "string"
+                                },
+                                "viewOffset": {
+                                    "type": "number"
+                                },
+                                "duration": {
+                                    "type": "number"
+                                },
+                                "state": {
+                                    "type": "string"
+                                },
+                                "username": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "Without an admin login only filled for users a display filters on"
+                                }
+                            }
+                        }
+                    },
+                    "lastUpdate": {
+                        "type": "number",
+                        "nullable": true,
+                        "description": "Timestamp of last poll (milliseconds)"
+                    },
+                    "isActive": {
+                        "type": "boolean",
+                        "description": "Whether poller is currently running"
+                    },
+                    "serverName": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Name of the media server, null when none is enabled"
+                    }
+                }
             }
         }
     },
@@ -2401,6 +2479,9 @@
                             }
                         }
                     },
+                    "308": {
+                        "description": "Permanent redirect to /get-media-by-key/{key}, which returns the item"
+                    },
                     "400": {
                         "description": "Invalid key format",
                         "content": {
@@ -2611,6 +2692,11 @@
                 "tags": ["Monitoring"],
                 "summary": "Prometheus metrics endpoint",
                 "description": "Exposes server metrics in Prometheus format for monitoring and alerting.\nIncludes default metrics (CPU, memory, event loop) and custom metrics\n(cache, HTTP, WebSocket, source APIs, devices).\n\nAuthentication required: admin session or API token (Bearer / X-API-Key).\n",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Prometheus metrics in text format",
@@ -2623,8 +2709,7 @@
                     "401": {
                         "description": "Unauthorized"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/": {
@@ -2667,56 +2752,6 @@
                                 "example": "<!DOCTYPE html>..."
                             }
                         }
-                    }
-                },
-                "security": []
-            }
-        },
-        "/local-media/{path}": {
-            "get": {
-                "summary": "Serve local media files",
-                "description": "Serves images and videos from configured local directories.\nThis endpoint is disabled by default for security.\nLocal media can be accessed via /local-posterpack for ZIP contents.\n",
-                "tags": ["Local Media"],
-                "parameters": [
-                    {
-                        "name": "path",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        },
-                        "description": "Relative path to media file (e.g., posters/Movie.jpg)"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Media file content",
-                        "content": {
-                            "image/jpeg": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            },
-                            "image/png": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            },
-                            "video/mp4": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Local directory support not enabled or direct serving disabled"
                     }
                 },
                 "security": []
@@ -3495,93 +3530,6 @@
                 }
             }
         },
-        "/api/admin/performance/metrics": {
-            "get": {
-                "summary": "Get comprehensive performance metrics",
-                "description": "Returns detailed performance data including requests, cache, WebSocket, and source health",
-                "tags": ["Admin", "Performance"],
-                "security": [
-                    {
-                        "sessionAuth": [],
-                        "basicAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Performance metrics retrieved successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "timestamp": {
-                                            "type": "string",
-                                            "format": "date-time"
-                                        },
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "cache": {
-                                                    "type": "object",
-                                                    "description": "Cache performance metrics"
-                                                },
-                                                "sources": {
-                                                    "type": "object",
-                                                    "description": "Media source performance metrics"
-                                                },
-                                                "system": {
-                                                    "type": "object",
-                                                    "description": "System information"
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Server error"
-                    }
-                },
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "period",
-                        "schema": {
-                            "type": "string",
-                            "enum": ["15m", "1h", "6h", "24h", "7d"],
-                            "default": "24h"
-                        },
-                        "description": "Time period for historical data"
-                    }
-                ]
-            }
-        },
         "/api-docs/swagger.json": {
             "get": {
                 "summary": "Get OpenAPI/Swagger specification",
@@ -3602,33 +3550,6 @@
                                 }
                             }
                         }
-                    }
-                },
-                "security": []
-            }
-        },
-        "/admin": {
-            "get": {
-                "summary": "Admin panel homepage",
-                "description": "Serves admin panel with auto-register support and asset versioning",
-                "tags": ["Admin"],
-                "responses": {
-                    "200": {
-                        "description": "Admin panel HTML",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
-                    "302": {
-                        "description": "Redirect to setup or login"
-                    },
-                    "401": {
-                        "description": "Authentication required"
                     }
                 },
                 "security": []
@@ -3656,6 +3577,9 @@
                             }
                         }
                     },
+                    "302": {
+                        "description": "Redirect to the login page"
+                    },
                     "401": {
                         "description": "Authentication required"
                     }
@@ -3667,13 +3591,22 @@
                 "summary": "Health check endpoint (alias)",
                 "description": "Backward-compatible alias for /health. Returns basic health status or detailed diagnostics.",
                 "tags": ["System"],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "detailed",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "If true, returns detailed health information"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Health status",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/HealthCheckResponse",
                                     "type": "object",
                                     "properties": {
                                         "status": {
@@ -3720,28 +3653,8 @@
                                 }
                             }
                         }
-                    },
-                    "503": {
-                        "description": "One or more systems are not operational.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/HealthCheckResponse"
-                                }
-                            }
-                        }
                     }
                 },
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "detailed",
-                        "schema": {
-                            "type": "boolean"
-                        },
-                        "description": "If true, returns detailed health information"
-                    }
-                ],
                 "security": []
             }
         },
@@ -3766,9 +3679,6 @@
                                         "publicDir": {
                                             "type": "string"
                                         },
-                                        "staticPath": {
-                                            "type": "string"
-                                        },
                                         "assetVersion": {
                                             "type": "string"
                                         }
@@ -3777,7 +3687,6 @@
                                 "example": {
                                     "mode": "public",
                                     "publicDir": "public",
-                                    "staticPath": "public",
                                     "assetVersion": "3.0.0"
                                 }
                             }
@@ -3802,9 +3711,14 @@
         },
         "/api/admin/restart-app": {
             "post": {
-                "summary": "Restart the application",
-                "description": "Sends a command to PM2 to restart the application. This is useful after modifying critical settings such as the port. The API responds immediately with a 202 Accepted status.\n",
+                "summary": "Restart the Posterrama application",
+                "description": "Triggers a safe application restart. When running under PM2, the process is restarted using PM2 with --update-env to ensure fresh environment variables. The endpoint responds immediately to avoid client timeouts while the process restarts in the background. The admin UI will poll /health until the server is back online.\n",
                 "tags": ["Admin", "Operations"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Restart initiated",
@@ -3830,16 +3744,6 @@
                             }
                         }
                     },
-                    "202": {
-                        "description": "Restart command received and is being processed.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AdminApiResponse"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Unauthorized (admin only)"
                     },
@@ -3857,12 +3761,7 @@
                             }
                         }
                     }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
+                }
             }
         },
         "/api/admin/jellyfin-libraries": {
@@ -4391,6 +4290,11 @@
                 "summary": "Get system status information",
                 "description": "Returns comprehensive system status including application, database, cache, disk space, memory usage, and uptime information.\n",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "System status retrieved successfully",
@@ -4443,6 +4347,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4457,8 +4376,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/version": {
@@ -4517,6 +4435,11 @@
                 "summary": "Check for application updates",
                 "description": "Checks the current version against the latest GitHub release and determines if an update is available. Returns detailed version information and release notes.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Update check completed successfully",
@@ -4539,6 +4462,7 @@
                                         },
                                         "updateType": {
                                             "type": "string",
+                                            "nullable": true,
                                             "example": "minor"
                                         },
                                         "releaseUrl": {
@@ -4570,6 +4494,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4584,8 +4523,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/github/releases": {
@@ -4593,6 +4531,11 @@
                 "summary": "Get recent GitHub releases",
                 "description": "Fetches recent releases from the GitHub repository. Useful for displaying a changelog or release history.\n",
                 "tags": ["GitHub Integration"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -4655,6 +4598,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4669,8 +4627,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/github/repository": {
@@ -4678,6 +4635,11 @@
                 "summary": "Get repository information",
                 "description": "Fetches general information about the GitHub repository, including stars, forks, and other metadata.\n",
                 "tags": ["GitHub Integration"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Repository information",
@@ -4722,6 +4684,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4736,8 +4713,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/github/clear-cache": {
@@ -4745,6 +4721,11 @@
                 "summary": "Clear GitHub API cache",
                 "description": "Clears the internal cache for GitHub API responses. This forces fresh data to be fetched on the next request.\n",
                 "tags": ["GitHub Integration"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Cache cleared successfully",
@@ -4766,6 +4747,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4780,8 +4776,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/update/start": {
@@ -4789,6 +4784,11 @@
                 "summary": "Start automatic update process",
                 "description": "Initiates the automatic update process. This will download the latest version, create a backup, and update the application. The process includes rollback capability in case of failure.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": false,
                     "content": {
@@ -4845,11 +4845,25 @@
                     "400": {
                         "description": "Update already in progress or invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Failed to start update process"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/update/status": {
@@ -4857,6 +4871,11 @@
                 "summary": "Get update process status",
                 "description": "Returns the current status of any ongoing update process, including progress, current phase, and any errors.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Update status information",
@@ -4916,6 +4935,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -4930,8 +4964,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/update/rollback": {
@@ -4939,6 +4972,11 @@
                 "summary": "Rollback to previous version",
                 "description": "Rollback to the most recent backup created during an update. This is useful if an update causes issues.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Rollback completed successfully",
@@ -4965,11 +5003,25 @@
                     "400": {
                         "description": "No backup available for rollback"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Rollback failed"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/update/backups": {
@@ -4977,6 +5029,11 @@
                 "summary": "List available backups",
                 "description": "Returns a list of all available backups that can be used for rollback or manual restoration.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "List of available backups",
@@ -5014,6 +5071,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -5028,8 +5100,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/update/cleanup": {
@@ -5037,6 +5108,11 @@
                 "summary": "Cleanup old backups",
                 "description": "Remove old backups to free up disk space, keeping only the most recent backups as specified.\n",
                 "tags": ["Auto-Update"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": false,
                     "content": {
@@ -5096,6 +5172,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -5110,8 +5201,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/performance": {
@@ -5119,6 +5209,11 @@
                 "summary": "Get system performance metrics",
                 "description": "Returns real-time system performance data including CPU usage, memory usage, disk usage, and load average.\n",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Performance metrics retrieved successfully",
@@ -5166,6 +5261,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -5180,8 +5290,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/refresh-media": {
@@ -5606,8 +5715,13 @@
         "/reset-refresh": {
             "get": {
                 "summary": "Reset stuck playlist refresh state",
-                "description": "User-friendly endpoint to reset stuck refresh state.\nReturns an HTML page with reset confirmation.\nCan be accessed directly in a browser.\n",
+                "description": "User-friendly endpoint to reset stuck refresh state.\nReturns an HTML page with reset confirmation.\nCan be opened in a browser that is logged in to the admin panel.\n",
                 "tags": ["Utilities"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "HTML page confirming refresh state reset",
@@ -5619,9 +5733,14 @@
                                 }
                             }
                         }
+                    },
+                    "302": {
+                        "description": "Redirect to the login page"
+                    },
+                    "401": {
+                        "description": "Login required"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/debug-cache": {
@@ -5742,187 +5861,6 @@
                                 }
                             }
                         }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/cache/clear": {
-            "post": {
-                "summary": "Clear all cached data",
-                "description": "Removes all entries from memory and API caches",
-                "tags": ["Admin", "Cache"],
-                "security": [
-                    {
-                        "sessionAuth": [],
-                        "basicAuth": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "tier",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "veryShort",
-                                "short",
-                                "medium",
-                                "long",
-                                "veryLong",
-                                "mediaFiltered",
-                                "config"
-                            ]
-                        },
-                        "required": false,
-                        "description": "Specific cache tier to clear (omit to clear all)"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Cache cleared successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "message": {
-                                            "type": "string"
-                                        },
-                                        "cleared": {
-                                            "type": "integer",
-                                            "description": "Number of entries cleared"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid tier specified"
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/config": {
-            "get": {
-                "summary": "Get current server configuration",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "sessionAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Current configuration"
-                    },
-                    "401": {
-                        "description": "Unauthorized - Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Unauthorized",
-                                    "message": "Authentication required to access this endpoint",
-                                    "statusCode": 401
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "post": {
-                "summary": "Save configuration changes",
-                "description": "Updates config.json and .env with provided changes. Detects mode changes and broadcasts navigation commands to connected devices.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "config": {
-                                        "type": "object",
-                                        "description": "Partial configuration object to merge"
-                                    },
-                                    "env": {
-                                        "type": "object",
-                                        "description": "Environment variables to update"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Configuration saved successfully"
-                    },
-                    "400": {
-                        "description": "Invalid request body"
-                    },
-                    "401": {
-                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -6276,145 +6214,6 @@
                 }
             }
         },
-        "/api/plex/sessions": {
-            "get": {
-                "summary": "Get current Plex playback sessions",
-                "description": "Returns cached Plex session data showing what is currently being played. Updated every 10 seconds via background polling.\n",
-                "tags": ["Admin", "Plex"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Current Plex sessions",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "sessions": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "sessionKey": {
-                                                        "type": "string"
-                                                    },
-                                                    "ratingKey": {
-                                                        "type": "string"
-                                                    },
-                                                    "type": {
-                                                        "type": "string"
-                                                    },
-                                                    "title": {
-                                                        "type": "string"
-                                                    },
-                                                    "year": {
-                                                        "type": "number"
-                                                    },
-                                                    "thumb": {
-                                                        "type": "string"
-                                                    },
-                                                    "art": {
-                                                        "type": "string"
-                                                    },
-                                                    "viewOffset": {
-                                                        "type": "number"
-                                                    },
-                                                    "duration": {
-                                                        "type": "number"
-                                                    },
-                                                    "User": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "string"
-                                                            },
-                                                            "title": {
-                                                                "type": "string"
-                                                            },
-                                                            "thumb": {
-                                                                "type": "string"
-                                                            }
-                                                        }
-                                                    },
-                                                    "Player": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "state": {
-                                                                "type": "string"
-                                                            },
-                                                            "device": {
-                                                                "type": "string"
-                                                            },
-                                                            "platform": {
-                                                                "type": "string"
-                                                            },
-                                                            "product": {
-                                                                "type": "string"
-                                                            },
-                                                            "title": {
-                                                                "type": "string"
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        "lastUpdate": {
-                                            "type": "number",
-                                            "description": "Timestamp of last poll (milliseconds)"
-                                        },
-                                        "isActive": {
-                                            "type": "boolean",
-                                            "description": "Whether poller is currently running"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized - Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Unauthorized",
-                                    "message": "Authentication required to access this endpoint",
-                                    "statusCode": 401
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Sessions poller not initialized"
-                    }
-                }
-            }
-        },
         "/api/plex/users": {
             "get": {
                 "summary": "Get Plex users (admin)",
@@ -6461,82 +6260,6 @@
                 }
             }
         },
-        "/api/jellyfin/sessions": {
-            "get": {
-                "summary": "Get current Jellyfin playback sessions",
-                "description": "Returns cached Jellyfin session data showing what is currently being played. Updated every 10 seconds via background polling.\n",
-                "tags": ["Admin", "Jellyfin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Current Jellyfin sessions",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "sessions": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object"
-                                            }
-                                        },
-                                        "lastUpdate": {
-                                            "type": "number",
-                                            "description": "Timestamp of last poll (milliseconds)"
-                                        },
-                                        "isActive": {
-                                            "type": "boolean",
-                                            "description": "Whether poller is currently running"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized - Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Unauthorized",
-                                    "message": "Authentication required to access this endpoint",
-                                    "statusCode": 401
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Sessions poller not initialized"
-                    }
-                }
-            }
-        },
         "/admin/debug": {
             "get": {
                 "summary": "Retrieve debug information",
@@ -6561,6 +6284,9 @@
                                 }
                             }
                         }
+                    },
+                    "302": {
+                        "description": "Redirect to the login page"
                     },
                     "404": {
                         "description": "Not found (if debug mode is disabled)."
@@ -6952,10 +6678,44 @@
                 }
             }
         },
-        "/api/admin/config-schema": {
+        "/api/admin/cache/clear": {
+            "post": {
+                "summary": "Clear all cached data",
+                "description": "Removes all entries from memory and API caches",
+                "tags": ["Admin", "Cache"],
+                "security": [
+                    {
+                        "basicAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Cache cleared successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/config": {
             "get": {
-                "summary": "Retrieve configuration JSON schema (alias)",
-                "description": "Alias of /api/admin/config/schema returning config.schema.json for autocomplete tooling in the admin UI.",
+                "summary": "Get the current configuration",
+                "description": "Returns config.json and the settings from .env. Tokens and passwords are left out; the response only tells whether they are set.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -6964,11 +6724,19 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The JSON schema document",
+                        "description": "Current configuration",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
+                                    "type": "object",
+                                    "properties": {
+                                        "config": {
+                                            "type": "object"
+                                        },
+                                        "env": {
+                                            "type": "object"
+                                        }
+                                    }
                                 },
                                 "example": {
                                     "ok": true,
@@ -6978,7 +6746,74 @@
                         }
                     },
                     "401": {
-                        "description": "Unauthorized."
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Save configuration changes",
+                "description": "Updates config.json and .env with provided changes. Detects mode changes and broadcasts navigation commands to connected devices.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "config": {
+                                        "type": "object",
+                                        "description": "Partial configuration object to merge"
+                                    },
+                                    "env": {
+                                        "type": "object",
+                                        "description": "Environment variables to update"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Configuration saved successfully"
+                    },
+                    "400": {
+                        "description": "Invalid request body"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -7046,6 +6881,51 @@
             "get": {
                 "summary": "Retrieve configuration JSON schema (admin alias)",
                 "description": "Alias of /api/config/schema for environments routing admin traffic under /api/admin.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The JSON schema document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized."
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/config-schema": {
+            "get": {
+                "summary": "Retrieve configuration JSON schema (alias)",
+                "description": "Alias of /api/admin/config/schema returning config.schema.json for autocomplete tooling in the admin UI.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -7394,6 +7274,11 @@
                 "summary": "Test RomM connection",
                 "description": "Validates RomM server credentials and connectivity",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -7426,6 +7311,21 @@
                     "400": {
                         "description": "Connection failed"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -7440,8 +7340,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/jellyfin-server-status": {
@@ -7536,6 +7435,11 @@
                 "summary": "Fetch available platforms from RomM",
                 "description": "Returns list of gaming platforms available in RomM server",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -7568,6 +7472,21 @@
                     "400": {
                         "description": "Failed to fetch platforms"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -7582,8 +7501,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/plex-genres": {
@@ -8123,7 +8041,203 @@
         "/api/admin/logs": {
             "get": {
                 "summary": "Get the most recent application logs",
-                "description": "Retrieves a list of the most recent log entries stored in memory. This is useful for debugging from the admin panel without direct server access.\n",
+                "description": "Log entries kept in memory, oldest first, one page at a time.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "level",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only this log level (INFO, WARN, ERROR, DEBUG)"
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only entries that contain this text"
+                    },
+                    {
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer",
+                            "default": 100,
+                            "maximum": 1000
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0
+                        },
+                        "description": "Number of entries to skip, counted from the newest"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of log entries",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "logs": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/LogEntry"
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/logs/stream": {
+            "get": {
+                "summary": "Follow the logs live",
+                "description": "Server-sent events with every new log entry.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "level",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only this log level"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/logs/files": {
+            "get": {
+                "summary": "List the log files",
+                "description": "Names, sizes and dates of the files in the logs folder.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -8132,14 +8246,211 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "An array of log objects.",
+                        "description": "Success",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/LogEntry"
-                                    }
+                                    "type": "object"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/logs/download": {
+            "get": {
+                "summary": "Download logs",
+                "description": "One log file, or the entries kept in memory when no file is given.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "file",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Name of the log file"
+                    },
+                    {
+                        "in": "query",
+                        "name": "format",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Format of the entries in memory, txt (default) or json"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/logs/clear": {
+            "post": {
+                "summary": "Clear the logs in memory",
+                "description": "Empties the list in the admin panel. The log files stay.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/logs/stats": {
+            "get": {
+                "summary": "Get log statistics",
+                "description": "Number of entries per level.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
                                 },
                                 "example": {
                                     "ok": true,
@@ -8453,6 +8764,55 @@
                 }
             }
         },
+        "/api/admin/performance/metrics": {
+            "get": {
+                "summary": "Get comprehensive performance metrics",
+                "description": "Returns detailed performance data including requests, cache, WebSocket, and source health",
+                "tags": ["Admin", "Performance"],
+                "security": [
+                    {
+                        "basicAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["15m", "1h", "6h", "24h", "7d"],
+                            "default": "24h"
+                        },
+                        "description": "Time period for historical data"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Performance metrics retrieved successfully"
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    }
+                }
+            }
+        },
         "/api/admin/performance/summary": {
             "get": {
                 "summary": "Get performance summary",
@@ -8529,7 +8889,16 @@
                                     "password": {
                                         "type": "string",
                                         "format": "password",
-                                        "description": "Admin password"
+                                        "description": "Admin password (at least 8 characters)"
+                                    },
+                                    "enable2fa": {
+                                        "type": "string",
+                                        "enum": ["true", "false"],
+                                        "description": "Turn on two-factor authentication"
+                                    },
+                                    "totp_code": {
+                                        "type": "string",
+                                        "description": "Code from the authenticator app. Without it, a request with enable2fa returns\nthe QR code to scan; nothing is saved until the code is correct.\n"
                                     }
                                 }
                             }
@@ -8538,10 +8907,10 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Admin setup completed successfully"
+                        "description": "Admin setup completed, or the QR code for the authenticator app"
                     },
                     "400": {
-                        "description": "Missing username or password"
+                        "description": "Missing username or password, or a wrong or expired code"
                     },
                     "403": {
                         "description": "Admin user already configured"
@@ -8918,7 +9287,10 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/BackupListResponse"
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/BackupRecord"
+                                    }
                                 },
                                 "example": {
                                     "ok": true,
@@ -10630,6 +11002,18 @@
                                         },
                                         "connected": {
                                             "type": "boolean"
+                                        },
+                                        "plexUsername": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "lastSeen": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "nullable": true
                                         }
                                     }
                                 },
@@ -11214,6 +11598,22 @@
                 "security": []
             }
         },
+        "/admin": {
+            "get": {
+                "summary": "Admin panel homepage",
+                "description": "Serves admin panel with auto-register support and asset versioning",
+                "tags": ["Admin"],
+                "responses": {
+                    "200": {
+                        "description": "Admin panel HTML"
+                    },
+                    "302": {
+                        "description": "Redirect to setup or login"
+                    }
+                },
+                "security": []
+            }
+        },
         "/cinema": {
             "get": {
                 "summary": "Cinema display page",
@@ -11222,19 +11622,6 @@
                 "responses": {
                     "200": {
                         "description": "Cinema display HTML"
-                    }
-                },
-                "security": []
-            }
-        },
-        "/promo.html": {
-            "get": {
-                "summary": "Promotional page",
-                "description": "Serves the promotional/marketing page",
-                "tags": ["Frontend"],
-                "responses": {
-                    "200": {
-                        "description": "Promo HTML"
                     }
                 },
                 "security": []
@@ -11313,6 +11700,11 @@
                 "summary": "Scan local media directories",
                 "description": "Rescan posters/backgrounds/motion folders and generate missing metadata files",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": false,
                     "content": {
@@ -11348,6 +11740,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Local directory not enabled"
                     },
@@ -11365,8 +11772,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/browse": {
@@ -11374,6 +11780,11 @@
                 "summary": "Browse local directory structure",
                 "description": "Get directory contents and file information for local media management",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -11411,14 +11822,28 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Directory not found"
                     },
                     "500": {
                         "description": "Server error"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/summary": {
@@ -11426,6 +11851,11 @@
                 "summary": "Lightweight local directory summary",
                 "description": "Returns recursive file counts for standard local folders (posters/backgrounds/motion/complete).",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -11454,11 +11884,25 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Server error"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/search": {
@@ -11466,6 +11910,11 @@
                 "summary": "Recursively search for files and folders in local directory",
                 "description": "Searches recursively through all subdirectories for matching files and folders",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -11503,11 +11952,25 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Server error"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/download": {
@@ -11515,6 +11978,11 @@
                 "summary": "Download a single file from the local directory",
                 "description": "Streams a single file to the client after validating the path is within the configured root",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -11533,6 +12001,21 @@
                     "400": {
                         "description": "Invalid request or path"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "File not found"
                     },
@@ -11550,8 +12033,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/download-all": {
@@ -11559,6 +12041,11 @@
                 "summary": "Download a directory as a ZIP (recursive)",
                 "description": "Zips a directory under the local root and streams it to the client",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -11577,6 +12064,21 @@
                     "400": {
                         "description": "Invalid request or path"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Directory not found"
                     },
@@ -11594,8 +12096,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/bulk-download": {
@@ -11603,6 +12104,11 @@
                 "summary": "Download multiple files as a single ZIP",
                 "description": "Creates a ZIP archive containing selected files and streams it to the client",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11630,6 +12136,21 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "File(s) not found"
                     },
@@ -11647,8 +12168,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/bulk-delete": {
@@ -11656,6 +12176,11 @@
                 "summary": "Delete multiple files",
                 "description": "Deletes multiple files using the cleanup endpoint",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11683,6 +12208,21 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -11697,8 +12237,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/import-posterpacks": {
@@ -11706,6 +12245,11 @@
                 "summary": "Manage posterpack ZIPs (ZIP-only)",
                 "description": "ZIPs are never extracted. By default this operation does nothing (manual ZIPs already live under complete/manual). When includeGenerated=true, it copies any ZIPs from complete/plex-export and complete/jellyfin-export into complete/manual for safekeeping.",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": false,
                     "content": {
@@ -11746,6 +12290,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Local directory not enabled"
                     },
@@ -11763,8 +12322,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/upload": {
@@ -11772,6 +12330,11 @@
                 "summary": "Upload media files to local directory",
                 "description": "Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11802,11 +12365,25 @@
                     "400": {
                         "description": "Invalid request or files"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Upload failed"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/cleanup": {
@@ -11814,6 +12391,11 @@
                 "summary": "Clean up local directory",
                 "description": "Remove empty directories, duplicate files, and orphaned metadata",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11850,11 +12432,25 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Cleanup failed"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/generate-posterpack": {
@@ -11862,6 +12458,11 @@
                 "summary": "Generate posterpack from media servers",
                 "description": "Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from TMDB/RomM",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -11915,14 +12516,28 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Local directory or job queue not available"
                     },
                     "500": {
                         "description": "Generation failed to start"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/generate-motion-posterpack": {
@@ -12295,6 +12910,11 @@
                 "summary": "Preview posterpack generation",
                 "description": "Estimate how many items would be included based on selected source and libraries",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -12338,6 +12958,21 @@
                     "400": {
                         "description": "Invalid request"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -12352,8 +12987,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/posterpacks": {
@@ -12361,6 +12995,11 @@
                 "summary": "List generated posterpacks",
                 "description": "Return generated posterpack ZIP files for the given source (plex/jellyfin/local)",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -12391,6 +13030,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -12405,14 +13059,18 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/posterpacks/download": {
             "get": {
                 "summary": "Download a single posterpack ZIP",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -12461,6 +13119,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -12475,14 +13148,18 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/posterpacks/download-all": {
             "get": {
                 "summary": "Download all posterpacks for a source as a ZIP",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -12523,6 +13200,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -12537,8 +13229,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/jobs/{jobId}": {
@@ -12546,6 +13237,11 @@
                 "summary": "Get job status and progress",
                 "description": "Retrieve detailed information about a specific background job",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -12575,6 +13271,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Job not found"
                     },
@@ -12592,8 +13303,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/jobs": {
@@ -12601,6 +13311,11 @@
                 "summary": "List all jobs",
                 "description": "Get list of all background jobs with optional status filtering",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -12630,6 +13345,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -12644,8 +13374,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/jobs/{jobId}/cancel": {
@@ -12653,6 +13382,11 @@
                 "summary": "Cancel a queued job",
                 "description": "Cancel a job that is currently in the queue (not yet running)",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -12671,6 +13405,21 @@
                     "400": {
                         "description": "Job cannot be cancelled (not queued)"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Job not found"
                     },
@@ -12688,8 +13437,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/metadata": {
@@ -12697,6 +13445,11 @@
                 "summary": "Get metadata for local media files",
                 "description": "Retrieve or generate metadata for files in the local directory",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -12733,14 +13486,28 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "File not found or no metadata available"
                     },
                     "500": {
                         "description": "Metadata retrieval failed"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/stats": {
@@ -12748,9 +13515,29 @@
                 "summary": "Get local directory statistics",
                 "description": "Retrieve usage statistics and summary information",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Directory statistics"
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
                     },
                     "404": {
                         "description": "Local directory support not enabled"
@@ -12768,6 +13555,58 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/local-media/{path}": {
+            "get": {
+                "summary": "Serve local media files",
+                "description": "Serves the images and videos in the posters, backgrounds and motion folders of the\nconfigured local directories. Other folders, other file types (including SVG) and hidden\nfiles are never served. Video supports range requests. Query parameters such as width\nand quality are accepted but ignored: the original file is returned.\nFiles inside posterpack ZIPs are available through /local-posterpack.\n",
+                "tags": ["Local Media"],
+                "parameters": [
+                    {
+                        "name": "path",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Relative path to media file (e.g., posters/Movie.jpg)"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Media file content",
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            },
+                            "video/mp4": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "206": {
+                        "description": "Requested range of the file"
+                    },
+                    "404": {
+                        "description": "Local directory support is off, or there is no such media file"
                     }
                 },
                 "security": []
@@ -13247,7 +14086,7 @@
                             "format": "uri",
                             "maxLength": 2048
                         },
-                        "description": "Direct URL to proxy (for Jellyfin and external images). Alternative to server+path parameters."
+                        "description": "Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters."
                     }
                 ],
                 "responses": {
@@ -14506,6 +15345,11 @@
                 "summary": "Get rating cache statistics",
                 "description": "Admin-only. Returns cache hit/miss and size metrics for rating caches.",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Success",
@@ -14517,6 +15361,21 @@
                                 "example": {
                                     "ok": true,
                                     "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
                                 }
                             }
                         }
@@ -14535,8 +15394,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/rating-cache/{sourceType}/refresh": {
@@ -14544,6 +15402,11 @@
                 "summary": "Refresh rating cache for a source",
                 "description": "Admin-only. Invalidates and rebuilds the rating cache for the given source type.",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Success",
@@ -14569,6 +15432,21 @@
                                 "example": {
                                     "error": "Invalid request parameters",
                                     "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
                                 }
                             }
                         }
@@ -14602,8 +15480,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/version": {
@@ -14792,6 +15669,11 @@
                 "summary": "Get Plex qualities with content counts",
                 "description": "Retrieves available video qualities from Plex servers with item counts",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Success",
@@ -14803,6 +15685,21 @@
                                 "example": {
                                     "ok": true,
                                     "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
                                 }
                             }
                         }
@@ -14821,8 +15718,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/jellyfin-qualities-with-counts": {
@@ -14830,6 +15726,11 @@
                 "summary": "Get Jellyfin qualities with content counts",
                 "description": "Retrieves available video qualities from Jellyfin servers with item counts",
                 "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Success",
@@ -14841,6 +15742,21 @@
                                 "example": {
                                     "ok": true,
                                     "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
                                 }
                             }
                         }
@@ -14859,8 +15775,129 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
+            }
+        },
+        "/api/plex/sessions": {
+            "get": {
+                "summary": "Get current Plex playback sessions",
+                "description": "Returns cached Plex session data showing what is currently being played.\nUpdated every 10 seconds via background polling.\n\nDisplays can call this without a login. They get an empty list unless Now Playing is\nenabled, and never see user, player or network details. Admins get the full session.\n",
+                "tags": ["Admin", "Plex"],
+                "security": [
+                    {},
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current Plex sessions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PlaybackSessions"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Sessions poller not initialized"
+                    }
+                }
+            }
+        },
+        "/api/jellyfin/sessions": {
+            "get": {
+                "summary": "Get current Jellyfin playback sessions",
+                "description": "Returns cached Jellyfin session data showing what is currently being played.\nUpdated every 10 seconds via background polling.\n\nDisplays can call this without a login, with the same limits as /api/plex/sessions.\n",
+                "tags": ["Admin", "Jellyfin"],
+                "security": [
+                    {},
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current Jellyfin sessions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PlaybackSessions"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Sessions poller not initialized"
+                    }
+                }
             }
         },
         "/api/metrics/source-errors": {
@@ -15030,6 +16067,11 @@
                 "summary": "Reset error metrics for a specific media source",
                 "description": "Clears all error metrics and counters for the specified source.\nUseful for testing or after resolving persistent issues.\n",
                 "tags": ["Source Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -15071,6 +16113,21 @@
                     "400": {
                         "description": "Invalid source identifier"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Resource not found",
                         "content": {
@@ -15100,8 +16157,82 @@
                             }
                         }
                     }
+                }
+            }
+        },
+        "/api/telemetry/error": {
+            "post": {
+                "summary": "Report a browser error",
+                "description": "Writes an error from a display or admin page to the server log. Fields are shortened,\nquery strings are removed, and at most 30 reports per 10 minutes are accepted per client.\n",
+                "tags": ["Diagnostics"],
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["message"],
+                                "properties": {
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "type": {
+                                        "type": "string"
+                                    },
+                                    "stack": {
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
-                "security": []
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "204": {
+                        "description": "Report accepted"
+                    },
+                    "400": {
+                        "description": "No message in the report"
+                    },
+                    "413": {
+                        "description": "Report is larger than 10 kB"
+                    },
+                    "429": {
+                        "description": "Too many reports"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

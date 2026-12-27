@@ -97,7 +97,7 @@ describe('Config Validation at Startup (Issue #10)', () => {
             const invalidConfig = {
                 transitionIntervalSeconds: 2, // Too low
                 backgroundRefreshMinutes: 2000, // Too high
-                rottenTomatoesMinimumScore: 15, // Too high (max 10)
+                rottenTomatoesMinimumScore: 150, // Too high (max 100)
                 mediaServers: [],
             };
 

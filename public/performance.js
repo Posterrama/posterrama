@@ -16,6 +16,7 @@
     /* global Chart */
     const charts = {};
     let autoRefreshInterval = null;
+    let active = false; // the section is on screen
     const AUTO_REFRESH_MS = 30000; // 30 seconds
     const STORAGE_KEY = 'performance_metrics_history';
     const STORAGE_EXPIRY = 24 * 60 * 60 * 1000; // 24 hours
@@ -36,13 +37,16 @@
     function checkPerformanceSection() {
         const section = document.getElementById('section-performance');
         if (section && !section.hasAttribute('hidden')) {
-            if (!charts.latency) {
+            if (!active) {
+                active = true;
                 initializeCharts();
                 loadPerformanceData();
                 startAutoRefresh();
             }
         } else {
             // Destroy charts when section is hidden to prevent canvas reuse errors
+            if (!active) return;
+            active = false;
             stopAutoRefresh();
             destroyCharts();
         }
@@ -520,6 +524,7 @@
             // Save merged data back to storage
             saveMetricsToStorage(mergedData);
 
+            document.getElementById('perf-load-error')?.remove();
             updateDashboard(mergedData);
         } catch (error) {
             console.error('[Performance] Failed to load data:', error);
@@ -804,11 +809,12 @@
 
     function showError(message) {
         const kpiCards = document.getElementById('perf-kpi-cards');
-        if (kpiCards) {
+        // The refresh repeats every 30 seconds; show the message once
+        if (kpiCards && !document.getElementById('perf-load-error')) {
             kpiCards.insertAdjacentHTML(
                 'afterbegin',
                 `
-                <div class="alert alert-error" style="grid-column: 1 / -1;">
+                <div class="alert alert-error" id="perf-load-error" role="alert" style="grid-column: 1 / -1;">
                     <i class="fas fa-exclamation-triangle"></i>
                     ${escapeHtml(message)}
                 </div>

@@ -111,13 +111,14 @@ describe('AutoUpdater - Advanced Operations', () => {
             fs.promises.stat.mockResolvedValue({ size: 1024000 }); // 1MB file
 
             const mockZip = {
-                getEntries: jest
-                    .fn()
-                    .mockReturnValue([
-                        { entryName: 'repo-main/package.json' },
-                        { entryName: 'repo-main/server.js' },
-                        { entryName: 'repo-main/README.md' },
-                    ]),
+                getEntries: jest.fn().mockReturnValue([
+                    {
+                        entryName: 'repo-main/package.json',
+                        getData: () => Buffer.from('{}'),
+                    },
+                    { entryName: 'repo-main/server.js' },
+                    { entryName: 'repo-main/README.md' },
+                ]),
             };
             AdmZip.mockImplementation(() => mockZip);
 
@@ -242,7 +243,8 @@ describe('AutoUpdater - Advanced Operations', () => {
             expect(AutoUpdater.stopServices).toHaveBeenCalled();
             expect(AutoUpdater.copyDirectory).toHaveBeenCalledWith(
                 'backups/test-backup',
-                expect.any(String)
+                expect.any(String),
+                ['backup-manifest.json']
             );
             expect(AutoUpdater.updateDependencies).toHaveBeenCalled();
             expect(AutoUpdater.startServices).toHaveBeenCalled();

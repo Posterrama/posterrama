@@ -59,6 +59,8 @@ export const COLOR_PRESETS = [
  * @param {string} [options.messageType] - Optional postMessage type for iframe communication
  * @param {boolean} [options.refreshIframe=true] - Whether to auto-refresh preview iframe on change
  * @param {string} [options.iframeId='display-preview-frame'] - ID of preview iframe element
+ * @param {HTMLInputElement} [options.input] - Form field that holds the value. The picker writes to
+ *   it (with a change event) and follows it when something else changes it.
  *
  * @returns {HTMLElement} The color picker container element
  *
@@ -77,21 +79,25 @@ export const COLOR_PRESETS = [
 export function createColorPicker(options) {
     const {
         label,
-        color = '#ffffff',
+        color: initialColor = '#ffffff',
         defaultColor,
         presets = COLOR_PRESETS,
         onColorChange,
         messageType,
         refreshIframe = true,
         iframeId = 'display-preview-frame',
+        input = null,
     } = options;
 
     // Validate required options
     if (!label) throw new Error('createColorPicker: label is required');
     if (!defaultColor) throw new Error('createColorPicker: defaultColor is required');
-    if (typeof onColorChange !== 'function') {
+    if (onColorChange !== undefined && typeof onColorChange !== 'function') {
         throw new Error('createColorPicker: onColorChange must be a function');
     }
+
+    // The value comes from the configuration and is used in HTML below
+    const color = /^#[a-f\d]{6}$/i.test(initialColor) ? initialColor : defaultColor;
 
     // Color conversion utilities
     const hexToRgb = hex => {
@@ -239,7 +245,7 @@ export function createColorPicker(options) {
             </div>
             
             <!-- Hex Input -->
-            <input type="text" id="${textId}" value="${color.toUpperCase()}" pattern="^#[0-9A-Fa-f]{6}$" maxlength="7" style="flex: 1; font-family: 'Courier New', monospace; font-weight: 600; letter-spacing: 0.5px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg-tertiary);" placeholder="#FFFFFF" />
+            <input type="text" id="${textId}" value="${color.toUpperCase()}" pattern="^#[0-9A-Fa-f]{6}$" maxlength="7" style="flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: 0.5px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg-tertiary);" placeholder="#FFFFFF" />
             
             <!-- Reset Button -->
             <button type="button" id="${resetId}" style="padding: 10px 16px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg-tertiary); cursor: pointer; transition: all 0.2s ease; font-weight: 600; color: var(--color-text-secondary);" title="Reset to default">
@@ -346,8 +352,9 @@ export function createColorPicker(options) {
 
     /**
      * Update picker UI from HSV values
+     * @param {boolean} [notify=true] - false when only the display has to follow a known value
      */
-    const updatePickerUI = () => {
+    const updatePickerUI = (notify = true) => {
         const rgb = hsvToRgb(currentHSV.h, currentHSV.s, currentHSV.v);
         const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
 
@@ -372,25 +379,37 @@ export function createColorPicker(options) {
         const hueX = (currentHSV.h / 360) * hueContainer.offsetWidth;
         hueCursor.style.left = `${hueX}px`;
 
-        // Trigger callbacks
-        onColorChange(hex);
+        if (!notify) return;
+        if (input && input.value.toLowerCase() !== hex) {
+            input.value = hex;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        onColorChange?.(hex);
         sendColorToPreview(hex);
     };
 
     /**
      * Update from hex value
      */
-    const setColorFromHex = hex => {
+    const setColorFromHex = (hex, notify = true) => {
         const rgb = hexToRgb(hex);
         if (!rgb) return;
 
         const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
         currentHSV = hsv;
-        updatePickerUI();
+        updatePickerUI(notify);
     };
 
-    // Initialize with current color
-    setColorFromHex(color);
+    // Show the current color. Nobody chose anything yet, so nothing is reported.
+    setColorFromHex(color, false);
+    if (input) {
+        input.value = color;
+        input.addEventListener('change', () => {
+            if (input.value.toLowerCase() === colorText.value.toLowerCase()) return;
+            setColorFromHex(input.value, false);
+            sendColorToPreview(input.value);
+        });
+    }
 
     // Event Listeners
 

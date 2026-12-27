@@ -69,6 +69,19 @@ describe('Environment Validator integration', () => {
             if (e.message !== 'Process exit with code 1') throw e;
         }
     });
+    test('a media server without a token does not stop the start', () => {
+        fs.readFileSync = jest.fn((p, options) =>
+            String(p).endsWith(path.sep + 'config.json')
+                ? JSON.stringify(validConfig)
+                : originalFsReadFileSync.call(fs, p, options)
+        );
+        const { validate } = require('../../config/validate-env');
+        delete process.env.PLEX_TOKEN;
+        validate();
+        expect(mockExit).not.toHaveBeenCalled();
+        expect(mockConsoleWarn.mock.calls.flat().join()).toMatch(/No token for enabled server/);
+        expect(mockConsoleError.mock.calls.flat().join()).not.toMatch(/Missing required/);
+    });
     test('file read error', () => {
         const realRead = originalFsReadFileSync;
         fs.readFileSync = jest.fn((p, options) => {

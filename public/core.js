@@ -41,6 +41,29 @@
         return resp.json();
     };
 
+    // Marks the body while somebody uses a mouse or touches the screen, so that buttons can stay
+    // hidden on an unattended display
+    Core.trackPointer = function trackPointer() {
+        if (typeof document === 'undefined' || !document.addEventListener) return;
+        let timer = null;
+        let last = '';
+        const onPointer = event => {
+            // Browsers also send mousemove when the page changes under a mouse that lies still
+            if (event.type === 'mousemove') {
+                const position = `${event.screenX},${event.screenY}`;
+                if (position === last) return;
+                last = position;
+            }
+            if (!document.body) return;
+            document.body.classList.add('pointer-active');
+            clearTimeout(timer);
+            timer = setTimeout(() => document.body.classList.remove('pointer-active'), 2500);
+        };
+        document.addEventListener('mousemove', onPointer, { passive: true });
+        document.addEventListener('touchstart', onPointer, { passive: true });
+    };
+    Core.trackPointer();
+
     Core.loadPromoOverlay = function loadPromoOverlay(cfg) {
         // Only load promo overlay if config flag is set (typically on port 4001 promo site)
         if (!cfg || cfg.promoBoxEnabled !== true) return;
@@ -61,14 +84,10 @@
         document.body.appendChild(script);
 
         // Also load Font Awesome for the GitHub icon if not already present
-        if (!document.querySelector('link[href*="font-awesome"]')) {
+        if (!document.querySelector('link[href*="fontawesome"]')) {
             const fa = document.createElement('link');
             fa.rel = 'stylesheet';
-            fa.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css';
-            fa.integrity =
-                'sha512-1ycn6IcaQQ40/MKBW2W4Rhis/DbILU74C1vSrLJxCq57o941Ym01SwNsOMqvEBFlcgUa6xLiPY/NS5R+E6ztJQ==';
-            fa.crossOrigin = 'anonymous';
-            fa.referrerPolicy = 'no-referrer';
+            fa.href = '/vendor/fontawesome/css/all.min.css';
             document.head.appendChild(fa);
         }
 
@@ -264,7 +283,140 @@
         return false;
     };
 
-    // Start a lightweight auto-exit poll that keeps the page in the correct mode
+    // Key-order independent JSON, used to compare config values
+    function stableStringify(value) {
+        if (value === undefined) return 'undefined';
+        return JSON.stringify(value, (_key, v) => {
+            if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+            const sorted = {};
+            Object.keys(v)
+                .sort()
+                .forEach(k => {
+                    sorted[k] = v[k];
+                });
+            return sorted;
+        });
+    }
+
+    // True when any key in `next` differs from the same key in `current`
+    Core.hasConfigChanged = function hasConfigChanged(current, next) {
+        if (!next || typeof next !== 'object') return false;
+        if (!current || typeof current !== 'object') return true;
+        return Object.keys(next).some(
+            key => stableStringify(current[key]) !== stableStringify(next[key])
+        );
+    };
+
+    // Until device management has loaded this display's identity, /get-config may answer with the
+    // global settings instead of the device's own. Displays without an identity (setup skipped,
+    // device management bypassed) must not wait forever, hence the grace period.
+    const IDENTITY_GRACE_MS = 30000;
+    function isIdentityPending(sinceMs) {
+        try {
+            const dev = window.PosterramaDevice;
+            const state = dev && dev.getState && dev.getState();
+            if (!state || state.deviceId) return false;
+            let storedId = null;
+            let skipped = false;
+            try {
+                storedId = localStorage.getItem('posterrama.device.id');
+                skipped = localStorage.getItem('posterrama-skip-device-setup') === 'true';
+            } catch (_) {
+                // localStorage not available
+            }
+            if (storedId) return true;
+            return !skipped && Date.now() - sinceMs < IDENTITY_GRACE_MS;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    // Stable identity for a media item
+    function mediaKey(item) {
+        if (!item) return '';
+        return String(item.key || item.id || `${item.title}|${item.year}|${item.posterUrl}`);
+    }
+
+    /**
+     * Merge a freshly fetched media list into the list a display is currently rotating through.
+     * Known items keep their place (so nothing jumps or repeats early), removed items disappear
+     * and new items are spread at random over the part that still has to be shown.
+     * @param {Array} current - Items in display order
+     * @param {number} index - Index of the item on screen
+     * @param {Array} fresh - New list from the server
+     * @returns {{items: Array, index: number}} New display order and the index of the current item
+     */
+    Core.mergeMediaQueue = function mergeMediaQueue(current, index, fresh) {
+        const incoming = new Map();
+        (Array.isArray(fresh) ? fresh : []).forEach(item => {
+            if (item) incoming.set(mediaKey(item), item);
+        });
+        const items = [];
+        let newIndex = -1;
+        (Array.isArray(current) ? current : []).forEach((item, i) => {
+            const key = mediaKey(item);
+            if (incoming.has(key)) {
+                items.push(incoming.get(key));
+                incoming.delete(key);
+            }
+            // If the current item was removed this points at the last surviving one before it
+            if (i <= index) newIndex = items.length - 1;
+        });
+        incoming.forEach(item => {
+            const from = newIndex + 1;
+            const at = from + Math.floor(Math.random() * (items.length - from + 1));
+            items.splice(at, 0, item);
+        });
+        return { items, index: newIndex };
+    };
+
+    const MEDIA_REFRESH_MIN_MINUTES = 5;
+    const MEDIA_REFRESH_MAX_MINUTES = 7 * 24 * 60;
+    const MEDIA_REFRESH_RETRY_MS = 2 * 60 * 1000;
+
+    // Delay until the next media refresh, or 0 when refreshing is disabled. Up to 20% is added at
+    // random so many displays that booted together do not all hit the server at the same moment.
+    Core.getMediaRefreshDelay = function getMediaRefreshDelay(cfg, random = Math.random) {
+        const raw = cfg ? cfg.backgroundRefreshMinutes : undefined;
+        const configured = raw === undefined || raw === null || raw === '' ? 60 : Number(raw);
+        if (configured === 0) return 0;
+        const minutes = Math.min(
+            MEDIA_REFRESH_MAX_MINUTES,
+            Math.max(MEDIA_REFRESH_MIN_MINUTES, Number.isFinite(configured) ? configured : 60)
+        );
+        return Math.round(minutes * 60 * 1000 * (1 + random() * 0.2));
+    };
+
+    /**
+     * Periodically call `refresh` following backgroundRefreshMinutes.
+     * @param {() => Promise<boolean>} refresh - Resolves to false when it should be retried soon
+     */
+    let mediaRefreshTimer = null;
+    Core.startMediaRefresh = function startMediaRefresh(refresh) {
+        if (Core.isPreviewMode()) return;
+        if (mediaRefreshTimer) clearTimeout(mediaRefreshTimer);
+        const schedule = retry => {
+            const delay = Core.getMediaRefreshDelay(window.appConfig);
+            // Disabled: look again later, the setting can change while the display is running
+            const wait = retry
+                ? MEDIA_REFRESH_RETRY_MS * (1 + Math.random())
+                : delay || MEDIA_REFRESH_MIN_MINUTES * 60 * 1000;
+            mediaRefreshTimer = setTimeout(async () => {
+                let ok = true;
+                if (retry || delay) {
+                    try {
+                        ok = (await refresh()) !== false;
+                    } catch (_) {
+                        ok = false;
+                    }
+                }
+                schedule(!ok);
+            }, wait);
+        };
+        schedule(false);
+    };
+
+    // Start a lightweight poll that keeps the page in the correct mode and picks up new settings
     // Options: { currentMode: 'cinema'|'wallart'|'screensaver', intervalMs?: number }
     Core.startAutoExitPoll = function startAutoExitPoll(opts = {}) {
         // Skip auto-exit in preview mode to avoid navigation loops
@@ -274,23 +426,10 @@
             return;
         }
 
-        // Skip auto-exit if device management is active but device not yet registered
-        // Unregistered devices would get global config instead of device overrides
-        try {
-            if (window.PosterramaDevice && window.PosterramaDevice.getState) {
-                const state = window.PosterramaDevice.getState();
-                if (!state || !state.deviceId) {
-                    window.debugLog && window.debugLog('AUTO_EXIT_SKIP_UNREGISTERED', {});
-                    return;
-                }
-            }
-        } catch (_) {
-            // If we can't check device state, proceed with poll
-        }
-
         try {
             const currentMode = String(opts.currentMode || '').toLowerCase();
             const baseInterval = Math.max(5000, Number(opts.intervalMs || 15000));
+            const pollStartedAt = Date.now();
             if (window.__autoExitTimer) {
                 window.debugLog && window.debugLog('AUTO_EXIT_CLEAR_EXISTING', {});
                 clearInterval(window.__autoExitTimer);
@@ -319,12 +458,18 @@
                         return;
                     }
 
+                    if (isIdentityPending(pollStartedAt)) {
+                        window.debugLog && window.debugLog('AUTO_EXIT_SKIP_UNREGISTERED', {});
+                        return;
+                    }
+
                     window.debugLog && window.debugLog('AUTO_EXIT_TICK', { currentMode });
                     const cfg = await Core.fetchConfig();
 
                     // Update window.appConfig with fresh config from server
-                    // This ensures device-specific settings overrides are applied
-                    if (cfg && typeof cfg === 'object') {
+                    // This ensures device-specific settings overrides are applied.
+                    // An unchanged config is not dispatched: display modules may rebuild on it.
+                    if (Core.hasConfigChanged(window.appConfig, cfg)) {
                         if (typeof window.appConfig === 'object' && window.appConfig !== null) {
                             // Merge fresh config into existing appConfig
                             Object.assign(window.appConfig, cfg);
@@ -544,6 +689,8 @@
 
             // Skip if not enabled
             if (!burnInConfig?.enabled) {
+                // It can have been switched off while the display is running
+                if (window.PosterramaBurnInPrevention) window.PosterramaBurnInPrevention.destroy();
                 return;
             }
 
@@ -578,6 +725,15 @@
             console.warn('[Core] Burn-in prevention setup failed:', e);
         }
     };
+
+    // Apply changed burn-in settings to a display that is already running
+    try {
+        window.addEventListener('settingsUpdated', () => {
+            if (!Core.isPreviewMode()) Core.initBurnInPrevention(window.appConfig || {});
+        });
+    } catch (_) {
+        // ignore missing event support
+    }
 
     // Expose
     window.PosterramaCore = Core;

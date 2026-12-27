@@ -8,6 +8,16 @@ const multer = require('multer');
 const fs = require('fs');
 const fsp = fs.promises;
 
+/** The type in the request comes from the client, so look at the first bytes of the file */
+async function isImage(file) {
+    const start = (await fsp.readFile(file)).subarray(0, 12);
+    return (
+        start.toString('latin1', 0, 4) === '\x89PNG' ||
+        start.toString('hex', 0, 3) === 'ffd8ff' ||
+        (start.toString('latin1', 0, 4) === 'RIFF' && start.toString('latin1', 8, 12) === 'WEBP')
+    );
+}
+
 /**
  * @typedef {Object} SessionData
  * @property {Object} [user] - Authenticated user
@@ -137,9 +147,15 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
      */
     // @ts-ignore - Express router overload issue
     router.post('/api/admin/profile/photo', adminAuth, (req, res, _next) => {
-        avatarUpload.single('avatar')(req, res, err => {
+        avatarUpload.single('avatar')(req, res, async err => {
             if (err) {
                 return res.status(400).json({ error: err.message || 'Upload failed' });
+            }
+            const { file } = /** @type {any} */ (req);
+            if (!file) return res.status(400).json({ error: 'No file received' });
+            if (!(await isImage(file.path))) {
+                await fsp.unlink(file.path).catch(() => {});
+                return res.status(400).json({ error: 'The file is not a PNG, JPEG or WebP image' });
             }
             res.json({ success: true });
         });

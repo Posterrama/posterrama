@@ -30,11 +30,11 @@ describe('frontend-pages root redirect', () => {
         );
 
         const res = await request(app)
-            .get('/')
+            .get('/?pair=ABC123')
             .set('x-forwarded-prefix', '/posterrama')
             .expect(307);
 
-        expect(res.headers.location).toBe('/posterrama/cinema');
+        expect(res.headers.location).toBe('/posterrama/cinema?pair=ABC123');
         expect(res.headers['cache-control']).toBe('no-store');
 
         // Root redirect path must not read config.json from disk.

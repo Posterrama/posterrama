@@ -21,10 +21,7 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=2" />
   <link
     rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-    integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
-    crossorigin="anonymous"
-    referrerpolicy="no-referrer"
+    href="/vendor/fontawesome/css/all.min.css"
   />
   <link rel="stylesheet" href="/admin.css?v={{ASSET_VERSION}}" />
   <link rel="stylesheet" href="/css/admin-logs-viewer.css?v={{ASSET_VERSION}}" />
@@ -114,7 +111,7 @@
       <!-- Documentation Search (inline) -->
       <div class="doc-search-inline" id="doc-search-inline">
         <input type="search" 
-               id="doc-search-input" 
+               aria-label="Search the documentation" id="doc-search-input" 
                class="doc-search-input" 
                placeholder="Search help..." 
                autocomplete="off"
@@ -280,12 +277,12 @@
           <span class="trend" id="metric-mode-sub"></span>
         </div>
       </div>
-      <div class="status-card status-error" title="Devices currently Offline">
+      <div class="status-card" title="Devices currently Offline">
         <div class="card-icon"><i class="fas fa-times-circle"></i></div>
         <div class="card-content">
           <h3>Offline Devices</h3>
           <span class="metric" id="metric-offline-devices">—</span>
-          <span class="trend negative" id="metric-offline-sub">needs attention</span>
+          <span class="trend" id="metric-offline-sub"></span>
         </div>
       </div>
     </section>
@@ -397,7 +394,7 @@
                   <i class="fas fa-database" style="color: var(--color-warning);"></i>
                   Cache
                 </h3>
-                <button type="button" class="btn btn-icon btn-sm cache-edit-btn" id="btn-edit-cache-size" style="background: var(--color-bg-tertiary); border: 1px solid var(--color-border); color: var(--color-text-secondary); padding: 8px; border-radius: 6px; font-size: 0.8rem; transition: all 0.2s ease;">
+                <button type="button" class="btn btn-icon btn-sm cache-edit-btn" id="btn-edit-cache-size" title="Edit cache size" style="background: var(--color-bg-tertiary); border: 1px solid var(--color-border); color: var(--color-text-secondary); padding: 8px; border-radius: 6px; font-size: 0.8rem; transition: all 0.2s ease;">
                   <i class="fas fa-pen"></i>
                 </button>
               </div>
@@ -479,14 +476,13 @@
             <button class="btn btn-primary btn-sm" id="btn-save-display"><span class="spinner" style="display:none"></span><i class="fas fa-save"></i><span>Save Settings</span></button>
           </div>
         </div>
-        <div class="panel-content" style="padding: 0;">
+        <div class="panel-content display-layout" style="padding: 0;">
           
-          <!-- Floating Live Preview (reuses /preview page) -->
+          <!-- Live preview: beside the settings on wide screens, slides in on phones -->
           <div id="display-preview-container" class="pip-mode screensaver-mode">
             <div class="preview-shell">
-              <div class="preview-drag-handle" title="Drag preview"></div>
               <div class="preview-tools">
-                <button type="button" id="toggle-preview-zoom" class="pip-button" title="Zoom 1.4x">
+                <button type="button" id="toggle-preview-zoom" class="pip-button" title="Enlarge preview" aria-label="Enlarge preview">
                   <i class="fas fa-search-plus"></i>
                 </button>
               </div>
@@ -534,7 +530,6 @@
                     <div id="saver-summary" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                       <span class="status-pill" id="saver-summary-interval" title="Poster change interval">Every — s</span>
                       <span class="status-pill" id="saver-summary-effect" title="Visual transition">Effect: —</span>
-                      <span class="status-pill" id="saver-summary-pause" title="Pause after transition">Pause: —</span>
                       <span class="status-pill" id="saver-summary-clock" title="Clock widget status">Clock: —</span>
                     </div>
                   </div>
@@ -545,7 +540,7 @@
                     <div class="form-grid">
                       <div class="form-row">
                         <div class="select-wrap has-caret">
-                          <select id="screensaverOrientation">
+                          <select aria-label="Orientation" id="screensaverOrientation">
                             <option value="auto">Auto</option>
                             <option value="portrait">Portrait</option>
                             <option value="landscape">Landscape</option>
@@ -630,7 +625,6 @@
                     <div class="card-title" style="margin-bottom:10px;"><i class="fas fa-magic"></i> Effects & Transitions</div>
                     <div class="form-grid">
                       <div class="form-row"><label for="transitionEffect">Transition effect</label><div class="select-wrap has-caret"><select id="transitionEffect"><option value="slide">Slide Transition</option><option value="kenburns">Ken Burns</option><option value="fade">Fade In/Out</option></select><span class="select-caret" aria-hidden="true">▾</span></div></div>
-                      <div class="form-row"><label for="effectPauseTime">Effect pause (seconds)</label><div class="number-input-wrapper"><input type="number" min="0" max="10" step="0.5" id="effectPauseTime" /><div class="number-controls" role="group"><button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button><button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button></div></div></div>
                     </div>
                   </div>
 
@@ -689,7 +683,7 @@
                     <div class="form-grid">
                       <div class="form-row">
                         <div class="select-wrap has-caret">
-                          <select id="wallartOrientation">
+                          <select aria-label="Orientation" id="wallartOrientation">
                             <option value="auto">Auto</option>
                             <option value="portrait">Portrait</option>
                             <option value="landscape">Landscape</option>
@@ -729,7 +723,7 @@
                     <div class="form-grid">
                       <div class="form-row">
                         <div class="select-wrap has-caret">
-                          <select id="wallartMode_animationType">
+                          <select aria-label="Animation" id="wallartMode_animationType">
                             <option value="random">Random — Uses all animations</option>
                             <option value="fade">Fade — Smooth opacity</option>
                             <option value="slideLeft">Slide Left — From right</option>
@@ -790,16 +784,6 @@
                           <input type="range" id="wallartMode_parallaxDepth_depthScale" min="1.0" max="2.0" step="0.05" value="1.3" title="How much foreground posters scale up: higher values = more dramatic size difference between layers" />
                           <span class="slider-value" id="wallartMode_parallaxDepth_depthScale_value">1.3x</span>
                         </div>
-                      </div>
-                      <div class="form-row">
-                        <label class="checkbox" for="wallartMode_parallaxDepth_smoothScroll" title="Enables ease-out interpolation for smoother, more cinematic scrolling motion">
-                          <input type="checkbox" id="wallartMode_parallaxDepth_smoothScroll" checked />
-                          <span class="checkmark"></span>
-                          <span>
-                            Smooth scroll interpolation
-                            <i class="fas fa-info-circle" style="font-size:0.85em; opacity:0.6; margin-left:4px;"></i>
-                          </span>
-                        </label>
                       </div>
                       <div class="form-row">
                         <label for="wallartMode_parallaxDepth_perspective" title="CSS 3D perspective depth: lower values = more dramatic 3D effect, higher values = more subtle">
@@ -1152,7 +1136,7 @@
                       <div class="card-title" style="font-size:.85rem; margin-bottom:8px;"><i class="fas fa-user"></i> My Presets</div>
                       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <div class="select-wrap has-caret" style="flex:0 0 auto;">
-                          <select id="cinemaPresetSelect" style="min-width:200px; padding-right:24px;">
+                          <select aria-label="Style preset" id="cinemaPresetSelect" style="min-width:200px; padding-right:24px;">
                             <option value="">No saved presets</option>
                           </select>
                           <span class="select-caret" aria-hidden="true">▾</span>
@@ -1172,7 +1156,7 @@
                     <div class="form-grid">
                       <div class="form-row">
                         <div class="select-wrap has-caret">
-                          <select id="cinemaOrientation">
+                          <select aria-label="Orientation" id="cinemaOrientation">
                             <option value="auto">Auto</option>
                             <option value="portrait">Portrait</option>
                             <option value="portrait-flipped">Portrait (flipped)</option>
@@ -1191,7 +1175,7 @@
                           Minutes
                           <span class="help-text">0.5 = 30 sec, 0 = off</span>
                         </label>
-                        <div class="number-input-wrapper"><input type="number" min="0" step="0.5" id="cinemaRotationInterval" placeholder="0=disabled" /><div class="number-controls" role="group"><button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button><button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button></div></div>
+                        <div class="number-input-wrapper"><input type="number" min="0" max="60" step="0.5" id="cinemaRotationInterval" aria-label="Poster Rotation Interval" placeholder="0=disabled" /><div class="number-controls" role="group"><button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button><button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button></div></div>
                       </div>
                     </div>
                   </div>
@@ -1288,7 +1272,7 @@
                       <div class="form-row" id="timelineBorderOpacityRow">
                         <label for="cinemaTimelineBorderOpacity">
                           Opacity
-                          <span class="help-text">0-100%</span>
+                          <span class="help-text">10-100%</span>
                         </label>
                         <div class="number-input-wrapper"><input type="number" min="10" max="100" step="10" id="cinemaTimelineBorderOpacity" placeholder="60" /><div class="number-controls" role="group"><button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button><button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button></div></div>
                       </div>
@@ -1579,21 +1563,21 @@
                         <div class="form-row transitions-row" id="enabledTransitionsRow">
                           <label>Enabled Transitions</label>
                           <div class="transitions-checklist" id="enabledTransitionsGrid">
-                            <label class="toggle-row"><input type="checkbox" value="fade" checked><span>Fade</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="slideUp" checked><span>Slide Up</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="cinematic" checked><span>Cinematic Reveal</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="lightFlare" checked><span>Light Flare</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="shatter" checked><span>Shatter</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="unfold" checked><span>Unfold</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="swing" checked><span>Swing</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="ripple" checked><span>Ripple</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="curtainReveal" checked><span>Curtain Reveal</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="filmGate" checked><span>Film Gate</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="projectorFlicker" checked><span>Projector Flicker</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="parallaxFloat" checked><span>Parallax Float</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="dollyIn" checked><span>Dolly In</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="splitFlap" checked><span>Split Flap</span></label>
-                            <label class="toggle-row"><input type="checkbox" value="lensIris" checked><span>Lens Iris</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_fade" value="fade" checked><span>Fade</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_slideUp" value="slideUp" checked><span>Slide Up</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_cinematic" value="cinematic" checked><span>Cinematic Reveal</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_lightFlare" value="lightFlare" checked><span>Light Flare</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_shatter" value="shatter" checked><span>Shatter</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_unfold" value="unfold" checked><span>Unfold</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_swing" value="swing" checked><span>Swing</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_ripple" value="ripple" checked><span>Ripple</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_curtainReveal" value="curtainReveal" checked><span>Curtain Reveal</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_filmGate" value="filmGate" checked><span>Film Gate</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_projectorFlicker" value="projectorFlicker" checked><span>Projector Flicker</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_parallaxFloat" value="parallaxFloat" checked><span>Parallax Float</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_dollyIn" value="dollyIn" checked><span>Dolly In</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_splitFlap" value="splitFlap" checked><span>Split Flap</span></label>
+                            <label class="toggle-row"><input type="checkbox" id="cinemaTransition_lensIris" value="lensIris" checked><span>Lens Iris</span></label>
                           </div>
                         </div>
                         <div class="form-row">
@@ -1702,56 +1686,6 @@
                       
                       <!-- Nested Settings Panels -->
                       <div class="promo-settings-panels">
-                        <!-- Rating Badge Settings -->
-                        <div class="cinema-nested-settings promo-settings-panel" id="cinemaRatingSettings" style="display:none;">
-                          <div class="promo-panel-title"><i class="fas fa-star"></i> Rating Badge</div>
-                          <div class="promo-settings-grid">
-                            <div class="form-row">
-                              <label for="cinemaRatingSource">Source</label>
-                              <div class="select-wrap has-caret">
-                                <select id="cinemaRatingSource">
-                                  <option value="auto">Auto (Best Available)</option>
-                                  <option value="imdb">IMDB</option>
-                                  <option value="tmdb">TMDB</option>
-                                  <option value="rotten">Rotten Tomatoes</option>
-                                </select>
-                                <span class="select-caret" aria-hidden="true">▾</span>
-                              </div>
-                            </div>
-                            <div class="form-row">
-                              <label for="cinemaRatingPosition">Position</label>
-                              <div class="select-wrap has-caret">
-                                <select id="cinemaRatingPosition">
-                                  <option value="topLeft">Top Left</option>
-                                  <option value="topRight">Top Right</option>
-                                  <option value="bottomLeft">Bottom Left</option>
-                                  <option value="bottomRight">Bottom Right</option>
-                                </select>
-                                <span class="select-caret" aria-hidden="true">▾</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <!-- Watch Providers Settings -->
-                        <div class="cinema-nested-settings promo-settings-panel" id="cinemaWatchProviderSettings" style="display:none;">
-                          <div class="promo-panel-title"><i class="fas fa-tv"></i> Watch Providers</div>
-                          <div class="promo-settings-grid">
-                            <div class="form-row">
-                              <label for="cinemaWatchProviderPosition">Position</label>
-                              <div class="select-wrap has-caret">
-                                <select id="cinemaWatchProviderPosition">
-                                  <option value="topRight">Top Right</option>
-                                  <option value="topLeft">Top Left</option>
-                                  <option value="bottomRight">Bottom Right</option>
-                                  <option value="bottomLeft">Bottom Left</option>
-                                </select>
-                                <span class="select-caret" aria-hidden="true">▾</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        
                         <!-- Trailer Settings -->
                         <div class="cinema-nested-settings promo-settings-panel" id="cinemaTrailerSettings" style="display:none;">
                           <div class="promo-panel-title"><i class="fas fa-film"></i> Trailer</div>
@@ -2022,7 +1956,7 @@
               <label for="plex.movies">Movie Libraries</label>
               <select id="plex.movies" multiple style="display:none"></select>
               <div class="multiselect" id="plex-ms-movies">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Movie Libraries" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-movies-chips"></div>
                   <button class="ms-clear" id="plex-ms-movies-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2030,7 +1964,7 @@
                 <div class="ms-menu" id="plex-ms-movies-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-movies-search" type="text" placeholder="Search libraries…">
+                    <input id="plex-ms-movies-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-movies-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2044,7 +1978,7 @@
               <label for="plex.shows">Show Libraries</label>
               <select id="plex.shows" multiple style="display:none"></select>
               <div class="multiselect" id="plex-ms-shows">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Show Libraries" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-shows-chips"></div>
                   <button class="ms-clear" id="plex-ms-shows-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2052,7 +1986,7 @@
                 <div class="ms-menu" id="plex-ms-shows-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-shows-search" type="text" placeholder="Search libraries…">
+                    <input id="plex-ms-shows-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-shows-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2066,7 +2000,7 @@
               <label for="plex.music">Music Libraries</label>
               <select id="plex.music" multiple style="display:none"></select>
               <div class="multiselect" id="plex-ms-music">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Music Libraries" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-music-chips"></div>
                   <button class="ms-clear" id="plex-ms-music-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2074,7 +2008,7 @@
                 <div class="ms-menu" id="plex-ms-music-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-music-search" type="text" placeholder="Search libraries…">
+                    <input id="plex-ms-music-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-music-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2097,10 +2031,10 @@
               <input type="text" id="plex.yearFilter" inputmode="numeric" placeholder="e.g. 1995, 1998, 2015-2025">
             </div>
             <div class="form-group">
-              <label for="plex.ratingFilter">Ratings</label>
+              <label>Ratings</label>
               <input type="hidden" id="plex.ratingFilter-hidden" value="">
               <div class="multiselect" id="plex-ms-ratings">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Ratings" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-ratings-chips"></div>
                   <button class="ms-clear" id="plex-ms-ratings-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2108,7 +2042,7 @@
                 <div class="ms-menu" id="plex-ms-ratings-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-ratings-search" type="text" placeholder="Search ratings…">
+                    <input id="plex-ms-ratings-search" type="text" aria-label="Search ratings" placeholder="Search ratings…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-ratings-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2120,10 +2054,10 @@
               
             </div>
             <div class="form-group">
-              <label for="plex.genreFilter">Genres</label>
+              <label>Genres</label>
               <input type="hidden" id="plex.genreFilter-hidden" value="">
               <div class="multiselect" id="plex-ms-genres">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Genres" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-genres-chips"></div>
                   <button class="ms-clear" id="plex-ms-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2131,7 +2065,7 @@
                 <div class="ms-menu" id="plex-ms-genres-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-genres-search" type="text" placeholder="Search genres…">
+                    <input id="plex-ms-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2143,10 +2077,10 @@
               
             </div>
             <div class="form-group">
-              <label for="plex.qualityFilter">Qualities</label>
+              <label>Qualities</label>
               <input type="hidden" id="plex.qualityFilter-hidden" value="">
               <div class="multiselect" id="plex-ms-qualities">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Qualities" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-qualities-chips"></div>
                   <button class="ms-clear" id="plex-ms-qualities-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2154,7 +2088,7 @@
                 <div class="ms-menu" id="plex-ms-qualities-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-qualities-search" type="text" placeholder="Search qualities…">
+                    <input id="plex-ms-qualities-search" type="text" aria-label="Search qualities" placeholder="Search qualities…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-qualities-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2170,7 +2104,7 @@
               <select id="plex.musicGenres" multiple style="display:none"></select>
               <input type="hidden" id="plex.musicGenres-hidden" value="">
               <div class="multiselect" id="plex-ms-music-genres">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Music Genres" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-music-genres-chips"></div>
                   <button class="ms-clear" id="plex-ms-music-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2178,7 +2112,7 @@
                 <div class="ms-menu" id="plex-ms-music-genres-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-music-genres-search" type="text" placeholder="Search genres…">
+                    <input id="plex-ms-music-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-music-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2193,7 +2127,7 @@
               <select id="plex.musicArtists" multiple style="display:none"></select>
               <input type="hidden" id="plex.musicArtists-hidden" value="">
               <div class="multiselect" id="plex-ms-music-artists">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Music Artists" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="plex-ms-music-artists-chips"></div>
                   <button class="ms-clear" id="plex-ms-music-artists-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2201,7 +2135,7 @@
                 <div class="ms-menu" id="plex-ms-music-artists-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="plex-ms-music-artists-search" type="text" placeholder="Search artists…">
+                    <input id="plex-ms-music-artists-search" type="text" aria-label="Search artists" placeholder="Search artists…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="plex-ms-music-artists-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2222,7 +2156,7 @@
               </div>
               <div class="recent-filter-input">
                 <div class="number-input-wrapper niw-compact">
-                  <input type="number" id="plex.recentDays" min="1" max="365" placeholder="30">
+                  <input type="number" aria-label="Recently added: number of days" id="plex.recentDays" min="1" max="365" placeholder="30">
                   <div class="number-controls" role="group">
                     <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
                     <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
@@ -2298,7 +2232,7 @@
               <label for="jf.movies">Movie Libraries</label>
               <select id="jf.movies" multiple style="display:none"></select>
               <div class="multiselect" id="jf-ms-movies">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Movie Libraries" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="jf-ms-movies-chips"></div>
                   <button class="ms-clear" id="jf-ms-movies-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2306,7 +2240,7 @@
                 <div class="ms-menu" id="jf-ms-movies-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="jf-ms-movies-search" type="text" placeholder="Search libraries…">
+                    <input id="jf-ms-movies-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="jf-ms-movies-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2320,7 +2254,7 @@
               <label for="jf.shows">Show Libraries</label>
               <select id="jf.shows" multiple style="display:none"></select>
               <div class="multiselect" id="jf-ms-shows">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Show Libraries" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="jf-ms-shows-chips"></div>
                   <button class="ms-clear" id="jf-ms-shows-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2328,7 +2262,7 @@
                 <div class="ms-menu" id="jf-ms-shows-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="jf-ms-shows-search" type="text" placeholder="Search libraries…">
+                    <input id="jf-ms-shows-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="jf-ms-shows-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2350,10 +2284,10 @@
               <input type="text" id="jf.yearFilter" inputmode="numeric" placeholder="e.g. 1995, 1998, 2015-2025">
             </div>
             <div class="form-group">
-              <label for="jf.ratingFilter">Ratings</label>
+              <label>Ratings</label>
               <input type="hidden" id="jf.ratingFilter-hidden" value="">
               <div class="multiselect" id="jf-ms-ratings">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Ratings" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="jf-ms-ratings-chips"></div>
                   <button class="ms-clear" id="jf-ms-ratings-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2361,7 +2295,7 @@
                 <div class="ms-menu" id="jf-ms-ratings-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="jf-ms-ratings-search" type="text" placeholder="Search ratings…">
+                    <input id="jf-ms-ratings-search" type="text" aria-label="Search ratings" placeholder="Search ratings…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="jf-ms-ratings-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2373,10 +2307,10 @@
               
             </div>
             <div class="form-group">
-              <label for="jf.genreFilter">Genres</label>
+              <label>Genres</label>
               <input type="hidden" id="jf.genreFilter-hidden" value="">
               <div class="multiselect" id="jf-ms-genres">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Genres" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="jf-ms-genres-chips"></div>
                   <button class="ms-clear" id="jf-ms-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2384,7 +2318,7 @@
                 <div class="ms-menu" id="jf-ms-genres-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="jf-ms-genres-search" type="text" placeholder="Search genres…">
+                    <input id="jf-ms-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="jf-ms-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2406,7 +2340,7 @@
               </div>
               <div class="recent-filter-input">
                 <div class="number-input-wrapper niw-compact">
-                  <input type="number" id="jf.recentDays" min="1" max="365" placeholder="30">
+                  <input type="number" aria-label="Recently added: number of days" id="jf.recentDays" min="1" max="365" placeholder="30">
                   <div class="number-controls" role="group">
                     <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
                     <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
@@ -2419,7 +2353,7 @@
           <!-- Jellyfin Qualities hidden (disabled feature) -->
           <div class="form-grid" style="display:none">
             <div class="form-group">
-              <label for="jf.qualityFilter">Qualities</label>
+              <label>Qualities</label>
               <input type="hidden" id="jf.qualityFilter-hidden" value="">
               <div class="multiselect" id="jf-ms-qualities"></div>
             </div>
@@ -2484,7 +2418,7 @@
               <label for="romm.platforms">Selected Platforms</label>
               <select id="romm.platforms" multiple style="display:none"></select>
               <div class="multiselect" id="romm-ms-platforms">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Selected Platforms" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="romm-ms-platforms-chips"></div>
                   <button class="ms-clear" id="romm-ms-platforms-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2492,7 +2426,7 @@
                 <div class="ms-menu" id="romm-ms-platforms-menu" role="listbox">
                   <div class="ms-search">
                     <i class="fas fa-search"></i>
-                    <input id="romm-ms-platforms-search" type="text" placeholder="Search platforms…">
+                    <input id="romm-ms-platforms-search" type="text" aria-label="Search platforms" placeholder="Search platforms…">
                   </div>
                   <div class="ms-actions">
                     <button class="btn btn-outline btn-sm" id="romm-ms-platforms-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2585,7 +2519,7 @@
                 <label>Genres</label>
                 <input type="hidden" id="tmdb.genreFilter-hidden" value="">
                 <div class="multiselect" id="tmdb-ms-genres">
-                  <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                  <div class="ms-control" role="combobox" tabindex="0" aria-label="Genres" aria-expanded="false" aria-haspopup="listbox">
                     <div class="ms-chips" id="tmdb-ms-genres-chips"></div>
                     <button class="ms-clear" id="tmdb-ms-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                     <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2593,7 +2527,7 @@
                   <div class="ms-menu" id="tmdb-ms-genres-menu" role="listbox">
                     <div class="ms-search">
                       <i class="fas fa-search"></i>
-                      <input id="tmdb-ms-genres-search" type="text" placeholder="Search genres…">
+                      <input id="tmdb-ms-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                     </div>
                     <div class="ms-actions">
                       <button class="btn btn-outline btn-sm" id="tmdb-ms-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2631,7 +2565,7 @@
               <label>Streaming Providers</label>
               <select id="streaming.providers" multiple style="display:none"></select>
               <div class="multiselect" id="streaming-ms-providers">
-                <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                <div class="ms-control" role="combobox" tabindex="0" aria-label="Streaming Providers" aria-expanded="false" aria-haspopup="listbox">
                   <div class="ms-chips" id="streaming-ms-providers-chips"></div>
                   <button class="ms-clear" id="streaming-ms-providers-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                   <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2759,10 +2693,10 @@
           <!-- File Operations removed by request; per-directory Upload is shown inline in the browser list -->
 
           <!-- Hidden per-target file inputs (kept for inline Upload buttons) -->
-          <input type="file" id="file-input-posters" multiple accept="image/*" hidden>
-          <input type="file" id="file-input-backgrounds" multiple accept="image/*" hidden>
-          <input type="file" id="file-input-motion" multiple accept="video/*,.gif,.webm,.mp4,.avi,.mov,.mkv" hidden>
-          <input type="file" id="file-input-packs" multiple accept=".zip" hidden>
+          <input type="file" aria-label="Upload posters" id="file-input-posters" multiple accept="image/*" hidden>
+          <input type="file" aria-label="Upload backgrounds" id="file-input-backgrounds" multiple accept="image/*" hidden>
+          <input type="file" aria-label="Upload motion files" id="file-input-motion" multiple accept="video/*,.gif,.webm,.mp4,.avi,.mov,.mkv" hidden>
+          <input type="file" aria-label="Upload posterpacks" id="file-input-packs" multiple accept=".zip" hidden>
 
           <!-- Directory Browser -->
           <div class="form-section">
@@ -2781,14 +2715,14 @@
           <div class="local-browser" id="local-browser">
             <div class="browser-toolbar">
               <div class="breadcrumb" id="local-breadcrumb">
-                <button class="breadcrumb-item" data-path="/">
+                <button class="breadcrumb-item" data-path="/" aria-label="Top folder">
                   <i class="fas fa-home"></i>
                 </button>
               </div>
               <div class="browser-summary" id="local-browser-summary"></div>
               <div class="browser-search">
                 <div class="search-input-wrapper">
-                  <input type="text" id="local-browser-search" class="form-input" placeholder="Search files and folders..." />
+                  <input type="text" id="local-browser-search" class="form-input" aria-label="Search files and folders" placeholder="Search files…" />
                   <button type="button" class="search-clear-btn" id="local-search-clear" title="Clear search" style="display: none;">
                     <i class="fas fa-times"></i>
                   </button>
@@ -2902,7 +2836,7 @@
                     <label for="pp-plex.movies">Movie Libraries</label>
                     <select id="pp-plex.movies" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-plex-ms-movies" tabindex="0">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Movie Libraries" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
                         <div class="ms-chips" id="pp-plex-ms-movies-chips"></div>
                         <button class="ms-clear" id="pp-plex-ms-movies-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2910,7 +2844,7 @@
                       <div class="ms-menu" id="pp-plex-ms-movies-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-plex-ms-movies-search" type="text" placeholder="Search libraries…">
+                          <input id="pp-plex-ms-movies-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-plex-ms-movies-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2925,7 +2859,7 @@
                     <label for="pp-plex.shows">Show Libraries</label>
                     <select id="pp-plex.shows" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-plex-ms-shows" tabindex="0">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Show Libraries" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
                         <div class="ms-chips" id="pp-plex-ms-shows-chips"></div>
                         <button class="ms-clear" id="pp-plex-ms-shows-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2933,7 +2867,7 @@
                       <div class="ms-menu" id="pp-plex-ms-shows-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-plex-ms-shows-search" type="text" placeholder="Search libraries…">
+                          <input id="pp-plex-ms-shows-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-plex-ms-shows-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2950,7 +2884,7 @@
                     <label for="pp-jf.movies">Movie Libraries</label>
                     <select id="pp-jf.movies" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-jf-ms-movies" tabindex="0">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Movie Libraries" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
                         <div class="ms-chips" id="pp-jf-ms-movies-chips"></div>
                         <button class="ms-clear" id="pp-jf-ms-movies-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2958,7 +2892,7 @@
                       <div class="ms-menu" id="pp-jf-ms-movies-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-jf-ms-movies-search" type="text" placeholder="Search libraries…">
+                          <input id="pp-jf-ms-movies-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-jf-ms-movies-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -2972,7 +2906,7 @@
                     <label for="pp-jf.shows">Show Libraries</label>
                     <select id="pp-jf.shows" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-jf-ms-shows" tabindex="0">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Show Libraries" aria-expanded="false" aria-haspopup="listbox" tabindex="0">
                         <div class="ms-chips" id="pp-jf-ms-shows-chips"></div>
                         <button class="ms-clear" id="pp-jf-ms-shows-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -2980,7 +2914,7 @@
                       <div class="ms-menu" id="pp-jf-ms-shows-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-jf-ms-shows-search" type="text" placeholder="Search libraries…">
+                          <input id="pp-jf-ms-shows-search" type="text" aria-label="Search libraries" placeholder="Search libraries…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-jf-ms-shows-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3011,7 +2945,7 @@
                     <label for="pp-server.ratings">Ratings</label>
                     <select id="pp-server.ratings" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-srv-ms-ratings">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Ratings" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-srv-ms-ratings-chips"></div>
                         <button class="ms-clear" id="pp-srv-ms-ratings-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3019,7 +2953,7 @@
                       <div class="ms-menu" id="pp-srv-ms-ratings-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-srv-ms-ratings-search" type="text" placeholder="Search ratings…">
+                          <input id="pp-srv-ms-ratings-search" type="text" aria-label="Search ratings" placeholder="Search ratings…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-srv-ms-ratings-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3034,7 +2968,7 @@
                     <label for="pp-server.genres">Genres</label>
                     <select id="pp-server.genres" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-srv-ms-genres">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Genres" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-srv-ms-genres-chips"></div>
                         <button class="ms-clear" id="pp-srv-ms-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3042,7 +2976,7 @@
                       <div class="ms-menu" id="pp-srv-ms-genres-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-srv-ms-genres-search" type="text" placeholder="Search genres…">
+                          <input id="pp-srv-ms-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-srv-ms-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3057,7 +2991,7 @@
                     <label for="pp-server.qualities">Qualities</label>
                     <select id="pp-server.qualities" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-srv-ms-qualities">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Qualities" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-srv-ms-qualities-chips"></div>
                         <button class="ms-clear" id="pp-srv-ms-qualities-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3065,7 +2999,7 @@
                       <div class="ms-menu" id="pp-srv-ms-qualities-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-srv-ms-qualities-search" type="text" placeholder="Search qualities…">
+                          <input id="pp-srv-ms-qualities-search" type="text" aria-label="Search qualities" placeholder="Search qualities…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-srv-ms-qualities-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3083,7 +3017,7 @@
                     <label for="pp-local.ratings">Ratings</label>
                     <select id="pp-local.ratings" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-local-ms-ratings">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Ratings" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-local-ms-ratings-chips"></div>
                         <button class="ms-clear" id="pp-local-ms-ratings-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3091,7 +3025,7 @@
                       <div class="ms-menu" id="pp-local-ms-ratings-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-local-ms-ratings-search" type="text" placeholder="Search ratings…">
+                          <input id="pp-local-ms-ratings-search" type="text" aria-label="Search ratings" placeholder="Search ratings…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-local-ms-ratings-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3106,7 +3040,7 @@
                     <label for="pp-local.genres">Genres</label>
                     <select id="pp-local.genres" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-local-ms-genres">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Genres" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-local-ms-genres-chips"></div>
                         <button class="ms-clear" id="pp-local-ms-genres-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3114,7 +3048,7 @@
                       <div class="ms-menu" id="pp-local-ms-genres-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-local-ms-genres-search" type="text" placeholder="Search genres…">
+                          <input id="pp-local-ms-genres-search" type="text" aria-label="Search genres" placeholder="Search genres…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-local-ms-genres-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3129,7 +3063,7 @@
                     <label for="pp-local.qualities">Qualities</label>
                     <select id="pp-local.qualities" multiple style="display:none"></select>
                     <div class="multiselect" id="pp-local-ms-qualities">
-                      <div class="ms-control" role="combobox" aria-expanded="false" aria-haspopup="listbox">
+                      <div class="ms-control" role="combobox" tabindex="0" aria-label="Qualities" aria-expanded="false" aria-haspopup="listbox">
                         <div class="ms-chips" id="pp-local-ms-qualities-chips"></div>
                         <button class="ms-clear" id="pp-local-ms-qualities-clear" title="Clear selection"><i class="fas fa-xmark"></i></button>
                         <i class="fas fa-chevron-down ms-caret" aria-hidden="true"></i>
@@ -3137,7 +3071,7 @@
                       <div class="ms-menu" id="pp-local-ms-qualities-menu" role="listbox">
                         <div class="ms-search">
                           <i class="fas fa-search"></i>
-                          <input id="pp-local-ms-qualities-search" type="text" placeholder="Search qualities…">
+                          <input id="pp-local-ms-qualities-search" type="text" aria-label="Search qualities" placeholder="Search qualities…">
                         </div>
                         <div class="ms-actions">
                           <button class="btn btn-outline btn-sm" id="pp-local-ms-qualities-select-all"><i class="fas fa-square-check"></i> Select all</button>
@@ -3426,7 +3360,7 @@
           <h2 style="margin: 0; display: flex; align-items: center;">
             <span style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); color: var(--color-text-primary); padding: 6px 16px; border-radius: 20px; font-size: 0.95rem; font-weight: 500; letter-spacing: 0.3px;">
               <i class="fas fa-laptop" style="opacity: 0.8;"></i>
-              <span class="nav-text-with-badge">Device Management<span class="nav-badge" style="top: -8px; right: -22px;">BETA</span></span>
+              <span class="nav-text-with-badge">Device Management<span class="nav-badge">BETA</span></span>
             </span>
           </h2>
           <div class="section-header-actions" style="display: flex; gap: 12px; align-items: center;"></div>
@@ -3470,7 +3404,7 @@
                   </div>
                   <div class="search-box device-search-box input-shell">
                     <i class="fas fa-search"></i>
-                    <input id="device-search" type="text" placeholder="Search devices…">
+                    <input id="device-search" type="text" aria-label="Search devices" placeholder="Search devices…">
                   </div>
                 </div>
               </div>
@@ -3500,7 +3434,7 @@
                 <i class="fas fa-plus"></i> New Profile
               </button>
             </div>
-            <div class="profiles-grid" id="profiles-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px;">
+            <div class="profiles-grid" id="profiles-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 20px;">
               <!-- Profile cards will be rendered dynamically -->
             </div>
             <div id="profiles-empty" style="display: none; text-align: center; padding: 48px 24px; color: var(--color-text-secondary);">
@@ -3525,7 +3459,7 @@
                   <div class="input-group" style="display:flex; gap:12px; align-items:stretch; flex-wrap:wrap; margin-bottom:16px;">
                     <input
                       type="text"
-                      id="input-whitelist-entry"
+                      aria-label="IP address or CIDR range" id="input-whitelist-entry"
                       class="form-input"
                       placeholder="192.168.1.25 or 192.168.0.0/16"
                       style="flex:0 1 48%; max-width:420px; min-width:220px; background:var(--color-bg-card) !important; color:var(--color-text-primary) !important; border:1px solid var(--color-border) !important; padding:var(--space-md) !important; border-radius:var(--border-radius-md) !important;"
@@ -3606,7 +3540,7 @@
                 <div class="input-row">
                   <div class="form-group" style="margin:0;">
                     <div class="number-input-wrapper niw-compact">
-                      <input type="number" id="input-keep-backups" min="1" max="20" value="5" />
+                      <input type="number" aria-label="Number of backups to keep" id="input-keep-backups" min="1" max="20" value="5" />
                       <div class="number-controls" role="group">
                         <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
                         <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
@@ -3698,7 +3632,7 @@
               <!-- Settings grid -->
               <div class="entry-route-settings">
                 <div class="setting-row">
-                  <span class="setting-label">Behavior</span>
+                  <label class="setting-label" for="rootRoute_behavior">Behavior</label>
                   <div class="setting-controls">
                     <select id="rootRoute_behavior" class="entry-select">
                       <option value="landing">Show landing</option>
@@ -3706,8 +3640,19 @@
                     </select>
                   </div>
                 </div>
+                <div class="setting-row">
+                  <label class="setting-label" for="rootRoute_defaultMode">Mode</label>
+                  <div class="setting-controls">
+                    <select id="rootRoute_defaultMode" class="entry-select">
+                      <option value="">Follow Display Settings</option>
+                      <option value="screensaver">Screensaver</option>
+                      <option value="wallart">Wallart</option>
+                      <option value="cinema">Cinema</option>
+                    </select>
+                  </div>
+                </div>
                 <div class="setting-row" id="rootRoute_status_wrap">
-                  <span class="setting-label">Redirect status</span>
+                  <label class="setting-label" for="rootRoute_statusCode">Redirect status</label>
                   <div class="setting-controls">
                     <select id="rootRoute_statusCode" class="entry-select">
                       <option value="302">302 Temporary</option>
@@ -3716,7 +3661,7 @@
                   </div>
                 </div>
                 <div class="setting-row">
-                  <span class="setting-label">Bypass query flag</span>
+                  <label class="setting-label" for="rootRoute_bypassParam">Bypass query flag</label>
                   <div class="setting-controls">
                     <input id="rootRoute_bypassParam" type="text" placeholder="landing" class="input-bypass" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_\-]*" />
                     <a id="rootRoute_bypass_open" href="/?landing" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open /?landing</a>
@@ -3873,7 +3818,7 @@
                       <i class="fas fa-copy"></i><span id="current-url-base-text">Loading...</span>
                     </button>
                   </label>
-                  <input type="url" id="baseUrl" style="width:100%;max-width:800px;" placeholder="http://localhost:4000" 
+                  <input type="url" id="baseUrl" aria-label="Server Base URL" style="width:100%;max-width:800px;" placeholder="http://localhost:4000" 
                          title="External URL where Posterrama is accessible" />
                 </div>
               </div>
@@ -3918,18 +3863,18 @@
                   <div class="setting-controls">
                     <span class="setting-sublabel">Keep</span>
                     <div class="number-input-wrapper niw-compact">
-                      <input type="number" id="input-cfg-backup-retention-count" min="1" max="60" value="5" />
+                      <input type="number" aria-label="Number of backups to keep" id="input-cfg-backup-retention-count" min="1" max="60" value="5" />
                       <div class="number-controls">
-                        <button type="button" class="number-btn number-inc"><i class="fas fa-chevron-up"></i></button>
-                        <button type="button" class="number-btn number-dec"><i class="fas fa-chevron-down"></i></button>
+                        <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
+                        <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
                       </div>
                     </div>
                     <span class="setting-sublabel">Max age (days)</span>
                     <div class="number-input-wrapper niw-compact">
-                      <input type="number" id="input-cfg-backup-retention-days" min="0" max="365" value="0" />
+                      <input type="number" aria-label="Maximum age in days" id="input-cfg-backup-retention-days" min="0" max="365" value="0" />
                       <div class="number-controls">
-                        <button type="button" class="number-btn number-inc"><i class="fas fa-chevron-up"></i></button>
-                        <button type="button" class="number-btn number-dec"><i class="fas fa-chevron-down"></i></button>
+                        <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
+                        <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
                       </div>
                     </div>
                   </div>
@@ -3973,7 +3918,7 @@
                   <span class="setting-label">Port</span>
                   <div class="setting-controls">
                     <div class="number-input-wrapper niw-compact">
-                      <input type="number" id="siteServer.port" min="1024" max="65535" value="4001" />
+                      <input type="number" aria-label="Port" id="siteServer.port" min="1024" max="65535" value="4001" />
                       <div class="number-controls" role="group">
                         <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
                         <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
@@ -3993,7 +3938,7 @@
               </div>
               <div id="api-key-display" class="is-hidden mt-6">
                 <div class="input-row">
-                  <input id="api-key-input" type="password" readonly />
+                  <input aria-label="API key" id="api-key-input" type="password" readonly />
                   <div class="actions">
                     <button id="toggle-api-key-visibility-button" type="button" class="btn btn-icon btn-sm" title="Show/Hide"><i class="fas fa-eye"></i></button>
                     <button id="copy-api-key-button" type="button" class="btn btn-icon btn-sm" title="Copy to clipboard"><i class="fas fa-copy"></i></button>
@@ -4015,13 +3960,13 @@
             <!-- Device Sync -->
             <section class="perf-card" aria-label="Device Sync">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <h3 style="margin: 0;"><i class="fas fa-link"></i> Device Sync</h3>
+                <h3 style="margin: 0;"><i class="fas fa-link"></i> Device Sync (Screensaver)</h3>
                 <label class="header-toggle" for="syncEnabled">
                   <input type="checkbox" id="syncEnabled" />
                   <span class="ht-switch" aria-hidden="true"></span>
                 </label>
               </div>
-              <div class="card-subtext">Synchronize transitions across multiple devices so they show the same content at the same time.</div>
+              <div class="card-subtext">Synchronize transitions across multiple devices in screensaver mode, so they show the same content at the same time.</div>
               <div class="sync-delay-row mt-6">
                 <label for="syncAlignMaxDelayMs">Max align delay (ms)</label>
                 <div class="number-input-wrapper niw-compact">
@@ -4041,7 +3986,7 @@
                 <div class="form-group inline-field nowrap" style="display: block;">
                   <label for="ops.backgroundRefreshMinutes" style="margin:0;display:inline-flex;align-items:center;padding-right:12px; white-space:nowrap;">Background Refresh (minutes)</label>
                   <div class="number-input-wrapper niw-compact" style="display:inline-flex;">
-                    <input type="number" id="ops.backgroundRefreshMinutes" min="5" max="1440" step="1" value="60" />
+                    <input type="number" id="ops.backgroundRefreshMinutes" min="0" title="0 turns background refresh off" max="1440" step="1" value="60" />
                     <div class="number-controls" role="group">
                       <button type="button" class="number-btn number-inc" title="Increase"><i class="fas fa-chevron-up"></i></button>
                       <button type="button" class="number-btn number-dec" title="Decrease"><i class="fas fa-chevron-down"></i></button>
@@ -4084,7 +4029,7 @@
       <div class="modal-body" style="text-align: center; padding: 24px;">
         
         <!-- Security icon and intro -->
-        <div style="margin-bottom: 24px;">
+        <div class="modal-intro" style="margin-bottom: 24px;">
           <div style="
             width: 64px; 
             height: 64px; 
@@ -4115,7 +4060,7 @@
             </div>
             <input 
               type="password" 
-              id="input-current-password" 
+              aria-label="Current password" id="input-current-password" 
               autocomplete="current-password" 
               placeholder="Enter your current password"
               style="
@@ -4139,7 +4084,7 @@
             </div>
             <input 
               type="password" 
-              id="input-new-password" 
+              aria-label="New password" id="input-new-password" 
               autocomplete="new-password" 
               placeholder="Enter a strong new password"
               style="
@@ -4163,7 +4108,7 @@
             </div>
             <input 
               type="password" 
-              id="input-confirm-password" 
+              aria-label="Confirm password" id="input-confirm-password" 
               autocomplete="new-password" 
               placeholder="Confirm your new password"
               style="
@@ -4257,7 +4202,7 @@
       <div class="modal-body" style="text-align: center; padding: 24px;">
         
         <!-- Compact security icon and intro -->
-        <div style="margin-bottom: 24px;">
+        <div class="modal-intro" style="margin-bottom: 24px;">
           <div style="
             width: 60px; 
             height: 60px; 
@@ -4281,7 +4226,7 @@
         <div style="background: rgba(255,255,255,0.02); border-radius: 12px; padding: 20px; border: 1px solid rgba(255,255,255,0.06);">
           
           <!-- Two-column layout for steps -->
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
+          <div class="twofa-steps">
             
             <!-- Step 1: QR Code -->
             <div>
@@ -4312,7 +4257,7 @@
                 <div class="subtle" style="color: #666; font-size: 0.85rem;">Loading QR...</div>
               </div>
               
-              <p style="font-size: 0.75rem; color: rgba(255,255,255,0.6); margin: 0; line-height: 1.3;">
+              <p style="font-size: 0.75rem; color: rgba(255,255,255,0.6); margin: 0; line-height: 1.3; text-align: center;">
                 Use any TOTP app
               </p>
             </div>
@@ -4337,7 +4282,7 @@
               
               <div style="margin-top: 8px;">
                 <input 
-                  id="input-2fa-token" 
+                  aria-label="Verification code" id="input-2fa-token" 
                   inputmode="numeric" 
                   autocomplete="one-time-code" 
                   placeholder="000 000" 
@@ -4384,7 +4329,7 @@
       <div class="modal-body" style="text-align: center; padding: 20px;">
         
         <!-- Compact warning icon and message -->
-        <div style="margin-bottom: 20px;">
+        <div class="modal-intro" style="margin-bottom: 20px;">
           <div style="
             width: 60px; 
             height: 60px; 
@@ -4413,7 +4358,7 @@
             </div>
             <input 
               type="password" 
-              id="input-2fa-disable-password" 
+              aria-label="Current password" id="input-2fa-disable-password" 
               autocomplete="current-password" 
               placeholder="Current password"
               style="
@@ -4517,7 +4462,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="remote-title">
       <div class="modal-header">
         <div class="modal-title" id="remote-title"><i class="fas fa-gamepad"></i> Remote Control <span id="remote-target-name" style="opacity:.75"></span></div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <!-- Remote panel: Navigation + Play/Pause -->
@@ -4540,7 +4485,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="override-title">
       <div class="modal-header">
         <div class="modal-title" id="override-title"><i class="fas fa-sliders"></i> Display Settings Override</div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <p class="override-intro" style="margin:0 0 12px 0;">Small, device-only overrides. Profiles handle the rest.</p>
@@ -4595,7 +4540,7 @@
         </div>
 
         <div class="form-group override-pin-search-row">
-          <input id="override-pin-query" type="text" placeholder="Search movie or series…" />
+          <input aria-label="Search movie or series" id="override-pin-query" type="text" placeholder="Search movie or series…" />
           <button
             type="button"
             class="btn btn-secondary btn-sm btn-override-pin-action"
@@ -4636,7 +4581,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sendcmd-title" style="width:min(96vw, 560px)">
       <div class="modal-header">
         <div class="modal-title" id="sendcmd-title"><i class="fas fa-terminal"></i> Send Command</div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body" style="padding:14px 16px;">
         
@@ -4690,7 +4635,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="device-logs-title">
       <div class="modal-header">
         <div class="modal-title" id="device-logs-title"><i class="fas fa-bug"></i> Live Logs <span id="device-logs-target-name" style="opacity:.75"></span></div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body" style="padding:12px 14px;">
         <div class="device-logs-toolbar">
@@ -4699,7 +4644,7 @@
               <span class="device-logs-status" id="device-logs-status">Waiting for logs…</span>
               <div class="search-box input-shell" id="device-logs-filter-wrap" style="position:relative;">
                 <i class="fas fa-search" aria-hidden="true"></i>
-                <input id="device-logs-filter" type="text" placeholder="Filter logs…" autocomplete="off" spellcheck="false" />
+                <input aria-label="Filter logs" id="device-logs-filter" type="text" placeholder="Filter logs…" autocomplete="off" spellcheck="false" />
               </div>
             </div>
           </div>
@@ -4723,7 +4668,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pairing-title">
       <div class="modal-header">
         <div class="modal-title" id="pairing-title"><i class="fas fa-qrcode"></i> Pairing Codes</div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
   <div class="modal-body" style="display:grid; gap:12px;">
         <div id="pairing-namebar" class="pairing-namebar" hidden>
@@ -4745,7 +4690,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-device-title">
       <div class="modal-header">
         <div class="modal-title" id="create-device-title"><i class="fas fa-plus"></i> New Device</div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
@@ -4759,7 +4704,7 @@
               <select id="create-device-location-select"></select>
               <span class="select-caret" aria-hidden="true">▾</span>
             </div>
-            <input id="create-device-location-new" type="text" placeholder="New location" style="display:none; margin-top:8px;" />
+            <input aria-label="New location" id="create-device-location-new" type="text" placeholder="New location" style="display:none; margin-top:8px;" />
           </div>
         </div>
       </div>
@@ -4849,7 +4794,7 @@
           <i class="fas fa-id-card"></i>
           Assign Profile
         </div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <p>Select a profile to assign to the selected devices, or clear the current profile.</p>
@@ -4869,34 +4814,6 @@
     </div>
   </div>
 
-  <!-- Assign Preset Modal (DEPRECATED - kept for migration) -->
-  <div class="modal-overlay" id="modal-assign-preset" style="display: none;">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-preset-title">
-      <div class="modal-header">
-        <div class="modal-title" id="modal-preset-title">
-          <i class="fas fa-star"></i>
-          Presets
-        </div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
-      </div>
-      <div class="modal-body">
-  <p>Choose a preset to apply to the selected devices, or clear the current preset.</p>
-        <div class="form-group" style="margin-top: var(--space-md);">
-          <label for="preset-select">Preset</label>
-          <div class="select-wrap has-caret">
-            <select id="preset-select"></select>
-            <span class="select-caret" aria-hidden="true">▾</span>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer" style="display:flex; gap:12px; justify-content:flex-end;">
-  <button class="btn btn-secondary btn-sm btn-cancel" data-close-modal><span>Cancel</span></button>
-  <button class="btn btn-secondary btn-sm btn-remove-accent" id="btn-preset-clear"><i class="fas fa-ban" aria-hidden="true"></i><span>Clear</span></button>
-  <button class="btn btn-secondary btn-sm btn-accent btn-preset-accent" id="btn-preset-apply"><i class="fas fa-star" aria-hidden="true"></i><span>Apply</span></button>
-      </div>
-    </div>
-  </div>
-
   <!-- Assign Location Modal -->
   <div class="modal-overlay" id="modal-assign-location">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-location-title">
@@ -4905,7 +4822,7 @@
           <i class="fas fa-location-dot"></i>
           Assign Location
         </div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <p>Set or clear the location for the selected devices.</p>
@@ -5023,7 +4940,7 @@
             <div style="display: flex; gap: 6px; align-items: center; justify-content: center;">
               <div class="number-input-wrapper niw-compact">
                 <input 
-                  id="input-cache-size-gb" 
+                  aria-label="Cache size in GB" id="input-cache-size-gb" 
                   type="number" 
                   inputmode="decimal" 
                   step="1" 
@@ -5141,7 +5058,7 @@
                 <i class="fas fa-search-plus" style="font-size: 0.8rem;"></i>
                 Zoom:
               </label>
-              <input type="range" id="crop-zoom" min="0.5" max="3" step="0.1" value="1" style="width: 100px;">
+              <input type="range" aria-label="Zoom" id="crop-zoom" min="0.5" max="3" step="0.1" value="1" style="width: 100px;">
               <span id="crop-zoom-value" style="font-size: 0.8rem; color: rgba(255,255,255,0.6); min-width: 30px;">100%</span>
             </div>
             
@@ -5221,7 +5138,7 @@
               <div style="font-size: 0.8rem; color: rgba(255,255,255,0.5);">
                 PNG, JPG, or WebP — up to 2 MB
               </div>
-              <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" />
+              <input type="file" aria-label="Profile photo" id="avatar-file" accept="image/png,image/jpeg,image/webp" style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" />
             </div>
             
             <!-- Selected file display -->
@@ -5265,7 +5182,7 @@
         <div class="modal-title" id="modal-configure-cards-title">
           <i class="fas fa-sliders-h"></i> Configure Dashboard Cards
         </div>
-        <button class="modal-close" data-close-modal><i class="fas fa-times"></i></button>
+        <button class="modal-close" data-close-modal aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div class="modal-body">
         <p style="margin-bottom: 16px; color: var(--color-text-secondary);">
@@ -5510,6 +5427,7 @@
   <script src="/vendor/luxon.min.js"></script>
   <script src="/vendor/chart.min.js"></script>
   <script src="/vendor/chartjs-adapter-luxon.min.js"></script>
+  <script src="/admin-utils.js?v={{ASSET_VERSION}}"></script>
   <script type="module" src="/admin.js?v={{ASSET_VERSION}}"></script>
   <script src="/performance.js?v={{ASSET_VERSION}}"></script>
   <script>
@@ -5566,7 +5484,7 @@
   <script src="/cinema/cinema-ui.js?v={{ASSET_VERSION}}"></script>
   
   <!-- Logs Viewer -->
-  <script src="/js/admin-logs-viewer.js?v=3.1.3"></script>
+  <script src="/js/admin-logs-viewer.js?v={{ASSET_VERSION}}"></script>
   <script>
     // Navigation handler for dropdown menu items with data-nav attribute
     document.addEventListener('DOMContentLoaded', function() {
@@ -5598,12 +5516,6 @@
               if (activityPill) activityPill.style.display = 'none';
             }
             
-            // Initialize logs viewer when logs section becomes visible
-            if (targetSection === 'logs' && !window.logsViewer) {
-              setTimeout(function() {
-                window.logsViewer = new LogsViewer('logs-viewer-container');
-              }, 100);
-            }
           }
           
           // Update active state on sidebar nav items

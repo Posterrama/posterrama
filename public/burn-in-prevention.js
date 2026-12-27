@@ -15,6 +15,9 @@
 (function (global) {
     'use strict';
 
+    // Loaded twice when two settings changes follow each other quickly
+    if (global.PosterramaBurnInPrevention) return;
+
     const MODULE_NAME = 'BurnInPrevention';
 
     // Default values for burn-in prevention (must match backend lib/burn-in-prevention.js)
@@ -41,11 +44,11 @@
             pixelShift: { amount: 1, intervalMs: 300000 }, // 5 min, 1px
         },
         moderate: {
-            pixelShift: { amount: 2, intervalMs: 300000 }, // 5 min, 2px
+            pixelShift: { amount: 2, intervalMs: 180000 }, // 3 min, 2px
             elementCycling: { intervalMs: 900000 }, // 15 min
         },
         aggressive: {
-            pixelShift: { amount: 2, intervalMs: 120000 }, // 2 min, 2px (still subtle!)
+            pixelShift: { amount: 3, intervalMs: 60000 }, // 1 min, 3px
             elementCycling: { intervalMs: 600000 }, // 10 min
             screenRefresh: { intervalMs: 3600000 }, // 1 hour
         },
@@ -53,6 +56,7 @@
 
     // State
     let _config = null;
+    let _signature = null;
     let _enabled = false;
     let _pixelShiftTimer = null;
     let _elementCycleTimer = null;
@@ -71,23 +75,21 @@
         const level = config.level || 'subtle';
         const preset = LEVEL_PRESETS[level] || LEVEL_PRESETS.subtle;
 
+        // The server fills in every setting that is missing in the config with its default. Such
+        // a value is no choice of the user, so it must not overrule the chosen level.
+        const resolve = section => {
+            const result = { ...DEFAULTS[section], ...(preset[section] || {}) };
+            Object.entries(config[section] || {}).forEach(([key, value]) => {
+                if (value !== DEFAULTS[section][key]) result[key] = value;
+            });
+            return result;
+        };
+
         return {
             ...config,
-            pixelShift: {
-                ...DEFAULTS.pixelShift,
-                ...(preset.pixelShift || {}),
-                ...(config.pixelShift || {}),
-            },
-            elementCycling: {
-                ...DEFAULTS.elementCycling,
-                ...(preset.elementCycling || {}),
-                ...(config.elementCycling || {}),
-            },
-            screenRefresh: {
-                ...DEFAULTS.screenRefresh,
-                ...(preset.screenRefresh || {}),
-                ...(config.screenRefresh || {}),
-            },
+            pixelShift: resolve('pixelShift'),
+            elementCycling: resolve('elementCycling'),
+            screenRefresh: resolve('screenRefresh'),
         };
     }
 
@@ -96,6 +98,12 @@
      * @param {object} config - Burn-in prevention configuration from server
      */
     function init(config) {
+        // Called again for every settings change while the display is running
+        const signature = JSON.stringify(config || null);
+        if (_enabled && signature === _signature) return;
+        if (_enabled) destroy();
+        _signature = signature;
+
         if (!config || !config.enabled) {
             log('Burn-in prevention disabled');
             return;
@@ -158,6 +166,13 @@
             _rootElement.style.transform = '';
         }
 
+        // Put cycled elements back in place
+        _elementPositions.forEach(pos => {
+            pos.element.style.transform = pos.inlineTransform;
+        });
+        _elementPositions = [];
+        _staticElements = [];
+
         // Remove refresh overlay if exists
         if (_refreshOverlay && _refreshOverlay.parentNode) {
             _refreshOverlay.parentNode.removeChild(_refreshOverlay);
@@ -180,8 +195,8 @@
         const amount = _config.pixelShift.amount || 2;
         const intervalMs = _config.pixelShift.intervalMs || 300000; // Default 5 min
 
-        // Sanity check - minimum 30 seconds to prevent runaway
-        const safeInterval = Math.max(intervalMs, 30000);
+        // Sanity check - the minimum of the setting, to prevent runaway
+        const safeInterval = Math.max(intervalMs, 10000);
 
         log(`Pixel shift: ${amount}px every ${safeInterval / 1000}s`);
 
@@ -210,16 +225,8 @@
         // Apply transformation
         const transform = `translate(${_currentShift.x.toFixed(2)}px, ${_currentShift.y.toFixed(2)}px)`;
 
-        // Apply to root content container if exists, otherwise documentElement
-        const container =
-            document.querySelector('.posterrama-root') ||
-            document.querySelector('.screensaver-container') ||
-            document.querySelector('.wallart-container') ||
-            document.querySelector('.cinema-container') ||
-            _rootElement;
-
-        if (container) {
-            container.style.transform = transform;
+        if (_rootElement) {
+            _rootElement.style.transform = transform;
         }
     }
 
@@ -246,14 +253,17 @@
      * Discover static UI elements that need protection
      */
     function discoverStaticElements() {
-        _staticElements = [];
-        _elementPositions = [];
+        // Drop elements that are gone, keep the original position of the others
+        _elementPositions = _elementPositions.filter(pos => pos.element.isConnected);
+        _staticElements = _elementPositions.map(pos => pos.element);
 
         // Common static element selectors
         const selectors = [
             '#clock',
             '#clock-widget',
+            '#time-widget',
             '.clock-widget',
+            '#clearlogo',
             '#logo',
             '.site-logo',
             '#header',
@@ -267,13 +277,20 @@
         selectors.forEach(selector => {
             const elements = document.querySelectorAll(selector);
             elements.forEach(el => {
-                if (el && !_staticElements.includes(el)) {
+                // An element inside one that already moves would move twice
+                if (el && !_staticElements.some(known => known.contains(el))) {
                     _staticElements.push(el);
                     // Store original position
                     const rect = el.getBoundingClientRect();
                     const computed = window.getComputedStyle(el);
                     _elementPositions.push({
                         element: el,
+                        inlineTransform: el.style.transform,
+                        // The offset is added to the transform the element already has
+                        baseTransform:
+                            computed.transform && computed.transform !== 'none'
+                                ? computed.transform
+                                : '',
                         originalTop: computed.top,
                         originalLeft: computed.left,
                         originalRight: computed.right,
@@ -292,9 +309,12 @@
      * Cycle static element positions
      */
     function cycleElements() {
-        if (!_enabled || _staticElements.length === 0) return;
+        if (!_enabled) return;
+        // Header, footer and logo can be added or replaced after the start
+        discoverStaticElements();
+        if (_staticElements.length === 0) return;
 
-        const fadeMs = _config.elementCycling.fadeMs || 500;
+        const fadeMs = _config.elementCycling.fadeMs ?? 500;
 
         _staticElements.forEach((el, index) => {
             const pos = _elementPositions[index];
@@ -304,16 +324,22 @@
             const offsetX = Math.round((Math.random() - 0.5) * 20);
             const offsetY = Math.round((Math.random() - 0.5) * 10);
 
-            // Apply with fade transition
+            // Apply with fade transition, and put the element's own styles back afterwards
+            const { opacity, transition } = el.style;
+            const isVisible = parseFloat(window.getComputedStyle(el).opacity) > 0;
             el.style.transition = `transform ${fadeMs}ms ease-in-out, opacity ${fadeMs / 2}ms ease-in-out`;
 
             // Fade out slightly, move, fade back
-            el.style.opacity = '0.7';
+            if (isVisible) el.style.opacity = '0.7';
 
             setTimeout(() => {
-                el.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
-                el.style.opacity = '1';
+                el.style.transform =
+                    `translate(${offsetX}px, ${offsetY}px) ${pos.baseTransform}`.trim();
+                if (isVisible) el.style.opacity = opacity;
             }, fadeMs / 2);
+            setTimeout(() => {
+                el.style.transition = transition;
+            }, fadeMs * 2);
         });
     }
 

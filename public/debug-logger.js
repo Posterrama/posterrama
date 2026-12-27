@@ -26,7 +26,7 @@
     }
 
     // Check if debug mode is enabled
-    function isDebugEnabled() {
+    function readDebugFlag() {
         // Check URL parameter ?debug=true
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('debug') === 'true') return true;
@@ -39,11 +39,15 @@
         }
     }
 
+    // Read once per page load: debugLog is called very often on the display pages
+    let debugEnabled = readDebugFlag();
+
     // Enable/disable debug logging
     window.enableDebug = function () {
         try {
             localStorage.setItem('posterrama_debug_enabled', 'true');
-            console.log('[DEBUG] Debug logging enabled. Reload page to see debug logs.');
+            debugEnabled = true;
+            console.log('[DEBUG] Debug logging enabled. Reload page to log from the start.');
         } catch (_) {
             console.warn('[DEBUG] Could not enable debug mode (localStorage unavailable)');
         }
@@ -52,15 +56,18 @@
     window.disableDebug = function () {
         try {
             localStorage.removeItem('posterrama_debug_enabled');
+            debugEnabled = false;
             console.log('[DEBUG] Debug logging disabled.');
         } catch (_) {
             /* localStorage unavailable */
         }
     };
 
-    // Log function - always persists to localStorage for debug-view.html
-    // Only shows in console if debug is explicitly enabled
+    // Log function - writes to the console and to localStorage, only if debug is explicitly enabled.
+    // Writing to localStorage on every call would block the page and wear out flash storage.
     window.debugLog = function (message, data) {
+        if (!debugEnabled) return;
+
         const timestamp = new Date().toISOString();
         const entry = {
             time: timestamp,
@@ -69,13 +76,9 @@
             url: window.location.href,
         };
 
-        // Log to console only if debug mode is explicitly enabled
-        if (isDebugEnabled()) {
-            console.log(`[DEBUG ${timestamp}]`, message, data || '');
-        }
+        console.log(`[DEBUG ${timestamp}]`, message, data || '');
 
-        // ALWAYS persist to localStorage (even without ?debug=true)
-        // This allows viewing logs retroactively via debug-view.html
+        // Persist, so the logs survive a page reload
         try {
             const logs = getLogs();
             logs.push(entry);
@@ -105,7 +108,7 @@
     };
 
     // Auto-log page load (only if debug enabled)
-    if (isDebugEnabled()) {
+    if (debugEnabled) {
         window.debugLog('PAGE_LOAD', {
             pathname: window.location.pathname,
             search: window.location.search,

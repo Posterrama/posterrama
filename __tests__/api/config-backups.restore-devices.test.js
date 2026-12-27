@@ -33,7 +33,10 @@ describe('POST /api/admin/config-backups/restore (devices.json)', () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'posterrama-restore-devices-'));
         process.env.POSTERRAMA_BACKUP_ROOT = root;
         process.env.DEVICES_STORE_PATH = path.join(root, 'devices.json');
-        await fs.writeFile(path.join(root, 'config.json'), '{}');
+        await fs.copyFile(
+            path.join(__dirname, '../../config.example.json'),
+            path.join(root, 'config.json')
+        );
         await fs.writeFile(
             path.join(root, 'devices.json'),
             JSON.stringify([{ id: 'tv', name: 'Original' }])
@@ -143,12 +146,11 @@ describe('POST /api/admin/config-backups/restore (devices.json)', () => {
         ]);
     });
 
-    test('a delete that is halfway when the restore starts does not bring old devices back', async () => {
+    test('a delete that was requested before the restore does not bring old devices back', async () => {
         await deviceStore.patchDevice('tv', { hardwareId: 'hw-1' });
         const id = await backupThenChange();
         await deviceStore.registerDevice({ name: 'Added after backup' });
 
-        // Deleting a device with a hardwareId takes two writes
         let deletion;
         justBefore = () => {
             deletion = deviceStore.deleteDevice('tv');
@@ -164,10 +166,10 @@ describe('POST /api/admin/config-backups/restore (devices.json)', () => {
         await restore(id).expect(200);
         await deletion;
 
-        // Only the first write may have happened, and the delete applies to the restored devices
-        expect(before.map(d => d.name)).toEqual(['Changed', 'Added after backup']);
+        // The delete finishes first, nothing changes during the restore, and the backup wins
+        expect(before.map(d => d.name)).toEqual(['Added after backup']);
         expect(after).toEqual(before);
-        expect(await onDisk()).toEqual([]);
+        expect((await onDisk()).map(d => d.name)).toEqual(['Original']);
     });
 
     test('a failed restore keeps the current devices and the store usable', async () => {

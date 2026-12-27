@@ -86,7 +86,6 @@
         // registration check dedupe/backoff
         checkCooldownUntil: 0,
         checkInFlight: false,
-        registrationPollTimer: null,
         // debounced reload for settings changes
         pendingReloadTimer: null,
     };
@@ -285,8 +284,8 @@
                 // ignore localStorage remove errors
             }
         }
-        // Fire-and-forget IDB cleanup
-        idbClearIdentity();
+        // Resolves when the stored copy is gone too; only a reload has to wait for it
+        return idbClearIdentity();
     }
 
     function cacheBustUrl(url) {
@@ -499,8 +498,9 @@
                 // Current media identifier (legacy script.js used to expose this)
                 if (window.__posterramaCurrentMediaId != null)
                     mediaId = window.__posterramaCurrentMediaId;
-                // Pin state and the media it pinned (if available)
-                if (window.__posterramaPinned != null) pinned = !!window.__posterramaPinned;
+                // Pin state and the media it pinned. A page that was just opened has no pin, which
+                // also clears the pin the server still knows from before a reload or mode change.
+                pinned = !!window.__posterramaPinned;
                 if (window.__posterramaPinnedMediaId != null)
                     pinMediaId = window.__posterramaPinnedMediaId;
                 if (window.__posterramaPoweredOff != null)
@@ -519,18 +519,8 @@
             // noop: unable to read current media from main app
         }
 
-        // Skip heartbeat if no media has loaded yet (avoid sending empty state during bootstrap)
-        // We only send if there's actual media content OR if device is explicitly powered off
-        const hasMediaContent = mediaId != null || (curr && curr.title);
-        const isInitialLoad = !hasMediaContent && !poweredOff;
-        if (isInitialLoad) {
-            try {
-                liveDbg('[Live] Skipping heartbeat - no media loaded yet');
-            } catch (_) {
-                /* debug logging unavailable */
-            }
-            return;
-        }
+        // Without media (still loading, or an empty library) the beat goes out as well: the server
+        // has to know the mode, that the screen is alive and that it no longer shows the last item
         const payload = {
             deviceId: state.deviceId,
             secret: state.deviceSecret,
@@ -699,7 +689,7 @@
 .pr-field label{font-size:13px;color:#8b92a5;font-weight:500;margin-bottom:4px}
 .pr-code-input{width:220px;padding:16px;background:#2f3646;border:2px solid #3a4553;border-radius:12px;color:#b8bcc8;font-size:20px;text-align:center;letter-spacing:8px;font-family:ui-monospace,monospace;outline:none;transition:all 0.2s ease}
 .pr-code-input:focus{border-color:#7aa2f7;box-shadow:0 0 0 3px rgba(122, 162, 247, 0.1);background:#2f3646}
-.pr-code-input::placeholder{color:#5c6375;letter-spacing:6px}
+.pr-code-input::placeholder{color:#5c6375}
 .pr-primary-actions{display:flex;gap:12px;margin-top:8px;width:256px}
 .pr-btn{border:0;border-radius:10px;padding:12px 8px;font-weight:600;font-size:14px;cursor:pointer;transition:all 0.15s ease;position:relative;z-index:20;display:inline-block !important;visibility:visible !important;opacity:1 !important;outline:none;flex:1;text-align:center}
 .pr-btn.primary{background:#7aa2f7;color:#1a1d29;box-shadow:0 4px 12px rgba(122, 162, 247, 0.25)}
@@ -752,7 +742,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
     <div class="pr-main">
       <div class="pr-field">
         <label for="pr-pair-code">Enter pairing code</label>
-        <input id="pr-pair-code" class="pr-code-input" placeholder="● ● ● ● ● ●" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+        <input id="pr-pair-code" class="pr-code-input" placeholder="●●●●●●" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
       </div>
       
       <div class="pr-primary-actions">
@@ -815,6 +805,9 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
             const closeBtn = document.getElementById('pr-close');
             const qrImg = document.getElementById('pr-qr-img');
             let countTimer = null;
+            let buttonsTimer = null;
+            let registrationPollTimer = null;
+            let closed = false;
             let remaining = 120; // seconds
 
             // Debug: check if elements exist
@@ -881,11 +874,12 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                 }
             }
             function doClose() {
-                try {
-                    clearInterval(countTimer);
-                } catch (_) {
-                    /* noop: ignore clearInterval */
-                }
+                if (closed) return;
+                closed = true;
+                clearInterval(countTimer);
+                clearInterval(buttonsTimer);
+                clearInterval(registrationPollTimer);
+                observer.disconnect();
 
                 try {
                     document.body.removeChild(overlay);
@@ -925,14 +919,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     state.deviceSecret = data.secret;
                     liveDbg('✅ State updated after pairing');
                     setMsg('Paired! Loading...', true);
-                    setTimeout(() => {
-                        try {
-                            document.body.removeChild(overlay);
-                        } catch (_) {
-                            /* noop: overlay removal failed */
-                        }
-                        resolve(true);
-                    }, 200);
+                    setTimeout(doClose, 200);
                 } catch (err) {
                     console.error('❌ Pairing failed:', err);
                     setMsg('Pairing failed. Please try again.', false);
@@ -1041,7 +1028,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
             }
 
             // Ensure buttons stay visible
-            setInterval(ensureButtonsVisible, 200);
+            buttonsTimer = setInterval(ensureButtonsVisible, 200);
             ensureButtonsVisible();
 
             // Debug: Log button visibility
@@ -1051,8 +1038,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
 
             // Auto-registration QR: link to Admin with device info for auto-registration
             // Delay QR loading to prevent interference with buttons
-            let registrationPollTimer = null;
             setTimeout(() => {
+                if (closed) return;
                 console.log('[DeviceMgmt] Loading QR code...');
                 try {
                     const iid = state.installId || getInstallId();
@@ -1081,42 +1068,14 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                         console.error('[DeviceMgmt] QR img element not found');
                     }
 
-                    // Start polling for successful registration (single interval, 429-aware)
-                    if (state.registrationPollTimer) clearInterval(state.registrationPollTimer);
+                    // Poll for a successful registration. checkRegistrationStatus() skips calls by
+                    // itself while the server asks to slow down.
                     registrationPollTimer = setInterval(async () => {
-                        try {
-                            const res = await checkRegistrationStatus(deviceId);
-                            if (res.skipped) {
-                                // skipped due to cooldown or inflight; do nothing
-                                return;
-                            }
-                            if (res.ok && res.data && res.data.isRegistered) {
-                                clearInterval(registrationPollTimer);
-                                state.registrationPollTimer = null;
-                                showRegistrationSuccess(deviceName);
-                            }
-                            if (res.rateLimited) {
-                                // Slow the poll cadence while rate-limited
-                                try {
-                                    clearInterval(registrationPollTimer);
-                                } catch (_) {
-                                    /* noop: UI propagation best-effort */
-                                }
-                                state.registrationPollTimer = setTimeout(
-                                    () => {
-                                        // resume interval polling after cooldown
-                                        state.registrationPollTimer = setInterval(() => {
-                                            checkRegistrationStatus(deviceId);
-                                        }, 7000);
-                                    },
-                                    Math.max(3000, (res.retryAt || Date.now()) - Date.now())
-                                );
-                            }
-                        } catch (_) {
-                            // Silent retry on error
-                        }
-                    }, 5000); // Check every 5 seconds
-                    state.registrationPollTimer = registrationPollTimer;
+                        const res = await checkRegistrationStatus(deviceId);
+                        if (closed || !res.ok || !res.data?.isRegistered) return;
+                        clearInterval(registrationPollTimer);
+                        showRegistrationSuccess(deviceName);
+                    }, 5000);
                 } catch (_) {
                     /* noop: building auto-register link failed */
                 }
@@ -1149,7 +1108,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                                     font-size: 20px;
                                     font-weight: 600;
                                     color: #9ece6a;
-                                ">"${deviceName}" is registered</h3>
+                                "><span id="pr-success-name"></span> is registered</h3>
                                 <p style="
                                     margin: 0;
                                     font-size: 14px;
@@ -1187,20 +1146,14 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     </div>
                 `;
 
+                document.getElementById('pr-success-name').textContent = `"${deviceName}"`;
+
                 // Handle continue button
                 const continueBtn = document.getElementById('pr-success-continue');
                 if (continueBtn) {
                     continueBtn.addEventListener('click', () => {
-                        // Clean up
-                        clearInterval(countTimer);
-                        if (registrationPollTimer) {
-                            clearInterval(registrationPollTimer);
-                        }
-
                         // Remove the modal after a short delay
-                        setTimeout(() => {
-                            doClose();
-                        }, 500);
+                        setTimeout(doClose, 500);
                     });
                 }
 
@@ -1210,32 +1163,6 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                         continueBtn.click();
                     }
                 }, 8000);
-            }
-
-            // Clean up polling timer when modal closes
-            const originalDoClose = typeof doClose === 'function' ? doClose : () => {};
-            function wrappedDoClose() {
-                if (registrationPollTimer) {
-                    clearInterval(registrationPollTimer);
-                }
-                if (state.registrationPollTimer) {
-                    try {
-                        clearInterval(state.registrationPollTimer);
-                        clearTimeout(state.registrationPollTimer);
-                    } catch (_) {
-                        /* noop: stale heartbeat update */
-                    }
-                    state.registrationPollTimer = null;
-                }
-                return originalDoClose();
-            }
-            // Assign via window to avoid reassigning a function declaration in some modes
-            if (typeof window !== 'undefined') {
-                window.doClose = wrappedDoClose;
-            } else {
-                // Fallback to local reassignment if window is not available
-                // eslint-disable-next-line no-func-assign
-                doClose = wrappedDoClose;
             }
 
             // Initial button check
@@ -2299,6 +2226,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                         try {
                             handleCommand({ type: msg.type, payload: msg.payload });
                             sendAck('ok');
+                            // Report the new state now; the next regular heartbeat can take a while
+                            if (/^(power|playback)\./.test(typ)) setTimeout(sendHeartbeat, 250);
                         } catch (e) {
                             sendAck('error', String(e && e.message ? e.message : e));
                         }
@@ -2600,6 +2529,21 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     if (api.resume) {
                         liveDbg('[Live] invoking playback.resume (queued via toggle,fallback)');
                         return void api.resume();
+                    }
+                } catch (_) {
+                    // ignore unsupported API or runtime
+                }
+                break;
+            }
+            case 'playback.pin':
+            case 'playback.unpin': {
+                try {
+                    const api =
+                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
+                    const action = type === 'playback.pin' ? api.pin : api.unpin;
+                    if (action) {
+                        liveDbg(`[Live] invoking ${type}`);
+                        return void action();
                     }
                 } catch (_) {
                     // ignore unsupported API or runtime
@@ -3042,7 +2986,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     if (res.ok) {
                         const data = await res.json();
                         // Save new identity and reload
-                        saveIdentity(data.deviceId, data.secret);
+                        await saveIdentity(data.deviceId, data.secret);
                         state.deviceId = data.deviceId;
                         state.deviceSecret = data.secret;
                         // Clean the URL to avoid repeating
@@ -3203,13 +3147,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                                 const recoveryResponse = await fetch('/api/devices/register', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        name:
-                                            result.deviceName ||
-                                            `Screen ${hardwareId.substring(0, 9)}`,
-                                        hardwareId: hardwareId,
-                                        location: '', // Keep location empty
-                                    }),
+                                    // No name or location: the server keeps those of the device
+                                    body: JSON.stringify({ hardwareId }),
                                 });
 
                                 if (recoveryResponse.ok) {
@@ -3325,9 +3264,9 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                 /* ignore */
             }
         },
-        resetIdentity: () => {
+        resetIdentity: async () => {
             try {
-                clearIdentity();
+                await clearIdentity();
                 state.deviceId = null;
                 state.deviceSecret = null;
                 // force a quick re-register + reload for clarity

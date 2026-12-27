@@ -15,6 +15,7 @@ const path = require('path');
 const pkg = require('../package.json');
 
 const logger = require('../utils/logger');
+const { createSessionUser } = require('../middleware/password-session');
 
 /**
  * @typedef {Object} SessionData
@@ -137,12 +138,21 @@ module.exports = function createAuthRouter({
      *               password:
      *                 type: string
      *                 format: password
-     *                 description: Admin password
+     *                 description: Admin password (at least 8 characters)
+     *               enable2fa:
+     *                 type: string
+     *                 enum: ['true', 'false']
+     *                 description: Turn on two-factor authentication
+     *               totp_code:
+     *                 type: string
+     *                 description: |
+     *                   Code from the authenticator app. Without it, a request with enable2fa returns
+     *                   the QR code to scan; nothing is saved until the code is correct.
      *     responses:
      *       200:
-     *         description: Admin setup completed successfully
+     *         description: Admin setup completed, or the QR code for the authenticator app
      *       400:
-     *         description: Missing username or password
+     *         description: Missing username or password, or a wrong or expired code
      *       403:
      *         description: Admin user already configured
      */
@@ -157,8 +167,9 @@ module.exports = function createAuthRouter({
                 throw new /** @type {any} */ (ApiError)(403, 'Admin user is already configured.');
             }
 
-            const { username, password, enable2fa } = req.body;
-            if (!username || !password) {
+            const { password, enable2fa, totp_code } = req.body;
+            const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
+            if (!username || !password || typeof password !== 'string') {
                 if (isDebug) logger.debug('[Admin Setup] Aborted: Username or password missing.');
                 throw new /** @type {any} */ (ApiError)(400, 'Username and password are required.');
             }
@@ -169,6 +180,57 @@ module.exports = function createAuthRouter({
                     400,
                     'Password must be at least 8 characters long.'
                 );
+            }
+
+            // Check if 2FA should be enabled during setup
+            const wants2FA = String(enable2fa) === 'true';
+            let tfaSecret = '';
+            if (wants2FA) {
+                const pendingSecret = req.session?.setup_pending_2fa_secret;
+                if (!totp_code || !pendingSecret) {
+                    if (totp_code) {
+                        throw new /** @type {any} */ (ApiError)(
+                            400,
+                            'The 2FA setup has expired. Please go back and scan a new QR code.'
+                        );
+                    }
+                    // First step: hand out a secret, but keep it server-side only. Nothing is saved
+                    // until a code proves that the authenticator app really has it; otherwise a
+                    // skipped or failed scan would lock the admin out.
+                    const generated = speakeasy.generateSecret({ length: 20 }).base32;
+                    const otpauthUrl = speakeasy.otpauthURL({
+                        secret: generated,
+                        label: `Posterrama:${username}`,
+                        issuer: 'Posterrama',
+                        encoding: 'base32',
+                    });
+                    const qrCodeDataUrl = await qrcode.toDataURL(otpauthUrl);
+                    req.session.setup_pending_2fa_secret = generated;
+                    if (isDebug)
+                        logger.debug('[Admin Setup] 2FA secret generated, awaiting verification.');
+                    return res.json({
+                        success: true,
+                        requires2FAVerification: true,
+                        message: 'Scan the QR code and enter the code to complete setup.',
+                        qrCodeDataUrl,
+                    });
+                }
+
+                const verified = speakeasy.totp.verify({
+                    secret: pendingSecret,
+                    encoding: 'base32',
+                    token: String(totp_code).trim(),
+                    window: 1,
+                });
+                if (!verified) {
+                    throw new /** @type {any} */ (ApiError)(
+                        400,
+                        'Invalid verification code. Please try again.'
+                    );
+                }
+                tfaSecret = pendingSecret;
+            } else if (isDebug) {
+                logger.debug('[Admin Setup] 2FA not enabled during setup.');
             }
 
             const saltRounds = 10;
@@ -187,62 +249,31 @@ module.exports = function createAuthRouter({
                 logger.info('[Admin Setup] Generated new SESSION_SECRET (first-time setup)');
             }
 
-            let tfaSecret = '';
-            let qrCodeDataUrl = null;
-
-            // Check if 2FA should be enabled during setup
-            if (enable2fa === 'true') {
-                if (isDebug) logger.debug('[Admin Setup] Enabling 2FA during setup...');
-                tfaSecret = speakeasy.generateSecret({
-                    name: 'Posterrama Admin',
-                    issuer: 'Posterrama',
-                }).base32;
-
-                // Generate QR code for setup
-                const qrCodeUrl = speakeasy.otpauthURL({
-                    secret: tfaSecret,
-                    label: username,
-                    name: 'Posterrama Admin',
-                    issuer: 'Posterrama',
-                    encoding: 'base32',
-                });
-
-                qrCodeDataUrl = await qrcode.toDataURL(qrCodeUrl);
-                if (isDebug)
-                    logger.debug('[Admin Setup] 2FA secret generated and QR code created.');
-            } else {
-                if (isDebug) logger.debug('[Admin Setup] 2FA not enabled during setup.');
-            }
-
             await writeEnvFile({
                 ADMIN_USERNAME: username,
                 ADMIN_PASSWORD_HASH: passwordHash,
                 SESSION_SECRET: sessionSecret,
                 ADMIN_2FA_SECRET: tfaSecret, // Will be empty string if 2FA not enabled
             });
+            if (req.session) delete req.session.setup_pending_2fa_secret;
 
             if (isDebug)
                 logger.debug(
-                    `[Admin Setup] Successfully created admin user "${username}". 2FA enabled: ${enable2fa === 'true'}`
+                    `[Admin Setup] Successfully created admin user "${username}". 2FA enabled: ${wants2FA}`
                 );
 
-            // If 2FA was enabled and we're expecting JSON response (like from setup wizard)
             const wantsJson = String(req.headers.accept || '').includes('application/json');
-            if (enable2fa === 'true' && qrCodeDataUrl) {
+            // If the client prefers JSON (fetch from setup wizard), avoid redirects to prevent fetch confusion
+            if (wantsJson) {
                 return res.json({
                     success: true,
-                    message: 'Admin user created successfully with 2FA enabled.',
-                    qrCodeDataUrl: qrCodeDataUrl,
+                    twoFactorEnabled: wants2FA,
+                    message: 'Admin user created successfully.',
                 });
             }
 
-            // If the client prefers JSON (fetch from setup wizard), avoid redirects to prevent fetch confusion
-            if (wantsJson) {
-                return res.json({ success: true, message: 'Admin user created successfully.' });
-            }
-
             // Otherwise redirect to completion page
-            res.redirect('/setup.html?complete=1');
+            res.redirect(`/setup.html?complete=1${wants2FA ? '&tfa=1' : ''}`);
         })
     );
 
@@ -297,19 +328,38 @@ module.exports = function createAuthRouter({
         });
     });
 
+    const rejectLogin = (req, res) => {
+        const message = 'Too many login attempts. Please try again after 15 minutes.';
+        // Plain form posts get the error page; the login page itself uses fetch and shows the JSON.
+        if (String(req.headers.accept || '').includes('text/html')) {
+            return res.redirect(`/error.html?error=${encodeURIComponent(message)}`);
+        }
+        return res.status(429).json({ error: message });
+    };
+
     // Apply rate limiting to protect against brute-force password attacks.
     const loginLimiter = rateLimit({
         windowMs: 15 * 60 * 1000, // 15 minutes
         max: 10, // Limit each IP to 10 login requests per windowMs
         standardHeaders: true,
         legacyHeaders: false,
-        handler: (req, res) => {
-            // Redirect to error page instead of throwing ApiError
-            const errorMessage = encodeURIComponent(
-                'Too many login attempts from this IP. Please try again after 15 minutes.'
-            );
-            return res.redirect(`/error.html?error=${errorMessage}`);
-        },
+        handler: (req, res) => rejectLogin(req, res),
+    });
+
+    // Second line of defence that ignores X-Forwarded-For: counts failed password and 2FA attempts
+    // per network connection, so changing the forwarded address does not buy extra guesses.
+    const failedAuthLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000, // 15 minutes
+        max: 30, // Failed attempts only; higher because all users of one proxy share an address
+        standardHeaders: false,
+        legacyHeaders: false,
+        keyGenerator: req => String(req.socket?.remoteAddress || 'unknown'),
+        skipSuccessfulRequests: true,
+        requestWasSuccessful: (_req, res) => !res.locals.authFailed,
+        handler: (req, res) =>
+            req.path.includes('2fa-verify')
+                ? res.redirect('/admin/2fa-verify?error=rate_limited')
+                : rejectLogin(req, res),
     });
 
     /**
@@ -379,13 +429,16 @@ module.exports = function createAuthRouter({
     router.post(
         '/login',
         loginLimiter,
+        failedAuthLimiter,
         express.urlencoded({ extended: true }),
         async (/** @type {RequestWithSession} */ req, res) => {
             try {
                 logger.info(`[Admin Login] POST /admin/login route hit`);
-                if (isDebug) logger.debug(`[Admin Login] Received login request:`, req.body);
 
-                const { username, password } = req.body;
+                const { username, password } = req.body || {};
+                if (typeof username !== 'string' || typeof password !== 'string') {
+                    return res.status(400).json({ error: 'Username and password are required.' });
+                }
                 if (isDebug) logger.debug(`[Admin Login] Attempting login for user "${username}".`);
 
                 // Check if admin is setup
@@ -402,6 +455,7 @@ module.exports = function createAuthRouter({
                         logger.info(
                             `[Admin Login] Login failed for user "${username}". Invalid username.`
                         );
+                    res.locals.authFailed = true;
                     return res
                         .status(401)
                         .json({ error: 'Invalid username or password. Please try again.' });
@@ -416,6 +470,7 @@ module.exports = function createAuthRouter({
                         logger.debug(
                             `[Admin Login] Login failed for user "${username}". Invalid credentials.`
                         );
+                    res.locals.authFailed = true;
                     return res
                         .status(401)
                         .json({ error: 'Invalid username or password. Please try again.' });
@@ -453,7 +508,7 @@ module.exports = function createAuthRouter({
                             logger.error('[Admin Login] Error regenerating session:', err);
                             return res.status(500).json({ error: 'Internal server error.' });
                         }
-                        req.session.user = { username };
+                        req.session.user = createSessionUser(username);
                         if (isDebug)
                             logger.debug(`[Admin Login] Login successful for user "${username}".`);
 
@@ -599,9 +654,10 @@ module.exports = function createAuthRouter({
     router.post(
         '/2fa-verify',
         twoFaLimiter,
+        failedAuthLimiter,
         express.urlencoded({ extended: true }),
         asyncHandler(async (req, res) => {
-            const { totp_code } = req.body;
+            const totp_code = String(req.body?.totp_code || '').trim();
 
             if (!req.session.tfa_required || !req.session.tfa_user) {
                 if (isDebug)
@@ -622,6 +678,7 @@ module.exports = function createAuthRouter({
             if (verified) {
                 // Snapshot user before regenerating session; regeneration creates a new session object
                 const { username } = req.session.tfa_user || {};
+                const pendingAutoRegister = req.session.pendingAutoRegister;
                 // Rotate session on successful 2FA to prevent fixation
                 await new Promise((resolve, reject) => {
                     req.session.regenerate(err => {
@@ -629,7 +686,7 @@ module.exports = function createAuthRouter({
                         return resolve();
                     });
                 });
-                req.session.user = { username };
+                req.session.user = createSessionUser(username);
                 // Clean up any 2FA flags on the fresh session
                 delete req.session.tfa_required;
                 delete req.session.tfa_user;
@@ -648,14 +705,11 @@ module.exports = function createAuthRouter({
                 });
 
                 // Check for pending auto-register parameters
-                const pendingAutoRegister = req.session.pendingAutoRegister;
                 if (pendingAutoRegister && pendingAutoRegister.deviceId) {
                     logger.info(
                         `[Auto-Register] Restoring auto-register parameters after 2FA: ${JSON.stringify(pendingAutoRegister)}`
                     );
                     const autoRegisterUrl = `/admin?auto-register=true&device-id=${encodeURIComponent(pendingAutoRegister.deviceId)}&device-name=${encodeURIComponent(pendingAutoRegister.deviceName || pendingAutoRegister.deviceId)}`;
-                    // Clear the pending data
-                    delete req.session.pendingAutoRegister;
                     return res.redirect(autoRegisterUrl);
                 }
 
@@ -665,6 +719,7 @@ module.exports = function createAuthRouter({
                     logger.debug(
                         `[Admin 2FA Verify] Invalid 2FA code for user "${req.session.tfa_user.username}".`
                     );
+                res.locals.authFailed = true;
                 // Redirect back to the verification page with an error query parameter
                 // for a better user experience than a generic error page.
                 res.redirect('/admin/2fa-verify?error=invalid_code');
@@ -754,7 +809,7 @@ module.exports = function createAuthRouter({
 
             const newSecret = speakeasy.generateSecret({
                 length: 20,
-                name: `posterrama.app (${req.session.user.username})`,
+                name: `posterrama.app (${req.session?.user?.username || 'api_user'})`,
             });
 
             // Store the new secret in the session, waiting for verification.
@@ -831,13 +886,13 @@ module.exports = function createAuthRouter({
 
                 if (isDebug)
                     logger.debug(
-                        `[Admin 2FA] 2FA enabled successfully for user "${req.session.user.username}".`
+                        `[Admin 2FA] 2FA enabled successfully for user "${req.session?.user?.username || 'api_user'}".`
                     );
                 res.json({ success: true, message: '2FA enabled successfully.' });
             } else {
                 if (isDebug)
                     logger.debug(
-                        `[Admin 2FA] 2FA verification failed for user "${req.session.user.username}".`
+                        `[Admin 2FA] 2FA verification failed for user "${req.session?.user?.username || 'api_user'}".`
                     );
                 throw new /** @type {any} */ (ApiError)(
                     400,
@@ -902,7 +957,7 @@ module.exports = function createAuthRouter({
             }
 
             logger.info('[Admin 2FA] 2FA disabled successfully', {
-                user: req.session.user.username,
+                user: req.session?.user?.username || 'api_user',
                 timestamp: new Date().toISOString(),
             });
 

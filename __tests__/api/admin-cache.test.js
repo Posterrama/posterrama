@@ -6,6 +6,7 @@
 const request = require('supertest');
 const express = require('express');
 const { CacheManager } = require('../../utils/cache');
+const { ApiCache } = require('../../middleware/cache');
 const asyncHandler = require('../../middleware/asyncHandler');
 
 describe('Admin Cache Routes', () => {
@@ -23,11 +24,7 @@ describe('Admin Cache Routes', () => {
             memoryLimit: 50 * 1024 * 1024, // 50MB
         });
 
-        apiCache = new CacheManager({
-            maxSize: 50,
-            ttl: 30000,
-            memoryLimit: 25 * 1024 * 1024, // 25MB
-        });
+        apiCache = new ApiCache(30000);
 
         // Mock authentication middleware
         mockIsAuthenticated = jest.fn((req, res, next) => next());
@@ -54,6 +51,7 @@ describe('Admin Cache Routes', () => {
     });
 
     afterEach(() => {
+        apiCache.destroy();
         jest.clearAllMocks();
     });
 
@@ -87,7 +85,7 @@ describe('Admin Cache Routes', () => {
             expect(response.body.metrics.api).toMatchObject({
                 hits: expect.any(Number),
                 misses: expect.any(Number),
-                hitRatio: expect.any(Object),
+                hitRate: expect.any(Number),
                 totalRequests: expect.any(Number),
             });
 
@@ -362,7 +360,7 @@ describe('Admin Cache Routes', () => {
 
             // Verify data exists
             expect(cacheManager.get('key1').value).toEqual({ data: 'test1' });
-            expect(apiCache.get('apiKey1').value).toEqual({ result: 'data' });
+            expect(apiCache.get('apiKey1')).toEqual({ result: 'data' });
 
             // Clear caches
             const response = await request(app).post('/api/admin/cache/clear');
@@ -480,7 +478,6 @@ describe('Admin Cache Routes', () => {
 
             expect(response.status).toBe(200);
             expect(response.body.metrics.memory).toHaveProperty('uptime');
-            expect(response.body.metrics.api).toHaveProperty('uptime');
             expect(typeof response.body.metrics.memory.uptime).toBe('object');
             expect(typeof response.body.metrics.memory.uptime.formatted).toBe('string');
         });

@@ -7,10 +7,7 @@ const logger = require('../utils/logger');
 const userContextMiddleware = (req, res, next) => {
     // Extract user context information
     const userContext = {
-        ip:
-            req.ip ||
-            req.connection.remoteAddress ||
-            req.headers['x-forwarded-for']?.split(',')[0]?.trim(),
+        ip: req.ip || req.connection.remoteAddress,
         userAgent: req.get('user-agent'),
         sessionId: req.session?.id || req.sessionID,
         isAdmin: Boolean(req.session?.user),

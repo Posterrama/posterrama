@@ -24,7 +24,7 @@
         "backgroundRefreshMinutes": {
             "description": "How often (in minutes) the entire media library is re-fetched. 0 to disable.",
             "type": "integer",
-            "minimum": 5,
+            "anyOf": [{ "enum": [0] }, { "minimum": 5 }],
             "default": 60
         },
         "showClearLogo": {
@@ -38,10 +38,10 @@
             "default": true
         },
         "rottenTomatoesMinimumScore": {
-            "description": "Minimum score (0-10 scale) required for inclusion when Rotten Tomatoes data is available. Set to 0 to disable.",
+            "description": "Minimum score (0-100, a percentage) required for inclusion when Rotten Tomatoes data is available. Set to 0 to disable. The admin UI shows it as 0-10.",
             "type": "number",
             "minimum": 0,
-            "maximum": 10,
+            "maximum": 100,
             "default": 0
         },
         "showPoster": {
@@ -1979,7 +1979,7 @@
                             },
                             "minUserRating": {
                                 "type": "number",
-                                "description": "Minimum user rating (personal rating 0-10 scale).",
+                                "description": "No effect: Jellyfin does not give personal ratings to an API key. Kept for old configurations.",
                                 "minimum": 0,
                                 "maximum": 10,
                                 "default": 0
@@ -2002,6 +2002,16 @@
                         "type": "string",
                         "description": "Environment variable name containing RomM password (for type=romm only). Alternative to password field.",
                         "minLength": 1
+                    },
+                    "filters": {
+                        "type": "object",
+                        "description": "RomM: which games to show.",
+                        "properties": {
+                            "favouritesOnly": { "type": "boolean" },
+                            "playableOnly": { "type": "boolean" },
+                            "excludeUnidentified": { "type": "boolean" }
+                        },
+                        "additionalProperties": false
                     },
                     "selectedPlatforms": {
                         "type": "array",
@@ -2247,6 +2257,10 @@
                 "broker": {
                     "type": "object",
                     "properties": {
+                        "tls": {
+                            "type": "boolean",
+                            "description": "Use TLS. Port 8883 and mqtts:// addresses always do."
+                        },
                         "host": {
                             "type": "string",
                             "default": "your-server-address",
@@ -2287,6 +2301,11 @@
                 "discovery": {
                     "type": "object",
                     "properties": {
+                        "prefix": {
+                            "type": "string",
+                            "pattern": "^[^#+\\s]+$",
+                            "description": "Discovery prefix set in Home Assistant. Default: homeassistant"
+                        },
                         "enabled": {
                             "type": "boolean",
                             "default": true,
@@ -2297,6 +2316,17 @@
                     "default": {
                         "enabled": true
                     }
+                },
+                "topicPrefix": {
+                    "type": "string",
+                    "pattern": "^[^#+\\s]+$",
+                    "description": "First part of the MQTT topics. Default: posterrama"
+                },
+                "publishInterval": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 3600,
+                    "description": "Seconds between state updates. Default: 30"
                 },
                 "externalUrl": {
                     "type": "string",
@@ -2483,6 +2513,7 @@
                 "bypassParam": {
                     "description": "Query parameter name that, when present, forces landing (useful for admin/dev).",
                     "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]*$",
                     "default": "landing"
                 }
             },

@@ -41,4 +41,24 @@ describe('LocalDirectorySource.cleanupDirectory - delete-contents', () => {
         const existsAfter = await fs.pathExists(tmpBase);
         expect(existsAfter).toBe(true);
     });
+
+    test('deleting a file takes its details along, deleting an own folder puts it back', async () => {
+        const root = path.join(tmpBase, 'library');
+        const poster = path.join(root, 'posters', 'Salt.jpg');
+        await fs.outputFile(poster, 'x');
+        await fs.outputFile(path.join(root, 'posters', 'Salt.poster.json'), '{}');
+        await fs.outputFile(path.join(root, 'motion', 'clip.mp4'), 'x');
+        const src = new Local({ localDirectory: { enabled: true, rootPath: root } });
+
+        const result = await src.cleanupDirectory(
+            [
+                { type: 'delete', path: poster },
+                { type: 'delete', path: path.join(root, 'motion') },
+            ],
+            false
+        );
+        expect(result.success).toBe(true);
+        expect(await fs.readdir(path.join(root, 'posters'))).toEqual([]);
+        expect(await fs.readdir(path.join(root, 'motion'))).toEqual([]);
+    });
 });

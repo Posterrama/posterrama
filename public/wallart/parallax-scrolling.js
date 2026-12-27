@@ -20,11 +20,10 @@
         isActive: false,
         layers: [],
         config: null,
+        density: 'high',
         posterQueue: [],
-        allPosters: [], // Growing pool of all loaded posters
-        isFetching: false,
-        lastFetchTime: 0,
-        fetchCount: 0,
+        allPosters: [],
+        boost: 0, // Extra distance to scroll quickly after "next" (pixels)
         animationFrame: null,
         lastTime: 0,
         scrollSpeed: 20, // Base pixels per second
@@ -42,11 +41,9 @@
         cleanup();
 
         state.config = config.parallaxDepth || {};
-        state.allPosters = [...posters];
-        state.posterQueue = shuffleArray([...posters]);
-        state.isFetching = false;
-        state.lastFetchTime = Date.now();
-        state.fetchCount = 0;
+        state.density = config.density;
+        setPosters(posters);
+        state.boost = 0;
         state.isActive = true;
 
         // Create layer containers
@@ -106,7 +103,7 @@
         container.dataset.layer = layerIndex;
 
         // Calculate depth position and scale
-        const depthRatio = layerIndex / (totalLayers - 1); // 0 to 1
+        const depthRatio = totalLayers > 1 ? layerIndex / (totalLayers - 1) : 0.5; // 0 to 1
         const translateZ = -200 + depthRatio * 400; // -200 to +200
         const scale = 1 + depthRatio * (depthScale - 1); // Scale increases with depth
 
@@ -132,25 +129,28 @@
             // Lower resolutions: larger posters
             posterWidth = 200;
         }
+        const densityScale = { low: 1.6, medium: 1.25, high: 1, ludicrous: 0.75 };
+        posterWidth = Math.round(posterWidth * (densityScale[state.density] || 1));
 
-        const columns = Math.floor(viewportWidth / (posterWidth + 20)); // 20px gap
+        const columns = Math.max(1, Math.floor(viewportWidth / (posterWidth + 20))); // 20px gap
         const gap = 20;
         const padding = 20;
 
-        // Calculate how many posters we need for smooth infinite scroll
-        // Need enough to fill ~3x viewport height to ensure no gaps during scroll
+        // The layer moves up by one row at most, then its first row is moved to the bottom. So it
+        // needs to cover the screen (1.6x to make up for the perspective), plus a spare row above
+        // and below.
         const posterHeight = Math.round(posterWidth * 1.5); // 2:3 aspect ratio
-        const rowsNeeded = Math.ceil((viewportHeight * 3) / (posterHeight + gap));
+        const rowHeight = posterHeight + gap;
+        const rowsNeeded = Math.ceil((viewportHeight * 1.6) / rowHeight) + 2;
         const posterCount = columns * rowsNeeded;
 
         container.style.cssText = `
             position: absolute;
-            top: 0;
+            top: ${-rowHeight}px;
             left: 0;
             width: 100%;
-            height: ${viewportHeight * 3}px;
-            transform: translateZ(${translateZ}px) scale(${scale});
-            transform-style: preserve-3d;
+            height: ${rowsNeeded * rowHeight}px;
+            transform: ${layerTransform(0, translateZ, scale)};
             will-change: transform;
             display: grid;
             grid-template-columns: repeat(${columns}, ${posterWidth}px);
@@ -159,6 +159,10 @@
             align-content: start;
             justify-content: center;
         `;
+
+        // Posters are shown small, so load thumbnails instead of the originals
+        const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+        const imageWidth = posterWidth * scale * pixelRatio > 450 ? 600 : 400;
 
         // Fill layer with calculated poster count
         console.log(
@@ -174,7 +178,7 @@
                 break;
             }
 
-            const posterEl = createPosterElement(poster, posterWidth);
+            const posterEl = createPosterElement(poster, posterWidth, imageWidth);
             container.appendChild(posterEl);
         }
 
@@ -182,19 +186,39 @@
             container,
             layerIndex,
             speedMultiplier,
+            columns,
+            rowHeight,
+            imageWidth,
             scrollPosition: 0,
             translateZ,
             scale,
         };
     }
 
+    function layerTransform(offset, translateZ, scale) {
+        // The offset comes last, so it is in unscaled pixels like the row height
+        return `translateZ(${translateZ}px) scale(${scale}) translateY(${-offset}px)`;
+    }
+
+    // Our own image proxy can deliver a thumbnail, other URLs are used as they are
+    function thumbnailUrl(url, width) {
+        return url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+    }
+
+    function setPosterImage(img, poster, width) {
+        img.dataset.poster = poster.posterUrl;
+        img.src = thumbnailUrl(poster.posterUrl, width);
+        img.alt = poster.title || 'Poster';
+    }
+
     /**
      * Create a poster element
      * @param {Object} poster - Poster data
      * @param {number} width - Poster width in pixels
+     * @param {number} imageWidth - Width of the image to request
      * @returns {HTMLElement} Poster element
      */
-    function createPosterElement(poster, width = 250) {
+    function createPosterElement(poster, width = 250, imageWidth = 400) {
         const posterEl = document.createElement('div');
         posterEl.className = 'parallax-poster';
         const height = Math.round(width * 1.5);
@@ -208,8 +232,7 @@
         `;
 
         const img = document.createElement('img');
-        img.src = poster.posterUrl;
-        img.alt = poster.title || 'Poster';
+        setPosterImage(img, poster, imageWidth);
         img.style.cssText = `
             width: 100%;
             height: 100%;
@@ -234,69 +257,21 @@
     }
 
     /**
-     * Fetch more posters from API
+     * Replace the pool of posters, without touching the ones on screen
+     * @param {Array} posters - New list from the server
      */
-    async function fetchMorePosters() {
-        if (state.isFetching) return;
-
-        // Rate limit: don't fetch more than once per 10 seconds
-        const now = Date.now();
-        if (now - state.lastFetchTime < 10000) return;
-
-        state.isFetching = true;
-        state.lastFetchTime = now;
-        state.fetchCount++;
-
-        console.log(`[ParallaxScrolling] Fetching more posters (batch ${state.fetchCount})...`);
-
-        try {
-            const baseUrl = window.location.origin;
-            const count = 100; // Fetch 100 more posters each time
-            const type = window.appConfig?.type || 'movie';
-            const musicMode = window.appConfig?.wallartMode?.musicMode?.enabled === true;
-
-            let url = `${baseUrl}/get-media?count=${count}&type=${encodeURIComponent(type)}`;
-            if (musicMode) {
-                url += '&musicMode=1';
-            }
-
-            const res = await fetch(url, {
-                cache: 'no-cache',
-                headers: { Accept: 'application/json' },
-            });
-
-            if (!res.ok) {
-                console.warn('[ParallaxScrolling] Failed to fetch more posters:', res.status);
-                state.isFetching = false;
-                return;
-            }
-
-            const data = await res.json();
-            const newPosters = Array.isArray(data)
-                ? data
-                : Array.isArray(data?.results)
-                  ? data.results
-                  : [];
-
-            if (newPosters.length > 0) {
-                console.log(`[ParallaxScrolling] Loaded ${newPosters.length} new posters`);
-
-                // Add new posters to pool
-                state.allPosters.push(...newPosters);
-
-                // Add shuffled new posters to queue
-                const shuffledNew = shuffleArray(newPosters);
-                state.posterQueue.push(...shuffledNew);
-            }
-        } catch (err) {
-            console.error('[ParallaxScrolling] Error fetching more posters:', err);
-        } finally {
-            state.isFetching = false;
-        }
+    function setPosters(posters) {
+        const seen = new Set();
+        state.allPosters = posters.filter(poster => {
+            if (!poster || !poster.posterUrl || seen.has(poster.posterUrl)) return false;
+            seen.add(poster.posterUrl);
+            return true;
+        });
+        state.posterQueue = shuffleArray(state.allPosters);
     }
 
     /**
-     * Get next poster with automatic API fetching when queue runs low
+     * Get next poster, reshuffling the pool once all have been shown
      * Prevents duplicates currently visible on screen
      * @param {Set<string>} visiblePosters - Set of currently visible poster URLs
      * @returns {Object|null} Poster object
@@ -304,15 +279,8 @@
     function getNextPoster(visiblePosters = new Set()) {
         if (state.allPosters.length === 0) return null;
 
-        // If queue is running low, fetch more posters
-        if (state.posterQueue.length < 20 && !state.isFetching) {
-            fetchMorePosters();
-        }
-
-        // If queue is empty, add shuffled posters from existing pool while waiting for fetch
         if (state.posterQueue.length === 0) {
-            console.log('[ParallaxScrolling] Queue empty, reshuffling existing pool...');
-            state.posterQueue = shuffleArray([...state.allPosters]);
+            state.posterQueue = shuffleArray(state.allPosters);
         }
 
         // Find next poster that isn't currently visible on screen
@@ -351,11 +319,12 @@
         function animate(currentTime) {
             if (!state.isActive) return;
 
-            const deltaTime = (currentTime - state.lastTime) / 1000; // Convert to seconds
+            // In seconds. Capped, so the wall does not jump after the page has been hidden.
+            const deltaTime = Math.min(0.1, (currentTime - state.lastTime) / 1000);
             state.lastTime = currentTime;
 
             // Update each layer
-            updateLayers(deltaTime);
+            if (!window.__posterramaPaused) updateLayers(deltaTime);
 
             state.animationFrame = requestAnimationFrame(animate);
         }
@@ -369,89 +338,65 @@
      */
     function updateLayers(deltaTime) {
         const speed = parseFloat(state.config.speed) || 1.0;
-        const smoothScroll = state.config.smoothScroll !== false;
-        const baseSpeed = state.scrollSpeed * speed;
+        let distance = state.scrollSpeed * speed * deltaTime;
+
+        // "Next" scrolls ahead quickly, easing out
+        if (state.boost > 0) {
+            const step = Math.min(state.boost, Math.max(1, state.boost * deltaTime * 4));
+            state.boost -= step;
+            distance += step;
+        }
 
         state.layers.forEach(layer => {
-            // Calculate scroll distance for this frame
-            const scrollDistance = baseSpeed * deltaTime * layer.speedMultiplier;
+            layer.scrollPosition += distance * layer.speedMultiplier;
 
-            // Apply smooth scroll interpolation if enabled
-            if (smoothScroll) {
-                // Ease-out interpolation for smoother movement
-                const easeFactor = 0.15; // Lower = less dampening, faster response
-                const targetPosition = layer.scrollPosition + scrollDistance;
-                layer.scrollPosition += (targetPosition - layer.scrollPosition) * (1 - easeFactor);
-            } else {
-                // Linear movement (no interpolation)
-                layer.scrollPosition += scrollDistance;
+            // Once a full row has scrolled off the screen, reuse it at the bottom. The layer jumps
+            // back by exactly one row at the same moment, so nothing visibly moves.
+            while (layer.scrollPosition >= layer.rowHeight) {
+                layer.scrollPosition -= layer.rowHeight;
+                recycleFirstRow(layer);
             }
 
-            // Update layer position for continuous scroll
-            const layerHeight = window.innerHeight * 3;
-            const yOffset = -layer.scrollPosition % layerHeight;
-
-            // Apply CSS transition for additional smoothness if enabled
-            if (smoothScroll && !layer.container.style.transition) {
-                layer.container.style.transition = 'top 0.1s ease-out';
-            } else if (!smoothScroll && layer.container.style.transition) {
-                layer.container.style.transition = 'none';
-            }
-
-            layer.container.style.top = `${yOffset}px`;
-
-            // Recycle posters when layer scrolls past full layer height (3x viewport)
-            if (layer.scrollPosition > layerHeight) {
-                layer.scrollPosition -= layerHeight;
-                recyclePoster(layer.container);
-            }
+            layer.container.style.transform = layerTransform(
+                layer.scrollPosition,
+                layer.translateZ,
+                layer.scale
+            );
         });
     }
 
     /**
-     * Recycle posters by updating the first row with new content
-     * @param {HTMLElement} container - Layer container
+     * Move the first row of a layer to the bottom and give it new posters
+     * @param {Object} layer - Layer object
      */
-    function recyclePoster(container) {
-        const posters = container.querySelectorAll('.parallax-poster');
-        if (posters.length === 0) return;
-
-        // Collect all currently visible poster URLs across all layers to prevent duplicates
+    function recycleFirstRow(layer) {
+        // Collect the posters on screen in all layers to prevent duplicates
         const visiblePosters = new Set();
-        state.layers.forEach(layer => {
-            const layerPosters = layer.container.querySelectorAll('.parallax-poster img');
-            layerPosters.forEach(img => {
-                if (img.src) visiblePosters.add(img.src);
+        state.layers.forEach(({ container }) => {
+            container.querySelectorAll('.parallax-poster img').forEach(img => {
+                visiblePosters.add(img.dataset.poster);
             });
         });
 
-        // Get actual column count from grid
-        const computedStyle = window.getComputedStyle(container);
-        const gridColumns = computedStyle.gridTemplateColumns.split(' ').length;
-
-        // Recycle first row (first 'gridColumns' number of posters)
-        for (let i = 0; i < Math.min(gridColumns, posters.length); i++) {
-            const posterEl = posters[i];
-
-            // Remove old poster from visible set before getting new one
+        for (let i = 0; i < layer.columns; i++) {
+            const posterEl = layer.container.firstElementChild;
+            if (!posterEl) return;
             const img = posterEl.querySelector('img');
-            if (img && img.src) {
-                visiblePosters.delete(img.src);
-            }
-
             const newPoster = getNextPoster(visiblePosters);
-            if (!newPoster) continue;
-
-            // Update image
-            if (img) {
-                img.src = newPoster.posterUrl;
-                img.alt = newPoster.title || 'Poster';
+            if (img && newPoster) {
+                visiblePosters.delete(img.dataset.poster);
+                setPosterImage(img, newPoster, layer.imageWidth);
                 visiblePosters.add(newPoster.posterUrl);
             }
-
-            // Move to end
-            container.appendChild(posterEl);
+            layer.container.appendChild(posterEl);
         }
+    }
+
+    /**
+     * Scroll ahead quickly by about one row (remote control "next")
+     */
+    function advance() {
+        if (state.layers.length > 0) state.boost = state.layers[0].rowHeight;
     }
 
     /**
@@ -478,8 +423,6 @@
         state.scrollPosition = 0;
         state.posterQueue = [];
         state.allPosters = [];
-        state.isFetching = false;
-        state.fetchCount = 0;
     }
 
     /**
@@ -497,19 +440,6 @@
             const perspective = parseInt(newConfig.perspective) || 1000;
             container.style.perspective = `${perspective}px`;
         }
-
-        // Update scroll speed
-        state.scrollSpeed = 20 * (parseFloat(newConfig.speed) || 1.0);
-
-        // Update smooth scroll transition on layers
-        const smoothScroll = newConfig.smoothScroll !== false;
-        state.layers.forEach(layer => {
-            if (smoothScroll) {
-                layer.container.style.transition = 'top 0.1s ease-out';
-            } else {
-                layer.container.style.transition = 'none';
-            }
-        });
     }
 
     // Export public API
@@ -517,6 +447,8 @@
         init,
         cleanup,
         updateConfig,
+        setPosters,
+        advance,
         isActive: () => state.isActive,
     };
 

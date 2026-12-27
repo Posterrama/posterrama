@@ -1,13 +1,13 @@
 process.env.NODE_ENV = 'test';
 
-// Platform slugs are resolved to numeric ids through the client
-const getPlatforms = async () => [
-    { id: 4, slug: 'n64' },
-    { id: 5, slug: 'switch' },
-    { id: 6, slug: 'ps1' },
-];
-
 describe('RomM platform itemId expansion', () => {
+    // The API filters on numeric ids; slugs are looked up first
+    const getPlatforms = async () => [
+        { id: 7, slug: 'n64' },
+        { id: 8, slug: 'switch' },
+        { id: 9, slug: 'ps1' },
+    ];
+
     beforeEach(() => {
         jest.resetModules();
     });
@@ -46,8 +46,8 @@ describe('RomM platform itemId expansion', () => {
         });
 
         expect(getRoms).toHaveBeenCalledTimes(2);
-        expect(getRoms.mock.calls[0][0]).toMatchObject({ platform_id: '4', limit: 2, offset: 0 });
-        expect(getRoms.mock.calls[1][0]).toMatchObject({ platform_id: '4', limit: 2, offset: 2 });
+        expect(getRoms.mock.calls[0][0]).toMatchObject({ platform_id: '7', limit: 2, offset: 0 });
+        expect(getRoms.mock.calls[1][0]).toMatchObject({ platform_id: '7', limit: 2, offset: 2 });
 
         expect(res.itemIds).toEqual([
             'romm_MainRomM_101',

@@ -17,6 +17,7 @@ class RommHttpClient {
         password,
         timeout = config.getTimeout('externalApiRomm'),
         basePath = '',
+        protocol = undefined,
         insecure = false,
         insecureHttps = false,
         retryMaxRetries = config.getTimeout('externalApiMaxRetries'),
@@ -36,7 +37,7 @@ class RommHttpClient {
 
         // Build base URL with protocol detection
         const httpsPorts = new Set([443, '443', 8443, '8443']);
-        const protocol = httpsPorts.has(port) ? 'https' : 'http';
+        const effectiveProtocol = protocol || (httpsPorts.has(port) ? 'https' : 'http');
 
         // Normalize basePath
         let normalizedBasePath = '';
@@ -48,7 +49,7 @@ class RommHttpClient {
                 normalizedBasePath = normalizedBasePath.slice(0, -1);
             }
         }
-        this.baseUrl = `${protocol}://${hostname}:${port}${normalizedBasePath}`;
+        this.baseUrl = `${effectiveProtocol}://${hostname}:${port}${normalizedBasePath}`;
 
         // OAuth2 token storage
         this.accessToken = null;
@@ -288,9 +289,20 @@ class RommHttpClient {
     async getRoms(params = {}) {
         const queryParams = new URLSearchParams();
 
-        if (params.platform_id) queryParams.append('platform_id', params.platform_id);
+        if (params.platform_id) {
+            const platformId = await this._resolvePlatformId(params.platform_id);
+            if (platformId === null) return { items: [], total: 0 };
+            // Newer RomM versions renamed this parameter too. Without it every platform would
+            // return all games.
+            queryParams.append('platform_id', String(platformId));
+            queryParams.append('platform_ids', String(platformId));
+        }
         if (params.search_term) queryParams.append('search_term', params.search_term);
-        if (params.favourite !== undefined) queryParams.append('favourite', params.favourite);
+        if (params.favourite !== undefined) {
+            // Newer RomM versions renamed this parameter; unknown parameters are ignored
+            queryParams.append('favourite', params.favourite);
+            queryParams.append('favorite', params.favourite);
+        }
         if (params.playable !== undefined) queryParams.append('playable', params.playable);
         if (params.matched !== undefined) queryParams.append('matched', params.matched);
         if (params.limit) queryParams.append('limit', params.limit);
@@ -302,6 +314,24 @@ class RommHttpClient {
         const path = query ? `/api/roms?${query}` : '/api/roms';
 
         return this.request('GET', path);
+    }
+
+    /**
+     * The configuration stores platforms by slug, the API only takes numbers
+     * @param {string|number} platform - Id or slug
+     * @returns {Promise<number|null>} Id, or null for an unknown platform
+     */
+    async _resolvePlatformId(platform) {
+        if (/^\d+$/.test(String(platform))) return Number(platform);
+        this.platformIds ??= this.getPlatforms().then(
+            platforms => new Map(platforms.map(p => [p.slug, p.id]))
+        );
+        try {
+            return (await this.platformIds).get(platform) ?? null;
+        } catch (error) {
+            this.platformIds = null; // Try again next time
+            throw error;
+        }
     }
 
     /**

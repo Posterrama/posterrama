@@ -8,9 +8,11 @@ const { getErrorMetrics, resetErrorMetrics } = require('../utils/source-error-ha
 
 /**
  * Create source error metrics router
+ * @param {Object} deps - Dependencies
+ * @param {import('express').RequestHandler} deps.isAuthenticated - Admin authentication middleware
  * @returns {express.Router} Configured router
  */
-module.exports = function createSourceErrorMetricsRouter() {
+module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
     const router = express.Router();
 
     /**
@@ -130,6 +132,8 @@ module.exports = function createSourceErrorMetricsRouter() {
      *       Clears all error metrics and counters for the specified source.
      *       Useful for testing or after resolving persistent issues.
      *     tags: ['Source Metrics']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: source
@@ -155,7 +159,7 @@ module.exports = function createSourceErrorMetricsRouter() {
      *       400:
      *         description: Invalid source identifier
      */
-    router.delete('/api/metrics/source-errors/:source', (req, res) => {
+    router.delete('/api/metrics/source-errors/:source', isAuthenticated, (req, res) => {
         const { source } = req.params;
 
         // Validate source parameter

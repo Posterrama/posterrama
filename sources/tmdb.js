@@ -6,6 +6,17 @@ const logger = require('../utils/logger');
 const { logSourceError } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
 
+const REQUEST_TIMEOUT_MS = 15000;
+
+/**
+ * Hide the API key in a URL or error message before it is logged.
+ * @param {string} text
+ * @returns {string}
+ */
+function redactApiKey(text) {
+    return String(text).replace(/api_key=[^&\s"']+/g, 'api_key=***');
+}
+
 class TMDBSource {
     constructor(sourceConfig, shuffleArray, isDebug) {
         this.source = sourceConfig;
@@ -30,6 +41,9 @@ class TMDBSource {
         // Cached media items
         /** @type {Array|null} */
         this.cachedMedia = null;
+        // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
+        /** @type {Array<{type: string, message: string}>} */
+        this.fetchErrors = [];
 
         // Performance metrics
         this.metrics = {
@@ -94,6 +108,33 @@ class TMDBSource {
     }
 
     /**
+     * Fetch with a timeout, so a stalled connection cannot hold up a playlist refresh.
+     * @param {string} url
+     * @returns {Promise<Response>}
+     */
+    async request(url) {
+        try {
+            return await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        } catch (error) {
+            if (/api_key=/.test(error?.message)) error.message = redactApiKey(error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Whether the configured category has items of this media type. Categories for one type
+     * (tv_*, trending_movie_*, discover_tv, ...) must not be queried for the other one.
+     * @param {string} type - The type of media ('movie' or 'tv').
+     * @returns {boolean}
+     */
+    servesType(type) {
+        const category = this.source.category || 'popular';
+        if (/^(tv_|trending_tv|discover_tv)/.test(category)) return type === 'tv';
+        if (/^(trending_movie|discover_movie)/.test(category)) return type === 'movie';
+        return true;
+    }
+
+    /**
      * Fetches and caches genre mappings from TMDB.
      * @param {string} type - The type of media ('movie' or 'tv').
      * @returns {Promise<Map>} A promise that resolves to a Map of genre ID to name.
@@ -125,7 +166,7 @@ class TMDBSource {
             const endpoint = type === 'movie' ? '/genre/movie/list' : '/genre/tv/list';
             const response = await executeWithRetry(
                 () =>
-                    fetch(
+                    this.request(
                         `${this.baseUrl}${endpoint}?api_key=${this.source.apiKey}&language=en-US`
                     ),
                 {
@@ -209,7 +250,7 @@ class TMDBSource {
             if (Date.now() - cached.timestamp < this.cacheTTL) {
                 if (this.isDebug) {
                     logger.debug(
-                        `[TMDBSource:${this.source.name}] Using cached response for ${url}`
+                        `[TMDBSource:${this.source.name}] Using cached response for ${redactApiKey(url)}`
                     );
                 }
                 // Reflect last data readiness time even when served from cache
@@ -226,11 +267,11 @@ class TMDBSource {
         try {
             await this.rateLimitDelay();
             const response = await executeWithRetry(
-                () => fetch(url),
+                () => this.request(url),
                 {
                     source: 'tmdb',
                     operation: 'cachedApiRequest',
-                    params: { url },
+                    params: { url: redactApiKey(url) },
                 },
                 { maxRetries: 0 } // Disable retry here, use existing custom retry logic
             );
@@ -309,7 +350,7 @@ class TMDBSource {
                 operation: 'cachedApiRequest',
                 error,
                 metadata: {
-                    url: url.replace(/api_key=[^&]+/, 'api_key=***'),
+                    url: redactApiKey(url),
                     retryCount,
                     maxRetries: this.maxRetries,
                 },
@@ -325,7 +366,8 @@ class TMDBSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(type, count) {
-        if (count === 0) return [];
+        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
+        if (count === 0 || !this.servesType(type)) return [];
 
         if (this.isDebug) {
             logger.debug(
@@ -333,31 +375,42 @@ class TMDBSource {
             );
         }
 
+        const category = this.source.category || 'popular';
+
         try {
             // Fetch genre mapping first
             const genreMap = await this.fetchGenreMapping(type);
+            if (genreMap.size === 0 && this.source.genreFilter?.trim()) {
+                // The genre filter would silently drop every item
+                this.fetchErrors.push({ type, message: 'TMDB genre list unavailable' });
+            }
 
             let allItems = [];
             const itemsPerPage = 20; // TMDB returns max 20 per page
             const pagesToFetch = Math.ceil(count / itemsPerPage);
 
             // Special handling for latest endpoint (returns single item)
-            if (this.source.category === 'latest' || this.source.category === 'tv_latest') {
+            if (category === 'latest' || category === 'tv_latest') {
                 const endpoint = this.getEndpoint(type, 1);
                 const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
 
                 try {
                     const data = await this.cachedApiRequest(url);
                     if (data && data.id) {
-                        allItems = [data]; // Latest returns single object, not array
+                        // Latest returns a single object, with full genres instead of ids
+                        allItems = [
+                            { genre_ids: (data.genres || []).map(genre => genre.id), ...data },
+                        ];
                     }
                 } catch (error) {
                     logger.debug(
                         `[TMDBSource:${this.source.name}] Failed to fetch latest: ${error.message}`
                     );
+                    this.fetchErrors.push({ type, message: error.message });
                 }
             } else {
                 // Fetch multiple pages for other endpoints
+                let failuresInARow = 0;
                 for (let page = 1; page <= pagesToFetch && page <= 500; page++) {
                     const endpoint = this.getEndpoint(type, page);
                     const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
@@ -369,8 +422,8 @@ class TMDBSource {
                             // Filter results by media type for cross-category endpoints
                             let results = data.results;
                             if (
-                                this.source.category.startsWith('trending_all') ||
-                                this.source.category.startsWith('discover_')
+                                category.startsWith('trending_all') ||
+                                category.startsWith('discover_')
                             ) {
                                 results = results.filter(item => {
                                     if (type === 'movie') {
@@ -387,14 +440,19 @@ class TMDBSource {
                             allItems = allItems.concat(results);
                         }
 
+                        failuresInARow = 0;
                         // Stop if we have enough items
                         if (allItems.length >= count) break;
+                        if (page >= data.total_pages) break;
                     } catch (error) {
                         logger.debug(
                             `[TMDBSource:${this.source.name}] Failed to fetch page ${page}: ${error.message}`
                         );
-                        // Continue with next page instead of failing completely
-                        continue;
+                        this.fetchErrors.push({ type, message: error.message });
+                        // Continue with next page instead of failing completely, unless TMDB
+                        // seems to be unreachable
+                        failuresInARow++;
+                        if (failuresInARow >= 2) break;
                     }
                 }
             }
@@ -417,8 +475,7 @@ class TMDBSource {
             const selectedItems = count > 0 ? shuffledItems.slice(0, count) : shuffledItems;
 
             // Check if this is a streaming-related category to include streaming data
-            const includeStreaming =
-                this.source.category && this.source.category.includes('streaming');
+            const includeStreaming = category.includes('streaming');
 
             // Process items (async if streaming data needed)
             let processedItems;
@@ -458,6 +515,7 @@ class TMDBSource {
                     apiKey: this.source.apiKey ? '***' : 'missing',
                 },
             });
+            this.fetchErrors.push({ type, message: error.message });
             return [];
         }
     }
@@ -470,6 +528,7 @@ class TMDBSource {
      */
     getEndpoint(type, page) {
         const category = this.source.category || 'popular';
+        const today = new Date().toISOString().split('T')[0];
 
         // Handle trending endpoints (cross-category)
         if (category.startsWith('trending_')) {
@@ -503,7 +562,7 @@ class TMDBSource {
                 case 'streaming_disney':
                     return `/discover/tv?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_prime':
-                    return `/discover/tv?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                    return `/discover/tv?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_hbo':
                     return `/discover/tv?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                 case 'streaming_hulu':
@@ -519,8 +578,8 @@ class TMDBSource {
                         Array.isArray(this.source.withWatchProviders) &&
                         this.source.withWatchProviders.length
                             ? this.source.withWatchProviders.join('|')
-                            : '8|337|119|1899|15|350|531|283';
-                    return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=release_date.desc&first_air_date.gte=${this.getRecentDate()}`;
+                            : '8|337|9|119|1899|15|350|531|283';
+                    return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}&first_air_date.lte=${today}`;
                 }
                 default:
                     // If category doesn't start with tv_ but type is tv, map movie categories to tv
@@ -541,7 +600,7 @@ class TMDBSource {
                         case 'streaming_disney':
                             return `/discover/tv?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_prime':
-                            return `/discover/tv?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                            return `/discover/tv?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_hbo':
                             return `/discover/tv?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
                         case 'streaming_hulu':
@@ -557,8 +616,8 @@ class TMDBSource {
                                 Array.isArray(this.source.withWatchProviders) &&
                                 this.source.withWatchProviders.length
                                     ? this.source.withWatchProviders.join('|')
-                                    : '8|337|119|1899|15|350|531|283';
-                            return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}`;
+                                    : '8|337|9|119|1899|15|350|531|283';
+                            return `/discover/tv?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=first_air_date.desc&first_air_date.gte=${this.getRecentDate()}&first_air_date.lte=${today}`;
                         }
                         default:
                             return `/tv/popular?page=${page}`;
@@ -584,7 +643,7 @@ class TMDBSource {
             case 'streaming_disney':
                 return `/discover/movie?page=${page}&with_watch_providers=337&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_prime':
-                return `/discover/movie?page=${page}&with_watch_providers=119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
+                return `/discover/movie?page=${page}&with_watch_providers=9|119&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_hbo':
                 return `/discover/movie?page=${page}&with_watch_providers=1899&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
             case 'streaming_hulu':
@@ -600,8 +659,8 @@ class TMDBSource {
                     Array.isArray(this.source.withWatchProviders) &&
                     this.source.withWatchProviders.length
                         ? this.source.withWatchProviders.join('|')
-                        : '8|337|119|1899|15|350|531|283';
-                return `/discover/movie?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=release_date.desc&primary_release_date.gte=${this.getRecentDate()}`;
+                        : '8|337|9|119|1899|15|350|531|283';
+                return `/discover/movie?page=${page}&with_watch_providers=${ids}&watch_region=${this.getWatchRegion()}&sort_by=primary_release_date.desc&primary_release_date.gte=${this.getRecentDate()}&primary_release_date.lte=${today}`;
             }
             default:
                 return `/movie/popular?page=${page}`;
@@ -653,7 +712,7 @@ class TMDBSource {
         try {
             await this.rateLimitDelay();
             const url = `${this.baseUrl}/${mediaType}/${itemId}/watch/providers?api_key=${this.source.apiKey}`;
-            const response = await executeWithRetry(() => fetch(url), {
+            const response = await executeWithRetry(() => this.request(url), {
                 source: 'tmdb',
                 operation: 'fetchStreamingProviders',
                 params: { mediaType, itemId },
@@ -857,7 +916,7 @@ class TMDBSource {
                 filteredItems = filteredItems.filter(item => {
                     const releaseDate = type === 'movie' ? item.release_date : item.first_air_date;
                     if (!releaseDate) return false;
-                    const year = new Date(releaseDate).getFullYear();
+                    const year = Number(releaseDate.slice(0, 4));
                     return allow(year);
                 });
                 if (this.isDebug) {
@@ -882,7 +941,7 @@ class TMDBSource {
     async processTMDBItem(item, type, genreMap, includeStreaming = false) {
         const title = type === 'movie' ? item.title : item.name;
         const releaseDate = type === 'movie' ? item.release_date : item.first_air_date;
-        const year = releaseDate ? new Date(releaseDate).getFullYear() : null;
+        const year = releaseDate ? Number(releaseDate.slice(0, 4)) || null : null;
 
         // Convert genre IDs to names
         const genres = item.genre_ids
@@ -891,7 +950,8 @@ class TMDBSource {
 
         // Base item structure
         const processedItem = {
-            key: `tmdb-${item.id}`,
+            // Movies and shows are numbered separately
+            key: `tmdb_${type}_${item.id}`,
             title: title,
             backgroundUrl: item.backdrop_path
                 ? `${this.imageBaseUrl}original${item.backdrop_path}`

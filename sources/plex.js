@@ -6,9 +6,21 @@ const logger = require('../utils/logger');
 const { RequestDeduplicator } = require('../utils/request-deduplicator');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
+const { completeGenres, ALBUM } = require('../utils/plex-genres');
 
 // Initialize deduplicator for Plex requests
-const deduplicator = new RequestDeduplicator({ keyPrefix: 'plex' });
+// The client enforces the timeout of each attempt; this one spans all retries together,
+// so it only guards against a request that hangs.
+const deduplicator = new RequestDeduplicator({ keyPrefix: 'plex', timeout: 15 * 60 * 1000 });
+
+const parseGenreFilter = value =>
+    String(value || '')
+        .split(',')
+        .map(g => g.trim().toLowerCase())
+        .filter(Boolean);
+
+/** Rating of an album (0-10): the user's own, else the critics'. Plex often only has the first. */
+const albumRating = album => Number(album.userRating ?? album.rating) || 0;
 
 class PlexSource {
     constructor(
@@ -32,6 +44,9 @@ class PlexSource {
         this.plex = null;
         // Request deduplicator for this instance
         this.deduplicator = deduplicator;
+        // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
+        /** @type {Array<{type: string, message: string}>} */
+        this.fetchErrors = [];
 
         // Performance metrics
         this.metrics = {
@@ -123,6 +138,125 @@ class PlexSource {
     }
 
     /**
+     * All items of the libraries that pass the filters of this server, as Plex returns them.
+     * @param {string[]} libraryNames
+     * @param {string} type - 'movie' or 'show'
+     * @returns {Promise<object[]>}
+     */
+    async fetchFilteredItems(libraryNames, type) {
+        await this.ensurePlexClient();
+        const allLibraries = await executeWithRetry(() => this.getPlexLibraries(this.server), {
+            source: 'plex',
+            operation: 'getPlexLibraries',
+            params: { serverName: this.server.name },
+        });
+        let allItems = [];
+
+        // Parallelize library queries for better performance
+        const libraryPromises = libraryNames.map(async name => {
+            const library = allLibraries.get(name);
+            if (!library) {
+                logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
+                return [];
+            }
+
+            try {
+                // Wrap library query with deduplication and retry logic
+                const fetchLibrary = () =>
+                    executeWithRetry(
+                        () =>
+                            // No paging parameters: the filters below need the whole library
+                            this.plex.query(`/library/sections/${library.key}/all`),
+                        {
+                            source: 'plex',
+                            operation: 'fetchLibrary',
+                            params: { libraryName: name, libraryKey: library.key },
+                        }
+                    );
+                const dedupKey = this.deduplicator.generateKey(
+                    'library',
+                    library.key,
+                    this.server.name
+                );
+                const content = await this.deduplicator.deduplicate(dedupKey, fetchLibrary);
+
+                if (content?.MediaContainer?.Metadata) {
+                    const wanted = parseGenreFilter(this.server.genreFilter);
+                    const items = wanted.length
+                        ? await completeGenres(
+                              this.plex,
+                              library.key,
+                              content.MediaContainer.Metadata,
+                              title => wanted.some(g => title.toLowerCase().includes(g))
+                          )
+                        : content.MediaContainer.Metadata;
+                    // Add library info to each item
+                    const itemsWithLibrary = items.map(item => ({
+                        ...item,
+                        librarySectionTitle: name,
+                        librarySectionID: library.key,
+                    }));
+                    if (this.isDebug) {
+                        logger.debug(
+                            `[PlexSource:${this.server.name}] Library "${name}" provided ${content.MediaContainer.Metadata.length} items`
+                        );
+                    }
+                    return itemsWithLibrary;
+                }
+                return [];
+            } catch (libraryError) {
+                logger.error(
+                    `[PlexSource:${this.server.name}] Failed to fetch from library "${name}":`,
+                    {
+                        error: libraryError.message,
+                        type,
+                        libraryKey: library.key,
+                    }
+                );
+                this.fetchErrors.push({ type, message: `${name}: ${libraryError.message}` });
+                // Return empty array to continue with other libraries
+                return [];
+            }
+        });
+
+        // Wait for all library queries to complete
+        const libraryResults = await Promise.all(libraryPromises);
+        allItems = libraryResults.flat();
+
+        if (this.isDebug) {
+            logger.debug(
+                `[PlexSource:${this.server.name}] Found ${allItems.length} total items in specified libraries.`
+            );
+            if (allItems.length === 0) {
+                logger.debug(
+                    `[PlexSource:${this.server.name}] No items returned. Check that library names exist and contain media. Names: ${libraryNames.join(', ')}`
+                );
+            }
+        }
+
+        // Apply content filtering
+        const filteredItems = this.applyContentFiltering(allItems);
+        this.metrics.itemsProcessed += allItems.length;
+        this.metrics.itemsFiltered += Math.max(0, allItems.length - filteredItems.length);
+        if (this.isDebug) {
+            logger.debug(
+                `[PlexSource:${this.server.name}] After filtering: ${filteredItems.length} items remaining.`
+            );
+            if (filteredItems.length === 0) {
+                logger.debug(
+                    `[PlexSource:${this.server.name}] All items filtered out. Check ratingFilter (${JSON.stringify(
+                        this.server.ratingFilter || 'none'
+                    )}), qualityFilter (${JSON.stringify(
+                        this.server.qualityFilter || 'none'
+                    )}), yearFilter (${JSON.stringify(this.server.yearFilter || 'none')}).`
+                );
+            }
+        }
+
+        return filteredItems;
+    }
+
+    /**
      * Fetches a specified number of items from a list of libraries.
      * @param {string[]} libraryNames - The names of the libraries to fetch from.
      * @param {string} type - The type of media ('movie' or 'show').
@@ -130,6 +264,7 @@ class PlexSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(libraryNames, type, count) {
+        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
         if (!libraryNames || libraryNames.length === 0 || count === 0) {
             return [];
         }
@@ -150,105 +285,7 @@ class PlexSource {
         }
 
         try {
-            const allLibraries = await executeWithRetry(() => this.getPlexLibraries(this.server), {
-                source: 'plex',
-                operation: 'getPlexLibraries',
-                params: { serverName: this.server.name },
-            });
-            let allItems = [];
-
-            // Parallelize library queries for better performance
-            const libraryPromises = libraryNames.map(async name => {
-                const library = allLibraries.get(name);
-                if (!library) {
-                    logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
-                    return [];
-                }
-
-                try {
-                    // Wrap library query with deduplication and retry logic
-                    const fetchLibrary = () =>
-                        executeWithRetry(
-                            () =>
-                                this.plex.query(
-                                    `/library/sections/${library.key}/all?includeExtras=1&X-Plex-Container-Size=1000`
-                                ),
-                            {
-                                source: 'plex',
-                                operation: 'fetchLibrary',
-                                params: { libraryName: name, libraryKey: library.key },
-                            }
-                        );
-                    const dedupKey = this.deduplicator.generateKey(
-                        'library',
-                        library.key,
-                        this.server.name
-                    );
-                    const content = await this.deduplicator.deduplicate(dedupKey, fetchLibrary);
-
-                    if (content?.MediaContainer?.Metadata) {
-                        // Add library info to each item
-                        const itemsWithLibrary = content.MediaContainer.Metadata.map(item => ({
-                            ...item,
-                            librarySectionTitle: name,
-                            librarySectionID: library.key,
-                        }));
-                        if (this.isDebug) {
-                            logger.debug(
-                                `[PlexSource:${this.server.name}] Library "${name}" provided ${content.MediaContainer.Metadata.length} items`
-                            );
-                        }
-                        return itemsWithLibrary;
-                    }
-                    return [];
-                } catch (libraryError) {
-                    logger.error(
-                        `[PlexSource:${this.server.name}] Failed to fetch from library "${name}":`,
-                        {
-                            error: libraryError.message,
-                            type,
-                            libraryKey: library.key,
-                        }
-                    );
-                    // Return empty array to continue with other libraries
-                    return [];
-                }
-            });
-
-            // Wait for all library queries to complete
-            const libraryResults = await Promise.all(libraryPromises);
-            allItems = libraryResults.flat();
-
-            if (this.isDebug) {
-                logger.debug(
-                    `[PlexSource:${this.server.name}] Found ${allItems.length} total items in specified libraries.`
-                );
-                if (allItems.length === 0) {
-                    logger.debug(
-                        `[PlexSource:${this.server.name}] No items returned. Check that library names exist and contain media. Names: ${libraryNames.join(', ')}`
-                    );
-                }
-            }
-
-            // Apply content filtering
-            const filteredItems = this.applyContentFiltering(allItems);
-            this.metrics.itemsProcessed += allItems.length;
-            this.metrics.itemsFiltered += Math.max(0, allItems.length - filteredItems.length);
-            if (this.isDebug) {
-                logger.debug(
-                    `[PlexSource:${this.server.name}] After filtering: ${filteredItems.length} items remaining.`
-                );
-                if (filteredItems.length === 0) {
-                    logger.debug(
-                        `[PlexSource:${this.server.name}] All items filtered out. Check ratingFilter (${JSON.stringify(
-                            this.server.ratingFilter || 'none'
-                        )}), qualityFilter (${JSON.stringify(
-                            this.server.qualityFilter || 'none'
-                        )}), yearFilter (${JSON.stringify(this.server.yearFilter || 'none')}).`
-                    );
-                }
-            }
-
+            const filteredItems = await this.fetchFilteredItems(libraryNames, type);
             const shuffledItems = this.shuffleArray(filteredItems);
             const selectedItems = count > 0 ? shuffledItems.slice(0, count) : shuffledItems;
 
@@ -373,7 +410,44 @@ class PlexSource {
             console.error(
                 `[PlexSource:${this.server.name}] Error fetching media: ${error.message}`
             );
+            this.fetchErrors.push({ type, message: error.message });
             return [];
+        }
+    }
+
+    /**
+     * Fetches every album of a music library, page by page.
+     * @param {string} libraryName - Library title, for logging.
+     * @param {string|number} libraryKey - Library section key.
+     * @returns {Promise<object[]>} Raw Plex albums.
+     * @private
+     */
+    async fetchAllAlbums(libraryName, libraryKey) {
+        const pageSize = 1000;
+        const albums = [];
+
+        for (;;) {
+            const start = albums.length;
+            const paging = start > 0 ? `X-Plex-Container-Start=${start}&` : '';
+            const content = await executeWithRetry(
+                () =>
+                    this.plex.query(
+                        `/library/sections/${libraryKey}/albums?${paging}X-Plex-Container-Size=${pageSize}`
+                    ),
+                {
+                    source: 'plex',
+                    operation: 'fetchAlbums',
+                    params: { libraryName, libraryKey, start },
+                }
+            );
+
+            const page = content?.MediaContainer?.Metadata || [];
+            for (const album of page) albums.push(album);
+
+            const total = Number(content?.MediaContainer?.totalSize);
+            if (page.length === 0 || page.length < pageSize || albums.length >= total) {
+                return albums;
+            }
         }
     }
 
@@ -381,7 +455,7 @@ class PlexSource {
      * Fetches music albums from specified Plex music libraries.
      * @param {string[]} libraryNames - The names of the music libraries to fetch from.
      * @param {number} count - The number of albums to fetch.
-     * @param {object} filters - Optional filters (genres, artists, minRating).
+     * @param {object} filters - Optional settings (genres, artists, minRating, sortMode, sortWeights).
      * @returns {Promise<object[]>} A promise that resolves to an array of processed album items.
      */
     async fetchMusic(libraryNames, count, filters = {}) {
@@ -441,28 +515,28 @@ class PlexSource {
 
                 try {
                     // Fetch all albums from the music library using the /albums endpoint
-                    const content = await executeWithRetry(
-                        () =>
-                            this.plex.query(
-                                `/library/sections/${library.key}/albums?X-Plex-Container-Size=1000`
-                            ),
-                        {
-                            source: 'plex',
-                            operation: 'fetchAlbums',
-                            params: { libraryName: name, libraryKey: library.key },
-                        }
-                    );
+                    let albums = await this.fetchAllAlbums(name, library.key);
+                    const wanted = (filters.genres || []).map(g => g.toLowerCase());
+                    if (wanted.length) {
+                        albums = await completeGenres(
+                            this.plex,
+                            library.key,
+                            albums,
+                            title => wanted.includes(title.toLowerCase()),
+                            ALBUM
+                        );
+                    }
 
-                    if (content?.MediaContainer?.Metadata) {
+                    if (albums.length > 0) {
                         // Debug: log first album to see structure
-                        if (content.MediaContainer.Metadata.length > 0 && this.isDebug) {
+                        if (this.isDebug) {
                             logger.debug(
                                 '[PlexSource] Sample album data:',
-                                JSON.stringify(content.MediaContainer.Metadata[0], null, 2)
+                                JSON.stringify(albums[0], null, 2)
                             );
                         }
 
-                        const itemsWithLibrary = content.MediaContainer.Metadata.map(item => ({
+                        const itemsWithLibrary = albums.map(item => ({
                             ...item,
                             librarySectionTitle: name,
                             librarySectionID: library.key,
@@ -471,7 +545,7 @@ class PlexSource {
 
                         if (this.isDebug) {
                             logger.debug(
-                                `[PlexSource:${this.server.name}] Music library "${name}" provided ${content.MediaContainer.Metadata.length} albums`
+                                `[PlexSource:${this.server.name}] Music library "${name}" provided ${albums.length} albums`
                             );
                         }
                     }
@@ -504,11 +578,7 @@ class PlexSource {
                 );
             }
 
-            // Apply weighted-random sorting
-            const sortedAlbums = this.applySortWeights(filteredAlbums, filters.sortWeights);
-
-            // Select requested count
-            const selectedAlbums = count > 0 ? sortedAlbums.slice(0, count) : sortedAlbums;
+            const selectedAlbums = this.selectAlbums(filteredAlbums, filters, count);
 
             // Process albums into unified format
             const processedAlbums = await Promise.all(
@@ -594,71 +664,64 @@ class PlexSource {
 
         // Minimum rating filter
         if (filters.minRating && filters.minRating > 0) {
-            filtered = filtered.filter(album => {
-                const rating = album.rating || 0;
-                return rating >= filters.minRating;
-            });
+            filtered = filtered.filter(album => albumRating(album) >= filters.minRating);
         }
 
         return filtered;
     }
 
     /**
-     * Applies weighted-random sorting to albums.
-     * @param {object[]} albums - Array of album items.
-     * @param {object} weights - Sort weights (recent, popular, random).
-     * @returns {object[]} Sorted array of albums.
+     * Selects albums according to the configured sort mode.
+     * @param {object[]} albums - Filtered Plex albums.
+     * @param {object} filters - Music settings (sortMode, sortWeights).
+     * @param {number} count - Number of albums to return; 0 or less returns all of them.
+     * @returns {object[]} Selected albums, in display order.
      * @private
      */
-    applySortWeights(albums, weights = { recent: 20, popular: 30, random: 50 }) {
-        const now = Date.now();
-        const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+    selectAlbums(albums, filters, count) {
+        const limit = count > 0 ? Math.min(count, albums.length) : albums.length;
+        const compare = {
+            recent: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
+            popular: (a, b) =>
+                (b.viewCount || 0) - (a.viewCount || 0) || albumRating(b) - albumRating(a),
+            alphabetical: (a, b) =>
+                String(a.parentTitle || '').localeCompare(String(b.parentTitle || '')) ||
+                String(a.title || '').localeCompare(String(b.title || '')),
+        }[filters.sortMode];
+        if (compare) return [...albums].sort(compare).slice(0, limit);
+        if (filters.sortMode === 'random') return this.shuffleArray([...albums]).slice(0, limit);
+        return this.applySortWeights(albums, filters.sortWeights, limit);
+    }
 
-        // Categorize albums
-        const recent = [];
-        const popular = [];
-        const rest = [];
+    /**
+     * Selects a random mix of recently added, popular and other albums.
+     * @param {object[]} albums - Array of album items.
+     * @param {object} [weights] - Share of each group (recent, popular, random).
+     * @param {number} [count] - Number of albums to select.
+     * @returns {object[]} Selected albums, shuffled.
+     * @private
+     */
+    applySortWeights(albums, weights = {}, count = albums.length) {
+        const { recent = 20, popular = 30, random = 50 } = weights || {};
+        const total = recent + popular + random || 1;
+        const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
 
-        albums.forEach(album => {
-            const addedAt = album.addedAt ? album.addedAt * 1000 : 0;
-            const rating = album.rating || 0;
-
-            if (addedAt > thirtyDaysAgo) {
-                recent.push(album);
-            } else if (rating >= 7.0) {
-                popular.push(album);
-            } else {
-                rest.push(album);
+        const pool = this.shuffleArray([...albums]);
+        const selected = new Set();
+        const take = (matches, amount) => {
+            for (const album of pool) {
+                if (amount <= 0) return;
+                if (selected.has(album) || !matches(album)) continue;
+                selected.add(album);
+                amount--;
             }
-        });
+        };
+        take(a => (a.addedAt || 0) * 1000 > monthAgo, Math.round((count * recent) / total));
+        take(a => a.viewCount > 0 || albumRating(a) >= 7, Math.round((count * popular) / total));
+        // Everything else at random, which also fills up groups that were too small
+        take(() => true, count - selected.size);
 
-        // Shuffle each category
-        this.shuffleArray(recent);
-        this.shuffleArray(popular);
-        this.shuffleArray(rest);
-
-        // Calculate how many to take from each category
-        const totalWeight = weights.recent + weights.popular + weights.random;
-        const recentCount = Math.floor((albums.length * weights.recent) / totalWeight);
-        const popularCount = Math.floor((albums.length * weights.popular) / totalWeight);
-        const randomCount = albums.length - recentCount - popularCount;
-
-        // Build result array
-        const result = [];
-        result.push(...recent.slice(0, recentCount));
-        result.push(...popular.slice(0, popularCount));
-        result.push(...rest.slice(0, randomCount));
-
-        // Fill remaining slots if categories were too small
-        const remaining = albums.length - result.length;
-        if (remaining > 0) {
-            const unused = albums.filter(a => !result.includes(a));
-            this.shuffleArray(unused);
-            result.push(...unused.slice(0, remaining));
-        }
-
-        // Final shuffle to mix the weighted selection
-        return this.shuffleArray(result);
+        return this.shuffleArray([...selected]).slice(0, count);
     }
 
     /**
@@ -674,7 +737,7 @@ class PlexSource {
         const artist = album.parentTitle || album.originalTitle || 'Unknown Artist';
         const albumTitle = album.title || 'Unknown Album';
         const year = album.year || album.parentYear || null;
-        const rating = album.rating ? album.rating : null;
+        const rating = albumRating(album) || null;
 
         // Extract genres, styles, moods
         const genres = album.Genre ? album.Genre.map(g => g.tag) : [];
@@ -830,10 +893,7 @@ class PlexSource {
 
         // Genre filter (comma-separated allowed values)
         if (this.server.genreFilter && this.server.genreFilter.trim() !== '') {
-            const genreList = this.server.genreFilter
-                .split(',')
-                .map(g => g.trim().toLowerCase())
-                .filter(Boolean);
+            const genreList = parseGenreFilter(this.server.genreFilter);
             filteredItems = filteredItems.filter(item => {
                 if (!item.Genre || !Array.isArray(item.Genre)) return false;
                 return item.Genre.some(genre =>
@@ -890,6 +950,8 @@ class PlexSource {
             };
 
             filteredItems = filteredItems.filter(item => {
+                // Plex has no media info at series level; let shows through, like Jellyfin does
+                if (item.type === 'show') return true;
                 if (!item.Media || !Array.isArray(item.Media)) return false;
                 return item.Media.some(media => {
                     if (hasUnknown) return true; // If unknown quality specified, act as pass-through

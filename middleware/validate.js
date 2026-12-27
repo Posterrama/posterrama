@@ -2,44 +2,30 @@
 const Joi = require('joi');
 const DOMPurify = require('dompurify');
 const validator = require('validator');
-const { JSDOM } = require('jsdom');
+
+// Its newer versions cannot load on the Node.js versions before 20.19. Those are not supported
+// anymore, but a server that an old updater brought here still has to start.
+let JSDOM;
+try {
+    ({ JSDOM } = require('jsdom'));
+} catch (error) {
+    console.error('[Validate] jsdom is not available, using plain text cleaning:', error.code);
+}
 
 /**
  * Initialize DOMPurify eagerly at module load time.
  * This eliminates first-request penalty and ensures consistent behavior.
- * In test environment, creates a fresh instance per request for proper mocking.
  */
 let purifyInstance;
 
 try {
     // Eager initialization in production/development
     // Creates a stable JSDOM window for DOMPurify to use
-    const window = new JSDOM('').window;
-    purifyInstance = DOMPurify(window);
+    if (JSDOM) purifyInstance = DOMPurify(new JSDOM('').window);
 } catch (error) {
     // Fallback if initialization fails (e.g., in restricted environments)
     console.error('[Validate] Failed to initialize DOMPurify:', error.message);
     purifyInstance = null;
-}
-
-/**
- * Get DOMPurify instance with test environment special handling
- * @returns {Object} DOMPurify instance
- */
-function getPurify() {
-    // In test environment, create fresh instance for each call to support per-test mocks
-    if (process.env.NODE_ENV === 'test') {
-        try {
-            const window = new JSDOM('').window;
-            return DOMPurify(window);
-        } catch (error) {
-            console.error('[Validate] Failed to create test DOMPurify instance:', error.message);
-            return purifyInstance; // Fallback to global instance
-        }
-    }
-
-    // Return pre-initialized instance (no lazy loading)
-    return purifyInstance;
 }
 
 // Schemas
@@ -54,7 +40,7 @@ const configSchema = Joi.object({
         showPoster: Joi.boolean().required(),
         showMetadata: Joi.boolean().required(),
         showRottenTomatoes: Joi.boolean().required(),
-        rottenTomatoesMinimumScore: Joi.number().min(0).max(10).required(),
+        rottenTomatoesMinimumScore: Joi.number().min(0).max(100).required(),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean().required(),
             durationSeconds: Joi.number().integer().min(5).max(60).required(),
@@ -108,6 +94,8 @@ const getMediaQuerySchema = Joi.object({
         .valid('plex', 'jellyfin', 'tmdb', 'local', 'romm')
         .insensitive()
         .optional(),
+    // Display mode; motion posterpacks are only returned for cinema
+    mode: Joi.string().valid('cinema', 'wallart', 'screensaver').insensitive().optional(),
     limit: Joi.number().integer().min(1).max(1000).optional(),
     offset: Joi.number().integer().min(0).optional(),
     // Optional flag to include extras (trailers, theme music) in the response
@@ -144,7 +132,7 @@ const getMediaQuerySchema = Joi.object({
 const imageQuerySchema = Joi.object({
     // Either server+path OR url is required
     server: Joi.string().max(100).optional(),
-    path: Joi.string().max(500).optional(),
+    path: Joi.string().max(1024).optional(),
     url: Joi.string()
         .uri({
             scheme: ['http', 'https'],
@@ -179,16 +167,10 @@ const circularGuard = new WeakSet();
 function sanitizeInput(obj) {
     if (typeof obj === 'string') {
         try {
-            const purify = getPurify();
-
-            // Fallback if DOMPurify unavailable (defensive programming)
-            if (!purify || !purify.sanitize) {
-                console.warn('[Validate] DOMPurify not available, skipping sanitization');
-                return obj;
-            }
-
-            // Additional sanitization for common attack vectors
-            let sanitized = purify.sanitize(obj);
+            // Without a parser nothing that can form a tag gets through
+            let sanitized = purifyInstance?.sanitize
+                ? purifyInstance.sanitize(obj)
+                : obj.replace(/[<>]/g, '');
 
             // Remove potential script/javascript protocols
             sanitized = sanitized.replace(/^javascript:/i, '');
@@ -338,8 +320,9 @@ function validateGetMediaQuery(req, res, next) {
 }
 
 function validateImageQuery(req, res, next) {
-    const sanitized = sanitizeInput(req.query || {});
-    const { error, value } = imageQuerySchema.validate(sanitized, baseValidationOptions);
+    // Not run through sanitizeInput: these values are only used to request an image, and the
+    // HTML filter blanks valid URLs (e.g. ones with "content=" in the query).
+    const { error, value } = imageQuerySchema.validate(req.query || {}, baseValidationOptions);
 
     if (error) {
         return res.status(400).json({

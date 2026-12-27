@@ -216,7 +216,9 @@ describe('Config Helpers - File Locking', () => {
             const newConfig = {
                 serverName: 'Memory Update Test',
                 clockWidget: true,
-                mediaServers: [{ name: 'Test Server', type: 'plex', enabled: true }],
+                mediaServers: [
+                    { name: 'Test Server', type: 'plex', enabled: true, tokenEnvVar: 'PLEX_TOKEN' },
+                ],
             };
 
             await writeConfig(newConfig, mockGlobalConfig);

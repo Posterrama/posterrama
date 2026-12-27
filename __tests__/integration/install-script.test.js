@@ -86,7 +86,7 @@ describe('Install Script Integration Tests', () => {
         test('install_nodejs function checks version compatibility', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');
             expect(content).toMatch(/install_nodejs\(\)/);
-            expect(content).toMatch(/MAJOR_VERSION.*-ge 18/);
+            expect(content).toMatch(/MAJOR_VERSION.*-ge \$REQUIRED_NODE_MAJOR/);
         });
 
         test('install_pm2 function exists', async () => {
@@ -97,6 +97,82 @@ describe('Install Script Integration Tests', () => {
         test('detect_existing_installation function checks for existing install', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');
             expect(content).toMatch(/detect_existing_installation\(\)/);
+        });
+    });
+
+    describe('Node.js version', () => {
+        /** Run install_nodejs with stubs: no network, no package manager, no root */
+        const runInstall = async ({ installed, afterInstall }) => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const functions = content.slice(0, content.indexOf('# Function to install Git'));
+            const bin = path.join(testDir, 'bin');
+            await fs.mkdir(bin, { recursive: true });
+            const stub = (name, body) =>
+                fs.writeFile(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+            await stub(
+                'apt-get',
+                `echo "apt-get $*" >> "${testDir}/calls"; echo ${afterInstall} > "${testDir}/node"`
+            );
+            await stub('curl', `echo "curl $*" >> "${testDir}/calls"; echo true`);
+            await stub('npm', 'echo 11.0.0');
+            if (installed) await fs.writeFile(path.join(testDir, 'node'), installed);
+            await stub('node', `[ -f "${testDir}/node" ] && echo "v$(cat "${testDir}/node")"`);
+            const script = path.join(testDir, 'run.sh');
+            await fs.writeFile(
+                script,
+                `${functions}
+                refresh_local_node() { :; }
+                export() { :; }
+                PATH="${bin}:/usr/bin:/bin"
+                OS="Debian GNU/Linux"; SUDO=""
+                install_nodejs
+                echo "UPGRADED=$NODE_UPGRADED"`
+            );
+            let output;
+            let failed = false;
+            try {
+                output = execSync(`bash "${script}" 2>&1`, { encoding: 'utf8' });
+            } catch (error) {
+                failed = true;
+                output = error.stdout;
+            }
+            const calls = await fs.readFile(path.join(testDir, 'calls'), 'utf8').catch(() => '');
+            return { output, failed, calls };
+        };
+
+        test('scripts have valid syntax', () => {
+            const proxmox = path.join(__dirname, '../../proxmox-install.sh');
+            expect(() => execSync(`bash -n "${installScriptPath}"`)).not.toThrow();
+            expect(() => execSync(`bash -n "${proxmox}"`)).not.toThrow();
+        });
+
+        test('upgrades a version that is too old, with a clear message', async () => {
+            const result = await runInstall({ installed: '20.11.1', afterInstall: '24.12.0' });
+            expect(result.failed).toBe(false);
+            expect(result.output).toMatch(
+                /20\.11\.1 is too old: Posterrama needs version 22 or newer/
+            );
+            expect(result.calls).toMatch(/nodesource/);
+            expect(result.calls).toMatch(/apt-get install -y nodejs/);
+            expect(result.output).toMatch(/UPGRADED=true/);
+        });
+
+        test.each(['22.0.0', '25.1.0'])('keeps an existing version %s', async installed => {
+            const result = await runInstall({ installed, afterInstall: '24.12.0' });
+            expect(result.calls).toBe('');
+            expect(result.output).toMatch(/UPGRADED=false/);
+        });
+
+        test('stops when the installed version is still too old', async () => {
+            const result = await runInstall({ installed: '18.19.0', afterInstall: '18.19.0' });
+            expect(result.failed).toBe(true);
+            expect(result.output).toMatch(/still v18\.19\.0/);
+        });
+
+        test('checks Node.js before an existing installation is updated', async () => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const main = content.slice(content.indexOf('main() {'));
+            expect(main.indexOf('install_nodejs')).toBeLessThan(main.indexOf('update_posterrama'));
         });
     });
 
@@ -113,6 +189,18 @@ describe('Install Script Integration Tests', () => {
             // Creates config.json from config.example.json
             expect(content).toMatch(/config\.example\.json/);
             expect(content).toMatch(/config\.json/);
+        });
+
+        test('every template copied by install.sh exists in the repository', async () => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const templates = [...content.matchAll(/\bcp\s+(\S*\.example\.\S+)/g)].map(m => m[1]);
+            expect(templates).toContain('config.example.json');
+
+            // A missing template aborts the whole installation because of `set -e`
+            const repoRoot = path.dirname(installScriptPath);
+            for (const template of new Set(templates)) {
+                await expect(fs.access(path.join(repoRoot, template))).resolves.toBeUndefined();
+            }
         });
 
         test('script creates necessary directories', async () => {
@@ -173,7 +261,7 @@ describe('Install Script Integration Tests', () => {
 
         test('sets up PM2 startup on boot', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');
-            expect(content).toMatch(/pm2 startup/);
+            expect(content).toMatch(/startup systemd -u \$POSTERRAMA_USER/);
             expect(content).toMatch(/pm2 save/);
         });
 

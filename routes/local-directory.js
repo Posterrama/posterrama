@@ -3,6 +3,8 @@
  * Handles local media scanning, browsing, uploads, job queue management, and posterpack generation
  */
 
+const { completeGenres } = require('../utils/plex-genres');
+
 module.exports = function createLocalDirectoryRouter({
     logger,
     config,
@@ -185,6 +187,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Scan local media directories
      *     description: Rescan posters/backgrounds/motion folders and generate missing metadata files
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: false
      *       content:
@@ -204,6 +208,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.post(
         '/api/local/scan',
+        isAuthenticated,
         express.json(),
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled || !localDirectorySource) {
@@ -227,6 +232,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Browse local directory structure
      *     description: Get directory contents and file information for local media management
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: path
@@ -249,6 +256,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.get(
         '/api/local/browse',
+        isAuthenticated,
         asyncHandler(async (req, res) => {
             // Permit browsing even if Local source is disabled for playlist purposes.
             if (!localDirectorySource) {
@@ -272,6 +280,8 @@ module.exports = function createLocalDirectoryRouter({
                 logger.error('Local directory browse error:', error);
                 if (error.code === 'ENOENT') {
                     res.status(404).json({ error: 'Directory not found' });
+                } else if (/^(Path outside|Invalid path)/.test(error.message)) {
+                    res.status(400).json({ error: error.message });
                 } else {
                     res.status(500).json({ error: error.message });
                 }
@@ -286,6 +296,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Lightweight local directory summary
      *     description: Returns recursive file counts for standard local folders (posters/backgrounds/motion/complete).
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: force
@@ -300,6 +312,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.get(
         '/api/local/summary',
+        isAuthenticated,
         asyncHandler(async (req, res) => {
             // Permit summary even if Local source is disabled for playlist purposes.
             if (!localDirectorySource) {
@@ -334,6 +347,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Recursively search for files and folders in local directory
      *     description: Searches recursively through all subdirectories for matching files and folders
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: query
@@ -354,6 +369,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.get(
         '/api/local/search',
+        isAuthenticated,
         asyncHandler(async (req, res) => {
             if (!localDirectorySource) {
                 try {
@@ -448,6 +464,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Download a single file from the local directory
      *     description: Streams a single file to the client after validating the path is within the configured root
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: path
@@ -524,6 +542,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Download a directory as a ZIP (recursive)
      *     description: Zips a directory under the local root and streams it to the client
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: path
@@ -659,6 +679,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Download multiple files as a single ZIP
      *     description: Creates a ZIP archive containing selected files and streams it to the client
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -850,6 +872,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Delete multiple files
      *     description: Deletes multiple files using the cleanup endpoint
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -905,11 +929,12 @@ module.exports = function createLocalDirectoryRouter({
 
                 // Count successful deletions
                 const deleted =
-                    results.operations?.filter(op => op.status === 'deleted').length ||
-                    paths.length;
+                    results.operations?.filter(op => op.status === 'deleted').length || 0;
+                const failed = results.errors || [];
 
                 res.json({
-                    success: true,
+                    success: failed.length === 0,
+                    ...(failed.length ? { error: failed[0].error || 'Delete failed' } : {}),
                     deleted,
                     results,
                 });
@@ -927,6 +952,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Manage posterpack ZIPs (ZIP-only)
      *     description: ZIPs are never extracted. By default this operation does nothing (manual ZIPs already live under complete/manual). When includeGenerated=true, it copies any ZIPs from complete/plex-export and complete/jellyfin-export into complete/manual for safekeeping.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: false
      *       content:
@@ -950,6 +977,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.post(
         '/api/local/import-posterpacks',
+        isAuthenticated,
         express.json(),
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled || !localDirectorySource) {
@@ -980,6 +1008,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Upload media files to local directory
      *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1003,7 +1033,7 @@ module.exports = function createLocalDirectoryRouter({
      *       500:
      *         description: Upload failed
      */
-    router.post('/api/local/upload', (req, res) => {
+    router.post('/api/local/upload', isAuthenticated, (req, res) => {
         // Permit uploading even if Local source is disabled for playlist purposes.
         if (!uploadMiddleware) {
             return res.status(404).json({ error: 'Local directory support not enabled' });
@@ -1046,6 +1076,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Clean up local directory
      *     description: Remove empty directories, duplicate files, and orphaned metadata
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1072,6 +1104,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.post(
         '/api/local/cleanup',
+        isAuthenticated,
         express.json(),
         asyncHandler(async (req, res) => {
             // Permit cleanup/delete even if Local source is disabled for playlist purposes.
@@ -1105,8 +1138,10 @@ module.exports = function createLocalDirectoryRouter({
                     // Non-fatal: cache clear/refresh after cleanup failed
                     logger.debug('Post-cleanup cache nudge failed (ignored):', e?.message || e);
                 }
+                const failed = results.errors || [];
                 res.json({
-                    success: true,
+                    success: failed.length === 0,
+                    ...(failed.length ? { error: failed[0].error || 'Cleanup failed' } : {}),
                     dryRun: dryRun,
                     results: results,
                 });
@@ -1124,6 +1159,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Generate posterpack from media servers
      *     description: Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from TMDB/RomM
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1168,6 +1205,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.post(
         '/api/local/generate-posterpack',
+        isAuthenticated,
         express.json(),
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled || !jobQueue) {
@@ -1500,7 +1538,7 @@ module.exports = function createLocalDirectoryRouter({
      *       404:
      *         description: Job not found or job queue not available
      */
-    router.get('/api/local/motion-jobs/:jobId', (req, res) => {
+    router.get('/api/local/motion-jobs/:jobId', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -1532,7 +1570,7 @@ module.exports = function createLocalDirectoryRouter({
      *       404:
      *         description: Job queue not available
      */
-    router.get('/api/local/motion-jobs', (req, res) => {
+    router.get('/api/local/motion-jobs', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -1563,7 +1601,7 @@ module.exports = function createLocalDirectoryRouter({
      *       404:
      *         description: Job not found or job queue not available
      */
-    router.post('/api/local/motion-jobs/:jobId/cancel', (req, res) => {
+    router.post('/api/local/motion-jobs/:jobId/cancel', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -1584,6 +1622,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Preview posterpack generation
      *     description: Estimate how many items would be included based on selected source and libraries
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     requestBody:
      *       required: true
      *       content:
@@ -1616,6 +1656,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.post(
         '/api/local/preview-posterpack',
+        isAuthenticated,
         express.json(),
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled) {
@@ -1691,6 +1732,7 @@ module.exports = function createLocalDirectoryRouter({
                     for (const id of libraryIds) {
                         try {
                             // For estimation respecting filters, we need to scan items (shallow) and apply filters
+                            const all = [];
                             let start = 0;
                             const pageSize = Math.max(
                                 1,
@@ -1702,64 +1744,76 @@ module.exports = function createLocalDirectoryRouter({
                                 const q = `/library/sections/${id}/all?X-Plex-Container-Start=${start}&X-Plex-Container-Size=${pageSize}`;
                                 const resp = await plex.query(q);
                                 const mc = resp?.MediaContainer;
-                                const items = Array.isArray(mc?.Metadata) ? mc.Metadata : [];
-                                total = Number(mc?.totalSize || mc?.size || start + items.length);
-                                for (const it of items) {
-                                    // Years
-                                    if (yearOk) {
-                                        let y = undefined;
-                                        if (it.year != null) {
-                                            const yy = Number(it.year);
-                                            y = Number.isFinite(yy) ? yy : undefined;
-                                        }
-                                        if (y == null && it.originallyAvailableAt) {
-                                            const d = new Date(it.originallyAvailableAt);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null && it.firstAired) {
-                                            const d = new Date(it.firstAired);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null || !yearOk(y)) continue;
+                                const listed = Array.isArray(mc?.Metadata) ? mc.Metadata : [];
+                                if (!listed.length) break;
+                                all.push(...listed);
+                                total = Number(mc?.totalSize || mc?.size || start + listed.length);
+                                start += listed.length;
+                            } while (start < total);
+                            // Posterpacks cannot be made from music, and a listing lacks some genres
+                            const needed = f.genres.map(g => g.toLowerCase());
+                            const candidates = all.filter(
+                                it => !['artist', 'album', 'track'].includes(it.type)
+                            );
+                            const items = needed.length
+                                ? await completeGenres(plex, id, candidates, title =>
+                                      needed.includes(title.toLowerCase())
+                                  )
+                                : candidates;
+                            for (const it of items) {
+                                // Years
+                                if (yearOk) {
+                                    let y = undefined;
+                                    if (it.year != null) {
+                                        const yy = Number(it.year);
+                                        y = Number.isFinite(yy) ? yy : undefined;
                                     }
-                                    // Genres
-                                    if (f.genres.length) {
-                                        const g = Array.isArray(it.Genre)
-                                            ? it.Genre.map(x =>
-                                                  x && x.tag ? String(x.tag).toLowerCase() : ''
-                                              )
-                                            : [];
-                                        if (
-                                            !f.genres.some(need =>
-                                                g.includes(String(need).toLowerCase())
-                                            )
-                                        )
-                                            continue;
+                                    if (y == null && it.originallyAvailableAt) {
+                                        const d = new Date(it.originallyAvailableAt);
+                                        if (!Number.isNaN(d.getTime())) y = d.getFullYear();
                                     }
-                                    // Ratings
-                                    if (f.ratings.length) {
-                                        const r = it.contentRating
-                                            ? String(it.contentRating).trim().toUpperCase()
-                                            : null;
-                                        if (!r || !f.ratings.includes(r)) continue;
+                                    if (y == null && it.firstAired) {
+                                        const d = new Date(it.firstAired);
+                                        if (!Number.isNaN(d.getTime())) y = d.getFullYear();
                                     }
-                                    // Qualities
-                                    if (f.qualities.length) {
-                                        const medias = Array.isArray(it.Media) ? it.Media : [];
-                                        let ok = false;
-                                        for (const m of medias) {
-                                            const label = mapResToLabel(m?.videoResolution);
-                                            if (f.qualities.includes(label)) {
-                                                ok = true;
-                                                break;
-                                            }
-                                        }
-                                        if (!ok) continue;
-                                    }
-                                    matched++;
+                                    if (y == null || !yearOk(y)) continue;
                                 }
-                                start += items.length;
-                            } while (start < total && pageSize > 0);
+                                // Genres
+                                if (f.genres.length) {
+                                    const g = Array.isArray(it.Genre)
+                                        ? it.Genre.map(x =>
+                                              x && x.tag ? String(x.tag).toLowerCase() : ''
+                                          )
+                                        : [];
+                                    if (
+                                        !f.genres.some(need =>
+                                            g.includes(String(need).toLowerCase())
+                                        )
+                                    )
+                                        continue;
+                                }
+                                // Ratings
+                                if (f.ratings.length) {
+                                    const r = it.contentRating
+                                        ? String(it.contentRating).trim().toUpperCase()
+                                        : null;
+                                    if (!r || !f.ratings.includes(r)) continue;
+                                }
+                                // Qualities
+                                if (f.qualities.length && it.type !== 'show') {
+                                    const medias = Array.isArray(it.Media) ? it.Media : [];
+                                    let ok = false;
+                                    for (const m of medias) {
+                                        const label = mapResToLabel(m?.videoResolution);
+                                        if (f.qualities.includes(label)) {
+                                            ok = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!ok) continue;
+                                }
+                                matched++;
+                            }
                             perLibrary.push({ id, count: matched });
                             totalItems += matched;
                         } catch (e) {
@@ -1985,16 +2039,11 @@ module.exports = function createLocalDirectoryRouter({
                             totalItems++;
                             if (exampleItems.length < 12) {
                                 const title = String(rom?.name || rom?.fs_name_no_ext || '').trim();
-                                const posterAbs = rom?.url_cover ? String(rom.url_cover) : '';
-                                exampleItems.push({
-                                    title,
-                                    thumbnailUrl: posterAbs
-                                        ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                        : '',
-                                    posterUrl: posterAbs
-                                        ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                        : '',
-                                });
+                                const cover = RommSource.coverUrl(rom, rommServer.name) || '';
+                                const posterUrl = /^https?:/.test(cover)
+                                    ? `/image?url=${encodeURIComponent(cover)}`
+                                    : cover;
+                                exampleItems.push({ title, thumbnailUrl: posterUrl, posterUrl });
                             }
                             if (totalItems >= limit) break;
                         }
@@ -2056,6 +2105,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: List generated posterpacks
      *     description: Return generated posterpack ZIP files for the given source (plex/jellyfin/local)
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: source
@@ -2113,6 +2164,8 @@ module.exports = function createLocalDirectoryRouter({
      *   get:
      *     summary: Download a single posterpack ZIP
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: source
@@ -2156,6 +2209,8 @@ module.exports = function createLocalDirectoryRouter({
      *   get:
      *     summary: Download all posterpacks for a source as a ZIP
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: source
@@ -2283,6 +2338,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Get job status and progress
      *     description: Retrieve detailed information about a specific background job
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId
@@ -2296,7 +2353,7 @@ module.exports = function createLocalDirectoryRouter({
      *       404:
      *         description: Job not found
      */
-    router.get('/api/local/jobs/:jobId', (req, res) => {
+    router.get('/api/local/jobs/:jobId', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -2318,6 +2375,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: List all jobs
      *     description: Get list of all background jobs with optional status filtering
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: status
@@ -2329,7 +2388,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: List of jobs
      */
-    router.get('/api/local/jobs', (req, res) => {
+    router.get('/api/local/jobs', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -2350,6 +2409,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Cancel a queued job
      *     description: Cancel a job that is currently in the queue (not yet running)
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId
@@ -2365,7 +2426,7 @@ module.exports = function createLocalDirectoryRouter({
      *       404:
      *         description: Job not found
      */
-    router.post('/api/local/jobs/:jobId/cancel', (req, res) => {
+    router.post('/api/local/jobs/:jobId/cancel', isAuthenticated, (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
         }
@@ -2395,6 +2456,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Get metadata for local media files
      *     description: Retrieve or generate metadata for files in the local directory
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: path
@@ -2416,20 +2479,26 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.get(
         '/api/local/metadata',
+        isAuthenticated,
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled || !localDirectorySource) {
                 return res.status(404).json({ error: 'Local directory support not enabled' });
             }
 
-            const { path: filePath = '', refresh = false } = req.query;
+            const { path: filePath, refresh = false } = req.query;
+            if (typeof filePath !== 'string' || !filePath) {
+                return res.status(400).json({ error: 'Missing path' });
+            }
 
             try {
                 const metadata = await localDirectorySource.getFileMetadata(filePath, refresh);
                 res.json(metadata);
             } catch (error) {
                 logger.error('Metadata retrieval error:', error);
-                if (error.code === 'ENOENT') {
+                if (error.code === 'ENOENT' || error.message === 'File not found') {
                     res.status(404).json({ error: 'File not found' });
+                } else if (error.message === 'Invalid path') {
+                    res.status(400).json({ error: 'Invalid path' });
                 } else {
                     res.status(500).json({ error: error.message });
                 }
@@ -2444,6 +2513,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Get local directory statistics
      *     description: Retrieve usage statistics and summary information
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     responses:
      *       200:
      *         description: Directory statistics
@@ -2452,6 +2523,7 @@ module.exports = function createLocalDirectoryRouter({
      */
     router.get(
         '/api/local/stats',
+        isAuthenticated,
         asyncHandler(async (req, res) => {
             if (!config.localDirectory?.enabled || !localDirectorySource) {
                 return res.status(404).json({ error: 'Local directory support not enabled' });

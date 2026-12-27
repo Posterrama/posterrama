@@ -77,7 +77,10 @@ jest.mock('https', () => ({
 // AdmZip mock (validate + extract)
 jest.mock('adm-zip', () => {
     return jest.fn().mockImplementation(() => ({
-        getEntries: () => [{ entryName: 'package.json' }, { entryName: 'server.js' }],
+        getEntries: () => [
+            { entryName: 'package.json', getData: () => Buffer.from('{}') },
+            { entryName: 'server.js' },
+        ],
         extractAllTo: jest.fn(),
     }));
 });

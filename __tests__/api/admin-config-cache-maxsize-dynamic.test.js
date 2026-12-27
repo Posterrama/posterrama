@@ -21,9 +21,9 @@ describe('Admin config: dynamic cache.maxSizeGB limit', () => {
         app = serverModule.app || serverModule;
     });
 
+    // Not in beforeAll: Jest restores the mocks before every test
     beforeEach(() => {
         // Make free disk space deterministic: 10GB free -> max settable is 9.0GB.
-        // Set per test: jest's restoreMocks removes spies created in beforeAll.
         const fsMod = require('fs');
         if (typeof fsMod.promises.statfs === 'function') {
             const tenGb = 10 * 1024 * 1024 * 1024;

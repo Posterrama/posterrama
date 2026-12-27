@@ -1,7 +1,17 @@
+const configSchema = require('../config.schema.json');
+const { repairMediaServerNames } = require('./media-server-names');
+
 class Config {
     constructor() {
-        // Set env first to avoid circular dependency issues
-        this.env = process.env;
+        // Set env first to avoid circular dependency issues.
+        // Non-enumerable: process.env holds every secret, so it must never end up in a
+        // spread copy or JSON dump of this instance.
+        Object.defineProperty(this, 'env', {
+            value: process.env,
+            enumerable: false,
+            configurable: true,
+            writable: true,
+        });
 
         const isTestRun =
             process.env.NODE_ENV === 'test' ||
@@ -57,13 +67,13 @@ class Config {
             processGracefulShutdown: 250, // Delay before process.exit() for cleanup
             serviceStop: 2000, // Wait for PM2 services to stop gracefully
             serviceStart: 3000, // Wait for PM2 services to start
-            serviceStartRace: 5000, // Max wait for service start before continuing
+            serviceHealthy: 90000, // Max wait until an updated version answers
 
             // Job queue
             jobQueueNext: 100, // Delay before processing next queued job
 
             // MQTT/Device management
-            mqttRepublish: 500, // Wait before republishing MQTT discovery
+            mqttFirstConnect: 10000, // Wait for the MQTT broker before startup continues without it
             deviceStateSync: 100, // Wait for device state persistence
         };
     }
@@ -86,30 +96,43 @@ class Config {
         } catch (_) {
             // best-effort compatibility; never block startup
         }
+        repairMediaServerNames(loaded);
         this.config = loaded;
 
         // Validate config against schema at runtime
         this.validateConfig();
 
-        // CRITICAL FIX: Copy all config.json properties to private backing fields
-        // This ensures config.wallartMode, config.mediaServers etc. work correctly
-        // without needing to access config.config.xxx
-        if (this.config && typeof this.config === 'object') {
-            // Store direct references to avoid double-nesting issues
-            this._wallartMode = this.config.wallartMode;
-            this._cinemaMode = this.config.cinemaMode;
-            this._cinemaOrientation = this.config.cinemaOrientation;
-            this._cinema = this.config.cinema;
-            this._mediaServers = this.config.mediaServers;
-            this._localDirectory = this.config.localDirectory;
-            this._tmdbSource = this.config.tmdbSource;
-            this._streamingSources = this.config.streamingSources;
-            this._mqtt = this.config.mqtt;
-            this._clientDebugViewer = this.config.clientDebugViewer;
-            this._siteServer = this.config.siteServer;
-            this._burnInPrevention = this.config.burnInPrevention;
-            this._pauseIndicator = this.config.pauseIndicator;
-        }
+        this.syncBackingFields();
+    }
+
+    /**
+     * Copy the config.json sections that have their own accessor to the private backing
+     * fields. Must run after every change to `this.config`, otherwise the accessors keep
+     * returning the previous objects.
+     */
+    syncBackingFields() {
+        if (!this.config || typeof this.config !== 'object') return;
+        this._wallartMode = this.config.wallartMode;
+        this._cinemaMode = this.config.cinemaMode;
+        this._cinemaOrientation = this.config.cinemaOrientation;
+        this._cinema = this.config.cinema;
+        this._mediaServers = this.config.mediaServers;
+        this._localDirectory = this.config.localDirectory;
+        this._tmdbSource = this.config.tmdbSource;
+        this._streamingSources = this.config.streamingSources;
+        this._mqtt = this.config.mqtt;
+        this._clientDebugViewer = this.config.clientDebugViewer;
+        this._siteServer = this.config.siteServer;
+        this._burnInPrevention = this.config.burnInPrevention;
+        this._pauseIndicator = this.config.pauseIndicator;
+    }
+
+    /**
+     * Serialize as the plain config.json content, never as the instance (which carries
+     * defaults, timeouts and duplicated sections).
+     */
+    toJSON() {
+        return this.config;
     }
 
     /**
@@ -179,6 +202,7 @@ class Config {
      */
     reload() {
         this.loadConfig();
+        // Plain assignment keeps the property non-enumerable (see constructor)
         this.env = process.env;
     }
 
@@ -357,6 +381,23 @@ class Config {
         const envValue = this.getInt(envKey);
         return envValue || this.timeouts[key];
     }
+}
+
+// Every other top-level config.json setting (transitionIntervalSeconds, syncEnabled, cache,
+// clockWidget, uiScaling, ...) is read straight from the loaded file. Without an accessor these
+// read as undefined and the caller silently falls back to its own default.
+for (const key of Object.keys(configSchema.properties || {})) {
+    if (key in Config.prototype) continue;
+    Object.defineProperty(Config.prototype, key, {
+        get() {
+            return this.config?.[key];
+        },
+        set(value) {
+            if (this.config) this.config[key] = value;
+        },
+        enumerable: false,
+        configurable: true,
+    });
 }
 
 module.exports = new Config();

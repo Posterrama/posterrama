@@ -60,28 +60,33 @@ describe('profilesStore while the cache is empty', () => {
         expect(await namesOnDisk()).toEqual(['A3', 'B3', 'C3']);
     });
 
-    test('resetCache() during a load discards the data of that load', async () => {
+    test('a restore during the first load wins from a change that was already waiting', async () => {
         // Hold the first read after it has read the old file
         let finishOldRead;
         read.mockImplementationOnce(
             () =>
                 new Promise(resolve => {
-                    finishOldRead = () => resolve([{ id: 'a', name: 'old' }]);
+                    finishOldRead = () =>
+                        resolve([
+                            { id: 'a', name: 'old' },
+                            { id: 'b', name: 'B' },
+                        ]);
                 })
         );
         const waiting = store.patchProfile('b', { name: 'B2' });
-
-        await writeFile([
-            { id: 'a', name: 'restored' },
-            { id: 'b', name: 'B' },
-        ]);
-        store.resetCache();
-        const afterReset = await store.getAll();
+        const restoring = store.replaceFile(() =>
+            writeFile([
+                { id: 'a', name: 'restored' },
+                { id: 'b', name: 'B' },
+            ])
+        );
+        const later = store.patchProfile('b', { name: 'B3' });
+        await new Promise(resolve => setImmediate(resolve));
         finishOldRead();
 
-        // The change that was waiting for the old load is applied to the restored profiles
         expect(await waiting).toMatchObject({ id: 'b', name: 'B2' });
-        expect(await store.getAll()).toBe(afterReset);
-        expect(await namesOnDisk()).toEqual(['restored', 'B2']);
+        await restoring;
+        expect(await later).toMatchObject({ id: 'b', name: 'B3' });
+        expect(await namesOnDisk()).toEqual(['restored', 'B3']);
     });
 });

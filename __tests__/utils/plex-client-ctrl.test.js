@@ -102,6 +102,68 @@ describe('PlexClientAdapter - Legacy Query Interface', () => {
             const result = await adapter.query('/library/sections/1/all');
             expect(result).toHaveProperty('MediaContainer');
         });
+
+        it('should report timestamps in epoch seconds, like Plex does', async () => {
+            const added = new Date('2024-05-01T12:00:00Z');
+            mockPlexServer.library.mockResolvedValue({
+                sectionByID: jest.fn().mockResolvedValue({
+                    all: jest.fn().mockResolvedValue([
+                        { title: 'Dated', addedAt: added, updatedAt: added },
+                        { title: 'Undated', addedAt: new Date(NaN) },
+                    ]),
+                }),
+            });
+
+            const result = await adapter.query('/library/sections/1/all');
+            const [dated, undated] = result.MediaContainer.Metadata;
+
+            expect(dated.addedAt).toBe(added.getTime() / 1000);
+            expect(dated.updatedAt).toBe(added.getTime() / 1000);
+            expect(undated.addedAt).toBeUndefined();
+        });
+
+        it('should request only the page that is asked for', async () => {
+            mockPlexServer.query.mockResolvedValue({
+                MediaContainer: {
+                    size: 1,
+                    totalSize: 2500,
+                    Metadata: [
+                        {
+                            ratingKey: '7',
+                            key: '/library/metadata/7/children',
+                            title: 'Artist',
+                            addedAt: 1714564800,
+                            Media: [{ height: 1080, videoCodec: 'h264' }],
+                            Genre: [{ tag: 'Rock', id: 1 }],
+                        },
+                    ],
+                },
+            });
+
+            const result = await adapter.query(
+                '/library/sections/1/all?X-Plex-Container-Start=2000&X-Plex-Container-Size=1'
+            );
+
+            expect(mockPlexServer.query).toHaveBeenCalledWith(
+                '/library/sections/1/all?X-Plex-Container-Start=2000&X-Plex-Container-Size=1'
+            );
+            expect(mockPlexServer.library).not.toHaveBeenCalled();
+            expect(result.MediaContainer).toMatchObject({ size: 1, totalSize: 2500 });
+            expect(result.MediaContainer.Metadata[0]).toMatchObject({
+                ratingKey: '7',
+                key: '/library/metadata/7',
+                addedAt: 1714564800,
+                Genre: [{ tag: 'Rock' }],
+                Media: [expect.objectContaining({ videoResolution: '1080' })],
+            });
+        });
+
+        it('should load the whole section when no page is asked for', async () => {
+            await adapter.query('/library/sections/1/all?type=8');
+
+            expect(mockPlexServer.library).toHaveBeenCalled();
+            expect(mockPlexServer.query).not.toHaveBeenCalled();
+        });
     });
 
     describe('query() - Now Playing', () => {

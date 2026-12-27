@@ -1,0 +1,147 @@
+const { Readable } = require('stream');
+const {
+    buildServerImageRequest,
+    buildDirectImageRequest,
+    fetchImage,
+} = require('../../routes/helpers/image-origin');
+
+const plex = {
+    type: 'plex',
+    name: 'P',
+    hostname: '192.168.1.10',
+    port: 32400,
+    token: 'plex-secret',
+};
+const jellyfin = {
+    type: 'jellyfin',
+    name: 'J',
+    hostname: 'https://media.example/jelly',
+    port: 8920,
+    token: 'jf-secret',
+};
+const servers = [plex, jellyfin];
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20)]);
+
+const reply = (status, headers, body = JPEG) => ({
+    status,
+    ok: status >= 200 && status < 300,
+    headers: { get: name => headers[name.toLowerCase()] ?? null },
+    body: Readable.from([body]),
+});
+
+describe('image requests by server name', () => {
+    test('send the credential in a header, never in the URL', () => {
+        const request = buildServerImageRequest(plex, '/library/metadata/1/thumb/2');
+        expect(request.url).toBe('http://192.168.1.10:32400/library/metadata/1/thumb/2');
+        expect(request.headers).toEqual({ 'X-Plex-Token': 'plex-secret' });
+    });
+
+    test('keep https, a custom port and a base path', () => {
+        const { url } = buildServerImageRequest(jellyfin, '/Items/abc/Images/Primary');
+        expect(url).toMatch(/^https:\/\/media\.example:8920\/jelly\/Items\/abc\/Images\/Primary\?/);
+        const again = buildServerImageRequest(jellyfin, '/jelly/Items/abc/Images/Primary');
+        expect(again.url).toBe(url);
+        // Jellyfin 12 and Emby each want their own header
+        expect(again.headers).toEqual({
+            Authorization: 'MediaBrowser Token="jf-secret"',
+            'X-Emby-Token': 'jf-secret',
+        });
+    });
+
+    test.each([
+        '@evil.example/library/metadata/1/thumb',
+        '//evil.example/library/metadata/1/thumb',
+        '/\\evil.example/library/metadata/1/thumb',
+        '/library/metadata/../../identity',
+        '/library/sections/1/refresh',
+        '/library/metadata/1/refresh',
+        '/:/scrobble',
+    ])('refuse %s', imagePath => {
+        expect(() => buildServerImageRequest(plex, imagePath)).toThrow(
+            expect.objectContaining({ reason: 'blocked' })
+        );
+    });
+});
+
+describe('direct image URLs', () => {
+    test.each([
+        'https://image.tmdb.org/t/p/original/a.jpg',
+        'https://media.example:8920/jelly/Items/abc/Images/Primary',
+        'http://192.168.1.10:32400/library/metadata/1/thumb/2',
+    ])('allow %s', url => {
+        expect(buildDirectImageRequest(url, servers).headers).toEqual({});
+    });
+
+    test.each([
+        'http://127.0.0.1:4000/api/admin/config',
+        'http://169.254.169.254/latest/meta-data',
+        'http://192.168.1.10:8080/library/metadata/1/thumb/2',
+        'http://192.168.1.10:32400/library/sections/1/refresh',
+        'https://image.tmdb.org.evil.example/a.jpg',
+        'https://image.tmdb.org:8443/a.jpg',
+        'https://user:pass@image.tmdb.org/a.jpg',
+        'file:///etc/passwd',
+    ])('refuse %s', url => {
+        expect(() => buildDirectImageRequest(url, servers)).toThrow(
+            expect.objectContaining({ reason: 'blocked' })
+        );
+    });
+});
+
+describe('fetching', () => {
+    const start = () => buildServerImageRequest(plex, '/library/metadata/1/thumb/2');
+
+    test('returns the image with the type of its content', async () => {
+        const fetch = jest.fn().mockResolvedValue(reply(200, { 'content-type': 'text/html' }));
+        const image = await fetchImage(start(), { servers, timeoutMs: 1000, fetch });
+        expect(image.contentType).toBe('image/jpeg');
+    });
+
+    test.each([
+        ['text/html', '<html><script>alert(1)</script></html>'],
+        ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
+    ])('refuses %s', async (type, body) => {
+        const fetch = jest
+            .fn()
+            .mockResolvedValue(reply(200, { 'content-type': type }, Buffer.from(body)));
+        await expect(
+            fetchImage(start(), { servers, timeoutMs: 1000, fetch })
+        ).rejects.toMatchObject({
+            reason: 'invalidContent',
+        });
+    });
+
+    test('does not follow a redirect to a place it may not reach', async () => {
+        const fetch = jest
+            .fn()
+            .mockResolvedValue(reply(302, { location: 'http://169.254.169.254/x.jpg' }));
+        await expect(
+            fetchImage(start(), { servers, timeoutMs: 1000, fetch })
+        ).rejects.toMatchObject({
+            reason: 'blocked',
+        });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not take the credential along to another host', async () => {
+        const fetch = jest
+            .fn()
+            .mockResolvedValueOnce(
+                reply(302, { location: 'https://metadata-static.plex.tv/a.jpg' })
+            )
+            .mockResolvedValueOnce(reply(200, { 'content-type': 'image/jpeg' }));
+        await fetchImage(start(), { servers, timeoutMs: 1000, fetch });
+        expect(fetch.mock.calls[1][1].headers).toEqual({});
+    });
+
+    test('refuses an image that was cut off', async () => {
+        const fetch = jest
+            .fn()
+            .mockResolvedValue(
+                reply(200, { 'content-type': 'image/jpeg', 'content-length': '999' })
+            );
+        await expect(fetchImage(start(), { servers, timeoutMs: 1000, fetch })).rejects.toThrow(
+            /Incomplete image/
+        );
+    });
+});

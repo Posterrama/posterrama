@@ -13,8 +13,9 @@ error() { echo -e "\e[1;31m$1\e[0m"; exit 1; }
 prompt() { read -rp "$1" input; echo "${input}"; }
 
 # ===== Detect next available CTID =====
-next_ctid=$(pct list | awk 'NR>1 {print $1}' | sort -n | tail -n1)
-next_ctid=$((next_ctid + 1))
+# Asks the whole cluster: IDs are shared with virtual machines and other nodes
+next_ctid=$(pvesh get /cluster/nextid | tr -d '"[:space:]')
+[[ "$next_ctid" =~ ^[0-9]+$ ]] || error "Could not determine the next free container ID."
 
 msg "=== 🚀 $APP LXC Installer ==="
 msg "Using next available CTID: $next_ctid"
@@ -113,19 +114,24 @@ done
 
 # ===== Select latest Debian 13 template =====
 msg "\n🔍 Selecting latest Debian 13 template from $tmpl_storage..."
-tmpl_list=($(pveam list $tmpl_storage | awk 'NR>1 && /debian-13-standard/ {print $1}'))
-tmpl="${tmpl_list[-1]}"
+find_template() {
+    pveam list "$tmpl_storage" | awk 'NR>1 && /debian-13-standard/ {print $1}' | sort -V | tail -n1
+}
+tmpl=$(find_template)
 
 # Download template if not present
 if [[ -z "$tmpl" ]]; then
     msg "⬇️ Template not found locally. Updating template list and downloading..."
     pveam update
-    tmpl_list=($(pveam list $tmpl_storage | awk 'NR>1 && /debian-13-standard/ {print $1}'))
-    tmpl="${tmpl_list[-1]}"
-    if [[ -z "$tmpl" ]]; then
-        error "No Debian 13 templates found in storage $tmpl_storage."
+    tmpl_name=$(pveam available --section system | awk '/debian-13-standard/ {print $2}' | sort -V | tail -n1)
+    if [[ -z "$tmpl_name" ]]; then
+        error "No Debian 13 template available for download."
     fi
-    pveam download "$tmpl_storage" "$tmpl"
+    pveam download "$tmpl_storage" "$tmpl_name"
+    tmpl=$(find_template)
+    if [[ -z "$tmpl" ]]; then
+        error "Template $tmpl_name was downloaded but is not listed in storage $tmpl_storage."
+    fi
 fi
 msg "Using template: $tmpl"
 
@@ -137,7 +143,6 @@ pct create "$next_ctid" "$tmpl" \
     --memory "$ram_size" \
     --net0 name=eth0,bridge="$bridge",ip="$ipv4" \
     --rootfs "$rootfs_storage":"$disk_size" \
-    --password "$rootpw1" \
     --features nesting=1
 
 # ===== Start container =====
@@ -151,7 +156,7 @@ attempt=0
 while ! pct exec "$next_ctid" -- true >/dev/null 2>&1; do
     printf "\r⏳ Booting container... %s" "${spinner:attempt%4:1}"
     sleep 2
-    ((attempt++))
+    attempt=$((attempt + 1))
     if [ $attempt -gt $max_attempts ]; then
         echo
         error "Container $next_ctid did not become ready in time."
@@ -159,6 +164,9 @@ while ! pct exec "$next_ctid" -- true >/dev/null 2>&1; do
 done
 echo
 msg "✅ Container $next_ctid is up and running."
+
+# Through standard input: a password on the command line shows up in the process list
+printf 'root:%s\n' "$rootpw1" | pct exec "$next_ctid" -- chpasswd
 
 # ===== Enable SSH access =====
 pct exec "$next_ctid" -- bash -c "mkdir -p /root/.ssh && chmod 700 /root/.ssh"
@@ -172,7 +180,7 @@ fi
 msg "📦 Updating and installing curl inside container..."
 pct exec "$next_ctid" -- bash -c "apt update && apt upgrade -y && apt install -y curl"
 
-# ===== Install Posterrama =====
+# ===== Install Posterrama (install.sh also installs a supported Node.js, 22 or newer) =====
 msg "📦 Installing $APP inside container..."
 pct exec "$next_ctid" -- bash -c "curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash"
 

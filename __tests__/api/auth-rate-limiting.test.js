@@ -41,6 +41,17 @@ describe('Auth Endpoints Rate Limiting', () => {
         });
     });
 
+    it('counts failed attempts only', async () => {
+        const request = require('supertest');
+        const { authLimiter } = require('../../middleware/rateLimiter');
+        const app = require('express')();
+        app.get('/', authLimiter, (req, res) => res.sendStatus(Number(req.query.status)));
+
+        for (let i = 0; i < 8; i++) await request(app).get('/?status=200').expect(200);
+        for (let i = 0; i < 5; i++) await request(app).get('/?status=401').expect(401);
+        await request(app).get('/?status=200').expect(429);
+    });
+
     describe('Rate limit configuration', () => {
         it('should document authLimiter parameters', () => {
             // authLimiter configuration (from middleware/rateLimiter.js):
