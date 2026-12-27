@@ -58,12 +58,10 @@ describe('Admin Auth Middleware', () => {
         mockNext = jest.fn();
 
         // Clear environment
-        delete process.env.PRINT_AUTH_DEBUG;
     });
 
     afterEach(() => {
         jest.clearAllMocks();
-        delete process.env.PRINT_AUTH_DEBUG;
     });
 
     describe('createAdminAuth', () => {
@@ -157,53 +155,6 @@ describe('Admin Auth Middleware', () => {
                 adminAuth(mockReq, mockRes, mockNext);
 
                 expect(mockIsAuthenticated).toHaveBeenCalledWith(mockReq, mockRes, mockNext);
-            });
-
-            it('should log debug info when PRINT_AUTH_DEBUG is set', () => {
-                process.env.PRINT_AUTH_DEBUG = '1';
-                const adminAuth = createAdminAuth({
-                    isAuthenticated: mockIsAuthenticated,
-                    logger: mockLogger,
-                });
-
-                mockReq.headers.authorization = 'Bearer token';
-                mockReq.get.mockImplementation(h => {
-                    if (h.toLowerCase() === 'authorization') return 'Bearer token';
-                    return undefined;
-                });
-
-                adminAuth(mockReq, mockRes, mockNext);
-
-                expect(mockLogger.debug).toHaveBeenCalledWith(
-                    '[ADMIN AUTH DEBUG]',
-                    expect.objectContaining({
-                        env: 'test',
-                        path: '/api/admin/test',
-                    })
-                );
-            });
-
-            it('should not log any part of an API key', () => {
-                process.env.PRINT_AUTH_DEBUG = '1';
-                const adminAuth = createAdminAuth({
-                    isAuthenticated: mockIsAuthenticated,
-                    logger: mockLogger,
-                });
-
-                const longKey = 'abcdefghijklmnop';
-                mockReq.headers['x-api-key'] = longKey;
-                mockReq.get.mockImplementation(h => {
-                    if (h.toLowerCase() === 'x-api-key') return longKey;
-                    return undefined;
-                });
-
-                adminAuth(mockReq, mockRes, mockNext);
-
-                expect(mockLogger.debug).toHaveBeenCalledWith(
-                    '[ADMIN AUTH DEBUG]',
-                    expect.objectContaining({ hasApiKeyHeader: true })
-                );
-                expect(JSON.stringify(mockLogger.debug.mock.calls)).not.toMatch(/abcd|mnop/);
             });
 
             it('should handle empty string Authorization header', () => {
@@ -342,32 +293,6 @@ describe('Admin Auth Middleware', () => {
 
                 expect(mockAdminAuth).toHaveBeenCalledWith(mockReq, mockRes, mockNext);
             });
-
-            it('should log debug when PRINT_AUTH_DEBUG is set', () => {
-                process.env.PRINT_AUTH_DEBUG = '1';
-                const adminAuthDevices = createAdminAuthDevices({
-                    adminAuth: mockAdminAuth,
-                    logger: mockLogger,
-                });
-
-                mockReq.headers.authorization = 'Bearer token';
-                mockReq.get.mockImplementation(h => {
-                    if (h.toLowerCase() === 'authorization') return 'Bearer token';
-                    return undefined;
-                });
-                mockReq.method = 'GET';
-
-                adminAuthDevices(mockReq, mockRes, mockNext);
-
-                expect(mockLogger.debug).toHaveBeenCalledWith(
-                    '[ADMIN AUTH DEVICES BYPASS?]',
-                    'GET',
-                    '/api/admin/test',
-                    expect.objectContaining({
-                        hasAnyAuth: true,
-                    })
-                );
-            });
         });
     });
 
@@ -400,28 +325,6 @@ describe('Admin Auth Middleware', () => {
             expect(() => {
                 adminAuth(mockReq, mockRes, mockNext);
             }).not.toThrow();
-        });
-
-        it('should handle logger.debug throwing', () => {
-            process.env.PRINT_AUTH_DEBUG = '1';
-            mockLogger.debug.mockImplementation(() => {
-                throw new Error('Logger error');
-            });
-
-            const adminAuth = createAdminAuth({
-                isAuthenticated: mockIsAuthenticated,
-                logger: mockLogger,
-            });
-
-            mockReq.headers.authorization = 'Bearer token';
-            mockReq.get.mockReturnValue('Bearer token');
-
-            // Should not throw - error is caught
-            expect(() => {
-                adminAuth(mockReq, mockRes, mockNext);
-            }).not.toThrow();
-
-            expect(mockNext).toHaveBeenCalled();
         });
     });
 

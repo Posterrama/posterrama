@@ -30,7 +30,24 @@ const authLimiter = createRateLimiter(
     { skipSuccessfulRequests: true }
 );
 
+// Routes that read files or check a login, and that no page asks for in large numbers.
+// Generous, because behind a reverse proxy all displays can share one address.
+const requestLimiter = createRateLimiter(
+    60 * 1000,
+    1200,
+    'Too many requests from this IP, please try again later.'
+);
+
+// A wall of posters loads hundreds of files at once
+const mediaFileLimiter = createRateLimiter(
+    60 * 1000,
+    20000,
+    'Too many requests from this IP, please try again later.'
+);
+
 module.exports = {
+    requestLimiter,
+    mediaFileLimiter,
     createRateLimiter,
     authLimiter,
 };

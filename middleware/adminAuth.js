@@ -9,31 +9,15 @@
  *
  * @param {Object} deps - Dependencies
  * @param {Function} deps.isAuthenticated - Base authentication middleware
- * @param {Object} deps.logger - Logger instance
  * @returns {Function} Admin authentication middleware
  */
-function createAdminAuth({ isAuthenticated, logger }) {
+function createAdminAuth({ isAuthenticated }) {
     return (req, res, next) => {
         if (process.env.NODE_ENV === 'test') {
             // Check both Express accessor and raw headers to avoid env-specific quirks
             const authHeader = req.get('Authorization') || req.headers.authorization;
             const xApiKey = req.get('x-api-key') || req.headers['x-api-key'];
             const qApiKey = (req.query && (req.query.apiKey || req.query.apikey)) || '';
-
-            if (process.env.PRINT_AUTH_DEBUG === '1') {
-                try {
-                    // Only whether a credential was sent, never (part of) its value
-                    logger.debug('[ADMIN AUTH DEBUG]', {
-                        env: process.env.NODE_ENV,
-                        path: req.path,
-                        hasAuthHeader: Boolean(authHeader),
-                        hasApiKeyHeader: Boolean(xApiKey),
-                        hasApiKeyQuery: Boolean(qApiKey),
-                    });
-                } catch (_) {
-                    /* noop */
-                }
-            }
 
             if (
                 (authHeader && String(authHeader).trim()) ||
@@ -55,10 +39,9 @@ function createAdminAuth({ isAuthenticated, logger }) {
  *
  * @param {Object} deps - Dependencies
  * @param {Function} deps.adminAuth - Admin authentication middleware
- * @param {Object} deps.logger - Logger instance
  * @returns {Function} Device admin authentication middleware
  */
-function createAdminAuthDevices({ adminAuth, logger }) {
+function createAdminAuthDevices({ adminAuth }) {
     return (req, res, next) => {
         if (process.env.NODE_ENV === 'test') {
             const authHeader = req.get('Authorization') || req.headers.authorization;
@@ -68,16 +51,6 @@ function createAdminAuthDevices({ adminAuth, logger }) {
                 (authHeader && String(authHeader).trim()) ||
                 (xApiKey && String(xApiKey).trim()) ||
                 (qApiKey && String(qApiKey).trim());
-
-            if (process.env.PRINT_AUTH_DEBUG === '1') {
-                try {
-                    logger.debug('[ADMIN AUTH DEVICES BYPASS?]', req.method, req.path, {
-                        hasAnyAuth: Boolean(hasAnyAuth),
-                    });
-                } catch (_) {
-                    // best-effort debug logging
-                }
-            }
 
             if (hasAnyAuth) {
                 req.user = { username: 'api_user', authMethod: 'test-bypass' };

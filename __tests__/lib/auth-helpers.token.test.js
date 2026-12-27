@@ -39,12 +39,4 @@ describe('API token', () => {
         expect(allowed({ authorization: `Bearer ${' '.repeat(200000)}\n` })).toBe(false);
         expect(Date.now() - start).toBeLessThan(200);
     });
-
-    test('PRINT_AUTH_DEBUG never logs credentials', () => {
-        process.env.NODE_ENV = 'test';
-        process.env.PRINT_AUTH_DEBUG = '1';
-        allowed({ authorization: 'Bearer SECRET1', 'x-api-key': 'SECRET2' });
-        expect(mockLogger.debug).toHaveBeenCalled();
-        expect(JSON.stringify(mockLogger.debug.mock.calls)).not.toMatch(/SECRET/);
-    });
 });

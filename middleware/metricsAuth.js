@@ -20,8 +20,9 @@ const crypto = require('crypto');
  */
 function matchesToken(candidate, token) {
     if (typeof candidate !== 'string' || !candidate) return false;
-    const digest = value => crypto.createHash('sha256').update(value).digest();
-    return crypto.timingSafeEqual(digest(candidate), digest(token));
+    const given = Buffer.from(candidate);
+    const expected = Buffer.from(token);
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 /**

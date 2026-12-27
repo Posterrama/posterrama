@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 
 /**
  * Create metrics and testing router
@@ -213,7 +214,7 @@ module.exports = function createMetricsTestingRouter({ metricsManager, isAuthent
      *       200:
      *         description: Dashboard KPI metrics retrieved successfully
      */
-    router.get('/api/v1/metrics/dashboard-kpi', async (req, res) => {
+    router.get('/api/v1/metrics/dashboard-kpi', requestLimiter, async (req, res) => {
         const performanceMetrics = metricsManager.getPerformanceMetrics();
         const errorMetrics = metricsManager.getErrorMetrics();
         const systemMetrics = metricsManager.getSystemMetrics();

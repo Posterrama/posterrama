@@ -4,18 +4,19 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 const multer = require('multer');
-const fs = require('fs');
-const fsp = fs.promises;
+const path = require('path');
+const fsp = require('fs').promises;
 
 /** The type in the request comes from the client, so look at the first bytes of the file */
-async function isImage(file) {
-    const start = (await fsp.readFile(file)).subarray(0, 12);
-    return (
-        start.toString('latin1', 0, 4) === '\x89PNG' ||
-        start.toString('hex', 0, 3) === 'ffd8ff' ||
-        (start.toString('latin1', 0, 4) === 'RIFF' && start.toString('latin1', 8, 12) === 'WEBP')
-    );
+function imageExtension(data) {
+    if (data.toString('latin1', 0, 4) === '\x89PNG') return '.png';
+    if (data.toString('hex', 0, 3) === 'ffd8ff') return '.jpg';
+    if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') {
+        return '.webp';
+    }
+    return null;
 }
 
 /**
@@ -44,28 +45,9 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
     const router = express.Router();
 
     // Configure multer for small avatar uploads (PNG/JPEG/WebP; 2MB limit)
-    const avatarStorage = multer.diskStorage({
-        destination: function (_req, _file, cb) {
-            fs.mkdir(avatarDir, { recursive: true }, () => cb(null, avatarDir));
-        },
-        filename: function (req, file, cb) {
-            // Use a deterministic filename per user (session username) to keep one file
-            const username = (req.session?.user?.username || 'admin').replace(
-                /[^a-z0-9_-]+/gi,
-                '_'
-            );
-            const ext =
-                file.mimetype === 'image/png'
-                    ? '.png'
-                    : file.mimetype === 'image/webp'
-                      ? '.webp'
-                      : '.jpg';
-            cb(null, `${username}${ext}`);
-        },
-    });
-
     const avatarUpload = multer({
-        storage: avatarStorage,
+        // Checked before anything is written
+        storage: multer.memoryStorage(),
         limits: { fileSize: 2 * 1024 * 1024 },
         fileFilter: function (_req, file, cb) {
             const ok = ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype);
@@ -104,6 +86,7 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
     // @ts-ignore - Express router overload issue
     router.get(
         '/api/admin/profile/photo',
+        requestLimiter,
         adminAuth,
         async (/** @type {ProfileRequest} */ req, res) => {
             const username = req.session?.user?.username || 'admin';
@@ -146,18 +129,31 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
      *         description: Invalid input or unsupported file type
      */
     // @ts-ignore - Express router overload issue
-    router.post('/api/admin/profile/photo', adminAuth, (req, res, _next) => {
+    router.post('/api/admin/profile/photo', requestLimiter, adminAuth, (req, res, _next) => {
         avatarUpload.single('avatar')(req, res, async err => {
             if (err) {
                 return res.status(400).json({ error: err.message || 'Upload failed' });
             }
-            const { file } = /** @type {any} */ (req);
+            const { file, session } = /** @type {any} */ (req);
             if (!file) return res.status(400).json({ error: 'No file received' });
-            if (!(await isImage(file.path))) {
-                await fsp.unlink(file.path).catch(() => {});
+            const ext = imageExtension(file.buffer);
+            if (!ext) {
                 return res.status(400).json({ error: 'The file is not a PNG, JPEG or WebP image' });
             }
-            res.json({ success: true });
+            try {
+                const username = session?.user?.username || 'admin';
+                // One photo per user: the previous one can have another extension
+                let previous;
+                while ((previous = await getAvatarPath(username, avatarDir))) {
+                    await fsp.unlink(previous);
+                }
+                await fsp.mkdir(avatarDir, { recursive: true });
+                const name = username.replace(/[^a-z0-9_-]+/gi, '_') + ext;
+                await fsp.writeFile(path.join(avatarDir, name), file.buffer);
+                res.json({ success: true });
+            } catch (_) {
+                res.status(500).json({ error: 'Failed to save the photo' });
+            }
         });
     });
 
@@ -184,6 +180,7 @@ module.exports = function createProfilePhotoRouter({ adminAuth, getAvatarPath, a
      */
     router.delete(
         '/api/admin/profile/photo',
+        requestLimiter,
         // @ts-ignore - Express router overload issue
         adminAuth,
         async (/** @type {ProfileRequest} */ req, res) => {

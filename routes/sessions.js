@@ -3,6 +3,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 const { getDisplayAccess, toPublicSession } = require('./helpers/public-sessions');
 
 /** Whether the request carries admin credentials (which still have to be checked) */
@@ -10,11 +11,11 @@ function hasCredentials(req) {
     const authorization = String(req.headers.authorization || '');
     return Boolean(
         req.session?.user ||
-            // Basic auth belongs to a proxy in front of Posterrama
-            (authorization && !/^(basic|digest)\s/i.test(authorization)) ||
-            req.headers['x-api-key'] ||
-            req.query?.apiKey ||
-            req.query?.apikey
+        // Basic auth belongs to a proxy in front of Posterrama
+        (authorization && !/^(basic|digest)\s/i.test(authorization)) ||
+        req.headers['x-api-key'] ||
+        req.query?.apiKey ||
+        req.query?.apikey
     );
 }
 
@@ -161,7 +162,7 @@ module.exports = function createSessionsRouter({
      *       503:
      *         description: Sessions poller not initialized
      */
-    router.get('/api/plex/sessions', identify, sendSessions('plex'));
+    router.get('/api/plex/sessions', requestLimiter, identify, sendSessions('plex'));
 
     /**
      * @swagger
@@ -187,7 +188,7 @@ module.exports = function createSessionsRouter({
      *       503:
      *         description: Sessions poller not initialized
      */
-    router.get('/api/jellyfin/sessions', identify, sendSessions('jellyfin'));
+    router.get('/api/jellyfin/sessions', requestLimiter, identify, sendSessions('jellyfin'));
 
     return router;
 };
