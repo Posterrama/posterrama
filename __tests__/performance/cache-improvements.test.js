@@ -5,6 +5,7 @@
 
 const path = require('path');
 const fs = require('fs').promises;
+const { heapUsedMB } = require('../test-utils/heap');
 
 // Mock logger to avoid side effects
 jest.mock('../../utils/logger');
@@ -156,7 +157,7 @@ describe('Cache Performance Metrics', () => {
         const request = require('supertest');
         app = require('../../server.js');
 
-        const initialMemory = process.memoryUsage().heapUsed;
+        const initialMB = heapUsedMB();
 
         // Perform multiple cache operations
         for (let i = 0; i < 10; i++) {
@@ -164,19 +165,7 @@ describe('Cache Performance Metrics', () => {
             await request(app).get('/health').expect(200);
         }
 
-        // Force garbage collection if available
-        if (global.gc) {
-            global.gc();
-        }
-
-        const finalMemory = process.memoryUsage().heapUsed;
-        const memoryGrowth = finalMemory - initialMemory;
-        const memoryGrowthMB = memoryGrowth / 1024 / 1024;
-
-        // Note: Memory growth can vary in test environment, skip strict memory checking
-        // In manual testing we confirmed cache cleanup works properly
-        console.log(`Memory growth: ${memoryGrowthMB.toFixed(2)}MB`);
-        expect(memoryGrowthMB).toBeLessThan(50); // Very lenient threshold for test stability
+        expect(heapUsedMB() - initialMB).toBeLessThan(50);
     });
 });
 

@@ -3,6 +3,8 @@
  * Tests to ensure proper cleanup of intervals, timers, and resources
  */
 
+const { heapUsedMB } = require('../test-utils/heap');
+
 // Mock logger to avoid side effects
 jest.mock('../../utils/logger');
 
@@ -140,7 +142,7 @@ describe('Memory Leak Prevention', () => {
     test('should prevent memory leaks in repeated operations', async () => {
         app = require('../../server.js');
 
-        const initialMemory = process.memoryUsage().heapUsed;
+        const initialMB = heapUsedMB();
 
         // Simulate multiple cleanup cycles
         for (let i = 0; i < 3; i++) {
@@ -148,12 +150,8 @@ describe('Memory Leak Prevention', () => {
             await new Promise(resolve => setTimeout(resolve, 10));
         }
 
-        const finalMemory = process.memoryUsage().heapUsed;
-        const memoryGrowth = finalMemory - initialMemory;
-        const memoryGrowthMB = memoryGrowth / 1024 / 1024;
-
         // Memory growth should be reasonable (less than 50MB for multiple cycles)
-        expect(memoryGrowthMB).toBeLessThan(50);
+        expect(heapUsedMB() - initialMB).toBeLessThan(50);
     });
 
     test('should handle graceful shutdown without throwing', () => {
