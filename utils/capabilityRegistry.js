@@ -2000,8 +2000,10 @@ class CapabilityRegistry {
                 }
 
                 try {
-                    const poller = global.__posterramaSessionsPoller;
-                    const sessions = poller?.getSessions?.()?.sessions || [];
+                    const sessions = [
+                        global.__posterramaSessionsPoller,
+                        global.__posterramaJellyfinSessionsPoller,
+                    ].flatMap(poller => poller?.getSessions?.()?.sessions || []);
                     sessions.forEach(s => {
                         const u = s?.User?.title || s?.username;
                         if (u) users.push(String(u).trim());

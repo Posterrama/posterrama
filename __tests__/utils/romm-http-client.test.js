@@ -247,9 +247,27 @@ describe('RommHttpClient', () => {
 
             expect(axios).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    url: 'http://localhost:8080/api/roms?platform_id=1',
+                    url: 'http://localhost:8080/api/roms?platform_id=1&platform_ids=1',
                 })
             );
+        });
+
+        it('should look up the id of a platform given by slug', async () => {
+            client.getPlatforms = jest.fn().mockResolvedValue([{ slug: 'snes', id: 7 }]);
+
+            await client.getRoms({ platform_id: 'snes' });
+            expect(axios).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    url: 'http://localhost:8080/api/roms?platform_id=7&platform_ids=7',
+                })
+            );
+            axios.mockClear();
+            await expect(client.getRoms({ platform_id: 'gone' })).resolves.toEqual({
+                items: [],
+                total: 0,
+            });
+            expect(axios).not.toHaveBeenCalled();
+            expect(client.getPlatforms).toHaveBeenCalledTimes(1);
         });
 
         it('should fetch ROMs with pagination', async () => {

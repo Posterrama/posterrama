@@ -95,20 +95,9 @@ class MqttBridge extends EventEmitter {
         }
 
         try {
-            // Support both flat and nested config structures
-            // If broker is a string (flat), use it directly
-            // If broker is an object (nested), use broker.host
-            const brokerHost =
-                typeof this.config.broker === 'string'
-                    ? this.config.broker
-                    : this.config.broker?.host || 'localhost';
-            const brokerPort =
-                typeof this.config.broker === 'object'
-                    ? this.config.broker.port || 1883
-                    : this.config.port || 1883;
-
+            const { host, port } = this._brokerAddress();
             logger.info('🔌 Initializing MQTT bridge...', {
-                broker: `${brokerHost}:${brokerPort}`,
+                broker: `${host}:${port}`,
                 discovery: this.config.discovery?.enabled || false,
             });
 
@@ -131,21 +120,36 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
+     * Address of the broker. The host may be written as host, host:port, mqtt://host[:port] or
+     * mqtts://host[:port], as in the connection test. Port 8883 means TLS.
+     */
+    _brokerAddress() {
+        const broker = this.config?.broker;
+        const settings = typeof broker === 'string' ? { host: broker } : broker || {};
+        const text = String(settings.host || 'localhost').trim();
+        let host = text;
+        let port = Number(settings.port || this.config?.port || 1883);
+        let scheme = settings.tls || this.config?.tls ? 'mqtts' : null;
+        try {
+            const url = new URL(text.includes('://') ? text : `mqtt://${text}`);
+            if (/^(mqtts|ssl|tls):$/.test(url.protocol)) scheme = 'mqtts';
+            else if (text.includes('://')) scheme = scheme || 'mqtt';
+            host = url.hostname || text;
+            port = Number(url.port) || port;
+        } catch {
+            // Not a URL, use as it is
+        }
+        return { scheme: scheme || (port === 8883 ? 'mqtts' : 'mqtt'), host, port };
+    }
+
+    /**
      * Connect to MQTT broker. Resolves when the first attempt has succeeded or failed: a broker
      * that is not up yet is no reason to give up, the client keeps trying in the background.
      */
     async connect() {
         return new Promise(resolve => {
-            // Support both flat and nested config structures
-            const brokerHost =
-                typeof this.config.broker === 'string'
-                    ? this.config.broker
-                    : this.config.broker?.host || 'localhost';
-            const brokerPort =
-                typeof this.config.broker === 'object'
-                    ? this.config.broker.port || 1883
-                    : this.config.port || 1883;
-            const brokerUrl = `mqtt://${brokerHost}:${brokerPort}`;
+            const { scheme, host, port } = this._brokerAddress();
+            const brokerUrl = `${scheme}://${host}:${port}`;
 
             const options = /** @type {import('mqtt').IClientOptions} */ ({
                 clientId: `posterrama_${Date.now()}`,
@@ -175,13 +179,9 @@ class MqttBridge extends EventEmitter {
                 options.username = username;
             }
 
-            if (password) {
+            // MQTT has no password without a username: the client would hang without an error
+            if (username && password) {
                 options.password = password;
-            }
-
-            // TLS support
-            if (this.config.broker?.tls || this.config.tls) {
-                options.protocol = 'mqtts';
             }
 
             logger.debug('Connecting to MQTT broker...', {
@@ -1179,15 +1179,7 @@ class MqttBridge extends EventEmitter {
     getStats() {
         const uptime = this.startTime ? Math.floor((Date.now() - this.startTime) / 1000) : 0;
 
-        // Support both flat and nested config structures
-        const brokerHost =
-            typeof this.config?.broker === 'string'
-                ? this.config.broker
-                : this.config?.broker?.host || 'localhost';
-        const brokerPort =
-            typeof this.config?.broker === 'object'
-                ? this.config.broker.port || 1883
-                : this.config?.port || 1883;
+        const { host, port } = this._brokerAddress();
 
         return {
             ...this.stats,
@@ -1196,9 +1188,9 @@ class MqttBridge extends EventEmitter {
             discoveries_published: this.discoveryPublished.size,
             uptime_seconds: uptime,
             broker: {
-                host: brokerHost,
-                port: brokerPort,
-                username: this.config?.username || null,
+                host,
+                port,
+                username: this.config?.broker?.username || this.config?.username || null,
             },
             discovery: {
                 enabled: this.config?.discovery?.enabled !== false,

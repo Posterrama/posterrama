@@ -377,4 +377,23 @@ describe('RommSource', () => {
             expect(logger.debug).toHaveBeenCalled();
         });
     });
+
+    test('uses the own cover and the current field names of RomM 5', () => {
+        const source = new RommSource({ name: 'My RomM' }, jest.fn(), false);
+        const item = source.processRomItem({
+            id: 4,
+            name: 'Metro Drift',
+            url_cover: '',
+            path_cover_large: '/assets/romm/resources/roms/3/4/cover/big.jpg?ts=1 2',
+            platform_display_name: 'Nintendo Switch',
+        });
+        expect(item.posterUrl).toBe(
+            '/image?server=My%20RomM&path=%2Fassets%2Fromm%2Fresources%2Froms%2F3%2F4%2Fcover%2Fbig.jpg%3Fts%3D1%202'
+        );
+        expect(item.platform).toBe('Nintendo Switch');
+        expect(RommSource.coverUrl({ url_cover: 'https://images.igdb.com/x.jpg' }, 'r')).toBe(
+            'https://images.igdb.com/x.jpg'
+        );
+        expect(RommSource.coverUrl({}, 'r')).toBeNull();
+    });
 });

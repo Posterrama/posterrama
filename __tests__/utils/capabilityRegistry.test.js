@@ -41,6 +41,27 @@ describe('Capability Registry', () => {
         expect(patch).not.toHaveBeenCalled();
     });
 
+    test('offers viewers of both servers, and a way back to the global setting', async () => {
+        const poller = username => ({ getSessions: () => ({ sessions: [{ username }] }) });
+        global.__posterramaSessionsPoller = poller('plexfan');
+        global.__posterramaJellyfinSessionsPoller = poller('jellyfan');
+        try {
+            capabilityRegistry.init();
+            const user = capabilityRegistry.get('settings.cinema.nowPlaying.filterUser');
+            const device = { settingsOverride: {} };
+            expect(user.optionsGetter(device)).toEqual(['global', 'jellyfan', 'plexfan']);
+            expect(user.stateGetter(device)).toBe('global');
+            expect(
+                capabilityRegistry.get('settings.cinema.nowPlaying.priority').stateGetter({
+                    settingsOverride: { cinema: { nowPlaying: { priority: 'user' } } },
+                })
+            ).toBe('user');
+        } finally {
+            delete global.__posterramaSessionsPoller;
+            delete global.__posterramaJellyfinSessionsPoller;
+        }
+    });
+
     test('the previous button sends the command that displays know', async () => {
         const wsHub = require('../../utils/wsHub');
         capabilityRegistry.init();

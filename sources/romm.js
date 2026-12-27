@@ -185,6 +185,18 @@ class RommSource {
     }
 
     /**
+     * Cover of a game: the address at the metadata provider, or through the image proxy when RomM
+     * only has the file (uploaded, or found next to the game)
+     */
+    static coverUrl(rom, serverName) {
+        if (rom.url_cover) return rom.url_cover;
+        const path = rom.path_cover_large || rom.path_cover_small;
+        return path?.startsWith('/')
+            ? `/image?server=${encodeURIComponent(serverName)}&path=${encodeURIComponent(path)}`
+            : null;
+    }
+
+    /**
      * Process RomM ROM item to Posterrama format
      * @param {Object} rom - RomM ROM object
      * @returns {Object} Posterrama media item
@@ -271,6 +283,8 @@ class RommSource {
             };
         }
 
+        const coverUrl = RommSource.coverUrl(rom, serverName);
+
         return {
             // Core identification
             id: sourceId,
@@ -285,16 +299,20 @@ class RommSource {
             serverName: serverName,
 
             // Images
-            poster: rom.url_cover || null,
-            posterUrl: rom.url_cover || null,
-            thumb: rom.url_cover || null,
-            thumbnailUrl: rom.url_cover || null,
+            poster: coverUrl,
+            posterUrl: coverUrl,
+            thumb: coverUrl,
+            thumbnailUrl: coverUrl,
             backgroundUrl: null, // RomM doesn't have background images for ROMs
             clearLogoUrl: null,
             screenshots: rom.merged_screenshots || [],
 
             // Game-specific fields
-            platform: rom.platform_name || 'Unknown',
+            platform:
+                rom.platform_custom_name ||
+                rom.platform_name ||
+                rom.platform_display_name ||
+                'Unknown',
             platformId: rom.platform_id,
             platformSlug: rom.platform_slug || null,
             platformDisplayName: rom.platform_display_name || rom.platform_name || null,
@@ -419,7 +437,7 @@ class RommSource {
             userScreenshots: rom.user_screenshots || [],
 
             // Sibling ROMs (different regions/versions of same game)
-            siblings: rom.siblings || [],
+            siblings: rom.siblings || rom.sibling_roms || [],
 
             // Provider-specific metadata (full objects for advanced use)
             igdbMetadata: igdbData,

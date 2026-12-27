@@ -289,7 +289,14 @@ class RommHttpClient {
     async getRoms(params = {}) {
         const queryParams = new URLSearchParams();
 
-        if (params.platform_id) queryParams.append('platform_id', params.platform_id);
+        if (params.platform_id) {
+            const platformId = await this._resolvePlatformId(params.platform_id);
+            if (platformId === null) return { items: [], total: 0 };
+            // Newer RomM versions renamed this parameter too. Without it every platform would
+            // return all games.
+            queryParams.append('platform_id', String(platformId));
+            queryParams.append('platform_ids', String(platformId));
+        }
         if (params.search_term) queryParams.append('search_term', params.search_term);
         if (params.favourite !== undefined) {
             // Newer RomM versions renamed this parameter; unknown parameters are ignored
@@ -307,6 +314,24 @@ class RommHttpClient {
         const path = query ? `/api/roms?${query}` : '/api/roms';
 
         return this.request('GET', path);
+    }
+
+    /**
+     * The configuration stores platforms by slug, the API only takes numbers
+     * @param {string|number} platform - Id or slug
+     * @returns {Promise<number|null>} Id, or null for an unknown platform
+     */
+    async _resolvePlatformId(platform) {
+        if (/^\d+$/.test(String(platform))) return Number(platform);
+        this.platformIds ??= this.getPlatforms().then(
+            platforms => new Map(platforms.map(p => [p.slug, p.id]))
+        );
+        try {
+            return (await this.platformIds).get(platform) ?? null;
+        } catch (error) {
+            this.platformIds = null; // Try again next time
+            throw error;
+        }
     }
 
     /**
