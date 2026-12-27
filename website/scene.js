@@ -6,6 +6,7 @@
  */
 
 const TILE_COUNT = 96;
+const MAX_PIXELS = 9e6;
 const POSTER_H = 1.5;
 const FLOOR = -2.6;
 const FLOATS = 17;
@@ -271,13 +272,15 @@ export class Room {
         this.start = performance.now();
         this.ready = new Float32Array(posters.length);
         this.loaded = new Uint8Array(posters.length);
-        this.scale = Math.min(window.devicePixelRatio || 1, 1.75);
+        this.quality = 1;
         this.slow = 0;
+        this.fast = 0;
+        this.drops = 0;
         this.sharpLayer = -9;
         this.wideMix = 0;
         this.wideAt = 0;
         this.wideIndex = 0;
-        this.sizeLimit = Math.min(window.innerWidth, window.innerHeight) < 600 ? 0.5 : 1;
+        this.small = Math.min(window.innerWidth, window.innerHeight) < 600;
 
         const r = random(4242);
         this.tiles = Array.from({ length: TILE_COUNT }, (_, i) => ({
@@ -363,8 +366,8 @@ export class Room {
             if (aniso) gl.texParameterf(target, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
             return t;
         };
-        const w = (this.layerW = 512 * this.sizeLimit);
-        const h = (this.layerH = 768 * this.sizeLimit);
+        const w = (this.layerW = this.small ? 768 : 1024);
+        const h = (this.layerH = w * 1.5);
         texture(0, gl.TEXTURE_2D_ARRAY);
         gl.texStorage3D(
             gl.TEXTURE_2D_ARRAY,
@@ -411,7 +414,7 @@ export class Room {
             try {
                 const img = await this.image(`posters/${poster.slug}.webp`);
                 let source = img;
-                if (this.sizeLimit !== 1) {
+                if (this.small) {
                     source = document.createElement('canvas');
                     source.width = this.layerW;
                     source.height = this.layerH;
@@ -495,8 +498,11 @@ export class Room {
     resize() {
         const w = this.canvas.clientWidth;
         const h = this.canvas.clientHeight;
-        this.canvas.width = Math.round(w * this.scale);
-        this.canvas.height = Math.round(h * this.scale);
+        // Every pixel of the screen, up to what a normal graphics card draws at 60 frames a second
+        const full = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (w * h)));
+        const scale = Math.max(Math.min(full, 0.75), full * this.quality);
+        this.canvas.width = Math.round(w * scale);
+        this.canvas.height = Math.round(h * scale);
         this.aspect = w / h;
         this.width = w;
         this.height = h;
@@ -1013,13 +1019,27 @@ export class Room {
     frame(now) {
         const gl = this.gl;
         const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
-        // Give up some sharpness on slow machines rather than stutter
-        if (this.last && now - this.last > 34) this.slow++;
-        else this.slow = Math.max(0, this.slow - 0.5);
-        if (this.slow > 45 && this.scale > 0.8) {
-            this.scale = Math.max(0.75, this.scale * 0.75);
-            this.slow = 0;
-            this.resize();
+        // Give up some sharpness on slow machines rather than stutter,
+        // and take it back when there is room. Loading and hidden tabs say nothing about speed.
+        const gap = now - (this.last || now);
+        if (now - this.start > 5000 && gap < 250) {
+            if (gap > 34) {
+                this.slow++;
+                this.fast = 0;
+            } else {
+                this.slow = Math.max(0, this.slow - 0.5);
+                this.fast++;
+            }
+            if (this.slow > 45 && this.quality > 0.4) {
+                this.quality *= 0.8;
+                this.drops++;
+                this.slow = 0;
+                this.resize();
+            } else if (this.fast > 1200 && this.quality < 1 && this.drops < 3) {
+                this.quality = Math.min(1, this.quality / 0.8);
+                this.fast = 0;
+                this.resize();
+            }
         }
         this.last = now;
 
