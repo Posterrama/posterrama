@@ -1124,7 +1124,7 @@ app.get('/metrics', metricsAuth, async (req, res) => {
 // Rate limiters removed from general endpoints (/api/*, /get-media, /image) as they caused
 // 429 errors during normal usage. Posterrama is a private application with trusted clients.
 // Retained only for critical device management endpoints to prevent abuse.
-const { createRateLimiter, authLimiter } = require('./middleware/rateLimiter');
+const { createRateLimiter, authLimiter, requestLimiter } = require('./middleware/rateLimiter');
 
 // Lightweight template injection for admin.html to stamp asset version
 // EXTRACTED to routes/frontend-pages.js
@@ -2159,21 +2159,11 @@ app.use(express.json({ limit: '10mb' })); // For parsing JSON payloads
 app.use('/api/admin', require('./middleware/text-fields')());
 
 app.use(requestLoggingMiddleware());
-// In test environment, optionally log requests; only seed session for safe idempotent reads (GET/HEAD)
-if (env.server.nodeEnv === 'test') {
-    app.use((req, _res, next) => {
-        if (env.logging.printAuthDebug) {
-            // Replaced raw console.log with logger.debug (pre-review enforcement)
-            logger.debug('[REQ]', req.method, req.path, 'Auth:', !!req.headers.authorization);
-        }
-        next();
-    });
-}
 // Admin guard alias (module-scope so routes outside feature blocks can use it)
 const adminAuth = /** @type {import('express').RequestHandler} */ (
-    createAdminAuth({ isAuthenticated, logger })
+    createAdminAuth({ isAuthenticated })
 );
-const adminAuthDevices = createAdminAuthDevices({ adminAuth, logger });
+const adminAuthDevices = createAdminAuthDevices({ adminAuth });
 
 // --- Profile Photo (Avatar) Routes ---
 // Modularized profile photo upload/retrieval/deletion
@@ -2380,7 +2370,7 @@ const cspReportJson = express.json({
  *         description: Failed to fetch music libraries
  */
 // @ts-ignore - Express router overload with middleware
-app.get('/api/admin/plex/music-libraries', adminAuth, async (req, res) => {
+app.get('/api/admin/plex/music-libraries', requestLimiter, adminAuth, async (req, res) => {
     try {
         // Find enabled Plex server
         const plexServer = (config.mediaServers || []).find(s => s.enabled && s.type === 'plex');
@@ -2440,7 +2430,7 @@ app.get('/api/admin/plex/music-libraries', adminAuth, async (req, res) => {
  *         description: Failed to fetch genres
  */
 // @ts-ignore - Express router overload with middleware
-app.get('/api/admin/plex/music-genres', adminAuth, async (req, res) => {
+app.get('/api/admin/plex/music-genres', requestLimiter, adminAuth, async (req, res) => {
     try {
         const { library } = req.query;
 
@@ -2531,7 +2521,7 @@ app.get('/api/admin/plex/music-genres', adminAuth, async (req, res) => {
  *         description: Failed to fetch artists
  */
 // @ts-ignore - Express router overload with middleware
-app.get('/api/admin/plex/music-artists', adminAuth, async (req, res) => {
+app.get('/api/admin/plex/music-artists', requestLimiter, adminAuth, async (req, res) => {
     try {
         const { library, limit = 100, offset = 0 } = req.query;
 
@@ -2680,7 +2670,7 @@ app.get('/api-docs/swagger.json', (req, res) => {
 });
 
 // Scalar API documentation (modern interactive docs with Try It functionality)
-app.get('/api-docs', (req, res) => {
+app.get('/api-docs', requestLimiter, (req, res) => {
     res.sendFile(path.join(publicDir, 'api-docs-scalar.html'));
 });
 

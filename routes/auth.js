@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 const bcrypt = require('bcrypt');
 const speakeasy = require('speakeasy');
 const qrcode = require('qrcode');
@@ -80,7 +81,7 @@ module.exports = function createAuthRouter({
      *       302:
      *         description: Redirects to admin panel if setup is already complete
      */
-    router.get('/setup', (/** @type {RequestWithSession} */ req, res) => {
+    router.get('/setup', requestLimiter, (/** @type {RequestWithSession} */ req, res) => {
         // If setup is already done, normally redirect to /admin
         // But if the completion flag is present, serve the setup page so it can show the completion message
         const hasCompleteFlag = typeof req.query?.complete !== 'undefined';

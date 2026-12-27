@@ -295,7 +295,6 @@ const logging = {
     testSilent: getBoolean('TEST_SILENT'),
 
     /** Print auth debug messages */
-    printAuthDebug: getBoolean('PRINT_AUTH_DEBUG'),
 
     /** Enable device SSE debugging */
     debugDeviceSSE: getBoolean('DEBUG_DEVICE_SSE'),

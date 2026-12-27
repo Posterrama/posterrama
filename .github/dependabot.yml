@@ -11,6 +11,13 @@ updates:
               update-types: [minor, patch]
               # Before 1.0 a minor version can break things; 0.35 needs Node 20.9
               exclude-patterns: [sharp]
+      ignore:
+          # From 30 on it needs Node 22.22.2, while Posterrama supports 22.13
+          - dependency-name: jsdom
+            versions: ['>=30']
+          # Jest cannot load 15, and it needs Node 22.20
+          - dependency-name: nock
+            versions: ['>=15']
 
     - package-ecosystem: github-actions
       directory: /

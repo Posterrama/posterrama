@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 
 /**
  * @typedef {Object} QRRequestExtensions
@@ -66,6 +67,7 @@ module.exports = function createQRRouter({ isAuthenticated }) {
      */
     router.get(
         '/api/qr',
+        requestLimiter,
         (/** @type {QRRequest} */ req, res, next) => {
             // Allow unauthenticated access for device setup (QR codes in pairing modal)
             // But still pass through authentication for logged-in admin users

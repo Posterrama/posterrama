@@ -369,7 +369,29 @@
     ];
 
     // Settings without a control in this form. They are saved back unchanged.
-    const stored = { ambilight: undefined, hideAllUI: undefined, selectedPreset: '' };
+    const stored = { selectedPreset: '' };
+
+    function collectAmbilight() {
+        const strength = parseInt($('#cinemaAmbilightStrength')?.value, 10);
+        return {
+            enabled: $('#cinemaAmbilightEnabled')?.checked !== false,
+            strength: Number.isFinite(strength) ? strength : 60,
+        };
+    }
+
+    function applyAmbilight({ enabled, strength }) {
+        setFieldValue($('#cinemaAmbilightEnabled'), enabled !== false);
+        setFieldValue($('#cinemaAmbilightStrength'), strength ?? 60, 'input');
+        syncAmbilightRow();
+    }
+
+    function syncAmbilightRow() {
+        const row = $('#cinemaAmbilightStrengthRow');
+        if (row) row.style.display = $('#cinemaAmbilightEnabled')?.checked ? '' : 'none';
+    }
+
+    // "Next poster" used to be an option of its own, next to a "never" that did the same
+    const reshowValue = value => (!value || value === 'nextposter' ? 'never' : value);
 
     // Local working state for user presets (shared between header and footer)
     let userTextPresets = [];
@@ -1505,6 +1527,8 @@
         $('#cinemaContrast') && ($('#cinemaContrast').value = globalEffects.contrast || 100);
         $('#cinemaBrightness') && ($('#cinemaBrightness').value = globalEffects.brightness || 100);
 
+        $('#cinemaPosterOnly') && ($('#cinemaPosterOnly').checked = !!globalEffects.hideAllUI);
+
         // Global Typography controls
         $('#cinemaGlobalFont') &&
             ($('#cinemaGlobalFont').value = globalEffects.fontFamily || 'cinematic');
@@ -1533,6 +1557,12 @@
         $('#cinemaBackgroundMode') && ($('#cinemaBackgroundMode').value = bg.mode || 'solid');
         $('#cinemaBackgroundBlur') && ($('#cinemaBackgroundBlur').value = bg.blurAmount || 20);
         $('#cinemaVignette') && ($('#cinemaVignette').value = bg.vignette || 'subtle');
+        $('#cinemaAmbilightEnabled') &&
+            ($('#cinemaAmbilightEnabled').checked = c.ambilight?.enabled !== false);
+        $('#cinemaAmbilightStrength') &&
+            ($('#cinemaAmbilightStrength').value = c.ambilight?.strength ?? 60);
+        $('#cinemaAmbilightEnabled')?.addEventListener('change', syncAmbilightRow);
+        syncAmbilightRow();
 
         // Poster controls
         const poster = c.poster || {};
@@ -1714,6 +1744,8 @@
         $('#cinemaShowGenre') && ($('#cinemaShowGenre').checked = !!meta.showGenre);
         $('#cinemaShowDirector') && ($('#cinemaShowDirector').checked = !!meta.showDirector);
         $('#cinemaShowStudioLogo') && ($('#cinemaShowStudioLogo').checked = !!meta.showStudioLogo);
+        $('#cinemaShowCast') && ($('#cinemaShowCast').checked = !!meta.showCast);
+        $('#cinemaShowPlot') && ($('#cinemaShowPlot').checked = !!meta.showPlot);
 
         // Layout preset
         $('#cinemaMetadataLayout') &&
@@ -1742,11 +1774,10 @@
         $('#cinemaTrailerDelay') && ($('#cinemaTrailerDelay').value = trailer.delay ?? 5);
         $('#cinemaTrailerMuted') && ($('#cinemaTrailerMuted').checked = trailer.muted !== false);
         $('#cinemaTrailerLoop') && ($('#cinemaTrailerLoop').checked = trailer.loop !== false);
-        $('#cinemaTrailerQuality') &&
-            ($('#cinemaTrailerQuality').value = trailer.quality || 'default');
         $('#cinemaTrailerAutohide') &&
             ($('#cinemaTrailerAutohide').value = trailer.autohide || 'never');
-        $('#cinemaTrailerReshow') && ($('#cinemaTrailerReshow').value = trailer.reshow || 'never');
+        $('#cinemaTrailerReshow') &&
+            ($('#cinemaTrailerReshow').value = reshowValue(trailer.reshow));
 
         // Show/hide re-show row based on autohide value
         const reshowRow = $('#cinemaTrailerReshowRow');
@@ -2089,6 +2120,7 @@
             { id: 'cinemaGlobalTstIntensity', suffix: '%', min: 10, max: 100 },
             { id: 'cinemaMetadataOpacity', suffix: '%', min: 0, max: 100 },
             { id: 'cinemaBackgroundBlur', suffix: 'px', min: 5, max: 50 },
+            { id: 'cinemaAmbilightStrength', suffix: '%', min: 0, max: 100 },
             { id: 'cinemaPosterTransition', suffix: 's', min: 0.5, max: 5 },
             { id: 'cinemaFrameWidth', suffix: 'px', min: 2, max: 20 },
             { id: 'cinemaQRSize', suffix: '%', min: 60, max: 200 },
@@ -2724,7 +2756,7 @@
                 tintColor: $('#cinemaTintColor')?.value || '#ff6b00',
                 contrast: parseInt($('#cinemaContrast')?.value || '100', 10),
                 brightness: parseInt($('#cinemaBrightness')?.value || '100', 10),
-                hideAllUI: !!stored.hideAllUI,
+                hideAllUI: !!$('#cinemaPosterOnly')?.checked,
             },
             typography: {
                 fontFamily: $('#cinemaGlobalFont')?.value || 'cinematic',
@@ -2744,6 +2776,8 @@
                 showGenre: !!$('#cinemaShowGenre')?.checked,
                 showDirector: !!$('#cinemaShowDirector')?.checked,
                 showStudioLogo: !!$('#cinemaShowStudioLogo')?.checked,
+                showCast: !!$('#cinemaShowCast')?.checked,
+                showPlot: !!$('#cinemaShowPlot')?.checked,
                 specs: {
                     showResolution: $('#cinemaShowResolution')?.checked !== false,
                     showAudio: $('#cinemaShowAudio')?.checked !== false,
@@ -2763,7 +2797,6 @@
                     delay: parseInt($('#cinemaTrailerDelay')?.value || '5', 10),
                     muted: $('#cinemaTrailerMuted')?.checked !== false,
                     loop: $('#cinemaTrailerLoop')?.checked !== false,
-                    quality: $('#cinemaTrailerQuality')?.value || 'default',
                     autohide: $('#cinemaTrailerAutohide')?.value || 'never',
                     reshow: $('#cinemaTrailerReshow')?.value || 'never',
                 },
@@ -2806,7 +2839,7 @@
                     tonSurTonIntensity: parseInt($('#cin-f-tst-intensity')?.value || '45', 10),
                 },
             },
-            ...(stored.ambilight && { ambilight: stored.ambilight }),
+            ambilight: collectAmbilight(),
             // Orientation
             orientation: $('#cinemaOrientation')?.value || 'auto',
         };
@@ -2901,6 +2934,8 @@
             setFieldValue($('#cinemaShowGenre'), !!meta.showGenre);
             setFieldValue($('#cinemaShowDirector'), !!meta.showDirector);
             setFieldValue($('#cinemaShowStudioLogo'), !!meta.showStudioLogo);
+            setFieldValue($('#cinemaShowCast'), !!meta.showCast);
+            setFieldValue($('#cinemaShowPlot'), !!meta.showPlot);
             // Specs
             if (meta.specs) {
                 setFieldValue($('#cinemaShowResolution'), meta.specs.showResolution !== false);
@@ -2926,9 +2961,8 @@
                     setFieldValue($('#cinemaTrailerDelay'), t.delay, 'input');
                 setFieldValue($('#cinemaTrailerMuted'), t.muted !== false);
                 setFieldValue($('#cinemaTrailerLoop'), t.loop !== false);
-                if (t.quality) setFieldValue($('#cinemaTrailerQuality'), t.quality);
                 if (t.autohide) setFieldValue($('#cinemaTrailerAutohide'), t.autohide);
-                if (t.reshow) setFieldValue($('#cinemaTrailerReshow'), t.reshow);
+                if (t.reshow) setFieldValue($('#cinemaTrailerReshow'), reshowValue(t.reshow));
             }
             // QR Code settings
             if (promo.qrCode) {
@@ -2983,7 +3017,7 @@
         }
 
         // Ambilight has no controls; keep the value for the next save
-        if (preset.ambilight) stored.ambilight = preset.ambilight;
+        if (preset.ambilight) applyAmbilight(preset.ambilight);
 
         // Apply orientation
         if (preset.orientation) {
@@ -3319,7 +3353,8 @@
                 showGenre: !!$('#cinemaShowGenre')?.checked,
                 showDirector: !!$('#cinemaShowDirector')?.checked,
                 showStudioLogo: !!$('#cinemaShowStudioLogo')?.checked,
-                position: 'bottom',
+                showCast: !!$('#cinemaShowCast')?.checked,
+                showPlot: !!$('#cinemaShowPlot')?.checked,
                 specs: {
                     showResolution: $('#cinemaShowResolution')?.checked !== false,
                     showAudio: $('#cinemaShowAudio')?.checked !== false,
@@ -3338,7 +3373,6 @@
                     delay: parseInt($('#cinemaTrailerDelay')?.value || '5', 10),
                     muted: $('#cinemaTrailerMuted')?.checked !== false,
                     loop: $('#cinemaTrailerLoop')?.checked !== false,
-                    quality: $('#cinemaTrailerQuality')?.value || 'default',
                     autohide: $('#cinemaTrailerAutohide')?.value || 'never',
                     reshow: $('#cinemaTrailerReshow')?.value || 'never',
                 },
@@ -3355,7 +3389,7 @@
                 tintColor: $('#cinemaTintColor')?.value || '#ff6b00',
                 contrast: parseInt($('#cinemaContrast')?.value || '100', 10),
                 brightness: parseInt($('#cinemaBrightness')?.value || '100', 10),
-                hideAllUI: !!stored.hideAllUI,
+                hideAllUI: !!$('#cinemaPosterOnly')?.checked,
                 // Global typography master controls
                 fontFamily: $('#cinemaGlobalFont')?.value || 'cinematic',
                 textColorMode: $('#cinemaGlobalTextColorMode')?.value || 'custom',
@@ -3473,7 +3507,7 @@
             orientation,
             header,
             footer,
-            ...(stored.ambilight && { ambilight: stored.ambilight }),
+            ambilight: collectAmbilight(),
             nowPlaying,
             rotationIntervalMinutes,
             presets,
@@ -3484,8 +3518,6 @@
     // Show a cinema config in all controls of the Cinema cards
     function mountControls(cinema) {
         workingState = { presets: {} };
-        stored.ambilight = cinema?.ambilight;
-        stored.hideAllUI = cinema?.globalEffects?.hideAllUI;
         const cfg = { cinema: cinema || {} };
         mountHeader($('#cinema-header-mount'), cfg);
         mountFooter($('#cinema-footer-mount'), cfg);

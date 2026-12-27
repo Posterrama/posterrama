@@ -3,7 +3,6 @@
  * Server configuration management and connection testing endpoints
  */
 
-const crypto = require('crypto');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -985,10 +984,7 @@ module.exports = function createAdminConfigRouter({
             }
 
             // Check cache first (use hostname+port+token as key)
-            const cacheKey = crypto
-                .createHash('sha256')
-                .update(`${hostname}:${port}:${token}`)
-                .digest('hex');
+            const cacheKey = `${hostname}:${port}:${token}`;
             const cached = plexLibrariesCache.get(cacheKey);
             if (cached && Date.now() - cached.timestamp < PLEX_LIBRARIES_CACHE_TTL) {
                 if (isDebug) logger.debug('[Plex Libraries] Returning cached result');
@@ -1397,9 +1393,7 @@ module.exports = function createAdminConfigRouter({
             logger.info('[RomM Test] Request received:', {
                 url,
                 username: username ? '***' : undefined,
-                hasPassword: !!password,
                 insecureHttps,
-                usedStoredPassword: !!password && isSecretPlaceholder(req.body.password),
             });
 
             if (!url || !username || !password) {
@@ -1537,9 +1531,7 @@ module.exports = function createAdminConfigRouter({
             logger.info('[RomM Platforms] Request received:', {
                 url,
                 username: username ? '***' : undefined,
-                hasPassword: !!password,
                 insecureHttps,
-                usedStoredPassword: !!password && isSecretPlaceholder(req.body.password),
             });
 
             if (!url || !username || !password) {

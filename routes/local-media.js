@@ -6,6 +6,7 @@
 const path = require('path');
 const fsp = require('fs').promises;
 const express = require('express');
+const { mediaFileLimiter } = require('../middleware/rateLimiter');
 const logger = require('../utils/logger');
 
 // SVG is left out on purpose: it can contain scripts
@@ -89,7 +90,7 @@ module.exports = function createLocalMediaRouter({ getSource }) {
      *       404:
      *         description: Local directory support is off, or there is no such media file
      */
-    router.get('/local-media/*', async (req, res, next) => {
+    router.get('/local-media/*', mediaFileLimiter, async (req, res, next) => {
         const notFound = () => res.status(404).type('text/plain').send('Media file not found');
         try {
             const source = getSource();

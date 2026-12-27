@@ -49,10 +49,6 @@ const schemas = {
                     .valid('vinyl-spin', 'slide-fade', 'crossfade', 'flip')
                     .default('vinyl-spin'),
                 density: Joi.string().valid('low', 'medium', 'high', 'ludicrous').default('medium'),
-                showArtist: Joi.boolean().default(true),
-                showAlbumTitle: Joi.boolean().default(true),
-                showYear: Joi.boolean().default(true),
-                showGenre: Joi.boolean().default(false),
                 artistRotationSeconds: Joi.number().integer().min(10).max(600).default(60),
                 sortMode: Joi.string()
                     .valid('weighted-random', 'recent', 'popular', 'alphabetical', 'random')

@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 const fs = require('fs');
 const path = require('path');
 
@@ -167,7 +168,7 @@ module.exports = function createFrontendPagesRouter({
      *       302:
      *         description: Redirect to /admin/login if not in 2FA flow
      */
-    router.get('/2fa-verify.html', (/** @type {FrontendRequest} */ req, res) => {
+    router.get('/2fa-verify.html', requestLimiter, (/** @type {FrontendRequest} */ req, res) => {
         // Only allow access to 2FA page if user is in the middle of 2FA verification
         if (req.session && req.session.tfa_required) {
             res.sendFile(path.join(publicDir, '2fa-verify.html'));
@@ -271,7 +272,7 @@ module.exports = function createFrontendPagesRouter({
      *         description: Performance dashboard page rendered successfully
      */
     // @ts-ignore - Express router overload issue with isAuthenticated middleware
-    router.get('/performance', isAuthenticated, (req, res) => {
+    router.get('/performance', requestLimiter, isAuthenticated, (req, res) => {
         res.sendFile(path.join(publicDir, 'performance.html'));
     });
 
@@ -315,94 +316,100 @@ module.exports = function createFrontendPagesRouter({
      *       302:
      *         description: Redirect to setup or login
      */
-    router.get(['/admin', '/admin.html'], (/** @type {FrontendRequest} */ req, res, next) => {
-        // Check for auto-register parameters from QR code
-        const autoRegister = req.query['auto-register'];
-        const deviceId = req.query['device-id'];
-        const deviceName = req.query['device-name'];
+    router.get(
+        ['/admin', '/admin.html'],
+        requestLimiter,
+        (/** @type {FrontendRequest} */ req, res, next) => {
+            // Check for auto-register parameters from QR code
+            const autoRegister = req.query['auto-register'];
+            const deviceId = req.query['device-id'];
+            const deviceName = req.query['device-name'];
 
-        if (autoRegister === 'true' && deviceId) {
-            logger.info(
-                `[Auto-Register] QR code scan detected: device-id=${deviceId}, device-name=${deviceName}`
-            );
-
-            req.session.pendingAutoRegister = {
-                deviceId,
-                deviceName,
-                timestamp: Date.now(),
-            };
-
-            if (req.session.user) {
+            if (autoRegister === 'true' && deviceId) {
                 logger.info(
-                    `[Auto-Register] User authenticated, serving admin panel with auto-register parameters`
+                    `[Auto-Register] QR code scan detected: device-id=${deviceId}, device-name=${deviceName}`
                 );
-            } else {
-                logger.info(`[Auto-Register] User not authenticated, redirecting to login`);
+
+                req.session.pendingAutoRegister = {
+                    deviceId,
+                    deviceName,
+                    timestamp: Date.now(),
+                };
+
+                if (req.session.user) {
+                    logger.info(
+                        `[Auto-Register] User authenticated, serving admin panel with auto-register parameters`
+                    );
+                } else {
+                    logger.info(`[Auto-Register] User not authenticated, redirecting to login`);
+                    return res.redirect('/admin/login');
+                }
+            }
+
+            if (!autoRegister && !req.session.user) {
                 return res.redirect('/admin/login');
             }
-        }
 
-        if (!autoRegister && !req.session.user) {
-            return res.redirect('/admin/login');
-        }
-
-        // Cache-busting for HTML
-        try {
-            const params = new URLSearchParams(
-                Object.fromEntries(Object.entries(req.query || {}).map(([k, v]) => [k, String(v)]))
-            );
-            if (!params.has('v')) {
-                const v = Math.floor(Date.now() / 1000).toString(36);
-                params.set('v', v);
-                const qs = params.toString();
-                return res.redirect(`/admin?${qs}`);
+            // Cache-busting for HTML
+            try {
+                const params = new URLSearchParams(
+                    Object.fromEntries(
+                        Object.entries(req.query || {}).map(([k, v]) => [k, String(v)])
+                    )
+                );
+                if (!params.has('v')) {
+                    const v = Math.floor(Date.now() / 1000).toString(36);
+                    params.set('v', v);
+                    const qs = params.toString();
+                    return res.redirect(`/admin?${qs}`);
+                }
+            } catch (_) {
+                /* non-fatal */
             }
-        } catch (_) {
-            /* non-fatal */
-        }
 
-        if (!isAdminSetup()) {
-            return res.redirect('/admin/setup');
-        }
+            if (!isAdminSetup()) {
+                return res.redirect('/admin/setup');
+            }
 
-        isAuthenticated(req, res, () => {
-            const filePath = path.join(publicDir, 'admin.html');
-            fs.readFile(filePath, 'utf8', (err, contents) => {
-                if (err) return next(err);
+            isAuthenticated(req, res, () => {
+                const filePath = path.join(publicDir, 'admin.html');
+                fs.readFile(filePath, 'utf8', (err, contents) => {
+                    if (err) return next(err);
 
-                const versions = getAssetVersions(path.dirname(publicDir));
-                const stamped = contents
-                    .replace(
-                        /admin\.css\?v=[^"&\s]+/g,
-                        `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /admin\.js\?v=[^"&\s]+/g,
-                        `admin.js?v=${versions['admin.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /admin-utils\.js\?v=[^"&\s]+/g,
-                        `admin-utils.js?v=${versions['admin-utils.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/css\/admin-logs-viewer\.css\?v=[^"&\s]+/g,
-                        `/css/admin-logs-viewer.css?v=${versions['css/admin-logs-viewer.css'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
-                        `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
-                    )
-                    .replace(
-                        /cinema-ui\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                        `cinema-ui.js?v=${versions['cinema/cinema-ui.js'] || ASSET_VERSION}`
-                    )
-                    .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
+                    const versions = getAssetVersions(path.dirname(publicDir));
+                    const stamped = contents
+                        .replace(
+                            /admin\.css\?v=[^"&\s]+/g,
+                            `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
+                        )
+                        .replace(
+                            /admin\.js\?v=[^"&\s]+/g,
+                            `admin.js?v=${versions['admin.js'] || ASSET_VERSION}`
+                        )
+                        .replace(
+                            /admin-utils\.js\?v=[^"&\s]+/g,
+                            `admin-utils.js?v=${versions['admin-utils.js'] || ASSET_VERSION}`
+                        )
+                        .replace(
+                            /\/css\/admin-logs-viewer\.css\?v=[^"&\s]+/g,
+                            `/css/admin-logs-viewer.css?v=${versions['css/admin-logs-viewer.css'] || ASSET_VERSION}`
+                        )
+                        .replace(
+                            /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
+                            `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
+                        )
+                        .replace(
+                            /cinema-ui\.js\?v=\{\{ASSET_VERSION\}\}/g,
+                            `cinema-ui.js?v=${versions['cinema/cinema-ui.js'] || ASSET_VERSION}`
+                        )
+                        .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
 
-                res.setHeader('Cache-Control', 'no-cache');
-                res.send(stamped);
+                    res.setHeader('Cache-Control', 'no-cache');
+                    res.send(stamped);
+                });
             });
-        });
-    });
+        }
+    );
 
     /**
      * @swagger
@@ -417,138 +424,145 @@ module.exports = function createFrontendPagesRouter({
      *       302:
      *         description: Redirect to display mode (if configured)
      */
-    router.get(['/', '/index.html'], (/** @type {FrontendRequest} */ req, res, next) => {
-        // Configurable root redirect
-        try {
-            let cfg = null;
+    router.get(
+        ['/', '/index.html'],
+        requestLimiter,
+        (/** @type {FrontendRequest} */ req, res, next) => {
+            // Configurable root redirect
             try {
-                const raw = typeof getConfig === 'function' ? getConfig() : null;
-                // server.js passes the Config singleton; unwrap to the raw config object for
-                // fields (like rootRoute) that are not exposed as direct getters.
-                cfg =
-                    raw && typeof raw === 'object' && raw.config && typeof raw.config === 'object'
-                        ? raw.config
-                        : raw;
-            } catch (_) {
-                cfg = null;
-            }
-            const rr = cfg?.rootRoute || {};
-            const behavior = rr.behavior || 'landing';
-            const bypassParam = rr.bypassParam || 'landing';
-            const wantsBypass = bypassParam && typeof req.query?.[bypassParam] !== 'undefined';
-
-            if (behavior === 'redirect' && !wantsBypass) {
-                let mode = rr.defaultMode;
-                if (!mode) {
-                    const ds = cfg || {};
-                    mode =
-                        (ds.cinemaMode && 'cinema') ||
-                        (ds.wallartMode && (ds.wallartMode.enabled ? 'wallart' : null)) ||
-                        'screensaver';
+                let cfg = null;
+                try {
+                    const raw = typeof getConfig === 'function' ? getConfig() : null;
+                    // server.js passes the Config singleton; unwrap to the raw config object for
+                    // fields (like rootRoute) that are not exposed as direct getters.
+                    cfg =
+                        raw &&
+                        typeof raw === 'object' &&
+                        raw.config &&
+                        typeof raw.config === 'object'
+                            ? raw.config
+                            : raw;
+                } catch (_) {
+                    cfg = null;
                 }
-                mode = mode || 'screensaver';
-                let targetPath = '/screensaver';
-                if (mode === 'wallart') targetPath = '/wallart';
-                else if (mode === 'cinema') targetPath = '/cinema';
+                const rr = cfg?.rootRoute || {};
+                const behavior = rr.behavior || 'landing';
+                const bypassParam = rr.bypassParam || 'landing';
+                const wantsBypass = bypassParam && typeof req.query?.[bypassParam] !== 'undefined';
 
-                const xfPrefix = req.headers['x-forwarded-prefix'] || '';
-                // Local paths only: '//host' or '/\\host' would lead to another site
-                const basePath = /^(\/[\w.~-]+)+\/?$/.test(String(xfPrefix))
-                    ? String(xfPrefix).replace(/\/$/, '')
-                    : '';
-                // Keep the query: it can hold a pairing code
-                const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
-                const location = `${basePath}${targetPath}${query}`;
-                const status = Number(rr.statusCode) === 307 ? 307 : 302;
-                res.setHeader('Cache-Control', 'no-store');
-                res.setHeader('Pragma', 'no-cache');
-                res.setHeader('Expires', '0');
-                return res.redirect(status, location);
-            }
-        } catch (e) {
-            /* fall through to landing */
-        }
-
-        // Log device access (deduplicated)
-        const isAdminAccess =
-            req.headers.referer?.includes('/admin') ||
-            req.headers.referer?.includes('/logs.html') ||
-            req.deviceBypass;
-
-        if (!isAdminAccess) {
-            const ip = req.ip;
-            const userAgent = req.headers['user-agent'] || 'Unknown';
-            const deviceKey = `${ip}|${userAgent.substring(0, 50)}`;
-
-            if (!global.deviceAccessLog)
-                global.deviceAccessLog = { data: new Map(), lastReset: Date.now() };
-            const now = Date.now();
-            if (now - global.deviceAccessLog.lastReset > 3600000) {
-                global.deviceAccessLog.data.clear();
-                global.deviceAccessLog.lastReset = now;
-            }
-
-            const lastSeen = global.deviceAccessLog.data.get(deviceKey);
-            if (!lastSeen) {
-                logger.info(
-                    `[Device] Display access: ${ip} (${userAgent.substring(0, 50)}) - ${req.url}`,
-                    {
-                        ip,
-                        userAgent: userAgent.substring(0, 100),
-                        deviceKey: deviceKey.substring(0, 50),
-                        bypass: false,
-                        url: req.url,
-                        timestamp: new Date().toISOString(),
+                if (behavior === 'redirect' && !wantsBypass) {
+                    let mode = rr.defaultMode;
+                    if (!mode) {
+                        const ds = cfg || {};
+                        mode =
+                            (ds.cinemaMode && 'cinema') ||
+                            (ds.wallartMode && (ds.wallartMode.enabled ? 'wallart' : null)) ||
+                            'screensaver';
                     }
-                );
-                global.deviceAccessLog.data.set(deviceKey, now);
+                    mode = mode || 'screensaver';
+                    let targetPath = '/screensaver';
+                    if (mode === 'wallart') targetPath = '/wallart';
+                    else if (mode === 'cinema') targetPath = '/cinema';
+
+                    const xfPrefix = req.headers['x-forwarded-prefix'] || '';
+                    // Local paths only: '//host' or '/\\host' would lead to another site
+                    const basePath = /^(\/[\w.~-]+)+\/?$/.test(String(xfPrefix))
+                        ? String(xfPrefix).replace(/\/$/, '')
+                        : '';
+                    // Keep the query: it can hold a pairing code
+                    const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
+                    const location = `${basePath}${targetPath}${query}`;
+                    const status = Number(rr.statusCode) === 307 ? 307 : 302;
+                    res.setHeader('Cache-Control', 'no-store');
+                    res.setHeader('Pragma', 'no-cache');
+                    res.setHeader('Expires', '0');
+                    return res.redirect(status, location);
+                }
+            } catch (e) {
+                /* fall through to landing */
             }
+
+            // Log device access (deduplicated)
+            const isAdminAccess =
+                req.headers.referer?.includes('/admin') ||
+                req.headers.referer?.includes('/logs.html') ||
+                req.deviceBypass;
+
+            if (!isAdminAccess) {
+                const ip = req.ip;
+                const userAgent = req.headers['user-agent'] || 'Unknown';
+                const deviceKey = `${ip}|${userAgent.substring(0, 50)}`;
+
+                if (!global.deviceAccessLog)
+                    global.deviceAccessLog = { data: new Map(), lastReset: Date.now() };
+                const now = Date.now();
+                if (now - global.deviceAccessLog.lastReset > 3600000) {
+                    global.deviceAccessLog.data.clear();
+                    global.deviceAccessLog.lastReset = now;
+                }
+
+                const lastSeen = global.deviceAccessLog.data.get(deviceKey);
+                if (!lastSeen) {
+                    logger.info(
+                        `[Device] Display access: ${ip} (${userAgent.substring(0, 50)}) - ${req.url}`,
+                        {
+                            ip,
+                            userAgent: userAgent.substring(0, 100),
+                            deviceKey: deviceKey.substring(0, 50),
+                            bypass: false,
+                            url: req.url,
+                            timestamp: new Date().toISOString(),
+                        }
+                    );
+                    global.deviceAccessLog.data.set(deviceKey, now);
+                }
+            }
+
+            const filePath = path.join(publicDir, 'index.html');
+            fs.readFile(filePath, 'utf8', (err, contents) => {
+                if (err) return next(err);
+
+                const versions = getAssetVersions(path.dirname(publicDir));
+                const stamped = contents
+                    .replace(
+                        /style\.css\?v=[^"&\s]+/g,
+                        `style.css?v=${versions['style.css'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /\/wallart\/wallart\.css(\?v=[^"'\s>]+)?/g,
+                        `/wallart/wallart.css?v=${versions['wallart/wallart.css'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /device-mgmt\.js\?v=[^"&\s]+/g,
+                        `device-mgmt.js?v=${versions['device-mgmt.js'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /landing\.js\?v=[^"&\s]+/g,
+                        `landing.js?v=${versions['landing.js'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /lazy-loading\.js\?v=[^"&\s]+/g,
+                        `lazy-loading.js?v=${versions['lazy-loading.js'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
+                        `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /\/manifest\.json(\?v=[^"'\s>]+)?/g,
+                        `/manifest.json?v=${versions['manifest.json'] || ASSET_VERSION}`
+                    )
+                    .replace(
+                        /\/sw\.js(\?v=[^"'\s>]+)?/g,
+                        `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
+                    )
+                    .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
+
+                res.setHeader('Cache-Control', 'no-cache');
+                res.send(stamped);
+            });
         }
-
-        const filePath = path.join(publicDir, 'index.html');
-        fs.readFile(filePath, 'utf8', (err, contents) => {
-            if (err) return next(err);
-
-            const versions = getAssetVersions(path.dirname(publicDir));
-            const stamped = contents
-                .replace(
-                    /style\.css\?v=[^"&\s]+/g,
-                    `style.css?v=${versions['style.css'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /\/wallart\/wallart\.css(\?v=[^"'\s>]+)?/g,
-                    `/wallart/wallart.css?v=${versions['wallart/wallart.css'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /device-mgmt\.js\?v=[^"&\s]+/g,
-                    `device-mgmt.js?v=${versions['device-mgmt.js'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /landing\.js\?v=[^"&\s]+/g,
-                    `landing.js?v=${versions['landing.js'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /lazy-loading\.js\?v=[^"&\s]+/g,
-                    `lazy-loading.js?v=${versions['lazy-loading.js'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /\/client-logger\.js(\?v=[^"'\s>]+)?/g,
-                    `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /\/manifest\.json(\?v=[^"'\s>]+)?/g,
-                    `/manifest.json?v=${versions['manifest.json'] || ASSET_VERSION}`
-                )
-                .replace(
-                    /\/sw\.js(\?v=[^"'\s>]+)?/g,
-                    `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
-                )
-                .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
-
-            res.setHeader('Cache-Control', 'no-cache');
-            res.send(stamped);
-        });
-    });
+    );
 
     /**
      * @swagger

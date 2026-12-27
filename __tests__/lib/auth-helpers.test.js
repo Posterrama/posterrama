@@ -53,13 +53,11 @@ describe('Auth Helpers - isAuthenticated', () => {
 
         // Clear environment
         delete process.env.API_ACCESS_TOKEN;
-        delete process.env.PRINT_AUTH_DEBUG;
     });
 
     afterEach(() => {
         jest.clearAllMocks();
         delete process.env.API_ACCESS_TOKEN;
-        delete process.env.PRINT_AUTH_DEBUG;
     });
 
     describe('Session-based authentication', () => {
@@ -349,21 +347,6 @@ describe('Auth Helpers - isAuthenticated', () => {
             isAuthenticated(mockReq, mockRes, mockNext);
 
             expect(mockRes.status).toHaveBeenCalledWith(401);
-        });
-
-        it('should log debug info when PRINT_AUTH_DEBUG is set', () => {
-            const logger = require('../../utils/logger');
-            process.env.PRINT_AUTH_DEBUG = '1';
-            mockReq.headers.authorization = 'Bearer test';
-
-            isAuthenticated(mockReq, mockRes, mockNext);
-
-            expect(logger.debug).toHaveBeenCalledWith(
-                '[AUTH DEBUG]',
-                expect.objectContaining({
-                    path: expect.any(String),
-                })
-            );
         });
     });
 

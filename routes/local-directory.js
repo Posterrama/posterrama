@@ -24,7 +24,7 @@ module.exports = function createLocalDirectoryRouter({
 }) {
     const router = express.Router();
 
-    const archiver = require('archiver');
+    const { ZipArchive } = require('archiver');
     const { shuffleArray } = require('../utils/array-utils');
     const debugEnabled = Boolean(isDebug);
 
@@ -628,7 +628,7 @@ module.exports = function createLocalDirectoryRouter({
                 res.setHeader('Content-Type', 'application/zip');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-                const archive = archiver('zip', { zlib: { level: 6 } });
+                const archive = new ZipArchive({ zlib: { level: 6 } });
                 const abortArchive = () => {
                     if (aborted) return;
                     aborted = true;
@@ -821,7 +821,7 @@ module.exports = function createLocalDirectoryRouter({
                 res.setHeader('Content-Type', 'application/zip');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-                const archive = archiver('zip', { zlib: { level: 6 } });
+                const archive = new ZipArchive({ zlib: { level: 6 } });
                 const abortArchive = () => {
                     if (aborted) return;
                     aborted = true;
@@ -2288,7 +2288,7 @@ module.exports = function createLocalDirectoryRouter({
                 res.setHeader('Content-Type', 'application/zip');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-                const archive = archiver('zip', { zlib: { level: 6 } });
+                const archive = new ZipArchive({ zlib: { level: 6 } });
                 const abortArchive = () => {
                     if (aborted) return;
                     aborted = true;

@@ -2090,110 +2090,6 @@
                         `;
                         posterItem.appendChild(img);
 
-                        // Add music metadata overlay if configured.
-                        // Historically, classic layout uses 1x1 tiles only; we still want metadata there when
-                        // displayStyle is not covers-only.
-                        if (isMusicItem) {
-                            try {
-                                const musicConfig = window.appConfig?.wallartMode?.musicMode || {};
-                                let displayStyle = musicConfig.displayStyle || 'covers-only';
-                                // displayStyle 'album-info' has been removed; treat it as covers-only.
-                                if (displayStyle === 'album-info') displayStyle = 'covers-only';
-                                // displayStyle 'grid' is not supported; treat it as covers-only.
-                                if (displayStyle === 'grid') displayStyle = 'covers-only';
-                                const showArtist = musicConfig.showArtist !== false;
-                                const showAlbumTitle = musicConfig.showAlbumTitle !== false;
-                                const _showYear = musicConfig.showYear !== false;
-                                const _showGenre = musicConfig.showGenre === true;
-
-                                const tileSizeNum = Number(tileSize);
-                                const effectiveTileSize = Number.isFinite(tileSizeNum)
-                                    ? tileSizeNum
-                                    : 1;
-                                const layoutVariant =
-                                    window.appConfig?.wallartMode?.layoutVariant || 'classic';
-                                const allowSinglesInClassic =
-                                    layoutVariant === 'classic' && displayStyle !== 'covers-only';
-                                const shouldShowOverlay =
-                                    displayStyle !== 'covers-only' &&
-                                    (allowSinglesInClassic || effectiveTileSize >= 2);
-
-                                if (!shouldShowOverlay) return posterItem;
-
-                                // Display style: covers-only (no overlay, just pure album covers)
-                                if (displayStyle === 'covers-only') {
-                                    // No overlay for covers-only mode
-                                }
-
-                                // Display style: artist-cards (artist photo with prominent artist name)
-                                else if (displayStyle === 'artist-cards') {
-                                    const firstNonEmptyString = (...vals) => {
-                                        for (const v of vals) {
-                                            if (typeof v === 'string' && v.trim()) return v.trim();
-                                        }
-                                        return '';
-                                    };
-                                    const artistText = firstNonEmptyString(
-                                        item?.artist,
-                                        item?.grandparentTitle,
-                                        item?.parentTitle,
-                                        item?.originalTitle,
-                                        item?.metadata?.artist,
-                                        item?.meta?.artist
-                                    );
-                                    const albumText = firstNonEmptyString(
-                                        item?.album,
-                                        item?.title,
-                                        item?.name,
-                                        item?.metadata?.album,
-                                        item?.meta?.album
-                                    );
-
-                                    const overlay = document.createElement('div');
-                                    overlay.className = 'music-metadata-overlay artist-cards';
-                                    overlay.style.cssText = `
-                                        position: absolute;
-                                        inset: 0;
-                                        background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.3) 40%, transparent 70%);
-                                        color: #fff;
-                                        padding: 16px;
-                                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                                        pointer-events: none;
-                                        display: flex;
-                                        flex-direction: column;
-                                        z-index: 10;
-                                        justify-content: flex-end;
-                                    `;
-
-                                    if (showArtist && artistText) {
-                                        const heading = document.createElement('div');
-                                        heading.style.cssText =
-                                            'font-size: 1.3em; font-weight: 700; margin-bottom: 4px; text-shadow: 0 3px 12px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.9); line-height: 1.2;';
-                                        heading.textContent = artistText;
-                                        overlay.appendChild(heading);
-                                    }
-
-                                    if (showAlbumTitle && albumText) {
-                                        const sub = document.createElement('div');
-                                        sub.style.cssText =
-                                            'font-size: 0.75em; opacity: 0.9; text-shadow: 0 2px 8px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
-                                        sub.textContent = albumText;
-                                        overlay.appendChild(sub);
-                                    }
-
-                                    if (overlay.children && overlay.children.length > 0) {
-                                        posterItem.appendChild(overlay);
-                                    }
-                                }
-                            } catch (overlayErr) {
-                                // Gracefully ignore overlay creation errors
-                                console.error(
-                                    '[Wallart] Failed to create music metadata overlay:',
-                                    overlayErr
-                                );
-                            }
-                        }
-
                         return posterItem;
                     } catch (err) {
                         // createPosterElement failed; throw error for debugging
@@ -2457,14 +2353,7 @@
                             }
 
                             // Display style and animation changes should update existing posters, not rebuild
-                            const displayKeys = [
-                                'displayStyle',
-                                'animation',
-                                'showArtist',
-                                'showAlbumTitle',
-                                'showYear',
-                                'showGenre',
-                            ];
+                            const displayKeys = ['displayStyle', 'animation'];
                             if (!needsLayoutRebuild) {
                                 for (const key of displayKeys) {
                                     if (key in newMusic && newMusic[key] !== oldMusic[key]) {
@@ -2616,16 +2505,8 @@
                             const musicDisplayChanged =
                                 mergedWallartConfig.musicMode &&
                                 oldConfig.musicMode &&
-                                (mergedWallartConfig.musicMode.displayStyle !==
-                                    oldConfig.musicMode.displayStyle ||
-                                    mergedWallartConfig.musicMode.showArtist !==
-                                        oldConfig.musicMode.showArtist ||
-                                    mergedWallartConfig.musicMode.showAlbumTitle !==
-                                        oldConfig.musicMode.showAlbumTitle ||
-                                    mergedWallartConfig.musicMode.showYear !==
-                                        oldConfig.musicMode.showYear ||
-                                    mergedWallartConfig.musicMode.showGenre !==
-                                        oldConfig.musicMode.showGenre);
+                                mergedWallartConfig.musicMode.displayStyle !==
+                                    oldConfig.musicMode.displayStyle;
 
                             // Update the stored config so future operations use new values
                             _state.wallartConfig = {

@@ -44,12 +44,6 @@
             "enabled": false,
             "displayStyle": "covers-only",
             "animation": "vinyl-spin",
-            "gridSize": "4x4",
-            "layout": "grid",
-            "showArtist": true,
-            "showAlbumTitle": true,
-            "showYear": true,
-            "showGenre": false,
             "minRating": 0,
             "artistRotationSeconds": 60,
             "albumRotationSeconds": 15,
@@ -105,11 +99,8 @@
             }
         },
         "metadata": {
-            "enabled": true,
-            "position": "bottom",
             "layout": "comfortable",
             "opacity": 80,
-            "showTitle": true,
             "showYear": true,
             "showRating": true,
             "showRuntime": true,
@@ -131,7 +122,6 @@
             "enabled": false,
             "priority": "first",
             "filterUser": "",
-            "fallbackToRotation": true,
             "updateIntervalSeconds": 15,
             "timelineBorder": {
                 "enabled": false,
@@ -165,7 +155,6 @@
                 "delay": 5,
                 "muted": true,
                 "loop": true,
-                "quality": "default",
                 "autohide": "never",
                 "reshow": "never"
             },

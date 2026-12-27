@@ -228,6 +228,7 @@ describe('device-operations', () => {
 
         it('should find device by hardware ID if device ID not found', async () => {
             mockDeviceStore.getById.mockResolvedValue(null);
+            mockDeviceStore.seenAt = () => true;
             mockDeviceStore.getAll.mockResolvedValue([
                 { id: 'device-123', hardwareId: 'hw-abc123' },
             ]);

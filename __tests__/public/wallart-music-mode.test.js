@@ -300,23 +300,5 @@ describe('Wallart Music Mode Display', () => {
             expect(wallartDisplayJs).toContain("item.type === 'music'");
             expect(wallartDisplayJs).toContain('isMusicItem');
         });
-
-        test('wallart-display.js contains metadata overlay creation', () => {
-            expect(wallartDisplayJs).toContain('music-metadata-overlay');
-            expect(wallartDisplayJs).toContain('showArtist');
-            expect(wallartDisplayJs).toContain('showAlbumTitle');
-            expect(wallartDisplayJs).toContain('showYear');
-            expect(wallartDisplayJs).toContain('showGenre');
-        });
-
-        test('wallart-display.js uses proper gradient for overlay background', () => {
-            expect(wallartDisplayJs).toContain('linear-gradient(to top');
-            expect(wallartDisplayJs).toContain('rgba(0,0,0,0.8)');
-        });
-
-        test('wallart-display.js handles overlay creation errors', () => {
-            expect(wallartDisplayJs).toContain('catch (overlayErr)');
-            expect(wallartDisplayJs).toContain('Failed to create music metadata overlay');
-        });
     });
 });

@@ -41,7 +41,6 @@ function migrateConfig(cfg, options = {}) {
         footerFontFamily: ['system', 'cinematic', 'classic', 'modern', 'elegant'],
         footerShadow: ['none', 'subtle', 'dramatic'],
         // Metadata
-        metadataPosition: ['bottom', 'overlay'],
         metadataLayout: ['compact', 'comfortable', 'spacious'],
         specsStyle: [
             'dark-glass',
@@ -448,26 +447,10 @@ function migrateConfig(cfg, options = {}) {
     const metadata = cinema.metadata;
 
     // Ensure metadata has required fields
-    if (metadata.enabled === undefined) {
-        metadata.enabled = true;
-        modified = true;
-    }
     if (metadata.opacity === undefined) {
         metadata.opacity = 80;
         modified = true;
     }
-
-    // Fix position (remove "side" option)
-    if (metadata.position === 'side') {
-        metadata.position = 'bottom';
-        if (report)
-            report.migration(
-                '[Config Migration] Changed metadata.position from "side" to "bottom"'
-            );
-        modified = true;
-    }
-    modified =
-        fixEnum(metadata, 'position', VALID.metadataPosition, 'bottom', 'metadata') || modified;
 
     // Ensure layout has valid value (new property)
     if (metadata.layout === undefined) {

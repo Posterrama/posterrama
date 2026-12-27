@@ -88,9 +88,8 @@ function securityMiddleware() {
             referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
             // Sent separately below, and only over HTTPS
             hsts: false,
-            // Clickjacking protection for browsers without frame-ancestors. X-Frame-Options cannot
-            // name other sites, so it is left out when FRAME_ANCESTORS allows some.
-            frameguard: frameAncestors.length ? false : { action: 'sameorigin' },
+            // Clickjacking protection for browsers without frame-ancestors
+            frameguard: { action: 'sameorigin' },
             // XSS filter for legacy browser protection
             xssFilter: true,
         });
@@ -111,6 +110,8 @@ function securityMiddleware() {
         const apply = /^\/api-docs\/?$/.test(req.path) ? applyDocsHelmet : applyHelmet;
         apply(req, res, err => {
             if (err) return next(err);
+            // This header cannot name other sites; the frame-ancestors above can
+            if (frameAncestors.length) res.removeHeader('X-Frame-Options');
             if (!req.secure) return next();
             return applyHsts(req, res, next);
         });

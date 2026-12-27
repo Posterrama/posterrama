@@ -307,6 +307,7 @@ module.exports = function createDevicesRouter({
                 secret,
                 hardwareId,
                 installId,
+                address: req.ip,
             });
 
             // Handle error responses from business logic
@@ -375,7 +376,11 @@ module.exports = function createDevicesRouter({
      */
     router.post('/heartbeat', express.json(), async (req, res) => {
         try {
-            const result = await deviceOps.processDeviceHeartbeat(deviceStore, req.body || {});
+            const result = await deviceOps.processDeviceHeartbeat(
+                deviceStore,
+                req.body || {},
+                req.ip
+            );
             res.json(result);
         } catch (e) {
             // Handle known authentication errors

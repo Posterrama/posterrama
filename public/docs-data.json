@@ -288,6 +288,50 @@
             "setting": "cinemaShowStudioLogo"
         },
         {
+            "id": "cinema-show-cast",
+            "title": "Show Cast",
+            "category": "Cinema",
+            "keywords": ["cast", "actor", "actors", "stars"],
+            "description": "Display the main actors.",
+            "help": "Shows the first three actors in the metadata section when the source knows them.",
+            "section": "display",
+            "showMode": "cinema",
+            "setting": "cinemaShowCast"
+        },
+        {
+            "id": "cinema-show-plot",
+            "title": "Show Plot",
+            "category": "Cinema",
+            "keywords": ["plot", "story", "summary", "overview", "description"],
+            "description": "Display a short plot.",
+            "help": "Shows the first two sentences of the plot in the metadata section.",
+            "section": "display",
+            "showMode": "cinema",
+            "setting": "cinemaShowPlot"
+        },
+        {
+            "id": "cinema-glow",
+            "title": "Glow Around the Poster",
+            "category": "Cinema",
+            "keywords": ["glow", "ambilight", "ambient", "light", "color"],
+            "description": "A soft light behind the poster, in the color of the poster.",
+            "help": "Shows a glow around the poster in its main color. Set the strength with the slider below it. Best visible when the poster does not fill the whole screen.",
+            "section": "display",
+            "showMode": "cinema",
+            "setting": "cinemaAmbilightEnabled"
+        },
+        {
+            "id": "cinema-poster-only",
+            "title": "Poster Only",
+            "category": "Cinema",
+            "keywords": ["hide", "clean", "minimal", "text", "badges", "poster"],
+            "description": "Hide all text and badges.",
+            "help": "Leaves out the header, footer, badges, streaming services and QR code, so only the poster is left.",
+            "section": "display",
+            "showMode": "cinema",
+            "setting": "cinemaPosterOnly"
+        },
+        {
             "id": "cinema-show-resolution",
             "title": "Show Resolution",
             "category": "Cinema",

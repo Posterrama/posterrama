@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { requestLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const fs = require('fs').promises;
 const path = require('path');
@@ -294,7 +295,7 @@ router.get('/logs/stream', (req, res) => {
  *             schema:
  *               type: object
  */
-router.get('/logs/files', async (req, res) => {
+router.get('/logs/files', requestLimiter, async (req, res) => {
     try {
         const logsDir = path.join(__dirname, '..', 'logs');
         const files = await fs.readdir(logsDir);
@@ -357,7 +358,7 @@ router.get('/logs/files', async (req, res) => {
  *             schema:
  *               type: string
  */
-router.get('/logs/download', async (req, res) => {
+router.get('/logs/download', requestLimiter, async (req, res) => {
     try {
         const filename = req.query.file ? String(req.query.file) : null;
         const format = req.query.format ? String(req.query.format) : 'txt';
