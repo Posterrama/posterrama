@@ -14185,7 +14185,7 @@
                         }
                     },
                     "400": {
-                        "description": "Missing tmdbId parameter"
+                        "description": "Missing or invalid tmdbId parameter"
                     },
                     "404": {
                         "description": "No trailer found"
@@ -14195,6 +14195,85 @@
                     }
                 },
                 "security": []
+            }
+        },
+        "/get-watch-providers": {
+            "get": {
+                "tags": ["Media"],
+                "summary": "Get the streaming services that offer a movie or show",
+                "description": "Looks up on TMDB where a movie or TV show can be streamed, in the watch region of the\nTMDB source (US by default). The data comes from JustWatch, which must be credited\nwherever it is shown.\n",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "tmdbId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                        },
+                        "description": "TMDB ID of the movie or show"
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["movie", "tv"],
+                            "default": "movie"
+                        },
+                        "description": "Media type (movie or tv)"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Streaming services. The list is empty when there are none, or when TMDB could not answer (success is false).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "region": {
+                                            "type": "string"
+                                        },
+                                        "providers": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "logo": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "region": "US",
+                                    "providers": [
+                                        {
+                                            "name": "Netflix",
+                                            "logo": "https://image.tmdb.org/t/p/w92/example.jpg"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Missing or invalid tmdbId parameter"
+                    }
+                }
             }
         },
         "/api/media/fallback-metrics": {

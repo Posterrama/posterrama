@@ -6,6 +6,16 @@
  */
 
 const swaggerJSDoc = require('swagger-jsdoc');
+const fs = require('fs');
+const path = require('path');
+
+function routeFiles() {
+    return fs
+        .readdirSync(path.join(__dirname, 'routes'), { recursive: true })
+        .map(file => path.join(__dirname, 'routes', String(file)))
+        .filter(file => file.endsWith('.js'))
+        .sort((a, b) => a.localeCompare(b, 'en'));
+}
 
 // Function to generate swagger spec with current package.json version and optional dynamic server URL
 function generateSwaggerSpec(req = null) {
@@ -1870,7 +1880,9 @@ function generateSwaggerSpec(req = null) {
                 },
             },
         },
-        apis: ['./server.js', './routes/**/*.js', './__tests__/routes/test-endpoints.js'], // Include routes modules and test endpoints
+        // Listed in a fixed order: a pattern gives the files in the order of the file system, and
+        // the generated documentation would differ per computer
+        apis: ['./server.js', ...routeFiles(), './__tests__/routes/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);

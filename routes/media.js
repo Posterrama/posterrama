@@ -2541,6 +2541,18 @@ module.exports = function createMediaRouter({
         })
     );
 
+    // The TMDB key from config or environment.
+    // Most deployments keep secrets in .env, not config.json.
+    function getTmdbApiKey() {
+        const envVar =
+            config.tmdbSource?.apiKeyEnvVar || config.tmdb?.apiKeyEnvVar || 'TMDB_API_KEY';
+        return (
+            [config.tmdbSource?.apiKey, config.tmdb?.apiKey, process.env[envVar]]
+                .map(key => (typeof key === 'string' ? key.trim() : ''))
+                .find(Boolean) || null
+        );
+    }
+
     // ===== TRAILER ENDPOINT =====
     // Fetches YouTube trailer URL for a movie/show via TMDB API
     /**
@@ -2599,7 +2611,7 @@ module.exports = function createMediaRouter({
      *                       type: string
      *                       description: Full YouTube embed URL
      *       400:
-     *         description: Missing tmdbId parameter
+     *         description: Missing or invalid tmdbId parameter
      *       404:
      *         description: No trailer found
      *       500:
@@ -2616,22 +2628,11 @@ module.exports = function createMediaRouter({
                     error: 'Missing required parameter: tmdbId',
                 });
             }
+            if (!/^\d+$/.test(tmdbId)) {
+                return res.status(400).json({ success: false, error: 'tmdbId must be a number' });
+            }
 
-            // Get TMDB API key from config or environment.
-            // Most deployments keep secrets in .env, not config.json.
-            const tmdbEnvVar =
-                config.tmdbSource?.apiKeyEnvVar || config.tmdb?.apiKeyEnvVar || 'TMDB_API_KEY';
-            const tmdbApiKey =
-                (typeof config.tmdbSource?.apiKey === 'string' && config.tmdbSource.apiKey.trim()
-                    ? config.tmdbSource.apiKey.trim()
-                    : null) ||
-                (typeof config.tmdb?.apiKey === 'string' && config.tmdb.apiKey.trim()
-                    ? config.tmdb.apiKey.trim()
-                    : null) ||
-                (typeof process.env[tmdbEnvVar] === 'string' && process.env[tmdbEnvVar].trim()
-                    ? process.env[tmdbEnvVar].trim()
-                    : null);
-
+            const tmdbApiKey = getTmdbApiKey();
             if (!tmdbApiKey) {
                 logger.warn('[get-trailer] TMDB API key not configured');
                 // Return 200 so clients (cinema QR) can silently skip without noisy console errors.
@@ -2698,6 +2699,131 @@ module.exports = function createMediaRouter({
                     success: false,
                     error: 'Failed to fetch trailer',
                 });
+            }
+        })
+    );
+
+    // ===== WATCH PROVIDERS ENDPOINT =====
+    // The answers change rarely, and every display asks again for each poster
+    const watchProvidersCache = new Map();
+    const WATCH_PROVIDERS_TTL_MS = 12 * 60 * 60 * 1000;
+    const WATCH_PROVIDERS_MAX = 1000;
+
+    /**
+     * @swagger
+     * /get-watch-providers:
+     *   get:
+     *     tags: [Media]
+     *     summary: Get the streaming services that offer a movie or show
+     *     description: |
+     *       Looks up on TMDB where a movie or TV show can be streamed, in the watch region of the
+     *       TMDB source (US by default). The data comes from JustWatch, which must be credited
+     *       wherever it is shown.
+     *     security: []
+     *     parameters:
+     *       - name: tmdbId
+     *         in: query
+     *         required: true
+     *         schema:
+     *           type: string
+     *           pattern: '^[0-9]+$'
+     *         description: TMDB ID of the movie or show
+     *       - name: type
+     *         in: query
+     *         required: false
+     *         schema:
+     *           type: string
+     *           enum: [movie, tv]
+     *           default: movie
+     *         description: Media type (movie or tv)
+     *     responses:
+     *       200:
+     *         description: Streaming services. The list is empty when there are none, or when TMDB could not answer (success is false).
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                 region:
+     *                   type: string
+     *                 providers:
+     *                   type: array
+     *                   items:
+     *                     type: object
+     *                     properties:
+     *                       name:
+     *                         type: string
+     *                       logo:
+     *                         type: string
+     *                         nullable: true
+     *             example:
+     *               success: true
+     *               region: US
+     *               providers:
+     *                 - name: Netflix
+     *                   logo: https://image.tmdb.org/t/p/w92/example.jpg
+     *       400:
+     *         description: Missing or invalid tmdbId parameter
+     */
+    router.get(
+        '/get-watch-providers',
+        asyncHandler(async (req, res) => {
+            const { tmdbId, type } = req.query;
+            if (typeof tmdbId !== 'string' || !/^\d+$/.test(tmdbId)) {
+                return res.status(400).json({ success: false, error: 'tmdbId must be a number' });
+            }
+
+            const mediaType = type === 'tv' ? 'tv' : 'movie';
+            const region = String(config.tmdbSource?.watchRegion || 'US').toUpperCase();
+            const cacheKey = `${mediaType}:${tmdbId}:${region}`;
+            const cached = watchProvidersCache.get(cacheKey);
+            if (cached && cached.expires > Date.now()) {
+                return res.json({ success: true, region, providers: cached.providers });
+            }
+
+            // Errors are answered with 200 as well: the display simply shows nothing
+            const fail = error => res.json({ success: false, error, region, providers: [] });
+
+            const tmdbApiKey = getTmdbApiKey();
+            if (!tmdbApiKey) return fail('TMDB API key not configured');
+
+            try {
+                const response = await fetch(
+                    `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/watch/providers?api_key=${encodeURIComponent(tmdbApiKey)}`,
+                    { signal: AbortSignal.timeout(10000) }
+                );
+                if (!response.ok) {
+                    logger.warn(`[get-watch-providers] TMDB API error: ${response.status}`);
+                    return fail(`TMDB API returned ${response.status}`);
+                }
+                const offers = (await response.json()).results?.[region] || {};
+                // Services with a subscription first, then the free ones
+                const byId = new Map();
+                for (const offer of ['flatrate', 'free', 'ads'].flatMap(k => offers[k] || [])) {
+                    if (offer.provider_name && !byId.has(offer.provider_id)) {
+                        byId.set(offer.provider_id, {
+                            name: offer.provider_name,
+                            logo: offer.logo_path
+                                ? `https://image.tmdb.org/t/p/w92${offer.logo_path}`
+                                : null,
+                        });
+                    }
+                }
+                const providers = [...byId.values()];
+
+                if (watchProvidersCache.size >= WATCH_PROVIDERS_MAX) {
+                    watchProvidersCache.delete(watchProvidersCache.keys().next().value);
+                }
+                watchProvidersCache.set(cacheKey, {
+                    providers,
+                    expires: Date.now() + WATCH_PROVIDERS_TTL_MS,
+                });
+                res.json({ success: true, region, providers });
+            } catch (err) {
+                logger.warn(`[get-watch-providers] TMDB request failed: ${err.name}`);
+                fail('Failed to fetch watch providers');
             }
         })
     );
