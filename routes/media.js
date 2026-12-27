@@ -974,6 +974,35 @@ module.exports = function createMediaRouter({
     );
 
     // Admin utility: fetch extra item details for search results (TMDB/Plex/Jellyfin).
+    /**
+     * @swagger
+     * /api/admin/media/details:
+     *   get:
+     *     summary: Get details for a media search result
+     *     description: Returns extra details for one TMDB, Plex or Jellyfin item. Details is null when the item cannot be found.
+     *     tags: ['Admin']
+     *     security:
+     *       - sessionAuth: []
+     *     parameters:
+     *       - in: query
+     *         name: key
+     *         required: true
+     *         schema:
+     *           type: string
+     *           maxLength: 512
+     *         description: Media key from the search results
+     *     responses:
+     *       200:
+     *         description: Item details, or null
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 details:
+     *                   type: object
+     *                   nullable: true
+     */
     router.get(
         '/api/admin/media/details',
         // @ts-ignore - Express router overload with middleware

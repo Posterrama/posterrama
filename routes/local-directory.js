@@ -1384,6 +1384,49 @@ module.exports = function createLocalDirectoryRouter({
     );
 
     // Motion job API (thin wrapper around JobQueue)
+    /**
+     * @swagger
+     * /api/local/motion-jobs:
+     *   post:
+     *     summary: Queue a motion posterpack job
+     *     description: Queues a background job that generates a motion posterpack from a poster image.
+     *     tags: ['Local Directory']
+     *     security:
+     *       - sessionAuth: []
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required: [title, posterUrl]
+     *             properties:
+     *               key:
+     *                 type: string
+     *                 nullable: true
+     *                 description: Media key of the source item
+     *               title:
+     *                 type: string
+     *               year:
+     *                 type: integer
+     *                 nullable: true
+     *               mediaType:
+     *                 type: string
+     *                 enum: [movie, series, game]
+     *                 default: movie
+     *               posterUrl:
+     *                 type: string
+     *                 description: Relative URL starting with /, or an absolute http(s) or data URL
+     *               options:
+     *                 type: object
+     *     responses:
+     *       202:
+     *         description: Job queued
+     *       400:
+     *         description: Missing title or invalid posterUrl
+     *       404:
+     *         description: Local directory support or job queue not available
+     */
     router.post(
         '/api/local/motion-jobs',
         express.json(),
@@ -1437,6 +1480,26 @@ module.exports = function createLocalDirectoryRouter({
         })
     );
 
+    /**
+     * @swagger
+     * /api/local/motion-jobs/{jobId}:
+     *   get:
+     *     summary: Get motion posterpack job status
+     *     description: Returns status and progress of one motion posterpack job.
+     *     tags: ['Local Directory']
+     *     parameters:
+     *       - in: path
+     *         name: jobId
+     *         required: true
+     *         schema:
+     *           type: string
+     *         description: Job ID
+     *     responses:
+     *       200:
+     *         description: Job information
+     *       404:
+     *         description: Job not found or job queue not available
+     */
     router.get('/api/local/motion-jobs/:jobId', (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
@@ -1449,6 +1512,26 @@ module.exports = function createLocalDirectoryRouter({
         return res.json(job);
     });
 
+    /**
+     * @swagger
+     * /api/local/motion-jobs:
+     *   get:
+     *     summary: List motion posterpack jobs
+     *     description: Lists motion posterpack jobs, optionally filtered by status.
+     *     tags: ['Local Directory']
+     *     parameters:
+     *       - in: query
+     *         name: status
+     *         schema:
+     *           type: string
+     *           enum: [queued, running, completed, failed, cancelled]
+     *         description: Filter jobs by status
+     *     responses:
+     *       200:
+     *         description: List of motion posterpack jobs
+     *       404:
+     *         description: Job queue not available
+     */
     router.get('/api/local/motion-jobs', (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
@@ -1458,6 +1541,28 @@ module.exports = function createLocalDirectoryRouter({
         return res.json({ jobs });
     });
 
+    /**
+     * @swagger
+     * /api/local/motion-jobs/{jobId}/cancel:
+     *   post:
+     *     summary: Cancel a motion posterpack job
+     *     description: Cancels a motion posterpack job that is still queued.
+     *     tags: ['Local Directory']
+     *     parameters:
+     *       - in: path
+     *         name: jobId
+     *         required: true
+     *         schema:
+     *           type: string
+     *         description: Job ID
+     *     responses:
+     *       200:
+     *         description: Job cancelled
+     *       400:
+     *         description: Job cannot be cancelled
+     *       404:
+     *         description: Job not found or job queue not available
+     */
     router.post('/api/local/motion-jobs/:jobId/cancel', (req, res) => {
         if (!jobQueue) {
             return res.status(404).json({ error: 'Job queue not available' });
