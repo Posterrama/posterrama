@@ -13,9 +13,11 @@ const CONFIG_FILE = path.join(ROOT, 'config.json');
 const FILE_WHITELIST = [
     // Core user configuration
     'config.json',
+    // Legacy: presets were replaced by profiles, but older backups may still contain this file
     'device-presets.json',
     // User data mappings
     'devices.json',
+    'profiles.json',
     // Secrets and API keys
     '.env',
 ];
