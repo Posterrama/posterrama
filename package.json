@@ -99,7 +99,7 @@
         "express-rate-limit": "^7.5.1",
         "express-session": "^1.19.0",
         "express-validator": "^7.3.2",
-        "file-type": "^16.5.4",
+        "file-type": "^22.4.0",
         "fs-extra": "^11.4.1",
         "helmet": "^8.1.0",
         "ipaddr.js": "^2.5.0",
