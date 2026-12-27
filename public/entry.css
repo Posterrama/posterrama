@@ -1,0 +1,203 @@
+/* The pages around the admin: welcome, login, setup and messages. Posters on one side, one thing to do on the other. */
+
+.entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(400px, 1fr);
+    min-height: 100dvh;
+}
+
+.posters-wall {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    height: 100dvh;
+    position: sticky;
+    top: 0;
+    padding: 0 16px;
+    background: var(--wall);
+    overflow: hidden;
+}
+
+.posters-wall .lane {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    animation: drift 140s linear infinite;
+}
+
+.posters-wall .lane:nth-child(even) {
+    animation-direction: reverse;
+    animation-duration: 180s;
+}
+
+.posters-wall img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+/* The lane holds its posters twice, so halfway it looks the same as at the start */
+@keyframes drift {
+    to {
+        transform: translateY(calc(-50% - 8px));
+    }
+}
+
+/* Without posters: the sign of Posterrama, larger than the wall */
+.posters-wall.bare {
+    display: block;
+    background: #141026;
+}
+
+.posters-wall.bare svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    height: 118%;
+    translate: -50% -46%;
+}
+
+.entry main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 30px;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 48px clamp(24px, 4.4vw, 72px);
+}
+
+.entry .mark {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: var(--head);
+    font-size: 34px;
+    line-height: 1;
+}
+
+.entry .mark img {
+    width: 42px;
+    height: 42px;
+}
+
+.entry h1 {
+    margin: 0;
+    font-size: clamp(46px, 5vw, 68px);
+    line-height: 0.98;
+    text-wrap: balance;
+}
+
+.entry form,
+.entry .step {
+    display: grid;
+    gap: 22px;
+}
+
+.entry .intro {
+    display: grid;
+    gap: 12px;
+}
+
+.entry .field {
+    padding: 0;
+    border: 0;
+}
+
+.entry .field small {
+    color: var(--soft);
+    font-size: 14px;
+}
+
+.entry [hidden] {
+    display: none;
+}
+
+.entry .btn {
+    min-height: 50px;
+}
+
+.entry .btn.go {
+    justify-content: center;
+    width: 100%;
+}
+
+.entry .input {
+    min-height: 50px;
+}
+
+.entry .code {
+    font-size: 30px;
+    letter-spacing: 0.32em;
+    font-variant-numeric: tabular-nums;
+}
+
+.entry .code::placeholder {
+    letter-spacing: 0.32em;
+}
+
+.entry .qr {
+    display: block;
+    width: 200px;
+    height: 200px;
+    border-radius: 6px;
+}
+
+.entry ol {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding-left: 22px;
+}
+
+.entry .foot {
+    color: var(--soft);
+    font-size: 14px;
+}
+
+.waiting .bar {
+    margin-top: 4px;
+}
+
+@media (width <= 860px) {
+    .entry {
+        grid-template-columns: 1fr;
+        grid-template-rows: 26dvh auto;
+        align-content: start;
+    }
+
+    .posters-wall {
+        position: relative;
+        height: 26dvh;
+    }
+
+    .posters-wall.bare svg {
+        height: 230%;
+        translate: -50% -34%;
+    }
+
+    .entry main {
+        justify-content: start;
+        padding-block: 32px 40px;
+    }
+}
+
+@media (width <= 860px) and (height <= 560px) {
+    .entry {
+        grid-template-rows: auto;
+    }
+
+    .posters-wall {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .posters-wall .lane {
+        animation: none;
+    }
+}

@@ -1,0 +1,874 @@
+// Screens: every screen as it hangs on the wall, with what it shows now.
+import { h, fill, icon, button, seg, menu, plural, ago, warn, dialog, formDialog } from './ui.js';
+import { get, on } from './api.js';
+import { dismiss, watchNotices } from './notices.js';
+import { newProfile, removeProfile } from './look.js';
+import * as tools from './screen-tools.js';
+import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
+
+/* Kept while you visit another page */
+const keep = { screens: null, chosen: [], several: false, query: '', library: null };
+
+const small = (url, width) =>
+    url?.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+
+const sizeOf = screen => {
+    const { w, h: high } = screen.clientInfo?.screen || {};
+    return w > 0 && high > 0
+        ? [w, high]
+        : modeOf(screen) === 'cinema'
+          ? [1080, 1920]
+          : [1920, 1080];
+};
+
+/** What a screen shows, drawn small: its real poster, in the way of its mode */
+function picture(screen, library, defaults) {
+    const now = screen.currentState || {};
+    const state = stateOf(screen);
+    if (state === 'new')
+        return h('div', { class: 'pic off' }, icon('link'), h('span', {}, 'Not connected yet'));
+    if (isDark(screen)) return h('div', { class: 'pic off' }, icon('power'));
+    const mode = modeOf(screen);
+    const poster = now.posterUrl || now.thumbnailUrl;
+    const [w, high] = sizeOf(screen);
+    if (mode === 'wallart') {
+        const density = screen.settingsOverride?.wallartMode?.density || defaults?.density;
+        const across = Math.round(
+            ({ low: 4, medium: 6, high: 7, ludicrous: 9 }[density] || 6) *
+                Math.max(0.5, Math.min(1, w / high))
+        );
+        const down = Math.max(2, Math.ceil(((high / w) * across) / 1.5));
+        const seed = [...String(screen.id)].reduce(
+            (sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973,
+            7
+        );
+        const films = library?.length
+            ? Array.from(
+                  { length: across * down },
+                  (_, i) => library[(seed + i * 7) % library.length]
+              )
+            : [];
+        if (films.length)
+            return h(
+                'div',
+                { class: 'pic grid', style: { '--across': across, '--down': down } },
+                films.map(film =>
+                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
+                )
+            );
+    }
+    if (!poster && !now.backgroundUrl)
+        return h('div', { class: 'pic off' }, icon('film'), h('span', {}, 'Nothing to show yet'));
+    if (mode === 'cinema')
+        return h('div', { class: 'pic cinema' }, h('img', { src: small(poster, 400), alt: '' }));
+    return h(
+        'div',
+        { class: 'pic saver' },
+        h('img', { class: 'back', src: small(now.backgroundUrl || poster, 640), alt: '' }),
+        poster && h('img', { class: 'front', src: small(poster, 200), alt: '' })
+    );
+}
+
+const words = screen => {
+    const state = stateOf(screen);
+    if (state === 'new') return ['Not connected yet', 'warn'];
+    if (state === 'offline') return [`Offline, ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
+    if (isDark(screen)) return ['Off', ''];
+    if (screen.currentState?.paused) return ['Paused', 'warn'];
+    return ['On', 'on'];
+};
+
+export async function show(root, app, path) {
+    const profiles = { list: [] };
+    let defaults = {};
+    const load = async () => {
+        const list = await get('/api/devices');
+        keep.screens = Array.isArray(list) ? list : [];
+        const ids = new Set(keep.screens.map(one => one.id));
+        keep.chosen = keep.chosen.filter(id => ids.has(id));
+    };
+    const loadProfiles = async () => {
+        const list = await get('/api/profiles').catch(() => []);
+        profiles.list = Array.isArray(list) ? list : [];
+    };
+    await Promise.all([
+        load(),
+        loadProfiles(),
+        get('/get-config').then(
+            config => (defaults = config?.wallartMode || {}),
+            () => {}
+        ),
+    ]);
+
+    const chosen = () => keep.screens.filter(one => keep.chosen.includes(one.id));
+    const refresh = async () => {
+        await load();
+        draw();
+    };
+    /** Do something with the chosen screens and show the result soon after */
+    const run = (what, then) => async () => {
+        await what(chosen());
+        then?.();
+        draw();
+        setTimeout(() => refresh().catch(() => {}), 700);
+    };
+    const expect = change => () =>
+        chosen().forEach(one => (one.currentState = { ...one.currentState, ...change }));
+
+    /* ---- Head ---- */
+    const title = h('h1');
+    const search = h('input', {
+        class: 'input find',
+        type: 'search',
+        placeholder: 'Search a screen',
+        'aria-label': 'Search a screen',
+        value: keep.query,
+        onInput: () => {
+            keep.query = search.value;
+            draw();
+        },
+    });
+    const several = button('Choose several', {
+        class: 'not-phone',
+        onClick: () => {
+            keep.several = !keep.several;
+            if (!keep.several) keep.chosen = keep.chosen.slice(0, 1);
+            draw();
+        },
+    });
+    const more = button('More', {
+        square: true,
+        icon: 'more',
+        onClick: () => menu(more, headMenu()),
+    });
+    const addOne = async () => {
+        const id = await tools.add();
+        if (!id) return;
+        keep.chosen = [id];
+        keep.several = false;
+        await refresh();
+    };
+    const head = h(
+        'header',
+        { class: 'head' },
+        title,
+        h(
+            'div',
+            { class: 'actions' },
+            search,
+            several,
+            more,
+            button('Add a screen', { go: true, icon: 'plus', onClick: addOne })
+        )
+    );
+    const pick = test => {
+        keep.several = true;
+        keep.chosen = keep.screens.filter(test).map(one => one.id);
+        draw();
+    };
+    const headMenu = () => [
+        { title: 'Choose' },
+        {
+            label: keep.several ? 'One screen' : 'Several screens',
+            icon: 'copy',
+            run: () => several.click(),
+        },
+        { label: 'All screens', icon: 'check', run: () => pick(() => true) },
+        {
+            label: 'All that are on',
+            icon: 'play',
+            run: () => pick(one => isOn(one) && !isDark(one)),
+        },
+        {
+            label: 'All that are offline',
+            icon: 'power',
+            run: () => pick(one => stateOf(one) === 'offline'),
+        },
+        ...Object.entries(MODE_NAMES).map(([mode, label]) => ({
+            label: `All with ${label.toLowerCase()}`,
+            icon: 'film',
+            run: () => pick(one => isOn(one) && modeOf(one) === mode),
+        })),
+        'line',
+        { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
+        {
+            label: 'Load all screens again',
+            icon: 'reload',
+            run: () =>
+                tools.command(keep.screens.filter(isOn), 'core.mgmt.reload', {
+                    done: 'Loaded again',
+                }),
+        },
+    ];
+
+    /* ---- The wall ---- */
+    const wall = h('section', { class: 'wall screens', 'aria-label': 'Your screens' });
+    const tiles = new Map();
+    const choose = (id, event) => {
+        if (keep.several || event?.metaKey || event?.ctrlKey || event?.shiftKey) {
+            keep.several = true;
+            keep.chosen = keep.chosen.includes(id)
+                ? keep.chosen.filter(one => one !== id)
+                : [...keep.chosen, id];
+        } else keep.chosen = [id];
+        draw();
+    };
+    const tile = screen => {
+        let node = tiles.get(screen.id);
+        if (!node) {
+            const frame = h('div', { class: 'frame' });
+            const name = h('b');
+            const status = h('span', { class: 'state' });
+            node = h(
+                'button',
+                { type: 'button', class: 'screen', onClick: event => choose(screen.id, event) },
+                frame,
+                h('span', { class: 'tag' }, name, status)
+            );
+            node.parts = { frame, name, status };
+            tiles.set(screen.id, node);
+        }
+        const [w, high] = sizeOf(screen);
+        node.style.setProperty('--ratio', String(w / high));
+        node.classList.toggle('tall', high > w);
+        node.classList.toggle('away', stateOf(screen) === 'offline');
+        node.setAttribute('aria-pressed', String(keep.chosen.includes(screen.id)));
+        node.parts.name.textContent = nameOf(screen);
+        const [text, kind] = words(screen);
+        node.parts.status.textContent = text;
+        node.parts.status.className = `state ${kind}`;
+        // Only drawn again when something else is on it, or it would blink
+        const now = screen.currentState || {};
+        const mark = JSON.stringify([
+            stateOf(screen) === 'new',
+            isDark(screen),
+            modeOf(screen),
+            now.posterUrl,
+            modeOf(screen) === 'screensaver' && now.backgroundUrl,
+            w / high,
+            !!keep.library,
+            screen.settingsOverride?.wallartMode?.density,
+        ]);
+        if (node.mark !== mark) {
+            node.mark = mark;
+            fill(node.parts.frame, picture(screen, keep.library, defaults));
+        }
+        return node;
+    };
+
+    /* ---- Operating the chosen ones ---- */
+    const panel = h('section', { class: 'band control', 'aria-label': 'Chosen screen' });
+    let panelMark = '';
+    const drawPanel = () => {
+        const list = chosen();
+        panel.hidden = !list.length;
+        if (!list.length) return (panelMark = '');
+        const one = list.length === 1 ? list[0] : null;
+        const reach = list.filter(isOn);
+        const dark = list.length && list.every(isDark);
+        const paused = reach.length && reach.every(screen => screen.currentState?.paused);
+        const modes = new Set(list.map(modeOf));
+        const mode = modes.size === 1 ? [...modes][0] : '';
+        const mark = JSON.stringify([
+            list.map(screen => [
+                screen.id,
+                nameOf(screen),
+                screen.profileId,
+                screen.settingsOverride,
+            ]),
+            reach.length,
+            dark,
+            paused,
+            mode,
+            one && [one.currentState?.title, words(one)],
+            profiles.list.map(p => p.name),
+        ]);
+        if (mark === panelMark) return;
+        // Not while somebody is on a button in it, unless the choice itself is another
+        panelMark = mark;
+        const focus = panel.contains(document.activeElement)
+            ? document.activeElement.dataset.key
+            : null;
+        const profile = one && profiles.list.find(p => p.id === one.profileId);
+        const about = one
+            ? [
+                  stateOf(one) === 'offline'
+                      ? `Not seen since ${ago(one.lastSeenAt).toLowerCase()}`
+                      : isDark(one)
+                        ? 'The screen is off'
+                        : one.currentState?.title && modeOf(one) !== 'wallart'
+                          ? `Shows ${one.currentState.title}`
+                          : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
+                  profile ? `Look: ${profile.name}` : '',
+                  tools.ownSettings(one).length
+                      ? `Only here: ${tools.ownSettings(one).join(', ')}`
+                      : '',
+              ]
+                  .filter(Boolean)
+                  .join('. ')
+            : list.map(nameOf).join(', ');
+        const act = (key, label, glyph, type, then, extra) =>
+            button(label, {
+                icon: glyph,
+                'data-key': key,
+                onClick: run(some => tools.command(some, type), then),
+                ...extra,
+            });
+        const off = !reach.length;
+        const moreOf = button('More', {
+            square: true,
+            icon: 'more',
+            'data-key': 'more',
+            onClick: () => menu(moreOf, itemMenu(list, one)),
+        });
+        fill(
+            panel,
+            h(
+                'div',
+                { class: 'who' },
+                h('h2', {}, one ? nameOf(one) : plural(list.length, 'screen')),
+                h('p', { class: 'soft' }, about)
+            ),
+            seg(
+                Object.entries(MODE_NAMES),
+                mode,
+                next =>
+                    run(
+                        some => tools.setMode(some, next),
+                        () =>
+                            chosen().forEach(
+                                screen =>
+                                    (screen.currentState = { ...screen.currentState, mode: next })
+                            )
+                    )().catch(error => warn(error.message)),
+                { 'aria-label': 'What it shows' }
+            ),
+            h(
+                'div',
+                { class: 'group' },
+                act('prev', 'Previous poster', 'prev', 'playback.prev', null, {
+                    square: true,
+                    disabled: off || dark,
+                }),
+                paused
+                    ? act(
+                          'pause',
+                          'Continue',
+                          'play',
+                          'playback.resume',
+                          expect({ paused: false }),
+                          { square: true, disabled: off || dark }
+                      )
+                    : act('pause', 'Pause', 'pause', 'playback.pause', expect({ paused: true }), {
+                          square: true,
+                          disabled: off || dark,
+                      }),
+                act('next', 'Next poster', 'skip', 'playback.next', null, {
+                    square: true,
+                    disabled: off || dark,
+                }),
+                dark
+                    ? act('power', 'Turn on', 'power', 'power.on', expect({ poweredOff: false }), {
+                          disabled: off,
+                          go: true,
+                      })
+                    : act('power', 'Turn off', 'power', 'power.off', expect({ poweredOff: true }), {
+                          disabled: off,
+                      }),
+                moreOf
+            )
+        );
+        for (const item of panel.querySelectorAll('.seg button'))
+            item.disabled = stateOf(list[0]) === 'new';
+        if (focus) panel.querySelector(`[data-key="${focus}"]`)?.focus();
+    };
+    const itemMenu = (list, one) => {
+        const off = !list.some(isOn);
+        const same = one && tools.twins(one, keep.screens).length;
+        const has = list.some(screen => Object.keys(screen.settingsOverride || {}).length);
+        return [
+            one && {
+                label: 'Name and place',
+                icon: 'edit',
+                run: async () => (await tools.rename(one)) && refresh(),
+            },
+            one && {
+                label: 'About this screen',
+                icon: 'help',
+                run: () => tools.details(one, profiles.list),
+            },
+            { label: 'Look', icon: 'look', run: () => chooseProfile(list) },
+            {
+                label: one ? 'Only for this screen' : 'Only for these screens',
+                icon: 'pin',
+                run: async () => (await tools.own(list)) && refresh(),
+            },
+            has && { label: 'Same as the other screens', icon: 'undo', run: run(tools.clearOwn) },
+            'line',
+            one && {
+                label: 'Remote control',
+                icon: 'remote',
+                disabled: off,
+                run: () => tools.remote(one),
+            },
+            {
+                label: 'Load the page again',
+                icon: 'reload',
+                disabled: off,
+                run: run(some => tools.command(some, 'core.mgmt.reload', { done: 'Loaded again' })),
+            },
+            {
+                label: 'Clear its memory',
+                icon: 'trash',
+                disabled: off,
+                run: run(some =>
+                    tools.command(some, 'core.mgmt.clearCache', { done: 'Memory cleared' })
+                ),
+            },
+            one && {
+                label: 'Live log',
+                icon: 'list',
+                disabled: off,
+                run: () => tools.liveLog(one),
+            },
+            { label: 'Other command', icon: 'edit', disabled: off, run: () => tools.other(list) },
+            'line',
+            one && {
+                label: 'Connect again',
+                icon: 'link',
+                run: () => tools.connect(one).then(refresh),
+            },
+            one &&
+                keep.screens.length > 1 && {
+                    label: same ? 'Merge with its double' : 'Merge with another',
+                    icon: 'copy',
+                    run: async () => (await tools.merge(one, keep.screens)) && refresh(),
+                },
+            {
+                label: one ? 'Remove screen' : `Remove ${list.length} screens`,
+                icon: 'trash',
+                danger: true,
+                run: async () => {
+                    if (!(await tools.remove(list))) return;
+                    keep.chosen = [];
+                    await refresh();
+                },
+            },
+        ];
+    };
+    const chooseProfile = async list => {
+        await loadProfiles();
+        const now = list.every(one => one.profileId === list[0].profileId)
+            ? list[0].profileId || ''
+            : null;
+        await dialog({
+            title:
+                list.length > 1
+                    ? `Look for ${plural(list.length, 'screen')}`
+                    : `Look for ${nameOf(list[0])}`,
+            body: close => {
+                const line = (id, label, help) =>
+                    h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'option',
+                            'aria-pressed': String(now === id),
+                            onClick: async () => {
+                                await tools.setProfile(list, id);
+                                close();
+                                await refresh();
+                            },
+                        },
+                        h(
+                            'span',
+                            { class: 'what' },
+                            h('b', {}, label),
+                            help && h('span', { class: 'soft small' }, help)
+                        ),
+                        now === id && icon('check')
+                    );
+                return h(
+                    'div',
+                    { class: 'options' },
+                    line('', 'The same as all screens'),
+                    profiles.list.map(one =>
+                        line(one.id, one.name || 'Without a name', one.description)
+                    )
+                );
+            },
+            foot: close => [
+                button('Manage profiles', { onClick: () => (close(), app.go('screens/profiles')) }),
+                button('New profile', {
+                    icon: 'plus',
+                    onClick: async () => {
+                        close();
+                        const id = await newProfile();
+                        if (!id) return;
+                        await tools.setProfile(list, id);
+                        app.go(`look/profile/${id}`);
+                    },
+                }),
+            ],
+        });
+    };
+
+    /* ---- Below ---- */
+    const good = h('div', { class: 'rows' });
+    const drawNotices = list =>
+        fill(
+            good,
+            list.map(one =>
+                h(
+                    'div',
+                    { class: `row ${one.kind}` },
+                    h(
+                        'div',
+                        { class: 'what' },
+                        h('b', {}, one.title),
+                        one.text && h('div', { class: 'help' }, one.text)
+                    ),
+                    one.href
+                        ? h('a', { class: 'btn', href: one.href }, one.label)
+                        : button(one.label, {
+                              onClick: () => {
+                                  const id = /^screens\/(.+)$/.exec(one.open)?.[1];
+                                  if (!id) return app.go(one.open);
+                                  keep.chosen = [decodeURIComponent(id)];
+                                  draw();
+                                  panel.scrollIntoView({ block: 'center' });
+                              },
+                          }),
+                    button('Do not show this again', {
+                        square: true,
+                        plain: true,
+                        icon: 'close',
+                        onClick: () => dismiss(one.id),
+                    })
+                )
+            ),
+            !list.length &&
+                h('p', { class: 'soft' }, 'Everything is fine. There is nothing you have to do.')
+        );
+    const fresh = h('div', { class: 'posters' });
+    const library = h(
+        'section',
+        { class: 'block' },
+        h(
+            'div',
+            { class: 'title' },
+            h('h2', {}, 'New in your library'),
+            h('a', { href: '#library' }, 'See all')
+        ),
+        fresh
+    );
+    const drawLibrary = () => {
+        const films = keep.library || [];
+        const added = film => Date.parse(film.addedAt) || Number(film.addedAtMs) || 0;
+        const newest = [...films]
+            .filter(film => film.posterUrl)
+            .sort((a, b) => added(b) - added(a))
+            .slice(0, 10);
+        fill(
+            fresh,
+            newest.map(film =>
+                h('img', {
+                    src: small(film.posterUrl, 200),
+                    alt: film.title,
+                    title: `${film.title}${film.year ? ` (${film.year})` : ''}`,
+                    loading: 'lazy',
+                })
+            )
+        );
+        if (!newest.length)
+            fill(
+                fresh,
+                h(
+                    'div',
+                    { class: 'empty', style: { 'grid-column': '1 / -1' } },
+                    h('p', {}, 'Your library is still empty.'),
+                    button('Choose where posters come from', {
+                        go: true,
+                        onClick: () => app.go('library'),
+                    })
+                )
+            );
+    };
+
+    const count = [
+        'No',
+        'One',
+        'Two',
+        'Three',
+        'Four',
+        'Five',
+        'Six',
+        'Seven',
+        'Eight',
+        'Nine',
+        'Ten',
+        'Eleven',
+        'Twelve',
+    ];
+    const say = (n, lower) =>
+        lower ? (count[n] || String(n)).toLowerCase() : count[n] || String(n);
+    function draw() {
+        const all = [...keep.screens].sort((a, b) =>
+            nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true })
+        );
+        const query = keep.query.trim().toLowerCase();
+        const shown = all.filter(
+            one =>
+                !query ||
+                `${nameOf(one)} ${one.location || ''} ${words(one)[0]} ${MODE_NAMES[modeOf(one)]}`
+                    .toLowerCase()
+                    .includes(query)
+        );
+        const lit = all.filter(one => isOn(one) && !isDark(one)).length;
+        const fresh = all.filter(one => stateOf(one) === 'new').length;
+        const rest = all.length - lit;
+        const others = [
+            rest > fresh && `${say(rest - fresh, true)} off`,
+            fresh && `${say(fresh, true)} to connect`,
+        ];
+        title.textContent = !all.length
+            ? 'Screens'
+            : !rest
+              ? all.length === 1
+                  ? 'Your screen is on'
+                  : 'All screens are on'
+              : `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.filter(Boolean).join(', ')}`;
+        search.hidden = all.length < 9 && !keep.query;
+        several.hidden = all.length < 2;
+        several.setLabel(keep.several ? 'Choose one' : 'Choose several');
+        more.hidden = !all.length;
+        // With one screen there is nothing to choose
+        if (!keep.chosen.length && all.length && !keep.several)
+            keep.chosen = [(all.find(isOn) || all[0]).id];
+        for (const [id, node] of tiles)
+            if (!all.some(one => one.id === id)) {
+                node.remove();
+                tiles.delete(id);
+            }
+        wall.classList.toggle('few', shown.length <= 3);
+        wall.classList.toggle('lots', shown.length > 12);
+        const nodes = shown.map(tile);
+        if (!all.length)
+            fill(
+                wall,
+                h(
+                    'div',
+                    { class: 'empty' },
+                    h('h2', {}, 'Hang up your first screen'),
+                    h(
+                        'p',
+                        {},
+                        'Any device with a browser can show your posters: a TV, an old tablet, a small computer behind a monitor.'
+                    ),
+                    h(
+                        'div',
+                        { class: 'group' },
+                        button('Add a screen', { go: true, icon: 'plus', onClick: addOne }),
+                        h(
+                            'a',
+                            { class: 'btn', href: '/', target: '_blank', rel: 'noopener' },
+                            icon('open'),
+                            'Show posters in this browser'
+                        )
+                    )
+                )
+            );
+        else if (!nodes.length)
+            fill(wall, h('p', { class: 'soft' }, `No screen matches “${keep.query}”.`));
+        else if (
+            nodes.length !== wall.children.length ||
+            nodes.some((node, i) => node !== wall.children[i])
+        )
+            fill(wall, nodes);
+        drawPanel();
+    }
+
+    const body = h(
+        'div',
+        { class: 'body' },
+        h(
+            'div',
+            { class: 'columns' },
+            h('section', { class: 'block' }, h('h2', {}, 'Good to know'), good),
+            library
+        )
+    );
+    const main = h('div', { class: 'contents' }, head, wall, panel, body);
+    const other = h('div', { class: 'contents' });
+    fill(root, main, other);
+
+    /* ---- Profiles ---- */
+    async function drawProfiles() {
+        await Promise.all([load(), loadProfiles()]);
+        fill(
+            other,
+            h(
+                'header',
+                { class: 'head' },
+                h(
+                    'div',
+                    { class: 'group' },
+                    button('All screens', {
+                        square: true,
+                        plain: true,
+                        icon: 'back',
+                        onClick: () => app.go('screens'),
+                    }),
+                    h('h1', {}, 'Profiles')
+                ),
+                h(
+                    'div',
+                    { class: 'actions' },
+                    button('New profile', {
+                        go: true,
+                        icon: 'plus',
+                        onClick: async () => {
+                            const id = await newProfile();
+                            if (id) app.go(`look/profile/${id}`);
+                        },
+                    })
+                )
+            ),
+            h(
+                'div',
+                { class: 'body' },
+                h(
+                    'p',
+                    { class: 'soft lead' },
+                    'A profile is a look for some of your screens. The kids’ room can show something else than the living room.'
+                ),
+                h(
+                    'div',
+                    { class: 'rows' },
+                    profiles.list.map(one => {
+                        const used = keep.screens.filter(screen => screen.profileId === one.id);
+                        return h(
+                            'div',
+                            { class: 'row' },
+                            h(
+                                'div',
+                                { class: 'what' },
+                                h('b', {}, one.name || 'Without a name'),
+                                h(
+                                    'div',
+                                    { class: 'help' },
+                                    used.length
+                                        ? `Used by ${used.map(nameOf).join(', ')}`
+                                        : 'Not used yet'
+                                )
+                            ),
+                            button('Change look', {
+                                onClick: () => app.go(`look/profile/${one.id}`),
+                            }),
+                            button('Choose screens', { onClick: () => whoUses(one) }),
+                            button(`Remove ${one.name}`, {
+                                square: true,
+                                plain: true,
+                                icon: 'trash',
+                                onClick: async () => (await removeProfile(one)) && drawProfiles(),
+                            })
+                        );
+                    }),
+                    !profiles.list.length &&
+                        h(
+                            'div',
+                            { class: 'empty' },
+                            h(
+                                'p',
+                                {},
+                                'There are no profiles yet. All screens have the look you choose under Look.'
+                            )
+                        )
+                )
+            )
+        );
+    }
+    const whoUses = async profile => {
+        const now = new Set(
+            keep.screens.filter(one => one.profileId === profile.id).map(one => one.id)
+        );
+        const done = await formDialog({
+            title: `Screens with “${profile.name}”`,
+            content: () =>
+                keep.screens.length
+                    ? keep.screens.map(one => {
+                          const box = h('input', {
+                              type: 'checkbox',
+                              checked: now.has(one.id),
+                              onChange: () => (box.checked ? now.add(one.id) : now.delete(one.id)),
+                          });
+                          return h('label', { class: 'check' }, box, h('span', {}, nameOf(one)));
+                      })
+                    : h('p', {}, 'There are no screens yet.'),
+            submit: async () => {
+                const add = keep.screens.filter(
+                    one => now.has(one.id) && one.profileId !== profile.id
+                );
+                const gone = keep.screens.filter(
+                    one => !now.has(one.id) && one.profileId === profile.id
+                );
+                if (add.length) await tools.setProfile(add, profile.id);
+                if (gone.length) await tools.setProfile(gone, null);
+            },
+        });
+        if (done) await drawProfiles();
+    };
+
+    async function open(next) {
+        const list = next[0] === 'profiles';
+        main.hidden = list;
+        other.hidden = !list;
+        if (list) return drawProfiles();
+        if (next[0] === 'add') {
+            history.replaceState(null, '', '#screens');
+            draw();
+            return addOne();
+        }
+        if (next[0]) {
+            keep.chosen = [next[0]];
+            history.replaceState(null, '', '#screens');
+        }
+        await loadProfiles();
+        draw();
+    }
+
+    draw();
+    get('/get-media').then(
+        films => {
+            keep.library = Array.isArray(films) ? films : [];
+            drawLibrary();
+            draw();
+        },
+        () => drawLibrary()
+    );
+    const stopNotices = watchNotices(drawNotices);
+    let waiting = false;
+    const soon = () => {
+        if (waiting) return;
+        waiting = true;
+        setTimeout(() => {
+            waiting = false;
+            if (!main.hidden) refresh().catch(() => {});
+        }, 400);
+    };
+    const stops = [on('device-updated', soon), on('device-ws', soon)];
+    const timer = setInterval(
+        () => !document.hidden && !main.hidden && refresh().catch(() => {}),
+        4000
+    );
+    if (path.length) open(path);
+    else other.hidden = true;
+    return {
+        open,
+        leave() {
+            clearInterval(timer);
+            stopNotices();
+            for (const stop of stops) stop();
+        },
+    };
+}

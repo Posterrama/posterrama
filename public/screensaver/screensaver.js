@@ -694,6 +694,17 @@
                                     /* noop */
                                 }
                             },
+                            // One particular film, for the preview in the admin
+                            show: id => {
+                                const items = window.mediaQueue || [];
+                                const at = (_state.order || []).findIndex(
+                                    index => items[index]?.id === id
+                                );
+                                if (at < 0) return;
+                                setPaused(false);
+                                _state.idx = at;
+                                api.showNextBackground({ keepIndex: true, forceNext: true });
+                            },
                             pause: () => {
                                 setPaused(true);
                                 try {

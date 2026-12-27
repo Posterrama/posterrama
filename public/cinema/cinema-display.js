@@ -3258,6 +3258,7 @@
 
         // Expose current media globally for device heartbeat system
         if (typeof window !== 'undefined' && media) {
+            window.__posterramaCurrentMediaId = media.key ?? null;
             window.__posterramaCurrentMedia = {
                 title: media.title,
                 mediaId: media.key,
@@ -3910,6 +3911,14 @@
 
     // ===== Playback Control API =====
     window.__posterramaPlayback = {
+        // One particular film, for the preview in the admin
+        show: id => {
+            const at = mediaQueue.findIndex(item => item.id === id);
+            if (at < 0) return;
+            isFirstPoster = false;
+            currentMediaIndex = at;
+            updateCinemaDisplay(mediaQueue[at]);
+        },
         resume: () => {
             try {
                 if (!pinnedByConfig) {

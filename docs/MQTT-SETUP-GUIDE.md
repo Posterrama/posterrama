@@ -184,8 +184,8 @@ pm2 logs posterrama --lines 50 | grep -i mqtt
 **Check Admin UI:**
 
 1. Go to http://localhost:4000/admin
-2. Scroll to **Operations** section
-3. **MQTT Integration** card should show:
+2. Open **System**, then **Home Assistant**
+3. It should show:
 
 - 🟢 **Connected** (green pill)
 - Broker info
@@ -325,7 +325,7 @@ If devices don't appear in Home Assistant:
 pm2 restart posterrama
 
 # Method 2: Force republish (in Posterrama admin)
-# Go to Admin → Configuration → Save (this triggers an in-process MQTT bridge restart if MQTT settings changed)
+# Open System → Home Assistant and press Save (this triggers an in-process MQTT bridge restart if MQTT settings changed)
 ```
 
 ---

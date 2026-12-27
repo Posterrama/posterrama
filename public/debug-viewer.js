@@ -11,6 +11,8 @@
 
     // Prevent double initialization
     if (window.__debugViewerInitialized) return;
+    // The preview in the admin shows the look, not what happens behind it
+    if (new URLSearchParams(window.location.search).get('preview') === '1') return;
     window.__debugViewerInitialized = true;
 
     const MAX_LOGS = 150;
@@ -74,215 +76,102 @@
         userAgent: navigator.userAgent.substring(0, 50),
     });
 
-    // Create debug viewer UI
+    const STYLE = `
+        #debug-viewer { position: fixed; z-index: 2147483647; right: 2vmin; bottom: 2vmin; box-sizing: border-box;
+            width: min(560px, 96vw); height: min(46vh, 520px); display: flex; flex-direction: column;
+            border: 1px solid #352d27; border-radius: 8px; background: rgb(12 10 9 / 92%); color: #f5eee1;
+            font: 14px/1.4 Archivo, system-ui, sans-serif; cursor: auto; text-align: left; }
+        #debug-viewer[hidden] { display: none; }
+        #debug-viewer header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #352d27; }
+        #debug-viewer header span { flex: 1; color: #b8ad9d; }
+        #debug-viewer button { min-height: 36px; padding: 0 14px; border: 1px solid #352d27; border-radius: 6px;
+            background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+        #debug-viewer button:hover, #debug-viewer button:focus-visible { border-color: #ff8a5c; outline: none; }
+        #debug-viewer ol { flex: 1; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none;
+            font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+        #debug-viewer li { padding: 6px 0; border-bottom: 1px solid #352d27; }
+        #debug-viewer li b { color: #ff8a5c; }
+        #debug-viewer li.wrong b { color: #ff6f7d; }
+        #debug-viewer time { color: #b8ad9d; }`;
+
+    const make = (tag, props = {}, ...children) => {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children);
+        return node;
+    };
+    const asText = log =>
+        log.data === undefined ? '' : `\n${JSON.stringify(log.data, null, 2) ?? ''}`;
+
+    // A panel in the corner, so that the posters behind it can still be seen
     function createDebugViewerUI() {
-        // Check if already exists
         if (document.getElementById('debug-viewer')) return;
 
-        const viewerHTML = `
-        <div id="debug-viewer" style="display: none;">
-            <div id="debug-header" style="
-                position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                background: rgba(0, 0, 0, 0.85);
-                color: #0f0;
-                padding: 10px;
-                border-bottom: 2px solid rgba(0, 255, 0, 0.5);
-                z-index: 2147483647;
-                font-family: monospace;
-                font-size: 11px;
-                backdrop-filter: blur(5px);
-            ">
-                <div style="margin-bottom: 8px;">
-                    <strong style="font-size: 12px; color: #0f0;">📊 DEBUG [${window.location.pathname}]</strong>
-                    <span id="debug-count" style="float: right; color: #0f0; font-size: 10px;">0 logs</span>
-                    <div style="clear: both;"></div>
-                </div>
-                
-                <div style="display: table; width: 100%; table-layout: fixed;">
-                    <div style="display: table-row;">
-                        <div id="debug-copy-btn" style="
-                            display: table-cell;
-                            padding: 8px;
-                            background: rgba(0, 255, 0, 0.3);
-                            color: #0f0;
-                            border: 2px solid #0f0;
-                            border-radius: 4px;
-                            font-weight: bold;
-                            font-size: 12px;
-                            text-align: center;
-                            cursor: pointer;
-                            width: 48%;
-                        ">📋 COPY ALL</div>
-                        <div style="display: table-cell; width: 4%;"></div>
-                        <div id="debug-close-btn" style="
-                            display: table-cell;
-                            padding: 8px;
-                            background: rgba(255, 0, 0, 0.3);
-                            color: #f00;
-                            border: 2px solid #f00;
-                            border-radius: 4px;
-                            font-weight: bold;
-                            font-size: 12px;
-                            text-align: center;
-                            cursor: pointer;
-                            width: 48%;
-                        ">✖ CLOSE</div>
-                    </div>
-                </div>
-            </div>
-            
-            <div id="debug-content" style="
-                position: fixed;
-                top: 85px;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background: rgba(0, 0, 0, 0.75);
-                overflow-y: auto;
-                overflow-x: hidden;
-                padding: 10px;
-                z-index: 2147483646;
-                backdrop-filter: blur(3px);
-                -webkit-overflow-scrolling: touch;
-            ">
-                <div id="debug-entries" style="
-                    color: #0f0;
-                    font-family: monospace;
-                    font-size: 10px;
-                    white-space: pre-wrap;
-                    word-break: break-all;
-                "></div>
-            </div>
-        </div>`;
+        const count = make('span', { textContent: 'Nothing yet' });
+        const list = make('ol');
+        const copyButton = make('button', { type: 'button', textContent: 'Copy' });
+        const closeButton = make('button', { type: 'button', textContent: 'Close' });
+        const viewer = make(
+            'div',
+            { id: 'debug-viewer', hidden: true },
+            make('header', {}, count, copyButton, closeButton),
+            list
+        );
+        document.head.append(make('style', { textContent: STYLE }));
+        document.body.append(viewer);
 
-        const container = document.createElement('div');
-        container.innerHTML = viewerHTML;
-        document.body.appendChild(container.firstElementChild);
+        window.__updateDebugViewer = () => {
+            if (viewer.hidden) return;
+            const total = window.__debugLogs.length;
+            const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+            count.textContent = total === 1 ? '1 line' : `${total} lines`;
+            // As text: titles from a library are in here too
+            list.replaceChildren(
+                ...window.__debugLogs
+                    .slice(-100)
+                    .map(log =>
+                        make(
+                            'li',
+                            { className: /ERROR|FAIL/.test(log.message) ? 'wrong' : '' },
+                            make('time', { textContent: log.timeShort }),
+                            ' ',
+                            make('b', { textContent: log.message }),
+                            asText(log)
+                        )
+                    )
+            );
+            if (atEnd) list.scrollTop = list.scrollHeight;
+        };
 
-        setupDebugViewerControls();
-    }
-
-    function setupDebugViewerControls() {
-        const viewer = document.getElementById('debug-viewer');
-        const entries = document.getElementById('debug-entries');
-        const count = document.getElementById('debug-count');
-        const copyBtn = document.getElementById('debug-copy-btn');
-        const closeBtn = document.getElementById('debug-close-btn');
-
-        if (!viewer) return;
-
-        window.debugLog('DEBUG_VIEWER_UI_READY', {
-            logsCount: window.__debugLogs.length,
+        const said = text => {
+            copyButton.textContent = text;
+            setTimeout(() => (copyButton.textContent = 'Copy'), 2000);
+        };
+        copyButton.addEventListener('click', async event => {
+            event.stopPropagation();
+            const text = window.__debugLogs
+                .map(log => `${log.time} ${log.message}${asText(log)}`)
+                .join('\n\n');
+            try {
+                await navigator.clipboard.writeText(text);
+                said('Copied');
+            } catch (_) {
+                // Over plain http the clipboard API is missing
+                const area = make('textarea', { value: text });
+                area.style.cssText = 'position:fixed;opacity:0';
+                document.body.append(area);
+                area.select();
+                said(document.execCommand('copy') ? 'Copied' : 'Not possible here');
+                area.remove();
+            }
+        });
+        closeButton.addEventListener('click', event => {
+            event.stopPropagation();
+            viewer.hidden = true;
         });
 
-        function closeViewer() {
-            viewer.style.display = 'none';
-        }
-
-        function copyAllLogs() {
-            if (!window.__debugLogs || window.__debugLogs.length === 0) {
-                alert('No logs to copy');
-                return;
-            }
-
-            const text = window.__debugLogs
-                .map(log => {
-                    const dataStr = log.data ? '\n  ' + JSON.stringify(log.data, null, 2) : '';
-                    return `${log.time} ${log.message}${dataStr}`;
-                })
-                .join('\n\n');
-
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard
-                        .writeText(text)
-                        .then(() => {
-                            copyBtn.textContent = '✅ COPIED!';
-                            copyBtn.style.background = 'rgba(0, 255, 0, 0.8)';
-                            setTimeout(() => {
-                                copyBtn.textContent = '📋 COPY ALL';
-                                copyBtn.style.background = 'rgba(0, 255, 0, 0.3)';
-                            }, 2000);
-                        })
-                        .catch(() => fallbackCopy(text));
-                } else {
-                    fallbackCopy(text);
-                }
-            } catch (e) {
-                fallbackCopy(text);
-            }
-        }
-
-        function fallbackCopy(text) {
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            try {
-                document.execCommand('copy');
-                copyBtn.textContent = '✅ COPIED!';
-                copyBtn.style.background = 'rgba(0, 255, 0, 0.8)';
-                setTimeout(() => {
-                    copyBtn.textContent = '📋 COPY ALL';
-                    copyBtn.style.background = 'rgba(0, 255, 0, 0.3)';
-                }, 2000);
-            } catch (e) {
-                alert('Copy failed. Please try again.');
-            }
-            document.body.removeChild(textarea);
-        }
-
-        function updateDebugViewer() {
-            if (!window.__debugLogs || window.__debugLogs.length === 0) {
-                entries.textContent = 'No logs yet...\nWaiting for debug events...';
-                count.textContent = '0 logs';
-                return;
-            }
-
-            const logs = window.__debugLogs.slice(-100);
-            const total = window.__debugLogs.length;
-            count.textContent = total + ' logs total (showing last 100)';
-
-            entries.innerHTML = logs
-                .map(log => {
-                    const dataStr = log.data
-                        ? '\n  ' + JSON.stringify(log.data, null, 2).replace(/\n/g, '\n  ')
-                        : '';
-                    const isError = log.message.includes('ERROR') || log.message.includes('FAIL');
-                    const color = isError ? '#f00' : '#0f0';
-                    return `<div style="margin-bottom: 8px; border-left: 2px solid ${color}; padding-left: 8px;">
-<span style="color: #888;">${log.timeShort}</span> <span style="color: ${color}; font-weight: bold;">${log.message}</span>${dataStr}
-</div>`;
-                })
-                .join('');
-
-            entries.scrollTop = entries.scrollHeight;
-        }
-
-        copyBtn.onclick = e => {
-            e.stopPropagation();
-            copyAllLogs();
-        };
-
-        closeBtn.onclick = e => {
-            e.stopPropagation();
-            closeViewer();
-        };
-
-        window.__updateDebugViewer = updateDebugViewer;
-
-        // Auto-open debug viewer after 2 seconds (regardless of log count)
         setTimeout(() => {
-            viewer.style.display = 'block';
-            updateDebugViewer();
-            window.debugLog('DEBUG_VIEWER_AUTO_OPENED', {
-                logCount: window.__debugLogs ? window.__debugLogs.length : 0,
-            });
+            viewer.hidden = false;
+            window.__updateDebugViewer();
         }, 2000);
     }
 
@@ -298,13 +187,13 @@
         show: function () {
             const viewer = document.getElementById('debug-viewer');
             if (viewer) {
-                viewer.style.display = 'block';
+                viewer.hidden = false;
                 if (window.__updateDebugViewer) window.__updateDebugViewer();
             }
         },
         hide: function () {
             const viewer = document.getElementById('debug-viewer');
-            if (viewer) viewer.style.display = 'none';
+            if (viewer) viewer.hidden = true;
         },
         clear: function () {
             window.__debugLogs = [];

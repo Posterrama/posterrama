@@ -816,37 +816,39 @@ fieldset input:focus-visible + i {
     pointer-events: none;
 }
 
+/* As on the Look page of the admin */
 .panel {
     position: relative;
-    width: min(49rem, 100% - 2 * var(--edge));
+    width: min(46rem, 100% - 2 * var(--edge));
     margin: 0 auto;
-    padding: 0.9rem 1.2rem 1.3rem;
-    border-radius: 0.9rem;
-    border: 1px solid rgb(255 255 255 / 0.1);
-    background: linear-gradient(135deg, #242530, #303240);
-    color: #c0caf5;
-    font:
-        400 1rem/1.4 system-ui,
-        sans-serif;
+    padding: 1.1rem 1.4rem 1.5rem;
+    border: 1px solid #352d27;
+    border-radius: 0.6rem;
+    background: #0c0a09;
+    color: #f5eee1;
 }
 
 .panel-bar {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding-bottom: 0.8rem;
-    margin-bottom: 1rem;
-    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    justify-content: space-between;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1.1rem;
+    border-bottom: 1px solid #352d27;
 }
 
-.panel-bar b {
-    margin-left: auto;
+.panel-bar strong {
+    font:
+        400 1.9rem/1 'League Gothic',
+        sans-serif;
+}
+
+.panel-bar span {
+    padding: 0.35rem 0.9rem;
+    border-radius: 0.35rem;
+    background: #f5eee1;
+    color: #0c0a09;
     font-weight: 600;
-    font-size: 0.9rem;
-    color: #e0af68;
-    padding: 0.25rem 0.8rem;
-    border-radius: 2rem;
-    border: 1px solid rgb(224 175 104 / 0.45);
 }
 
 .panel fieldset {
@@ -855,56 +857,38 @@ fieldset input:focus-visible + i {
 }
 
 .panel legend {
-    display: flex;
     float: none;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0 0 0.7rem;
-    color: inherit;
+    margin: 0 0 0.8rem;
     font-weight: 600;
 }
 
 .panel fieldset > div {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.5rem;
-}
-
-/* Icons: Font Awesome Free, CC BY 4.0 */
-.panel i {
-    width: 1.25rem;
-    height: 1rem;
-    flex: none;
-    background: currentcolor;
-    mask: url('img/look-icons.webp') calc(var(--n) * -1.25rem) 0 / 16.25rem 1rem no-repeat;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
 }
 
 .panel label span {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
     min-height: 2.75rem;
-    padding: 0.4rem;
-    border-radius: 0.35rem;
-    font-size: 0.93rem;
+    padding: 0 1.1rem;
+    border: 1px solid #352d27;
+    border-radius: 2rem;
     white-space: nowrap;
-    color: #a9b1d6;
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.08),
-        0 0 0 1px rgb(0 0 0 / 0.35);
     transition:
         background 0.25s,
         color 0.25s;
 }
 
 .panel input:hover + span {
-    background: rgb(122 162 247 / 0.12);
+    border-color: #b8ad9d;
 }
 
 .panel input:checked + span {
-    background: #3d59a1;
-    color: #fff;
+    border-color: #f5eee1;
+    background: #f5eee1;
+    color: #0c0a09;
 }
 
 /* Finale */
@@ -1104,25 +1088,6 @@ footer {
         --h: clamp(24rem, 58vh, 32rem);
     }
 
-    .panel {
-        padding: 0.8rem 0.9rem 1rem;
-    }
-
-    .panel legend {
-        display: flex;
-    }
-
-    .panel fieldset > div {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.4rem;
-    }
-
-    .panel label span {
-        gap: 0.25rem;
-        padding: 0.4rem 0.1rem;
-        font-size: 0.85rem;
-    }
-
     .command {
         flex-direction: column;
     }
@@ -1138,19 +1103,6 @@ footer {
 }
 
 @media (max-width: 23rem) {
-    .panel fieldset > div {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .panel-bar {
-        font-size: 0.9rem;
-        white-space: nowrap;
-    }
-
-    .panel-bar b {
-        font-size: 0.75rem;
-        padding: 0.2rem 0.5rem;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

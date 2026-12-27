@@ -243,7 +243,7 @@ pm2 start ecosystem.config.js
 
 **Symptoms:**
 
-- Edit `public/admin.html`
+- Edit a file in `public/`
 - Refresh browser
 - No changes visible
 

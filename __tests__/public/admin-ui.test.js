@@ -1,0 +1,424 @@
+/**
+ * The admin interface: every setting has a place, and the shared parts do what the pages rely on.
+ */
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const PUBLIC = path.join(__dirname, '../../public');
+const schema = JSON.parse(fs.readFileSync(path.join(PUBLIC, '../config.schema.json'), 'utf8'));
+
+const NAMES = [
+    'window',
+    'document',
+    'location',
+    'localStorage',
+    'Node',
+    'FormData',
+    'Blob',
+    'getComputedStyle',
+];
+const before = Object.fromEntries(NAMES.map(name => [name, global[name]]));
+let ui, api, form, look, system, sources, search, notices, tools, page;
+
+beforeAll(() => {
+    const dom = new JSDOM('<!DOCTYPE html><body><main id="main"></main></body>', {
+        url: 'http://localhost/admin',
+        pretendToBeVisual: true,
+    });
+    const { window } = dom;
+    window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    // jsdom has no modal dialogs
+    window.HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    window.HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+        this.dispatchEvent(new window.Event('close'));
+    };
+    for (const name of NAMES) if (window[name]) global[name] = window[name];
+    global.window = window;
+    const load = name => require(`../../public/admin-ui/${name}.js`);
+    ui = load('ui');
+    api = load('api');
+    form = load('form');
+    look = load('look-settings');
+    system = load('system-settings');
+    sources = load('sources');
+    search = load('search');
+    notices = load('notices');
+    tools = load('screen-tools');
+    page = load('system');
+});
+afterAll(() => {
+    for (const name of NAMES) {
+        if (before[name] === undefined) delete global[name];
+        else global[name] = before[name];
+    }
+});
+afterEach(() => {
+    delete global.fetch;
+    document.body.innerHTML = '';
+    localStorage.clear();
+});
+
+/** What the server answers, by address */
+const server = answers => {
+    global.fetch = jest.fn(async (url, options) => {
+        const answer = Object.entries(answers).find(([start]) => String(url).startsWith(start));
+        const { status = 200, body = {} } = answer ? answer[1] : { status: 404, body: {} };
+        return { ok: status < 400, status, text: async () => JSON.stringify(body), options };
+    });
+    return global.fetch;
+};
+const flush = () => new Promise(resolve => setTimeout(resolve, 5));
+
+describe('settings', () => {
+    const leaves = (node, start = '') =>
+        Object.entries(node.properties || {}).flatMap(([name, one]) =>
+            one.properties ? leaves(one, `${start}${name}.`) : [[start + name, one]]
+        );
+    const known = new Map(leaves(schema));
+    const all = () => [
+        ...look.allLookFields().map(one => one.field),
+        ...system.allSystemFields().map(one => one.field),
+    ];
+    const ids = options =>
+        options.flatMap(one => (one.options ? one.options.map(([id]) => id) : [one[0]]));
+
+    test('every field is a real setting, with values the server accepts', () => {
+        const wrong = [];
+        for (const field of all().filter(one => one.key)) {
+            const rule = known.get(field.key);
+            if (!rule) {
+                wrong.push(`${field.key} does not exist`);
+                continue;
+            }
+            if (rule.enum && Array.isArray(field.options) && field.type !== 'multi')
+                for (const id of ids(field.options))
+                    if (id !== null && !rule.enum.includes(id)) wrong.push(`${field.key}: ${id}`);
+            // A field that shows another unit translates it itself
+            if (field.min !== undefined && !field.read) {
+                if (rule.minimum > field.min) wrong.push(`${field.key} from ${field.min}`);
+                if (rule.maximum < field.max) wrong.push(`${field.key} to ${field.max}`);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    test('every setting has a place in the admin', () => {
+        const code = fs
+            .readdirSync(path.join(PUBLIC, 'admin-ui'))
+            .map(name => fs.readFileSync(path.join(PUBLIC, 'admin-ui', name), 'utf8'))
+            .join('\n');
+        // Fine tuning that is only meant for config.json; it never had a place in the admin
+        const FILE_ONLY = [
+            // Which look the old admin had pressed; the new one recognises it by its settings
+            'cinema.selectedPreset',
+            'wallartMode.parallaxDepth.smoothScroll',
+            'effectPauseTime',
+            'burnInPrevention.pixelShift.amount',
+            'burnInPrevention.pixelShift.intervalMs',
+            'burnInPrevention.elementCycling.intervalMs',
+            'burnInPrevention.elementCycling.fadeMs',
+            'burnInPrevention.screenRefresh.intervalMs',
+            'burnInPrevention.screenRefresh.durationMs',
+            'mqtt.broker.tls',
+            'mqtt.broker.passwordEnvVar',
+            'mqtt.discovery.prefix',
+            'mqtt.topicPrefix',
+            'mqtt.publishInterval',
+            'mqtt.externalUrl',
+            'plexClientOptions',
+            'testKeyConfig',
+            'someInt',
+            'dashboardCards',
+        ];
+        const have = new Set(all().map(field => field.key));
+        const missing = [...known.keys()].filter(key => {
+            const last = key.split('.').pop();
+            return (
+                !have.has(key) &&
+                !code.includes(key) &&
+                !code.includes(`'${last}'`) &&
+                !new RegExp(`[.\\s{]${last}\\b`).test(code)
+            );
+        });
+        expect(missing.filter(key => !FILE_ONLY.includes(key))).toEqual([]);
+    });
+
+    test('a field without a stored value shows what the product does by itself', () => {
+        const wrong = look
+            .allLookFields()
+            .map(one => one.field)
+            .filter(field => field.key && !field.read && field.def !== undefined)
+            .filter(field => {
+                const { default: own } = known.get(field.key);
+                return own !== undefined && JSON.stringify(own) !== JSON.stringify(field.def);
+            })
+            .map(field => field.key);
+        expect(wrong).toEqual([]);
+    });
+
+    test('ready-made looks only use known settings and values', () => {
+        const wrong = [];
+        for (const one of Object.values(look.LOOKS).flat())
+            for (const [key, value] of Object.entries(one.set)) {
+                const rule = known.get(key);
+                if (!rule) wrong.push(`${one.label}: ${key}`);
+                else if (rule.enum && !rule.enum.includes(value))
+                    wrong.push(`${one.label}: ${key} ${value}`);
+            }
+        expect(wrong).toEqual([]);
+    });
+
+    test('names and keys are not used twice on one page', () => {
+        for (const [mode, topics] of Object.entries(look.TOPICS)) {
+            const keys = topics.flatMap(topic => topic.fields.map(field => field.key));
+            const named = keys.filter(Boolean);
+            expect([mode, named.length]).toEqual([mode, new Set(named).size]);
+        }
+    });
+});
+
+describe('a page with settings', () => {
+    const list = [
+        { key: 'a.name', label: 'Name', type: 'text', def: '' },
+        { key: 'a.on', label: 'On', type: 'toggle', def: false },
+        { key: 'a.key', label: 'Key', type: 'secret' },
+        { key: 'port', label: 'Port', type: 'toggle', def: false },
+    ];
+    const make = (more = {}) => {
+        const save = jest.fn(async () => {});
+        const made = form.settingsForm({
+            list,
+            stored: { a: { name: 'Den' } },
+            save,
+            secrets: { 'a.key': true },
+            restarts: ['port'],
+            ...more,
+        });
+        document.body.append(made.node, made.bar);
+        return { ...made, save };
+    };
+    const send = bar => [...bar.querySelectorAll('button')].pop();
+
+    test('saves only what changed and then is clean', async () => {
+        const { bar, change, dirty, save } = make();
+        expect(bar.hidden).toBe(true);
+        change('a.on', true);
+        expect(dirty()).toBe(true);
+        expect(bar.hidden).toBe(false);
+        send(bar).click();
+        await flush();
+        expect(save).toHaveBeenCalledWith(
+            expect.objectContaining({ a: expect.objectContaining({ name: 'Den', on: true }) }),
+            ['a.on']
+        );
+        expect(dirty()).toBe(false);
+        expect(bar.hidden).toBe(true);
+    });
+
+    test('undo brings back what was stored', () => {
+        const { bar, change, value } = make();
+        change('a.name', 'Attic');
+        bar.querySelector('button').click();
+        expect(value('a.name')).toBe('Den');
+        expect(bar.hidden).toBe(true);
+    });
+
+    test('says when a change needs a restart', () => {
+        const { bar, change } = make();
+        change('a.on', true);
+        expect(send(bar).textContent).toBe('Save');
+        change('port', true);
+        expect(send(bar).textContent).toBe('Save and restart');
+    });
+
+    test('a stored secret is never shown and an empty field does not touch it', async () => {
+        const { node, change, bar, save } = make();
+        const input = node.querySelector('input[type=password]');
+        expect(input.value).toBe('');
+        expect(input.placeholder).toMatch(/^Saved/);
+        change('a.on', true);
+        send(bar).click();
+        await flush();
+        expect(save.mock.calls[0][1]).not.toContain('a.key');
+        expect(save.mock.calls[0][0].a.key).toBeUndefined();
+    });
+
+    test('a typed secret is sent once and then forgotten by the page', async () => {
+        const { node, bar, save, dirty } = make();
+        const input = node.querySelector('input[type=password]');
+        input.value = 'typed-in';
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+        input.blur();
+        send(bar).click();
+        await flush();
+        expect(save.mock.calls[0][0].a.key).toBe('typed-in');
+        expect(dirty()).toBe(false);
+        expect(input.value).toBe('');
+    });
+});
+
+describe('dialogs and text', () => {
+    test('a question starts on the safe answer and closing it means no', async () => {
+        const answer = ui.confirm({ title: 'Remove?', text: '<b>x</b>', yes: 'Remove' });
+        const node = document.querySelector('dialog');
+        expect(document.activeElement.textContent).toBe('Cancel');
+        expect(node.querySelector('p').textContent).toBe('<b>x</b>');
+        node.close();
+        expect(await answer).toBe(false);
+        expect(document.querySelector('dialog')).toBeNull();
+    });
+
+    test('a form stays open with the reason when sending fails', async () => {
+        let times = 0;
+        const answer = ui.formDialog({
+            title: 'Name',
+            content: () => ui.h('input', { name: 'n' }),
+            submit: () => {
+                if (!times++) throw new Error('This name is taken');
+                return 'fine';
+            },
+        });
+        const node = document.querySelector('dialog form');
+        const go = () =>
+            node.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        go();
+        await flush();
+        expect(node.querySelector('[role=alert]').textContent).toBe('This name is taken');
+        go();
+        expect(await answer).toBe('fine');
+    });
+
+    test('text from outside never becomes HTML', () => {
+        expect(ui.h('p', {}, '<img src=x>').children).toHaveLength(0);
+        const notes = page.markdown(
+            '## New\n- **Bold** <img src=x onerror=alert(1)>\n[a](javascript:alert(1)) [b](https://example.test)'
+        );
+        expect(notes.querySelector('img')).toBeNull();
+        expect(notes.querySelector('b').textContent).toBe('Bold');
+        expect([...notes.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual([
+            'https://example.test',
+        ]);
+    });
+
+    test('copying works without the clipboard API', async () => {
+        document.execCommand = jest.fn(() => true);
+        await ui.copy('text');
+        expect(document.execCommand).toHaveBeenCalledWith('copy');
+        expect(document.querySelector('textarea')).toBeNull();
+    });
+});
+
+describe('server', () => {
+    test('an error carries the explanation of the server', async () => {
+        server({ '/x': { status: 400, body: { error: 'Port is taken' } } });
+        await expect(api.get('/x')).rejects.toMatchObject({
+            message: 'Port is taken',
+            status: 400,
+        });
+        server({ '/x': { status: 500, body: { error: 'update_failed' } } });
+        await expect(api.get('/x')).rejects.toThrow('The change was not saved');
+    });
+
+    test('a server that is gone is said in plain words', async () => {
+        global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+        await expect(api.get('/x')).rejects.toThrow('Posterrama does not answer');
+    });
+});
+
+describe('notices', () => {
+    const line = (message, ago = 60000) => ({
+        level: 'ERROR',
+        message,
+        timestamp: new Date(Date.now() - ago).toISOString(),
+    });
+
+    test('says what needs attention and leaves out noise', async () => {
+        server({
+            '/api/admin/source-status': {
+                body: { plex: { enabled: true, configured: false }, romm: { enabled: false } },
+            },
+            '/api/devices': {
+                body: [
+                    {
+                        id: 'a',
+                        name: 'Hall',
+                        status: 'offline',
+                        lastSeenAt: new Date(Date.now() - 3600000).toISOString(),
+                    },
+                    { id: 'b', name: 'Den', status: 'offline', lastSeenAt: '2020-01-01T00:00:00Z' },
+                ],
+            },
+            '/api/admin/logs': {
+                body: {
+                    logs: [
+                        line('Request completed 404'),
+                        line('Cannot read poster'),
+                        line('Old one', 3 * 86400000),
+                    ],
+                },
+            },
+            '/api/admin/status': { body: {} },
+            '/get-config': { body: {} },
+        });
+        const list = await notices.notices();
+        expect(list.map(one => one.title)).toEqual([
+            'Plex is on, but not set up yet',
+            'Hall is offline',
+            '1 error in the log today',
+        ]);
+        notices.dismiss(list[1].id);
+        expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
+    });
+});
+
+describe('small rules', () => {
+    test('release years', () => {
+        expect(sources.yearProblem('1995, 2010 - 2020')).toBe('');
+        expect(sources.tidyYears('1995,2010 - 2020')).toBe('1995, 2010-2020');
+        for (const bad of ['95', '2020-2010', 'abc', '1800'])
+            expect(sources.yearProblem(bad)).toMatch(/is not a year/);
+    });
+
+    test('the word that opens the welcome page', () => {
+        const { field } = system
+            .allSystemFields()
+            .find(one => one.field.key === 'rootRoute.bypassParam');
+        for (const good of ['landing', 'L', 'flag_1', 'Flag-2', `A${'a'.repeat(31)}`])
+            expect(field.check(good)).toBe('');
+        for (const bad of ['', '1start', '_bad', 'has space', 'has.dot', `A${'a'.repeat(32)}`])
+            expect(field.check(bad)).not.toBe('');
+    });
+
+    test('addresses', () => {
+        expect(system.isAddress('192.168.1.20')).toBe(true);
+        for (const bad of ['192.168.1', '300.1.1.1', '192.168.01.2', 'tv'])
+            expect(system.isAddress(bad)).toBe(false);
+    });
+
+    test('a screen that stopped reporting is no longer online', () => {
+        const lastSeenAt = new Date().toISOString();
+        expect(tools.stateOf({ wsConnected: true })).toBe('live');
+        expect(tools.stateOf({ lastSeenAt, status: 'online' })).toBe('online');
+        expect(tools.stateOf({ lastSeenAt, status: 'offline' })).toBe('offline');
+        expect(tools.stateOf({})).toBe('new');
+        expect(tools.isOn({ lastSeenAt, status: 'offline' })).toBe(false);
+    });
+
+    test('search puts a name that starts with the word first', () => {
+        const list = [
+            { label: 'Show the clock', text: 'show the clock' },
+            { label: 'Clock size', text: 'clock size' },
+            { label: 'Time zone', text: 'time zone for the clock' },
+        ];
+        expect(search.find(list, 'clock').map(one => one.label)).toEqual([
+            'Clock size',
+            'Show the clock',
+            'Time zone',
+        ]);
+        expect(search.find(list, 'clock xyz')).toEqual([]);
+    });
+});

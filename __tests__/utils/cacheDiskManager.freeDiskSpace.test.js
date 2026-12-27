@@ -91,4 +91,19 @@ describe('CacheDiskManager.getFreeDiskSpace (non-blocking + cached)', () => {
         await new CacheDiskManager(tempDir, {}).cleanupCache();
         expect(fs.existsSync(image)).toBe(false);
     });
+
+    test('a picture that disappears while counting does not spoil the count', async () => {
+        const dir = fs.mkdtempSync(path.join(tempDir, 'count-'));
+        fs.writeFileSync(path.join(dir, 'a.jpg'), 'x'.repeat(100));
+        fs.writeFileSync(path.join(dir, '.b.tmp'), 'x');
+        const stat = fs.promises.stat;
+        jest.spyOn(fs.promises, 'stat').mockImplementation(async file => {
+            if (String(file).endsWith('.b.tmp'))
+                throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+            return stat(file);
+        });
+
+        const usage = await new CacheDiskManager(dir, {}).getDiskUsage();
+        expect(usage).toMatchObject({ totalSizeBytes: 100, fileCount: 1 });
+    });
 });

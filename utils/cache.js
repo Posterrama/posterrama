@@ -1260,7 +1260,12 @@ class CacheDiskManager {
             for (const file of files) {
                 if (file.isFile()) {
                     const filePath = path.join(this.imageCacheDir, file.name);
-                    const stats = await fs.stat(filePath);
+                    // A picture that is being stored has another name a moment later
+                    const stats = await fs.stat(filePath).catch(error => {
+                        if (error.code === 'ENOENT') return null;
+                        throw error;
+                    });
+                    if (!stats) continue;
                     totalSize += stats.size;
                     fileCount++;
                 }
@@ -1364,7 +1369,11 @@ class CacheDiskManager {
             for (const file of files) {
                 if (file.isFile()) {
                     const filePath = path.join(this.imageCacheDir, file.name);
-                    const stats = await fs.stat(filePath);
+                    const stats = await fs.stat(filePath).catch(error => {
+                        if (error.code === 'ENOENT') return null;
+                        throw error;
+                    });
+                    if (!stats) continue;
                     fileStats.push({
                         name: file.name,
                         path: filePath,

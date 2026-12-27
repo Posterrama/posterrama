@@ -654,528 +654,193 @@
     // Track if overlay is already shown to prevent duplicates
     let welcomeOverlayShown = false;
 
+    // The look of the window that connects a screen. In here, because every display page has its own styles.
+    const WELCOME_STYLE = `
+@font-face{font-family:'League Gothic';src:url('/fonts/league-gothic.woff2') format('woff2')}
+@font-face{font-family:Archivo;src:url('/fonts/archivo.woff2') format('woff2');font-weight:100 900}
+#pr-welcome-overlay{position:fixed;inset:0;z-index:99999;display:grid;padding:20px;background:rgba(12,10,9,.92);color:#f5eee1;font:400 17px/1.5 Archivo,system-ui,sans-serif;overflow-y:auto;box-sizing:border-box;cursor:default}
+#pr-welcome-overlay *{box-sizing:border-box;margin:0}
+#pr-welcome-overlay [hidden]{display:none}
+#pr-welcome-card{display:grid;grid-template-columns:1fr auto;gap:28px 56px;align-items:center;width:min(100%,820px);margin:auto;padding:44px;border:1px solid #352d27;border-radius:10px;background:#161210;text-align:left}
+#pr-welcome-card.done{grid-template-columns:1fr;width:min(100%,520px)}
+#pr-welcome-card h2{font:400 52px/1 'League Gothic',Impact,sans-serif;letter-spacing:0;color:inherit}
+.pr-main{display:grid;gap:18px}
+.pr-soft{color:#b8ad9d}
+.pr-main label{font-weight:600}
+.pr-pair{display:flex;gap:10px;margin-top:8px}
+.pr-code-input{width:190px;min-height:50px;padding:0 0 0 .3em;border:1px solid #6d6156;border-radius:6px;background:#0c0a09;color:#f5eee1;font:400 26px/1 Archivo,sans-serif;letter-spacing:.3em;text-align:center}
+.pr-code-input::placeholder{color:#6d6156}
+.pr-btn{min-height:50px;padding:0 22px;border:1px solid #352d27;border-radius:6px;background:none;color:#f5eee1;font:600 17px/1 Archivo,sans-serif;cursor:pointer}
+.pr-btn:hover{border-color:#6d6156}
+.pr-btn.primary{border-color:#ff8a5c;background:#ff8a5c;color:#1d0d05}
+.pr-btn.primary:hover{background:#ffa07a}
+#pr-welcome-overlay :focus-visible{outline:2px solid #ff8a5c;outline-offset:2px}
+.pr-msg:empty{display:none}
+.pr-msg.bad{color:#ff6f7d}
+.pr-qr-section{display:grid;gap:12px;justify-items:center;text-align:center}
+.pr-qr-code{width:210px;height:210px;padding:12px;border-radius:6px;background:#fff}
+.pr-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;grid-column:1/-1;padding-top:26px;border-top:1px solid #352d27}
+.pr-foot .pr-soft{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
+@media (max-width:700px){
+#pr-welcome-card{grid-template-columns:1fr;gap:24px;padding:24px}
+#pr-welcome-card h2{font-size:42px}
+.pr-pair{flex-wrap:wrap}
+.pr-code-input,.pr-pair .pr-btn{flex:1 1 150px}
+.pr-foot .pr-soft{margin-left:0;flex-basis:100%}
+}`;
+
     // --- Welcome overlay: pairing or register when no identity ---
     function showWelcomeOverlay() {
-        // Prevent duplicate overlays
-        if (welcomeOverlayShown) {
-            console.log('[DeviceMgmt] Welcome overlay already shown, skipping duplicate');
+        // Only one at a time
+        if (welcomeOverlayShown || document.getElementById('pr-welcome-overlay'))
             return Promise.resolve(true);
-        }
-
-        // Also check if overlay already exists in DOM
-        const existingOverlay = document.getElementById('pr-welcome-overlay');
-        if (existingOverlay) {
-            console.log('[DeviceMgmt] Welcome overlay already exists in DOM, skipping');
-            return Promise.resolve(true);
-        }
-
         welcomeOverlayShown = true;
-        console.log('[DeviceMgmt] Creating welcome overlay...');
 
         return new Promise(resolve => {
             const overlay = document.createElement('div');
             overlay.id = 'pr-welcome-overlay';
             overlay.innerHTML = `
-<style>
-#pr-welcome-overlay{position:fixed;inset:0;background:rgba(26, 29, 41, 0.95);color:#b8bcc8;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;padding:20px;box-sizing:border-box;overflow-y:auto}
-#pr-welcome-card{width:min(95vw,680px);max-height:95vh;background:#252a3a;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid #3a4553;border-radius:24px;padding:0;box-shadow:0 25px 50px rgba(0,0,0,.5);overflow-y:auto;position:relative;margin:auto}
-.pr-header{background:#2f3646;padding:24px 32px;border-bottom:1px solid #3a4553;position:relative}
-.pr-header h2{margin:0;font-size:24px;font-weight:600;color:#b8bcc8;letter-spacing:-.2px}
-.pr-header .pr-subtitle{margin:6px 0 0;color:#8b92a5;font-size:14px;font-weight:400}
-.pr-countdown{position:absolute;top:24px;right:32px;background:rgba(122, 162, 247, 0.15);border:1px solid rgba(122, 162, 247, 0.3);color:#7aa2f7;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;font-mono}
-.pr-body{padding:32px;display:grid;grid-template-columns:1fr 240px;gap:40px;align-items:start}
-.pr-main{display:flex;flex-direction:column;gap:24px}
-.pr-field{display:flex;flex-direction:column;gap:8px}
-.pr-field label{font-size:13px;color:#8b92a5;font-weight:500;margin-bottom:4px}
-.pr-code-input{width:220px;padding:16px;background:#2f3646;border:2px solid #3a4553;border-radius:12px;color:#b8bcc8;font-size:20px;text-align:center;letter-spacing:8px;font-family:ui-monospace,monospace;outline:none;transition:all 0.2s ease}
-.pr-code-input:focus{border-color:#7aa2f7;box-shadow:0 0 0 3px rgba(122, 162, 247, 0.1);background:#2f3646}
-.pr-code-input::placeholder{color:#5c6375}
-.pr-primary-actions{display:flex;gap:12px;margin-top:8px;width:256px}
-.pr-btn{border:0;border-radius:10px;padding:12px 8px;font-weight:600;font-size:14px;cursor:pointer;transition:all 0.15s ease;position:relative;z-index:20;display:inline-block !important;visibility:visible !important;opacity:1 !important;outline:none;flex:1;text-align:center}
-.pr-btn.primary{background:#7aa2f7;color:#1a1d29;box-shadow:0 4px 12px rgba(122, 162, 247, 0.25)}
-.pr-btn.primary:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(122, 162, 247, 0.3);background:#89b4fa}
-.pr-btn.secondary{background:#3a4553;color:#b8bcc8;border:1px solid #4a5568}
-.pr-btn.secondary:hover{background:#4a5568;border-color:#5c6375}
-.pr-secondary-section{display:flex;flex-direction:column;gap:16px;margin-top:-8px}
-.pr-footer{padding:20px 32px;background:#2f3646;border-top:1px solid #3a4553}
-.pr-footer-btn{width:100%;background:#3a4553;border:1px solid #4a5568;color:#b8bcc8;padding:16px 20px;border-radius:12px;font-size:14px;font-weight:500;cursor:pointer;transition:all 0.2s ease;display:flex;align-items:center;justify-content:center}
-.pr-footer-btn:hover{background:#4a5568;border-color:#5c6375;color:#b8bcc8;transform:translateY(-1px)}
-.pr-btn.tertiary{background:#3a4553;color:#b8bcc8;border:1px solid #4a5568}
-.pr-btn.tertiary:hover{background:#4a5568}
-.pr-qr-section{display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px;background:rgba(255,255,255,.02);border-radius:16px;border:1px solid #3a4553}
-.pr-qr-code{width:180px;height:180px;background:#fff;border-radius:12px;padding:12px;box-shadow:0 8px 25px rgba(0,0,0,.2)}
-.pr-qr-caption{font-size:12px;color:#8b92a5;text-align:center;font-weight:500}
-.pr-msg{color:#f7768e;font-size:13px;font-weight:500;min-height:18px;padding:8px 0}
-/* Ultra-aggressive button visibility rules */
-#pr-do-pair, #pr-close, #pr-skip-setup {display: inline-block !important; visibility: visible !important; opacity: 1 !important;}
-button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block !important; visibility: visible !important; opacity: 1 !important;}
-.pr-btn#pr-do-pair, .pr-btn#pr-close, .pr-footer-btn#pr-skip-setup {display: inline-block !important; visibility: visible !important; opacity: 1 !important;}
-@media (max-width: 768px){
-#pr-welcome-card{width:90%;max-width:420px;border-radius:16px;max-height:95vh;margin:auto}
-#pr-welcome-overlay{padding:10px;align-items:center}
-.pr-body{grid-template-columns:1fr;gap:16px;padding:16px}
-.pr-qr-section{order:-1;padding:12px}
-.pr-header{padding:16px}
-.pr-header h2{font-size:18px}
-.pr-header .pr-subtitle{font-size:12px;margin:4px 0 0}
-.pr-countdown{position:static;margin-top:8px;font-size:10px;padding:4px 8px}
-.pr-field{gap:4px}
-.pr-field label{font-size:12px;margin-bottom:2px}
-.pr-code-input{width:100%;max-width:200px;padding:10px;font-size:16px;letter-spacing:4px}
-.pr-primary-actions{width:100%;max-width:240px;gap:8px}
-.pr-btn{padding:10px 6px;font-size:13px}
-.pr-qr-code{width:140px;height:140px;padding:8px}
-.pr-qr-caption{font-size:11px}
-.pr-msg{font-size:12px;padding:6px 0}
-.pr-footer{padding:12px 16px}
-.pr-footer-btn{padding:12px 16px;font-size:13px}
-}
-</style>
+<style>${WELCOME_STYLE}</style>
 <div id="pr-welcome-card" role="dialog" aria-modal="true" aria-labelledby="pr-welcome-title">
-  <div class="pr-header">
-    <h2 id="pr-welcome-title">Set up this screen</h2>
-    <p class="pr-subtitle">Connect with admin panel to manage this display</p>
-    <div class="pr-countdown"><span id="pr-countdown">02:00</span></div>
-  </div>
-  
-  <div class="pr-body">
-    <div class="pr-main">
-      <div class="pr-field">
-        <label for="pr-pair-code">Enter pairing code</label>
-        <input id="pr-pair-code" class="pr-code-input" placeholder="●●●●●●" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
-      </div>
-      
-      <div class="pr-primary-actions">
+  <div class="pr-main">
+    <h2 id="pr-welcome-title">Connect this screen</h2>
+    <p class="pr-soft">Then you can operate it from your phone or computer. In Posterrama, go to Screens, choose “Add a screen” and type the code here.</p>
+    <div>
+      <label for="pr-pair-code">Code</label>
+      <div class="pr-pair">
+        <input id="pr-pair-code" class="pr-code-input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
         <button class="pr-btn primary" id="pr-do-pair" type="button">Connect</button>
-        <button class="pr-btn tertiary" id="pr-close" type="button">Skip setup</button>
       </div>
-      
-      <div class="pr-msg" id="pr-msg"></div>
     </div>
-    
-    <div class="pr-qr-section">
-      <img id="pr-qr-img" class="pr-qr-code" alt="QR code for device registration"/>
-      <div class="pr-qr-caption">Scan with mobile device</div>
-    </div>
+    <p class="pr-msg" id="pr-msg" role="status"></p>
   </div>
-  
-  <div class="pr-footer">
-    <button class="pr-footer-btn" id="pr-skip-setup" type="button">
-      Don't show this again
-    </button>
+  <div class="pr-qr-section">
+    <img id="pr-qr-img" class="pr-qr-code" alt="Code to scan with your phone" />
+    <p class="pr-soft">Or scan this<br />with your phone</p>
+  </div>
+  <div class="pr-foot">
+    <button class="pr-btn" id="pr-close" type="button">Not now</button>
+    <button class="pr-btn" id="pr-skip-setup" type="button">Do not ask again</button>
+    <span class="pr-soft">Closes in <span id="pr-countdown">2:00</span></span>
   </div>
 </div>`;
             document.body.appendChild(overlay);
 
-            // Force a reflow to ensure DOM is ready
-            void overlay.offsetHeight;
-
-            // IMMEDIATE button protection - before any other scripts can interfere
-            const immediateProtection = () => {
-                const buttons = ['pr-do-pair', 'pr-close', 'pr-skip-setup'];
-                buttons.forEach(id => {
-                    const btn = document.getElementById(id);
-                    if (btn) {
-                        btn.style.cssText +=
-                            '; display: inline-block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important;';
-                        // Also add to the element's style attribute directly
-                        btn.setAttribute(
-                            'style',
-                            btn.getAttribute('style') +
-                                '; display: inline-block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important;'
-                        );
-                    }
-                });
-            };
-
-            // Run immediately multiple times
-            immediateProtection();
-            setTimeout(immediateProtection, 1);
-            setTimeout(immediateProtection, 10);
-            setTimeout(immediateProtection, 50);
-            setTimeout(immediateProtection, 100);
-            setTimeout(immediateProtection, 500);
-
-            // Use getElementById instead of $ to be safe
-            const msg = document.getElementById('pr-msg');
-            const codeEl = document.getElementById('pr-pair-code');
-            const skipButton = document.getElementById('pr-skip-setup');
-            const countdownEl = document.getElementById('pr-countdown');
-            const doPairBtn = document.getElementById('pr-do-pair');
-            const closeBtn = document.getElementById('pr-close');
-            const qrImg = document.getElementById('pr-qr-img');
-            let countTimer = null;
-            let buttonsTimer = null;
-            let registrationPollTimer = null;
-            let closed = false;
+            const $ = id => overlay.querySelector(`#${id}`);
+            const msg = $('pr-msg');
+            const codeEl = $('pr-pair-code');
+            const pairButton = $('pr-do-pair');
             let remaining = 120; // seconds
+            let closed = false;
+            let registrationPollTimer = null;
 
-            // Debug: check if elements exist
-            console.log('[DeviceMgmt] Setup overlay elements:', {
-                msg: !!msg,
-                codeEl: !!codeEl,
-                skipButton: !!skipButton,
-                countdownEl: !!countdownEl,
-                doPairBtn: !!doPairBtn,
-                closeBtn: !!closeBtn,
-                qrImg: !!qrImg,
-            });
+            const say = (text, bad) => {
+                msg.textContent = text;
+                msg.classList.toggle('bad', !!bad);
+            };
+            const countTimer = setInterval(() => {
+                remaining--;
+                const left = $('pr-countdown');
+                if (left)
+                    left.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
+                if (remaining <= 0) doClose();
+            }, 1000);
 
-            // Interactive placeholder for pairing code
-            function updatePlaceholder() {
-                if (!codeEl) return;
-                const value = codeEl.value;
-                const maxLength = 6;
-                let placeholder = '';
-                for (let i = 0; i < maxLength; i++) {
-                    if (i < value.length) {
-                        placeholder += value[i] + ' ';
-                    } else {
-                        placeholder += '● ';
-                    }
-                }
-                codeEl.placeholder = placeholder.trim();
-            }
-
-            // Prevent form submission
-            const form = document.getElementById('pr-setup-form');
-            if (form) {
-                form.addEventListener('submit', e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    return false;
-                });
-            }
-
-            codeEl && codeEl.addEventListener('input', updatePlaceholder);
-            codeEl && codeEl.addEventListener('focus', updatePlaceholder);
-            codeEl &&
-                codeEl.addEventListener('keydown', e => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        tryPair();
-                    }
-                });
-            updatePlaceholder(); // Initial call
-
-            function setMsg(t, ok) {
-                msg.style.color = ok ? '#9ece6a' : '#f7768e';
-                msg.textContent = t || '';
-            }
-            function fmt(n) {
-                return n < 10 ? `0${n}` : `${n}`;
-            }
-            function tickCountdown() {
-                remaining = Math.max(0, remaining - 1);
-                if (countdownEl)
-                    countdownEl.textContent = `${fmt(Math.floor(remaining / 60))}:${fmt(remaining % 60)}`;
-                if (remaining <= 0) {
-                    doClose();
-                }
-            }
             function doClose() {
                 if (closed) return;
                 closed = true;
                 clearInterval(countTimer);
-                clearInterval(buttonsTimer);
                 clearInterval(registrationPollTimer);
-                observer.disconnect();
-
-                try {
-                    document.body.removeChild(overlay);
-                } catch (_) {
-                    /* noop: ignore removeChild */
-                }
-
-                // Reset flag so overlay can be shown again if needed
-                welcomeOverlayShown = false;
+                overlay.remove();
+                welcomeOverlayShown = false; // so that it can be opened again
                 resolve(true);
             }
 
             async function tryPair() {
-                const code = (codeEl.value || '').trim();
-                if (!code) {
-                    setMsg('Please enter a valid pairing code.', false);
-                    return;
-                }
-                setMsg('Pairing...', true);
+                const code = codeEl.value.trim();
+                if (!code) return say('Type the code first.', true);
+                say('Connecting');
+                pairButton.disabled = true;
                 try {
                     const res = await fetch('/api/devices/pair', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ code }),
                     });
-                    if (!res.ok) {
-                        setMsg('Code invalid or expired.', false);
-                        return;
-                    }
+                    if (res.status === 429)
+                        return say('Too many attempts. Try again in a few minutes.', true);
+                    if (!res.ok)
+                        return say('This code is not right, or it is no longer valid.', true);
                     const data = await res.json();
-                    liveDbg('📥 Pairing response:', {
-                        deviceId: data.deviceId,
-                        secretLength: data.secret?.length,
-                    });
                     await saveIdentity(data.deviceId, data.secret);
                     state.deviceId = data.deviceId;
                     state.deviceSecret = data.secret;
-                    liveDbg('✅ State updated after pairing');
-                    setMsg('Paired! Loading...', true);
-                    setTimeout(doClose, 200);
+                    say('Connected');
+                    setTimeout(doClose, 600);
                 } catch (err) {
-                    console.error('❌ Pairing failed:', err);
-                    setMsg('Pairing failed. Please try again.', false);
+                    console.error('[DeviceMgmt] Pairing failed:', err);
+                    say('Posterrama does not answer. Try again.', true);
+                } finally {
+                    pairButton.disabled = false;
                 }
             }
 
-            overlay.addEventListener('click', e => {
-                if (e.target && e.target.id === 'pr-welcome-overlay') {
-                    // Prevent click-through close; require explicit action
-                    e.stopPropagation();
-                }
+            pairButton.addEventListener('click', tryPair);
+            // The keys of a display (next, pause) must not react to what is typed here
+            overlay.addEventListener('keydown', event => {
+                event.stopPropagation();
+                if (event.key === 'Enter' && event.target === codeEl) tryPair();
+                else if (event.key === 'Escape') doClose();
             });
-
-            // Add click event listeners with logging
-            console.log('[DeviceMgmt] Adding event listeners...');
-
-            if (doPairBtn) {
-                console.log('[DeviceMgmt] Adding click listener to doPairBtn');
-                doPairBtn.addEventListener('click', async e => {
-                    console.log('[DeviceMgmt] doPairBtn clicked!');
-                    e.preventDefault();
-                    e.stopPropagation();
-                    await tryPair();
-                });
-            } else {
-                console.error('[DeviceMgmt] doPairBtn not found!');
-            }
-
-            if (closeBtn) {
-                console.log('[DeviceMgmt] Adding click listener to closeBtn');
-                closeBtn.addEventListener('click', e => {
-                    console.log('[DeviceMgmt] closeBtn clicked!');
-                    e.preventDefault();
-                    e.stopPropagation();
-                    doClose();
-                });
-            } else {
-                console.error('[DeviceMgmt] closeBtn not found!');
-            }
-
-            // Footer skip button
-            if (skipButton) {
-                console.log('[DeviceMgmt] Adding click listener to skipButton');
-                skipButton.addEventListener('click', e => {
-                    console.log('[DeviceMgmt] skipButton clicked!');
-                    e.preventDefault();
-                    e.stopPropagation();
-
-                    // Visual feedback
-                    skipButton.style.opacity = '0.6';
-                    skipButton.textContent = 'Saving preference...';
-
-                    try {
-                        localStorage.setItem('posterrama-skip-device-setup', 'true');
-                    } catch (_) {
-                        /* noop: localStorage failed */
-                    }
-
-                    // Small delay for user feedback
-                    setTimeout(() => {
-                        doClose();
-                    }, 800);
-                });
-            } else {
-                console.error('[DeviceMgmt] skipButton not found!');
-            }
-
-            // Force button visibility
-            function ensureButtonsVisible() {
-                const buttonIds = ['pr-do-pair', 'pr-close', 'pr-skip-setup'];
-                buttonIds.forEach(id => {
-                    const btn = document.getElementById(id);
-                    if (btn) {
-                        btn.style.setProperty('display', 'inline-block', 'important');
-                        btn.style.setProperty('visibility', 'visible', 'important');
-                        btn.style.setProperty('opacity', '1', 'important');
-                        btn.style.setProperty('pointer-events', 'auto', 'important');
-                    }
-                });
-            }
-
-            // Watch for DOM changes that might hide buttons
-            const observer = new MutationObserver(mutations => {
-                mutations.forEach(mutation => {
-                    if (mutation.type === 'attributes' && mutation.attributeName === 'style') {
-                        const target = mutation.target;
-                        if (
-                            target.id &&
-                            ['pr-do-pair', 'pr-close', 'pr-skip-setup'].includes(target.id)
-                        ) {
-                            ensureButtonsVisible();
-                        }
-                    }
-                });
-            });
-
-            // Start observing the card for changes
-            const card = document.getElementById('pr-welcome-card');
-            if (card) {
-                observer.observe(card, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ['style', 'class'],
-                });
-            }
-
-            // Ensure buttons stay visible
-            buttonsTimer = setInterval(ensureButtonsVisible, 200);
-            ensureButtonsVisible();
-
-            // Debug: Log button visibility
-            function checkButtons() {
-                // Silent check for button visibility
-            }
-
-            // Auto-registration QR: link to Admin with device info for auto-registration
-            // Delay QR loading to prevent interference with buttons
-            setTimeout(() => {
-                if (closed) return;
-                console.log('[DeviceMgmt] Loading QR code...');
+            $('pr-close').addEventListener('click', doClose);
+            $('pr-skip-setup').addEventListener('click', () => {
                 try {
-                    const iid = state.installId || getInstallId();
-                    const hw = state.hardwareId || getHardwareId();
-                    const deviceId = state.deviceId || hw || iid || `device-${Date.now()}`;
-                    const deviceName = `Screen ${deviceId.substring(0, 8)}`;
-
-                    // IMPORTANT: No hash fragment to avoid interfering with query parameters
-                    const autoRegisterUrl = `${window.location.origin}/admin?auto-register=true&device-id=${encodeURIComponent(deviceId)}&device-name=${encodeURIComponent(deviceName)}`;
-                    console.log('[DeviceMgmt] QR URL:', autoRegisterUrl);
-                    // qrImg already declared at the top
-                    if (qrImg) {
-                        qrImg.onload = () => {
-                            console.log('[DeviceMgmt] QR image loaded');
-                            setTimeout(() => {
-                                checkButtons();
-                                ensureButtonsVisible();
-                            }, 100);
-                        };
-                        qrImg.onerror = e => {
-                            console.error('[DeviceMgmt] QR image error:', e);
-                            setTimeout(checkButtons, 100);
-                        };
-                        qrImg.src = `/api/qr?format=svg&text=${encodeURIComponent(autoRegisterUrl)}`;
-                    } else {
-                        console.error('[DeviceMgmt] QR img element not found');
-                    }
-
-                    // Poll for a successful registration. checkRegistrationStatus() skips calls by
-                    // itself while the server asks to slow down.
-                    registrationPollTimer = setInterval(async () => {
-                        const res = await checkRegistrationStatus(deviceId);
-                        if (closed || !res.ok || !res.data?.isRegistered) return;
-                        clearInterval(registrationPollTimer);
-                        showRegistrationSuccess(deviceName);
-                    }, 5000);
+                    localStorage.setItem('posterrama-skip-device-setup', 'true');
                 } catch (_) {
-                    /* noop: building auto-register link failed */
+                    /* noop: localStorage failed */
                 }
-            }, 300);
+                doClose();
+            });
 
-            // Function to show success in the modal
-            function showRegistrationSuccess(deviceName) {
-                const welcomeCard = document.getElementById('pr-welcome-card');
-                if (!welcomeCard) return;
+            // The code to scan opens the admin, which adds a screen with the install id of this one.
+            // Not the hardware id: that only counts from the address of this screen, not of the phone.
+            const installId = state.installId || getInstallId() || '';
+            const address = `${window.location.origin}/admin?auto-register=true&device-id=${encodeURIComponent(installId)}`;
+            const qr = $('pr-qr-img');
+            qr.addEventListener('error', () => (qr.parentElement.hidden = true));
+            qr.parentElement.hidden = !installId;
+            if (installId) qr.src = `/api/qr?format=svg&text=${encodeURIComponent(address)}`;
 
-                // Replace the entire content with success message using same styling as setup modal
-                welcomeCard.innerHTML = `
-                    <div class="pr-header">
-                        <h2 id="pr-success-title">🎉 Device Connected!</h2>
-                        <p class="pr-subtitle">Your screen is now ready for remote control</p>
-                    </div>
-                    
-                    <div class="pr-body" style="grid-template-columns: 1fr; text-align: center;">
-                        <div class="pr-main">
-                            <div style="
-                                background: rgba(158, 206, 106, 0.1);
-                                border: 1px solid rgba(158, 206, 106, 0.3);
-                                border-radius: 16px;
-                                padding: 32px 24px;
-                                margin: 16px 0;
-                            ">
-                                <div style="font-size: 64px; margin-bottom: 16px;">✅</div>
-                                <h3 style="
-                                    margin: 0 0 12px 0;
-                                    font-size: 20px;
-                                    font-weight: 600;
-                                    color: #9ece6a;
-                                "><span id="pr-success-name"></span> is registered</h3>
-                                <p style="
-                                    margin: 0;
-                                    font-size: 14px;
-                                    color: #8b92a5;
-                                    line-height: 1.5;
-                                ">This screen can now be controlled remotely from the admin panel</p>
-                            </div>
-                            
-                            <div style="
-                                background: rgba(255, 255, 255, 0.02);
-                                border: 1px solid #3a4553;
-                                border-radius: 12px;
-                                padding: 20px;
-                                text-align: left;
-                                margin: 24px 0;
-                            ">
-                                <div style="display: flex; align-items: center; margin-bottom: 12px;">
-                                    <span style="font-size: 20px; margin-right: 12px;">🎮</span>
-                                    <span style="font-size: 14px; color: #b8bcc8;">Remote control enabled</span>
-                                </div>
-                                <div style="display: flex; align-items: center; margin-bottom: 12px;">
-                                    <span style="font-size: 20px; margin-right: 12px;">📱</span>
-                                    <span style="font-size: 14px; color: #b8bcc8;">Commands sync automatically</span>
-                                </div>
-                                <div style="display: flex; align-items: center;">
-                                    <span style="font-size: 20px; margin-right: 12px;">⚡</span>
-                                    <span style="font-size: 14px; color: #b8bcc8;">Live monitoring active</span>
-                                </div>
-                            </div>
-                            
-                            <button class="pr-btn primary" id="pr-success-continue" style="width: 200px; margin: 0 auto;">
-                                Continue
-                            </button>
-                        </div>
-                    </div>
-                `;
-
-                document.getElementById('pr-success-name').textContent = `"${deviceName}"`;
-
-                // Handle continue button
-                const continueBtn = document.getElementById('pr-success-continue');
-                if (continueBtn) {
-                    continueBtn.addEventListener('click', () => {
-                        // Remove the modal after a short delay
-                        setTimeout(doClose, 500);
-                    });
-                }
-
-                // Auto-close after 8 seconds
-                setTimeout(() => {
-                    if (continueBtn) {
-                        continueBtn.click();
-                    }
-                }, 8000);
-            }
-
-            // Initial button check
-            setTimeout(checkButtons, 50);
-
-            // Start countdown
-            try {
-                console.log('[DeviceMgmt] Starting countdown timer');
-                if (countdownEl) countdownEl.textContent = '02:00';
-                countTimer = setInterval(tickCountdown, 1000);
-            } catch (e) {
-                console.error('[DeviceMgmt] Countdown init failed:', e);
-            }
+            // checkRegistrationStatus() skips calls by itself while the server asks to slow down
+            const wasAdded = async () => {
+                const res = await checkRegistrationStatus(installId);
+                if (closed || !res.ok || !res.data?.isRegistered) return false;
+                // Without the cookie, which holds another id and counts more than this one
+                const answer = await fetch('/api/devices/register', {
+                    method: 'POST',
+                    credentials: 'omit',
+                    headers: { 'Content-Type': 'application/json', 'X-Install-Id': installId },
+                    body: JSON.stringify({ installId, hardwareId: getHardwareId() }),
+                });
+                if (!answer.ok) return false;
+                const mine = await answer.json();
+                await saveIdentity(mine.deviceId, mine.secret);
+                return true;
+            };
+            registrationPollTimer = setInterval(async () => {
+                if (!installId || !(await wasAdded().catch(() => false))) return;
+                clearInterval(registrationPollTimer);
+                const card = $('pr-welcome-card');
+                card.classList.add('done');
+                card.innerHTML = `
+  <div class="pr-main">
+    <h2 id="pr-welcome-title">This screen is connected</h2>
+    <p class="pr-soft">From now on you operate it in Posterrama, under Screens.</p>
+    <button class="pr-btn primary" id="pr-success-continue" type="button">Show the posters</button>
+  </div>`;
+                $('pr-success-continue').addEventListener('click', doClose);
+                setTimeout(doClose, 8000);
+            }, 5000);
         });
     }
 
@@ -1189,7 +854,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
         btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 18px; height: 18px;">
             <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.47.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
         </svg>`;
-        btn.title = 'Set up device management';
+        btn.title = 'Connect this screen';
+        btn.setAttribute('aria-label', btn.title);
         btn.style.cssText = `
             position: fixed !important;
             top: 10px !important;
@@ -2284,7 +1950,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                                 }
                             );
 
-                            // Skip navigation in preview mode - preview is handled by admin.js
+                            // Skip navigation in preview mode - the admin decides what a preview shows
                             const isPreview =
                                 window.location.search.includes('preview=1') ||
                                 (window.PosterramaCore?.isPreviewMode &&

@@ -52,6 +52,8 @@ function ensureSessionSecret() {
                     }
                 }
 
+                // A second line would win from the first and log everybody out
+                if (/^SESSION_SECRET=./m.test(envContent)) return;
                 envContent += `SESSION_SECRET="${newSecret}"\n`;
                 await fs.promises.writeFile(envPath, envContent, 'utf8');
 

@@ -90,9 +90,9 @@ body[data-mode='wallart'] {
     background: linear-gradient(
         90deg,
         rgba(255,255,255,0),
-        rgba(20,184,166,0.75),
-        rgba(139,92,246,0.75),
-        rgba(240,147,251,0.55),
+        rgba(255,201,92,0.75),
+        rgba(255,138,92,0.9),
+        rgba(232,67,42,0.6),
         rgba(255,255,255,0)
     );
     animation: posterrama-fill-sweep 1.35s ease-in-out infinite;

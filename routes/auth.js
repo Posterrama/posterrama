@@ -41,9 +41,7 @@ const { createSessionUser } = require('../middleware/password-session');
  * @param {Function} deps.isAdminSetup - Check if admin is configured
  * @param {Function} deps.writeEnvFile - Write environment variables
  * @param {Function} deps.restartPM2ForEnvUpdate - Restart PM2 after env changes
- * @param {Function} deps.getAssetVersions - Get asset version hashes
  * @param {boolean} deps.isDebug - Debug mode flag
- * @param {string} deps.ASSET_VERSION - Default asset version
  * @param {Function} deps.isAuthenticated - Authentication middleware
  * @param {Function} deps.authLimiter - Rate limiter for auth endpoints
  * @param {Function} deps.asyncHandler - Async error handler wrapper
@@ -54,15 +52,31 @@ module.exports = function createAuthRouter({
     isAdminSetup,
     writeEnvFile,
     restartPM2ForEnvUpdate,
-    getAssetVersions,
     isDebug,
-    ASSET_VERSION,
     isAuthenticated,
     authLimiter,
     asyncHandler,
     ApiError,
 }) {
     const router = express.Router();
+
+    /** Sends the login, the setup or the page for the code; always the newest one */
+    const sendPage = (res, name) => {
+        const filePath = path.join(__dirname, '..', 'public', name);
+        res.setHeader('Cache-Control', 'no-store');
+        fs.readFile(filePath, 'utf8', (err, contents) => {
+            if (err) {
+                logger.error(`Error reading ${name}`, { error: err.message, stack: err.stack });
+                return res.sendFile(filePath);
+            }
+            res.type('html').send(
+                contents.replace(
+                    /__POSTERRAMA_VERSION__/g,
+                    String(process.env.APP_VERSION || pkg.version)
+                )
+            );
+        });
+    };
 
     /**
      * @swagger
@@ -89,31 +103,7 @@ module.exports = function createAuthRouter({
             return res.redirect('/admin');
         }
 
-        const filePath = path.join(__dirname, '..', 'public', 'setup.html');
-        fs.readFile(filePath, 'utf8', (err, contents) => {
-            if (err) {
-                logger.error('Error reading setup.html', {
-                    error: err.message,
-                    stack: err.stack,
-                });
-                return res.sendFile(filePath); // Fallback to static file
-            }
-
-            // Get current asset versions
-            const versions = getAssetVersions(path.join(__dirname, '..'));
-
-            // Replace asset version placeholders with individual file versions
-            const stamped = contents.replace(
-                /admin\.css\?v=[^"&\s]+/g,
-                `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-            );
-
-            // Never cache the admin login HTML shell (CDNs/proxies/browsers).
-            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-            res.setHeader('Pragma', 'no-cache');
-            res.setHeader('Expires', '0');
-            res.send(stamped);
-        });
+        sendPage(res, 'setup.html');
     });
 
     /**
@@ -214,6 +204,7 @@ module.exports = function createAuthRouter({
                         requires2FAVerification: true,
                         message: 'Scan the QR code and enter the code to complete setup.',
                         qrCodeDataUrl,
+                        secret: generated,
                     });
                 }
 
@@ -303,30 +294,7 @@ module.exports = function createAuthRouter({
             return res.redirect('/admin');
         }
 
-        const filePath = path.join(__dirname, '..', 'public', 'login.html');
-        fs.readFile(filePath, 'utf8', (err, contents) => {
-            if (err) {
-                logger.error('Error reading login.html', {
-                    error: err.message,
-                    stack: err.stack,
-                });
-                return res.sendFile(filePath); // Fallback to static file
-            }
-
-            // Get current asset versions
-            const versions = getAssetVersions(path.join(__dirname, '..'));
-
-            // Replace asset version placeholders with individual file versions
-            const stamped = contents
-                .replace(
-                    /admin\.css\?v=[^"&\s]+/g,
-                    `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-                )
-                .replace(/__POSTERRAMA_VERSION__/g, String(process.env.APP_VERSION || pkg.version));
-
-            res.setHeader('Cache-Control', 'no-cache'); // always fetch latest HTML shell
-            res.send(stamped);
-        });
+        sendPage(res, 'login.html');
     });
 
     const rejectLogin = (req, res) => {
@@ -576,28 +544,7 @@ module.exports = function createAuthRouter({
             return res.redirect('/admin/login');
         }
 
-        const filePath = path.join(__dirname, '..', 'public', '2fa-verify.html');
-        fs.readFile(filePath, 'utf8', (err, contents) => {
-            if (err) {
-                logger.error('Error reading 2fa-verify.html', {
-                    error: err.message,
-                    stack: err.stack,
-                });
-                return res.sendFile(filePath); // Fallback to static file
-            }
-
-            // Get current asset versions
-            const versions = getAssetVersions(path.join(__dirname, '..'));
-
-            // Replace asset version placeholders with individual file versions
-            const stamped = contents.replace(
-                /admin\.css\?v=[^"&\s]+/g,
-                `admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-            );
-
-            res.setHeader('Cache-Control', 'no-cache'); // always fetch latest HTML shell
-            res.send(stamped);
-        });
+        sendPage(res, '2fa-verify.html');
     });
 
     // Apply a stricter rate limit for 2FA code attempts.
@@ -818,7 +765,8 @@ module.exports = function createAuthRouter({
             req.session.tfa_pending_secret = newSecret.base32;
 
             const qrCodeDataUrl = await qrcode.toDataURL(newSecret.otpauth_url);
-            res.json({ qrCodeDataUrl });
+            // The key itself, for who opens this on the phone that has the authenticator app
+            res.json({ qrCodeDataUrl, secret: newSecret.base32 });
         })
     );
 

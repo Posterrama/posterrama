@@ -36,12 +36,13 @@ describe('debug logger', () => {
 describe('error page', () => {
     test('shows the message as text, never as HTML', () => {
         const message = '100% <img src=x onerror=alert(1)>';
+        const own = new JSDOM(read('error.html')).window.document;
         const win = page(
-            '<div id="error-message"></div>',
+            '<p id="message"></p>',
             `https://example.test/error.html?error=${encodeURIComponent(message)}`
         );
-        win.eval(new JSDOM(read('error.html')).window.document.querySelector('script').textContent);
-        const el = win.document.getElementById('error-message');
+        win.eval([...own.querySelectorAll('body script:not([src])')].pop().textContent);
+        const el = win.document.getElementById('message');
         expect(el.textContent).toBe(message);
         expect(el.children).toHaveLength(0);
     });

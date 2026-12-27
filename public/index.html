@@ -1,206 +1,44 @@
 <!doctype html>
-<!-- posterrama.app | Author: Posterrama Team | License: GPL-3.0-or-later -->
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <title>Posterrama - Self-Hosted Digital Movie Poster App & Cinema Display</title>
-        <meta
-            name="description"
-            content="Transform your movie collection into stunning digital posters, elegant screensavers, and immersive cinema displays. Self-hosted, open-source, and perfect for home theaters and media rooms."
-        />
-        <meta
-            name="keywords"
-            content="movie poster app, digital movie posters, cinema display, screensaver, self-hosted media, home theater, plex companion, media collection, movie library, tv show posters, digital signage, media server, personal cinema, movie collection display, film poster screensaver, home cinema automation, media room display, raspberry pi media, kodi alternative, jellyfin / emby integration, movie artwork display, poster slideshow, cinema mode app, home theater software, media center display, digital photo frame movies, auto movie posters"
-        />
-        <meta name="author" content="Posterrama Team" />
-        <meta name="robots" content="index, follow" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-
-        <!-- PWA Meta Tags -->
-        <meta name="theme-color" content="#1a1a1a" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <title>Posterrama</title>
+        <meta name="description" content="Your own films, series, music and games as posters on every screen in the house." />
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Posterrama" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        
-        <!-- App Manifest -->
         <link rel="manifest" href="/manifest.json" />
-        
-        <!-- Favicons and Icons -->
+        <meta name="theme-color" content="#0c0a09" />
         <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16x16.png?v=3" />
         <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png?v=3" />
-        <link rel="apple-touch-icon" sizes="72x72" href="/icons/icon-72x72.png" />
-        <link rel="apple-touch-icon" sizes="96x96" href="/icons/icon-96x96.png" />
-        <link rel="apple-touch-icon" sizes="128x128" href="/icons/icon-128x128.png" />
-        <link rel="apple-touch-icon" sizes="144x144" href="/icons/icon-144x144.png" />
-        <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png" />
-        <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png" />
-
-        <!-- Open Graph / Facebook -->
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://posterrama.app/" />
-        <meta property="og:title" content="Posterrama - Self-Hosted Digital Movie Poster App" />
-        <meta
-            property="og:description"
-            content="Transform your movie collection into stunning digital posters, elegant screensavers, and immersive cinema displays. Self-hosted and open-source."
-        />
-        <meta property="og:site_name" content="Posterrama" />
-
-        <!-- Twitter -->
-        <meta property="twitter:card" content="summary_large_image" />
-        <meta property="twitter:url" content="https://posterrama.app/" />
-        <meta
-            property="twitter:title"
-            content="Posterrama - Self-Hosted Digital Movie Poster App"
-        />
-        <meta
-            property="twitter:description"
-            content="Transform your movie collection into stunning digital posters, elegant screensavers, and immersive cinema displays."
-        />
-
-        <!-- Canonical URL -->
-        <link rel="canonical" href="https://posterrama.app/" />
-
-        <!-- Preconnects for performance -->
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=Kalam:wght@400;700&display=swap"
-            rel="stylesheet"
-        />
-
-        <!-- Font Awesome for icons -->
-        <link
-            rel="stylesheet"
-            href="/vendor/fontawesome/css/all.min.css"
-        />
-
-        <!-- Client-side Logger for controlled debugging -->
-        <script src="/client-logger.js"></script>
-
-        <!-- Styles -->
-    <link rel="stylesheet" href="style.css?v=20250828a" />
-
-        <!-- Structured Data / JSON-LD -->
-        <script type="application/ld+json">
-            {
-                "@context": "https://schema.org",
-                "@type": "SoftwareApplication",
-                "name": "Posterrama",
-                "description": "Self-hosted digital movie poster app that transforms your screens into personal cinemas and elegant screensavers",
-                "url": "https://posterrama.app",
-                "downloadUrl": "https://github.com/Posterrama/posterrama",
-                "operatingSystem": "Linux, Windows, macOS",
-                "applicationCategory": "MultimediaApplication",
-                "offers": {
-                    "@type": "Offer",
-                    "price": "0",
-                    "priceCurrency": "USD"
-                },
-                "creator": {
-                    "@type": "Organization",
-                    "name": "Posterrama Team",
-                    "url": "https://github.com/Posterrama"
-                },
-                "license": "https://www.gnu.org/licenses/gpl-3.0.html",
-                "softwareVersion": "3.0.0",
-                "requirements": "Docker, Node.js, Media Server (Plex)",
-                "featureList": [
-                    "Digital Movie Poster Display",
-                    "Cinema Mode for Portrait Screens",
-                    "Elegant Screensavers",
-                    "Self-Hosted Media Management",
-                    "Plex Integration",
-                    "Multiple Display Support",
-                    "Responsive Design"
-                ]
-            }
-        </script>
-        
-        <!-- Global Error Handler -->
-        <script type="module" src="/error-handler.js"></script>
+        <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=3" />
+        <link rel="preload" href="/fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/app.css" />
+        <link rel="stylesheet" href="/entry.css" />
     </head>
-    <body>
-        <div id="error-message" class="is-hidden"></div>
-
-        <!-- Promo Box is now dynamically injected by promo-box-overlay.js -->
-        
-        <!-- Landing page: pure marketing shell, no mode markup -->
-        <!-- Mode-specific DOM lives in cinema.html, wallart.html, screensaver.html -->
-
-        <!-- Landing page scripts -->
-        <script src="lazy-loading.js?v=20250825a"></script>
-        <script src="device-mgmt.js?v=20250901a"></script>
-        <script>
-            // Auto-redirect to appropriate mode when config is available
-            // This is needed for the promo site (port 4001) which serves index.html at root
-            (async function() {
-                // Only redirect if we're at root path (avoid infinite loop)
-                const currentPath = window.location.pathname;
-                if (currentPath !== '/' && currentPath !== '/index.html') {
-                    console.debug('[Landing] Not at root, skipping auto-redirect');
-                    return;
-                }
-                
-                // Resolves to false when the server cannot be reached
-                async function redirectToMode() {
-                    try {
-                        const resp = await fetch('/get-config?_t=' + Date.now(), { 
-                            cache: 'no-cache',
-                            headers: { 'Cache-Control': 'no-cache' }
-                        });
-                    
-                        if (!resp.ok) {
-                            console.debug('[Landing] Config fetch failed with status:', resp.status);
-                            return false;
-                        }
-                    
-                        const cfg = await resp.json();
-                    
-                        // Determine which mode to show
-                        let targetMode = 'screensaver'; // default
-                        if (cfg.cinemaMode === true) {
-                            targetMode = 'cinema';
-                        } else if (cfg.wallartMode && cfg.wallartMode.enabled === true) {
-                            targetMode = 'wallart';
-                        }
-                    
-                        console.debug('[Landing] Redirecting to mode:', targetMode);
-                    
-                        // Redirect to the appropriate mode page
-                        // Keep the query: it can hold a pairing code
-                        window.location.replace('/' + targetMode + window.location.search);
-                        return true;
-                    } catch (e) {
-                        console.error('[Landing] Failed to fetch config for auto-redirect:', e);
-                        return false;
-                    }
-                }
-
-                // Show the landing page meanwhile, and keep trying: a display that starts before
-                // the server is up must not stay on this page
-                let delay = 5000;
-                while (!(await redirectToMode())) {
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay = Math.min(delay * 2, 60000);
-                }
-            })();
-        </script>
-        <script src="landing.js?v=20251015b"></script>
-        
-        <!-- PWA Service Worker Registration -->
-        <script>
-            if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                    navigator.serviceWorker
-                        .register('/sw.js')
-                        .catch(() => {
-                            /* silent */
-                        });
-                });
-            }
-        </script>
+    <body data-stay="{{STAY}}">
+        <div class="entry">
+            <div class="posters-wall" aria-hidden="true"></div>
+            <main>
+                <div class="mark">
+                    <img src="/icons/posterrama-icon.svg?v=4" alt="" />
+                    Posterrama
+                </div>
+                <h1>Your films on the wall</h1>
+                <div class="step">
+                    <a class="btn go" id="posters" href="/screensaver">Show the posters</a>
+                    <a class="btn" href="/admin">Operate Posterrama</a>
+                </div>
+                <p class="soft" id="soon" role="status" hidden>
+                    <span></span>
+                    <button type="button" class="link">Stay here</button>
+                </p>
+            </main>
+        </div>
+        <script src="/entry.js"></script>
+        <script src="/welcome.js"></script>
     </body>
 </html>

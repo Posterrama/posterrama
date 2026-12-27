@@ -159,7 +159,7 @@ describe('Capability Registry', () => {
             expect(capabilityRegistry.has('settings.cinema.pinnedMediaKey')).toBe(true);
         });
 
-        test('keeps Cinema text presets in sync with cinema-ui.js', () => {
+        test('keeps Cinema text presets in sync with the admin', () => {
             jest.resetModules();
             jest.mock('../../utils/wsHub', () => ({
                 sendCommand: jest.fn().mockResolvedValue(true),
@@ -171,21 +171,7 @@ describe('Capability Registry', () => {
                 config: { cinema: { presets: { headerTexts: [], footerTexts: [] } } },
             }));
 
-            const fs = require('fs');
-            const path = require('path');
-            const cinemaUiPath = path.join(
-                __dirname,
-                '..',
-                '..',
-                'public',
-                'cinema',
-                'cinema-ui.js'
-            );
-            const src = fs.readFileSync(cinemaUiPath, 'utf8');
-            const m = src.match(/const\s+SYSTEM_TEXT_PRESETS\s*=\s*\[([\s\S]*?)\];/);
-            expect(m).toBeTruthy();
-            const block = m[1] || '';
-            const uiPresets = Array.from(block.matchAll(/['"]([^'"]+)['"]/g)).map(x => x[1]);
+            const { TEXTS } = require('../../public/admin-ui/look-settings.js');
 
             const reg = require('../../utils/capabilityRegistry');
             reg.init();
@@ -195,37 +181,22 @@ describe('Capability Registry', () => {
 
             const dummyDevice = { id: 'd1', currentState: { mode: 'cinema' } };
             const mqttPresets = cap.optionsGetter(dummyDevice);
-            expect(mqttPresets).toEqual(uiPresets);
+            expect(mqttPresets).toEqual(TEXTS);
         });
 
-        test('keeps Cinema specs options in sync with admin.html', () => {
-            const fs = require('fs');
-            const path = require('path');
-            const adminHtmlPath = path.join(__dirname, '..', '..', 'public', 'admin.html');
-            const html = fs.readFileSync(adminHtmlPath, 'utf8');
-
-            const styleSelect = html.match(
-                /<select\s+id="cinemaSpecsStyle"[^>]*>([\s\S]*?)<\/select>/
-            );
-            expect(styleSelect).toBeTruthy();
-            const styleOpts = Array.from(
-                (styleSelect[1] || '').matchAll(/<option\s+value="([^"]+)"/g)
-            ).map(x => x[1]);
-
-            const iconSetSelect = html.match(
-                /<select\s+id="cinemaSpecsIconSet"[^>]*>([\s\S]*?)<\/select>/
-            );
-            expect(iconSetSelect).toBeTruthy();
-            const iconSetOpts = Array.from(
-                (iconSetSelect[1] || '').matchAll(/<option\s+value="([^"]+)"/g)
-            ).map(x => x[1]);
+        test('keeps Cinema specs options in sync with the admin', () => {
+            const { allLookFields } = require('../../public/admin-ui/look-settings.js');
+            const choices = key =>
+                allLookFields()
+                    .find(({ field }) => field.key === key)
+                    .field.options.map(([id]) => id);
 
             capabilityRegistry.init();
             const styleCap = capabilityRegistry.get('settings.cinema.metadata.specs.style');
             const iconSetCap = capabilityRegistry.get('settings.cinema.metadata.specs.iconSet');
 
-            expect(styleCap.options).toEqual(styleOpts);
-            expect(iconSetCap.options).toEqual(iconSetOpts);
+            expect(styleCap.options).toEqual(choices('cinema.metadata.specs.style'));
+            expect(iconSetCap.options).toEqual(choices('cinema.metadata.specs.iconSet'));
         });
     });
 

@@ -158,7 +158,7 @@ class GitHubService {
                 releaseName: latestRelease.name || latestRelease.tag_name,
             };
 
-            logger.info('Version comparison completed', {
+            logger.debug('Version comparison completed', {
                 current: current,
                 latest: latestVersion,
                 hasUpdate: hasUpdate,

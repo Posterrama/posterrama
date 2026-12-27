@@ -1,214 +1,3 @@
-/* Devices table layout */
-#devices-section .table-wrapper {
-    overflow: auto;
-}
-#devices-section table.table {
-    table-layout: fixed;
-    width: 100%;
-}
-#devices-section th.col-select {
-    width: 36px;
-}
-#devices-section th.col-name {
-    width: 52%;
-}
-#devices-section th.col-status {
-    width: 12%;
-}
-#devices-section th.col-last {
-    width: 18%;
-}
-#devices-section th.col-actions {
-    width: 18%;
-}
-#devices-section td {
-    vertical-align: middle;
-}
-#devices-section .btn-group {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-}
-#devices-section td.cell-actions .btn-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-}
-#devices-section td.cell-actions .btn {
-    min-height: 36px;
-    padding: 0.5rem 0.9rem;
-    font-size: 0.85rem;
-}
-#devices-section input.inline-edit {
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 0.75rem 1rem; /* match admin inputs */
-    min-height: 48px; /* match admin inputs */
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: #e2e8f0;
-    font-size: 1rem;
-    transition: all 0.3s ease;
-}
-#devices-section input.inline-edit.small {
-    padding: 0.6rem 0.8rem;
-    min-height: 40px;
-    font-size: 0.95rem;
-}
-#devices-section input.inline-edit::placeholder {
-    color: rgba(255, 255, 255, 0.45);
-}
-#devices-section input.inline-edit:focus {
-    outline: none;
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.1);
-}
-#devices-section input.inline-edit.saving {
-    opacity: 0.6;
-}
-#devices-section input.inline-edit.saved {
-    outline: 2px solid #34c75933;
-}
-#devices-section input.inline-edit.error {
-    outline: 2px solid #ff3b3033;
-}
-
-/* Two-line device cell layout */
-#devices-section td.cell-name {
-    padding-top: 6px;
-    padding-bottom: 6px;
-}
-#devices-section .row-top {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-}
-#devices-section .row-bottom {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin-top: 4px;
-    flex-wrap: wrap;
-    opacity: 0.9;
-}
-#devices-section .row-bottom .inline-edit.small {
-    padding: 4px 6px;
-    font-size: 0.9em;
-}
-#devices-section .sep {
-    color: #999;
-}
-#devices-section .kv {
-    color: #666;
-    font-size: 0.9em;
-}
-#devices-section .chips {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-#devices-section .chip[data-chip='group'] {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.85);
-    padding: 2px 8px;
-    border-radius: 9999px;
-    font-size: 0.8rem;
-}
-
-/* Theme-aligned checkboxes inside devices */
-#devices-section input[type='checkbox'] {
-    appearance: none;
-    width: 22px;
-    height: 22px;
-    margin: 0;
-    background: linear-gradient(
-        180deg,
-        rgba(102, 126, 234, 0.05) 0%,
-        rgba(118, 75, 162, 0.05) 100%
-    );
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 8px;
-    position: relative;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    backdrop-filter: blur(10px);
-    flex-shrink: 0;
-    box-shadow:
-        0 2px 8px rgba(0, 0, 0, 0.1),
-        inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-#devices-section input[type='checkbox']:hover {
-    background: linear-gradient(180deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
-    border-color: rgba(102, 126, 234, 0.3);
-    box-shadow:
-        0 4px 12px rgba(102, 126, 234, 0.15),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    transform: translateY(-1px);
-}
-#devices-section input[type='checkbox']:focus {
-    outline: none;
-    border-color: rgba(102, 126, 234, 0.5);
-    box-shadow:
-        0 0 0 3px rgba(102, 126, 234, 0.1),
-        0 4px 12px rgba(102, 126, 234, 0.2),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-#devices-section input[type='checkbox']:checked {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-color: #667eea;
-    box-shadow:
-        0 4px 15px rgba(102, 126, 234, 0.3),
-        inset 0 1px 0 rgba(255, 255, 255, 0.2),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.1);
-    transform: translateY(-1px);
-}
-#devices-section input[type='checkbox']:checked:hover {
-    box-shadow:
-        0 6px 20px rgba(102, 126, 234, 0.4),
-        inset 0 1px 0 rgba(255, 255, 255, 0.3),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.1);
-    transform: translateY(-2px);
-}
-#devices-section input[type='checkbox']:checked::after {
-    content: '✓';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    color: #ffffff;
-    font-size: 0.9rem;
-}
-
-@media (max-width: 1100px) {
-    #devices-section th.col-last,
-    #devices-section td.cell-last {
-        display: none;
-    }
-    #devices-section th.col-name {
-        width: 60%;
-    }
-    #devices-section th.col-actions {
-        width: 22%;
-    }
-}
-
-@media (max-width: 800px) {
-    #devices-section th.col-status,
-    #devices-section td.cell-status {
-        display: none;
-    }
-    #devices-section th.col-name {
-        width: 66%;
-    }
-    #devices-section th.col-actions {
-        width: 22%;
-    }
-}
 /**
  * posterrama.app - Main Stylesheet
  *
@@ -304,8 +93,6 @@ body {
     backface-visibility: hidden;
 }
 
-/* Removed iOS-specific overrides to restore original behavior */
-
 /* --- Utility Classes --- */
 .is-hidden {
     display: none !important;
@@ -320,18 +107,6 @@ body {
 }
 
 /* --- Loader & Error Message --- */
-/* Loader removed - no longer needed */
-
-@keyframes textPulse {
-    0%,
-    100% {
-        opacity: 0.5;
-    }
-    50% {
-        opacity: 0.8;
-    }
-}
-
 /* Legacy spin animation for fallback */
 @keyframes spin {
     to {
@@ -380,371 +155,20 @@ body {
     }
 }
 
-#error-message .error-icon {
-    font-size: 2.5rem;
-    color: #64748b;
-    margin-bottom: 1rem;
-}
-
-#error-message .error-brand {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-}
-
-#error-message .error-title {
-    text-align: center !important;
-    margin-bottom: 2rem !important;
-    font-size: 1.875rem !important;
-    font-weight: 600 !important;
-    letter-spacing: -0.02em !important;
-    color: #e2e8f0 !important;
-}
-
-#error-message .error-text {
-    font-size: 0.95rem;
-    line-height: 1.5;
-    color: #cbd5e1;
-    margin-bottom: 1.5rem;
-}
-
-#error-message .error-suggestions {
-    text-align: left;
-    background: rgba(255, 255, 255, 0.03);
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin-top: 1.5rem;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-#error-message .error-suggestions h4 {
-    margin: 0 0 1rem 0;
-    font-size: 0.9rem;
-    font-weight: 500;
-    color: #e2e8f0;
-}
-
-#error-message .error-suggestions ul {
-    margin: 0;
-    padding-left: 1.2rem;
-    list-style: none;
-}
-
-#error-message .error-suggestions li {
-    margin-bottom: 0.5rem;
-    color: #94a3b8;
-    font-size: 0.85rem;
-    position: relative;
-}
-
-#error-message .error-suggestions li:before {
-    content: '•';
-    position: absolute;
-    left: -1.2rem;
-    color: #64748b;
-}
-
 /* Beautiful fallback background when no media is found - same as admin login */
-body.no-media-background {
-    background: linear-gradient(
-        135deg,
-        #0f0f23 0%,
-        #1a1a2e 25%,
-        #16213e 50%,
-        #0f3460 75%,
-        #533483 100%
-    ) !important;
-    background-color: transparent !important;
-}
-
-@keyframes gradientShift {
-    0% {
-        background-position:
-            0% 50%,
-            0% 0%,
-            100% 100%,
-            0% 100%,
-            100% 0%;
-    }
-    25% {
-        background-position:
-            50% 100%,
-            25% 25%,
-            75% 75%,
-            25% 75%,
-            75% 25%;
-    }
-    50% {
-        background-position:
-            100% 50%,
-            50% 50%,
-            50% 50%,
-            50% 50%,
-            50% 50%;
-    }
-    75% {
-        background-position:
-            50% 0%,
-            75% 75%,
-            25% 25%,
-            75% 25%,
-            25% 75%;
-    }
-    100% {
-        background-position:
-            0% 50%,
-            100% 100%,
-            0% 0%,
-            100% 0%,
-            0% 100%;
-    }
-}
 
 /* --- Promo Box for /site page --- */
-#promo-box {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%) scale(0.95); /* Start slightly smaller for animation */
-    z-index: 50;
-    background-color: rgba(20, 20, 20, 0.88);
-    backdrop-filter: blur(15px);
-    color: #fff;
-    padding: 40px 50px;
-    border-radius: 16px;
-    text-align: center;
-    max-width: 600px;
-    width: 90%;
-    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    opacity: 0; /* Start hidden for animation */
-    transition:
-        opacity 0.5s ease-out,
-        transform 0.5s ease-out; /* Smooth transition for when it appears */
-}
-
-/* When the is-hidden class is removed, these styles will apply */
-#promo-box:not(.is-hidden) {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-}
 
 /* FORCE promo box to be visible and on top for promo site */
-body.promo-site #promo-box {
-    display: block !important;
-    opacity: 1 !important;
-    transform: translate(-50%, -50%) scale(1) !important;
-    z-index: 99999 !important;
-    visibility: visible !important;
-}
-
-body.promo-site #promo-box.is-hidden {
-    display: block !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-}
-
-.promo-logo {
-    margin: 0 auto 25px auto;
-    width: 60px;
-    height: 60px;
-    color: rgba(255, 255, 255, 0.8);
-}
-
-#promo-box h1 {
-    font-size: 2.2em; /* Larger font */
-    font-weight: 800; /* Bolder */
-    margin-top: 0;
-    margin-bottom: 15px;
-    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
-    line-height: 1.2;
-}
-
-#promo-box p {
-    font-size: 1.1em;
-    color: var(--text-color-muted);
-    margin-bottom: 30px;
-    max-width: 450px;
-    margin-left: auto;
-    margin-right: auto;
-}
-
-.promo-brand-name {
-    font-weight: 400; /* Match navbar normal weight */
-    /* Gradient text effect to match navbar (teal to purple) */
-    background: linear-gradient(
-        135deg,
-        var(--color-primary, #14b8a6),
-        var(--color-secondary, #8b5cf6)
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    letter-spacing: 0.02em;
-    opacity: 0.9;
-}
-
-.movie-extensions {
-    font-size: 0.65em;
-    color: #fcd34d; /* Warm yellow color */
-    vertical-align: super;
-    font-weight: 400;
-    opacity: 0.9;
-    margin-left: 3px;
-    letter-spacing: 0.3px;
-    font-family: 'Kalam', cursive; /* Handwritten font */
-    transform: rotate(-2deg); /* Slight tilt for handwritten effect */
-    display: inline-block;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); /* Subtle shadow for depth */
-    position: relative;
-    top: -2px; /* Fine-tune vertical position */
-}
-
-.promo-cta a.button-promo {
-    display: inline-block;
-    background-color: var(--plex-orange);
-    color: #111;
-    text-decoration: none;
-    font-weight: 700;
-    font-size: 1.1em;
-    padding: 14px 28px;
-    border-radius: 50px; /* Pill shape */
-    transition:
-        transform 0.2s ease-out,
-        box-shadow 0.2s ease-out,
-        background-color 0.2s;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-}
-
-.promo-cta a.button-promo:hover {
-    transform: translateY(-3px) scale(1.05);
-    box-shadow: 0 8px 20px rgba(229, 160, 13, 0.4);
-    background-color: #ffb40f;
-}
-
-.promo-cta a.button-promo .fab {
-    margin-right: 10px;
-    font-size: 1.2em;
-    vertical-align: middle;
-}
 
 /* --- Responsive Promo Box Sizing --- */
 /* Desktop and larger screens - Make promo box more prominent */
-@media (min-width: 768px) {
-    #promo-box {
-        max-width: 700px;
-        padding: 50px 60px;
-    }
-
-    #promo-box h1 {
-        font-size: 2.6em;
-        margin-bottom: 20px;
-    }
-
-    #promo-box p {
-        font-size: 1.2em;
-        margin-bottom: 35px;
-        max-width: 500px;
-    }
-
-    .promo-logo {
-        width: 70px;
-        height: 70px;
-        margin-bottom: 30px;
-    }
-}
 
 /* Large desktop screens - Even more prominent */
-@media (min-width: 1200px) {
-    #promo-box {
-        max-width: 700px;
-        padding: 50px 60px;
-    }
-
-    #promo-box h1 {
-        font-size: 2.6em;
-        margin-bottom: 20px;
-    }
-
-    #promo-box p {
-        font-size: 1.2em;
-        margin-bottom: 35px;
-        max-width: 500px;
-    }
-
-    .promo-logo {
-        width: 70px;
-        height: 70px;
-        margin-bottom: 30px;
-    }
-
-    .promo-cta a.button-promo {
-        font-size: 1.1em;
-        padding: 14px 28px;
-    }
-}
 
 /* Ultra-wide screens - Maximum impact */
-@media (min-width: 1920px) {
-    #promo-box {
-        max-width: 750px;
-        padding: 60px 70px;
-    }
-
-    #promo-box h1 {
-        font-size: 2.9em;
-    }
-
-    #promo-box p {
-        font-size: 1.3em;
-        max-width: 550px;
-    }
-
-    .promo-logo {
-        width: 80px;
-        height: 80px;
-        margin-bottom: 35px;
-    }
-}
 
 /* --- SEO Content Styling --- */
-.seo-content {
-    /* Accessibility-friendly screen reader only content */
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    padding: 0 !important;
-    margin: -1px !important;
-    overflow: hidden !important;
-    clip: rect(0, 0, 0, 0) !important;
-    white-space: nowrap !important;
-    border: 0 !important;
-}
-
-.seo-content h2 {
-    font-size: 1.5em;
-    font-weight: 600;
-    margin: 1em 0 0.5em 0;
-    color: #fff;
-}
-
-.seo-content ul {
-    list-style-type: disc;
-    margin: 0.5em 0 1em 1.5em;
-    padding: 0;
-}
-
-.seo-content li {
-    margin: 0.3em 0;
-    color: #fff;
-    line-height: 1.4;
-}
 
 /* --- Background Layers & Ken Burns Effect --- */
 .screensaver-layer {
@@ -780,78 +204,12 @@ body.promo-site #promo-box.is-hidden {
     /* Do not set transform here; JS applies translate/scale for Ken Burns */
 }
 
-/* Removed iOS-specific background attachment override */
-
 /* --- Ken Burns Effect Keyframes --- */
 /* More subtle and varied animations for a smoother, more cinematic feel. */
 
 /* Zoom Out Variations */
-@keyframes kenburns-zoom-out-tl {
-    0% {
-        transform: scale(1.05) translate3d(-2.5%, -2.5%, 0);
-    }
-    100% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-}
-@keyframes kenburns-zoom-out-br {
-    0% {
-        transform: scale(1.05) translate3d(2.5%, 2.5%, 0);
-    }
-    100% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-}
-@keyframes kenburns-zoom-out-tr {
-    0% {
-        transform: scale(1.05) translate3d(2.5%, -2.5%, 0);
-    }
-    100% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-}
-@keyframes kenburns-zoom-out-bl {
-    0% {
-        transform: scale(1.05) translate3d(-2.5%, 2.5%, 0);
-    }
-    100% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-}
 
 /* Zoom In Variations */
-@keyframes kenburns-zoom-in-tl {
-    0% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-    100% {
-        transform: scale(1.05) translate3d(-2.5%, -2.5%, 0);
-    }
-}
-@keyframes kenburns-zoom-in-br {
-    0% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-    100% {
-        transform: scale(1.05) translate3d(2.5%, 2.5%, 0);
-    }
-}
-@keyframes kenburns-zoom-in-tr {
-    0% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-    100% {
-        transform: scale(1.05) translate3d(2.5%, -2.5%, 0);
-    }
-}
-@keyframes kenburns-zoom-in-bl {
-    0% {
-        transform: scale(1) translate3d(0, 0, 0);
-    }
-    100% {
-        transform: scale(1.05) translate3d(-2.5%, 2.5%, 0);
-    }
-}
 
 /* --- Widgets (Clock & ClearLogo) --- */
 #clock-widget-container {
@@ -1163,8 +521,6 @@ body[data-mode='screensaver'] #pr-setup-btn {
     z-index: 10;
 }
 
-/* Removed iOS safe-area overrides to restore original spacing */
-
 #branding-container a {
     color: rgba(255, 255, 255, 0.4);
     transition: color 0.2s;
@@ -1234,26 +590,6 @@ body[data-mode='screensaver'] #pr-setup-btn {
     }
 
     /* Adjust promo box for smaller screens */
-    .promo-logo {
-        width: 40px;
-        height: 40px;
-        margin-bottom: 15px;
-    }
-    #promo-box {
-        padding: 25px 20px; /* More generous padding */
-        width: 90%; /* Keep original mobile styling as fallback */
-    }
-    #promo-box h1 {
-        font-size: 1.4em;
-    }
-    #promo-box p {
-        font-size: 0.85em;
-        margin-bottom: 20px;
-    }
-    .promo-cta a.button-promo {
-        font-size: 0.8em;
-        padding: 8px 16px;
-    }
 
     /* Hide the sidebar and logo on small screens */
     #branding-container {
@@ -1366,150 +702,18 @@ body[data-mode='screensaver'] #pr-setup-btn {
 }
 
 /* --- Cinema Mode Styles --- */
-body.cinema-mode {
-    background: black;
-    overflow: visible; /* Allow slide animations from outside viewport */
-}
 
 /* Cinema mode - hide all overflow and scrollbars */
-body.cinema-mode {
-    overflow: hidden !important; /* Hide all scrollbars */
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
-body.cinema-mode html {
-    overflow: hidden !important; /* Hide all scrollbars */
-    margin: 0 !important;
-    padding: 0 !important;
-}
-
-body.cinema-mode #info-container {
-    /* Show info container but hide text elements */
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: transparent !important;
-    z-index: 10 !important;
-}
 
 /* When cinema header active, reserve its height so poster starts below */
-body.cinema-mode.cinema-header-active #info-container {
-    display: block !important;
-    top: var(--cinema-header-height, 120px) !important;
-    height: calc(100vh - var(--cinema-header-height, 120px)) !important;
-}
-body.cinema-mode.cinema-header-active #poster-wrapper,
-body.cinema-mode.cinema-header-active .poster-layer {
-    height: calc(100vh - var(--cinema-header-height, 120px)) !important;
-}
-body.cinema-mode.cinema-header-active #poster-wrapper #poster,
-body.cinema-mode.cinema-header-active #poster-wrapper .poster-layer {
-    height: calc((100vh - var(--cinema-header-height, 120px)) * 3 / 2) !important;
-    max-height: calc(100vh - var(--cinema-header-height, 120px)) !important;
-}
-
-body.cinema-mode #poster-wrapper {
-    width: 100vw !important; /* Match poster width */
-    height: 100vh !important; /* Full height for centering */
-    max-width: 100vw !important;
-    max-height: none !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
-    flex-shrink: 0 !important;
-    position: relative !important;
-    overflow: hidden !important; /* Hide any overflow */
-    margin: 0 !important;
-    padding: 0 !important;
-    box-sizing: border-box !important; /* Include borders in width calculation */
-}
-
-body.cinema-mode #info-container #poster-wrapper #poster {
-    /* Calculate poster size maintaining 2:3 aspect ratio - fit within screen width */
-    width: 100vw !important; /* Use full screen width */
-    height: calc(100vw * 3 / 2) !important; /* Height = width * (3/2) for 2:3 ratio */
-    max-width: 100vw !important;
-    max-height: 100vh !important; /* Don't exceed screen height */
-    background-size: contain !important; /* Keep full poster visible with black bars */
-    background-repeat: no-repeat !important;
-    background-position: center !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    position: relative !important;
-    flex: none !important;
-}
 
 /* Cinema mode poster layers */
-body.cinema-mode .poster-layer {
-    width: 100vw !important; /* Use full screen width */
-    height: calc(100vw * 3 / 2) !important; /* Height = width * (3/2) for 2:3 ratio */
-    max-width: 100vw !important;
-    max-height: 100vh !important; /* Don't exceed screen height */
-    background-size: contain !important; /* Keep full poster visible with black bars */
-    background-repeat: no-repeat !important;
-    background-position: center !important;
-    /* Enhanced stability for cinema mode */
-    transform-style: preserve-3d !important;
-    backface-visibility: hidden !important;
-    -webkit-font-smoothing: antialiased !important;
-    image-rendering: optimizeQuality !important;
-    /* Prevent sub-pixel movement */
-    transform: translateZ(0) !important;
-    will-change: transform, opacity !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    z-index: 1 !important;
-}
 
 /* Disable poster interactivity in cinema mode */
-body.cinema-mode #poster-link {
-    pointer-events: none !important;
-    cursor: default !important;
-}
-
-body.cinema-mode #poster-wrapper {
-    pointer-events: none !important;
-    cursor: default !important;
-}
 
 /* Disable hover effects in cinema mode */
-body.cinema-mode #poster::before {
-    display: none !important;
-}
-
-body.cinema-mode #poster-wrapper:hover #poster::before {
-    display: none !important;
-}
-
-body.cinema-mode #poster-wrapper:hover #poster {
-    /* Don't override transform for animations - only remove hover effects */
-    box-shadow: none !important;
-}
 
 /* Cinema mode header space */
-body.cinema-mode::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 60px; /* Smaller header space */
-    z-index: 1000;
-    pointer-events: none;
-}
 
 /* Cinema mode - poster takes full screen, orientation handled by poster-wrapper */
 
@@ -1570,46 +774,12 @@ body.cinema-mode::before {
     }
 
     /* Cinema mode poster adjustments for larger screens */
-    body.cinema-mode #poster-wrapper {
-        width: auto !important;
-        height: auto !important;
-    }
-
-    body.cinema-mode #info-container #poster-wrapper #poster,
-    body.cinema-mode .poster-layer {
-        max-width: calc(100vh / 1.5) !important;
-        height: 100vh !important;
-    }
 }
 
 /* Mobile cinema mode adjustments */
-@media (max-width: 768px) {
-    /* Cinema mode poster stays fullscreen on mobile too */
-    body.cinema-mode #poster-wrapper {
-        width: auto !important;
-        height: auto !important;
-    }
-
-    body.cinema-mode #info-container #poster-wrapper #poster,
-    body.cinema-mode .poster-layer {
-        max-width: calc(100vh / 1.5) !important;
-        height: 100vh !important;
-    }
-}
 
 /* Hide elements that should not appear in cinema mode */
-body.cinema-mode #layer-a,
-body.cinema-mode #layer-b,
-body.cinema-mode #clock-widget-container,
-body.cinema-mode #clearlogo-container,
-body.cinema-mode #branding-container,
-body.wallart-mode #branding-container,
-body.cinema-mode #rt-badge,
-body.cinema-mode #controls-container,
-body.cinema-mode #background-image,
-body.cinema-mode .background-layer,
-body.cinema-mode .fanart-background,
-body.cinema-mode #text-wrapper {
+body.wallart-mode #branding-container {
     display: none !important;
 }
 
@@ -1635,289 +805,26 @@ body.cinema-mode #text-wrapper {
 }
 
 /* Slide Transitions - true slide effects for layers */
-@keyframes slide-in-left {
-    from {
-        transform: translateX(100%);
-        opacity: 1;
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes slide-in-right {
-    from {
-        transform: translateX(-100%);
-        opacity: 1;
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes slide-in-up {
-    from {
-        transform: translateY(100%);
-        opacity: 1;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-
-@keyframes slide-in-down {
-    from {
-        transform: translateY(-100%);
-        opacity: 1;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
 
 /* Poster-specific slide effect (scale + fade since posters can't truly slide) */
-@keyframes slide-fade-in {
-    0% {
-        opacity: 0;
-        transform: scale(0.9) translateX(-30px);
-    }
-    50% {
-        opacity: 0.5;
-        transform: scale(0.95) translateX(-10px);
-    }
-    100% {
-        opacity: 1;
-        transform: scale(1) translateX(0);
-    }
-}
 
 /* True slide animations for posters in cinema mode */
-@keyframes slide-in-left {
-    0% {
-        opacity: 1;
-        transform: translateX(-100%);
-    }
-    100% {
-        opacity: 1;
-        transform: translateX(0);
-    }
-}
-
-@keyframes slide-in-right {
-    0% {
-        opacity: 1;
-        transform: translateX(100%);
-    }
-    100% {
-        opacity: 1;
-        transform: translateX(0);
-    }
-}
 
 /* Cinema mode specific slide animations - these create a push effect */
-@keyframes cinema-slide-in-left {
-    0% {
-        transform: translateX(-100%);
-        opacity: 1;
-    }
-    100% {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes cinema-slide-in-right {
-    0% {
-        transform: translateX(100%);
-        opacity: 1;
-    }
-    100% {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes cinema-slide-out-left {
-    0% {
-        transform: translateX(0);
-        opacity: 1;
-    }
-    100% {
-        transform: translateX(-100%);
-        opacity: 1;
-    }
-}
-
-@keyframes cinema-slide-out-right {
-    0% {
-        transform: translateX(0);
-        opacity: 1;
-    }
-    100% {
-        transform: translateX(100%);
-        opacity: 1;
-    }
-}
-
-@keyframes slide-in-top {
-    0% {
-        opacity: 1;
-        transform: translateY(-100%);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes slide-in-bottom {
-    0% {
-        opacity: 1;
-        transform: translateY(100%);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
 
 /* Zoom Effects */
-@keyframes zoom-in {
-    from {
-        transform: scale(0.8);
-        opacity: 0;
-    }
-    to {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
-
-@keyframes zoom-out {
-    from {
-        transform: scale(1.2);
-        opacity: 0;
-    }
-    to {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
 
 /* Parallax Scroll Effect */
-@keyframes parallax-slow {
-    from {
-        transform: translateY(0) scale(1.1);
-    }
-    to {
-        transform: translateY(-5%) scale(1.15);
-    }
-}
-
-@keyframes parallax-fast {
-    from {
-        transform: translateY(0) scale(1.05);
-    }
-    to {
-        transform: translateY(-10%) scale(1.1);
-    }
-}
 
 /* Cross Fade Effect */
-@keyframes crossfade-in {
-    from {
-        opacity: 0;
-        transform: scale(1.05);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1);
-    }
-}
 
 /* Blur Transition */
-@keyframes blur-in {
-    from {
-        filter: blur(10px);
-        opacity: 0;
-        transform: scale(1.1);
-    }
-    to {
-        filter: blur(0px);
-        opacity: 1;
-        transform: scale(1);
-    }
-}
 
 /* Rotate Transition */
-@keyframes rotate-in {
-    from {
-        transform: rotate(-5deg) scale(0.9);
-        opacity: 0;
-    }
-    to {
-        transform: rotate(0deg) scale(1);
-        opacity: 1;
-    }
-}
 
 /* Ken Burns variations - existing animations enhanced */
-@keyframes kenburns-zoom-in-center {
-    from {
-        transform: scale(1);
-    }
-    to {
-        transform: scale(1.3);
-    }
-}
-
-@keyframes kenburns-zoom-out-center {
-    from {
-        transform: scale(1.3);
-    }
-    to {
-        transform: scale(1);
-    }
-}
-
-@keyframes kenburns-pan-left {
-    from {
-        transform: scale(1.2) translateX(0);
-    }
-    to {
-        transform: scale(1.3) translateX(-8%);
-    }
-}
-
-@keyframes kenburns-pan-right {
-    from {
-        transform: scale(1.2) translateX(0);
-    }
-    to {
-        transform: scale(1.3) translateX(8%);
-    }
-}
 
 /* Cinema Mode Poster Effects */
-body.cinema-mode .poster-effect-fade {
-    animation: fade-in var(--effect-duration, 3s) ease-in-out forwards;
-}
-
-body.cinema-mode .poster-effect-zoom {
-    animation: zoom-in var(--effect-duration, 3s) ease-out forwards;
-}
-
-body.cinema-mode .poster-effect-blur {
-    animation: blur-in var(--effect-duration, 3s) ease-out forwards;
-}
-
-body.cinema-mode .poster-effect-rotate {
-    animation: rotate-in var(--effect-duration, 3s) ease-out forwards;
-}
 
 /* ==========================================
    WALLART MODE STYLES - Multi-poster grid
@@ -1939,10 +846,7 @@ body.wallart-mode::after {
 }
 
 body.wallart-mode #background-image,
-body.wallart-mode .background-layer,
 body.wallart-mode .screensaver-layer,
-body.wallart-mode .fanart-background,
-body.wallart-mode #fanart-container,
 body.wallart-mode .poster-layer {
     display: none !important; /* Hide all background layers in wallart mode */
     opacity: 0 !important;
@@ -2013,10 +917,6 @@ body.wallart-mode #wallart-grid {
 }
 
 /* Allow overflow during animations */
-.wallart-poster-item.animating {
-    overflow: visible !important;
-    z-index: 10 !important;
-}
 
 .wallart-poster-item {
     perspective: 1000px; /* For 3D flip animations */
@@ -2040,147 +940,12 @@ body.wallart-mode #wallart-grid {
 /* Fade in animation for wallart items */
 
 /* Neon Pulse helper */
-.wallart-poster-item.neon-pulse::after {
-    content: '';
-    position: absolute;
-    inset: -6px; /* expand a bit for outer glow */
-    border-radius: 10px;
-    pointer-events: none;
-    z-index: 2;
-    opacity: 0;
-    will-change: box-shadow, filter, opacity;
-    animation: neonPulseOuter 2.2s ease-out forwards;
-}
 
 /* Inner edge glow to make it visible right at the poster borders */
-.wallart-poster-item.neon-pulse::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 6px;
-    pointer-events: none;
-    z-index: 2;
-    opacity: 0;
-    will-change: box-shadow, opacity;
-    animation: neonPulseInner 2.2s ease-out forwards;
-}
-
-.wallart-poster-item.neon-pulse {
-    --neon-color: rgba(255, 0, 122, 0.5);
-}
-
-@keyframes neonPulseOuter {
-    0% {
-        opacity: 0;
-        filter: blur(0px);
-        box-shadow: 0 0 0px var(--neon-color);
-    }
-    18% {
-        opacity: 1;
-        filter: blur(1.5px);
-        box-shadow:
-            0 0 16px var(--neon-color),
-            0 0 32px var(--neon-color),
-            0 0 56px var(--neon-color);
-    }
-    50% {
-        opacity: 1;
-        filter: blur(2px);
-        box-shadow:
-            0 0 22px var(--neon-color),
-            0 0 44px var(--neon-color),
-            0 0 78px var(--neon-color);
-    }
-    85% {
-        opacity: 0.85;
-        filter: blur(1.4px);
-        box-shadow:
-            0 0 16px var(--neon-color),
-            0 0 32px var(--neon-color),
-            0 0 56px var(--neon-color);
-    }
-    100% {
-        opacity: 0;
-        filter: blur(0px);
-        box-shadow: 0 0 0px var(--neon-color);
-    }
-}
-
-@keyframes neonPulseInner {
-    0% {
-        opacity: 0;
-        box-shadow: inset 0 0 0px var(--neon-color);
-    }
-    25% {
-        opacity: 0.9;
-        box-shadow:
-            inset 0 0 12px var(--neon-color),
-            inset 0 0 20px var(--neon-color);
-    }
-    60% {
-        opacity: 0.8;
-        box-shadow:
-            inset 0 0 18px var(--neon-color),
-            inset 0 0 30px var(--neon-color);
-    }
-    90% {
-        opacity: 0.5;
-        box-shadow:
-            inset 0 0 10px var(--neon-color),
-            inset 0 0 14px var(--neon-color);
-    }
-    100% {
-        opacity: 0;
-        box-shadow: inset 0 0 0px var(--neon-color);
-    }
-}
 
 /* Chromatic Shift: RGB channel layers */
-.wallart-poster-item.chromatic-shift {
-    overflow: visible !important;
-}
-.wallart-poster-item.chromatic-shift .layer-r,
-.wallart-poster-item.chromatic-shift .layer-g,
-.wallart-poster-item.chromatic-shift .layer-b {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    mix-blend-mode: screen;
-    opacity: 0;
-    will-change: transform, opacity, filter;
-    pointer-events: none;
-    z-index: 2;
-}
-.wallart-poster-item.chromatic-shift .layer-r {
-    filter: hue-rotate(320deg) saturate(1.6) brightness(1.05);
-}
-.wallart-poster-item.chromatic-shift .layer-g {
-    filter: hue-rotate(100deg) saturate(1.6) brightness(1.05);
-}
-.wallart-poster-item.chromatic-shift .layer-b {
-    filter: hue-rotate(200deg) saturate(1.6) brightness(1.05);
-}
 
 /* Mosaic Shatter container */
-.wallart-poster-item.mosaic-shatter {
-    overflow: visible !important;
-}
-.wallart-poster-item.mosaic-shatter.animating {
-    /* Override global .animating overflow to keep base image clipped inside the tile */
-    overflow: hidden !important;
-}
-.wallart-poster-item.pixel-lock img {
-    width: var(--lock-w) !important;
-    height: var(--lock-h) !important;
-}
-.wallart-poster-item .shard {
-    position: absolute;
-    background-size: cover;
-    background-position: center;
-    will-change: transform, opacity;
-    pointer-events: none;
-}
 @keyframes wallartFadeIn {
     from {
         opacity: 0;
@@ -2192,37 +957,19 @@ body.wallart-mode #wallart-grid {
     }
 }
 
-/* Spotlight removed */
-
 /* Hide all UI elements in wallart mode */
-body.wallart-mode #info-panel,
 body.wallart-mode #info-container,
-body.wallart-mode #clear-logo,
 body.wallart-mode #clearlogo,
-body.wallart-mode #rotten-tomatoes,
 body.wallart-mode #clock-widget,
 body.wallart-mode #clock-widget-container,
 body.wallart-mode #controls-container,
-body.wallart-mode #rt-badge,
-body.wallart-mode .metadata-overlay,
-body.wallart-mode .button-promo:not(.promo-site .button-promo),
-body.wallart-mode button:not(.promo-site button),
-body.wallart-mode .control-button,
-body.wallart-mode .ui-controls,
-body.wallart-mode .admin-link {
+body.wallart-mode #rt-badge {
     display: none !important;
 }
 
 /* Exception: Keep specific elements visible on promo sites */
-body.promo-site.wallart-mode .button-promo,
-body.promo-site.wallart-mode #promo-box button {
-    display: inline-block !important;
-}
 
 /* Hide promo box in wallart mode ONLY when NOT on promo site */
-body.wallart-mode:not(.promo-site) #promo-box {
-    display: none !important;
-}
 
 /* On promo sites, ensure wallart grid doesn't overlap with promo box */
 body.promo-site.wallart-mode #wallart-grid {
@@ -2230,14 +977,6 @@ body.promo-site.wallart-mode #wallart-grid {
 }
 
 /* Ensure promo box stays visible and on top even in wallart mode on promo sites */
-body.promo-site.wallart-mode #promo-box {
-    display: block !important;
-    z-index: 99999 !important;
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-}
 
 /* Responsive wallart grid */
 @media (max-width: 1200px) {
@@ -2260,25 +999,13 @@ body.promo-site.wallart-mode #promo-box {
 
     /* Ensure ALL controls and UI elements are hidden on mobile in wallart mode */
     body.wallart-mode #controls-container,
-    body.wallart-mode .controls,
-    body.wallart-mode .control-button,
-    body.wallart-mode .mobile-controls,
-    body.wallart-mode .touch-controls,
-    body.wallart-mode .ui-overlay,
-    body.wallart-mode .admin-button,
-    body.wallart-mode .nav-controls,
-    body.wallart-mode .button-promo {
+    body.wallart-mode .controls {
         display: none !important;
         visibility: hidden !important;
         opacity: 0 !important;
     }
 
     /* But keep promo button visible on promo sites */
-    body.promo-site.wallart-mode .button-promo {
-        display: inline-block !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-    }
 }
 
 @media (max-width: 480px) {
@@ -2355,13 +1082,6 @@ body.promo-site.wallart-mode #promo-box {
 
 /* Preview orientation overrides for admin preview iframe */
 /* When preview is in portrait mode (via orientation toggle in admin) */
-body.preview-portrait {
-    /* Portrait mode detected - content should adapt to 1080x1920 viewport */
-}
-
-body.preview-landscape {
-    /* Landscape mode (default) - content adapts to 1920x1080 viewport */
-}
 
 /* Responsive portrait detection via media query (for real devices and preview) */
 @media (orientation: portrait) and (max-width: 1200px) {
@@ -2386,10 +1106,3 @@ body.orientation-landscape-flipped {
 }
 
 /* Reduced motion: poster effects only fade */
-@media (prefers-reduced-motion: reduce) {
-    body.cinema-mode .poster-effect-zoom,
-    body.cinema-mode .poster-effect-blur,
-    body.cinema-mode .poster-effect-rotate {
-        animation-name: fade-in;
-    }
-}

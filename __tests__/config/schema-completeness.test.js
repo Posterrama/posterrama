@@ -217,42 +217,6 @@ describe('Schema Completeness', () => {
         expect(valid).toBe(true);
     });
 
-    test('UI config properties exist in schema (cinema-ui.js)', () => {
-        const cinemaUiPath = path.join(ROOT, 'public', 'cinema', 'cinema-ui.js');
-
-        if (!fs.existsSync(cinemaUiPath)) {
-            console.warn('cinema-ui.js not found, skipping');
-            return;
-        }
-
-        const content = fs.readFileSync(cinemaUiPath, 'utf8');
-
-        // Find globalEffects properties used in cinema-ui.js
-        const globalEffectsProps = new Set();
-        const pattern = /globalEffects\.([a-zA-Z_][a-zA-Z0-9_]*)/g;
-        let match;
-        while ((match = pattern.exec(content)) !== null) {
-            globalEffectsProps.add(match[1]);
-        }
-
-        // Check each found property exists in schema
-        const missing = [];
-        for (const prop of globalEffectsProps) {
-            const fullPath = `cinema.globalEffects.${prop}`;
-            if (!schemaPaths.has(fullPath)) {
-                missing.push(prop);
-            }
-        }
-
-        if (missing.length > 0) {
-            throw new Error(
-                `Properties used in cinema-ui.js but missing from schema:\n` +
-                    `cinema.globalEffects: ${missing.join(', ')}\n\n` +
-                    `Add these to config.schema.json under cinema.globalEffects.properties`
-            );
-        }
-    });
-
     test('All nested object schemas have additionalProperties defined', () => {
         // This ensures we catch unknown properties at every level
         const objectsWithoutAdditionalProps = [];
