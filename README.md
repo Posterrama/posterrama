@@ -297,7 +297,7 @@ Setup is straightforward—enable MQTT in Posterrama settings, point it to your 
 - **RAM**: 2GB minimum, 4GB+ recommended for larger libraries (5000+ items)
 - **Storage**: 2GB for application + cache space for images
 - **OS**: Linux (Ubuntu, Debian, CentOS, RHEL), macOS, or Windows with Node.js support
-- **Node.js**: v22 or newer (LTS version recommended)
+- **Node.js**: v22.13 or newer (LTS version recommended)
 - **Network**: Stable connection to media servers (Plex/Jellyfin / Emby)
 
 **Performance notes:**
@@ -320,7 +320,7 @@ curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.
 sudo apt-get update
 sudo apt-get install -y git curl build-essential
 
-# Install Node.js (v22 or newer)
+# Install Node.js (v22.13 or newer)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
