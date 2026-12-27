@@ -12035,6 +12035,261 @@
                 }
             }
         },
+        "/api/local/motion-jobs": {
+            "post": {
+                "summary": "Queue a motion posterpack job",
+                "description": "Queues a background job that generates a motion posterpack from a poster image.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["title", "posterUrl"],
+                                "properties": {
+                                    "key": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "Media key of the source item"
+                                    },
+                                    "title": {
+                                        "type": "string"
+                                    },
+                                    "year": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "mediaType": {
+                                        "type": "string",
+                                        "enum": ["movie", "series", "game"],
+                                        "default": "movie"
+                                    },
+                                    "posterUrl": {
+                                        "type": "string",
+                                        "description": "Relative URL starting with /, or an absolute http(s) or data URL"
+                                    },
+                                    "options": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Job queued"
+                    },
+                    "400": {
+                        "description": "Missing title or invalid posterUrl"
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Local directory support or job queue not available"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "summary": "List motion posterpack jobs",
+                "description": "Lists motion posterpack jobs, optionally filtered by status.",
+                "tags": ["Local Directory"],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["queued", "running", "completed", "failed", "cancelled"]
+                        },
+                        "description": "Filter jobs by status"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of motion posterpack jobs"
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Job queue not available"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/local/motion-jobs/{jobId}": {
+            "get": {
+                "summary": "Get motion posterpack job status",
+                "description": "Returns status and progress of one motion posterpack job.",
+                "tags": ["Local Directory"],
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "jobId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Job ID"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Job information"
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Job not found or job queue not available"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/local/motion-jobs/{jobId}/cancel": {
+            "post": {
+                "summary": "Cancel a motion posterpack job",
+                "description": "Cancels a motion posterpack job that is still queued.",
+                "tags": ["Local Directory"],
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "jobId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Job ID"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Job cancelled"
+                    },
+                    "400": {
+                        "description": "Job cannot be cancelled"
+                    },
+                    "404": {
+                        "description": "Job not found or job queue not available"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
         "/api/local/preview-posterpack": {
             "post": {
                 "summary": "Preview posterpack generation",
@@ -12715,6 +12970,95 @@
                                             "posterUrl": "/image?url=https%3A%2F%2Fexample.com%2Fposter.jpg"
                                         }
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/media/details": {
+            "get": {
+                "summary": "Get details for a media search result",
+                "description": "Returns extra details for one TMDB, Plex or Jellyfin item. Details is null when the item cannot be found.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "key",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        },
+                        "description": "Media key from the search results"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Item details, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "details": {
+                                            "type": "object",
+                                            "nullable": true
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
                                 }
                             }
                         }

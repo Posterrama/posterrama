@@ -1,0 +1,88 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+    # No test needs a real browser, so skip the Chrome download
+    PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+jobs:
+    quality:
+        name: Lint, types and docs
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            # config.json is not committed, but the type check and server read it
+            - run: cp config.example.json config.json
+            - run: npm run lint
+            - run: npm run format:check
+            - run: npm run type-check
+            - name: Test hygiene and API docs
+              run: npm run test:hygiene
+            - run: npm run config:validate:example
+            - name: OpenAPI snapshot is valid and up to date
+              run: |
+                  npm run openapi:validate
+                  npm run openapi:sync
+                  git diff --exit-code -- docs/openapi-latest.json
+            - run: npm run deps:unused
+            - name: Shell script syntax
+              run: git ls-files -z '*.sh' | xargs -0 -n1 bash -n
+
+    test:
+        name: Tests (Node ${{ matrix.node }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                node: [22, 24, 26]
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: ${{ matrix.node }}
+                  cache: npm
+            - run: npm ci
+            - run: npm test
+
+    security:
+        name: Dependency audit
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+            - name: Block critical vulnerabilities in production dependencies
+              run: npm audit --omit=dev --audit-level=critical
+
+    # Single check for branch protection, so jobs can change without editing the rules
+    ci-passed:
+        name: CI passed
+        if: always()
+        needs: [quality, test, security]
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check that every job succeeded
+              env:
+                  FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+              run: test "$FAILED" = "false"

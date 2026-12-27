@@ -16,7 +16,14 @@ describe('Admin config: dynamic cache.maxSizeGB limit', () => {
         process.env.API_ACCESS_TOKEN = 'test-token';
         process.env.CACHE_DISK_FREE_TTL_MS = '0';
 
+        jest.resetModules();
+        const serverModule = require('../../server');
+        app = serverModule.app || serverModule;
+    });
+
+    beforeEach(() => {
         // Make free disk space deterministic: 10GB free -> max settable is 9.0GB.
+        // Set per test: jest's restoreMocks removes spies created in beforeAll.
         const fsMod = require('fs');
         if (typeof fsMod.promises.statfs === 'function') {
             const tenGb = 10 * 1024 * 1024 * 1024;
@@ -24,10 +31,6 @@ describe('Admin config: dynamic cache.maxSizeGB limit', () => {
             const bavail = Math.floor(tenGb / bsize);
             statfsSpy = jest.spyOn(fsMod.promises, 'statfs').mockResolvedValue({ bavail, bsize });
         }
-
-        jest.resetModules();
-        const serverModule = require('../../server');
-        app = serverModule.app || serverModule;
     });
 
     afterAll(() => {
