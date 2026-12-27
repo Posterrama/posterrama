@@ -269,9 +269,29 @@
 }
 
 .notes summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     padding: 8px 0;
     font-weight: 600;
     cursor: pointer;
+}
+
+.notes summary::-webkit-details-marker {
+    display: none;
+}
+
+.notes summary::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border: solid var(--soft);
+    border-width: 0 2px 2px 0;
+    rotate: -45deg;
+}
+
+.notes[open] summary::before {
+    rotate: 45deg;
 }
 
 .notes .text {
@@ -313,6 +333,22 @@
     height: 140px;
     border-radius: 50%;
     object-fit: cover;
+}
+
+.photo.cut {
+    width: min(240px, 70vw);
+    height: auto;
+    aspect-ratio: 1;
+    margin-inline: auto;
+    cursor: move;
+    touch-action: none;
+}
+
+.zoom {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 16px;
+    align-items: center;
 }
 
 /* ---- Search ---- */
@@ -971,10 +1007,6 @@
 
 .file input {
     flex: none;
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    accent-color: var(--glow);
 }
 
 .thumb {

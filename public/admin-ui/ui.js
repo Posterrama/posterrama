@@ -41,6 +41,7 @@ const ICONS = {
     full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
     undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6v1',
     remote: 'M8 2.5h8v19H8zM12 7v.01M12 12v.01M10.5 17h3',
+    pipette: 'M4 20l1-4 8.5-8.5 3 3L8 19zM12 6l6 6M15 9l2.5-2.5a2.1 2.1 0 0 0-3-3L12 6',
     link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
 };
 
@@ -53,7 +54,8 @@ export function h(tag, props, ...children) {
         else if (key === 'class') node.className = value;
         else if (key === 'style' && typeof value === 'object') {
             for (const [name, part] of Object.entries(value)) node.style.setProperty(name, part);
-        } else if (key === 'value' || key === 'checked' || key === 'selected') node[key] = value;
+        } else if (key === 'title' && tag !== 'iframe') node.dataset.tip = value;
+        else if (key === 'value' || key === 'checked' || key === 'selected') node[key] = value;
         else node.setAttribute(key, value === true ? '' : value);
     }
     append(node, children);
@@ -174,8 +176,9 @@ export function button(label, options = {}) {
     if (onClick) node.addEventListener('click', event => busy(node, () => onClick(event, node)));
     node.setLabel = text => {
         const span = node.querySelector('span');
-        if (span) span.textContent = text;
-        else node.setAttribute('aria-label', text);
+        if (span) return void (span.textContent = text);
+        node.setAttribute('aria-label', text);
+        node.dataset.tip = text;
     };
     return node;
 }
@@ -284,6 +287,59 @@ export function secretInput({ stored, placeholder = '', ...props }) {
     const node = h('div', { class: 'with-button' }, input, show);
     node.input = input;
     return node;
+}
+
+/** What is wrong with an input, in the words of Posterrama and not in those of the browser */
+export function problemWith(input) {
+    const state = input.validity;
+    if (state.valid) return '';
+    if (state.customError) return input.validationMessage;
+    if (state.badInput) return 'Type a number';
+    if (state.valueMissing) return 'Fill this in';
+    if (state.rangeUnderflow) return `At least ${input.min}`;
+    if (state.rangeOverflow) return `At most ${input.max}`;
+    if (state.stepMismatch)
+        return Number(input.step || 1) === 1 ? 'A whole number' : `In steps of ${input.step}`;
+    return 'This is not right yet';
+}
+
+/* ---- Tips: what a button without words does ---- */
+
+if (typeof document !== 'undefined') {
+    let tip;
+    let timer;
+    const hide = () => {
+        clearTimeout(timer);
+        tip?.remove();
+        tip = undefined;
+    };
+    const show = target => {
+        hide();
+        if (!target.isConnected || !target.dataset.tip) return;
+        tip = h(
+            'div',
+            { class: 'tip', popover: 'manual', 'aria-hidden': 'true' },
+            target.dataset.tip
+        );
+        document.body.append(tip);
+        tip.showPopover?.();
+        const a = target.getBoundingClientRect();
+        const top = a.top - tip.offsetHeight - 6;
+        tip.style.top = `${top < 8 ? a.bottom + 6 : top}px`;
+        tip.style.left = `${Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, a.left + (a.width - tip.offsetWidth) / 2))}px`;
+    };
+    document.addEventListener('pointerover', event => {
+        const target = event.target.closest?.('[data-tip]');
+        hide();
+        if (target && event.pointerType === 'mouse') timer = setTimeout(show, 450, target);
+    });
+    document.addEventListener('focusin', event => {
+        const target = event.target.closest?.('[data-tip]');
+        if (target?.matches(':focus-visible')) show(target);
+        else hide();
+    });
+    for (const name of ['pointerdown', 'keydown', 'scroll', 'focusout'])
+        document.addEventListener(name, hide, true);
 }
 
 /* ---- Messages ---- */
@@ -434,8 +490,21 @@ export function formDialog({ title, content, yes = 'Save', submit, danger, wide 
             const form = h('form', {
                 class: 'form',
                 id: uid('form'),
+                novalidate: true,
                 onSubmit: event => {
                     event.preventDefault();
+                    const inputs = [...form.elements].filter(one => one.validity);
+                    for (const one of inputs)
+                        if (one.matches('.input'))
+                            one.setAttribute('aria-invalid', String(!one.validity.valid));
+                    const wrong = inputs.find(one => !one.validity.valid);
+                    if (wrong) {
+                        const name =
+                            wrong.labels?.[0]?.textContent || wrong.getAttribute('aria-label');
+                        problem.textContent = [name, problemWith(wrong)].filter(Boolean).join(': ');
+                        problem.hidden = false;
+                        return wrong.focus();
+                    }
                     const send = form.closest('dialog').querySelector('button[type=submit]');
                     problem.hidden = true;
                     busy(send, async () => {
@@ -465,6 +534,21 @@ export function formDialog({ title, content, yes = 'Save', submit, danger, wide 
 }
 
 /* ---- Menus ---- */
+
+/** Put something that opened at its button: below it, or above when there is no room */
+export function place(node, anchor, { start } = {}) {
+    node.style.maxHeight = '';
+    const a = anchor.getBoundingClientRect();
+    const under = window.innerHeight - a.bottom - 14;
+    const over = a.top - 14;
+    const below = node.offsetHeight <= under || under >= over;
+    node.style.maxHeight = `${Math.min(480, Math.max(120, below ? under : over))}px`;
+    const { offsetHeight: high, offsetWidth: wide } = node;
+    node.style.top = `${below ? a.bottom + 6 : Math.max(8, a.top - high - 6)}px`;
+    // In line with the left side of the button, or with the right side when it would not fit
+    const left = start && a.left + wide <= window.innerWidth - 8 ? a.left : a.right - wide;
+    node.style.left = `${Math.max(8, Math.min(window.innerWidth - wide - 8, left))}px`;
+}
 
 /** Open a menu at a button. Items: {label, icon, run, href, danger, disabled}, 'line' or {title} */
 export function menu(anchor, items) {
@@ -522,11 +606,7 @@ export function menu(anchor, items) {
         all[(to + all.length) % all.length]?.focus();
     });
     node.showPopover();
-    const a = anchor.getBoundingClientRect();
-    const m = node.getBoundingClientRect();
-    const below = a.bottom + 6 + m.height <= window.innerHeight - 8;
-    node.style.top = `${below ? a.bottom + 6 : Math.max(8, a.top - m.height - 6)}px`;
-    node.style.left = `${Math.max(8, Math.min(window.innerWidth - m.width - 8, a.right - m.width))}px`;
+    place(node, anchor);
     node.querySelector('[role=menuitem]:not(:disabled)')?.focus();
 }
 

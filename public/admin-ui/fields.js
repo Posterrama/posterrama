@@ -4,7 +4,18 @@
 //   key    path in the settings, such as 'wallartMode.density'
 //   when   (value getter) => boolean: whether it matters with the current settings
 //   read/write  translate between what is stored and what is shown
-import { h, uid, seg, toggle, icon, button, formDialog, field as formField, plural } from './ui.js';
+import {
+    h,
+    seg,
+    toggle,
+    icon,
+    button,
+    formDialog,
+    field as formField,
+    plural,
+    problemWith,
+} from './ui.js';
+import { select, colour, range, stepper, time } from './controls.js';
 
 export const getPath = (object, path) =>
     path
@@ -50,89 +61,6 @@ const amount = (field, value) =>
     field.show
         ? field.show(value)
         : `${value}${field.unit ? (field.unit === '%' ? '%' : ` ${field.unit}`) : ''}`;
-
-const PALETTE = [
-    ['#ffffff', 'White'],
-    ['#c0c0c0', 'Silver'],
-    ['#000000', 'Black'],
-    ['#ffc95c', 'Gold'],
-    ['#ff8a3d', 'Orange'],
-    ['#e8432a', 'Red'],
-    ['#ff4fa3', 'Pink'],
-    ['#8b6cff', 'Violet'],
-    ['#3f8cff', 'Blue'],
-    ['#2fb8ad', 'Teal'],
-    ['#5fc46a', 'Green'],
-];
-
-function colour(value, onChange, label) {
-    const text = h('span', { class: 'mono' });
-    const pick = h('input', {
-        type: 'color',
-        'aria-label': `${label}: any colour`,
-        onInput: () => apply(pick.value),
-    });
-    const node = h(
-        'div',
-        { class: 'swatches', role: 'group', 'aria-label': label },
-        PALETTE.map(([hex, name]) =>
-            h('button', {
-                type: 'button',
-                value: hex,
-                title: name,
-                'aria-label': name,
-                style: { background: hex },
-                onClick: () => apply(hex),
-            })
-        ),
-        h('label', {}, pick, text)
-    );
-    node.set = next => {
-        const hex = /^#[0-9a-f]{6}$/i.test(next) ? next.toLowerCase() : '#ffffff';
-        pick.value = hex;
-        text.textContent = hex;
-        for (const item of node.querySelectorAll('button'))
-            item.setAttribute('aria-pressed', String(item.value === hex));
-    };
-    const apply = hex => {
-        node.set(hex);
-        onChange(hex);
-    };
-    node.set(value);
-    return node;
-}
-
-export function select(options, value, onChange, props = {}) {
-    const make = ([id, text]) => h('option', { value: String(id ?? '') }, text);
-    const node = h(
-        'select',
-        { class: 'select', ...props },
-        options.map(option =>
-            option.group
-                ? h('optgroup', { label: option.group }, option.options.map(make))
-                : make(option)
-        )
-    );
-    const flat = options.flatMap(option => (option.group ? option.options : [option]));
-    node.set = next => {
-        // A stored value that is not offered stays visible, or the next save would change it
-        if (
-            next !== undefined &&
-            next !== null &&
-            !flat.some(([id]) => String(id) === String(next))
-        ) {
-            flat.push([next, String(next)]);
-            node.append(make([next, String(next)]));
-        }
-        node.value = String(next ?? '');
-    };
-    node.set(value);
-    node.addEventListener('change', () => {
-        const found = flat.find(([id]) => String(id ?? '') === node.value);
-        onChange(found ? found[0] : node.value);
-    });
-    return node;
-}
 
 /** Choose any number from a list; long lists get a search field */
 export function multi(options, value, onChange, { label, empty } = {}) {
@@ -274,20 +202,16 @@ function control(field, value, change, ctx) {
     if (type === 'multi') return multi(field.options, value, change, field);
     if (type === 'order') return order(field, value, change, ctx);
     if (type === 'custom') return field.draw(value, change, ctx);
-    if (type === 'range') {
-        const node = h('input', {
+    if (type === 'range')
+        return range({
             ...props,
-            type: 'range',
-            class: 'range',
             min: field.min,
             max: field.max,
             step: field.step || 1,
             value,
-            onInput: () => change(Number(node.value)),
+            onInput: event => change(Number(event.target.value)),
         });
-        node.set = next => (node.value = next);
-        return node;
-    }
+    if (field.input === 'time') return time(value, change, label);
     const number = type === 'number';
     const node = h('input', {
         ...props,
@@ -310,7 +234,7 @@ function control(field, value, change, ctx) {
         if (problem) node.setCustomValidity(problem);
         const ok = node.checkValidity() && !(number && node.value === '');
         node.setAttribute('aria-invalid', String(!ok));
-        ctx.invalid?.(field, ok ? null : node.validationMessage || 'Fill this in');
+        ctx.invalid?.(field, ok ? null : problemWith(node) || 'Fill this in');
         if (ok) change(number ? Number(node.value) : node.value);
     });
     if (number)
@@ -327,7 +251,7 @@ function control(field, value, change, ctx) {
                       );
             node.dispatchEvent(new Event('input'));
         });
-    return node;
+    return number ? stepper(node, label) : node;
 }
 
 /**
@@ -403,27 +327,34 @@ export const askText = ({
     optional,
     options,
 }) => {
-    const list =
-        options &&
-        h(
-            'datalist',
-            { id: uid('list') },
-            options.map(one => h('option', { value: one }))
-        );
     const input = h('input', {
         class: 'input',
         value,
         maxlength,
         required: !optional,
-        list: list?.id,
         autocomplete: 'off',
     });
+    // What is there already is one press away
+    const known =
+        options?.length > 0 &&
+        h(
+            'div',
+            { class: 'chips' },
+            options.map(one =>
+                h(
+                    'button',
+                    { type: 'button', class: 'chip', onClick: () => (input.value = one) },
+                    one
+                )
+            )
+        );
     return formDialog({
         title,
         yes,
-        content: () => [formField(label, input, help), list],
+        content: () => [formField(label, input, help), known],
         submit: () => ({ text: input.value.trim() }),
     }).then(answer => answer?.text);
 };
 
 export { icon };
+export { select };

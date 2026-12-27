@@ -23,8 +23,8 @@
         <link rel="icon" href="img/logo.png?v=2" type="image/png" sizes="112x112" />
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css" />
-        <script type="module" src="main.js"></script>
+        <link rel="stylesheet" href="style.css?v=3" />
+        <script type="module" src="main.js?v=3"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -35,6 +35,7 @@
             <nav aria-label="Main">
                 <a href="#modes">Modes</a>
                 <a href="#wall">On your wall</a>
+                <a href="#desk">Admin</a>
                 <a href="https://github.com/Posterrama/posterrama">GitHub</a>
                 <a class="button small" href="#install">Install</a>
             </nav>
@@ -221,6 +222,51 @@
                         </fieldset>
                     </div>
                 </section>
+
+                <section class="desk" id="desk" aria-labelledby="desk-title">
+                    <div class="stage">
+                        <div class="side day">
+                            <h2 id="desk-title">Every screen, from one desk</h2>
+                            <p>See what hangs in each room, live, and change it from your chair.</p>
+                            <img src="img/admin/screens-light.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Screens page of Posterrama: four rooms, each with a live picture of what is on the wall there" />
+                        </div>
+                        <div class="side night" aria-hidden="true">
+                            <h2>Every screen, from one desk</h2>
+                            <p>See what hangs in each room, live, and change it from your chair.</p>
+                            <img src="img/admin/screens-dark.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="" />
+                        </div>
+                        <div class="line" aria-hidden="true"><i></i></div>
+                        <input id="day-night" type="range" min="0" max="100" step="0.1" value="50" aria-label="Move the line between the light and the dark admin page" />
+                    </div>
+
+                    <div class="shots">
+                        <figure class="shot wide">
+                            <img src="img/admin/look-dark.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Look page: a portrait screen with a lit poster, and beside it the settings with an open colour picker" />
+                            <figcaption>
+                                <h3>See it before you save it</h3>
+                                <p>The preview is a real screen. It follows every slider and every colour while you drag, and your wall waits until you press Save.</p>
+                            </figcaption>
+                        </figure>
+                        <figure class="shot wide turned">
+                            <img src="img/admin/library-light.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Library page: the connected servers with a strip of posters from each of them" />
+                            <figcaption>
+                                <h3>Your collection, sorted</h3>
+                                <p>Connect Plex, Jellyfin, Emby or RomM, choose what may hang on the wall, and add posters of your own.</p>
+                            </figcaption>
+                        </figure>
+                        <figure class="shot phones">
+                            <div>
+                                <img src="img/admin/phone-look.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Look page on a phone, with the preview above the settings" />
+                                <img src="img/admin/phone-screens.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Screens page on a phone" />
+                                <img src="img/admin/phone-library.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Library page on a phone" />
+                            </div>
+                            <figcaption>
+                                <h3>And from the sofa</h3>
+                                <p>Everything on the admin page works on your phone too, in light and in dark.</p>
+                            </figcaption>
+                        </figure>
+                    </div>
+                </section>
             </div>
 
             <section class="act finale" id="install" data-stage="5">
@@ -233,7 +279,7 @@
                     </div>
                     <p class="small-print">
                         Another system? Follow the
-                        <a href="https://github.com/Posterrama/posterrama#get-started">manual install</a>
+                        <a href="https://github.com/Posterrama/posterrama#manual-install">manual install</a>
                         with Node.js 22 or newer.
                     </p>
                 </div>

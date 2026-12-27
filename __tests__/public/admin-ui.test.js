@@ -261,6 +261,139 @@ describe('a page with settings', () => {
     });
 });
 
+describe('controls of our own', () => {
+    let own;
+    const press = (node, key) =>
+        node.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    beforeAll(() => {
+        // jsdom has no popovers
+        const { prototype } = window.HTMLElement;
+        const matches = window.Element.prototype.matches;
+        window.Element.prototype.matches = function (what) {
+            return what === ':popover-open' ? !!this.isOpen : matches.call(this, what);
+        };
+        const turn = open =>
+            function () {
+                this.isOpen = open;
+                for (const type of ['beforetoggle', 'toggle']) {
+                    const event = new window.Event(type);
+                    event.newState = open ? 'open' : 'closed';
+                    this.dispatchEvent(event);
+                }
+            };
+        prototype.showPopover = turn(true);
+        prototype.hidePopover = turn(false);
+        prototype.scrollIntoView = () => {};
+        own = require('../../public/admin-ui/controls.js');
+    });
+
+    test('no page leaves a control to the browser', () => {
+        const dir = path.join(PUBLIC, 'admin-ui');
+        for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {
+            const text = fs.readFileSync(path.join(dir, file), 'utf8');
+            expect([file, /h\(\s*'(select|datalist|progress|meter)'/.test(text)]).toEqual([
+                file,
+                false,
+            ]);
+            expect([file, /h\('input', \{[^}]*type: '(color|time|date)'/.test(text)]).toEqual([
+                file,
+                false,
+            ]);
+        }
+    });
+
+    test('a list is operated with the keys and tells only a real change', () => {
+        const pick = jest.fn();
+        const node = own.select(
+            [
+                ['a', 'Apple'],
+                ['b', 'Pear'],
+                ['c', 'Plum'],
+            ],
+            'b',
+            pick
+        );
+        document.body.append(node);
+        expect(node.textContent).toBe('Pear');
+        press(node, 'ArrowDown');
+        expect(node.getAttribute('aria-expanded')).toBe('true');
+        press(node, 'Enter');
+        expect(pick).not.toHaveBeenCalled();
+        press(node, 'p');
+        press(node, 'l');
+        press(node, 'Enter');
+        expect(pick).toHaveBeenCalledWith('c');
+        expect(node.textContent).toBe('Plum');
+        expect(document.querySelector('.list')).toBeNull();
+    });
+
+    test('a long list can be searched, and a stored value that is not offered stays', () => {
+        const pick = jest.fn();
+        const zones = Array.from({ length: 40 }, (_, i) => [`Zone/Town_${i}`, `Zone/Town_${i}`]);
+        const node = own.select(zones, 'Old/Place', pick);
+        document.body.append(node);
+        expect(node.textContent).toBe('Old/Place');
+        press(node, 'Enter');
+        const search = document.querySelector('.list input');
+        search.value = 'town 31';
+        search.dispatchEvent(new window.Event('input'));
+        expect(document.querySelectorAll('[role=option]')).toHaveLength(1);
+        press(search, 'Enter');
+        expect(pick).toHaveBeenCalledWith('Zone/Town_31');
+    });
+
+    test('colours survive the way there and back', () => {
+        for (const hex of ['#ffffff', '#000000', '#e8432a', '#2fb8ad', '#808080', '#1d9bdb'])
+            expect(own.toHex(...own.fromHex(hex))).toBe(hex);
+    });
+
+    test('a colour can be typed, short or long, and nonsense changes nothing', () => {
+        const pick = jest.fn();
+        const node = own.colour('#ffc95c', pick, 'Frame');
+        document.body.append(node);
+        expect(node.querySelector('[value="#ffc95c"]').getAttribute('aria-pressed')).toBe('true');
+        node.querySelector('.own-colour').click();
+        const input = document.querySelector('.picker .mono');
+        const type = text => {
+            input.value = text;
+            input.dispatchEvent(new window.Event('input'));
+            input.dispatchEvent(new window.Event('change'));
+        };
+        type('zzz');
+        expect(pick).not.toHaveBeenCalled();
+        expect(input.value).toBe('#ffc95c');
+        type('#0af');
+        expect(pick).toHaveBeenLastCalledWith('#00aaff');
+    });
+
+    test('hours and minutes make one time', () => {
+        const pick = jest.fn();
+        const node = own.time('02:07', pick, 'At');
+        document.body.append(node);
+        const [hours, minutes] = node.querySelectorAll('.select');
+        expect([hours.textContent, minutes.textContent]).toEqual(['02', '07']);
+        press(hours, '1');
+        press(hours, '4');
+        press(hours, 'Enter');
+        expect(pick).toHaveBeenCalledWith('14:07');
+    });
+
+    test('says what is wrong in its own words', () => {
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'number', min: 2, max: 9, required: true });
+        const words = value => {
+            input.value = value;
+            return ui.problemWith(input);
+        };
+        expect([words(''), words('1'), words('10'), words('5')]).toEqual([
+            'Fill this in',
+            'At least 2',
+            'At most 9',
+            '',
+        ]);
+    });
+});
+
 describe('dialogs and text', () => {
     test('a question starts on the safe answer and closing it means no', async () => {
         const answer = ui.confirm({ title: 'Remove?', text: '<b>x</b>', yes: 'Remove' });

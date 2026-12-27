@@ -22,7 +22,7 @@ import {
     busy,
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, restart, on } from './api.js';
-import { getPath, setPath } from './fields.js';
+import { getPath, setPath, select } from './fields.js';
 import { settingsForm } from './form.js';
 import { TOPICS } from './system-settings.js';
 import * as account from './account.js';
@@ -163,6 +163,71 @@ export async function show(root, app, path) {
             ]);
             const update = h('div');
             const facts = h('dl', { class: 'facts' });
+            const wall = h('div', { class: 'form' });
+            const drawWall = ({ figures, watching }) => {
+                const read = figures.libraryFreshness?.lastSync?.timestamp;
+                const top = (figures.mostDisplayed?.items || []).slice(0, 5);
+                const lost = figures.fallbackRate?.total || 0;
+                fill(
+                    wall,
+                    h('h2', {}, 'On your screens'),
+                    h(
+                        'dl',
+                        { class: 'facts' },
+                        fact('Library read', read ? ago(read) : 'Not since the last start'),
+                        fact(
+                            'Posters shown',
+                            plural(figures.mostDisplayed?.totalDisplays || 0, 'time')
+                        ),
+                        lost > 0 && fact('Pictures that did not load', String(lost), true),
+                        fact(
+                            'Watching now',
+                            watching.length ? plural(watching.length, 'person', 'people') : 'Nobody'
+                        )
+                    ),
+                    watching.length > 0 &&
+                        h(
+                            'ul',
+                            { class: 'plain' },
+                            watching.map(one =>
+                                h(
+                                    'li',
+                                    {},
+                                    h('b', {}, one.grandparentTitle || one.title || 'Something'),
+                                    h(
+                                        'span',
+                                        { class: 'soft' },
+                                        [
+                                            one.grandparentTitle && ` ${one.title}`,
+                                            one.username && ` by ${one.username}`,
+                                            one.state === 'paused' && ' (paused)',
+                                        ]
+                                            .filter(Boolean)
+                                            .join('')
+                                    )
+                                )
+                            )
+                        ),
+                    top.length > 0 &&
+                        h(
+                            'p',
+                            { class: 'soft' },
+                            `Seen most since the last start: ${top.map(one => `${one.title} (${one.count})`).join(', ')}.`
+                        )
+                );
+            };
+            const readWall = async () => {
+                const quiet = promise => promise.catch(() => ({}));
+                const [figures, plex, jellyfin] = await Promise.all([
+                    quiet(get('/api/v1/metrics/dashboard-kpi')),
+                    quiet(get('/api/plex/sessions')),
+                    quiet(get('/api/jellyfin/sessions')),
+                ]);
+                return {
+                    figures: figures.kpi || {},
+                    watching: [...(plex.sessions || []), ...(jellyfin.sessions || [])],
+                };
+            };
             const draw = (now, load) =>
                 fill(
                     facts,
@@ -184,10 +249,12 @@ export async function show(root, app, path) {
                     )
                 );
             draw(status, perf);
+            drawWall(await readWall());
             fill(
                 box,
                 update,
                 facts,
+                wall,
                 h(
                     'div',
                     { class: 'group' },
@@ -231,6 +298,7 @@ export async function show(root, app, path) {
                     get('/api/admin/performance'),
                 ]).catch(() => null);
                 if (next) draw(...next);
+                drawWall(await readWall());
             }, 10000);
             stop.push(() => clearInterval(timer));
         },
@@ -1089,6 +1157,17 @@ async function makeDashboard() {
         text.textContent = yaml;
     };
     await make();
+    const screen = select(
+        screens.map(one => [one.id, one.name || 'Without a name']),
+        chosen,
+        async id => {
+            chosen = id;
+            screen.disabled = true;
+            await busy(screen, make);
+            screen.disabled = false;
+        },
+        { 'aria-label': 'Screen' }
+    );
     await dialog({
         title: 'Dashboard for Home Assistant',
         wide: true,
@@ -1098,20 +1177,7 @@ async function makeDashboard() {
                 {},
                 'In Home Assistant: open your dashboard, choose Edit, add a section, choose “Edit in YAML” and paste this.'
             ),
-            field(
-                'Screen',
-                h(
-                    'select',
-                    {
-                        class: 'select',
-                        onChange: event => {
-                            chosen = event.target.value;
-                            busy(event.target, make);
-                        },
-                    },
-                    screens.map(one => h('option', { value: one.id }, one.name || 'Without a name'))
-                )
-            ),
+            field('Screen', screen),
             text,
         ],
         foot: close => [

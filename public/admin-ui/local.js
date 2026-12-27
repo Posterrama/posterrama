@@ -18,7 +18,7 @@ import {
 } from './ui.js';
 import { get, post, loadSettings, saveSettings, restart } from './api.js';
 import { settingsForm } from './form.js';
-import { multi } from './fields.js';
+import { multi, select } from './fields.js';
 import { yearProblem, tidyYears, genresOf } from './sources.js';
 
 const NAMES = {
@@ -568,6 +568,29 @@ export async function local(box, { app, sub, changed }) {
                 }, 250),
             }),
             h('section', {}, crumbs, list),
+            active &&
+                h(
+                    'div',
+                    { class: 'form' },
+                    button('Read the folder again', {
+                        icon: 'reload',
+                        onClick: async () => {
+                            const answer = await post('/api/local/scan');
+                            await show(folder);
+                            changed();
+                            toast(
+                                answer.metadataCreated
+                                    ? `The folder is read again, ${plural(answer.metadataCreated, 'new file')}`
+                                    : 'The folder is read again'
+                            );
+                        },
+                    }),
+                    h(
+                        'p',
+                        { class: 'soft small' },
+                        'For files you put in the folder yourself, without this page.'
+                    )
+                ),
             bar
         );
         await show('');
@@ -774,20 +797,17 @@ async function many(part, from, jobs) {
                 part,
                 field(
                     'Console or computer',
-                    h(
-                        'select',
-                        {
-                            class: 'select',
-                            'aria-label': 'Console or computer',
-                            onChange: event => {
-                                draft.platform = event.target.value;
-                                count();
-                            },
+                    select(
+                        [
+                            ['', 'Choose one'],
+                            ...platforms.map(one => [one.value, `${one.label} (${one.count})`]),
+                        ],
+                        '',
+                        value => {
+                            draft.platform = value;
+                            count();
                         },
-                        h('option', { value: '' }, 'Choose one'),
-                        platforms.map(one =>
-                            h('option', { value: one.value }, `${one.label} (${one.count})`)
-                        )
+                        { 'aria-label': 'Console or computer' }
                     )
                 ),
                 years

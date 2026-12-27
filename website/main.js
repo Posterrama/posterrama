@@ -354,6 +354,32 @@ new IntersectionObserver(
     { threshold: 0.3 }
 ).observe($('.line-up', booth));
 
+/* The desk: a line between day and night, that follows the scroll until someone takes hold of it */
+
+const desk = $('.stage');
+const line = $('#day-night');
+const setLine = at => {
+    desk.style.setProperty('--line', `${at}%`);
+    line.value = at;
+};
+let held = still.matches;
+function sweep() {
+    if (held) return;
+    const { top, height } = desk.getBoundingClientRect();
+    const vh = window.innerHeight;
+    if (top > vh || top + height < 0) return;
+    // From all day, when the window comes up, to mostly night, when it leaves
+    const seen = clamp((vh * 0.45 - top) / (height * 0.85));
+    setLine(100 - 72 * seen * seen * (3 - 2 * seen));
+}
+line.addEventListener('input', () => {
+    held = true;
+    setLine(line.value);
+});
+window.addEventListener('scroll', sweep, { passive: true });
+window.addEventListener('resize', sweep);
+sweep();
+
 /* Clock on the screensaver, and the copy button */
 
 const time = $('time', onSleep);

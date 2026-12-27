@@ -59,6 +59,32 @@
         box.hidden = !text;
     }
 
+    /** What is not filled in right, said by the page and not in a balloon of the browser */
+    document.addEventListener(
+        'submit',
+        function (event) {
+            var form = event.target;
+            var wrong = Array.prototype.find.call(form.elements, function (one) {
+                return one.willValidate && !one.validity.valid;
+            });
+            if (!wrong) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            var label = wrong.labels && wrong.labels[0] ? wrong.labels[0].textContent.trim() : '';
+            var text = 'This is not right yet';
+            if (wrong.validity.valueMissing) text = 'Fill this in';
+            else if (wrong.validity.tooShort || wrong.minLength > wrong.value.length)
+                text = 'At least ' + wrong.minLength + ' characters';
+            else if (wrong.validity.patternMismatch) text = 'Six numbers';
+            problem(form, (label ? label + ': ' : '') + text);
+            wrong.focus();
+        },
+        true
+    );
+    document.querySelectorAll('form').forEach(function (form) {
+        form.noValidate = true;
+    });
+
     /** The button is busy until the work is done */
     async function busy(button, work) {
         button.disabled = true;

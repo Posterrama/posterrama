@@ -14,6 +14,7 @@ import {
     busy,
 } from './ui.js';
 import { get, post, del, loadSettings, restart } from './api.js';
+import { range } from './controls.js';
 
 const PHOTO = '/api/admin/profile/photo';
 
@@ -140,6 +141,99 @@ export async function twoStep() {
     await loadSettings(true);
 }
 
+/** Drag and zoom until the round part is right. Gives a small square picture, or nothing. */
+async function cutOut(file) {
+    const url = URL.createObjectURL(file);
+    try {
+        const image = new Image();
+        image.src = url;
+        await image.decode().catch(() => {
+            throw new Error('This picture cannot be opened');
+        });
+        const SIZE = 480;
+        const canvas = h('canvas', {
+            class: 'photo cut',
+            width: SIZE,
+            height: SIZE,
+            tabIndex: 0,
+            role: 'img',
+            'aria-label': 'The part that is used. Move it with the arrow keys.',
+        });
+        const pen = canvas.getContext('2d');
+        const { naturalWidth: wide, naturalHeight: high } = image;
+        const fit = SIZE / Math.min(wide, high);
+        let zoom = 1;
+        // The middle of the round, in parts of the picture
+        let x = 0.5;
+        let y = 0.5;
+        const paint = () => {
+            const w = wide * fit * zoom;
+            const t = high * fit * zoom;
+            const inside = (at, size) =>
+                Math.min(1 - SIZE / 2 / size, Math.max(SIZE / 2 / size, at));
+            x = inside(x, w);
+            y = inside(y, t);
+            // A see-through picture gets a white ground instead of a black one
+            pen.fillStyle = '#fff';
+            pen.fillRect(0, 0, SIZE, SIZE);
+            pen.drawImage(image, SIZE / 2 - x * w, SIZE / 2 - y * t, w, t);
+        };
+        const move = (dx, dy) => {
+            x -= dx / (wide * fit * zoom);
+            y -= dy / (high * fit * zoom);
+            paint();
+        };
+        canvas.addEventListener('pointerdown', event => canvas.setPointerCapture(event.pointerId));
+        canvas.addEventListener('pointermove', event => {
+            if (!canvas.hasPointerCapture(event.pointerId)) return;
+            const scale = SIZE / canvas.clientWidth;
+            move(event.movementX * scale, event.movementY * scale);
+        });
+        canvas.addEventListener('keydown', event => {
+            const step = {
+                ArrowLeft: [-1, 0],
+                ArrowRight: [1, 0],
+                ArrowUp: [0, -1],
+                ArrowDown: [0, 1],
+            }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            move(step[0] * 16, step[1] * 16);
+        });
+        paint();
+        const use = await dialog({
+            title: 'Which part?',
+            body: () => [
+                h('p', { class: 'soft' }, 'Drag the picture to move it.'),
+                canvas,
+                h(
+                    'label',
+                    { class: 'zoom' },
+                    h('span', {}, 'Zoom'),
+                    range({
+                        min: 1,
+                        max: 4,
+                        step: 0.05,
+                        value: 1,
+                        onInput: event => {
+                            zoom = Number(event.target.value);
+                            paint();
+                        },
+                    })
+                ),
+            ],
+            foot: close => [
+                button('Cancel', { onClick: () => close() }),
+                button('Use this', { go: true, onClick: () => close(true) }),
+            ],
+        });
+        if (!use) return null;
+        return await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
 export async function changePhoto() {
     let changed = false;
     await dialog({
@@ -166,7 +260,7 @@ export async function changePhoto() {
                         : h(
                               'p',
                               { class: 'soft' },
-                              'There is no photo yet. A PNG, JPEG or WebP of at most 2 MB works.'
+                              'There is no photo yet. You choose which part of it to use.'
                           ),
                     h(
                         'div',
@@ -185,11 +279,11 @@ export async function changePhoto() {
                     file
                 );
             };
-            const send = async photoFile => {
-                if (photoFile.size > 2 * 1024 * 1024)
-                    throw new Error('This photo is larger than 2 MB');
+            const send = async chosen => {
+                const part = await cutOut(chosen);
+                if (!part) return;
                 const form = new FormData();
-                form.append('avatar', photoFile);
+                form.append('avatar', part, 'photo.jpg');
                 await post(PHOTO, form);
                 changed = true;
                 await draw();

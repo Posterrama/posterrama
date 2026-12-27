@@ -23,20 +23,21 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 
 `admin-ui/` holds native ES modules, loaded by `app.js`.
 
-| Module                                 | What it does                                                         |
-| -------------------------------------- | -------------------------------------------------------------------- |
-| `app.js`                               | Navigation (`#screens`, `#look/...`), the account menu, live updates |
-| `ui.js`                                | Making elements, buttons, dialogs, menus and messages                |
-| `api.js`                               | Every request to the server, and plain words when one fails          |
-| `fields.js`, `form.js`                 | Drawing settings from a list, and saving or undoing them             |
-| `look-settings.js`                     | Every setting for how screens look, with the ready-made looks        |
-| `system-settings.js`                   | Every setting of the installation itself                             |
-| `look.js`                              | The Look page with the live preview and profiles                     |
-| `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one              |
-| `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                     |
-| `system.js`, `reports.js`              | The System page; log, performance and stored pictures                |
-| `search.js`, `notices.js`              | Search through settings and titles; what needs attention             |
-| `account.js`                           | Password, two-step login, photo, light or dark                       |
+| Module                                 | What it does                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| `app.js`                               | Navigation (`#screens`, `#look/...`), the account menu, live updates           |
+| `ui.js`                                | Making elements, buttons, dialogs, menus and messages                          |
+| `api.js`                               | Every request to the server, and plain words when one fails                    |
+| `controls.js`                          | Lists, sliders, numbers, times and colours: no control is drawn by the browser |
+| `fields.js`, `form.js`                 | Drawing settings from a list, and saving or undoing them                       |
+| `look-settings.js`                     | Every setting for how screens look, with the ready-made looks                  |
+| `system-settings.js`                   | Every setting of the installation itself                                       |
+| `look.js`                              | The Look page with the live preview and profiles                               |
+| `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one                        |
+| `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                               |
+| `system.js`, `reports.js`              | The System page; log, performance and stored pictures                          |
+| `search.js`, `notices.js`              | Search through settings and titles; what needs attention                       |
+| `account.js`                           | Password, two-step login, photo, light or dark                                 |
 
 Rules that keep it working:
 
