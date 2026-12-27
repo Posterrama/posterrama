@@ -139,8 +139,8 @@ describe('deviceStore edge branches', () => {
         const { device: d1 } = await deviceStore.registerDevice({ name: 'P1' });
         const { device: d2 } = await deviceStore.registerDevice({ name: 'P2' });
         // generate codes with different TTL
-        await deviceStore.generatePairingCode(d1.id, { ttlMs: 50 });
-        await deviceStore.generatePairingCode(d2.id, { ttlMs: 200 });
+        await deviceStore.generatePairingCode(d1.id, { ttlMs: 60000 });
+        await deviceStore.generatePairingCode(d2.id, { ttlMs: 120000 });
         const list = await deviceStore.getActivePairings();
         expect(list.length).toBe(2);
         expect(Date.parse(list[0].expiresAt)).toBeLessThan(Date.parse(list[1].expiresAt));
