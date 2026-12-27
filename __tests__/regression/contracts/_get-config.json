@@ -3,7 +3,7 @@
   "status": 200,
   "headers": {
     "content-type": "application/json; charset=utf-8",
-    "cache-control": "public, max-age=30",
+    "cache-control": "no-store, no-cache, must-revalidate, proxy-revalidate",
     "content-length": "present"
   },
   "bodyStructure": {
