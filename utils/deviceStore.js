@@ -197,6 +197,7 @@ async function getById(id) {
  * @param {string} [params.location=''] - Device physical location
  * @param {string} [params.installId=null] - Browser installation ID
  * @param {string} [params.hardwareId=null] - Hardware identifier
+ * @param {string} [params.address=null] - Network address of the request
  * @returns {Promise<Object>} Object with {device, secret}
  */
 async function registerDevice({
@@ -204,9 +205,16 @@ async function registerDevice({
     location = '',
     installId = null,
     hardwareId = null,
+    address = null,
 } = {}) {
     const result = await mutate(all =>
-        registerLocked(all, { name, location, installId, hardwareId })
+        registerLocked(all, {
+            name,
+            location,
+            installId,
+            hardwareId,
+            address: plainAddress(address),
+        })
     );
 
     // Emit device registered event for MQTT
@@ -218,14 +226,28 @@ async function registerDevice({
 /** Displays report every 20 seconds */
 const isInUse = device => Date.now() - Date.parse(device.lastSeenAt || 0) < 60 * 1000;
 
-async function registerLocked(all, { name, location, installId, hardwareId }) {
+/** IPv4 addresses also arrive in their IPv6 notation */
+const plainAddress = address => String(address || '').replace(/^::ffff:/i, '') || null;
+
+/**
+ * The hardware id is no secret: it follows from the model and the settings of a display. It only
+ * counts for a request from the address where that display was last seen. Displays that have not
+ * reported since this check exists have no address yet.
+ */
+const seenAt = (device, address) =>
+    !device.lastAddress || device.lastAddress === plainAddress(address);
+
+async function registerLocked(all, { name, location, installId, hardwareId, address }) {
     const now = new Date().toISOString();
     // The same browser is always the same device. A match by hardwareId finds a device that lost its
     // browser data, but two TVs of one model share that id: never take over one that is in use.
     const known = installId && all.some(d => d.installId === installId);
     if (hardwareId && !known) {
         const byHwIdx = all.findIndex(
-            d => d.hardwareId === hardwareId && !(installId && d.installId && isInUse(d))
+            d =>
+                d.hardwareId === hardwareId &&
+                seenAt(d, address) &&
+                !(installId && d.installId && isInUse(d))
         );
         if (byHwIdx !== -1) {
             const newSecret = crypto.randomBytes(32).toString('hex');
@@ -237,6 +259,7 @@ async function registerLocked(all, { name, location, installId, hardwareId }) {
                 updatedAt: now,
                 installId: installId || all[byHwIdx].installId || null,
                 hardwareId,
+                lastAddress: address || all[byHwIdx].lastAddress || null,
             };
             await writeAll(all);
             return { device: all[byHwIdx], secret: newSecret };
@@ -256,6 +279,7 @@ async function registerLocked(all, { name, location, installId, hardwareId }) {
                 updatedAt: now,
                 installId,
                 hardwareId: hardwareId || all[existingIdx].hardwareId || null,
+                lastAddress: address || all[existingIdx].lastAddress || null,
             };
             await writeAll(all);
             return { device: all[existingIdx], secret: newSecret };
@@ -275,6 +299,7 @@ async function registerLocked(all, { name, location, installId, hardwareId }) {
         createdAt: now,
         updatedAt: now,
         lastSeenAt: null,
+        lastAddress: address,
         status: 'unknown',
         clientInfo: {},
         profileId: null, // Reference to device profile
@@ -429,25 +454,29 @@ async function getActivePairings() {
  * @param {Object} [params.currentState] - Current device state
  * @param {string} [params.installId] - Installation ID
  * @param {string} [params.hardwareId] - Hardware ID
+ * @param {string} [params.address] - Network address of the request
  * @returns {Promise<Object|null>} Updated device or null if not found
  */
-async function updateHeartbeat(id, { clientInfo, currentState, installId, hardwareId } = {}) {
+async function updateHeartbeat(
+    id,
+    { clientInfo, currentState, installId, hardwareId, address } = {}
+) {
     const updated = await mutate(async all => {
         const device = all.find(d => d.id === id);
         if (!device) return null;
         const now = new Date().toISOString();
         device.lastSeenAt = now;
         device.status = 'online';
+        if (address) device.lastAddress = plainAddress(address);
 
-        // Bind a new installId/hardwareId and drop other devices that share it
-        const bindUnique = (field, value) => {
-            if (!value || device[field] === value) return;
-            device[field] = value;
-            const kept = all.filter(d => d === device || d[field] !== value);
+        // Bind a new installId and drop other devices that share it
+        if (installId && device.installId !== installId) {
+            device.installId = installId;
+            const kept = all.filter(d => d === device || d.installId !== installId);
             if (kept.length !== all.length) all.splice(0, all.length, ...kept);
-        };
-        bindUnique('installId', installId);
-        bindUnique('hardwareId', hardwareId);
+        }
+        // Two displays of one model share this id, so it never removes another device
+        if (hardwareId) device.hardwareId = hardwareId;
 
         if (clientInfo) device.clientInfo = { ...device.clientInfo, ...clientInfo };
         if (currentState) device.currentState = { ...device.currentState, ...currentState };
@@ -675,6 +704,8 @@ function popCommands(id) {
 }
 
 module.exports = {
+    plainAddress,
+    seenAt,
     storePath,
     getAll,
     getById,
