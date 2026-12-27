@@ -490,6 +490,8 @@ app.use(
     })
 );
 
+// Changing the password logs out all browsers
+app.use(require('./middleware/password-session').dropOutdatedLogin);
 // A login cookie may only change things from Posterrama's own pages
 app.use(crossSiteRequestGuard());
 

@@ -15,6 +15,7 @@ const path = require('path');
 const pkg = require('../package.json');
 
 const logger = require('../utils/logger');
+const { createSessionUser } = require('../middleware/password-session');
 
 /**
  * @typedef {Object} SessionData
@@ -507,7 +508,7 @@ module.exports = function createAuthRouter({
                             logger.error('[Admin Login] Error regenerating session:', err);
                             return res.status(500).json({ error: 'Internal server error.' });
                         }
-                        req.session.user = { username };
+                        req.session.user = createSessionUser(username);
                         if (isDebug)
                             logger.debug(`[Admin Login] Login successful for user "${username}".`);
 
@@ -685,7 +686,7 @@ module.exports = function createAuthRouter({
                         return resolve();
                     });
                 });
-                req.session.user = { username };
+                req.session.user = createSessionUser(username);
                 // Clean up any 2FA flags on the fresh session
                 delete req.session.tfa_required;
                 delete req.session.tfa_user;
