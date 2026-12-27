@@ -174,11 +174,11 @@ describe('API Contract Validation', () => {
     });
 
     describe('Response Header Contracts', () => {
-        it('should return CORS headers for API endpoints', async () => {
-            const res = await request(app).get('/api/health');
+        it('should not allow other sites to read API responses by default', async () => {
+            const res = await request(app).get('/api/health').set('Origin', 'http://evil.example');
 
-            // Helmet's CORS middleware sets access-control-allow-credentials
-            expect(res.headers).toHaveProperty('access-control-allow-credentials');
+            expect(res.headers).not.toHaveProperty('access-control-allow-origin');
+            expect(res.headers).not.toHaveProperty('access-control-allow-credentials');
         });
 
         it('should include content-type header for JSON responses', async () => {

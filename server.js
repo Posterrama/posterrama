@@ -1,3 +1,6 @@
+// First: explains an unsupported Node.js version before a dependency fails on it
+require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
+
 const logger = require('./utils/logger');
 const fs = require('fs');
 const path = require('path');
@@ -15,9 +18,12 @@ const {
     readConfig,
     writeConfig,
     isAdminSetup,
+    isSecretPlaceholder,
+    resolveSecret,
 } = require('./lib/config-helpers');
 const { sseDbg, getLocalIPAddress, getAvatarPath } = require('./lib/utils-helpers');
 const { cleanup: cleanupHelper } = require('./lib/server-helpers');
+const { createShutdownHandler } = require('./lib/graceful-shutdown');
 const { initializeWebSocketServer, initializeSSEServer } = require('./lib/realtime-server');
 const {
     asyncHandler,
@@ -26,6 +32,13 @@ const {
     testSessionShim,
     createAdminAuth,
     createAdminAuthDevices,
+    securityMiddleware,
+    permissionsPolicyMiddleware,
+    compressionMiddleware,
+    corsMiddleware,
+    crossSiteRequestGuard,
+    applyTrustProxy,
+    requestLoggingMiddleware,
 } = require('./middleware');
 const {
     createPlexClient,
@@ -38,17 +51,20 @@ const {
     getPlexMusicLibraries,
     getPlexMusicGenres,
     getPlexMusicArtists,
+    clearPlexClients,
 } = require('./lib/plex-helpers');
 const {
     getJellyfinClient,
     fetchJellyfinLibraries,
     createJellyfinClient,
     getJellyfinLibraries,
+    invalidateJellyfinClient,
     processJellyfinItem,
 } = require('./lib/jellyfin-helpers');
 const { testServerConnection } = require('./lib/server-test-helpers');
 const {
     refreshPlaylistCache: refreshPlaylistCacheCore,
+    onRefresh: onPlaylistRefresh,
     schedulePlaylistBackgroundRefresh: schedulePlaylistBackgroundRefreshCore,
     getPlaylistCache,
     isPlaylistRefreshing,
@@ -85,6 +101,16 @@ const publicDir = path.join(__dirname, 'public');
 
 logger.info(`[Server] Static files served from: ${publicDir}`);
 
+// Persist missing media server names before config.json is loaded and validated
+try {
+    const { migrateMediaServerNames } = require('./config/media-server-names');
+    if (migrateMediaServerNames(path.join(__dirname, 'config.json'))) {
+        logger.info('[Config Migration] Added missing "name" fields to mediaServers');
+    }
+} catch (e) {
+    logger.warn('[Config Migration] Could not save updated config:', e.message);
+}
+
 // Import Config class instance (provides methods like getTimeout())
 const config = require('./config/');
 const configJson = require('./config.json');
@@ -117,39 +143,6 @@ try {
         process.exit(1);
     } else {
         logger.warn('[Test/Module Mode] Continuing despite config validation error');
-    }
-}
-
-// Migrate config: ensure all mediaServers have a 'name' field
-if (Array.isArray(config.mediaServers)) {
-    let needsSave = false;
-    config.mediaServers.forEach((server, index) => {
-        if (!server.name) {
-            // Auto-generate name based on type
-            const typeName =
-                server.type === 'plex'
-                    ? 'Plex Server'
-                    : server.type === 'jellyfin'
-                      ? 'Jellyfin Server'
-                      : server.type === 'tmdb'
-                        ? 'TMDB'
-                        : server.type === 'local'
-                          ? 'Local Media'
-                          : 'Media Server';
-            server.name = `${typeName}${index > 0 ? ` ${index + 1}` : ''}`;
-            needsSave = true;
-        }
-    });
-    if (needsSave) {
-        const configPath = path.join(__dirname, 'config.json');
-        void fsp
-            .writeFile(configPath, JSON.stringify(config, null, 4), 'utf8')
-            .then(() => {
-                logger.info('[Config Migration] Added missing "name" fields to mediaServers');
-            })
-            .catch(e => {
-                logger.warn('[Config Migration] Could not save updated config:', e.message);
-            });
     }
 }
 
@@ -307,11 +300,20 @@ function restartMqttBridge(reason = 'restart') {
 global.__restartMqttBridge = restartMqttBridge;
 global.__stopMqttBridge = __stopMqttBridge;
 
+const { toPublicSession } = require('./routes/helpers/public-sessions');
 // Plex Sessions Poller
 const PlexSessionsPoller = require('./services/plexSessionsPoller');
 // Jellyfin Sessions Poller
 const JellyfinSessionsPoller = require('./services/jellyfinSessionsPoller');
 const app = express();
+// Which proxies may tell us the client address and protocol (TRUST_PROXY). Everything that uses
+// req.ip or req.secure depends on this, so it comes first.
+applyTrustProxy(app);
+// Headers and compression also have to cover the pages and static files below
+app.use(compressionMiddleware());
+app.use(securityMiddleware());
+app.use(permissionsPolicyMiddleware());
+app.use(corsMiddleware());
 const { ApiError, NotFoundError } = require('./utils/errors.js');
 const ratingCache = require('./utils/rating-cache.js');
 // Device management bypass (IP allow list)
@@ -476,18 +478,20 @@ app.use(
         resave: false,
         saveUninitialized: false,
         rolling: true, // Extend session lifetime on each request
-        proxy: env.server.nodeEnv === 'production',
         cookie: {
             maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
             httpOnly: true,
-            // 'auto' avoids accidental logouts when production runs behind HTTP or TLS-terminating proxies.
-            // It sets Secure cookies only when the request is actually secure (req.secure / X-Forwarded-Proto).
-            secure: env.server.nodeEnv === 'production' ? 'auto' : false,
+            // 'auto' marks the cookie Secure when the request came in over HTTPS (req.secure, so also
+            // behind a trusted TLS proxy), and keeps logins working over plain HTTP on a LAN.
+            secure: 'auto',
             // 'strict' can break legitimate flows in some deployments; 'lax' is a safer default for session cookies.
             sameSite: 'lax',
         },
     })
 );
+
+// A login cookie may only change things from Posterrama's own pages
+app.use(crossSiteRequestGuard());
 
 // Seed a stable install cookie early so concurrent tabs share one installId
 app.use((req, res, next) => {
@@ -627,11 +631,17 @@ app.use('/api', (req, res, next) => {
 
     // Check if client requests specific version
     if (acceptedVersion) {
-        const supportedVersions = ['1.2.0', '1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5'];
+        // Clients may ask for the running major version, with or without minor and patch numbers.
+        // The API is backwards compatible with 1.2, which older clients still send.
+        const major = currentVersion.split('.')[0];
+        const requested = String(acceptedVersion).trim();
+        const isSupported =
+            /^1\.2(\.[0-5])?$/.test(requested) ||
+            (/^\d+(\.\d+){0,2}$/.test(requested) && requested.split('.')[0] === major);
 
-        if (!supportedVersions.includes(String(acceptedVersion))) {
+        if (!isSupported) {
             return res.status(400).json({
-                error: `Unsupported API version: ${acceptedVersion}. Supported versions: ${supportedVersions.join(', ')}`,
+                error: `Unsupported API version: ${requested.slice(0, 20)}. Supported versions: 1.2.0, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, ${currentVersion}`,
             });
         }
     }
@@ -859,6 +869,8 @@ app.get('/api/v1/media', (req, res) => {
  *         description: 'Unique media item key in format: type-serverName-itemId (e.g., plex-My Server-12345)'
  *         example: 'plex-My Server-12345'
  *     responses:
+ *       308:
+ *         description: Permanent redirect to /get-media-by-key/{key}, which returns the item
  *       200:
  *         description: The requested media item
  *         content:
@@ -902,7 +914,7 @@ app.get('/api/v1/media/:key', (req, res) => {
     res.redirect(
         308,
         '/get-media-by-key/' +
-            req.params.key +
+            encodeURIComponent(req.params.key) +
             (req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '')
     );
 });
@@ -1026,11 +1038,6 @@ app.post('/api/v1/devices/reload', (req, res) => {
 
 if (isDebug) logger.debug('--- DEBUG MODE IS ACTIVE ---');
 
-// Trust the first proxy in front of the app (e.g., Nginx, Cloudflare).
-// This is necessary for express-rate-limit to work correctly when behind a proxy,
-// as it allows the app to correctly identify the client's IP address.
-app.set('trust proxy', 1);
-
 // --- Static Asset Cache Busting Middleware ---
 // Allows appending ?v=<pkg.version> to static asset URLs and strips it so the real file is served.
 // Also sets long-term caching headers with immutable if version param present.
@@ -1081,6 +1088,8 @@ app.use('/', frontendPagesRouter);
  *       (cache, HTTP, WebSocket, source APIs, devices).
  *
  *       Authentication required: admin session or API token (Bearer / X-API-Key).
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Prometheus metrics in text format
@@ -1187,60 +1196,15 @@ app.get('/api/_internal/health-debug', (req, res) => {
     res.json({ ok: true, ts: Date.now(), pid: process.pid });
 });
 
-/**
- * @swagger
- * /local-media/{path}:
- *   get:
- *     summary: Serve local media files
- *     description: |
- *       Serves images and videos from configured local directories.
- *       This endpoint is disabled by default for security.
- *       Local media can be accessed via /local-posterpack for ZIP contents.
- *     tags: ['Local Media']
- *     parameters:
- *       - name: path
- *         in: path
- *         required: true
- *         schema:
- *           type: string
- *         description: Relative path to media file (e.g., posters/Movie.jpg)
- *     responses:
- *       200:
- *         description: Media file content
- *         content:
- *           image/jpeg:
- *             schema:
- *               type: string
- *               format: binary
- *           image/png:
- *             schema:
- *               type: string
- *               format: binary
- *           video/mp4:
- *             schema:
- *               type: string
- *               format: binary
- *       404:
- *         description: Local directory support not enabled or direct serving disabled
- */
-// Serve Local Directory media (images/videos) securely from configured roots
-// Example URL shape produced by LocalDirectorySource: /local-media/posters/My%20Movie.jpg
-app.get(
-    '/local-media/*',
-    // @ts-ignore - Express router overload with asyncHandler
-    asyncHandler(async (req, res) => {
-        // Minimal placeholder: disable direct file serving by default.
-        // Local media can be accessed via /local-posterpack for ZIP contents.
-        if (!config.localDirectory?.enabled || !localDirectorySource) {
-            return res.status(404).send('Local directory support not enabled');
-        }
-        return res.status(404).send('Direct local-media serving is disabled');
+// Loose images and videos in the local library, e.g. /local-media/posters/My%20Movie.jpg
+app.use(
+    require('./routes/local-media')({
+        getSource: () => (config.localDirectory?.enabled ? localDirectorySource : null),
     })
 );
 
 /**
  * Stream assets from a folder-based local "pack" (used for motion posterpacks).
- * This avoids enabling arbitrary /local-media serving while still allowing cinema devices to play videos.
  *
  * Example:
  *   /local-folderpack?dir=motion/My%20Movie%20(2024)&entry=motion
@@ -2382,12 +2346,12 @@ app.post(
 // === METRICS & TESTING ROUTES ===
 // Extracted to routes/metrics-testing.js
 const createMetricsTestingRouter = require('./routes/metrics-testing');
-const metricsTestingRouter = createMetricsTestingRouter({ metricsManager });
+const metricsTestingRouter = createMetricsTestingRouter({ metricsManager, isAuthenticated });
 app.use('/', metricsTestingRouter);
 
 // Source error metrics routes (Issue #97)
 const createSourceErrorMetricsRouter = require('./routes/source-error-metrics');
-const sourceErrorMetricsRouter = createSourceErrorMetricsRouter();
+const sourceErrorMetricsRouter = createSourceErrorMetricsRouter({ isAuthenticated });
 app.use('/', sourceErrorMetricsRouter);
 
 // Apply query parameter validation to media endpoints
@@ -2436,7 +2400,8 @@ app.use('/', sourceErrorMetricsRouter);
  *       400:
  *         description: Invalid configuration
  */
-app.post('/api/v1/admin/metrics/config', express.json(), (req, res) => {
+// @ts-ignore - Express router overload with middleware
+app.post('/api/v1/admin/metrics/config', isAuthenticated, express.json(), (req, res) => {
     try {
         const { enabled, collectInterval, retentionPeriod, endpoints } = req.body;
 
@@ -2461,14 +2426,6 @@ app.post('/api/v1/admin/metrics/config', express.json(), (req, res) => {
 // Redirect routes for legacy HTML paths (setup.html, login.html, 2fa-verify.html)
 // and cache-busted admin assets (admin.css, admin.js) extracted to routes/frontend-pages.js
 
-// Import optimized middleware
-const {
-    securityMiddleware,
-    permissionsPolicyMiddleware,
-    compressionMiddleware,
-    corsMiddleware,
-    requestLoggingMiddleware,
-} = require('./middleware/index');
 const { cacheMiddleware: apiCacheMiddleware, apiCache } = require('./middleware/cache');
 
 // Register apiCache globally for cleanup
@@ -2493,107 +2450,6 @@ app.use((req, res, next) => {
         res.setHeader('Surrogate-Control', 'no-store');
     }
     next();
-});
-
-// Serve wallart.html with asset version stamping
-app.get(['/wallart', '/wallart.html'], (req, res) => {
-    logger.info('[WALLART ROUTE] Serving wallart.html with asset versioning');
-    const filePath = path.join(publicDir, 'wallart.html');
-
-    fs.readFile(filePath, 'utf8', async (err, contents) => {
-        if (err) {
-            logger.error('Error reading wallart.html:', err);
-            return res.sendFile(filePath); // Fallback to static file
-        }
-
-        // Generate versions inline for immediate availability
-        const crypto = require('crypto');
-        const generateVersion = async assetPath => {
-            try {
-                const fullPath = path.join(publicDir, assetPath);
-                const stats = await fs.promises.stat(fullPath);
-                const hash = crypto
-                    .createHash('sha1')
-                    .update(stats.mtime.getTime().toString())
-                    .digest('hex');
-                return hash.substring(0, 6);
-            } catch {
-                return 'fallback';
-            }
-        };
-
-        const versionAssets = [
-            'wallart/wallart-display.js',
-            'wallart/artist-cards.js',
-            'wallart/film-cards.js',
-            'wallart/wallart.css',
-            'admin.js',
-            'admin.css',
-            'core.js',
-            'lazy-loading.js',
-            'device-mgmt.js',
-            'debug-logger.js',
-            'client-logger.js',
-        ];
-        const versions = Object.fromEntries(
-            await Promise.all(
-                versionAssets.map(async assetPath => [assetPath, await generateVersion(assetPath)])
-            )
-        );
-
-        // Simple replacement of all {{ASSET_VERSION}} placeholders with actual versions
-        const stamped = contents
-            .replace(
-                /\/wallart\/wallart-display\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/wallart/wallart-display.js?v=${versions['wallart/wallart-display.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/wallart\/artist-cards\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/wallart/artist-cards.js?v=${versions['wallart/artist-cards.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/wallart\/film-cards\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/wallart/film-cards.js?v=${versions['wallart/film-cards.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/wallart\/wallart\.css\?v=\{\{ASSET_VERSION\}\}/g,
-                `/wallart/wallart.css?v=${versions['wallart/wallart.css'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/core\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/core.js?v=${versions['core.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/lazy-loading\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/lazy-loading.js?v=${versions['lazy-loading.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/device-mgmt\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/device-mgmt.js?v=${versions['device-mgmt.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/debug-logger\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/debug-logger.js?v=${versions['debug-logger.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/client-logger\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/client-logger.js?v=${versions['client-logger.js'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/admin\.css\?v=\{\{ASSET_VERSION\}\}/g,
-                `/admin.css?v=${versions['admin.css'] || ASSET_VERSION}`
-            )
-            .replace(
-                /\/admin\.js\?v=\{\{ASSET_VERSION\}\}/g,
-                `/admin.js?v=${versions['admin.js'] || ASSET_VERSION}`
-            );
-
-        res.setHeader('Content-Type', 'text/html');
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-        res.send(stamped);
-    });
 });
 
 // Serve static files from public/
@@ -2637,20 +2493,15 @@ app.use((req, res, next) => {
 // NOTE: cache-busted static assets are handled via express.static setHeaders above.
 app.use(express.urlencoded({ extended: true })); // For parsing form data
 app.use(express.json({ limit: '10mb' })); // For parsing JSON payloads
+app.use('/api/admin', require('./middleware/text-fields')());
 
-// Apply new optimization middleware
-// Fixed compression middleware - now respects Accept-Encoding properly
-app.use(compressionMiddleware());
-app.use(securityMiddleware());
-app.use(permissionsPolicyMiddleware());
-app.use(corsMiddleware());
 app.use(requestLoggingMiddleware());
 // In test environment, optionally log requests; only seed session for safe idempotent reads (GET/HEAD)
 if (env.server.nodeEnv === 'test') {
     app.use((req, _res, next) => {
         if (env.logging.printAuthDebug) {
             // Replaced raw console.log with logger.debug (pre-review enforcement)
-            logger.debug('[REQ]', req.method, req.path, 'Auth:', req.headers.authorization || '');
+            logger.debug('[REQ]', req.method, req.path, 'Auth:', !!req.headers.authorization);
         }
         next();
     });
@@ -3134,114 +2985,6 @@ app.get(
     }
 );
 
-// Performance metrics endpoint (admin only)
-/**
- * @swagger
- * /api/admin/performance/metrics:
- *   get:
- *     summary: Get comprehensive performance metrics
- *     description: |
- *       Retrieve detailed performance metrics including cache statistics,
- *       source performance, and system information. Used for baseline
- *       measurements and optimization monitoring.
- *     tags: ['Admin']
- *     security:
- *       - sessionAuth: []
- *     responses:
- *       200:
- *         description: Performance metrics
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                 timestamp:
- *                   type: string
- *                   format: date-time
- *                 data:
- *                   type: object
- *                   properties:
- *                     cache:
- *                       type: object
- *                       description: Cache performance metrics
- *                     sources:
- *                       type: object
- *                       description: Media source performance metrics
- *                     system:
- *                       type: object
- *                       description: System information
- *       401:
- *         description: Unauthorized
- */
-app.get(
-    '/api/admin/performance/metrics',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    newValidationMiddleware(validationRules.adminRequest),
-    asyncHandler(async (req, res) => {
-        const cacheStats = apiCache.getStats();
-        const mainCacheStats = cacheManager.getStats();
-
-        // Gather source metrics
-        const sourceMetrics = {};
-        if (global.__posterramaPlexSources) {
-            sourceMetrics.plex = Object.fromEntries(
-                Array.from(global.__posterramaPlexSources.entries()).map(([name, source]) => [
-                    name,
-                    source.getMetrics(),
-                ])
-            );
-        }
-        if (global.__posterramaJellyfinSources) {
-            sourceMetrics.jellyfin = Object.fromEntries(
-                Array.from(global.__posterramaJellyfinSources.entries()).map(([name, source]) => [
-                    name,
-                    source.getMetrics(),
-                ])
-            );
-        }
-        if (global.__posterramaTmdbSource) {
-            sourceMetrics.tmdb = global.__posterramaTmdbSource.getMetrics();
-        }
-        if (global.__posterramaLocalSource) {
-            sourceMetrics.local = global.__posterramaLocalSource.getMetrics();
-        }
-
-        // System information
-        const memUsage = process.memoryUsage();
-        const uptime = process.uptime();
-
-        res.json({
-            success: true,
-            timestamp: new Date().toISOString(),
-            data: {
-                cache: {
-                    api: cacheStats,
-                    main: mainCacheStats,
-                },
-                sources: sourceMetrics,
-                system: {
-                    memory: {
-                        heapUsed: Math.round(memUsage.heapUsed / 1024 / 1024),
-                        heapTotal: Math.round(memUsage.heapTotal / 1024 / 1024),
-                        external: Math.round(memUsage.external / 1024 / 1024),
-                        rss: Math.round(memUsage.rss / 1024 / 1024),
-                        unit: 'MB',
-                    },
-                    uptime: {
-                        seconds: Math.round(uptime),
-                        formatted: `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m`,
-                    },
-                    node: process.version,
-                    platform: process.platform,
-                },
-            },
-        });
-    })
-);
-
 // Direct swagger spec endpoint for debugging
 /**
  * @swagger
@@ -3297,6 +3040,12 @@ if (isDebug) {
     });
 }
 
+// Browser error reports
+app.use(require('./routes/telemetry')());
+
+// Cached /get-media answers describe the previous playlist
+onPlaylistRefresh(() => apiCache.clear());
+
 // --- Main Data Aggregation ---
 
 /**
@@ -3341,119 +3090,6 @@ function schedulePlaylistBackgroundRefresh() {
 // --- Admin Panel Logic ---
 
 // --- Admin Panel Routes ---
-
-/**
- * @swagger
- * /admin:
- *   get:
- *     summary: Admin panel homepage
- *     description: Serves the main admin panel interface. Redirects to setup if not configured, requires authentication.
- *     tags: ['Admin']
- *     responses:
- *       200:
- *         description: Admin panel served successfully
- *         content:
- *           text/html:
- *             schema:
- *               type: string
- *       302:
- *         description: Redirects to setup page if admin not configured
- *       401:
- *         description: Authentication required
- */
-app.get('/admin', (req, res) => {
-    if (!isAdminSetup()) {
-        return res.redirect('/admin/setup');
-    }
-
-    // Force redirect to remove old version parameters from cached URLs
-    // This ensures users always get the latest admin interface
-    const queryParams = req.query;
-    const hasOldVersionParam = queryParams.v && !/^\d+$/.test(String(queryParams.v));
-
-    if (hasOldVersionParam) {
-        // Redirect to clean URL with cache-busting timestamp
-        const cleanUrl = `/admin?_refresh=${Date.now()}`;
-        logger.info(`Redirecting old cached version (v=${queryParams.v}) to latest`);
-        return res.redirect(302, cleanUrl);
-    }
-
-    // If setup is done, the isAuthenticated middleware will handle the rest
-    isAuthenticated(req, res, () => {
-        // Generate cache buster based on file modification times for better caching
-        const cssPath = path.join(publicDir, 'admin.css');
-        const jsPath = path.join(publicDir, 'admin.js');
-
-        Promise.all([fs.promises.stat(cssPath), fs.promises.stat(jsPath)])
-            .then(([cssStats, jsStats]) => {
-                const cssCacheBuster = cssStats.mtime.getTime();
-                const jsCacheBuster = jsStats.mtime.getTime();
-
-                // Read admin.html and inject cache busters
-                fs.readFile(path.join(publicDir, 'admin.html'), 'utf8', (err, data) => {
-                    if (err) {
-                        logger.error('Error reading admin.html:', err);
-                        return res.status(500).send('Internal Server Error');
-                    }
-
-                    // Replace version parameters with file-based cache busters
-                    const updatedHtml = data
-                        // Replace any existing query string after admin.css?v=... (including extra params)
-                        .replace(/admin\.css\?v=[^"&\s]+/g, `admin.css?v=${cssCacheBuster}`)
-                        // Replace any existing query string after admin.js?v=... (including extra params)
-                        .replace(/admin\.js\?v=[^"&\s]+/g, `admin.js?v=${jsCacheBuster}`)
-                        // Replace all remaining {{ASSET_VERSION}} placeholders with app version
-                        .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
-
-                    res.setHeader('Content-Type', 'text/html');
-                    // AGGRESSIVE cache headers to force reload
-                    res.setHeader(
-                        'Cache-Control',
-                        'no-cache, no-store, must-revalidate, max-age=0, proxy-revalidate'
-                    );
-                    res.setHeader('Pragma', 'no-cache');
-                    res.setHeader('Expires', '0');
-                    // Use JS mtime as ETag to detect when files change
-                    res.setHeader('ETag', `"admin-js-${jsCacheBuster}"`);
-                    // Force browsers to check with server even if cached
-                    res.setHeader('Vary', 'Accept-Encoding');
-                    res.send(updatedHtml);
-                });
-            })
-            .catch(error => {
-                // Fallback to timestamp-based cache buster if file stats fail
-                logger.warn(
-                    'Could not read file stats for cache busting, using timestamp fallback:',
-                    error.message
-                );
-                const fallbackCacheBuster = Date.now();
-
-                fs.readFile(path.join(publicDir, 'admin.html'), 'utf8', (err, data) => {
-                    if (err) {
-                        logger.error('Error reading admin.html:', err);
-                        return res.status(500).send('Internal Server Error');
-                    }
-
-                    const updatedHtml = data
-                        .replace(/admin\.css\?v=[^"&\s]+/g, `admin.css?v=${fallbackCacheBuster}`)
-                        .replace(/admin\.js\?v=[^"&\s]+/g, `admin.js?v=${fallbackCacheBuster}`)
-                        // Replace all remaining {{ASSET_VERSION}} placeholders with app version
-                        .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
-
-                    res.setHeader('Content-Type', 'text/html');
-                    res.setHeader(
-                        'Cache-Control',
-                        'no-cache, no-store, must-revalidate, max-age=0, proxy-revalidate'
-                    );
-                    res.setHeader('Pragma', 'no-cache');
-                    res.setHeader('Expires', '0');
-                    res.setHeader('ETag', `"admin-fallback-${fallbackCacheBuster}"`);
-                    res.setHeader('Vary', 'Accept-Encoding');
-                    res.send(updatedHtml);
-                });
-            });
-    });
-});
 
 // Note: Admin v2 is now served exclusively at /admin; legacy /admin2 routes removed
 
@@ -3523,69 +3159,6 @@ app.get('/admin/logs', isAuthenticated, (req, res) => {
 
 // --- API Endpoints ---
 
-/**
- * @swagger
- * components:
- *   schemas:
- *     HealthCheckResult:
- *       type: object
- *       properties:
- *         name:
- *           type: string
- *           description: The name of the check performed
- *           example: "Connection: Plex Server (plex)"
- *         status:
- *           type: string
- *           enum: [ok, warn, error]
- *           description: The status of the check
- *           example: "ok"
- *         message:
- *           type: string
- *           description: A descriptive message about the check result
- *           example: "Connection successful"
- *     HealthCheckResponse:
- *       type: object
- *       required: [status, timestamp, checks]
- *       properties:
- *         status:
- *           type: string
- *           enum: [ok, error]
- *           description: Overall health status of the application
- *           example: "ok"
- *         timestamp:
- *           type: string
- *           format: date-time
- *           description: Timestamp when the health check was performed
- *           example: "2025-07-27T12:00:00Z"
- *         checks:
- *           type: array
- *           description: List of individual health check results
- *           items:
- *             $ref: '#/components/schemas/HealthCheckResult'
- * /api/health:
- *   get:
- *     summary: Application Health Check
- *     description: >
- *       Performs comprehensive health checks of the application, including configuration validation
- *       and connectivity tests for all configured media servers. The response includes detailed
- *       status information for each component. Returns a 200 OK status if all critical checks pass,
- *       and a 503 Service Unavailable if any critical check fails. Some non-critical warnings
- *       (like having no media servers enabled) will not cause a 503 status.
- *     tags: ['Public API']
- *     responses:
- *       200:
- *         description: All systems are operational.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/HealthCheckResponse'
- *       503:
- *         description: One or more systems are not operational.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/HealthCheckResponse'
- */
 // Health check routes (modularized)
 app.use('/', require('./routes/health'));
 
@@ -3713,7 +3286,29 @@ app.use('/', adminObservableRouter);
 
 // Config backups routes (modularized)
 const createConfigBackupsRouter = require('./routes/config-backups');
+const { createRestorePreparer } = require('./lib/apply-restored-file');
+const prepareRestore = createRestorePreparer({
+    rootDir: __dirname,
+    config,
+    logger,
+    clearCaches: () => {
+        cacheManager.clear();
+        apiCache.clear();
+        clearPlexClients();
+        invalidateJellyfinClient();
+    },
+    schedulePlaylistRefresh: schedulePlaylistBackgroundRefresh,
+    refreshPlaylist: () => {
+        // A refresh that already runs still uses the old settings
+        if (isPlaylistRefreshing()) resetRefreshState();
+        return refreshPlaylistCache();
+    },
+    restartMqtt: restartMqttBridge,
+    reloadDisplays: () =>
+        wsHub.broadcast({ kind: 'command', type: 'core.mgmt.reload', payload: {} }),
+});
 const configBackupsRouter = createConfigBackupsRouter({
+    prepareRestore,
     isAuthenticated,
     logger,
     CFG_FILES,
@@ -3788,21 +3383,17 @@ app.get('/api/health', (req, res, next) => {
  *                   type: string
  *                 publicDir:
  *                   type: string
- *                 staticPath:
- *                   type: string
  *                 assetVersion:
  *                   type: string
  *             example:
  *               mode: public
  *               publicDir: public
- *               staticPath: public
  *               assetVersion: "3.0.0"
  */
 app.get('/api/frontend/static-dir', (req, res) => {
     res.json({
         mode: 'public',
         publicDir: 'public',
-        staticPath: publicDir,
         assetVersion: ASSET_VERSION,
     });
 });
@@ -3883,6 +3474,8 @@ app.get('/api/frontend/static-dir', (req, res) => {
  *       restarts in the background. The admin UI will poll /health until the server
  *       is back online.
  *     tags: ['Admin', 'Operations']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Restart initiated
@@ -4102,24 +3695,19 @@ app.post(
             testType = 'normal',
             region = 'US',
         } = req.body;
-        let apiKey = rawApiKey;
-
-        // If apiKey is 'stored_key', use the stored API key from config
-        if (apiKey === 'stored_key') {
-            const currentConfig = await readConfig();
-            if (currentConfig.tmdbSource && currentConfig.tmdbSource.apiKey) {
-                apiKey = currentConfig.tmdbSource.apiKey;
-                if (isDebug) logger.debug('[Admin API] Using stored TMDB API key for test.');
-            } else {
-                return res.json({
-                    success: false,
-                    error: 'No stored API key found. Please enter a new API key.',
-                });
-            }
-        }
+        const usesStoredKey = isSecretPlaceholder(rawApiKey);
+        const apiKey = usesStoredKey
+            ? resolveSecret(
+                  null,
+                  (await readConfig()).tmdbSource?.apiKey || process.env.TMDB_API_KEY
+              )
+            : resolveSecret(rawApiKey);
 
         if (!apiKey) {
-            return res.json({ success: false, error: 'API key is required' });
+            return res.json({
+                success: false,
+                error: 'No stored API key found. Please enter a new API key.',
+            });
         }
 
         try {
@@ -4138,7 +3726,7 @@ app.post(
                 try {
                     // Test streaming discover endpoint - build full URL manually
                     const baseUrl = 'https://api.themoviedb.org/3';
-                    const testUrl = `${baseUrl}/discover/movie?api_key=${apiKey}&with_watch_providers=8&watch_region=${region}&page=1&sort_by=popularity.desc`;
+                    const testUrl = `${baseUrl}/discover/movie?api_key=${encodeURIComponent(apiKey)}&with_watch_providers=8&watch_region=${encodeURIComponent(String(region))}&page=1&sort_by=popularity.desc`;
 
                     const response = await fetch(testUrl);
                     if (!response.ok) {
@@ -4194,10 +3782,10 @@ app.post(
                     });
                 } else {
                     const label = mediaType === 'tv' ? 'TV shows' : 'movies';
-                    res.json({
-                        success: false,
-                        error: `Connected to TMDB but no ${label} found. Check your API key or category.`,
-                    });
+                    const problem = tmdbSource.fetchErrors?.[0]?.message;
+                    let error = `Connected to TMDB but no ${label} found. Check your category.`;
+                    if (problem) error = problem.replace(/api_key=[^&\s]+/g, 'api_key=…');
+                    res.json({ success: false, error });
                 }
             }
         } catch (error) {
@@ -4551,11 +4139,15 @@ app.post(
     express.json(),
     asyncHandler(async (req, res) => {
         if (isDebug) logger.debug('[Admin API] Received request to change password.');
-        const { currentPassword, newPassword, confirmPassword } = req.body;
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
 
         if (!currentPassword || !newPassword || !confirmPassword) {
             if (isDebug) logger.debug('[Admin API] Password change failed: missing fields.');
             throw new ApiError(400, 'All password fields are required.');
+        }
+
+        if (![currentPassword, newPassword, confirmPassword].every(v => typeof v === 'string')) {
+            throw new ApiError(400, 'All password fields must be text.');
         }
 
         if (newPassword !== confirmPassword) {
@@ -4570,7 +4162,11 @@ app.post(
             throw new ApiError(400, 'New password must be at least 8 characters long.');
         }
 
-        const isValidPassword = await bcrypt.compare(currentPassword, env.auth.adminPasswordHash);
+        const isValidPassword = await bcrypt.compare(
+            currentPassword,
+            // The setup wizard and a password reset change this while the server runs
+            process.env.ADMIN_PASSWORD_HASH || ''
+        );
         if (!isValidPassword) {
             if (isDebug)
                 logger.debug('[Admin API] Password change failed: incorrect current password.');
@@ -4582,11 +4178,6 @@ app.post(
 
         // Update in-memory cache immediately - no restart needed
         process.env.ADMIN_PASSWORD_HASH = newPasswordHash;
-        // Also update the env module cache
-        const envModule = require('./config/environment');
-        if (envModule && envModule.auth) {
-            envModule.auth.adminPasswordHash = newPasswordHash;
-        }
 
         if (isDebug)
             logger.debug(
@@ -4616,63 +4207,6 @@ app.post(
 
 /**
  * @swagger
- * /api/admin/restart-app:
- *   post:
- *     summary: Restart the application
- *     description: >
- *       Sends a command to PM2 to restart the application.
- *       This is useful after modifying critical settings such as the port.
- *       The API responds immediately with a 202 Accepted status.
- *     tags: ['Admin']
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       202:
- *         description: Restart command received and is being processed.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/AdminApiResponse'
- */
-app.post(
-    '/api/admin/restart-app',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    asyncHandler(async (req, res) => {
-        if (isDebug) logger.debug('[Admin API] Received request to restart the application.');
-
-        const appName = ecosystemConfig.apps[0].name || 'posterrama';
-        if (isDebug) logger.debug(`[Admin API] Determined app name for PM2: "${appName}"`);
-
-        // Immediately send a response to the client to avoid a race condition.
-        // We use 202 Accepted, as the server has accepted the request but the action is pending.
-        res.status(202).json({
-            success: true,
-            message: 'Restart command received. The application is now restarting.',
-        });
-
-        // Execute the restart command after a short delay to ensure the HTTP response has been sent.
-        setTimeout(() => {
-            if (isDebug) logger.debug(`[Admin API] Executing command: "pm2 restart ${appName}"`);
-            exec(`pm2 restart ${appName}`, (error, stdout, stderr) => {
-                // We can't send a response here, but we can log the outcome for debugging.
-                if (error) {
-                    logger.error(`[Admin API] PM2 restart command failed after response was sent.`);
-                    logger.error(`[Admin API] Error: ${error.message}`);
-                    if (stderr) logger.error(`[Admin API] PM2 stderr: ${stderr}`);
-                    return;
-                }
-                if (isDebug)
-                    logger.debug(
-                        `[Admin API] PM2 restart command issued successfully for '${appName}'.`
-                    );
-            });
-        }, 100); // 100ms delay should be sufficient.
-    })
-);
-
-/**
- * @swagger
  * /api/admin/status:
  *   get:
  *     summary: Get system status information
@@ -4680,6 +4214,8 @@ app.post(
  *       Returns comprehensive system status including application, database, cache,
  *       disk space, memory usage, and uptime information.
  *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: System status retrieved successfully
@@ -4865,6 +4401,8 @@ app.get(
  *       and determines if an update is available. Returns detailed
  *       version information and release notes.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Update check completed successfully
@@ -4884,6 +4422,7 @@ app.get(
  *                   example: true
  *                 updateType:
  *                   type: string
+ *                   nullable: true
  *                   example: "minor"
  *                 releaseUrl:
  *                   type: string
@@ -4970,6 +4509,8 @@ app.get(
  *       Fetches recent releases from the GitHub repository.
  *       Useful for displaying a changelog or release history.
  *     tags: ['GitHub Integration']
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: query
  *         name: limit
@@ -5041,6 +4582,8 @@ app.get(
  *       Fetches general information about the GitHub repository,
  *       including stars, forks, and other metadata.
  *     tags: ['GitHub Integration']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Repository information
@@ -5092,6 +4635,8 @@ app.get(
  *       Clears the internal cache for GitHub API responses.
  *       This forces fresh data to be fetched on the next request.
  *     tags: ['GitHub Integration']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Cache cleared successfully
@@ -5130,6 +4675,8 @@ app.post(
  *       version, create a backup, and update the application. The process
  *       includes rollback capability in case of failure.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: false
  *       content:
@@ -5178,8 +4725,12 @@ app.post(
             // Accept both `version` and legacy `targetVersion` from the frontend
             const requestedVersion = req.body?.version || req.body?.targetVersion || null;
             const { force, dryRun = false } = req.body || {};
+            if (requestedVersion && !require('semver').valid(String(requestedVersion))) {
+                return res.status(400).json({ error: 'Invalid version' });
+            }
 
-            if (autoUpdater.isUpdating()) {
+            // The update runs in another process, so ask the status it reports
+            if ((await autoUpdater.readStatus()).isUpdating) {
                 return res.status(400).json({ error: 'Update already in progress' });
             }
 
@@ -5248,6 +4799,8 @@ app.post(
  *       Returns the current status of any ongoing update process,
  *       including progress, current phase, and any errors.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Update status information
@@ -5284,62 +4837,7 @@ app.get(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         try {
-            let status = autoUpdater.getStatus();
-            let isUpdating = autoUpdater.isUpdating();
-
-            // If not actively updating in this process, try to read the last known status
-            if (!isUpdating) {
-                const path = require('path');
-                const fsp = require('fs').promises;
-                const statusFile = path.resolve(__dirname, 'logs', 'updater-status.json');
-                try {
-                    const st = await fsp.stat(statusFile).catch(() => null);
-                    if (st && st.isFile()) {
-                        const parsed = JSON.parse(await fsp.readFile(statusFile, 'utf8'));
-                        status = {
-                            phase: parsed.phase || status.phase,
-                            progress: parsed.progress ?? status.progress,
-                            message: parsed.message || status.message,
-                            error: parsed.error || null,
-                            startTime: parsed.startTime || null,
-                            backupPath: parsed.backupPath || null,
-                        };
-
-                        // Special case: if status is stuck at 'restarting' but the app is clearly up,
-                        // normalize it to completed so the UI doesn’t hang.
-                        if (parsed.phase === 'restarting') {
-                            const uptimeSec = Math.floor(process.uptime());
-                            if (uptimeSec >= 5) {
-                                status.phase = 'completed';
-                                status.progress = 100;
-                                status.message = parsed.message || 'Restart complete';
-                                isUpdating = false;
-                                // Best-effort: persist the normalized state
-                                try {
-                                    const normalized = {
-                                        ...parsed,
-                                        phase: 'completed',
-                                        progress: 100,
-                                        message: status.message,
-                                        ts: new Date().toISOString(),
-                                    };
-                                    await fsp.writeFile(statusFile, JSON.stringify(normalized));
-                                } catch (_e) {
-                                    // ignore
-                                }
-                            } else {
-                                isUpdating = true;
-                            }
-                        } else {
-                            isUpdating =
-                                parsed.phase &&
-                                !['idle', 'completed', 'error'].includes(parsed.phase);
-                        }
-                    }
-                } catch (_e) {
-                    // ignore
-                }
-            }
+            const { status, isUpdating } = await autoUpdater.readStatus();
 
             res.json({ ...status, isUpdating });
         } catch (error) {
@@ -5358,6 +4856,8 @@ app.get(
  *       Rollback to the most recent backup created during an update.
  *       This is useful if an update causes issues.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Rollback completed successfully
@@ -5381,7 +4881,8 @@ app.post(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         try {
-            if (autoUpdater.isUpdating()) {
+            // The update runs in another process, so ask the status it reports
+            if ((await autoUpdater.readStatus()).isUpdating) {
                 return res
                     .status(400)
                     .json({ error: 'Cannot rollback while update is in progress' });
@@ -5413,6 +4914,8 @@ app.post(
  *       Returns a list of all available backups that can be used
  *       for rollback or manual restoration.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: List of available backups
@@ -5460,6 +4963,8 @@ app.get(
  *       Remove old backups to free up disk space, keeping only
  *       the most recent backups as specified.
  *     tags: ['Auto-Update']
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: false
  *       content:
@@ -5528,6 +5033,8 @@ app.post(
  *       Returns real-time system performance data including CPU usage,
  *       memory usage, disk usage, and load average.
  *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Performance metrics retrieved successfully
@@ -5908,8 +5415,14 @@ app.post(
             broker.username != null && String(broker.username).trim()
                 ? String(broker.username).trim()
                 : null;
-        const password =
-            broker.password != null && String(broker.password) ? String(broker.password) : null;
+        // The admin page does not know a stored password and leaves it out. Only use it for the
+        // stored broker, so it is never sent anywhere else.
+        const saved = config.mqtt?.broker;
+        const isSavedBroker =
+            saved?.host === hostInput &&
+            Number(saved.port || 1883) === portInput &&
+            (saved.username || null) === username;
+        const password = String(broker.password || (isSavedBroker && saved.password) || '') || null;
         let passwordEnvVar =
             broker.passwordEnvVar != null && String(broker.passwordEnvVar).trim()
                 ? String(broker.passwordEnvVar).trim()
@@ -6223,9 +5736,13 @@ app.post(
  *     description: |
  *       User-friendly endpoint to reset stuck refresh state.
  *       Returns an HTML page with reset confirmation.
- *       Can be accessed directly in a browser.
+ *       Can be opened in a browser that is logged in to the admin panel.
  *     tags: ['Utilities']
+ *     security:
+ *       - bearerAuth: []
  *     responses:
+ *       401:
+ *         description: Login required
  *       200:
  *         description: HTML page confirming refresh state reset
  *         content:
@@ -6247,7 +5764,8 @@ app.post(
  */
 app.get(
     '/reset-refresh',
-    // @ts-ignore - Express router overload with asyncHandler
+    // @ts-ignore - Express router overload with middleware
+    isAuthenticated,
     asyncHandler(async (req, res) => {
         const isRefreshing = isPlaylistRefreshing();
         const refreshStartTime = getRefreshStartTime();
@@ -6567,140 +6085,6 @@ app.get(
 
 /**
  * @swagger
- * /api/admin/cache/clear:
- *   post:
- *     summary: Clear cache entries
- *     description: Clear all cache entries or specific tier. Supports query parameter 'tier' to clear specific cache tier (veryShort, short, medium, long, veryLong, mediaFiltered, config).
- *     tags: ['Admin']
- *     security:
- *       - sessionAuth: []
- *     parameters:
- *       - in: query
- *         name: tier
- *         schema:
- *           type: string
- *           enum: [veryShort, short, medium, long, veryLong, mediaFiltered, config]
- *         required: false
- *         description: Specific cache tier to clear (omit to clear all)
- *     responses:
- *       200:
- *         description: Cache cleared successfully
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                 message:
- *                   type: string
- *                 cleared:
- *                   type: integer
- *                   description: Number of entries cleared
- *       400:
- *         description: Invalid tier specified
- */
-app.post(
-    '/api/admin/cache/clear',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    asyncHandler(async (req, res) => {
-        const tierRaw = req.query.tier;
-        const tier = Array.isArray(tierRaw) ? tierRaw[0] : tierRaw;
-        const tierStr = tier == null ? '' : String(tier);
-
-        if (isDebug) {
-            logger.debug('[Admin API] Cache clear request', { tier: tier || 'all' });
-        }
-
-        try {
-            let cleared = 0;
-            let message = '';
-
-            if (tierStr) {
-                // Clear specific tier
-                const validTiers = [
-                    'veryShort',
-                    'short',
-                    'medium',
-                    'long',
-                    'veryLong',
-                    'mediaFiltered',
-                    'config',
-                ];
-                if (!validTiers.includes(tierStr)) {
-                    throw new ApiError(
-                        400,
-                        `Invalid tier '${tierStr}'. Valid tiers: ${validTiers.join(', ')}`
-                    );
-                }
-
-                // Count entries in this tier before clearing
-                const tierPrefix = `tier:${tierStr}:`;
-                for (const key of cacheManager.cache.keys()) {
-                    // @ts-ignore - Cache keys are strings
-                    if (String(key).startsWith(tierPrefix)) {
-                        cacheManager.delete(key);
-                        cleared++;
-                    }
-                }
-
-                message = `Cleared ${cleared} entries from '${tierStr}' tier`;
-                logger.info('[Admin API] Cache tier cleared', { tier: tierStr, cleared });
-            } else {
-                // Clear all cache
-                cleared = cacheManager.cache.size;
-                cacheManager.cache.clear();
-                cacheManager.resetStats();
-
-                message = `Cleared all cache entries (${cleared} total)`;
-                logger.info('[Admin API] All cache cleared', { cleared });
-            }
-
-            res.json({
-                success: true,
-                message,
-                cleared,
-            });
-        } catch (error) {
-            if (error instanceof ApiError) throw error;
-            logger.error('[Admin API] Error clearing cache:', error);
-            throw new ApiError(500, 'Failed to clear cache. Check server logs for details.');
-        }
-    })
-);
-
-/**
- * @swagger
- * /api/admin/config:
- *   get:
- *     summary: Get current server configuration
- *     tags: ['Admin']
- *     security:
- *       - sessionAuth: []
- *     responses:
- *       200:
- *         description: Current configuration
- */
-app.get(
-    '/api/admin/config',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    asyncHandler(async (_req, res) => {
-        try {
-            const cfg = await readConfig();
-            // Always serve fresh config to the admin UI (no caching)
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-            res.setHeader('Pragma', 'no-cache');
-            res.json({ config: cfg });
-        } catch (e) {
-            res.status(500).json({ error: 'config_read_failed', message: e?.message || 'error' });
-        }
-    })
-);
-
-/**
- * @swagger
  * /api/admin/source-status:
  *   get:
  *     summary: Get per-source status for admin UI
@@ -6968,7 +6352,7 @@ app.post(
  */
 // @ts-ignore - Express router overload with middleware
 app.get('/api/admin/api-key', isAuthenticated, (req, res) => {
-    const apiKey = env.auth.apiAccessToken || null;
+    const apiKey = process.env.API_ACCESS_TOKEN || null;
     res.json({ apiKey });
 });
 /**
@@ -6995,7 +6379,7 @@ app.get('/api/admin/api-key', isAuthenticated, (req, res) => {
  */
 // @ts-ignore - Express router overload with middleware
 app.get('/api/admin/api-key/status', isAuthenticated, (req, res) => {
-    const hasKey = env.auth.hasApiToken();
+    const hasKey = Boolean(process.env.API_ACCESS_TOKEN);
     res.json({ hasKey });
 });
 
@@ -7069,102 +6453,18 @@ app.post(
 
 // Admin observable routes (logs, events/SSE, notifications) - modularized: see routes/admin-observable.js
 
-/**
- * @swagger
- * /api/plex/sessions:
- *   get:
- *     summary: Get current Plex playback sessions
- *     description: >
- *       Returns cached Plex session data showing what is currently being played.
- *       Updated every 10 seconds via background polling.
- *     tags: ['Admin', 'Plex']
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Current Plex sessions
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 sessions:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       sessionKey:
- *                         type: string
- *                       ratingKey:
- *                         type: string
- *                       type:
- *                         type: string
- *                       title:
- *                         type: string
- *                       year:
- *                         type: number
- *                       thumb:
- *                         type: string
- *                       art:
- *                         type: string
- *                       viewOffset:
- *                         type: number
- *                       duration:
- *                         type: number
- *                       User:
- *                         type: object
- *                         properties:
- *                           id:
- *                             type: string
- *                           title:
- *                             type: string
- *                           thumb:
- *                             type: string
- *                       Player:
- *                         type: object
- *                         properties:
- *                           state:
- *                             type: string
- *                           device:
- *                             type: string
- *                           platform:
- *                             type: string
- *                           product:
- *                             type: string
- *                           title:
- *                             type: string
- *                 lastUpdate:
- *                   type: number
- *                   description: Timestamp of last poll (milliseconds)
- *                 isActive:
- *                   type: boolean
- *                   description: Whether poller is currently running
- *       503:
- *         description: Sessions poller not initialized
- */
-app.get(
-    '/api/plex/sessions',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    asyncHandler(async (req, res) => {
-        const poller = global.__posterramaSessionsPoller;
-        if (!poller) {
-            return res.status(503).json({
-                error: 'Plex sessions poller not initialized',
-                sessions: [],
-                lastUpdate: null,
-                isActive: false,
-                serverName: 'Plex Server',
-            });
-        }
-
-        const data = poller.getSessions();
-
-        // Add Plex server name from config for Cinema display image proxy
-        const plexServer = (config.mediaServers || []).find(s => s.enabled && s.type === 'plex');
-        const serverName = plexServer?.name || 'Plex Server';
-
-        res.json({ ...data, serverName });
+// What is playing now: full details for admins, a reduced version for displays
+app.use(
+    require('./routes/sessions')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        deviceStore,
+        profilesStore,
+        getPoller: source =>
+            source === 'plex'
+                ? global.__posterramaSessionsPoller
+                : global.__posterramaJellyfinSessionsPoller,
     })
 );
 
@@ -7286,66 +6586,6 @@ app.get(
 
 /**
  * @swagger
- * /api/jellyfin/sessions:
- *   get:
- *     summary: Get current Jellyfin playback sessions
- *     description: >
- *       Returns cached Jellyfin session data showing what is currently being played.
- *       Updated every 10 seconds via background polling.
- *     tags: ['Admin', 'Jellyfin']
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Current Jellyfin sessions
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 sessions:
- *                   type: array
- *                   items:
- *                     type: object
- *                 lastUpdate:
- *                   type: number
- *                   description: Timestamp of last poll (milliseconds)
- *                 isActive:
- *                   type: boolean
- *                   description: Whether poller is currently running
- *       503:
- *         description: Sessions poller not initialized
- */
-app.get(
-    '/api/jellyfin/sessions',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    asyncHandler(async (req, res) => {
-        const poller = global.__posterramaJellyfinSessionsPoller;
-        if (!poller) {
-            return res.status(503).json({
-                error: 'Jellyfin sessions poller not initialized',
-                sessions: [],
-                lastUpdate: null,
-                isActive: false,
-                serverName: 'Jellyfin',
-            });
-        }
-
-        const data = poller.getSessions();
-
-        // Add Jellyfin server name from config
-        const jellyfinServer = (config.mediaServers || []).find(
-            s => s.enabled && s.type === 'jellyfin'
-        );
-        const serverName = jellyfinServer?.name || 'Jellyfin';
-
-        res.json({ ...data, serverName });
-    })
-);
-
-/**
- * @swagger
  * /admin/debug:
  *   get:
  *     summary: Retrieve debug information
@@ -7385,6 +6625,9 @@ app.get(
         });
     })
 );
+
+/** HTTP servers to stop on shutdown */
+const runningServers = [];
 
 // Start the server only if this script is run directly (e.g., `node server.js`)
 // and not when it's imported by another script (like our tests).
@@ -7515,32 +6758,6 @@ if (require.main === module) {
 
             // Optional: trigger a one-off refresh shortly after startup to warm caches further
 
-            // Prevent unhandled 'error' events (e.g., EADDRINUSE) from crashing without context
-            httpServer.on('error', err => {
-                /** @type {NodeJS.ErrnoException} */
-                const errnoErr = err;
-                const code = errnoErr?.code;
-                const message = errnoErr?.message;
-
-                if (code === 'EADDRINUSE') {
-                    logger.error('Failed to start server: port already in use', {
-                        port,
-                        code,
-                        message,
-                        hint: 'Another process is already listening on this port. Stop it or change env.server.port / config.serverPort.',
-                    });
-                } else {
-                    logger.error('Failed to start server: listen error', {
-                        port,
-                        code,
-                        message,
-                        stack: errnoErr?.stack,
-                    });
-                }
-
-                // Exit so process managers (PM2/systemd) can handle restart/backoff
-                process.exit(1);
-            });
             setTimeout(() => {
                 try {
                     refreshPlaylistCache();
@@ -7551,6 +6768,29 @@ if (require.main === module) {
 
             // Initialize WebSocket hub once server is listening
             initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
+        });
+        runningServers.push(httpServer);
+        // Right away: the 'listening' callback above never runs when the port is taken
+        httpServer.on('error', err => {
+            const { code, message, stack } = /** @type {NodeJS.ErrnoException} */ (err);
+            if (code === 'EADDRINUSE') {
+                logger.error('Failed to start server: port already in use', {
+                    port,
+                    code,
+                    message,
+                    hint: 'Another process is already listening on this port. Stop it or change SERVER_PORT in .env or serverPort in config.json.',
+                });
+            } else {
+                logger.error('Failed to start server: listen error', {
+                    port,
+                    code,
+                    message,
+                    stack,
+                });
+            }
+
+            // Exit so process managers (PM2/systemd) can handle restart/backoff
+            process.exit(1);
         });
         // SSE route is registered earlier (before 404 handler)
 
@@ -7582,7 +6822,11 @@ if (require.main === module) {
                 sessionsPoller.on('sessions', sessions => {
                     wsHub.broadcastAdmin({
                         kind: 'plex-sessions',
-                        payload: { sessions, timestamp: Date.now() },
+                        // A signal to reload; viewers and players stay on the server
+                        payload: {
+                            sessions: sessions.map(s => toPublicSession(s, 'plex')),
+                            timestamp: Date.now(),
+                        },
                     });
                 });
 
@@ -7613,7 +6857,10 @@ if (require.main === module) {
                 jellyfinSessionsPoller.on('sessions', sessions => {
                     wsHub.broadcastAdmin({
                         kind: 'jellyfin-sessions',
-                        payload: { sessions, timestamp: Date.now() },
+                        payload: {
+                            sessions: sessions.map(s => toPublicSession(s, 'jellyfin')),
+                            timestamp: Date.now(),
+                        },
                     });
                 });
 
@@ -7668,6 +6915,10 @@ if (require.main === module) {
             `[Site Server] Initializing site server on port ${config.siteServer.port || 4001}...`
         );
         const siteApp = express();
+        applyTrustProxy(siteApp);
+        siteApp.use(compressionMiddleware());
+        siteApp.use(securityMiddleware());
+        siteApp.use(permissionsPolicyMiddleware());
         const sitePort = config.siteServer.port || 4001;
         const mainAppUrl = `http://localhost:${port}`; // 'port' is the main app's port
 
@@ -7690,6 +6941,11 @@ if (require.main === module) {
                 const headers = { ...(req.headers || {}) };
                 // Ensure Host header matches target; let fetch set it.
                 delete headers.host;
+                // The main app trusts this server, so pass on who the visitor really is instead of
+                // what the visitor claims to be
+                headers['x-forwarded-for'] = req.ip || req.socket.remoteAddress || '';
+                headers['x-forwarded-proto'] = req.protocol;
+                headers['x-forwarded-host'] = req.get('host') || '';
                 // Content-Length may not match after body re-serialization.
                 delete headers['content-length'];
 
@@ -7752,12 +7008,15 @@ if (require.main === module) {
 
                 // Forward all headers from the main app's response, except compression headers
                 // (fetch API already decompresses, so we'd send uncompressed data with wrong headers)
+                // and the content policy, which names the address of the main app
+                const skippedHeaders = new Set([
+                    'content-encoding',
+                    'transfer-encoding',
+                    'content-security-policy',
+                ]);
+                if (response.headers.get('content-encoding')) skippedHeaders.add('content-length');
                 response.headers.forEach((value, name) => {
-                    const lowerName = name.toLowerCase();
-                    // Skip Content-Encoding and Transfer-Encoding headers
-                    if (lowerName !== 'content-encoding' && lowerName !== 'transfer-encoding') {
-                        res.setHeader(name, value);
-                    }
+                    if (!skippedHeaders.has(name.toLowerCase())) res.setHeader(name, value);
                 });
 
                 // Pipe the response body (already decompressed by fetch)
@@ -7781,6 +7040,7 @@ if (require.main === module) {
         siteApp.get('/get-media-by-key/:key', proxyApiRequest);
         siteApp.get('/image', proxyApiRequest);
         siteApp.get('/local-posterpack', proxyApiRequest);
+        siteApp.get('/local-media/*', proxyApiRequest);
 
         // Compatibility endpoint (always public/)
         siteApp.get('/api/frontend/static-dir', proxyApiRequest);
@@ -7883,6 +7143,7 @@ if (require.main === module) {
                 );
             });
             // Also handle async errors emitted by the server after listen
+            runningServers.push(siteServerInstance);
             siteServerInstance.on('error', err => {
                 // @ts-ignore - Error.code is a custom property
                 if (err && err.code === 'EADDRINUSE') {
@@ -7918,17 +7179,20 @@ app.cleanup = cleanup;
 
 // Handle process termination (only when running as the entrypoint, not when imported by Jest)
 if (!__isJestRun && require.main === module) {
-    process.on('SIGTERM', () => {
-        logger.info('SIGTERM received, shutting down gracefully');
-        cleanup();
-        process.exit(0);
+    const shutdown = createShutdownHandler({
+        logger,
+        getServers: () => runningServers,
+        stop: [
+            () => global.__posterramaSessionsPoller?.stop(),
+            () => global.__posterramaJellyfinSessionsPoller?.stop(),
+            () => clearInterval(global.__posterramaSyncTicker),
+        ],
+        flush: [() => deviceStore.flush?.(), () => profilesStore.flush?.()],
+        disconnect: [() => global.__stopMqttBridge?.('shutdown')],
+        cleanup,
     });
-
-    process.on('SIGINT', () => {
-        logger.info('SIGINT received, shutting down gracefully');
-        cleanup();
-        process.exit(0);
-    });
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 // --- Admin SSE: /api/admin/events (logs + alerts) ---

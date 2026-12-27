@@ -115,7 +115,7 @@ module.exports = function createAdminCacheRouter({ logger: _logger, asyncHandler
 
             // Get detailed stats from all cache instances
             const memoryStats = cacheManager.getDetailedStats();
-            const apiStats = apiCache ? apiCache.getDetailedStats() : null;
+            const apiStats = apiCache ? apiCache.getStats() : null;
 
             const imageCacheStats = await getImageCacheStats();
 
@@ -237,13 +237,8 @@ module.exports = function createAdminCacheRouter({ logger: _logger, asyncHandler
             }
 
             const memoryRecommendations = cacheManager.getCacheRecommendations();
-            const apiRecommendations = apiCache ? apiCache.getCacheRecommendations() : [];
 
-            // Combine and deduplicate recommendations
-            const allRecommendations = [
-                ...memoryRecommendations.map(r => ({ ...r, source: 'memory' })),
-                ...apiRecommendations.map(r => ({ ...r, source: 'api' })),
-            ];
+            const allRecommendations = memoryRecommendations.map(r => ({ ...r, source: 'memory' }));
 
             // Sort by severity: high > medium > info
             const severityOrder = { high: 0, medium: 1, info: 2 };

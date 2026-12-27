@@ -6,16 +6,25 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
-const fs = require('fs');
-const { PassThrough } = require('stream');
 
 // Import enrichment functions for extras support
 const { enrichPlexItemWithExtras } = require('../lib/plex-helpers');
-const { enrichJellyfinItemWithExtras } = require('../lib/jellyfin-helpers');
-const { getJellyfinClient, processJellyfinItem } = require('../lib/jellyfin-helpers');
+const {
+    enrichJellyfinItemWithExtras,
+    getJellyfinClient,
+    jellyfinImageUrl,
+    processJellyfinItem,
+} = require('../lib/jellyfin-helpers');
 
 // Metrics tracking
 const metricsManager = require('../utils/metrics');
+const {
+    ImageProxyError,
+    TYPE_BY_EXTENSION,
+    buildServerImageRequest,
+    buildDirectImageRequest,
+    fetchImage,
+} = require('./helpers/image-origin');
 
 // Fallback image tracking for monitoring upstream health
 const fallbackMetrics = {
@@ -28,6 +37,8 @@ const fallbackMetrics = {
         httpError: 0,
         networkError: 0,
         cacheError: 0,
+        blocked: 0,
+        invalidContent: 0,
     },
     lastFallbacks: [], // Last 20 fallback events with timestamp and reason
 };
@@ -216,6 +227,14 @@ module.exports = function createMediaRouter({
     apiCacheMiddleware,
 }) {
     const router = express.Router();
+
+    // Displays ask for these modes on every refresh, also when there is only Jellyfin
+    const missingPlexNoted = new Set();
+    const noteMissingPlex = feature => {
+        if (missingPlexNoted.has(feature)) return;
+        missingPlexNoted.add(feature);
+        logger.info(`${feature} needs a Plex server; none is enabled, so it stays empty`);
+    };
 
     // --- Admin preview utilities (authenticated) ---
     // Allows the admin live preview iframe to fetch media according to UNSAVED settings.
@@ -926,28 +945,18 @@ module.exports = function createMediaRouter({
                                 if (mappedType === 'movie' && !wantMovie) continue;
                                 if (mappedType === 'series' && !wantSeries) continue;
 
-                                let posterUrl = null;
-                                try {
-                                    if (item?.ImageTags?.Primary) {
-                                        const primaryUrl = client.getImageUrl(id, 'Primary');
-                                        posterUrl = `/image?url=${encodeURIComponent(primaryUrl)}`;
-                                    }
-                                } catch (_) {
-                                    posterUrl = null;
-                                }
-                                const backdropUrl = (() => {
-                                    try {
-                                        const hasBackdrop =
-                                            !!item?.ImageTags?.Backdrop ||
-                                            (Array.isArray(item?.BackdropImageTags) &&
-                                                item.BackdropImageTags.length > 0);
-                                        if (!hasBackdrop) return null;
-                                        const backdrop = client.getImageUrl(id, 'Backdrop');
-                                        return `/image?url=${encodeURIComponent(backdrop)}`;
-                                    } catch (_) {
-                                        return null;
-                                    }
-                                })();
+                                // Through the server name: the API key stays on the server
+                                const imageUrl = (type, tag) =>
+                                    jellyfinImageUrl(serverConfig, client, id, type, { tag });
+                                const primaryTag = item?.ImageTags?.Primary;
+                                const backdropTag =
+                                    item?.BackdropImageTags?.[0] || item?.ImageTags?.Backdrop;
+                                const posterUrl = primaryTag
+                                    ? imageUrl('Primary', primaryTag)
+                                    : null;
+                                const backdropUrl = backdropTag
+                                    ? imageUrl('Backdrop', backdropTag)
+                                    : null;
 
                                 results.push({
                                     key: compositeKey,
@@ -1703,7 +1712,7 @@ module.exports = function createMediaRouter({
                     );
 
                     if (!plexServer) {
-                        logger.warn('Music mode requested but no Plex server is configured');
+                        noteMissingPlex('Music mode');
                         return res.json([]);
                     }
 
@@ -1765,7 +1774,7 @@ module.exports = function createMediaRouter({
                     );
 
                     if (!plexServer) {
-                        logger.warn('Film Cards mode requested but no Plex server is configured');
+                        noteMissingPlex('Film Cards mode');
                         return res.json([]);
                     }
 
@@ -2230,6 +2239,12 @@ module.exports = function createMediaRouter({
         // @ts-ignore - Express router overload issue with validation middleware
         validateMediaKeyParam,
         asyncHandler(async (req, res) => {
+            // Covers every source and key format; what follows fetches Plex items outside the playlist
+            const listed = getPlaylistCache?.()?.cache?.find(
+                item => (item?.key || item?.id) === req.params.key
+            );
+            if (listed) return res.json(listed);
+
             const keyParts = req.params.key.split('-'); // e.g., ['plex', 'My', 'Server', '12345']
             if (keyParts.length < 3) {
                 // Must have at least type, name, and key
@@ -2294,7 +2309,7 @@ module.exports = function createMediaRouter({
      *           type: string
      *           format: uri
      *           maxLength: 2048
-     *         description: Direct URL to proxy (for Jellyfin and external images). Alternative to server+path parameters.
+     *         description: Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters.
      *     responses:
      *       200:
      *         description: The requested image.
@@ -2313,307 +2328,145 @@ module.exports = function createMediaRouter({
             const imageCacheDir = path.join(process.cwd(), 'image_cache');
             const { server: serverName, path: imagePath, url: directUrl } = req.query;
 
-            if (isDebug) {
-                logger.debug(
-                    `[Image Proxy] Request: ${directUrl ? `URL: "${directUrl}"` : `Server: "${serverName}", Path: "${imagePath}"`}`
-                );
-            }
-
             // Check if we have either server+path or direct URL
             if ((!serverName || !imagePath) && !directUrl) {
-                if (isDebug)
-                    logger.debug(
-                        '[Image Proxy] Bad request: either (server name and image path) or direct URL is required.'
-                    );
                 return res
                     .status(400)
                     .send('Either (server name and image path) or direct URL is required');
             }
 
-            // Create a unique and safe filename for the cache
-            // Include quality/width in cache key so high-res and low-res are cached separately
+            const sendFallback = (reason, context = {}) => {
+                trackFallback(
+                    reason,
+                    { serverName: serverName || 'direct', path: imagePath, ...context },
+                    logger
+                );
+                return res.redirect('/fallback-poster.png');
+            };
+            const setImageHeaders = (extension, cacheState) => {
+                res.setHeader('Content-Type', TYPE_BY_EXTENSION[extension]);
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+                res.setHeader('Cache-Control', 'public, max-age=86400'); // 24 hours
+                res.setHeader('X-Cache', cacheState);
+            };
+
+            // Work out where the image may come from before looking at the cache, so a URL that
+            // is not allowed never gets an answer from an earlier request.
             const quality = parseInt(req.query.quality, 10) || 100;
             const width = parseInt(req.query.width, 10) || 0;
+            const servers = Array.isArray(config.mediaServers) ? config.mediaServers : [];
+            let imageRequest;
+            try {
+                if (directUrl) {
+                    imageRequest = buildDirectImageRequest(directUrl, servers);
+                } else {
+                    const serverConfig = servers.find(s => s.name === serverName);
+                    if (!serverConfig) {
+                        logger.error('[Image Proxy] Server configuration not found', {
+                            serverName,
+                            requestId: req.id,
+                        });
+                        return sendFallback('serverNotFound');
+                    }
+                    imageRequest = buildServerImageRequest(serverConfig, imagePath, {
+                        quality,
+                        width,
+                    });
+                }
+            } catch (error) {
+                if (!(error instanceof ImageProxyError)) throw error;
+                logger.warn(`[Image Proxy] ${error.message}`, {
+                    reason: error.reason,
+                    serverName: serverName || 'direct',
+                    ...error.details,
+                    requestId: req.id,
+                });
+                return sendFallback(error.reason, error.details);
+            }
+
+            // Quality/width are part of the cache key so high-res and low-res are cached separately
             const qualitySuffix = quality < 50 || width > 0 ? `-q${quality}-w${width}` : '-hires';
             const cacheKey = directUrl
                 ? `${directUrl}${qualitySuffix}`
                 : `${serverName}-${imagePath}${qualitySuffix}`;
             const cacheHash = crypto.createHash('sha256').update(cacheKey).digest('hex');
-            const fileExtension = directUrl
-                ? path.extname(new URL(directUrl).pathname) || '.jpg'
-                : path.extname(imagePath) || '.jpg';
-            const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${fileExtension}`);
 
-            // 1. Check if file exists in cache
-            try {
-                await fsp.access(cachedFilePath);
-                if (isDebug)
-                    logger.debug(
-                        `[Image Cache] HIT: Serving "${directUrl || imagePath}" from cache file: ${cachedFilePath}`
-                    );
-                res.setHeader('Cache-Control', 'public, max-age=86400'); // 24 hours
-                res.setHeader('X-Cache', 'HIT');
+            // 1. Serve from cache. The extension follows the real image type, which is not known
+            // up front; other extensions (left by older versions) are never served.
+            for (const extension of Object.keys(TYPE_BY_EXTENSION)) {
+                const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${extension}`);
+                try {
+                    await fsp.access(cachedFilePath);
+                } catch (_) {
+                    continue;
+                }
+                if (isDebug) logger.debug('[Image Cache] HIT', { file: cachedFilePath });
+                setImageHeaders(extension, 'HIT');
                 return res.sendFile(cachedFilePath);
-            } catch (e) {
-                // File does not exist, proceed to fetch
-                if (isDebug)
-                    logger.debug(
-                        `[Image Cache] MISS: "${directUrl || imagePath}". Fetching from origin.`
-                    );
             }
 
-            let imageUrl;
-            const fetchOptions = { method: 'GET', headers: {} };
-
-            // 2. Handle direct URL proxying (for Jellyfin and external images)
-            if (directUrl) {
-                imageUrl = directUrl;
-                if (isDebug) logger.debug(`[Image Proxy] Using direct URL: ${imageUrl}`);
-            } else {
-                // 3. Handle server-based proxying (for Plex)
-                const serverConfig = config.mediaServers.find(s => s.name === serverName);
-                if (!serverConfig) {
-                    logger.error('[Image Proxy] Server configuration not found', {
-                        serverName,
-                        requestPath: req.path,
-                        requestId: req.id,
-                    });
-                    trackFallback('serverNotFound', { serverName, path: imagePath }, logger);
-                    return res.redirect('/fallback-poster.png');
-                }
-
-                if (serverConfig.type === 'plex') {
-                    const token = process.env[serverConfig.tokenEnvVar];
-                    if (!token || !serverConfig.hostname || !serverConfig.port) {
-                        logger.error('[Image Proxy] Plex connection details incomplete', {
-                            serverName,
-                            tokenEnvVar: serverConfig.tokenEnvVar,
-                            hasToken: !!token,
-                            hasHostname: !!serverConfig.hostname,
-                            hasPort: !!serverConfig.port,
-                            requestId: req.id,
-                        });
-                        trackFallback('plexIncomplete', { serverName, path: imagePath }, logger);
-                        return res.redirect('/fallback-poster.png');
-                    }
-
-                    // Check for quality/width parameters to determine transcode size
-                    const quality = parseInt(req.query.quality, 10) || 100;
-                    const width = parseInt(req.query.width, 10) || 0;
-
-                    const encodedPath = encodeURIComponent(imagePath);
-
-                    if (quality >= 50 && width === 0) {
-                        // High quality request - use ORIGINAL image directly (no transcode)
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}`;
-                    } else {
-                        // Low quality thumbnail - transcode to small size for fast loading
-                        const thumbWidth = width || 400;
-                        const thumbHeight = Math.round(thumbWidth * 1.5); // Poster aspect ratio
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}/photo/:/transcode?width=${thumbWidth}&height=${thumbHeight}&minSize=1&upscale=0&url=${encodedPath}&X-Plex-Token=${token}`;
-                    }
-                    fetchOptions.headers['X-Plex-Token'] = token;
-                } else if (serverConfig.type === 'jellyfin') {
-                    const token = process.env[serverConfig.tokenEnvVar];
-                    if (!token || !serverConfig.hostname || !serverConfig.port) {
-                        logger.error('[Image Proxy] Jellyfin connection details incomplete', {
-                            serverName,
-                            tokenEnvVar: serverConfig.tokenEnvVar,
-                            hasToken: !!token,
-                            hasHostname: !!serverConfig.hostname,
-                            hasPort: !!serverConfig.port,
-                            requestId: req.id,
-                        });
-                        trackFallback(
-                            'jellyfinIncomplete',
-                            { serverName, path: imagePath },
-                            logger
-                        );
-                        return res.redirect('/fallback-poster.png');
-                    }
-
-                    // Check for quality/width parameters
-                    const quality = parseInt(req.query.quality, 10) || 100;
-                    const width = parseInt(req.query.width, 10) || 0;
-
-                    // For high quality requests, add maxWidth/maxHeight to get full resolution
-                    if (quality >= 50 && width === 0) {
-                        // Add quality parameters for high-res images
-                        const separator = imagePath.includes('?') ? '&' : '?';
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}${separator}maxWidth=1000&maxHeight=1500&quality=100`;
-                        logger.info(`[Image Proxy] HIGH-RES Jellyfin request`, {
-                            path: imagePath,
-                            resolution: '1000x1500',
-                        });
-                    } else {
-                        imageUrl = `http://${serverConfig.hostname}:${serverConfig.port}${imagePath}`;
-                        logger.info(`[Image Proxy] LOW-RES Jellyfin request`, {
-                            path: imagePath,
-                            quality,
-                            width,
-                        });
-                    }
-                    fetchOptions.headers['X-Emby-Token'] = token;
-                } else {
-                    logger.error('[Image Proxy] Unsupported server type', {
-                        serverType: serverConfig.type,
-                        serverName,
-                        requestId: req.id,
-                    });
-                    trackFallback(
-                        'unsupportedServer',
-                        { serverName, serverType: serverConfig.type, path: imagePath },
-                        logger
-                    );
-                    return res.redirect('/fallback-poster.png');
-                }
-            }
-
-            if (isDebug) logger.debug(`[Image Proxy] Fetching from origin URL: ${imageUrl}`);
-
+            // 2. Fetch the complete image from its origin
+            let image;
             try {
-                // Enforce a hard timeout so bad DNS / hung connections don't stall the server (and tests)
-                const timeoutMs = Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 8000;
-                const signal =
-                    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-                        ? AbortSignal.timeout(timeoutMs)
-                        : (() => {
-                              const controller = new AbortController();
-                              setTimeout(() => controller.abort(), timeoutMs);
-                              return controller.signal;
-                          })();
-
-                const mediaServerResponse = await fetch(imageUrl, { ...fetchOptions, signal });
-
-                if (!mediaServerResponse.ok) {
-                    logger.warn('[Image Proxy] Request failed', {
-                        status: mediaServerResponse.status,
-                        serverName: serverName || 'direct',
-                        path: imagePath,
-                        directUrl: directUrl ? '[redacted]' : undefined,
-                        requestId: req.id,
-                    });
-                    trackFallback(
-                        'httpError',
-                        {
-                            serverName: serverName || 'direct',
-                            status: mediaServerResponse.status,
-                            path: imagePath,
-                        },
-                        logger
-                    );
-                    return res.redirect('/fallback-poster.png');
-                }
-
-                // Set headers on the client response
-                res.setHeader('Cache-Control', 'public, max-age=86400'); // 86400 seconds = 24 hours
-                res.setHeader('X-Cache', 'MISS');
-                const contentType = mediaServerResponse.headers.get('content-type');
-                res.setHeader('Content-Type', contentType || 'image/jpeg');
-
-                // 3. Pipe the response to both the client and the cache file
-                // Use PassThrough to tee the stream to multiple destinations without buffering
-                const passthrough = new PassThrough();
-                mediaServerResponse.body.pipe(passthrough);
-
-                const fileStream = fs.createWriteStream(cachedFilePath);
-                passthrough.pipe(fileStream);
-                passthrough.pipe(res);
-
-                // Handle stream errors gracefully
-                fileStream.on('error', err => {
-                    logger.warn('[Image Cache] Failed to write cache file', {
-                        path: cachedFilePath,
-                        error: err.message,
-                    });
-                    // Don't interrupt the response stream to client
-                });
-
-                passthrough.on('error', err => {
-                    logger.error('[Image Proxy] Passthrough stream error', {
-                        error: err.message,
-                        imagePath,
-                    });
-                });
-
-                fileStream.on('finish', async () => {
-                    if (isDebug)
-                        logger.debug(
-                            `[Image Cache] SUCCESS: Saved "${imagePath}" to cache: ${cachedFilePath}`
-                        );
-
-                    // Check if auto cleanup is enabled and perform cleanup if needed
-                    const config = await readConfig();
-                    if (config.cache?.autoCleanup !== false) {
-                        // Ensure disk manager reflects the latest on-disk settings before cleanup
-                        try {
-                            if (
-                                cacheDiskManager &&
-                                typeof cacheDiskManager.updateConfig === 'function'
-                            ) {
-                                cacheDiskManager.updateConfig(config.cache || {});
-                            }
-                        } catch (e) {
-                            logger.warn('Failed to refresh cache config before cleanup', {
-                                error: e?.message,
-                            });
-                        }
-                        try {
-                            const cleanupResult = await cacheDiskManager.cleanupCache();
-                            if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
-                                logger.info('Automatic cache cleanup performed', {
-                                    trigger: 'image_cache_write',
-                                    deletedFiles: cleanupResult.deletedFiles,
-                                    freedSpaceMB: cleanupResult.freedSpaceMB,
-                                });
-                            }
-                        } catch (cleanupError) {
-                            logger.warn('Automatic cache cleanup failed', {
-                                error: cleanupError.message,
-                                trigger: 'image_cache_write',
-                            });
-                        }
-                    }
-                });
-
-                fileStream.on('error', err => {
-                    logger.error('[Image Cache] Failed to write to cache file', {
-                        cachedFilePath,
-                        error: err.message,
-                        requestId: req.id,
-                    });
-                    // If caching fails, the user still gets the image, so we just log the error.
-                    // We should also clean up the potentially partial file.
-                    fsp.unlink(cachedFilePath).catch(unlinkErr => {
-                        logger.error('[Image Cache] Failed to clean up partial cache file', {
-                            cachedFilePath,
-                            error: unlinkErr.message,
-                            requestId: req.id,
-                        });
-                    });
+                image = await fetchImage(imageRequest, {
+                    servers,
+                    // Hard timeout so bad DNS / hung connections don't stall the server
+                    timeoutMs: Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 15000,
+                    fetch,
                 });
             } catch (error) {
-                logger.error('[Image Proxy] Network or fetch error', {
+                const known = error instanceof ImageProxyError;
+                logger[known ? 'warn' : 'error']('[Image Proxy] Request failed', {
                     serverName: serverName || 'direct',
                     path: imagePath,
                     errorName: error.name,
-                    errorMessage: error.message,
-                    cause: error.cause,
-                    isAbortError: error.name === 'AbortError',
-                    isConnectionReset: error.message.startsWith('read ECONNRESET'),
+                    // Fetch errors repeat the URL, which can hold an API key
+                    errorMessage: known ? error.message : error.code || error.type || error.name,
+                    ...(known ? error.details : {}),
                     requestId: req.id,
                 });
-                trackFallback(
-                    'networkError',
-                    {
-                        serverName: serverName || 'direct',
-                        errorName: error.name,
-                        errorMessage: error.message,
-                        path: imagePath,
-                    },
-                    logger
-                );
-                res.redirect('/fallback-poster.png');
+                return sendFallback(known ? error.reason : 'networkError', {
+                    errorName: error.name,
+                    ...(known ? error.details : {}),
+                });
+            }
+
+            setImageHeaders(image.extension, 'MISS');
+            res.send(image.buffer);
+
+            // 3. Store it. Write-then-rename, so a cached file is always complete.
+            const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${image.extension}`);
+            const tempPath = path.join(
+                imageCacheDir,
+                `.${cacheHash}.${crypto.randomBytes(6).toString('hex')}.tmp`
+            );
+            try {
+                await fsp.writeFile(tempPath, image.buffer);
+                await fsp.rename(tempPath, cachedFilePath);
+            } catch (error) {
+                logger.warn('[Image Cache] Failed to write cache file', { error: error.message });
+                await fsp.unlink(tempPath).catch(() => {});
+                return;
+            }
+
+            try {
+                const currentConfig = await readConfig();
+                if (currentConfig.cache?.autoCleanup === false) return;
+                // Ensure disk manager reflects the latest on-disk settings before cleanup
+                cacheDiskManager?.updateConfig?.(currentConfig.cache || {});
+                const cleanupResult = await cacheDiskManager.cleanupCache();
+                if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
+                    logger.info('Automatic cache cleanup performed', {
+                        trigger: 'image_cache_write',
+                        deletedFiles: cleanupResult.deletedFiles,
+                        freedSpaceMB: cleanupResult.freedSpaceMB,
+                    });
+                }
+            } catch (cleanupError) {
+                logger.warn('Automatic cache cleanup failed', {
+                    error: cleanupError.message,
+                    trigger: 'image_cache_write',
+                });
             }
         })
     );
@@ -2710,7 +2563,7 @@ module.exports = function createMediaRouter({
                     : null);
 
             if (!tmdbApiKey) {
-                logger.warn('[get-trailer] TMDB API key not configured', { tmdbEnvVar });
+                logger.warn('[get-trailer] TMDB API key not configured');
                 // Return 200 so clients (cinema QR) can silently skip without noisy console errors.
                 return res.status(200).json({
                     success: false,

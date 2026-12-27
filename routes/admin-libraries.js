@@ -88,7 +88,7 @@ module.exports = function createAdminLibrariesRouter({
             } = require('../lib/config-helpers').getServerConfig({
                 config: currentConfig,
                 serverType: 'jellyfin',
-                requestBody: { ...req.body, token: req.body.apiKey },
+                requestBody: req.body || {},
             });
 
             if (!hostname || !port || !apiKey) {
@@ -423,12 +423,7 @@ module.exports = function createAdminLibrariesRouter({
 
             // Get server configuration with fallbacks
             const currentConfig = await readConfig();
-            const {
-                hostname,
-                port,
-                token,
-                serverConfig: plexServerConfig,
-            } = require('../lib/config-helpers').getServerConfig({
+            const { hostname, port, token } = require('../lib/config-helpers').getServerConfig({
                 config: currentConfig,
                 serverType: 'plex',
                 requestBody: req.body,
@@ -445,7 +440,7 @@ module.exports = function createAdminLibrariesRouter({
                 const testServerConfig = {
                     hostname,
                     port,
-                    tokenEnvVar: plexServerConfig?.tokenEnvVar,
+                    token,
                 };
 
                 const genres = await getPlexGenres(testServerConfig);
@@ -518,12 +513,7 @@ module.exports = function createAdminLibrariesRouter({
 
             // Get server configuration with fallbacks
             const currentConfig = await readConfig();
-            const {
-                hostname,
-                port,
-                token,
-                serverConfig: plexServerConfig,
-            } = require('../lib/config-helpers').getServerConfig({
+            const { hostname, port, token } = require('../lib/config-helpers').getServerConfig({
                 config: currentConfig,
                 serverType: 'plex',
                 requestBody: req.body,
@@ -540,17 +530,18 @@ module.exports = function createAdminLibrariesRouter({
                 const testServerConfig = {
                     hostname,
                     port,
-                    tokenEnvVar: plexServerConfig?.tokenEnvVar,
+                    token,
                 };
 
-                const genresWithCounts = await getPlexGenresWithCounts(testServerConfig);
+                const result = await getPlexGenresWithCounts(testServerConfig);
+                const genresWithCounts = Array.isArray(result) ? result : result?.genres || [];
 
                 if (isDebug)
                     logger.debug(
                         `[Admin API] Found ${genresWithCounts.length} genres with counts.`
                     );
 
-                res.json({ genres: genresWithCounts });
+                res.json({ genres: genresWithCounts, partial: !!result?.partial });
             } catch (error) {
                 logger.error('[Admin API] Failed to get Plex genres with counts:', error?.message);
                 throw new ApiError(
@@ -630,7 +621,7 @@ module.exports = function createAdminLibrariesRouter({
             } = require('../lib/config-helpers').getServerConfig({
                 config: currentConfig,
                 serverType: 'jellyfin',
-                requestBody: { ...req.body, token: req.body.apiKey },
+                requestBody: req.body || {},
             });
 
             if (!hostname || !port || !apiKey) {
@@ -762,7 +753,7 @@ module.exports = function createAdminLibrariesRouter({
             } = require('../lib/config-helpers').getServerConfig({
                 config: currentConfig,
                 serverType: 'jellyfin',
-                requestBody: { ...req.body, token: req.body.apiKey },
+                requestBody: req.body || {},
             });
 
             // Fallback to config libraries if none provided or empty
@@ -877,7 +868,9 @@ module.exports = function createAdminLibrariesRouter({
                         .trim()
                         .replace(/^https?:\/\//, ''),
                     port: jellyfinServerConfig?.port,
-                    apiKey: process.env[jellyfinServerConfig?.tokenEnvVar] || '',
+                    apiKey:
+                        require('../lib/config-helpers').getStoredSecret(jellyfinServerConfig) ||
+                        '',
                     timeout: config.getTimeout('externalApiTestConnection'),
                     insecureHttps: process.env.JELLYFIN_INSECURE_HTTPS === 'true',
                     retryMaxRetries: 0,

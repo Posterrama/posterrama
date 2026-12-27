@@ -183,7 +183,7 @@ describe('Admin Auth Middleware', () => {
                 );
             });
 
-            it('should mask long API keys in debug logs', () => {
+            it('should not log any part of an API key', () => {
                 process.env.PRINT_AUTH_DEBUG = '1';
                 const adminAuth = createAdminAuth({
                     isAuthenticated: mockIsAuthenticated,
@@ -199,13 +199,11 @@ describe('Admin Auth Middleware', () => {
 
                 adminAuth(mockReq, mockRes, mockNext);
 
-                // Should show masked key (first 4 + ... + last 4)
                 expect(mockLogger.debug).toHaveBeenCalledWith(
                     '[ADMIN AUTH DEBUG]',
-                    expect.objectContaining({
-                        xApiKey: 'abcd...mnop',
-                    })
+                    expect.objectContaining({ hasApiKeyHeader: true })
                 );
+                expect(JSON.stringify(mockLogger.debug.mock.calls)).not.toMatch(/abcd|mnop/);
             });
 
             it('should handle empty string Authorization header', () => {

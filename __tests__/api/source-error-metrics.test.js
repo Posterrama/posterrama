@@ -21,7 +21,10 @@ describe('Source Error Metrics Routes (#97)', () => {
         // Create fresh Express app for each test
         app = express();
         app.use(express.json());
-        app.use('/', createSourceErrorMetricsRouter());
+        app.use(
+            '/',
+            createSourceErrorMetricsRouter({ isAuthenticated: (req, res, next) => next() })
+        );
     });
 
     describe('GET /api/metrics/source-errors', () => {

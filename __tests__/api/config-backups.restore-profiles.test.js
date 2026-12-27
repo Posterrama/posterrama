@@ -29,7 +29,7 @@ describe('POST /api/admin/config-backups/restore (profiles.json)', () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'posterrama-restore-profiles-'));
         process.env.POSTERRAMA_BACKUP_ROOT = root;
         process.env.PROFILES_STORE_PATH = path.join(root, 'profiles.json');
-        await fs.writeFile(path.join(root, 'config.json'), '{}');
+        await fs.writeFile(path.join(root, 'config.json'), '{"mediaServers":[]}');
 
         const backup = require('../../utils/configBackup');
         profilesStore = require('../../utils/profilesStore');

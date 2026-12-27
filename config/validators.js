@@ -27,12 +27,13 @@ const schemas = {
     config: Joi.object({
         clockWidget: Joi.boolean(),
         transitionIntervalSeconds: Joi.number().integer().min(5).max(3600),
-        backgroundRefreshMinutes: Joi.number().integer().min(5).max(1440),
+        // 0 turns background refresh off
+        backgroundRefreshMinutes: Joi.number().integer().min(5).max(1440).allow(0),
         showClearLogo: Joi.boolean(),
         showPoster: Joi.boolean(),
         showMetadata: Joi.boolean(),
         showRottenTomatoes: Joi.boolean(),
-        rottenTomatoesMinimumScore: Joi.number().min(0).max(10),
+        rottenTomatoesMinimumScore: Joi.number().min(0).max(100),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean(),
             durationSeconds: Joi.number().integer().min(5).max(60),

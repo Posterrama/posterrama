@@ -147,6 +147,7 @@ function verifySwagger() {
     const routeMountMap = {
         'config-public.js': '/get-config',
         'auth.js': '/admin',
+        'admin-logs.js': '/api/admin',
         'devices.js': '/api/devices',
         'profiles.js': '/api/profiles',
     };

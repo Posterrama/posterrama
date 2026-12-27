@@ -330,6 +330,16 @@ function generateSwaggerSpec(req = null) {
                         properties: {
                             ok: { type: 'boolean' },
                             restored: { type: 'boolean' },
+                            restartRequired: {
+                                type: 'boolean',
+                                description:
+                                    'For config.json and .env: part of the restored values only works after a restart',
+                            },
+                            restartReasons: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                description: 'Names of the settings that need the restart',
+                            },
                             backup: { $ref: '#/components/schemas/BackupRecord' },
                         },
                         example: {
@@ -824,7 +834,7 @@ function generateSwaggerSpec(req = null) {
                             rottenTomatoesMinimumScore: {
                                 type: 'number',
                                 description:
-                                    'Minimum score (scale 0-10) for an item to be included if it has a Rotten Tomatoes rating. A value of 7.5 corresponds to 75%.',
+                                    'Minimum score (0-100, a percentage) for an item to be included if it has a Rotten Tomatoes rating. 0 disables the filter.',
                             },
                             kenBurnsEffect: {
                                 type: 'object',
@@ -858,6 +868,7 @@ function generateSwaggerSpec(req = null) {
                             },
                             backgroundUrl: {
                                 type: 'string',
+                                nullable: true,
                                 format: 'uri',
                                 description:
                                     'URL to the background/backdrop image, proxied through /proxy endpoint to hide server details.',
@@ -1994,6 +2005,17 @@ function generateSwaggerSpec(req = null) {
                             }
                         }
                     }
+                }
+
+                // Protected pages send a visitor without a login to the login page
+                if (
+                    method === 'get' &&
+                    !pathKey.startsWith('/api') &&
+                    pathKey !== '/metrics' &&
+                    operation.responses &&
+                    operation.security?.some(s => Object.keys(s).length > 0)
+                ) {
+                    operation.responses['302'] ??= { description: 'Redirect to the login page' };
                 }
 
                 // Add standard error responses for API endpoints (if missing)

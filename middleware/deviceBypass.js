@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const ipaddr = require('ipaddr.js');
 const logger = require('../utils/logger');
+const loggableUrl = require('./loggableUrl');
 
 const CFG_PATH = path.join(__dirname, '..', 'config.json');
 
@@ -115,13 +116,11 @@ function refreshIfNeeded() {
 }
 
 function extractClientIp(req) {
-    // Respect X-Forwarded-For first IP if provided; fall back to req.ip
-    const fwd = req.headers['x-forwarded-for'];
-    if (typeof fwd === 'string' && fwd.length) {
-        const first = fwd.split(',')[0].trim();
-        if (first) return first;
-    }
-    return req.ip || (req.connection && req.connection.remoteAddress) || '';
+    // Express reads X-Forwarded-For only from trusted proxies. Reading the header here would let any
+    // client claim an address on the allow list.
+    const ip = req.ip || (req.connection && req.connection.remoteAddress) || '';
+    // Dual-stack sockets report IPv4 clients as ::ffff:192.168.1.5
+    return ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
 }
 
 function deviceBypassMiddleware(req, _res, next) {
@@ -149,11 +148,11 @@ function deviceBypassMiddleware(req, _res, next) {
                 // Only log once per device per session (or until server restart)
                 if (!deviceBypassLog.has(deviceKey)) {
                     logger.info(
-                        `[DeviceBypass] Device whitelisted: ${ip} (${userAgent.substring(0, 50)}) - ${req.method} ${req.url}`,
+                        `[DeviceBypass] Device whitelisted: ${ip} (${userAgent.substring(0, 50)}) - ${req.method} ${loggableUrl(req.url)}`,
                         {
                             ip,
                             userAgent: userAgent.substring(0, 100),
-                            url: req.url,
+                            url: loggableUrl(req.url),
                             method: req.method,
                             timestamp: new Date().toISOString(),
                         }

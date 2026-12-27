@@ -22,18 +22,13 @@ function createAdminAuth({ isAuthenticated, logger }) {
 
             if (process.env.PRINT_AUTH_DEBUG === '1') {
                 try {
-                    const maskKey = k =>
-                        k
-                            ? k.length > 8
-                                ? k.substring(0, 4) + '...' + k.substring(k.length - 4)
-                                : '***'
-                            : k;
+                    // Only whether a credential was sent, never (part of) its value
                     logger.debug('[ADMIN AUTH DEBUG]', {
                         env: process.env.NODE_ENV,
                         path: req.path,
-                        authHeader: maskKey(authHeader),
-                        xApiKey: maskKey(xApiKey),
-                        qApiKey: maskKey(qApiKey),
+                        hasAuthHeader: Boolean(authHeader),
+                        hasApiKeyHeader: Boolean(xApiKey),
+                        hasApiKeyQuery: Boolean(qApiKey),
                     });
                 } catch (_) {
                     /* noop */

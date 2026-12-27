@@ -26,6 +26,7 @@ let __cfgBackupTimer = null;
  * @param {Function} deps.broadcastAdminEvent - Broadcast admin event function
  * @param {Object} [deps.profilesStore] - Profiles store, reset after profiles.json is restored
  * @param {Object} [deps.cacheManager] - Cache manager holding cached /get-config responses
+ * @param {Function} [deps.prepareRestore] - Puts a restored config.json or .env into effect
  * @returns {express.Router} Configured router
  */
 module.exports = function createConfigBackupsRouter({
@@ -43,6 +44,7 @@ module.exports = function createConfigBackupsRouter({
     broadcastAdminEvent,
     profilesStore,
     cacheManager,
+    prepareRestore,
 }) {
     const router = express.Router();
 
@@ -61,7 +63,9 @@ module.exports = function createConfigBackupsRouter({
      *         content:
      *           application/json:
      *             schema:
-     *               $ref: '#/components/schemas/BackupListResponse'
+     *               type: array
+     *               items:
+     *                 $ref: '#/components/schemas/BackupRecord'
      */
     // @ts-ignore - Express router overload issue with async handler
     router.get('/api/admin/config-backups', isAuthenticated, async (req, res) => {
@@ -218,6 +222,7 @@ module.exports = function createConfigBackupsRouter({
         try {
             if (!id) throw new Error('Missing backupId');
             if (!CFG_FILES.includes(file)) throw new Error('Invalid file');
+            const applyRestored = await prepareRestore?.(file);
             const auditContext = getAuditContext(req);
             await cfgRestoreFile(id, file, auditContext);
             // Profiles are cached in memory: without a reset the old profiles stay active
@@ -243,7 +248,8 @@ module.exports = function createConfigBackupsRouter({
                     /* best-effort admin event */
                 }
             }
-            res.json({ ok: true });
+            const effect = await applyRestored?.();
+            res.json({ ok: true, ...effect });
         } catch (e) {
             res.status(400).json({ error: e?.message || 'Restore failed' });
         }

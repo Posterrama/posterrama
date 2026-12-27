@@ -54,7 +54,7 @@ const configSchema = Joi.object({
         showPoster: Joi.boolean().required(),
         showMetadata: Joi.boolean().required(),
         showRottenTomatoes: Joi.boolean().required(),
-        rottenTomatoesMinimumScore: Joi.number().min(0).max(10).required(),
+        rottenTomatoesMinimumScore: Joi.number().min(0).max(100).required(),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean().required(),
             durationSeconds: Joi.number().integer().min(5).max(60).required(),
@@ -144,7 +144,7 @@ const getMediaQuerySchema = Joi.object({
 const imageQuerySchema = Joi.object({
     // Either server+path OR url is required
     server: Joi.string().max(100).optional(),
-    path: Joi.string().max(500).optional(),
+    path: Joi.string().max(1024).optional(),
     url: Joi.string()
         .uri({
             scheme: ['http', 'https'],
@@ -338,8 +338,9 @@ function validateGetMediaQuery(req, res, next) {
 }
 
 function validateImageQuery(req, res, next) {
-    const sanitized = sanitizeInput(req.query || {});
-    const { error, value } = imageQuerySchema.validate(sanitized, baseValidationOptions);
+    // Not run through sanitizeInput: these values are only used to request an image, and the
+    // HTML filter blanks valid URLs (e.g. ones with "content=" in the query).
+    const { error, value } = imageQuerySchema.validate(req.query || {}, baseValidationOptions);
 
     if (error) {
         return res.status(400).json({

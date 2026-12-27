@@ -291,6 +291,8 @@ module.exports = function createPublicApiRouter({
      *     summary: Get rating cache statistics
      *     description: Admin-only. Returns cache hit/miss and size metrics for rating caches.
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      */
     router.get(
         '/api/admin/rating-cache/stats',
@@ -312,6 +314,8 @@ module.exports = function createPublicApiRouter({
      *     summary: Refresh rating cache for a source
      *     description: Admin-only. Invalidates and rebuilds the rating cache for the given source type.
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      */
     router.post(
         '/api/admin/rating-cache/:sourceType/refresh',
@@ -319,6 +323,9 @@ module.exports = function createPublicApiRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             const { sourceType } = req.params;
+            if (!['plex', 'jellyfin', 'tmdb', 'local', 'romm'].includes(sourceType)) {
+                return res.status(400).json({ success: false, error: 'Unknown source type' });
+            }
 
             try {
                 // Invalidate cache and force refresh

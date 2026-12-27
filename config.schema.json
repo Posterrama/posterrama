@@ -24,7 +24,7 @@
         "backgroundRefreshMinutes": {
             "description": "How often (in minutes) the entire media library is re-fetched. 0 to disable.",
             "type": "integer",
-            "minimum": 5,
+            "anyOf": [{ "enum": [0] }, { "minimum": 5 }],
             "default": 60
         },
         "showClearLogo": {
@@ -38,10 +38,10 @@
             "default": true
         },
         "rottenTomatoesMinimumScore": {
-            "description": "Minimum score (0-10 scale) required for inclusion when Rotten Tomatoes data is available. Set to 0 to disable.",
+            "description": "Minimum score (0-100, a percentage) required for inclusion when Rotten Tomatoes data is available. Set to 0 to disable. The admin UI shows it as 0-10.",
             "type": "number",
             "minimum": 0,
-            "maximum": 10,
+            "maximum": 100,
             "default": 0
         },
         "showPoster": {

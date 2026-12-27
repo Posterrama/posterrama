@@ -48,7 +48,6 @@ module.exports = function createDevicesRouter({
     _ApiError,
     logger,
     isDebug,
-    config,
 }) {
     const router = express.Router();
 
@@ -211,12 +210,7 @@ module.exports = function createDevicesRouter({
         express.json(),
         async (/** @type {DeviceRequest} */ req, res) => {
             try {
-                const ip = Array.isArray(req.headers['x-forwarded-for'])
-                    ? req.headers['x-forwarded-for'][0]
-                    : (Array.isArray(req.headers['x-forwarded-for'])
-                          ? req.headers['x-forwarded-for'][0]
-                          : req.headers['x-forwarded-for']?.split(',')[0]
-                      )?.trim() || req.ip;
+                const ip = req.ip;
 
                 const result = await deviceOps.processDeviceRegistration(deviceStore, {
                     body: req.body,
@@ -422,14 +416,7 @@ module.exports = function createDevicesRouter({
      */
     router.get('/bypass-check', (/** @type {DeviceRequest} */ req, res) => {
         const bypass = !!req.deviceBypass;
-        const ip =
-            (Array.isArray(req.headers['x-forwarded-for'])
-                ? req.headers['x-forwarded-for'][0]
-                : req.headers['x-forwarded-for']?.split(',')[0]
-            )?.trim() ||
-            req.connection?.remoteAddress ||
-            req.ip ||
-            'unknown';
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
         res.json({ bypass, ip });
     });
 
@@ -872,6 +859,15 @@ module.exports = function createDevicesRouter({
      *                   type: string
      *                 connected:
      *                   type: boolean
+     *                 plexUsername:
+     *                   type: string
+     *                   nullable: true
+     *                 lastSeen:
+     *                   type: string
+     *                   nullable: true
+     *                 status:
+     *                   type: string
+     *                   nullable: true
      *       404:
      *         description: Device not found
      */
@@ -890,9 +886,6 @@ module.exports = function createDevicesRouter({
             // Return only safe, public fields
             const isConnected = wsHub.isConnected(device.id);
 
-            // Use config as effective settings
-            const effectiveSettings = { ...config };
-
             res.json({
                 id: device.id,
                 name: device.name || 'Unnamed Device',
@@ -900,7 +893,6 @@ module.exports = function createDevicesRouter({
                 connected: isConnected,
                 // Safe to expose: used by Cinema Now Playing filter, not a secret.
                 plexUsername: device.plexUsername || null,
-                settings: effectiveSettings,
                 lastSeen: device.lastSeen || null,
                 status: device.status || null,
             });

@@ -9,9 +9,10 @@ const express = require('express');
  * Create metrics and testing router
  * @param {Object} deps - Dependencies
  * @param {Object} deps.metricsManager - Metrics manager instance
+ * @param {import('express').RequestHandler} deps.isAuthenticated - Admin authentication middleware
  * @returns {express.Router} Configured router
  */
-module.exports = function createMetricsTestingRouter({ metricsManager }) {
+module.exports = function createMetricsTestingRouter({ metricsManager, isAuthenticated }) {
     const router = express.Router();
 
     // ======================
@@ -27,11 +28,13 @@ module.exports = function createMetricsTestingRouter({ metricsManager }) {
      *     tags: ['Testing']
      *     deprecated: true
      *     x-internal: true
+     *     security:
+     *       - bearerAuth: []
      *     responses:
      *       500:
      *         description: Test error thrown successfully
      */
-    router.get('/api/v1/test-error', (req, res, next) => {
+    router.get('/api/v1/test-error', isAuthenticated, (req, res, next) => {
         const error = new Error('This is a test error');
         next(error);
     });
@@ -45,11 +48,13 @@ module.exports = function createMetricsTestingRouter({ metricsManager }) {
      *     tags: ['Testing']
      *     deprecated: true
      *     x-internal: true
+     *     security:
+     *       - bearerAuth: []
      *     responses:
      *       500:
      *         description: Test async error thrown successfully
      */
-    router.get('/api/v1/test-async-error', async (req, res, next) => {
+    router.get('/api/v1/test-async-error', isAuthenticated, async (req, res, next) => {
         try {
             throw new Error('This is a test async error');
         } catch (error) {
@@ -379,11 +384,15 @@ module.exports = function createMetricsTestingRouter({ metricsManager }) {
      *       200:
      *         description: Display tracked
      */
-    router.post('/api/v1/metrics/track-display', express.json(), (req, res) => {
+    router.post('/api/v1/metrics/track-display', express.json({ limit: '10kb' }), (req, res) => {
         const { mediaId, title } = req.body || {};
 
-        if (mediaId && metricsManager.recordPosterDisplay) {
-            metricsManager.recordPosterDisplay(mediaId, title);
+        // Open to every display: keep only short text
+        if (['string', 'number'].includes(typeof mediaId) && metricsManager.recordPosterDisplay) {
+            metricsManager.recordPosterDisplay(
+                String(mediaId).slice(0, 200),
+                typeof title === 'string' ? title.slice(0, 200) : undefined
+            );
         }
 
         res.json({ success: true });

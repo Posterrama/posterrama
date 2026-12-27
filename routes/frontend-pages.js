@@ -92,7 +92,6 @@ module.exports = function createFrontendPagesRouter({
             hasConfig: !!config,
             hasClientDebugViewer: !!(config && config.clientDebugViewer),
             enabled: !!(config && config.clientDebugViewer && config.clientDebugViewer.enabled),
-            fullConfig: config ? config.clientDebugViewer : null,
         });
 
         if (!config || !config.clientDebugViewer || !config.clientDebugViewer.enabled) {
@@ -356,9 +355,7 @@ module.exports = function createFrontendPagesRouter({
                 const v = Math.floor(Date.now() / 1000).toString(36);
                 params.set('v', v);
                 const qs = params.toString();
-                // Sanitize path to prevent open redirects - only allow relative paths
-                const safePath = req.path.startsWith('/') ? req.path : '/' + req.path;
-                return res.redirect(`${safePath}?${qs}`);
+                return res.redirect(`/admin?${qs}`);
             }
         } catch (_) {
             /* non-fatal */
@@ -455,8 +452,10 @@ module.exports = function createFrontendPagesRouter({
                 else if (mode === 'cinema') targetPath = '/cinema';
 
                 const xfPrefix = req.headers['x-forwarded-prefix'] || '';
-                const basePath =
-                    xfPrefix && xfPrefix !== '/' ? String(xfPrefix).replace(/\/$/, '') : '';
+                // Local paths only: '//host' or '/\\host' would lead to another site
+                const basePath = /^(\/[\w.~-]+)+\/?$/.test(String(xfPrefix))
+                    ? String(xfPrefix).replace(/\/$/, '')
+                    : '';
                 const location = `${basePath}${targetPath}`;
                 const status = Number(rr.statusCode) === 307 ? 307 : 302;
                 res.setHeader('Cache-Control', 'no-store');
@@ -475,10 +474,7 @@ module.exports = function createFrontendPagesRouter({
             req.deviceBypass;
 
         if (!isAdminAccess) {
-            const forwardedFor = req.headers['x-forwarded-for'];
-            const ip =
-                (typeof forwardedFor === 'string' ? forwardedFor.split(',')[0].trim() : null) ||
-                req.ip;
+            const ip = req.ip;
             const userAgent = req.headers['user-agent'] || 'Unknown';
             const deviceKey = `${ip}|${userAgent.substring(0, 50)}`;
 
@@ -526,6 +522,10 @@ module.exports = function createFrontendPagesRouter({
                     `device-mgmt.js?v=${versions['device-mgmt.js'] || ASSET_VERSION}`
                 )
                 .replace(
+                    /landing\.js\?v=[^"&\s]+/g,
+                    `landing.js?v=${versions['landing.js'] || ASSET_VERSION}`
+                )
+                .replace(
                     /lazy-loading\.js\?v=[^"&\s]+/g,
                     `lazy-loading.js?v=${versions['lazy-loading.js'] || ASSET_VERSION}`
                 )
@@ -540,7 +540,8 @@ module.exports = function createFrontendPagesRouter({
                 .replace(
                     /\/sw\.js(\?v=[^"'\s>]+)?/g,
                     `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
-                );
+                )
+                .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
 
             res.setHeader('Cache-Control', 'no-cache');
             res.send(stamped);
@@ -613,21 +614,6 @@ module.exports = function createFrontendPagesRouter({
 
     /**
      * @swagger
-     * /promo.html:
-     *   get:
-     *     summary: Promotional page
-     *     description: Serves the promotional/marketing page
-     *     tags: ['Frontend']
-     *     responses:
-     *       200:
-     *         description: Promo HTML
-     */
-    router.get('/promo.html', (req, res) => {
-        res.sendFile(path.join(publicDir, 'promo.html'));
-    });
-
-    /**
-     * @swagger
      * /wallart:
      *   get:
      *     summary: Wallart display page
@@ -691,7 +677,8 @@ module.exports = function createFrontendPagesRouter({
                 .replace(
                     /\/sw\.js(\?v=[^"'\s>]+)?/g,
                     `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
-                );
+                )
+                .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
 
             // Inject debug viewer if enabled
             const finalHtml = injectDebugViewer(stamped, getConfig ? getConfig() : null);
@@ -721,11 +708,11 @@ module.exports = function createFrontendPagesRouter({
             const stamped = contents
                 .replace(
                     /screensaver\.css\?v=[^"&\s]+/g,
-                    `screensaver.css?v=${versions['screensaver.css'] || ASSET_VERSION}`
+                    `screensaver.css?v=${versions['screensaver/screensaver.css'] || ASSET_VERSION}`
                 )
                 .replace(
                     /screensaver\.js\?v=[^"&\s]+/g,
-                    `screensaver.js?v=${versions['screensaver.js'] || ASSET_VERSION}`
+                    `screensaver.js?v=${versions['screensaver/screensaver.js'] || ASSET_VERSION}`
                 )
                 .replace(
                     /device-mgmt\.js\?v=[^"&\s]+/g,
@@ -746,7 +733,8 @@ module.exports = function createFrontendPagesRouter({
                 .replace(
                     /\/sw\.js(\?v=[^"'\s>]+)?/g,
                     `/sw.js?v=${versions['sw.js'] || ASSET_VERSION}`
-                );
+                )
+                .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
 
             // Inject debug viewer if enabled
             const finalHtml = injectDebugViewer(stamped, getConfig ? getConfig() : null);

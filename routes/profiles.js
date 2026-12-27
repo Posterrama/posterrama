@@ -13,6 +13,15 @@ const profilesStore = require('../utils/profilesStore');
 const deviceStore = require('../utils/deviceStore');
 const wsHub = require('../utils/wsHub');
 const logger = require('../utils/logger');
+
+/** Say what is wrong with the name or settings in a request, or return null */
+function findInputError({ name, settings } = /** @type {any} */ ({})) {
+    if (name != null && typeof name !== 'string') return 'name must be text';
+    if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) {
+        return 'settings must be an object';
+    }
+    return null;
+}
 // const deepMerge = require('../utils/deep-merge'); // Reserved for future use
 
 /**
@@ -138,6 +147,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
     router.post('/', adminAuth, express.json(), async (req, res) => {
         try {
             const { id, name, description, settings } = req.body || {};
+            const problem = findInputError(req.body);
+            if (problem) return res.status(400).json({ error: problem });
             const profile = await profilesStore.createProfile({
                 id,
                 name,
@@ -198,6 +209,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
      */
     router.patch('/:id', adminAuth, express.json(), async (req, res) => {
         try {
+            const problem = findInputError(req.body);
+            if (problem) return res.status(400).json({ error: problem });
             const profile = await profilesStore.patchProfile(req.params.id, req.body || {});
             if (!profile) return res.status(404).json({ error: 'not_found' });
 

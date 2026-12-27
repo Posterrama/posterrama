@@ -29,9 +29,9 @@ describe('Timeout Configuration (Issue #7)', () => {
                 'processGracefulShutdown',
                 'serviceStop',
                 'serviceStart',
-                'serviceStartRace',
+                'serviceHealthy',
                 'jobQueueNext',
-                'mqttRepublish',
+                'mqttFirstConnect',
                 'deviceStateSync',
             ];
 
@@ -120,7 +120,7 @@ describe('Timeout Configuration (Issue #7)', () => {
             // Should use all three service management timeouts
             expect(content).toMatch(/getTimeout\(['"]serviceStop['"]\)/);
             expect(content).toMatch(/getTimeout\(['"]serviceStart['"]\)/);
-            expect(content).toMatch(/getTimeout\(['"]serviceStartRace['"]\)/);
+            expect(content).toMatch(/getTimeout\(['"]serviceHealthy['"]\)/);
 
             // Should NOT have hardcoded values in service methods
             const stopSection = content.match(/stop.*gracefully[\s\S]{0,200}setTimeout/i);
@@ -142,15 +142,6 @@ describe('Timeout Configuration (Issue #7)', () => {
             if (processNextSection) {
                 expect(processNextSection[0]).not.toMatch(/\b100\b/);
             }
-        });
-
-        test('mqttBridge.js should use config timeout', () => {
-            const content = fs.readFileSync(
-                path.join(__dirname, '../../utils/mqttBridge.js'),
-                'utf8'
-            );
-
-            expect(content).toMatch(/getTimeout\(['"]mqttRepublish['"]\)/);
         });
 
         test('capabilityRegistry.js should use config timeout', () => {
@@ -203,9 +194,9 @@ describe('Timeout Configuration (Issue #7)', () => {
             expect(configSource).toContain('processGracefulShutdown: 250');
             expect(configSource).toContain('serviceStop: 2000');
             expect(configSource).toContain('serviceStart: 3000');
-            expect(configSource).toContain('serviceStartRace: 5000');
+            expect(configSource).toContain('serviceHealthy: 90000');
             expect(configSource).toContain('jobQueueNext: 100');
-            expect(configSource).toContain('mqttRepublish: 500');
+            expect(configSource).toContain('mqttFirstConnect: 10000');
             expect(configSource).toContain('deviceStateSync: 100');
         });
     });

@@ -97,51 +97,58 @@ module.exports = function createConfigPublicRouter({
      *               message: 'Failed to retrieve configuration'
      *               statusCode: 500
      */
+    const NO_STORE = 'no-store, no-cache, must-revalidate, proxy-revalidate';
+
+    // Never serve cached config when the client explicitly asks to bypass caching
+    // (bootstraps and devices often set these to avoid stale mode/pin flashes).
+    const wantsFreshConfig = req => {
+        const nocache = req.query?.nocache;
+        const hasNoCacheQuery = nocache === '1' || nocache === 'true' || nocache === true;
+        const cc = String(req.headers['cache-control'] || '').toLowerCase();
+        const pragma = String(req.headers.pragma || '').toLowerCase();
+        const hasNoCacheHeader =
+            cc.includes('no-store') || cc.includes('no-cache') || pragma.includes('no-cache');
+        // Common cache-busters used by the frontend to guarantee freshness
+        const hasCacheBuster = req.query?._t !== undefined || req.query?.cb !== undefined;
+        return hasNoCacheQuery || hasNoCacheHeader || hasCacheBuster;
+    };
+
+    const serveCached = cacheMiddleware({
+        ttl: 30000, // 30 seconds
+        // Only the server may keep a copy; browsers and proxies always ask again
+        cacheControl: NO_STORE,
+        skipIf: wantsFreshConfig,
+        // Vary on device-identifying headers so cache doesn't bleed across devices
+        varyHeaders: [
+            'Accept-Encoding',
+            'User-Agent',
+            'X-Device-Id',
+            'X-Install-Id',
+            'X-Hardware-Id',
+        ],
+        // Include a device discriminator in the cache key for correctness
+        keyGenerator: req => {
+            const devPart = (
+                req.headers['x-device-id'] ||
+                req.headers['x-install-id'] ||
+                req.headers['x-hardware-id'] ||
+                ''
+            ).toString();
+            // The answer tells a device on the allow list that it is on there
+            const bypassPart = req.deviceBypass ? '#bypass' : '';
+            return `${req.method}:${req.originalUrl}${devPart ? `#${devPart}` : ''}${bypassPart}`;
+        },
+    });
+
     router.get(
         '/',
         // @ts-ignore - Express router overload issue with cacheMiddleware
         validateGetConfigQuery,
-        cacheMiddleware({
-            ttl: 30000, // 30 seconds
-            cacheControl: 'public, max-age=30',
-            // Vary on device-identifying headers so cache doesn't bleed across devices
-            varyHeaders: [
-                'Accept-Encoding',
-                'User-Agent',
-                'X-Device-Id',
-                'X-Install-Id',
-                'X-Hardware-Id',
-            ],
-            // Never serve cached config when the client explicitly asks to bypass caching
-            // (bootstraps and devices often set these to avoid stale mode/pin flashes).
-            skipIf: req => {
-                const nocache = req.query?.nocache;
-                const hasNoCacheQuery = nocache === '1' || nocache === 'true' || nocache === true;
-                const cc = String(req.headers['cache-control'] || '').toLowerCase();
-                const pragma = String(req.headers.pragma || '').toLowerCase();
-                const hasNoCacheHeader =
-                    cc.includes('no-store') ||
-                    cc.includes('no-cache') ||
-                    pragma.includes('no-cache');
-                // Common cache-busters used by the frontend to guarantee freshness
-                const hasCacheBuster = req.query?._t !== undefined || req.query?.cb !== undefined;
-                return hasNoCacheQuery || hasNoCacheHeader || hasCacheBuster;
-            },
-            // Include a device discriminator in the cache key for correctness
-            keyGenerator: req => {
-                const devPart = (
-                    req.headers['x-device-id'] ||
-                    req.headers['x-install-id'] ||
-                    req.headers['x-hardware-id'] ||
-                    ''
-                ).toString();
-                return `${req.method}:${req.originalUrl}${devPart ? `#${devPart}` : ''}`;
-            },
-        }),
+        serveCached,
         async (/** @type {ConfigRequest} */ req, res) => {
             // /get-config is dynamic per device/profile and should never be cached by the browser
             // or intermediary proxies. We may still do short server-side caching when allowed.
-            res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.set('Cache-Control', NO_STORE);
             res.set('Pragma', 'no-cache');
             res.set('Expires', '0');
 
@@ -239,7 +246,14 @@ module.exports = function createConfigPublicRouter({
                     clock: 100,
                     global: 100,
                 },
-                mediaServers: config.mediaServers || null,
+                // This answer is public: no addresses, user names or passwords
+                mediaServers: Array.isArray(config.mediaServers)
+                    ? config.mediaServers.map(({ name, type, enabled }) => ({
+                          name,
+                          type,
+                          enabled: enabled === true,
+                      }))
+                    : null,
                 localDirectory: config.localDirectory
                     ? {
                           enabled: config.localDirectory.enabled || false,
@@ -701,7 +715,7 @@ module.exports = function createConfigPublicRouter({
                 // ignore
             }
             // Prevent caching of config (important for profile-based settings)
-            res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.set('Cache-Control', NO_STORE);
             res.set('Pragma', 'no-cache');
             res.set('Expires', '0');
             res.json(safeObjToSend);

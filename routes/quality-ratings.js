@@ -28,6 +28,8 @@ module.exports = function createQualityRatingsRouter({
      *     summary: Get Plex qualities with content counts
      *     description: Retrieves available video qualities from Plex servers with item counts
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      */
     router.get(
         '/api/admin/plex-qualities-with-counts',
@@ -100,6 +102,8 @@ module.exports = function createQualityRatingsRouter({
      *     summary: Get Jellyfin qualities with content counts
      *     description: Retrieves available video qualities from Jellyfin servers with item counts
      *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
      */
     router.get(
         '/api/admin/jellyfin-qualities-with-counts',
