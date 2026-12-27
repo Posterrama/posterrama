@@ -1,6 +1,6 @@
 <div align="center">
   <img src="./public/logo.png" alt="Posterrama Logo" width="96">
-  
+
   <h1 style="margin-bottom: 5px; font-size: 56px; line-height: 1.05;">posterrama</h1>
   <p style="margin-top: 0;"><em>Transform your screens into personal galleries</em></p>
   <br>
@@ -80,7 +80,7 @@ _Different configurations showing the versatility of Cinema mode — from classi
 <figure>
   <img src="./screenshots/wallart.png" alt="Wallart Grid" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Wallart Mode: multi-poster grid with smooth animations</em></figcaption>
-  
+
 </figure>
 
 Display a beautiful grid of posters, updating dynamically with new content. Choose between a full grid or a hero+grid layout (one large featured poster with a 4x4 grid). Posters slide in smoothly, and you can choose between preset grid sizes.
@@ -94,13 +94,13 @@ Display a beautiful grid of posters, updating dynamically with new content. Choo
 <figure>
   <img src="./screenshots/wallart_hero.png" alt="Wallart Hero + Grid" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Hero+Grid layout variant</em></figcaption>
-  
+
 </figure>
 
 <figure>
   <img src="./screenshots/movie_director_card.png" alt="Movie Director Card" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Director Cards: cinematic split-screen featuring director portraits with their filmography</em></figcaption>
-  
+
 </figure>
 
 **Games Mode** — Display your game collection from RomM in Wallart. Games mode showcases your retro and modern game covers with the same beautiful grid layouts and animations.
@@ -108,7 +108,7 @@ Display a beautiful grid of posters, updating dynamically with new content. Choo
 <figure>
   <img src="./screenshots/games_mode.png" alt="Games Only Mode" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Games-only mode: showcase your retro and modern game collection from RomM</em></figcaption>
-  
+
 </figure>
 
 **Music Mode** — Transform your Wallart display into an album art gallery. Music mode integrates with your Plex music library to showcase square album covers in beautiful grid layouts with customizable metadata overlays.
@@ -116,13 +116,13 @@ Display a beautiful grid of posters, updating dynamically with new content. Choo
 <figure>
   <img src="./screenshots/music_artist_card.png" alt="Music Mode - Artist Cards" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Artist Cards display: full-screen artist photos with album covers and metadata</em></figcaption>
-  
+
 </figure>
 
 <figure>
   <img src="./screenshots/music_covers.png" alt="Music Mode - Album Covers" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Album covers grid: clean, minimal display focused on artwork</em></figcaption>
-  
+
 </figure>
 
 **Key features:**
@@ -144,7 +144,7 @@ Display a beautiful grid of posters, updating dynamically with new content. Choo
   <figcaption style="text-align:left; color:#6a6a6a;"><em>
     Screensaver Mode feels like a living poster wall—bold artwork gliding in and out, always fresh and cinematic.
   </em></figcaption>
-  
+
 </figure>
 
 Turn any screen into a cinematic slideshow. Enjoy smooth, full-screen poster transitions from your own collection. Choose from multiple animation types (fade, slide, zoom, flip, and more) and set the interval for how often posters change. Perfect for ambiance, parties, or just showing off your taste.
@@ -184,7 +184,7 @@ Posterpacks are **portable, self-contained ZIP bundles** that package artwork + 
 <figure>
   <img src="./screenshots/dashboard.png" alt="Admin Dashboard" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>At‑a‑glance status, KPIs, recent activity, and quick actions</em></figcaption>
-  
+
 </figure>
 
 Get a clear overview of your setup the moment you sign in. The Dashboard highlights system health, key metrics, recent events, connected devices, and quick links to common tasks — so you can spot issues and act fast.
@@ -196,7 +196,7 @@ Get a clear overview of your setup the moment you sign in. The Dashboard highlig
 <figure>
   <img src="./screenshots/media_sources.png" alt="Media Sources" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Connect your media sources easily</em></figcaption>
-  
+
 </figure>
 
 Connect your Plex or Jellyfin / Emby server, add popular sources like TMDB, or showcase your game collection from RomM. Your collection is always up to date.
@@ -220,7 +220,7 @@ Local library: Add your own artwork with a simple upload—posters, cinematic ba
 <figure>
   <img src="./screenshots/display_settings.png" alt="Display Settings" width="740">
   <figcaption style="text-align:left; color:#6a6a6a;"><em>Fine-tune your display settings</em></figcaption>
-  
+
 </figure>
 
 - Realtime preview — see changes instantly while you configure. Most settings hot‑reload without a restart; the display updates live as you tweak options.
