@@ -6014,14 +6014,6 @@ const secretFields = createSecretFields({
                 if (p.displayStyle) setMusicVal('displayStyle', p.displayStyle, ['change']);
                 if (p.animation) setMusicVal('animation', p.animation, ['change']);
                 if (p.density) setMusicVal('density', p.density, ['change']);
-                if (typeof p.showArtist === 'boolean')
-                    setMusicVal('showArtist', p.showArtist, ['change']);
-                if (typeof p.showAlbumTitle === 'boolean')
-                    setMusicVal('showAlbumTitle', p.showAlbumTitle, ['change']);
-                if (typeof p.showYear === 'boolean')
-                    setMusicVal('showYear', p.showYear, ['change']);
-                if (typeof p.showGenre === 'boolean')
-                    setMusicVal('showGenre', p.showGenre, ['change']);
                 applySummary();
                 try {
                     window.__displayPreviewInit && (window.__forcePreviewUpdate?.() || 0);
@@ -6035,10 +6027,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'vinyl-spin',
                     density: 'medium',
-                    showArtist: false,
-                    showAlbumTitle: false,
-                    showYear: false,
-                    showGenre: false,
                 })
             );
 
@@ -6047,10 +6035,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'artist-cards',
                     animation: 'crossfade',
                     density: 'low',
-                    showArtist: true,
-                    showAlbumTitle: true,
-                    showYear: true,
-                    showGenre: true,
                 })
             );
 
@@ -6059,10 +6043,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'flip',
                     density: 'ludicrous',
-                    showArtist: false,
-                    showAlbumTitle: false,
-                    showYear: false,
-                    showGenre: false,
                 })
             );
 
@@ -6071,10 +6051,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'crossfade',
                     density: 'low',
-                    showArtist: false,
-                    showAlbumTitle: false,
-                    showYear: false,
-                    showGenre: false,
                 })
             );
 
@@ -6083,10 +6059,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'crossfade',
                     density: 'low',
-                    showArtist: true,
-                    showAlbumTitle: true,
-                    showYear: true,
-                    showGenre: true,
                 })
             );
 
@@ -6095,10 +6067,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'slide-fade',
                     density: 'high',
-                    showArtist: false,
-                    showAlbumTitle: false,
-                    showYear: false,
-                    showGenre: false,
                 })
             );
 
@@ -6107,10 +6075,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'vinyl-spin',
                     density: 'medium',
-                    showArtist: true,
-                    showAlbumTitle: true,
-                    showYear: true,
-                    showGenre: true,
                 })
             );
 
@@ -6119,10 +6083,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'crossfade',
                     density: 'high',
-                    showArtist: false,
-                    showAlbumTitle: false,
-                    showYear: false,
-                    showGenre: false,
                 })
             );
 
@@ -6131,10 +6091,6 @@ const secretFields = createSecretFields({
                     displayStyle: 'covers-only',
                     animation: 'vinyl-spin',
                     density: 'medium',
-                    showArtist: true,
-                    showAlbumTitle: true,
-                    showYear: true,
-                    showGenre: false,
                 })
             );
         } catch (_) {
@@ -6175,7 +6131,6 @@ const secretFields = createSecretFields({
                 enabled: nowPlayingEnabled,
                 priority: val('cinemaNowPlayingPriority') || 'first',
                 filterUser: val('cinemaNowPlayingFilterUser') || '',
-                fallbackToRotation: true, // Always enabled
                 updateIntervalSeconds: val('cinemaNowPlayingInterval') || 15,
             };
 

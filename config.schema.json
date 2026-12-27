@@ -24,7 +24,14 @@
         "backgroundRefreshMinutes": {
             "description": "How often (in minutes) the entire media library is re-fetched. 0 to disable.",
             "type": "integer",
-            "anyOf": [{ "enum": [0] }, { "minimum": 5 }],
+            "anyOf": [
+                {
+                    "enum": [0]
+                },
+                {
+                    "minimum": 5
+                }
+            ],
             "default": 60
         },
         "showClearLogo": {
@@ -306,38 +313,6 @@
                             "default": "high",
                             "description": "Grid density for music mode (affects number of albums shown)"
                         },
-                        "gridSize": {
-                            "type": "string",
-                            "enum": ["3x3", "4x4", "5x5", "6x6"],
-                            "default": "4x4",
-                            "description": "Grid size for album layout (square grids only)"
-                        },
-                        "layout": {
-                            "type": "string",
-                            "enum": ["grid", "hero-grid"],
-                            "default": "grid",
-                            "description": "Layout type: grid (uniform) or hero-grid (1 large + 16 small)"
-                        },
-                        "showArtist": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Show artist name overlay"
-                        },
-                        "showAlbumTitle": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Show album title"
-                        },
-                        "showYear": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Show release year"
-                        },
-                        "showGenre": {
-                            "type": "boolean",
-                            "default": false,
-                            "description": "Show genre tag"
-                        },
                         "artistRotationSeconds": {
                             "type": "integer",
                             "minimum": 10,
@@ -509,7 +484,7 @@
                         "hideAllUI": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Hide all UI elements (header, footer, specs, etc.)"
+                            "description": "Show only the poster, without header, footer and badges"
                         }
                     },
                     "additionalProperties": false,
@@ -996,12 +971,6 @@
                             "default": "",
                             "description": "When priority is 'user', only show sessions from this Plex username"
                         },
-                        "fallbackToRotation": {
-                            "type": "boolean",
-                            "default": true,
-                            "const": true,
-                            "description": "Always fall back to normal rotation when no active sessions (fixed behavior)"
-                        },
                         "updateIntervalSeconds": {
                             "type": "integer",
                             "minimum": 5,
@@ -1084,7 +1053,6 @@
                         "enabled": false,
                         "priority": "first",
                         "filterUser": "",
-                        "fallbackToRotation": true,
                         "updateIntervalSeconds": 15,
                         "timelineBorder": {
                             "enabled": false,
@@ -1344,22 +1312,12 @@
                     "type": "object",
                     "description": "Metadata display toggles",
                     "properties": {
-                        "enabled": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Enable metadata display"
-                        },
                         "opacity": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 100,
                             "default": 80,
                             "description": "Metadata opacity percentage"
-                        },
-                        "showTitle": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Display movie/series title"
                         },
                         "showYear": {
                             "type": "boolean",
@@ -1405,12 +1363,6 @@
                             "type": "boolean",
                             "default": false,
                             "description": "Display studio/production company logo"
-                        },
-                        "position": {
-                            "type": "string",
-                            "enum": ["bottom", "overlay"],
-                            "default": "bottom",
-                            "description": "Metadata position: bottom (under poster), overlay (on poster)"
                         },
                         "layout": {
                             "type": "string",
@@ -1476,9 +1428,7 @@
                     },
                     "additionalProperties": false,
                     "default": {
-                        "enabled": true,
                         "opacity": 80,
-                        "showTitle": true,
                         "showYear": true,
                         "showRuntime": true,
                         "showRating": true,
@@ -1488,7 +1438,6 @@
                         "showCast": false,
                         "showPlot": false,
                         "showStudioLogo": false,
-                        "position": "bottom",
                         "layout": "comfortable",
                         "specs": {
                             "showResolution": true,
@@ -1544,12 +1493,6 @@
                                     "default": true,
                                     "description": "Loop trailer when it ends"
                                 },
-                                "quality": {
-                                    "type": "string",
-                                    "enum": ["default", "hd1080", "hd720", "large", "medium"],
-                                    "default": "default",
-                                    "description": "YouTube playback quality (default=auto, hd1080=1080p, hd720=720p, large=480p, medium=360p)"
-                                },
                                 "autohide": {
                                     "type": "string",
                                     "enum": [
@@ -1575,19 +1518,7 @@
                                         "10min"
                                     ],
                                     "default": "never",
-                                    "description": "Re-show trailer after specified time (only applies if autohide is not 'never')"
-                                },
-                                "autoplay": {
-                                    "type": "boolean",
-                                    "default": true,
-                                    "description": "Automatically start playing trailer when loaded"
-                                },
-                                "height": {
-                                    "type": "integer",
-                                    "minimum": 10,
-                                    "maximum": 100,
-                                    "default": 30,
-                                    "description": "Trailer player height as percentage of screen height"
+                                    "description": "When a hidden trailer returns: after this time, or with the next poster ('never' and 'nextposter')"
                                 }
                             },
                             "additionalProperties": false
@@ -1635,9 +1566,7 @@
                         "showAwardsBadge": false,
                         "trailer": {
                             "enabled": false,
-                            "autoplay": true,
-                            "muted": true,
-                            "height": 30
+                            "muted": true
                         },
                         "qrCode": {
                             "enabled": false,
@@ -1690,7 +1619,6 @@
                     "enabled": false,
                     "priority": "first",
                     "filterUser": "",
-                    "fallbackToRotation": true,
                     "updateIntervalSeconds": 15
                 },
                 "rotationIntervalMinutes": 5,
@@ -2007,9 +1935,15 @@
                         "type": "object",
                         "description": "RomM: which games to show.",
                         "properties": {
-                            "favouritesOnly": { "type": "boolean" },
-                            "playableOnly": { "type": "boolean" },
-                            "excludeUnidentified": { "type": "boolean" }
+                            "favouritesOnly": {
+                                "type": "boolean"
+                            },
+                            "playableOnly": {
+                                "type": "boolean"
+                            },
+                            "excludeUnidentified": {
+                                "type": "boolean"
+                            }
                         },
                         "additionalProperties": false
                     },

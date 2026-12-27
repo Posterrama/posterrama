@@ -1403,6 +1403,10 @@
                           </div>
                           <div class="slider-percentage" data-target="cinema.globalEffects.brightness">100%</div>
                         </div>
+                        <div class="form-row">
+                          <label for="cinemaPosterOnly">Poster only</label>
+                          <label class="checkbox" for="cinemaPosterOnly"><input type="checkbox" id="cinemaPosterOnly" /><span class="checkmark"></span><span>Hide all text and badges</span></label>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1447,6 +1451,18 @@
                             </select>
                             <span class="select-caret" aria-hidden="true">▾</span>
                           </div>
+                        </div>
+                        <div class="form-row">
+                          <label for="cinemaAmbilightEnabled">Glow around the poster</label>
+                          <label class="checkbox" for="cinemaAmbilightEnabled"><input type="checkbox" id="cinemaAmbilightEnabled" /><span class="checkmark"></span><span>In the color of the poster</span></label>
+                        </div>
+                        <div class="form-row cinema-conditional-row" id="cinemaAmbilightStrengthRow">
+                          <label for="cinemaAmbilightStrength">Glow strength</label>
+                          <div class="modern-slider">
+                            <input type="range" id="cinemaAmbilightStrength" min="0" max="100" step="5" value="60" />
+                            <div class="slider-bar"><div class="fill"></div></div>
+                          </div>
+                          <div class="slider-percentage" data-target="cinema.ambilight.strength">60%</div>
                         </div>
                         <!-- Background Color - Component Container -->
                         <div id="cinema-background-color-picker-container" class="cinema-conditional-row" style="grid-column: 1 / -1;"></div>
@@ -1626,6 +1642,8 @@
                           <label class="checkbox" for="cinemaShowGenre"><input type="checkbox" id="cinemaShowGenre" /><span class="checkmark"></span><span>Genre</span></label>
                           <label class="checkbox" for="cinemaShowDirector"><input type="checkbox" id="cinemaShowDirector" /><span class="checkmark"></span><span>Director</span></label>
                           <label class="checkbox" for="cinemaShowStudioLogo"><input type="checkbox" id="cinemaShowStudioLogo" /><span class="checkmark"></span><span>Studio</span></label>
+                          <label class="checkbox" for="cinemaShowCast"><input type="checkbox" id="cinemaShowCast" /><span class="checkmark"></span><span>Cast</span></label>
+                          <label class="checkbox" for="cinemaShowPlot"><input type="checkbox" id="cinemaShowPlot" /><span class="checkmark"></span><span>Plot</span></label>
                         </div>
                         
                         <div class="cinema-section-header">Technical Specs</div>
@@ -1714,19 +1732,6 @@
                               </div>
                             </div>
                             <div class="form-row">
-                              <label for="cinemaTrailerQuality">Quality</label>
-                              <div class="select-wrap has-caret">
-                                <select id="cinemaTrailerQuality">
-                                  <option value="default">Auto</option>
-                                  <option value="hd1080">1080p (Full HD)</option>
-                                  <option value="hd720">720p (HD)</option>
-                                  <option value="large">480p</option>
-                                  <option value="medium">360p</option>
-                                </select>
-                                <span class="select-caret" aria-hidden="true">▾</span>
-                              </div>
-                            </div>
-                            <div class="form-row">
                               <label for="cinemaTrailerAutohide">Autohide after</label>
                               <div class="select-wrap has-caret">
                                 <select id="cinemaTrailerAutohide">
@@ -1745,8 +1750,7 @@
                               <label for="cinemaTrailerReshow">Re-show after</label>
                               <div class="select-wrap has-caret">
                                 <select id="cinemaTrailerReshow">
-                                  <option value="never">Never</option>
-                                  <option value="nextposter">Next poster</option>
+                                  <option value="never">Next poster</option>
                                   <option value="1min">1 minute</option>
                                   <option value="2min">2 minutes</option>
                                   <option value="5min">5 minutes</option>

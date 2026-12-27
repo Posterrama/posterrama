@@ -694,6 +694,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .cinema-movie-director,
+.cinema-movie-cast,
+.cinema-movie-plot,
 .cinema-movie-studio {
     font-size: calc(0.8 * var(--fu));
     color: rgba(255, 255, 255, 0.7);
@@ -701,9 +703,17 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .cinema-movie-director .label,
+.cinema-movie-cast .label,
 .cinema-movie-studio .label {
     color: rgba(255, 255, 255, 0.5);
     margin-right: calc(0.2 * var(--fu));
+}
+
+/* A line of its own, of a width that reads well */
+.cinema-movie-plot {
+    flex: 0 1 100%;
+    max-width: 60em;
+    line-height: 1.35;
 }
 
 /* Specs Footer - HORIZONTAL */
@@ -752,6 +762,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-compact .cinema-movie-director,
+.layout-compact .cinema-movie-cast,
+.layout-compact .cinema-movie-plot,
 .layout-compact .cinema-movie-studio {
     font-size: calc(0.65 * var(--fu));
 }
@@ -797,6 +809,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-comfortable .cinema-movie-director,
+.layout-comfortable .cinema-movie-cast,
+.layout-comfortable .cinema-movie-plot,
 .layout-comfortable .cinema-movie-studio {
     font-size: calc(0.75 * var(--fu));
 }
@@ -841,6 +855,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-spacious .cinema-movie-director,
+.layout-spacious .cinema-movie-cast,
+.layout-spacious .cinema-movie-plot,
 .layout-spacious .cinema-movie-studio {
     font-size: calc(0.85 * var(--fu));
 }
@@ -1069,28 +1085,23 @@ body[data-orientation='portrait-flipped'] #poster {
     left: 0;
     width: 100%;
     height: 100%;
-    z-index: -1;
+    /* Above the background and its effects, below the poster */
+    z-index: 3;
     pointer-events: none;
 }
 
+/* A little larger than the poster, so the light comes out from behind it on all sides */
 .cinema-ambilight::before {
     content: '';
     position: absolute;
-    top: 50%;
+    top: calc(var(--poster-top, 0px) + var(--poster-height, 100vh) / 2);
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 37.5rem;
-    height: 56.25rem;
-    background: radial-gradient(
-        circle,
-        var(--ambilight-color, rgba(255, 255, 255, 0.3)) 0%,
-        transparent 70%
-    );
-    filter: blur(80px);
-    opacity: var(--ambilight-strength, 0.5);
-    transition:
-        background 0.5s ease,
-        opacity 0.5s ease;
+    width: calc(var(--poster-width, 66vh) * 1.08);
+    height: calc(var(--poster-height, 100vh) * 1.04);
+    background: var(--ambilight-color, transparent);
+    filter: blur(8vmin);
+    transition: background 0.5s ease;
 }
 
 /* =================================================================
@@ -1225,8 +1236,9 @@ body.cinema-bg-solid {
     background: var(--cinema-bg-color);
 }
 
+/* The body has the color; the glow is between the two */
 body.cinema-bg-solid #info-container {
-    background: var(--cinema-bg-color);
+    background: transparent;
 }
 
 /* Blurred poster background */
@@ -1835,7 +1847,7 @@ body.cinema-overlay-vintage #poster::after {
             rgba(0, 0, 0, 0.6) 100%
         ),
         /* Vertical scratches */
-            linear-gradient(
+        linear-gradient(
                 90deg,
                 transparent 0%,
                 transparent 15%,
@@ -1859,7 +1871,7 @@ body.cinema-overlay-vintage #poster::after {
                 transparent 100%
             ),
         /* Dust spots */
-            radial-gradient(
+        radial-gradient(
                 circle at 23% 15%,
                 rgba(0, 0, 0, 0.15) 0%,
                 rgba(0, 0, 0, 0.15) 1px,
@@ -1902,7 +1914,7 @@ body.cinema-overlay-vintage #poster::after {
             transparent 1px
         ),
         /* Hair/fiber marks */
-            linear-gradient(
+        linear-gradient(
                 175deg,
                 transparent 0%,
                 transparent 42%,
@@ -2722,6 +2734,14 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
     color: #f5c518;
 }
 
+/* Only the poster */
+body.cinema-poster-only .cinema-rating-badge,
+body.cinema-poster-only .cinema-watch-providers,
+body.cinema-poster-only .cinema-awards-badge,
+body.cinema-poster-only .cinema-qr-code {
+    display: none !important;
+}
+
 /* Watch Providers */
 .cinema-watch-providers {
     position: fixed;
@@ -2763,6 +2783,12 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
     border-radius: 0.375rem;
     object-fit: contain;
     background: white;
+}
+
+.cinema-watch-providers .providers-source {
+    font-size: 0.65rem;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: var(--cinema-font-family, sans-serif);
 }
 
 /* Awards Badge */

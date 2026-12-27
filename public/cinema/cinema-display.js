@@ -122,7 +122,8 @@
             showGenre: false,
             showDirector: false,
             showStudioLogo: false,
-            position: 'bottom', // bottom, side, overlay
+            showCast: false,
+            showPlot: false,
             specs: {
                 showResolution: true,
                 showAudio: true,
@@ -155,6 +156,7 @@
             tintColor: '#ff6b00', // Custom tint color when colorFilter='tint'
             contrast: 100, // 50-150
             brightness: 100, // 50-150
+            hideAllUI: false, // only the poster, without text and badges
         },
     };
 
@@ -192,8 +194,8 @@
             // On a screen that is wider than 2:3 there are no natural bars above and below the
             // poster: make room for the header and footer
             const minBar = Math.round(Math.min(vw, vh) * 0.11);
-            const minTop = cinemaConfig.header?.enabled ? minBar : 0;
-            const minBottom = cinemaConfig.footer?.enabled ? minBar : 0;
+            const minTop = headerShown() ? minBar : 0;
+            const minBottom = footerShown() ? minBar : 0;
             // Poster native aspect ratio is 2:3 (width:height)
             const posterHeightByWidth = Math.round(vw * 1.5);
             const posterHeight = Math.min(vh - minTop - minBottom, posterHeightByWidth);
@@ -270,6 +272,17 @@
             footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
             if (fits()) return;
         }
+    }
+
+    // "Poster only" leaves the space of the header and footer to the poster
+    function posterOnly() {
+        return cinemaConfig.globalEffects?.hideAllUI === true;
+    }
+    function headerShown() {
+        return !!cinemaConfig.header?.enabled && !posterOnly();
+    }
+    function footerShown() {
+        return !!cinemaConfig.footer?.enabled && !posterOnly();
     }
 
     // ===== Utility Functions =====
@@ -541,7 +554,7 @@
     // ===== Cinema Header =====
     function createHeader(options = {}) {
         const { restartEntranceAnimation = false } = options;
-        if (!cinemaConfig.header.enabled) {
+        if (!headerShown()) {
             if (headerEl) {
                 headerEl.remove();
                 headerEl = null;
@@ -683,8 +696,23 @@
     }
 
     // ===== Cinema Footer =====
+    // The first actors. Sources give names, or objects with a name.
+    function castNames(media) {
+        return (Array.isArray(media.cast) ? media.cast : [])
+            .map(person => (typeof person === 'string' ? person : person?.name))
+            .filter(Boolean)
+            .slice(0, 3);
+    }
+
+    // The first two sentences of the plot
+    function shortPlot(media) {
+        const text = String(media.overview || media.summary || '').trim();
+        const sentences = text.match(/[^.!?]+[.!?]+(?=\s|$)/g);
+        return sentences ? sentences.slice(0, 2).join('').trim() : text;
+    }
+
     function createFooter(currentMedia) {
-        if (!cinemaConfig.footer.enabled) {
+        if (!footerShown()) {
             if (footerEl) {
                 footerEl.remove();
                 footerEl = null;
@@ -865,8 +893,24 @@
                 hasMovieInfo = true;
             }
 
-            if (hasMovieInfo) {
-                footerEl.appendChild(movieInfoDiv);
+            // Cast
+            const cast = meta.showCast ? castNames(currentMedia) : [];
+            if (cast.length > 0) {
+                const castEl = document.createElement('div');
+                castEl.className = 'cinema-movie-cast';
+                castEl.innerHTML = `<span class="label">Cast:</span> ${escapeHtml(cast.join(', '))}`;
+                movieInfoDiv.appendChild(castEl);
+                hasMovieInfo = true;
+            }
+
+            // Plot
+            const plot = meta.showPlot ? shortPlot(currentMedia) : '';
+            if (plot) {
+                const plotEl = document.createElement('div');
+                plotEl.className = 'cinema-movie-plot';
+                plotEl.textContent = plot;
+                movieInfoDiv.appendChild(plotEl);
+                hasMovieInfo = true;
             }
 
             // ===== Technical Specs Section =====
@@ -1140,7 +1184,8 @@
     function createAmbilight() {
         if (!cinemaConfig.ambilight.enabled) {
             if (ambilightEl) {
-                ambilightEl.classList.remove('active');
+                ambilightEl.remove();
+                ambilightEl = null;
             }
             return;
         }
@@ -1477,7 +1522,8 @@
         }
 
         const reshow = trailerConfig.reshow || 'never';
-        if (reshow === 'never' || reshow === 'nextposter') return;
+        // Without a time the trailer returns with the next poster
+        if (reshow === 'never') return;
 
         // Time-based reshow
         const timeMatch = reshow.match(/^(\d+)min$/);
@@ -1655,7 +1701,6 @@
                 window.Core?.isPreviewMode?.() ||
                 false;
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
-            const quality = trailerConfig.quality || 'default';
 
             // Create YouTube player using the API with unique player ID
             // Note: Autoplay with sound requires browser flag: chrome://flags/#autoplay-policy → "No user gesture is required"
@@ -1686,15 +1731,6 @@
                                 document.querySelectorAll('.cinema-trailer-overlay').length,
                         });
                         log('YouTube player ready');
-                        // Set playback quality if specified
-                        if (quality && quality !== 'default') {
-                            try {
-                                event.target.setPlaybackQuality(quality);
-                                log('Trailer quality set', { quality });
-                            } catch (e) {
-                                log('Could not set trailer quality', { error: e.message });
-                            }
-                        }
                         event.target.playVideo();
                         // Fade in the trailer overlay smoothly
                         if (token === trailerToken && trailerEl) {
@@ -1944,7 +1980,9 @@
 
     // ===== Watch Providers (Promotional) =====
     let watchProvidersEl = null;
-    function createWatchProviders(media) {
+    let watchProvidersToken = 0;
+    async function createWatchProviders(media) {
+        const token = ++watchProvidersToken;
         const promo = cinemaConfig.promotional || {};
 
         // Remove existing element
@@ -1957,12 +1995,20 @@
             return;
         }
 
-        // Get watch providers from media (if available from TMDB enrichment)
-        const providers = media.watchProviders || media.streamingServices || [];
+        const tmdb = getTmdbRef(media);
+        if (!tmdb) return;
 
-        if (!providers || providers.length === 0) {
-            return;
+        let providers;
+        try {
+            const response = await fetch(
+                `/get-watch-providers?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
+            );
+            providers = (await response.json()).providers;
+        } catch (e) {
+            log('Watch providers fetch failed', { error: e.message });
         }
+        // Another poster has come on screen in the meantime
+        if (token !== watchProvidersToken || !providers?.length) return;
 
         watchProvidersEl = document.createElement('div');
         watchProvidersEl.className = 'cinema-watch-providers';
@@ -1981,16 +2027,21 @@
             if (provider.logo) {
                 const img = document.createElement('img');
                 img.src = provider.logo;
-                img.alt = provider.name || 'Streaming service';
-                img.loading = 'lazy';
+                img.alt = provider.name;
                 providerEl.appendChild(img);
             } else {
-                providerEl.textContent = provider.name || provider;
+                providerEl.textContent = provider.name;
             }
             providersList.appendChild(providerEl);
         });
 
         watchProvidersEl.appendChild(providersList);
+
+        // TMDB requires this credit wherever the data is shown
+        const source = document.createElement('span');
+        source.className = 'providers-source';
+        source.textContent = 'Source: JustWatch';
+        watchProvidersEl.appendChild(source);
         document.body.appendChild(watchProvidersEl);
         log('Watch providers created', { count: providers.length });
     }
@@ -2665,6 +2716,7 @@
                         bg.mode === 'ambient' ||
                         bg.mode === 'blurred' ||
                         needsTonSurTon ||
+                        cinemaConfig.ambilight.enabled ||
                         timelineUsesPosterColor())
                 ) {
                     // Prefer sampling a low-res thumbnail when available for faster stabilization.
@@ -2684,6 +2736,7 @@
 
                 // Set gradient/ambient colors - create a darker variant for smooth gradient
                 root.style.setProperty('--cinema-ambient-color', dominantColor);
+                root.style.setProperty('--ambilight-color', dominantColor);
                 // Create darker variant of the color
                 const darkerColor = createDarkerColor(dominantColor);
                 root.style.setProperty('--cinema-ambient-color-dark', darkerColor);
@@ -2988,6 +3041,8 @@
             document.body.classList.remove('cinema-tint-active');
         }
 
+        document.body.classList.toggle('cinema-poster-only', posterOnly());
+
         // Apply combined filter to document
         const filterValue = filters.length > 0 ? filters.join(' ') : 'none';
         root.style.setProperty('--cinema-global-filter', filterValue);
@@ -3063,7 +3118,7 @@
         // Skip initial header creation if ton-sur-ton is enabled - it will be created
         // in updateCinemaDisplay() with proper background colors from the poster
         // But still add the body class for layout purposes
-        if (cinemaConfig.header?.enabled) {
+        if (headerShown()) {
             document.body.classList.add('cinema-header-active');
         }
         if (!cinemaConfig.header?.typography?.tonSurTon) {
@@ -3381,7 +3436,7 @@
 
         // Update header - always refresh when media changes for context-aware headers
         // Also needed if ton-sur-ton is enabled (needs effectiveBgColor from background)
-        if (cinemaConfig.header?.enabled) {
+        if (headerShown()) {
             createHeader({ restartEntranceAnimation: true });
         }
 
@@ -3394,11 +3449,6 @@
         createWatchProviders(cinemaMedia);
         createAwardsBadge(cinemaMedia);
         createTrailerOverlay(cinemaMedia);
-
-        // Update ambilight based on poster colors
-        if (cinemaConfig.ambilight.enabled && media && media.dominantColor) {
-            updateAmbilightColor(media.dominantColor);
-        }
 
         // Trigger immediate heartbeat to reflect new media
         triggerLiveBeat();
@@ -3517,23 +3567,6 @@
         };
     }
 
-    // ===== Update Ambilight Color =====
-    function updateAmbilightColor(color) {
-        if (!ambilightEl) return;
-
-        // Apply dominant color as a subtle glow
-        const gradient = `radial-gradient(
-            ellipse at center,
-            ${color}20 0%,
-            ${color}10 30%,
-            transparent 60%
-        )`;
-
-        ambilightEl.style.background = gradient;
-
-        log('Ambilight color updated', { color });
-    }
-
     // ===== Load Cinema Configuration =====
     async function loadCinemaConfig() {
         try {
@@ -3600,11 +3633,6 @@
         startRotation();
     }
 
-    function rotationAllowed() {
-        const nowPlaying = cinemaConfig.nowPlaying;
-        return !nowPlaying?.enabled || nowPlaying.fallbackToRotation !== false;
-    }
-
     // Serialize the parts of the config that are rendered separately, to detect what changed
     function snapshotConfig() {
         const nowPlaying = cinemaConfig.nowPlaying || {};
@@ -3622,6 +3650,7 @@
             background: cinemaConfig.background,
             metadata: cinemaConfig.metadata,
             globalEffects: cinemaConfig.globalEffects,
+            posterOnly: posterOnly(),
             qrCode,
             trailer,
             promoBadges,
@@ -3667,7 +3696,7 @@
                 restartDisplayMode(wasNowPlaying);
             } else if (changed.rotation) {
                 if (nowPlayingRotationTimer) startNowPlayingRotation();
-                else if (currentMedia && rotationAllowed()) startRotation();
+                else if (currentMedia) startRotation();
             }
         }
 
@@ -3677,6 +3706,8 @@
         }
 
         if (changed.globalEffects) applyGlobalEffects();
+        // Everything that "poster only" shows or hides
+        if (changed.posterOnly) changed.header = changed.footer = true;
         if (changed.header || changed.footer || changed.metadata) applyTypographySettings();
         if (changed.poster) applyPosterSettings();
 
@@ -3684,7 +3715,8 @@
         const frameColorMode = cinemaConfig.poster.frameColorMode;
         const needsFrameColor = changed.poster && frameColorMode && frameColorMode !== 'custom';
         const needsTimelineColor = changed.timelineBorder && timelineUsesPosterColor();
-        if (changed.background || needsFrameColor || needsTimelineColor) {
+        const needsGlowColor = changed.ambilight && cinemaConfig.ambilight.enabled;
+        if (changed.background || needsFrameColor || needsTimelineColor || needsGlowColor) {
             await applyBackgroundSettings(currentMedia);
         }
 
@@ -3694,7 +3726,7 @@
 
         if (changed.header || (changed.background && headerTonal)) {
             createHeader();
-            if (!cinemaConfig.header.enabled) updatePosterLayout();
+            if (!headerShown()) updatePosterLayout();
         }
         if (media && (changed.footer || changed.metadata || (changed.background && footerTonal))) {
             createFooter(media);
@@ -3702,9 +3734,6 @@
 
         if (changed.ambilight) {
             createAmbilight();
-            if (currentMedia && currentMedia.dominantColor) {
-                updateAmbilightColor(currentMedia.dominantColor);
-            }
         }
 
         if (media) {
@@ -4699,12 +4728,11 @@
                 // Apply fallback behavior if:
                 // 1. Was previously showing Now Playing and sessions ended, OR
                 // 2. This is the first check and there are no sessions (initial fallback)
-                if ((wasActive || isFirstCheck) && nowPlayingConfig.fallbackToRotation !== false) {
+                if (wasActive || isFirstCheck) {
                     log('FALLBACK TO ROTATION', {
                         source: 'checkNowPlaying fallback',
                         wasActive,
                         isFirstCheck,
-                        fallbackToRotation: nowPlayingConfig.fallbackToRotation,
                         queueLength: mediaQueue.length,
                         timestamp: new Date().toISOString(),
                     });

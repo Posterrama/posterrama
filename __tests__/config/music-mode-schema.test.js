@@ -20,24 +20,7 @@ describe('Music Mode Config Schema', () => {
                 enabled: true,
                 displayStyle: 'covers-only',
                 animation: 'vinyl-spin',
-                gridSize: '4x4',
-                layout: 'grid',
-                showArtist: true,
-                showAlbumTitle: true,
-                showYear: true,
-                showGenre: false,
-            };
-
-            const validate = ajv.compile(musicModeSchema);
-            const valid = validate(config);
-            expect(valid).toBe(true);
-        });
-
-        test('accepts hero-grid layout', () => {
-            const config = {
-                enabled: true,
-                layout: 'hero-grid',
-                gridSize: '4x4',
+                density: 'medium',
             };
 
             const validate = ajv.compile(musicModeSchema);
@@ -75,36 +58,10 @@ describe('Music Mode Config Schema', () => {
             }
         });
 
-        test('accepts all grid sizes', () => {
-            const sizes = ['3x3', '4x4', '5x5', '6x6'];
-
-            for (const gridSize of sizes) {
-                const config = {
-                    enabled: true,
-                    gridSize,
-                };
-
-                const validate = ajv.compile(musicModeSchema);
-                const valid = validate(config);
-                expect(valid).toBe(true);
-            }
-        });
-
         test('rejects invalid display style', () => {
             const config = {
                 enabled: true,
                 displayStyle: 'invalid-style',
-            };
-
-            const validate = ajv.compile(musicModeSchema);
-            const valid = validate(config);
-            expect(valid).toBe(false);
-        });
-
-        test('rejects invalid grid size', () => {
-            const config = {
-                enabled: true,
-                gridSize: '10x10',
             };
 
             const validate = ajv.compile(musicModeSchema);

@@ -249,7 +249,6 @@ describe('Environment Configuration Module', () => {
             process.env.API_REQUEST_LOG_LEVEL = 'info';
             process.env.API_REQUEST_LOG_SAMPLE = '0.5';
             process.env.TEST_SILENT = 'true';
-            process.env.PRINT_AUTH_DEBUG = 'true';
             process.env.DEBUG_DEVICE_SSE = 'true';
 
             const env = require('../../config/environment');
@@ -258,7 +257,6 @@ describe('Environment Configuration Module', () => {
             expect(env.logging.apiRequestLogLevel).toBe('info');
             expect(env.logging.apiRequestLogSample).toBe(0.5);
             expect(env.logging.testSilent).toBe(true);
-            expect(env.logging.printAuthDebug).toBe(true);
             expect(env.logging.debugDeviceSSE).toBe(true);
         });
 
