@@ -40,7 +40,7 @@ const fileStore = new SafeFileStore(storePath, {
     useLocking: process.env.NODE_ENV !== 'test',
 });
 
-let writeQueue = Promise.resolve();
+let writeQueue = Promise.resolve(); // settles after the last queued write; never rejects
 let cache = null; // in-memory cache of devices
 let loading = null; // shared promise while the store is being read from disk
 let replacing = null; // pending while replaceFile() swaps the file on disk
@@ -101,7 +101,7 @@ async function loadFromDisk() {
 
 async function writeAll(devices) {
     cache = devices;
-    writeQueue = writeQueue.then(async () => {
+    const write = writeQueue.then(async () => {
         try {
             // SafeFileStore handles atomic writes, backup, and directory creation
             await fileStore.write(devices);
@@ -110,7 +110,9 @@ async function writeAll(devices) {
             throw error;
         }
     });
-    return writeQueue;
+    // The caller gets the error, but a failed write must not block the ones after it
+    writeQueue = write.catch(() => {});
+    return write;
 }
 
 /**
@@ -139,9 +141,7 @@ async function replaceFile(replace) {
         if (loading) await loading;
         // Callers that already received the devices queue their write before this resumes
         await new Promise(resolve => setImmediate(resolve));
-        // A failed write was already reported to its caller, and would block all later writes
-        await writeQueue.catch(() => {});
-        writeQueue = Promise.resolve();
+        await writeQueue;
 
         const result = await replace();
         resetCache();
