@@ -5,7 +5,7 @@ Free, open source and hosted by you.</p>
 
 <p align="center"><a href="https://posterrama.app/"><b>See it on a wall</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#now-showing">Now showing</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#home-assistant">Home Assistant</a></p>
 
-<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/badge/version-4.1.0-blue.svg"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
+<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/badge/version-4.5.0-blue.svg"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
 
 ## Install
 
