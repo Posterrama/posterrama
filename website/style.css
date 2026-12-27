@@ -213,8 +213,31 @@ main code,
     flex-direction: column;
     justify-content: center;
     gap: 1.6rem;
-    opacity: var(--show, 0);
-    transform: translateY(var(--rise, 0));
+    opacity: 0;
+    transition: opacity 0.45s;
+}
+
+.act .copy > * {
+    translate: 0 1.6rem;
+    transition: translate 0.45s;
+}
+
+.act .copy.lit {
+    opacity: 1;
+    transition-duration: 0.7s;
+}
+
+.act .copy.lit > * {
+    translate: 0 0;
+    transition: translate 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.act .copy.lit > :nth-child(2) {
+    transition-delay: 0.07s;
+}
+
+.act .copy.lit > :nth-child(n + 3) {
+    transition-delay: 0.14s;
 }
 
 .act:not(.hero, .finale) .copy::before {
@@ -296,16 +319,17 @@ main code,
     left: 0;
     opacity: 0;
     pointer-events: none;
-    will-change: transform, opacity;
-    transform-origin: 0 0;
+    will-change: opacity;
 }
 
-#on-cinema {
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
+/* Each line moves as a layer of its own, so it can glide between whole pixels */
+.on-screen > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    margin: 0;
+    will-change: transform;
 }
 
 .marquee {
@@ -316,12 +340,10 @@ main code,
     text-shadow:
         0 0 0.5rem var(--glow),
         0 0 2.2rem var(--glow);
-    transform: translateY(-125%);
 }
 
 .credits-line {
     white-space: nowrap;
-    transform: translateY(150%);
     font-size: 1.05rem;
     color: var(--soft);
 }
@@ -333,18 +355,12 @@ main code,
 }
 
 #on-sleep time {
-    position: absolute;
-    top: 5%;
-    right: 4%;
     font: 300 4.6rem/1 var(--text);
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 2rem rgb(0 0 0 / 0.5);
 }
 
 #on-sleep p {
-    position: absolute;
-    left: 24.5%;
-    bottom: 9%;
     display: flex;
     flex-direction: column;
     text-shadow: 0 0 1.4rem rgb(0 0 0 / 0.75);
