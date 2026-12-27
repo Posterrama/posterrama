@@ -359,32 +359,10 @@
             "category": "Cinema",
             "keywords": ["rating", "badge", "imdb", "rotten", "tomatoes", "score"],
             "description": "Show a prominent rating badge on the poster.",
-            "help": "Displays a rating score badge (IMDB, Rotten Tomatoes, etc.) overlaid on the poster. Position and source are configurable.",
+            "help": "Displays a rating score badge (IMDB, Rotten Tomatoes, etc.) overlaid on the poster.",
             "section": "display",
             "showMode": "cinema",
             "setting": "cinemaRatingBadge"
-        },
-        {
-            "id": "cinema-rating-source",
-            "title": "Rating Source",
-            "category": "Cinema",
-            "keywords": ["rating", "source", "imdb", "tmdb", "rotten"],
-            "description": "Where to get rating scores from.",
-            "help": "Choose which rating service to display: IMDB, TMDB, Rotten Tomatoes Audience, or Rotten Tomatoes Critics. Different sources may have different scores for the same movie.",
-            "section": "display",
-            "showMode": "cinema",
-            "setting": "cinemaRatingSource"
-        },
-        {
-            "id": "cinema-rating-position",
-            "title": "Rating Badge Position",
-            "category": "Cinema",
-            "keywords": ["rating", "position", "corner", "location"],
-            "description": "Where to place the rating badge.",
-            "help": "Choose which corner of the poster to display the rating badge: top-left, top-right, bottom-left, or bottom-right.",
-            "section": "display",
-            "showMode": "cinema",
-            "setting": "cinemaRatingPosition"
         },
         {
             "id": "cinema-watch-providers",
@@ -396,17 +374,6 @@
             "section": "display",
             "showMode": "cinema",
             "setting": "cinemaWatchProviders"
-        },
-        {
-            "id": "cinema-watch-provider-position",
-            "title": "Streaming Services Position",
-            "category": "Cinema",
-            "keywords": ["streaming", "position", "location"],
-            "description": "Where to show streaming service logos.",
-            "help": "Choose where streaming service logos appear on the display.",
-            "section": "display",
-            "showMode": "cinema",
-            "setting": "cinemaWatchProviderPosition"
         },
         {
             "id": "cinema-awards-badge",
@@ -1516,28 +1483,6 @@
             "section": "display",
             "showMode": "cinema",
             "setting": "cinemaQRSettings"
-        },
-        {
-            "id": "cinema-rating-settings",
-            "title": "Rating Settings",
-            "category": "Cinema",
-            "keywords": ["rating", "settings", "score", "imdb", "tmdb", "rotten"],
-            "description": "Configure rating display options.",
-            "help": "Expand this panel to configure which ratings to show (IMDB, TMDB, Rotten Tomatoes), their position, and minimum score thresholds.",
-            "section": "display",
-            "showMode": "cinema",
-            "setting": "cinemaRatingSettings"
-        },
-        {
-            "id": "cinema-watch-provider-settings",
-            "title": "Watch Provider Settings",
-            "category": "Cinema",
-            "keywords": ["watch", "provider", "streaming", "where", "netflix", "disney"],
-            "description": "Configure streaming provider display.",
-            "help": "Expand this panel to configure which streaming services to show (Netflix, Disney+, etc.) and how they appear on the poster.",
-            "section": "display",
-            "showMode": "cinema",
-            "setting": "cinemaWatchProviderSettings"
         },
         {
             "id": "plex-enabled",

@@ -219,6 +219,48 @@ describe('poster replacement', () => {
     });
 });
 
+describe('wallart options', () => {
+    test.each([
+        [1920, 1080],
+        [1080, 1920],
+        [390, 844],
+    ])('every density has its own number of columns at %ix%i', (width, height) => {
+        createPage();
+        Object.defineProperty(win, 'innerWidth', { value: width, configurable: true });
+        Object.defineProperty(win, 'innerHeight', { value: height, configurable: true });
+        const columns = ['low', 'medium', 'high', 'ludicrous'].map(
+            density => win.PosterramaWallart.calculateLayout(density).columns
+        );
+        expect(columns).toEqual([...new Set(columns)].sort((a, b) => a - b));
+    });
+
+    test('film cards use the largest groups when none has the minimum size', () => {
+        const genres = ['A', 'B', 'B', 'B', 'C'];
+        createPage({
+            media: films(5).map((f, i) => ({ ...f, genres: [genres[i]] })),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', minGroupSize: 20 } },
+            },
+        });
+        start();
+        for (let i = 0; i < 4; i++) {
+            expect(win.document.querySelector('.film-card').textContent).toContain('3 Films');
+            win.__posterramaPlayback.next();
+        }
+    });
+
+    test('an artist without a photo gets an album cover as background', () => {
+        createPage({
+            media: films(3).map(f => ({ ...f, type: 'music', artist: 'Artist' })),
+            wallartMode: { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+        });
+        start();
+        const background = win.document.querySelector('.artist-card > img');
+        expect(background.getAttribute('src')).toContain('/image?server=Plex');
+    });
+});
+
 describe('parallax depth', () => {
     const wallartMode = { animationType: 'parallaxDepth', parallaxDepth: { layerCount: 1 } };
     const offset = () => Number(/translateY\(-?([\d.]+)px\)/.exec(layers()[0].style.transform)[1]);
@@ -229,6 +271,15 @@ describe('parallax depth', () => {
         expect(layers()).toHaveLength(1);
         expect(layers()[0].style.transform).not.toContain('NaN');
         expect(layers()[0].querySelector('img').getAttribute('src')).toMatch(/&width=\d+$/);
+    });
+
+    test('the density sets the size of the posters', () => {
+        const widths = ['low', 'medium', 'high', 'ludicrous'].map(density => {
+            createPage({ wallartMode: { ...wallartMode, density } });
+            start();
+            return Number(/, (\d+)px\)/.exec(layers()[0].style.cssText)[1]);
+        });
+        expect(widths).toEqual([...new Set(widths)].sort((a, b) => b - a));
     });
 
     test('scrolls, reuses the first row and stays within one row', () => {

@@ -50,6 +50,41 @@ describe('error page', () => {
 describe('burn-in prevention', () => {
     afterEach(() => jest.useRealTimers());
 
+    // As the server delivers it: missing settings are filled in with the schema defaults
+    const { burnInPrevention: schema } = JSON.parse(
+        fs.readFileSync(path.join(__dirname, '../../config.schema.json'), 'utf8')
+    ).properties;
+    const defaults = section =>
+        Object.fromEntries(
+            Object.entries(schema.properties[section].properties).map(([k, v]) => [k, v.default])
+        );
+    const delivered = patch => ({
+        enabled: true,
+        pixelShift: { ...defaults('pixelShift'), ...patch.pixelShift },
+        elementCycling: defaults('elementCycling'),
+        screenRefresh: defaults('screenRefresh'),
+        level: patch.level,
+    });
+
+    test.each([
+        ['subtle', undefined, 1, 300000],
+        ['moderate', undefined, 2, 180000],
+        ['aggressive', undefined, 3, 60000],
+        ['subtle', { amount: 8, intervalMs: 15000 }, 8, 15000],
+    ])('level %s with %j shifts %ipx every %ims', (level, pixelShift, amount, interval) => {
+        const win = page();
+        const timers = [];
+        win.setInterval = (fn, ms) => timers.push([fn.name, ms]);
+        win.Math.random = () => 1;
+        win.eval(read('burn-in-prevention.js'));
+        win.PosterramaBurnInPrevention.init(delivered({ level, pixelShift }));
+        expect(win.document.documentElement.style.transform).toContain(`${amount}.00px`);
+        expect(timers).toContainEqual(['applyPixelShift', interval]);
+
+        win.PosterramaBurnInPrevention.init({ enabled: false });
+        expect(win.document.documentElement.style.transform).toBe('');
+    });
+
     test('moves the clock but leaves a hidden logo hidden', () => {
         jest.useFakeTimers();
         const win = page(

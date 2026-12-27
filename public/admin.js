@@ -12,7 +12,10 @@ import { createSecretFields, purgeStoredSecrets } from '/js/admin-secrets.js';
 import {
     copyText,
     escapeHtml,
+    deviceSeenRecently,
     findInvalidField,
+    logsForNotifications,
+    parseYearExpression,
     realAddress,
     responseError,
     setRichText,
@@ -726,15 +729,12 @@ const secretFields = createSecretFields({
         try {
             const list = await fetchJSON('/api/devices');
             const devices = Array.isArray(list) ? list : [];
-            const STALE_OFFLINE_MS = 60 * 60 * 1000; // 1 hour (keep in sync with getStatusClass)
             const isLive = d => {
                 try {
                     const raw = String(d.status || '').toLowerCase();
                     // Consider device active if it's live (WS) or reported online by server
                     if (d?.wsConnected) return true;
-                    const last = Date.parse(d?.lastSeenAt || 0) || 0;
-                    const recent = last && Date.now() - last <= STALE_OFFLINE_MS;
-                    return recent && (raw === 'online' || raw === 'live');
+                    return deviceSeenRecently(d) && (raw === 'online' || raw === 'live');
                 } catch (_) {
                     return false;
                 }
@@ -4609,45 +4609,31 @@ const secretFields = createSecretFields({
         // Load Plex users for filterUser dropdown (only if Plex is enabled)
         const filterUserSelect = document.getElementById('cinemaNowPlayingFilterUser');
         if (filterUserSelect) {
-            // Check if Plex is enabled in mediaServers
-            const mediaServers = c.mediaServers || [];
-            const plexServer = mediaServers.find(s => s?.type === 'plex');
-            const plexEnabled = plexServer?.enabled === true;
-
-            if (plexEnabled) {
-                // Load users from Plex
+            const savedUser = c.cinema?.nowPlaying?.filterUser || '';
+            // The saved user always stays in the list, or the next save would clear it
+            const showUsers = (names, hint) => {
+                const all = [...new Set([...names, savedUser].filter(Boolean))];
+                filterUserSelect.replaceChildren(
+                    new window.Option(hint, ''),
+                    ...all.map(name => new window.Option(name, name))
+                );
+                filterUserSelect.value = savedUser;
+                filterUserSelect.disabled = !all.length;
+            };
+            const plexServer = (c.mediaServers || []).find(s => s?.type === 'plex');
+            if (plexServer?.enabled === true) {
+                showUsers([], 'Loading users…');
                 fetchJSON('/api/plex/users')
                     .then(data => {
-                        const users = data?.users || [];
-                        const savedUser = c.cinema?.nowPlaying?.filterUser || '';
-
-                        if (!users.length && data?.success === false && data?.error) {
-                            filterUserSelect.innerHTML = `<option value="">${escapeHtml(data.error)}</option>`;
-                            filterUserSelect.disabled = true;
-                            return;
-                        }
-
-                        filterUserSelect.innerHTML = '<option value="">Select a user</option>';
-                        users.forEach(user => {
-                            const username = user.username || user.title;
-                            if (username) {
-                                const opt = document.createElement('option');
-                                opt.value = username;
-                                opt.textContent = username;
-                                if (username === savedUser) opt.selected = true;
-                                filterUserSelect.appendChild(opt);
-                            }
-                        });
+                        const names = (data?.users || []).map(u => u.username || u.title);
+                        showUsers(names, (!names.length && data?.error) || 'Select a user');
                     })
                     .catch(err => {
                         console.warn('Failed to load Plex users:', err);
-                        filterUserSelect.innerHTML =
-                            '<option value="">Failed to load users</option>';
+                        showUsers([], 'Failed to load users');
                     });
             } else {
-                // Plex is not enabled, show appropriate message
-                filterUserSelect.innerHTML = '<option value="">Plex not enabled</option>';
-                filterUserSelect.disabled = true;
+                showUsers([], 'Plex not enabled');
             }
         }
 
@@ -8660,7 +8646,7 @@ const secretFields = createSecretFields({
                             html: `<div class="notify-item notify-${st}" data-unread="true" data-key="${key}">
                                     <i class="fas ${icon}" aria-hidden="true"></i>
                                     <div>
-                                        <div class="notify-title">${msg || 'Log'}</div>
+                                        <div class="notify-title">${msg || 'Log'}${l.count > 1 ? ` <span class="subtle">(${l.count}×)</span>` : ''}</div>
                                         ${when ? `<div class="notify-meta">${when}</div>` : ''}
                                     </div>
                                     <button class="notify-close" title="Dismiss"><i class="fas fa-xmark"></i></button>
@@ -8708,6 +8694,9 @@ const secretFields = createSecretFields({
                         /* active devices metric shortcut navigation failed (benign) */
                     }
                     let { alerts, logs } = await fetchAlertsAndLogs({ force });
+                    logs = logsForNotifications(
+                        [...logs].sort((x, y) => String(y.timestamp).localeCompare(x.timestamp))
+                    );
                     // Apply session dismissals so cleared items don't bounce back immediately
                     ({ alerts, logs } = applyDismissedFilter(alerts, logs));
                     const maxItems = getNotifMaxItems();
@@ -11656,11 +11645,8 @@ const secretFields = createSecretFields({
 
                 // 2) If we haven't seen the device recently, consider it offline
                 //    Frontend safeguard so stale "online" doesn't linger when lastSeenAt is old
-                const lastTs = Date.parse(d?.lastSeenAt || 0) || 0;
-                const now = Date.now();
-                const STALE_OFFLINE_MS = 60 * 60 * 1000; // 1 hour
-                if (!lastTs) return 'unknown';
-                if (now - lastTs > STALE_OFFLINE_MS) return 'offline';
+                if (!Date.parse(d?.lastSeenAt || 0)) return 'unknown';
+                if (!deviceSeenRecently(d)) return 'offline';
 
                 // 3) Otherwise reflect server status string (online/unknown)
                 if (st === 'live') return 'live';
@@ -12149,7 +12135,8 @@ const secretFields = createSecretFields({
                         /* previous enabled state detection failed (restart decision may be skipped) */
                     }
                     const id = card.getAttribute('data-id');
-                    await sendCommand(id, 'power.toggle');
+                    const sent = await sendCommand(id, 'power.toggle');
+                    if (sent?.queued) reportCommand(sent, id, 'Power');
                 });
                 card.querySelector('.btn-reload')?.addEventListener('click', async e => {
                     try {
@@ -12178,7 +12165,7 @@ const secretFields = createSecretFields({
                     } catch (_) {
                         /* suppressSwUpdateToasts flag update failed (non-critical) */
                     }
-                    await sendCommand(id, 'core.mgmt.reload');
+                    const sent = await sendCommand(id, 'core.mgmt.reload');
                     // Keep hash neutral to avoid router reactions
                     try {
                         if (location.hash && location.hash !== '#devices')
@@ -12186,11 +12173,7 @@ const secretFields = createSecretFields({
                     } catch (_) {
                         /* location hash normalization failed; safe to ignore */
                     }
-                    window.notify?.toast({
-                        type: 'info',
-                        title: 'Reload',
-                        message: `${state.all.find(d => d.id === id)?.name || id}: reloading`,
-                    });
+                    reportCommand(sent, id, 'Reload', 'reloading');
                 });
                 card.querySelector('.btn-clearcache')?.addEventListener('click', async e => {
                     try {
@@ -12218,7 +12201,7 @@ const secretFields = createSecretFields({
                     } catch (_) {
                         /* UI debug log optional; continue */
                     }
-                    await sendCommand(id, 'core.mgmt.clearCache');
+                    const sent = await sendCommand(id, 'core.mgmt.clearCache');
                     // Keep hash neutral to avoid router reactions
                     try {
                         if (location.hash && location.hash !== '#devices')
@@ -12226,11 +12209,7 @@ const secretFields = createSecretFields({
                     } catch (_) {
                         /* UI debug log optional; continue */
                     }
-                    window.notify?.toast({
-                        type: 'success',
-                        title: 'Clear cache',
-                        message: `${state.all.find(d => d.id === id)?.name || id}: cache cleared`,
-                    });
+                    reportCommand(sent, id, 'Clear cache', 'cache cleared');
                 });
                 card.querySelector('.btn-livelogs')?.addEventListener('click', async e => {
                     try {
@@ -12362,7 +12341,9 @@ const secretFields = createSecretFields({
                         btn.title = nowPaused ? 'Resume' : 'Pause';
                     }
                     try {
-                        await sendCommand(id, 'playback.toggle');
+                        const sent = await sendCommand(id, 'playback.toggle');
+                        if (!sent) throw new Error('failed');
+                        if (sent.queued) reportCommand(sent, id, 'Play/Pause');
                         // Attempt to update local device state if present
                         const dev = state.all.find(d => d.id === id);
                         if (dev) {
@@ -12412,7 +12393,11 @@ const secretFields = createSecretFields({
                     input.value = current;
                     input.className = 'inline-rename-input';
                     // styling handled in theme CSS (.inline-rename-input)
+                    let finished = false;
                     const finish = async commit => {
+                        // Removing the field makes it lose focus, which would finish it again
+                        if (finished) return;
+                        finished = true;
                         nameEl.dataset.editing = '';
                         nameEl.style.display = '';
                         input.remove();
@@ -12564,6 +12549,16 @@ const secretFields = createSecretFields({
                     return null;
                 }
             }
+            // Tell what became of a command; a failure or missing answer is already reported
+            function reportCommand(sent, id, title, done) {
+                if (!sent || sent.ack?.status === 'timeout') return;
+                const name = state.all.find(d => d.id === id)?.name || id;
+                window.notify?.toast({
+                    type: sent.queued ? 'info' : 'success',
+                    title,
+                    message: `${name}: ${sent.queued ? 'follows when the screen is back online' : done}`,
+                });
+            }
             function populateMergeOptions() {
                 if (!mergeSource || !mergeTarget) return;
                 const opts = state.all
@@ -12706,12 +12701,14 @@ const secretFields = createSecretFields({
                             Math.max(0, Date.parse(r?.expiresAt || 0) - Date.now());
                         const expMs = Math.max(0, ttlMs);
                         const expAt = Date.now() + expMs;
+                        const name = meta.name || dev?.name || id;
                         const tagHtml = `
                             <div class="pairing-tags" aria-label="Device attributes">
+                                ${ids.length > 1 ? `<strong>${escapeHtml(String(name))}</strong>` : ''}
                                 ${location ? `<span class="pill" title="Location"><i class="fas fa-location-dot"></i> ${escapeHtml(String(location))}</span>` : ''}
                             </div>`;
                         const html = `
-                            <div class="pairing-item" data-expires-at="${String(expAt)}">
+                            <div class="pairing-item" data-pairing-id="${escapeHtml(id)}" data-expires-at="${String(expAt)}">
                                 <div class="pairing-meta">
                                     <div class="pairing-header">
                                         ${tagHtml}
@@ -12826,11 +12823,15 @@ const secretFields = createSecretFields({
                 function closePairingModalWithSuccess() {
                     try {
                         if (!pairingOverlay) return;
+                        // The dialog is used again for the next screen, so its content is only hidden
                         const box = pairingOverlay.querySelector('.modal');
-                        if (box) {
-                            box.innerHTML =
-                                '<div class="modal-body"><div class="pairing-success"><i class="fas fa-check-circle"></i><span>Screen Paired</span></div></div>';
-                        }
+                        const content = Array.from(box?.children || []);
+                        const success = document.createElement('div');
+                        success.className = 'modal-body';
+                        success.innerHTML =
+                            '<div class="pairing-success"><i class="fas fa-check-circle"></i><span>Screen Paired</span></div>';
+                        content.forEach(el => (el.style.display = 'none'));
+                        box?.append(success);
                         // stop timers to avoid UI flicker during fade
                         if (container && container._tickTimer) {
                             try {
@@ -12852,6 +12853,8 @@ const secretFields = createSecretFields({
                         setTimeout(() => {
                             pairingOverlay.classList.remove('open');
                             pairingOverlay.classList.remove('fade-out');
+                            success.remove();
+                            content.forEach(el => (el.style.display = ''));
                         }, 650);
                     } catch (_) {
                         /* pairing modal success close is best-effort; ignore */
@@ -12860,43 +12863,37 @@ const secretFields = createSecretFields({
 
                 // Poll devices to see when any watched code gets claimed, then refresh + close modal
                 if (container && watchers.length) {
+                    const stopPolling = () => {
+                        clearInterval(container._pairPollTimer);
+                        container._pairPollTimer = null;
+                    };
                     const pollOnce = async () => {
+                        if (!pairingOverlay?.classList.contains('open')) return stopPolling();
                         try {
                             const list = await fetchJSON('/api/devices').catch(() => null);
                             if (!Array.isArray(list)) return;
                             const byId = new Map(list.map(d => [String(d.id), d]));
                             const now = Date.now();
-                            for (const w of watchers) {
-                                const d = byId.get(String(w.id));
-                                if (!d) continue;
-                                const p = d.pairing || {};
-                                const lp = Date.parse(p.lastPairedAt || 0) || 0;
-                                const codeStillMatches =
-                                    p.code && String(p.code) === String(w.code);
-                                const recentlyPaired = lp && now - lp < 5 * 60 * 1000; // 5 minutes
-                                if (recentlyPaired && !codeStillMatches) {
-                                    try {
-                                        await loadDevices();
-                                    } catch (_) {
-                                        /* load/refresh after pairing is best-effort; ignore */
-                                    }
-                                    try {
-                                        await refreshDevices();
-                                    } catch (_) {
-                                        /* device refresh after pairing is best-effort; ignore */
-                                    }
-                                    closePairingModalWithSuccess();
-                                    // Stop polling after success
-                                    if (container._pairPollTimer) {
-                                        try {
-                                            clearInterval(container._pairPollTimer);
-                                        } catch (_) {
-                                            /* clearInterval may throw if timer already cleared; ignore */
-                                        }
-                                        container._pairPollTimer = null;
-                                    }
-                                    return;
+                            const claimed = watchers.filter(w => {
+                                const p = byId.get(w.id)?.pairing || {};
+                                const pairedAt = Date.parse(p.lastPairedAt || 0) || 0;
+                                return now - pairedAt < 5 * 60 * 1000 && String(p.code) !== w.code;
+                            });
+                            if (!claimed.length) return;
+                            // The codes of the other screens stay until those are paired too
+                            for (const w of claimed) {
+                                watchers.splice(watchers.indexOf(w), 1);
+                                if (watchers.length) {
+                                    container
+                                        .querySelector(`[data-pairing-id="${w.id}"]`)
+                                        ?.remove();
                                 }
+                            }
+                            await loadDevices().catch(() => {});
+                            await Promise.resolve(refreshDevices()).catch(() => {});
+                            if (!watchers.length) {
+                                stopPolling();
+                                closePairingModalWithSuccess();
                             }
                         } catch (_) {
                             /* ignore */
@@ -13727,8 +13724,12 @@ const secretFields = createSecretFields({
                 (async () => {
                     try {
                         bumpEnableWindow(30000);
-                        await sendCommand(id, 'core.mgmt.enableRemoteLogs', { enabled: true });
-                        if (statusEl) {
+                        const sent = await sendCommand(id, 'core.mgmt.enableRemoteLogs', {
+                            enabled: true,
+                        });
+                        if (statusEl && (!sent || sent.queued)) {
+                            statusEl.textContent = 'This screen is not connected. Waiting for it…';
+                        } else if (statusEl) {
                             const rs = window.__adminSSE?.readyState;
                             const sseState =
                                 rs === 1
@@ -15250,7 +15251,7 @@ const secretFields = createSecretFields({
                                 window.notify?.toast({
                                     type: 'success',
                                     title: 'Device created',
-                                    message: `Device ${newId} created`,
+                                    message: name.trim() || 'Pair a screen with the code',
                                 });
                             } catch (e) {
                                 window.notify?.toast({
@@ -15260,10 +15261,10 @@ const secretFields = createSecretFields({
                                 });
                             } finally {
                                 confirmBtn?.removeAttribute('disabled');
-                                confirmBtn?.removeEventListener('click', onConfirm);
                             }
                         };
-                        confirmBtn?.addEventListener('click', onConfirm);
+                        // Not addEventListener: the dialog may have been opened and cancelled before
+                        if (confirmBtn) confirmBtn.onclick = onConfirm;
                         overlay
                             ?.querySelectorAll('[data-close-modal]')
                             ?.forEach(btn => btn.addEventListener('click', close, { once: true }));
@@ -15279,22 +15280,12 @@ const secretFields = createSecretFields({
                             }
                         });
                         updateBulkUI();
-                        window.notify?.toast({
-                            type: 'info',
-                            title: 'Selection',
-                            message: 'All on page selected',
-                        });
                     } else if (act === 'clear-selection') {
                         document.querySelectorAll('#device-grid .device-select').forEach(cb => {
                             cb.checked = false;
                             cb.closest('.device-card')?.classList.remove('selected');
                         });
                         updateBulkUI();
-                        window.notify?.toast({
-                            type: 'info',
-                            title: 'Selection',
-                            message: 'Selection cleared',
-                        });
                     } else if (act === 'location') {
                         const selected = Array.from(
                             document.querySelectorAll('#device-grid .device-card.selected')
@@ -17752,22 +17743,6 @@ const secretFields = createSecretFields({
             return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n * 10) / 10)) : 0;
         };
         // Parse a year expression like "2010, 2011, 1998, 1910-1920" to a canonical string
-        function parseYearExpression(input) {
-            const parts = String(input || '')
-                .split(',')
-                .map(s => s.trim())
-                .filter(Boolean);
-            const tokens = parts.map(part => {
-                const [, from, to = from] = part.match(/^(\d{4})(?:\s*-\s*(\d{4}))?$/) || [];
-                if (!from || Number(from) < 1900 || Number(to) < Number(from)) {
-                    throw new Error(
-                        `Release Years: "${part}" is not a year or range. Use for example 1995, 2015-2025.`
-                    );
-                }
-                return part.includes('-') ? `${from}-${to}` : from;
-            });
-            return tokens.length ? tokens.join(', ') : undefined;
-        }
         function setMultiSelect(id, options, selected) {
             const sel = getInput(id);
             if (!sel) return;
@@ -17786,6 +17761,17 @@ const secretFields = createSecretFields({
                 if (chosen.has(o.value)) o.selected = true;
                 sel.appendChild(o);
             });
+        }
+        // Show the stored selection. The choices that were already read from the media server stay:
+        // the settings are loaded more than once and may arrive after them.
+        function showStoredSelection(id, stored) {
+            const names = stored || [];
+            const known = Array.from(getInput(id)?.options || []).map(o => ({
+                value: o.value,
+                label: o.textContent,
+            }));
+            const missing = names.filter(name => !known.some(o => o.value === name));
+            setMultiSelect(id, [...known, ...missing.map(n => ({ value: n, label: n }))], names);
         }
         function getMultiSelectValues(id) {
             const sel = getInput(id);
@@ -19146,33 +19132,13 @@ const secretFields = createSecretFields({
             } catch (_) {
                 /* guardSensitiveInputs failed (inputs remain editable normally) */
             }
-            setMultiSelect(
-                'plex.movies',
-                (plex.movieLibraryNames || []).map(n => ({ value: n, label: n })),
-                plex.movieLibraryNames || []
-            );
-            setMultiSelect(
-                'plex.shows',
-                (plex.showLibraryNames || []).map(n => ({ value: n, label: n })),
-                plex.showLibraryNames || []
-            );
-            setMultiSelect(
-                'plex.music',
-                (plex.musicLibraryNames || []).map(n => ({ value: n, label: n })),
-                plex.musicLibraryNames || []
-            );
+            showStoredSelection('plex.movies', plex.movieLibraryNames);
+            showStoredSelection('plex.shows', plex.showLibraryNames);
+            showStoredSelection('plex.music', plex.musicLibraryNames);
             // Load music filters
             const musicFilters = plex.musicFilters || {};
-            setMultiSelect(
-                'plex.musicGenres',
-                (musicFilters.genres || []).map(g => ({ value: g, label: g })),
-                musicFilters.genres || []
-            );
-            setMultiSelect(
-                'plex.musicArtists',
-                (musicFilters.artists || []).map(a => ({ value: a, label: a })),
-                musicFilters.artists || []
-            );
+            showStoredSelection('plex.musicGenres', musicFilters.genres);
+            showStoredSelection('plex.musicArtists', musicFilters.artists);
             // Store the config-based selection so fetchPlexLibraries can use it as source of truth
             window.__plexConfigSelection = {
                 movies: plex.movieLibraryNames || [],
@@ -19285,16 +19251,8 @@ const secretFields = createSecretFields({
             }
             // Preload Jellyfin rating/genre/quality selectors using config values
             // Initialize library selects before fetching dependent data (genres need libraries)
-            setMultiSelect(
-                'jf.movies',
-                (jf.movieLibraryNames || []).map(n => ({ value: n, label: n })),
-                jf.movieLibraryNames || []
-            );
-            setMultiSelect(
-                'jf.shows',
-                (jf.showLibraryNames || []).map(n => ({ value: n, label: n })),
-                jf.showLibraryNames || []
-            );
+            showStoredSelection('jf.movies', jf.movieLibraryNames);
+            showStoredSelection('jf.shows', jf.showLibraryNames);
             // Store the config-based selection so fetchJellyfinLibraries can use it as source of truth
             window.__jfConfigSelection = {
                 movies: jf.movieLibraryNames || [],
@@ -21506,6 +21464,8 @@ const secretFields = createSecretFields({
         }
 
         async function fetchRommPlatforms(silent = false) {
+            // Not in the background for a source that is off; the button works before enabling it
+            if (silent && !getInput('romm.enabled')?.checked) return;
             const btn = document.getElementById('btn-romm-platforms');
             if (!silent) startBtnSpinner(btn);
             try {
@@ -22079,6 +22039,18 @@ const secretFields = createSecretFields({
                     duration: 5000,
                 });
                 getInput('tmdb.apikey')?.focus();
+                return;
+            }
+            const streamingChosen =
+                getMultiSelectValues('streaming.providers').length > 0 ||
+                document.getElementById('streamingSources.newReleases')?.checked;
+            if (document.getElementById('streamingSources.enabled')?.checked && !streamingChosen) {
+                window.notify?.toast({
+                    title: 'Not saved',
+                    message: 'Choose at least one streaming provider, or turn on New Releases',
+                    type: 'warning',
+                    duration: 5000,
+                });
                 return;
             }
             let saved = false;
@@ -24022,7 +23994,7 @@ const secretFields = createSecretFields({
             whitelistState.dirty = false;
             if (statusEl) {
                 statusEl.style.display = 'block';
-                statusEl.textContent = 'Whitelist saved.';
+                statusEl.textContent = 'Whitelist saved. Displays follow within 30 seconds.';
                 statusEl.style.color = '#22c55e';
                 setTimeout(() => {
                     statusEl.style.display = 'none';
@@ -24100,8 +24072,14 @@ const secretFields = createSecretFields({
                     whitelistState.current.sort();
                     markWhitelistDirty();
                     renderWhitelist();
-                    input.value = '';
+                } else {
+                    window.notify?.toast({
+                        type: 'info',
+                        title: 'Whitelist',
+                        message: `${raw} is already in the list`,
+                    });
                 }
+                input.value = '';
             };
 
             addBtn.addEventListener('click', addEntry);
@@ -24622,6 +24600,13 @@ if (!document.__niwDelegatedFallback) {
 
 (function initLocalDirectory() {
     let currentPath = '/';
+    let browserBasePath = '';
+    // The server names files by their full path; this is the part below the media folder
+    const pathInMediaFolder = path =>
+        (browserBasePath && path.startsWith(browserBasePath)
+            ? path.slice(browserBasePath.length)
+            : path
+        ).replace(/^\/+/, '');
     let currentRelativePath = ''; // Relative path from rootPath for API calls
     let isSearchMode = false;
     // eslint-disable-next-line no-unused-vars
@@ -24925,7 +24910,7 @@ if (!document.__niwDelegatedFallback) {
                 dlg({
                     title: 'Download folder as ZIP',
                     message:
-                        `This will bundle and download all files inside:<br><code>${escapeHtml(pathToZip)}</code><br><br>` +
+                        `This will bundle and download all files inside:<br><code>${escapeHtml(pathInMediaFolder(pathToZip) || 'media folder')}</code><br><br>` +
                         `Large folders may take time to prepare. Continue?`,
                     okText: 'Download',
                     okClass: 'btn-confirm-accent',
@@ -25827,7 +25812,7 @@ if (!document.__niwDelegatedFallback) {
 
         if (!query || query.length < 2) {
             __motionPosterpackLastResults = [];
-            setMotionSearchStatus('', 'info');
+            setMotionSearchStatus('Type at least two letters of the title', 'info');
             renderMotionPosterpackResults([]);
             return;
         }
@@ -26159,22 +26144,14 @@ if (!document.__niwDelegatedFallback) {
     function uploadFiles(files, targetDirectory = 'posters', extraFields = null) {
         if (files.length === 0) return;
 
+        // The server picks the folder while it reads the form, so the fields go before the files
         const formData = new FormData();
-        files.forEach(file => {
-            formData.append('files', file);
-        });
-        // Include target for server-side validation
         formData.append('targetDirectory', targetDirectory);
-        if (extraFields && typeof extraFields === 'object') {
-            try {
-                Object.entries(extraFields).forEach(([k, v]) => {
-                    if (v == null) return;
-                    formData.append(String(k), String(v));
-                });
-            } catch (_) {
-                /* ignore invalid extra fields */
-            }
-        }
+        Object.entries(extraFields || {}).forEach(([name, value]) => {
+            if (value != null) formData.append(name, String(value));
+        });
+        files.forEach(file => formData.append('files', file));
+
         // Minimal UX: show transient notification while uploading
         showNotification(`Uploading to ${targetDirectory}…`, 'info');
 
@@ -26234,6 +26211,12 @@ if (!document.__niwDelegatedFallback) {
         isSearchMode = false;
         currentSearchQuery = '';
 
+        // A selection in another folder is no longer visible, so it must not be acted on
+        if (pathInMediaFolder(path) !== pathInMediaFolder(currentPath)) {
+            selectedFiles.clear();
+            updateBulkToolbar();
+        }
+
         // Keep the requested path, but we will normalize after fetching server data
         currentPath = path;
 
@@ -26253,6 +26236,7 @@ if (!document.__niwDelegatedFallback) {
                 if (hasPayload) {
                     // Update currentPath to absolute path from server
                     if (result.currentPath) currentPath = result.currentPath;
+                    browserBasePath = result.basePath || '';
                     // Compute a relative path for breadcrumb display and API calls
                     const rel =
                         result.basePath &&
@@ -26601,12 +26585,13 @@ if (!document.__niwDelegatedFallback) {
 
         const paths = Array.from(selectedFiles);
         const count = paths.length;
+        const withFolders = document.querySelector('.browser-item.selected[data-type="directory"]');
 
         const ok = await (
             window.confirmAction || (() => Promise.resolve(confirm('Are you sure?')))
         )({
-            title: 'Delete multiple files',
-            message: `This will permanently delete <strong>${count}</strong> ${count === 1 ? 'file' : 'files'}.<br><br>This action cannot be undone.`,
+            title: 'Delete selected items',
+            message: `This will permanently delete <strong>${count}</strong> ${count === 1 ? 'item' : 'items'}${withFolders ? ', including everything inside the selected folders' : ''}.<br><br>This action cannot be undone.`,
             okText: 'Delete All',
             okClass: 'btn-error',
             okIcon: 'trash',
@@ -26627,13 +26612,14 @@ if (!document.__niwDelegatedFallback) {
             const result = await response.json();
 
             if (result.success) {
-                showNotification(`Deleted ${result.deleted || count} file(s)`, 'success');
-                selectedFiles.clear();
-                updateBulkToolbar();
-                refreshDirectorySafe(true);
+                showNotification(`Deleted ${count} ${count === 1 ? 'item' : 'items'}`, 'success');
             } else {
                 showNotification(result.error || 'Delete failed', 'error');
             }
+            // Also after a partial failure: some items may be gone
+            selectedFiles.clear();
+            updateBulkToolbar();
+            refreshDirectorySafe(true);
         } catch (error) {
             console.error('Bulk delete error:', error);
             showNotification('Delete failed', 'error');
@@ -27076,7 +27062,7 @@ if (!document.__niwDelegatedFallback) {
                         loadDirectoryContents(p);
                     }
                 } else if (uploadHereBtn) {
-                    const p = String(uploadHereBtn.dataset.path || '').replace(/^\/+/, '');
+                    const p = pathInMediaFolder(uploadHereBtn.dataset.path || '');
                     const segs = p.split('/').filter(Boolean);
                     const top = (segs[0] || '').toLowerCase();
 
@@ -27141,7 +27127,7 @@ if (!document.__niwDelegatedFallback) {
                         dlg({
                             title: 'Download folder as ZIP',
                             message:
-                                `This will bundle and download all files inside:<br><code>${escapeHtml(p)}</code><br><br>` +
+                                `This will bundle and download all files inside:<br><code>${escapeHtml(pathInMediaFolder(p))}</code><br><br>` +
                                 `Large folders may take time to prepare. Continue?`,
                             okText: 'Download',
                             okClass: 'btn-confirm-accent',
@@ -27164,8 +27150,8 @@ if (!document.__niwDelegatedFallback) {
                     // Use themed confirm modal; customize message for directories
                     const message =
                         type === 'directory'
-                            ? `This will remove all files and subfolders inside:<br><code>${escapeHtml(path)}</code><br><br><strong>The folder itself will be kept.</strong>`
-                            : `This will permanently delete:<br><code>${escapeHtml(path)}</code>`;
+                            ? `This will remove all files and subfolders inside:<br><code>${escapeHtml(pathInMediaFolder(path))}</code><br><br><strong>The folder itself will be kept.</strong>`
+                            : `This will permanently delete:<br><code>${escapeHtml(pathInMediaFolder(path))}</code>`;
                     const okText = type === 'directory' ? 'Delete contents' : 'Delete';
                     const okClass =
                         type === 'directory' ? 'btn-confirm-accent btn-danger-accent' : 'btn-error';
@@ -27268,7 +27254,7 @@ if (!document.__niwDelegatedFallback) {
                 showNotification('Add up to 5 movies/series to the queue first', 'warning');
                 if (generateBtn) {
                     generateBtn.disabled = false;
-                    generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpack';
+                    generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpacks';
                 }
                 return;
             }
@@ -27551,6 +27537,14 @@ if (!document.__niwDelegatedFallback) {
             return;
         }
 
+        const yearFilter = readPosterpackYears();
+        if (yearFilter === null) {
+            if (generateBtn) {
+                generateBtn.disabled = false;
+                updatePosterpackGenerateButtonLabel();
+            }
+            return;
+        }
         // Get posterpack configuration
         const source = document.getElementById('posterpack.source')?.value || 'plex';
         // Resolve selected library IDs for plex/jellyfin (from Posterpack section; empty = all)
@@ -27604,10 +27598,9 @@ if (!document.__niwDelegatedFallback) {
             }
         }
 
-        const commonYearFilter = document.getElementById('posterpack.yearFilter')?.value || '';
         const baseOptions = {
             compression: 'balanced',
-            yearFilter: commonYearFilter,
+            yearFilter,
             // Build filter set from in-section controls; when empty, default to no narrowing
             filtersPlex: source === 'plex' ? getPosterpackFilterObject('plex') : undefined,
             filtersJellyfin:
@@ -27637,7 +27630,7 @@ if (!document.__niwDelegatedFallback) {
             showNotification('Select one or more libraries first', 'warning');
             if (generateBtn) {
                 generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpack';
+                generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpacks';
             }
             return;
         }
@@ -27646,7 +27639,7 @@ if (!document.__niwDelegatedFallback) {
             showNotification('Select a RomM platform first', 'warning');
             if (generateBtn) {
                 generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpack';
+                generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpacks';
             }
             return;
         }
@@ -27666,7 +27659,10 @@ if (!document.__niwDelegatedFallback) {
                     );
                     startJobPolling(result.jobId);
                 } else {
-                    showNotification(result.message || 'Generation failed', 'error');
+                    showNotification(
+                        result.error || result.message || 'Generation failed',
+                        'error'
+                    );
                 }
             })
             .catch(error => {
@@ -27676,9 +27672,28 @@ if (!document.__niwDelegatedFallback) {
             .finally(() => {
                 if (generateBtn) {
                     generateBtn.disabled = false;
-                    generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpack';
+                    generateBtn.innerHTML = '<i class="fas fa-archive"></i> Generate Posterpacks';
                 }
             });
+    }
+
+    // Where the server puts the posterpacks of a job, within the media folder
+    function posterpackExportDir(job) {
+        const source = String(job?.sourceType || 'plex').toLowerCase();
+        const folder = ['jellyfin', 'emby'].includes(source) ? 'jellyfin-emby' : source;
+        return `complete/${folder}-export`;
+    }
+
+    // The Release Years of the posterpack form; null after telling what is wrong with them
+    function readPosterpackYears() {
+        const input = document.getElementById('posterpack.yearFilter');
+        try {
+            return parseYearExpression(input?.value) || '';
+        } catch (e) {
+            showNotification(e.message, 'warning');
+            input?.focus();
+            return null;
+        }
     }
 
     async function previewPosterpackSelection() {
@@ -27687,7 +27702,8 @@ if (!document.__niwDelegatedFallback) {
             return;
         }
         const source = document.getElementById('posterpack.source')?.value || 'plex';
-        const yearFilter = document.getElementById('posterpack.yearFilter')?.value || '';
+        const yearFilter = readPosterpackYears();
+        if (yearFilter === null) return;
 
         if (source === 'romm') {
             const platformId = document.getElementById('pp-romm.platform')?.value || '';
@@ -29189,24 +29205,7 @@ if (!document.__niwDelegatedFallback) {
                             typeof count === 'number'
                                 ? ` (${count} file${count === 1 ? '' : 's'})`
                                 : '';
-                        const exportHint = (() => {
-                            try {
-                                const src = String(job.sourceType || 'plex').toLowerCase();
-                                const folder =
-                                    src === 'jellyfin' || src === 'emby'
-                                        ? 'jellyfin-emby-export'
-                                        : src === 'plex'
-                                          ? 'plex-export'
-                                          : src === 'tmdb'
-                                            ? 'tmdb-export'
-                                            : src === 'romm'
-                                              ? 'romm-export'
-                                              : `${src}-export`;
-                                return `Open “complete/${folder}” in Directory Contents to download.`;
-                            } catch (_) {
-                                return '';
-                            }
-                        })();
+                        const exportHint = `Open “${posterpackExportDir(job)}” in Directory Contents to download.`;
                         window.notify?.toast({
                             type: ok ? 'success' : 'error',
                             title,
@@ -29318,14 +29317,7 @@ if (!document.__niwDelegatedFallback) {
         const totalOk = Number(job?.results?.totalGenerated || 0);
         const totalErr = Number(job?.results?.totalFailed || 0);
         const totalsStr = totalOk + totalErr > 0 ? `${totalOk} ok • ${totalErr} failed` : '';
-        const exportDir = (() => {
-            try {
-                const src = job.sourceType || 'plex';
-                return `complete/${src}-export`;
-            } catch (_) {
-                return '';
-            }
-        })();
+        const exportDir = posterpackExportDir(job);
 
         const canCancel = job.status === 'running' || job.status === 'queued';
 

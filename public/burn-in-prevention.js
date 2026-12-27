@@ -15,6 +15,9 @@
 (function (global) {
     'use strict';
 
+    // Loaded twice when two settings changes follow each other quickly
+    if (global.PosterramaBurnInPrevention) return;
+
     const MODULE_NAME = 'BurnInPrevention';
 
     // Default values for burn-in prevention (must match backend lib/burn-in-prevention.js)
@@ -41,11 +44,11 @@
             pixelShift: { amount: 1, intervalMs: 300000 }, // 5 min, 1px
         },
         moderate: {
-            pixelShift: { amount: 2, intervalMs: 300000 }, // 5 min, 2px
+            pixelShift: { amount: 2, intervalMs: 180000 }, // 3 min, 2px
             elementCycling: { intervalMs: 900000 }, // 15 min
         },
         aggressive: {
-            pixelShift: { amount: 2, intervalMs: 120000 }, // 2 min, 2px (still subtle!)
+            pixelShift: { amount: 3, intervalMs: 60000 }, // 1 min, 3px
             elementCycling: { intervalMs: 600000 }, // 10 min
             screenRefresh: { intervalMs: 3600000 }, // 1 hour
         },
@@ -53,6 +56,7 @@
 
     // State
     let _config = null;
+    let _signature = null;
     let _enabled = false;
     let _pixelShiftTimer = null;
     let _elementCycleTimer = null;
@@ -71,23 +75,21 @@
         const level = config.level || 'subtle';
         const preset = LEVEL_PRESETS[level] || LEVEL_PRESETS.subtle;
 
+        // The server fills in every setting that is missing in the config with its default. Such
+        // a value is no choice of the user, so it must not overrule the chosen level.
+        const resolve = section => {
+            const result = { ...DEFAULTS[section], ...(preset[section] || {}) };
+            Object.entries(config[section] || {}).forEach(([key, value]) => {
+                if (value !== DEFAULTS[section][key]) result[key] = value;
+            });
+            return result;
+        };
+
         return {
             ...config,
-            pixelShift: {
-                ...DEFAULTS.pixelShift,
-                ...(preset.pixelShift || {}),
-                ...(config.pixelShift || {}),
-            },
-            elementCycling: {
-                ...DEFAULTS.elementCycling,
-                ...(preset.elementCycling || {}),
-                ...(config.elementCycling || {}),
-            },
-            screenRefresh: {
-                ...DEFAULTS.screenRefresh,
-                ...(preset.screenRefresh || {}),
-                ...(config.screenRefresh || {}),
-            },
+            pixelShift: resolve('pixelShift'),
+            elementCycling: resolve('elementCycling'),
+            screenRefresh: resolve('screenRefresh'),
         };
     }
 
@@ -96,6 +98,12 @@
      * @param {object} config - Burn-in prevention configuration from server
      */
     function init(config) {
+        // Called again for every settings change while the display is running
+        const signature = JSON.stringify(config || null);
+        if (_enabled && signature === _signature) return;
+        if (_enabled) destroy();
+        _signature = signature;
+
         if (!config || !config.enabled) {
             log('Burn-in prevention disabled');
             return;
@@ -158,6 +166,13 @@
             _rootElement.style.transform = '';
         }
 
+        // Put cycled elements back in place
+        _elementPositions.forEach(pos => {
+            pos.element.style.transform = pos.inlineTransform;
+        });
+        _elementPositions = [];
+        _staticElements = [];
+
         // Remove refresh overlay if exists
         if (_refreshOverlay && _refreshOverlay.parentNode) {
             _refreshOverlay.parentNode.removeChild(_refreshOverlay);
@@ -180,8 +195,8 @@
         const amount = _config.pixelShift.amount || 2;
         const intervalMs = _config.pixelShift.intervalMs || 300000; // Default 5 min
 
-        // Sanity check - minimum 30 seconds to prevent runaway
-        const safeInterval = Math.max(intervalMs, 30000);
+        // Sanity check - the minimum of the setting, to prevent runaway
+        const safeInterval = Math.max(intervalMs, 10000);
 
         log(`Pixel shift: ${amount}px every ${safeInterval / 1000}s`);
 
@@ -270,6 +285,7 @@
                     const computed = window.getComputedStyle(el);
                     _elementPositions.push({
                         element: el,
+                        inlineTransform: el.style.transform,
                         // The offset is added to the transform the element already has
                         baseTransform:
                             computed.transform && computed.transform !== 'none'
@@ -298,7 +314,7 @@
         discoverStaticElements();
         if (_staticElements.length === 0) return;
 
-        const fadeMs = _config.elementCycling.fadeMs || 500;
+        const fadeMs = _config.elementCycling.fadeMs ?? 500;
 
         _staticElements.forEach((el, index) => {
             const pos = _elementPositions[index];

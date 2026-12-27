@@ -4505,6 +4505,10 @@ input[type='range']::-moz-range-thumb {
 .bulk-bar.open {
     display: block;
 }
+/* Messages must not cover the buttons of the bar */
+body:has(.bulk-bar.open) .toast-container {
+    bottom: 92px;
+}
 .bulk-bar .bulk-inner {
     background: linear-gradient(135deg, var(--color-bg-card), var(--color-bg-tertiary));
     border: 1px solid var(--color-border);
@@ -7173,7 +7177,7 @@ select:not([multiple]) {
     font-size: 1rem;
 }
 /* Name bar shown at top of modal content when a single device is paired */
-.pairing-namebar {
+.pairing-namebar:not([hidden]) {
     display: flex;
     align-items: center;
     gap: 10px;

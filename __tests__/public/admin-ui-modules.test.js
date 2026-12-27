@@ -118,6 +118,11 @@ describe('admin-ui-helpers', () => {
             'copyText',
             'escapeHtml',
             'realAddress',
+            'findInvalidField',
+            'responseError',
+            'logsForNotifications',
+            'parseYearExpression',
+            'deviceSeenRecently',
         ]);
         doc.getElementById('close').addEventListener('click', () => {
             doc.getElementById('m').hidden = true;
@@ -191,6 +196,76 @@ describe('admin-ui-helpers', () => {
         expect(doc.querySelector('textarea')).toBeNull();
         doc.execCommand = () => false;
         await expect(api.copyText('hello', doc)).resolves.toBe(false);
+    });
+
+    test('findInvalidField names the first field that cannot be saved', () => {
+        const root = doc.createElement('div');
+        root.innerHTML =
+            '<input type="number" id="n" aria-label="Seconds" min="5" max="60" step="1">' +
+            '<input type="url" id="u" aria-label="Address">';
+        doc.body.append(root);
+        // jsdom has no layout, so give the fields a size
+        root.querySelectorAll('input').forEach(el => {
+            el.getClientRects = () => [{}];
+            el.checkVisibility = () => true;
+            Object.defineProperty(el, 'offsetParent', { value: root });
+        });
+        const [seconds, address] = root.querySelectorAll('input');
+        const message = value => {
+            seconds.value = value;
+            return api.findInvalidField(root)?.message;
+        };
+        expect(message('')).toBe('"Seconds" must be a whole number from 5 to 60');
+        expect(message('4')).toBeDefined();
+        expect(message('7.5')).toBeDefined();
+        expect(message('60')).toBeUndefined();
+        address.value = 'example.com';
+        expect(api.findInvalidField(root).input).toBe(address);
+    });
+
+    test('responseError gives the explanation of the server', async () => {
+        const refused = body => ({ json: body });
+        const explained = await api.responseError(
+            refused(async () => ({ error: 'Port is taken' })),
+            'Save failed'
+        );
+        expect(explained.message).toBe('Port is taken');
+        const silent = await api.responseError(
+            refused(() => Promise.reject(new Error('no JSON'))),
+            'Save failed'
+        );
+        expect(silent.message).toBe('Save failed');
+    });
+
+    test('notifications leave out bare request lines and count repeats', () => {
+        const logs = [
+            { level: 'WARN', message: '⚠️ Client error' },
+            { level: 'ERROR', message: 'Plex is unreachable', timestamp: '2' },
+            { level: 'WARN', message: 'Request completed with error' },
+            { level: 'ERROR', message: 'Plex is unreachable', timestamp: '1' },
+            { level: 'WARN', message: 'Client error in plugin' },
+        ];
+        expect(api.logsForNotifications(logs)).toEqual([
+            { level: 'ERROR', message: 'Plex is unreachable', timestamp: '2', count: 2 },
+            { level: 'WARN', message: 'Client error in plugin', count: 1 },
+        ]);
+    });
+
+    test('release years are tidied, and refused with an explanation', () => {
+        expect(api.parseYearExpression(' 1995 ,2015 - 2025,')).toBe('1995, 2015-2025');
+        expect(api.parseYearExpression('')).toBeUndefined();
+        for (const wrong of ['abc', '95', '2025-2015', '1800']) {
+            expect(() => api.parseYearExpression(wrong)).toThrow(wrong);
+        }
+    });
+
+    test('a device that stopped reporting is no longer online', () => {
+        const now = Date.parse('2026-01-01T12:00:00Z');
+        const seen = lastSeenAt => api.deviceSeenRecently({ lastSeenAt }, now);
+        expect(seen('2026-01-01T11:59:00Z')).toBe(true);
+        expect(seen('2026-01-01T11:55:00Z')).toBe(false);
+        expect(seen(undefined)).toBe(false);
+        expect(api.deviceSeenRecently({ wsConnected: true }, now)).toBe(true);
     });
 });
 

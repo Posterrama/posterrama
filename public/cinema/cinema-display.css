@@ -1340,11 +1340,7 @@ body.cinema-bg-spotlight::before {
             rgba(255, 244, 214, 0.1) 50%,
             transparent 100%
         ),
-        radial-gradient(
-            ellipse 60% 14% at 50% 97%,
-            rgba(255, 244, 214, 0.22) 0%,
-            transparent 100%
-        );
+        radial-gradient(ellipse 60% 14% at 50% 97%, rgba(255, 244, 214, 0.22) 0%, transparent 100%);
     pointer-events: none;
     z-index: 1;
 }

@@ -52,14 +52,14 @@ body[data-mode='screensaver'] #info-container.visible {
     transform: translate3d(var(--ss-scene-x), 0, 0);
 }
 
-/* Widgets have their own scale transforms in style.css — preserve those */
+/* The scale of the clock is on #time-widget in style.css, the one of the logo is on its container */
 body[data-mode='screensaver'] #clock-widget-container {
     transition:
         opacity var(--ss-scene-ms) var(--ss-scene-ease),
         transform var(--ss-scene-ms) var(--ss-scene-ease);
     will-change: transform, opacity;
     opacity: var(--ss-scene-opacity);
-    transform: translate3d(var(--ss-scene-x), 0, 0) scale(var(--clock-scale));
+    transform: translate3d(var(--ss-scene-x), 0, 0);
 }
 
 body[data-mode='screensaver'] #clearlogo-container {

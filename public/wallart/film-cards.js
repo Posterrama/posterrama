@@ -134,13 +134,13 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 return result.sort(() => Math.random() - 0.5);
             };
 
-            // A small library can have no group of the wanted size: accept smaller groups, and in
-            // random mode also another criterion
+            // A small library can have no group of the wanted size: use the largest groups there
+            // are, and in random mode also another criterion
             const buildGroups = queue => {
                 const candidates = modes.includes(groupBy)
                     ? [preferred]
                     : [preferred, ...modes.filter(mode => mode !== preferred)];
-                for (const minSize of [minGroupSize, 1]) {
+                for (let minSize = Math.max(1, minGroupSize); minSize >= 1; minSize--) {
                     for (const mode of candidates) {
                         const result = groupMedia(queue, mode, minSize);
                         if (result.length > 0) return { mode, groups: result };

@@ -310,6 +310,98 @@ describe('screensaver', () => {
         });
     });
 
+    describe('pin, sync and options', () => {
+        const el = id => win.document.getElementById(id);
+        const current = () => win.__posterramaCurrentMediaId;
+        async function startScreen(config = {}, media = movies(6)) {
+            createPage(
+                'screensaver',
+                '<div id="layer-a"></div><div id="layer-b"></div><div id="clock-widget-container">' +
+                    '<span id="time-hours"></span><span id="time-ampm"></span></div>',
+                {}
+            );
+            win.appConfig = { transitionIntervalSeconds: 10, transitionEffect: 'fade', ...config };
+            win.mediaQueue = media;
+            win.eval(read('screensaver/screensaver.js'));
+            win.PosterramaScreensaver.start();
+            await jest.advanceTimersByTimeAsync(2000);
+        }
+        const tick = (slot, extra) =>
+            win.__posterramaOnSyncTick({
+                serverTime: slot * 10000 - 600,
+                periodMs: 10000,
+                nextAt: slot * 10000,
+                ...extra,
+            });
+
+        test('a pinned item stays until it is unpinned or skipped', async () => {
+            await startScreen();
+            const pinned = current();
+            win.__posterramaPlayback.pin();
+            expect(win.__posterramaPinned).toBe(true);
+            expect(win.__posterramaPinnedMediaId).toBe(pinned);
+            await jest.advanceTimersByTimeAsync(60000);
+            expect(current()).toBe(pinned);
+
+            win.__posterramaPlayback.unpin();
+            expect(win.__posterramaPinned).toBe(false);
+            await jest.advanceTimersByTimeAsync(11000);
+            expect(current()).not.toBe(pinned);
+
+            win.__posterramaPlayback.pin();
+            win.__posterramaPlayback.next();
+            expect(win.__posterramaPinned).toBe(false);
+        });
+
+        test('synced screens show the same items, whatever the order of their list', async () => {
+            const runs = [];
+            for (const media of [movies(6), movies(6).reverse()]) {
+                await startScreen({}, media);
+                const shown = [];
+                for (let slot = 600; slot < 606; slot++) {
+                    tick(slot);
+                    await jest.advanceTimersByTimeAsync(599);
+                    const before = current();
+                    await jest.advanceTimersByTimeAsync(2);
+                    shown.push(current());
+                    if (slot > 600) expect(before).toBe(shown[shown.length - 2]);
+                    await jest.advanceTimersByTimeAsync(8000);
+                }
+                runs.push(shown);
+                win.PosterramaScreensaver.stop();
+            }
+            expect(runs[0]).toEqual(runs[1]);
+            expect(new Set(runs[0]).size).toBe(6);
+        });
+
+        test.each([
+            ['sync is off', { syncEnabled: false }, {}],
+            ['the change is too far away', { syncAlignMaxDelayMs: 100 }, {}],
+            ['the screen has its own interval', {}, { periodMs: 15000 }],
+        ])('a tick is ignored when %s', async (_name, config, extra) => {
+            await startScreen(config);
+            const before = current();
+            tick(601, extra);
+            await jest.advanceTimersByTimeAsync(2000);
+            expect(current()).toBe(before);
+        });
+
+        test('the global scale applies to every element', async () => {
+            await startScreen({ uiScaling: { global: 200, content: 50, clock: 150 } });
+            const scale = name => win.document.documentElement.style.getPropertyValue(name);
+            expect(scale('--content-scale')).toBe('1');
+            expect(scale('--clock-scale')).toBe('3');
+            expect(scale('--clearlogo-scale')).toBe('2');
+        });
+
+        test('the 12-hour clock says AM or PM', async () => {
+            await startScreen({ clockFormat: '12h' });
+            expect(el('time-ampm').textContent).toMatch(/^[AP]M$/);
+            await startScreen({ clockFormat: '24h' });
+            expect(el('time-ampm').textContent).toBe('');
+        });
+    });
+
     test('the page is only marked as in use after mouse movement or touch', () => {
         createPage('screensaver', '', {});
         const active = () => win.document.body.classList.contains('pointer-active');

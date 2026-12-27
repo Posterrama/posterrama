@@ -4630,8 +4630,7 @@
                     // Multiple streams - rotation will be handled by startNowPlayingRotation
                     if (!nowPlayingRotationTimer) {
                         // Show first session immediately
-                        const firstSession =
-                            selectSession(filteredSessions) || filteredSessions[0];
+                        const firstSession = selectSession(filteredSessions) || filteredSessions[0];
                         currentSessionIndex = filteredSessions.indexOf(firstSession);
                         const media = convertSessionToMedia(firstSession);
                         if (media) {
