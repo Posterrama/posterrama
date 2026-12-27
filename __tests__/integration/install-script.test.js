@@ -115,6 +115,18 @@ describe('Install Script Integration Tests', () => {
             expect(content).toMatch(/config\.json/);
         });
 
+        test('every template copied by install.sh exists in the repository', async () => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const templates = [...content.matchAll(/\bcp\s+(\S*\.example\.\S+)/g)].map(m => m[1]);
+            expect(templates).toContain('config.example.json');
+
+            // A missing template aborts the whole installation because of `set -e`
+            const repoRoot = path.dirname(installScriptPath);
+            for (const template of new Set(templates)) {
+                await expect(fs.access(path.join(repoRoot, template))).resolves.toBeUndefined();
+            }
+        });
+
         test('script creates necessary directories', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');
             expect(content).toMatch(/mkdir/);

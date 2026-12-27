@@ -116,16 +116,15 @@ Backup & Restore
 Minimal important state:
   config.json
   devices.json
-  groups.json
-  device-presets.json (if customized)
+  profiles.json
 You can safely regenerate cache/ image_cache/ sessions/.
 
 Example backup:
-  tar czf posterrama-backup-$(date +%F).tar.gz -C /opt posterrama/config.json posterrama/devices.json posterrama/groups.json posterrama/device-presets.json
+  tar czf posterrama-backup-$(date +%F).tar.gz -C /opt posterrama/config.json posterrama/devices.json posterrama/profiles.json
 
 Disaster recovery (fresh clone):
   git clone ... /opt/posterrama
-  restore the four JSON files
+  restore the three JSON files
   npm ci --omit=dev
   pm2 start ecosystem.config.js
 
