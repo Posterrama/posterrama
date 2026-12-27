@@ -1,0 +1,60 @@
+name: Something is broken
+description: A display, a source or the admin does not do what you expected
+labels: [bug]
+body:
+    - type: markdown
+      attributes:
+          value: Please remove tokens, passwords and server addresses before you paste anything. Security problem? Use the Security tab instead.
+    - type: input
+      id: version
+      attributes:
+          label: Posterrama version
+          placeholder: 4.1.0
+      validations:
+          required: true
+    - type: dropdown
+      id: where
+      attributes:
+          label: Where does it go wrong?
+          multiple: true
+          options:
+              - Cinema
+              - Wallart
+              - Screensaver
+              - Admin
+              - Device management
+              - Home Assistant or MQTT
+              - Installing or updating
+              - Somewhere else
+      validations:
+          required: true
+    - type: dropdown
+      id: source
+      attributes:
+          label: Which sources do you use?
+          multiple: true
+          options:
+              - Plex
+              - Jellyfin
+              - Emby
+              - TMDB
+              - RomM
+              - Local library
+    - type: textarea
+      id: what
+      attributes:
+          label: What happened, and what did you expect?
+          description: Steps to repeat it help most. A screenshot is welcome.
+      validations:
+          required: true
+    - type: input
+      id: system
+      attributes:
+          label: Server and screen
+          description: Operating system and Node.js version of the server, and the device and browser that shows Posterrama
+    - type: textarea
+      id: log
+      attributes:
+          label: Log
+          description: The lines around the moment it went wrong
+          render: text

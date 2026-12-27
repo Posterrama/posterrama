@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+    - name: Ask a question
+      url: https://github.com/Posterrama/posterrama/discussions
+      about: Questions, setups and loose ideas are welcome in Discussions.
+    - name: Report a vulnerability
+      url: https://github.com/Posterrama/posterrama/security/advisories/new
+      about: Please report security problems privately, not as an issue.
