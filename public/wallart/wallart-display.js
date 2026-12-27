@@ -75,95 +75,106 @@
             }
         };
 
-        const updateAmbientFromGrid = gridEl => {
-            try {
-                const ambient = ensureAmbientOverlay();
-                if (!ambient || !gridEl) return;
-                const imgs = Array.from(gridEl.querySelectorAll('img')).slice(0, 24);
-                if (imgs.length === 0) return;
-
-                let r = 18,
-                    g = 23,
-                    b = 34;
-                let count = 1;
-
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                canvas.width = 8;
-                canvas.height = 8;
-
-                for (const img of imgs) {
-                    try {
-                        ctx.clearRect(0, 0, 8, 8);
-                        ctx.drawImage(img, 0, 0, 8, 8);
-                        const data = ctx.getImageData(2, 2, 4, 4).data;
-                        for (let i = 0; i < data.length; i += 4) {
-                            r += data[i];
-                            g += data[i + 1];
-                            b += data[i + 2];
-                            count++;
-                        }
-                    } catch (_) {
-                        /* cross-origin or not ready */
-                    }
-                }
-                r = Math.round(r / count);
-                g = Math.round(g / count);
-                b = Math.round(b / count);
-
-                const comp = [255 - r, 255 - g, 255 - b].map(v => Math.max(24, Math.min(220, v)));
-                const start = `rgba(${r}, ${g}, ${b}, 0.9)`;
-                const end = `rgba(${comp[0]}, ${comp[1]}, ${comp[2]}, 0.9)`;
-                const nextBg = `linear-gradient(135deg, ${start} 0%, ${end} 100%)`;
-                ambient.style.background = nextBg;
-                ambient.style.opacity = '0.5';
-            } catch (_) {
-                /* best-effort UI helper */
-            }
-        };
-
-        const updateAmbientFromImage = img => {
-            try {
-                const ambient = ensureAmbientOverlay();
-                if (!ambient || !img) return;
-
-                let r = 18,
-                    g = 23,
-                    b = 34;
-                let count = 1;
-
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                canvas.width = 8;
-                canvas.height = 8;
-
+        // Average color of the center of some posters, or null when none of them can be read yet
+        const averageColor = imgs => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return null;
+            canvas.width = 8;
+            canvas.height = 8;
+            const sum = [0, 0, 0];
+            let count = 0;
+            for (const img of imgs) {
+                if (!img.complete || !img.naturalWidth) continue;
                 try {
                     ctx.clearRect(0, 0, 8, 8);
                     ctx.drawImage(img, 0, 0, 8, 8);
                     const data = ctx.getImageData(2, 2, 4, 4).data;
                     for (let i = 0; i < data.length; i += 4) {
-                        r += data[i];
-                        g += data[i + 1];
-                        b += data[i + 2];
+                        sum[0] += data[i];
+                        sum[1] += data[i + 1];
+                        sum[2] += data[i + 2];
                         count++;
                     }
                 } catch (_) {
-                    /* cross-origin or not ready */
+                    /* cross-origin */
                 }
+            }
+            return count ? sum.map(v => Math.round(v / count)) : null;
+        };
 
-                r = Math.round(r / count);
-                g = Math.round(g / count);
-                b = Math.round(b / count);
+        // An average is grayish: make it more colorful, and darker so that it does not look like fog
+        const toAmbientColor = rgb => {
+            const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+            return rgb
+                .map(v => Math.round(Math.max(0, Math.min(255, mean * 0.55 + (v - mean) * 2.2))))
+                .join(', ');
+        };
 
-                const comp = [255 - r, 255 - g, 255 - b].map(v => Math.max(24, Math.min(220, v)));
-                const start = `rgba(${r}, ${g}, ${b}, 0.9)`;
-                const end = `rgba(${comp[0]}, ${comp[1]}, ${comp[2]}, 0.9)`;
-                const nextBg = `linear-gradient(135deg, ${start} 0%, ${end} 100%)`;
-                ambient.style.background = nextBg;
-                ambient.style.opacity = '0.5';
+        // Tint two corners of the wall with the color of the posters and its complement
+        const updateAmbient = imgs => {
+            try {
+                const color = averageColor(imgs);
+                const ambient = color && ensureAmbientOverlay();
+                if (!ambient) return false;
+                const from = toAmbientColor(color);
+                const to = toAmbientColor(color.map(v => 255 - v));
+                ambient.style.backgroundImage =
+                    `linear-gradient(135deg, rgba(${from}, 0.7) 0%, rgba(${from}, 0) 45%, ` +
+                    `rgba(${to}, 0) 55%, rgba(${to}, 0.7) 100%)`;
+                ambient.style.opacity = '0.6';
+                return true;
             } catch (_) {
                 /* best-effort UI helper */
+                return false;
             }
+        };
+
+        const updateAmbientFromGrid = gridEl =>
+            !!gridEl && updateAmbient(Array.from(gridEl.querySelectorAll('img')).slice(0, 24));
+
+        const updateAmbientFromImage = img => !!img && updateAmbient([img]);
+
+        // Follow the posters while they change. "Bias ambient to hero" uses only the hero poster.
+        let ambientTimer = null;
+        const refreshAmbient = () => {
+            clearTimeout(ambientTimer);
+            const grid = document.getElementById('wallart-grid');
+            const config = _state.wallartConfig || {};
+            if (!config.ambientGradient || !grid || !_state.running) {
+                const ambient = document.getElementById('wallart-ambient-overlay');
+                if (ambient) ambient.remove();
+                return;
+            }
+            const heroImg = grid.querySelector('[data-hero="true"] img');
+            const heroOnly = config.layoutSettings?.heroGrid?.biasAmbientToHero !== false;
+            const updated =
+                heroImg && heroOnly ? updateAmbientFromImage(heroImg) : updateAmbientFromGrid(grid);
+            // Until the first posters have been loaded there is no color to show
+            ambientTimer = setTimeout(refreshAmbient, updated ? 15000 : 1000);
+        };
+
+        // "Random" picks another animation for every update. Parallax depth is a layout of its own.
+        const RANDOM_ANIMATIONS = [
+            'fade',
+            'slideleft',
+            'slideup',
+            'zoom',
+            'flip',
+            'parallax',
+            'neonpulse',
+            'chromaticshift',
+            'mosaicshatter',
+            'staggered',
+            'ripple',
+            'scanline',
+        ];
+        const pickAnimation = (type, singlePoster = false) => {
+            const anim = String(type || 'fade').toLowerCase();
+            if (anim !== 'random') return anim;
+            // The last three update a group of posters
+            const count = RANDOM_ANIMATIONS.length - (singlePoster ? 3 : 0);
+            return RANDOM_ANIMATIONS[Math.floor(Math.random() * count)];
         };
 
         // Internal module state (kept minimal, per-page)
@@ -558,15 +569,17 @@
                 // The cells fill the screen exactly, edge to edge. Pick the number of columns (close
                 // to the density setting) and rows for which a cell comes closest to the shape of a
                 // poster; the images are cropped slightly to make up for the difference.
-                const wantedCols = Math.max(
-                    1,
-                    Math.floor(screenWidth / Math.max(1, Math.round(screenWidth * densityFactor)))
-                );
+                const wantedCols = Math.max(1, Math.round(1 / densityFactor));
+                // Never end up with the number of columns of another density: the settings would
+                // look the same
+                const otherCols = Object.keys(densityFactors)
+                    .map(key => Math.round(1 / densityFactors[key]))
+                    .filter(count => count !== wantedCols);
                 let cols = wantedCols;
                 let finalRows = 1;
                 let bestScore = Infinity;
                 [wantedCols, wantedCols + 1, wantedCols - 1].forEach(candidate => {
-                    if (candidate < 1) return;
+                    if (candidate < 1 || otherCols.includes(candidate)) return;
                     const idealHeight = screenWidth / candidate / posterAspectRatio;
                     const candidateRows = Math.max(1, Math.round(availableHeight / idealHeight));
                     const stretch = availableHeight / candidateRows / idealHeight;
@@ -732,6 +745,8 @@
                     _state.cells = init?.cells || [];
                     _state.cards = init?.cards || null;
                     window.debugLog && window.debugLog('WALLART_STATE_PERSISTED', {});
+                    // Film and artist cards have a background of their own
+                    if (!_state.cards) refreshAmbient();
 
                     // Preload first visible posters for better LCP (Largest Contentful Paint)
                     try {
@@ -832,7 +847,7 @@
                                 currentConfig.animationPack ||
                                 'fade';
 
-                            const packType = String(animationType).toLowerCase();
+                            const packType = pickAnimation(animationType);
 
                             // Determine poster transition effect
                             // If packType is a burst pattern, use fade for individual posters
@@ -1290,6 +1305,7 @@
                     }
                     const grid = document.getElementById('wallart-grid');
                     if (grid) grid.remove();
+                    clearTimeout(ambientTimer);
                     const ambient = document.getElementById('wallart-ambient-overlay');
                     if (ambient) ambient.remove();
                 } catch (_) {
@@ -1664,7 +1680,11 @@
                                             if (heroElNow) {
                                                 const fn = window.animatePosterChange || null;
                                                 if (fn && typeof fn === 'function')
-                                                    fn(heroElNow, next, heroPosterTransition);
+                                                    fn(
+                                                        heroElNow,
+                                                        next,
+                                                        pickAnimation(heroPosterTransition, true)
+                                                    );
                                             }
                                             // Update heartbeat exposure to new hero
                                             try {
@@ -1909,34 +1929,6 @@
                                     /* best-effort */
                                 }
                             }
-                        }
-
-                        // Ambient overlay after render
-                        try {
-                            if (wallartConfig.ambientGradient) {
-                                const ambientMod =
-                                    window.PosterramaWallart && window.PosterramaWallart.ambient;
-                                const isHero = wallartGrid?.dataset?.heroGrid === 'true';
-                                if (isHero) {
-                                    const heroImg =
-                                        wallartGrid.querySelector('[data-hero="true"] img');
-                                    if (heroImg) {
-                                        if (ambientMod?.updateFromImage)
-                                            ambientMod.updateFromImage(heroImg);
-                                        else updateAmbientFromImage(heroImg);
-                                    } else {
-                                        if (ambientMod?.updateFromGrid)
-                                            ambientMod.updateFromGrid(wallartGrid);
-                                        else updateAmbientFromGrid(wallartGrid);
-                                    }
-                                } else {
-                                    if (ambientMod?.updateFromGrid)
-                                        ambientMod.updateFromGrid(wallartGrid);
-                                    else updateAmbientFromGrid(wallartGrid);
-                                }
-                            }
-                        } catch (_) {
-                            /* no-op: ambient update best-effort */
                         }
 
                         return { currentPosters, usedPosters, cells, cards };
@@ -2717,6 +2709,8 @@
                                 }
                             }
 
+                            if (!_state.cards) refreshAmbient();
+
                             // Config updates (tempo, animation) will be picked up by existing cycle
                         } else {
                             // No visual changes detected, keeping current grid. Remember the
@@ -2775,7 +2769,7 @@
                     if (prefersReducedMotion()) animationType = 'fade';
 
                     // Determine animation type
-                    const anim = String(animationType).toLowerCase();
+                    const anim = pickAnimation(animationType, true);
                     const duration = 600; // ms - default animation duration
 
                     // Map burst patterns to fade for individual tiles

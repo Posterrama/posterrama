@@ -381,6 +381,10 @@
 
                                 if (hoursEl) hoursEl.textContent = hoursStr;
                                 if (minutesEl) minutesEl.textContent = minutes;
+                                setText(
+                                    'time-ampm',
+                                    format === '12h' ? (now.getHours() < 12 ? 'AM' : 'PM') : ''
+                                );
                             } catch (e) {
                                 console.error('[Clock] Error in updateClock:', e);
                                 // Fallback to simple local time on error - but respect format!
@@ -655,10 +659,20 @@
                         if (paused) {
                             showPauseIndicator();
                         } else {
-                            _state.isPinned = false;
-                            _state.pinnedMediaId = null;
+                            setPinned(false);
                             hidePauseIndicator();
                         }
+                    };
+
+                    // A pinned item stays on screen until it is unpinned or someone moves on. The
+                    // globals are reported to the server in the heartbeat.
+                    const setPinned = pinned => {
+                        _state.isPinned = pinned;
+                        _state.pinnedMediaId = pinned
+                            ? window.__posterramaCurrentMediaId || null
+                            : null;
+                        window.__posterramaPinned = pinned;
+                        window.__posterramaPinnedMediaId = _state.pinnedMediaId;
                     };
 
                     // Playback exposure for device mgmt
@@ -692,6 +706,16 @@
                                 setPaused(false);
                                 // Note: triggerLiveBeat() removed - showNextBackground sends it
                                 api.showNextBackground({ forceNext: true });
+                            },
+                            pin: () => {
+                                // Nothing to hold on to yet
+                                if (!window.__posterramaCurrentMedia) return;
+                                setPinned(true);
+                                triggerLiveBeat();
+                            },
+                            unpin: () => {
+                                setPinned(false);
+                                triggerLiveBeat();
                             },
                             remoteKey: key => {
                                 try {
@@ -730,6 +754,7 @@
                         clearInterval(_state.clockTimer);
                         _state.clockTimer = null;
                     }
+                    clearTimeout(_state.syncTimer);
                     _state.started = false;
                 } catch (_) {
                     /* noop */
@@ -743,10 +768,7 @@
                         _state.cycleTimer = null;
                     }
                     // Determine interval and effect
-                    const intervalMs = Math.max(
-                        5000,
-                        Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
-                    );
+                    const intervalMs = getIntervalMs();
                     _state.cycleTimer = setInterval(() => {
                         try {
                             if (_state.paused || _state.isPinned) return;
@@ -781,6 +803,47 @@
                 } catch (_) {
                     /* noop */
                 }
+            },
+            // The server announces every change shortly in advance (Device Sync). All screens then
+            // change at that moment, to the same item.
+            onSyncTick(tick) {
+                const config = window.appConfig || {};
+                const periodMs = Number(tick?.periodMs);
+                const nextAt = Number(tick?.nextAt);
+                if (!_state.started || !(periodMs > 0) || !(nextAt > 0)) return;
+                if (config.syncEnabled === false) return;
+                if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                // A screen with an interval of its own (device profile) keeps its own pace
+                if (periodMs !== getIntervalMs()) return;
+
+                // Measured on the server's clock, as the clock of a display can be off
+                const delay = Math.max(0, nextAt - Number(tick.serverTime || Date.now()));
+                if (delay > Number(config.syncAlignMaxDelayMs ?? 1200)) return;
+
+                const slot = Math.round(nextAt / periodMs);
+                if (slot === _state.syncedSlot) return;
+                const position = syncedPosition(slot);
+                if (position === -1) return;
+
+                // Load the image now, so it is there on time
+                const item = window.mediaQueue[_state.order[position]];
+                const url = [item.backgroundUrl, item.posterUrl].find(isUsableUrl);
+                if (url) new Image().src = url;
+
+                // This change replaces the one of our own timer
+                clearInterval(_state.cycleTimer);
+                clearTimeout(_state.syncTimer);
+                _state.syncTimer = setTimeout(() => {
+                    _state.syncedSlot = slot;
+                    if (!_state.started) return;
+                    api.startCycler();
+                    if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                    // The list can have been replaced in the meantime
+                    const target = syncedPosition(slot);
+                    if (target === -1) return;
+                    _state.idx = target;
+                    api.showNextBackground({ keepIndex: true, forceNext: true });
+                }, delay);
             },
             // Advance to next media item and transition layers
             showNextBackground(opts = {}) {
@@ -917,10 +980,7 @@
                     };
 
                     const getTimings = () => {
-                        const intervalMs = Math.max(
-                            5000,
-                            Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
-                        );
+                        const intervalMs = getIntervalMs();
                         // Reduced motion: keep rotating, but only cross-fade
                         const effect = prefersReducedMotion()
                             ? 'fade'
@@ -1250,19 +1310,14 @@
                     // Apply UI scaling via CSS custom properties
                     try {
                         const uiScaling = window.appConfig?.uiScaling || {};
-                        const globalScale = (uiScaling.global || 100) / 100;
-                        const contentScale = (uiScaling.content || 100) / 100;
-                        const clearlogoScale = (uiScaling.clearlogo || 100) / 100;
-                        const clockScale = (uiScaling.clock || 100) / 100;
+                        // The global scale multiplies the one of each element
+                        const scaleOf = key =>
+                            ((uiScaling[key] || 100) / 100) * ((uiScaling.global || 100) / 100);
+                        const contentScale = scaleOf('content');
+                        const clearlogoScale = scaleOf('clearlogo');
+                        const clockScale = scaleOf('clock');
 
                         const root = document.documentElement;
-
-                        // Apply global scale to root font size (affects everything using rem units)
-                        if (globalScale !== 1) {
-                            root.style.fontSize = `${globalScale * 16}px`;
-                        } else {
-                            root.style.fontSize = '';
-                        }
 
                         // Apply content scale via CSS variable (used by #info-container and #poster-wrapper)
                         root.style.setProperty('--content-scale', String(contentScale));
@@ -1492,6 +1547,46 @@
                 _state.idx = merged.index;
             },
         };
+
+        function getIntervalMs() {
+            return Math.max(
+                5000,
+                Math.floor((window.appConfig?.transitionIntervalSeconds || 10) * 1000)
+            );
+        }
+
+        // Position (in _state.order) of the item every synced screen shows in a time slot. Each
+        // round goes through the whole list, in an order that follows from the items themselves.
+        function syncedPosition(slot) {
+            const items = Array.isArray(window.mediaQueue) ? window.mediaQueue : [];
+            const total = items.length;
+            if (total === 0 || !_state.order || _state.order.length !== total) return -1;
+            const round = Math.floor(slot / total);
+            if (_state.syncRound !== round || _state.syncItems !== items) {
+                _state.syncRound = round;
+                _state.syncItems = items;
+                _state.syncOrder = items
+                    .map((item, i) => {
+                        const key = String(item?.key || item?.id || item?.posterUrl || '');
+                        return { i, key, rank: hash(`${round}:${key}`) };
+                    })
+                    .sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : 1))
+                    .map(entry => entry.i);
+            }
+            return _state.order.indexOf(_state.syncOrder[slot % total]);
+        }
+
+        // FNV-1a with a final mix, so that similar keys end up far apart
+        function hash(text) {
+            let h = 0x811c9dc5;
+            for (let i = 0; i < text.length; i++) {
+                h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+            }
+            h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+            return (h ^ (h >>> 13)) >>> 0;
+        }
+
+        window.__posterramaOnSyncTick = tick => api.onSyncTick(tick);
 
         // Apply orientation with auto detection and flipped support
         function applyOrientation(orientation) {

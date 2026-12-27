@@ -20,6 +20,7 @@
         isActive: false,
         layers: [],
         config: null,
+        density: 'high',
         posterQueue: [],
         allPosters: [],
         boost: 0, // Extra distance to scroll quickly after "next" (pixels)
@@ -40,6 +41,7 @@
         cleanup();
 
         state.config = config.parallaxDepth || {};
+        state.density = config.density;
         setPosters(posters);
         state.boost = 0;
         state.isActive = true;
@@ -127,6 +129,8 @@
             // Lower resolutions: larger posters
             posterWidth = 200;
         }
+        const densityScale = { low: 1.6, medium: 1.25, high: 1, ludicrous: 0.75 };
+        posterWidth = Math.round(posterWidth * (densityScale[state.density] || 1));
 
         const columns = Math.max(1, Math.floor(viewportWidth / (posterWidth + 20))); // 20px gap
         const gap = 20;

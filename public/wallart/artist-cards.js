@@ -252,8 +252,11 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 animation: cardFadeIn 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
             `;
 
-            // Background layer: Two versions of the same photo
-            if (artistData.photo) {
+            // Background layer: Two versions of the same photo. Without an artist photo an album
+            // cover is better than a black card.
+            const photo =
+                artistData.photo || artistData.albums.map(album => album.posterUrl).find(Boolean);
+            if (photo) {
                 if (isPortrait) {
                     // Portrait: Top section with blue monochrome effect
                     const blueContainer = document.createElement('div');
@@ -269,7 +272,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Grayscale photo
                     const bluePhoto = document.createElement('img');
-                    bluePhoto.src = artistData.photo;
+                    bluePhoto.src = photo;
                     bluePhoto.style.cssText = `
                         width: 100%;
                         height: 285%;
@@ -295,7 +298,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Bottom section: Original colors (65%)
                     const originalPhoto = document.createElement('img');
-                    originalPhoto.src = artistData.photo;
+                    originalPhoto.src = photo;
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -323,7 +326,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Grayscale photo
                     const bluePhoto = document.createElement('img');
-                    bluePhoto.src = artistData.photo;
+                    bluePhoto.src = photo;
                     bluePhoto.style.cssText = `
                         width: 250%;
                         height: 100%;
@@ -349,7 +352,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Right side: Original colors (60%)
                     const originalPhoto = document.createElement('img');
-                    originalPhoto.src = artistData.photo;
+                    originalPhoto.src = photo;
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -662,35 +665,25 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     return;
                 }
 
-                // For each visible position, pick a NEW album from available pool
+                // Give random positions a new album. With only a few other albums the remaining
+                // covers stay, so the same album is never shown twice.
+                const shuffle = list =>
+                    list
+                        .map(item => [Math.random(), item])
+                        .sort((a, b) => a[0] - b[0])
+                        .map(entry => entry[1]);
+                const positions = shuffle(Array.from(albumCovers.keys()));
                 const nextAlbums = [];
-                const usedInRotation = new Set();
-
-                for (let i = 0; i < albumCovers.length; i++) {
-                    // Filter out albums we've already picked for this rotation
-                    const stillAvailable = availableAlbums.filter(
-                        album => !usedInRotation.has(album.posterUrl)
-                    );
-
-                    if (stillAvailable.length > 0) {
-                        // Pick random album from available pool
-                        const randomIndex = Math.floor(Math.random() * stillAvailable.length);
-                        const chosen = stillAvailable[randomIndex];
-                        nextAlbums.push(chosen);
-                        usedInRotation.add(chosen.posterUrl);
-                    } else {
-                        // Not enough unique albums, reuse from available pool
-                        const randomIndex = Math.floor(Math.random() * availableAlbums.length);
-                        nextAlbums.push(availableAlbums[randomIndex]);
-                    }
-                }
+                shuffle(availableAlbums)
+                    .slice(0, albumCovers.length)
+                    .forEach((album, i) => {
+                        nextAlbums[positions[i]] = album;
+                    });
 
                 // Animate each album cover with staggered timing
                 albumCovers.forEach((img, idx) => {
-                    // Skip if no next album for this position
-                    if (idx >= nextAlbums.length) return;
-
                     const nextAlbum = nextAlbums[idx];
+                    if (!nextAlbum) return;
 
                     // Load the new image first, so no empty frame fades in
                     const preload = new Image();

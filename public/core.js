@@ -689,6 +689,8 @@
 
             // Skip if not enabled
             if (!burnInConfig?.enabled) {
+                // It can have been switched off while the display is running
+                if (window.PosterramaBurnInPrevention) window.PosterramaBurnInPrevention.destroy();
                 return;
             }
 
@@ -723,6 +725,15 @@
             console.warn('[Core] Burn-in prevention setup failed:', e);
         }
     };
+
+    // Apply changed burn-in settings to a display that is already running
+    try {
+        window.addEventListener('settingsUpdated', () => {
+            if (!Core.isPreviewMode()) Core.initBurnInPrevention(window.appConfig || {});
+        });
+    } catch (_) {
+        // ignore missing event support
+    }
 
     // Expose
     window.PosterramaCore = Core;

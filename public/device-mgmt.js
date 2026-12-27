@@ -284,8 +284,8 @@
                 // ignore localStorage remove errors
             }
         }
-        // Fire-and-forget IDB cleanup
-        idbClearIdentity();
+        // Resolves when the stored copy is gone too; only a reload has to wait for it
+        return idbClearIdentity();
     }
 
     function cacheBustUrl(url) {
@@ -498,8 +498,9 @@
                 // Current media identifier (legacy script.js used to expose this)
                 if (window.__posterramaCurrentMediaId != null)
                     mediaId = window.__posterramaCurrentMediaId;
-                // Pin state and the media it pinned (if available)
-                if (window.__posterramaPinned != null) pinned = !!window.__posterramaPinned;
+                // Pin state and the media it pinned. A page that was just opened has no pin, which
+                // also clears the pin the server still knows from before a reload or mode change.
+                pinned = !!window.__posterramaPinned;
                 if (window.__posterramaPinnedMediaId != null)
                     pinMediaId = window.__posterramaPinnedMediaId;
                 if (window.__posterramaPoweredOff != null)
@@ -518,18 +519,8 @@
             // noop: unable to read current media from main app
         }
 
-        // Skip heartbeat if no media has loaded yet (avoid sending empty state during bootstrap)
-        // We only send if there's actual media content OR if device is explicitly powered off
-        const hasMediaContent = mediaId != null || (curr && curr.title);
-        const isInitialLoad = !hasMediaContent && !poweredOff;
-        if (isInitialLoad) {
-            try {
-                liveDbg('[Live] Skipping heartbeat - no media loaded yet');
-            } catch (_) {
-                /* debug logging unavailable */
-            }
-            return;
-        }
+        // Without media (still loading, or an empty library) the beat goes out as well: the server
+        // has to know the mode, that the screen is alive and that it no longer shows the last item
         const payload = {
             deviceId: state.deviceId,
             secret: state.deviceSecret,
@@ -2235,6 +2226,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                         try {
                             handleCommand({ type: msg.type, payload: msg.payload });
                             sendAck('ok');
+                            // Report the new state now; the next regular heartbeat can take a while
+                            if (/^(power|playback)\./.test(typ)) setTimeout(sendHeartbeat, 250);
                         } catch (e) {
                             sendAck('error', String(e && e.message ? e.message : e));
                         }
@@ -2536,6 +2529,21 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     if (api.resume) {
                         liveDbg('[Live] invoking playback.resume (queued via toggle,fallback)');
                         return void api.resume();
+                    }
+                } catch (_) {
+                    // ignore unsupported API or runtime
+                }
+                break;
+            }
+            case 'playback.pin':
+            case 'playback.unpin': {
+                try {
+                    const api =
+                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
+                    const action = type === 'playback.pin' ? api.pin : api.unpin;
+                    if (action) {
+                        liveDbg(`[Live] invoking ${type}`);
+                        return void action();
                     }
                 } catch (_) {
                     // ignore unsupported API or runtime
@@ -2978,7 +2986,7 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                     if (res.ok) {
                         const data = await res.json();
                         // Save new identity and reload
-                        saveIdentity(data.deviceId, data.secret);
+                        await saveIdentity(data.deviceId, data.secret);
                         state.deviceId = data.deviceId;
                         state.deviceSecret = data.secret;
                         // Clean the URL to avoid repeating
@@ -3139,13 +3147,8 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                                 const recoveryResponse = await fetch('/api/devices/register', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        name:
-                                            result.deviceName ||
-                                            `Screen ${hardwareId.substring(0, 9)}`,
-                                        hardwareId: hardwareId,
-                                        location: '', // Keep location empty
-                                    }),
+                                    // No name or location: the server keeps those of the device
+                                    body: JSON.stringify({ hardwareId }),
                                 });
 
                                 if (recoveryResponse.ok) {
@@ -3261,9 +3264,9 @@ button#pr-do-pair, button#pr-close, button#pr-skip-setup {display: inline-block 
                 /* ignore */
             }
         },
-        resetIdentity: () => {
+        resetIdentity: async () => {
             try {
-                clearIdentity();
+                await clearIdentity();
                 state.deviceId = null;
                 state.deviceSecret = null;
                 // force a quick re-register + reload for clarity
