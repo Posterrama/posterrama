@@ -120,7 +120,10 @@ function secretFor(server) {
 function authHeaders(server) {
     const secret = secretFor(server);
     if (server.type === 'plex') return { 'X-Plex-Token': secret };
-    if (server.type === 'jellyfin') return { 'X-Emby-Token': secret };
+    if (server.type === 'jellyfin') {
+        // Jellyfin 12 only accepts the first, Emby only the second
+        return { Authorization: `MediaBrowser Token="${secret}"`, 'X-Emby-Token': secret };
+    }
     const basic = Buffer.from(`${server.username}:${secret}`).toString('base64');
     return { Authorization: `Basic ${basic}` };
 }

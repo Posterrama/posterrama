@@ -212,7 +212,8 @@ describe('Admin media search + lookup fallbacks', () => {
 
     it('GET /api/admin/media/search supports RomM when source=romm (paged {items} response)', async () => {
         jest.doMock('../../sources/romm', () => {
-            return jest.fn().mockImplementation(() => {
+            const { coverUrl } = jest.requireActual('../../sources/romm');
+            const RommSource = jest.fn().mockImplementation(() => {
                 return {
                     getClient: async () => ({
                         getRoms: jest.fn().mockResolvedValue({
@@ -234,6 +235,7 @@ describe('Admin media search + lookup fallbacks', () => {
                     }),
                 };
             });
+            return Object.assign(RommSource, { coverUrl });
         });
 
         const app = createTestApp({
@@ -268,6 +270,56 @@ describe('Admin media search + lookup fallbacks', () => {
 
         const sources = res.body.results.map(r => r.source);
         expect(sources.every(s => s === 'romm')).toBe(true);
+    });
+
+    it('GET /api/admin/media/search asks every RomM platform, also when one fails', async () => {
+        const getRoms = jest.fn(async ({ platform_id }) => {
+            if (platform_id === 1) throw new Error('platform is gone');
+            return {
+                items: [
+                    {
+                        id: platform_id,
+                        name: `Game ${platform_id}`,
+                        path_cover_large: `/assets/romm/${platform_id}.png`,
+                        platform_display_name: `Console ${platform_id}`,
+                    },
+                ],
+            };
+        });
+        jest.doMock('../../sources/romm', () => {
+            const { coverUrl } = jest.requireActual('../../sources/romm');
+            return Object.assign(
+                jest.fn(() => ({ getClient: async () => ({ getRoms }) })),
+                { coverUrl }
+            );
+        });
+        const app = createTestApp({
+            isAuthenticatedImpl: (req, res, next) => next(),
+            readConfigImpl: jest.fn().mockResolvedValue({
+                mediaServers: [
+                    {
+                        type: 'romm',
+                        enabled: true,
+                        name: 'Romm1',
+                        selectedPlatforms: [1, 2, 3, 4, 5],
+                    },
+                ],
+            }),
+            getPlaylistCacheImpl: () => ({ cache: [] }),
+            getPlexClientImpl: jest.fn(),
+            processPlexItemImpl: jest.fn(),
+        });
+
+        const { body } = await request(app)
+            .get('/api/admin/media/search')
+            .query({ q: 'game', type: 'all', source: 'romm', limit: 10 })
+            .expect(200);
+
+        expect(body.results.map(r => r.title)).toEqual(['Game 2', 'Game 3', 'Game 4', 'Game 5']);
+        expect(body.results[0]).toMatchObject({
+            platform: 'Console 2',
+            posterUrl: '/image?server=Romm1&path=%2Fassets%2Fromm%2F2.png',
+        });
     });
 
     it('GET /api/media/lookup can resolve Plex keys not present in playlist cache', async () => {

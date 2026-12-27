@@ -1822,368 +1822,36 @@ app.post(
                 filtersJellyfin = {},
             } = req.body || {};
 
-            const parseCsv = v =>
-                String(v || '')
-                    .split(',')
-                    .map(s => s.trim())
-                    .filter(Boolean);
-
-            const yearTester = expr => {
-                if (!expr) return null;
-                const parts = String(expr)
-                    .split(',')
-                    .map(s => s.trim())
-                    .filter(Boolean);
-                const ranges = [];
-                for (const p of parts) {
-                    const m1 = p.match(/^\d{4}$/);
-                    const m2 = p.match(/^(\d{4})\s*-\s*(\d{4})$/);
-                    if (m1) {
-                        const y = Number(m1[0]);
-                        if (y >= 1900) ranges.push([y, y]);
-                    } else if (m2) {
-                        const a = Number(m2[1]);
-                        const b = Number(m2[2]);
-                        if (a >= 1900 && b >= a) ranges.push([a, b]);
-                    }
-                }
-                if (!ranges.length) return null;
-                return y => ranges.some(([a, b]) => y >= a && y <= b);
-            };
-
-            const mapResToLabel = reso => {
-                const r = (reso || '').toString().toLowerCase();
-                if (!r || r === 'sd') return 'SD';
-                if (r === '720' || r === 'hd' || r === '720p') return '720p';
-                if (r === '1080' || r === '1080p' || r === 'fullhd') return '1080p';
-                if (r === '4k' || r === '2160' || r === '2160p' || r === 'uhd') return '4K';
-                return r.toUpperCase();
-            };
-
-            const Fp = {
-                years: String(filtersPlex.years || '').trim(),
-                genres: parseCsv(filtersPlex.genres),
-                ratings: parseCsv(filtersPlex.ratings).map(r => r.toUpperCase()),
-                qualities: parseCsv(filtersPlex.qualities),
-                recentOnly: !!filtersPlex.recentOnly,
-                recentDays: Number(filtersPlex.recentDays) || 0,
-            };
-            const Fj = {
-                years: String(filtersJellyfin.years || '').trim(),
-                genres: parseCsv(filtersJellyfin.genres),
-                ratings: parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase()),
-                // Disable quality filtering for Jellyfin (unstable/expensive)
-                // qualities: parseCsv(filtersJellyfin.qualities),
-                qualities: [],
-                recentOnly: !!filtersJellyfin.recentOnly,
-                recentDays: Number(filtersJellyfin.recentDays) || 0,
-            };
-            const yearOkP = yearTester(Fp.years);
-            const yearOkJ = yearTester(Fj.years);
-            const recentCutoffP =
-                Fp.recentOnly && Fp.recentDays > 0
-                    ? Date.now() - Fp.recentDays * 24 * 60 * 60 * 1000
-                    : null;
-            const recentCutoffJ =
-                Fj.recentOnly && Fj.recentDays > 0
-                    ? Date.now() - Fj.recentDays * 24 * 60 * 60 * 1000
-                    : null;
-
-            // Compute counts in parallel, but each source internally serializes per library
-            if (isDebug) {
-                try {
-                    logger.debug('[Admin Preview] Received filter-preview request', {
-                        plex: {
-                            movies: Array.isArray(plex?.movies) ? plex.movies : [],
-                            shows: Array.isArray(plex?.shows) ? plex.shows : [],
-                        },
-                        jellyfin: {
-                            movies: Array.isArray(jellyfin?.movies) ? jellyfin.movies : [],
-                            shows: Array.isArray(jellyfin?.shows) ? jellyfin.shows : [],
-                        },
-                        filtersPlex: Fp,
-                        filtersJellyfin: Fj,
-                    });
-                } catch (_) {
-                    /* noop */
-                }
-            }
-            // Perf collection containers
-            const plexPerf = { tGetLibs: 0, libs: [] };
-            const jfPerf = { tGetLibs: 0, libs: [] };
+            const serverOf = type =>
+                (config.mediaServers || []).find(s => s.enabled && s.type === type);
+            const plexServer = serverOf('plex');
+            const jellyfinServer = serverOf('jellyfin');
+            const { countPlexTitles, countJellyfinTitles } = require('./utils/filter-count');
 
             const [plexCount, jfCount] = await Promise.all([
-                withTimeout(
-                    (async () => {
-                        const pSel = plex && typeof plex === 'object' ? plex : {};
-                        const movieLibs = Array.isArray(pSel.movies) ? pSel.movies : [];
-                        const showLibs = Array.isArray(pSel.shows) ? pSel.shows : [];
-                        if (!movieLibs.length && !showLibs.length) return 0;
-
-                        // Resolve configured Plex server
-                        const pServer = (config.mediaServers || []).find(
-                            s => s.enabled && s.type === 'plex'
-                        );
-                        if (!pServer) return 0;
-                        const plexClient = await getPlexClient(pServer);
-                        const _tLibsStart = Date.now();
-                        const libsMap = await getPlexLibraries(pServer);
-                        plexPerf.tGetLibs = Date.now() - _tLibsStart;
-
-                        const countForLib = async libName => {
-                            const lib = libsMap.get(libName);
-                            if (!lib) return 0;
-                            let start = 0;
-                            const pageSize = Math.max(1, env.plex.previewPageSize);
-                            let total = 0;
-                            let matched = 0;
-                            let scanned = 0;
-                            let pages = 0;
-                            const _tStart = Date.now();
-                            do {
-                                const q = `/library/sections/${lib.key}/all?X-Plex-Container-Start=${start}&X-Plex-Container-Size=${pageSize}`;
-                                const resp = await plexClient.query(q);
-                                const mc = resp?.MediaContainer;
-                                const items = Array.isArray(mc?.Metadata) ? mc.Metadata : [];
-                                scanned += items.length;
-                                total = Number(mc?.totalSize || mc?.size || start + items.length);
-                                for (const it of items) {
-                                    // Years
-                                    if (yearOkP) {
-                                        let y = undefined;
-                                        if (it.year != null) {
-                                            const yy = Number(it.year);
-                                            y = Number.isFinite(yy) ? yy : undefined;
-                                        }
-                                        if (y == null && it.originallyAvailableAt) {
-                                            const d = new Date(it.originallyAvailableAt);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null && it.firstAired) {
-                                            const d = new Date(it.firstAired);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null || !yearOkP(y)) continue;
-                                    }
-                                    // Genres
-                                    if (Fp.genres.length) {
-                                        const g = Array.isArray(it.Genre)
-                                            ? it.Genre.map(x =>
-                                                  x && x.tag ? String(x.tag).toLowerCase() : ''
-                                              )
-                                            : [];
-                                        if (
-                                            !Fp.genres.some(need =>
-                                                g.includes(String(need).toLowerCase())
-                                            )
-                                        )
-                                            continue;
-                                    }
-                                    // Ratings
-                                    if (Fp.ratings.length) {
-                                        const r = it.contentRating
-                                            ? String(it.contentRating).trim().toUpperCase()
-                                            : null;
-                                        if (!r || !Fp.ratings.includes(r)) continue;
-                                    }
-                                    // Qualities
-                                    if (Fp.qualities.length) {
-                                        const medias = Array.isArray(it.Media) ? it.Media : [];
-                                        let ok = false;
-                                        for (const m of medias) {
-                                            const label = mapResToLabel(m?.videoResolution);
-                                            if (Fp.qualities.includes(label)) {
-                                                ok = true;
-                                                break;
-                                            }
-                                        }
-                                        if (!ok) continue;
-                                    }
-                                    // Recently added
-                                    if (recentCutoffP != null) {
-                                        if (!it.addedAt) continue;
-                                        const ts = Number(it.addedAt) * 1000; // seconds -> ms
-                                        if (!Number.isFinite(ts) || ts < recentCutoffP) continue;
-                                    }
-                                    matched++;
-                                }
-                                start += items.length;
-                                pages += 1;
-                            } while (start < total && pageSize > 0);
-                            if (perfTrace) {
-                                try {
-                                    plexPerf.libs.push({
-                                        library: libName,
-                                        durationMs: Date.now() - _tStart,
-                                        pages,
-                                        scanned,
-                                        matched,
-                                    });
-                                } catch (_) {
-                                    /* noop */
-                                }
-                            }
-                            return matched;
-                        };
-
-                        let totalMatched = 0;
-                        for (const name of [...movieLibs, ...showLibs]) {
-                            try {
-                                totalMatched += await countForLib(name);
-                            } catch (e) {
-                                if (isDebug)
-                                    logger.debug('[Admin Preview] Plex count failed for library', {
-                                        library: name,
-                                        error: e?.message,
-                                    });
-                            }
-                        }
-                        return totalMatched;
-                    })(),
-                    timeoutMs,
-                    'plex'
-                ),
-                withTimeout(
-                    (async () => {
-                        const jSel = jellyfin && typeof jellyfin === 'object' ? jellyfin : {};
-                        const movieLibs = Array.isArray(jSel.movies) ? jSel.movies : [];
-                        const showLibs = Array.isArray(jSel.shows) ? jSel.shows : [];
-                        if (!movieLibs.length && !showLibs.length) return 0;
-
-                        const jServer = (config.mediaServers || []).find(
-                            s => s.enabled && s.type === 'jellyfin'
-                        );
-                        if (!jServer) return 0;
-                        const jf = await getJellyfinClient(jServer);
-                        const _tJLibsStart = Date.now();
-                        const libsMap = await getJellyfinLibraries(jServer);
-                        jfPerf.tGetLibs = Date.now() - _tJLibsStart;
-
-                        const countForLib = async (libName, kind) => {
-                            const lib = libsMap.get(libName);
-                            if (!lib) return 0;
-                            const pageSize = Math.max(1, env.jellyfin.previewPageSize);
-                            let startIndex = 0;
-                            let matched = 0;
-                            let scanned = 0;
-                            let pages = 0;
-                            const _tStart = Date.now();
-                            let fetched;
-                            do {
-                                const page = await jf.getItems({
-                                    parentId: lib.id,
-                                    includeItemTypes: kind === 'movie' ? ['Movie'] : ['Series'],
-                                    recursive: true,
-                                    // No MediaStreams/MediaSources since quality filtering is disabled
-                                    fields: [
-                                        'Genres',
-                                        'OfficialRating',
-                                        'ProductionYear',
-                                        'PremiereDate',
-                                        'DateCreated',
-                                    ],
-                                    sortBy: [],
-                                    limit: pageSize,
-                                    startIndex,
-                                });
-                                const items = Array.isArray(page?.Items) ? page.Items : [];
-                                fetched = items.length;
-                                scanned += items.length;
-                                startIndex += fetched;
-                                for (const it of items) {
-                                    // Years
-                                    if (yearOkJ) {
-                                        let y = undefined;
-                                        if (it.ProductionYear != null) {
-                                            const yy = Number(it.ProductionYear);
-                                            y = Number.isFinite(yy) ? yy : undefined;
-                                        }
-                                        if (y == null && it.PremiereDate) {
-                                            const d = new Date(it.PremiereDate);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null && it.DateCreated) {
-                                            const d = new Date(it.DateCreated);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null || !yearOkJ(y)) continue;
-                                    }
-                                    // Genres
-                                    if (Fj.genres.length) {
-                                        const g = Array.isArray(it.Genres)
-                                            ? it.Genres.map(x => String(x).toLowerCase())
-                                            : [];
-                                        if (
-                                            !Fj.genres.some(need =>
-                                                g.includes(String(need).toLowerCase())
-                                            )
-                                        )
-                                            continue;
-                                    }
-                                    // Ratings
-                                    if (Fj.ratings.length) {
-                                        const r = it.OfficialRating
-                                            ? String(it.OfficialRating).trim().toUpperCase()
-                                            : null;
-                                        if (!r || !Fj.ratings.includes(r)) continue;
-                                    }
-                                    // Qualities: disabled for Jellyfin
-                                    // Recently added
-                                    if (recentCutoffJ != null) {
-                                        const dt = it.DateCreated
-                                            ? new Date(it.DateCreated).getTime()
-                                            : NaN;
-                                        if (!Number.isFinite(dt) || dt < recentCutoffJ) continue;
-                                    }
-                                    matched++;
-                                }
-                                pages += 1;
-                            } while (fetched === pageSize);
-                            if (perfTrace) {
-                                try {
-                                    jfPerf.libs.push({
-                                        library: libName,
-                                        kind,
-                                        durationMs: Date.now() - _tStart,
-                                        pages,
-                                        scanned,
-                                        matched,
-                                    });
-                                } catch (_) {
-                                    /* noop */
-                                }
-                            }
-                            return matched;
-                        };
-
-                        let totalMatched = 0;
-                        for (const name of movieLibs) {
-                            try {
-                                totalMatched += await countForLib(name, 'movie');
-                            } catch (e) {
-                                if (isDebug)
-                                    logger.debug('[Admin Preview] Jellyfin movie count failed', {
-                                        library: name,
-                                        error: e?.message,
-                                    });
-                            }
-                        }
-                        for (const name of showLibs) {
-                            try {
-                                totalMatched += await countForLib(name, 'show');
-                            } catch (e) {
-                                if (isDebug)
-                                    logger.debug('[Admin Preview] Jellyfin show count failed', {
-                                        library: name,
-                                        error: e?.message,
-                                    });
-                            }
-                        }
-                        return totalMatched;
-                    })(),
-                    timeoutMs,
-                    'jellyfin'
-                ),
+                plexServer
+                    ? withTimeout(
+                          countPlexTitles(plexServer, plex, filtersPlex, {
+                              getClient: getPlexClient,
+                              getLibraries: getPlexLibraries,
+                          }),
+                          timeoutMs,
+                          'plex'
+                      )
+                    : 0,
+                jellyfinServer
+                    ? withTimeout(
+                          countJellyfinTitles(jellyfinServer, jellyfin, filtersJellyfin, {
+                              getClient: getJellyfinClient,
+                              getLibraries: getJellyfinLibraries,
+                              rtMinScore:
+                                  Number(/** @type {any} */ (config).rottenTomatoesMinimumScore) ||
+                                  0,
+                          }),
+                          timeoutMs,
+                          'jellyfin'
+                      )
+                    : 0,
             ]);
 
             if (isDebug) {
@@ -2199,16 +1867,9 @@ app.post(
             if (perfTrace) {
                 try {
                     const totalMs = Date.now() - reqStart;
-                    const st = [
-                        `total;dur=${totalMs}`,
-                        `plex-libs;dur=${plexPerf.tGetLibs}`,
-                        `jf-libs;dur=${jfPerf.tGetLibs}`,
-                    ].join(', ');
-                    res.setHeader('Server-Timing', st);
+                    res.setHeader('Server-Timing', `total;dur=${totalMs}`);
                     logger.info('[Admin Preview][perf]', {
                         totalMs,
-                        plex: plexPerf,
-                        jellyfin: jfPerf,
                         result: { plex: plexCount, jellyfin: jfCount },
                     });
                 } catch (_) {
@@ -5339,11 +5000,6 @@ app.post(
                 // Clear state cache to force republish
                 mqttBridge.deviceStates?.delete(device.id);
 
-                // Set current mode in tracking
-                const currentMode =
-                    device.clientInfo?.mode || device.currentState?.mode || 'screensaver';
-                mqttBridge.deviceModes?.set(device.id, currentMode);
-
                 // Publish current state immediately
                 await mqttBridge.publishDeviceState(device);
                 await mqttBridge.publishCameraState(device);
@@ -5523,6 +5179,8 @@ app.post(
             }
         }
         if (scheme === 'mqtts') options.protocol = 'mqtts';
+        // MQTT has no password without a username: the client would hang without an error
+        if (!username) delete options.password;
 
         let finished = false;
         const timeoutMs = 5500;
@@ -6117,38 +5775,37 @@ app.get(
             const plexConfigured = !!(
                 plexCfg.hostname &&
                 typeof plexCfg.port !== 'undefined' &&
-                plexCfg.tokenEnvVar &&
-                process.env[plexCfg.tokenEnvVar]
+                (plexCfg.token || process.env[plexCfg.tokenEnvVar])
             );
             const jfConfigured = !!(
                 jfCfg.hostname &&
                 typeof jfCfg.port !== 'undefined' &&
-                jfCfg.tokenEnvVar &&
-                process.env[jfCfg.tokenEnvVar]
+                (jfCfg.token || process.env[jfCfg.tokenEnvVar])
             );
             const tmdbConfigured = !!tmdbCfg.apiKey;
 
             const lf = global.sourceLastFetch || {};
-            const toIso = v => (typeof v === 'number' && v > 0 ? new Date(v).toISOString() : null);
+            const fetchedAt = source => lf[source]?.timestamp || null;
+            const toIso = v => (v ? new Date(v).toISOString() : null);
 
             res.json({
                 plex: {
                     enabled: !!plexCfg.enabled,
                     configured: plexConfigured,
-                    lastFetch: toIso(lf.plex),
-                    lastFetchMs: typeof lf.plex === 'number' ? lf.plex : null,
+                    lastFetch: toIso(fetchedAt('plex')),
+                    lastFetchMs: fetchedAt('plex'),
                 },
                 jellyfin: {
                     enabled: !!jfCfg.enabled,
                     configured: jfConfigured,
-                    lastFetch: toIso(lf.jellyfin),
-                    lastFetchMs: typeof lf.jellyfin === 'number' ? lf.jellyfin : null,
+                    lastFetch: toIso(fetchedAt('jellyfin')),
+                    lastFetchMs: fetchedAt('jellyfin'),
                 },
                 tmdb: {
                     enabled: !!tmdbCfg.enabled,
                     configured: tmdbConfigured,
-                    lastFetch: toIso(lf.tmdb),
-                    lastFetchMs: typeof lf.tmdb === 'number' ? lf.tmdb : null,
+                    lastFetch: toIso(fetchedAt('tmdb')),
+                    lastFetchMs: fetchedAt('tmdb'),
                 },
             });
         } catch (e) {

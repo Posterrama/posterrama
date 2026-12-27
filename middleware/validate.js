@@ -115,6 +115,8 @@ const getMediaQuerySchema = Joi.object({
         .valid('plex', 'jellyfin', 'tmdb', 'local', 'romm')
         .insensitive()
         .optional(),
+    // Display mode; motion posterpacks are only returned for cinema
+    mode: Joi.string().valid('cinema', 'wallart', 'screensaver').insensitive().optional(),
     limit: Joi.number().integer().min(1).max(1000).optional(),
     offset: Joi.number().integer().min(0).optional(),
     // Optional flag to include extras (trailers, theme music) in the response

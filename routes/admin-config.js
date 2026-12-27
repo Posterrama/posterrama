@@ -808,7 +808,7 @@ module.exports = function createAdminConfigRouter({
                 });
                 // Querying the root is a lightweight way to check credentials and reachability.
                 const result = await testClient.query('/');
-                const serverName = result?.MediaContainer?.friendlyName;
+                const serverName = result?.friendlyName || result?.MediaContainer?.friendlyName;
 
                 if (serverName) {
                     res.json({
@@ -1008,12 +1008,12 @@ module.exports = function createAdminConfigRouter({
                     allSections.map(async dir => {
                         let itemCount = 0;
 
-                        // Only fetch count for movie and show libraries
-                        if (dir.type === 'movie' || dir.type === 'show') {
+                        // Music libraries ('artist') are counted in albums, which is what is shown
+                        if (['movie', 'show', 'artist'].includes(dir.type)) {
                             try {
                                 // Add timeout wrapper for individual library count queries (5 seconds per library)
                                 const countPromise = client.query(
-                                    `/library/sections/${dir.key}/all?X-Plex-Container-Start=0&X-Plex-Container-Size=1`
+                                    `/library/sections/${dir.key}/${dir.type === 'artist' ? 'albums' : 'all'}?X-Plex-Container-Start=0&X-Plex-Container-Size=1`
                                 );
 
                                 const timeoutPromise = new Promise((_, reject) =>
@@ -1428,6 +1428,7 @@ module.exports = function createAdminConfigRouter({
                     username,
                     password,
                     basePath,
+                    protocol: urlObj.protocol.replace(':', ''),
                     insecureHttps: !!insecureHttps,
                     timeout: 15000,
                 });
@@ -1567,6 +1568,7 @@ module.exports = function createAdminConfigRouter({
                     username,
                     password,
                     basePath,
+                    protocol: urlObj.protocol.replace(':', ''),
                     insecureHttps: !!insecureHttps,
                     timeout: 15000,
                 });

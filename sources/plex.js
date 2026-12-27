@@ -138,6 +138,125 @@ class PlexSource {
     }
 
     /**
+     * All items of the libraries that pass the filters of this server, as Plex returns them.
+     * @param {string[]} libraryNames
+     * @param {string} type - 'movie' or 'show'
+     * @returns {Promise<object[]>}
+     */
+    async fetchFilteredItems(libraryNames, type) {
+        await this.ensurePlexClient();
+        const allLibraries = await executeWithRetry(() => this.getPlexLibraries(this.server), {
+            source: 'plex',
+            operation: 'getPlexLibraries',
+            params: { serverName: this.server.name },
+        });
+        let allItems = [];
+
+        // Parallelize library queries for better performance
+        const libraryPromises = libraryNames.map(async name => {
+            const library = allLibraries.get(name);
+            if (!library) {
+                logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
+                return [];
+            }
+
+            try {
+                // Wrap library query with deduplication and retry logic
+                const fetchLibrary = () =>
+                    executeWithRetry(
+                        () =>
+                            // No paging parameters: the filters below need the whole library
+                            this.plex.query(`/library/sections/${library.key}/all`),
+                        {
+                            source: 'plex',
+                            operation: 'fetchLibrary',
+                            params: { libraryName: name, libraryKey: library.key },
+                        }
+                    );
+                const dedupKey = this.deduplicator.generateKey(
+                    'library',
+                    library.key,
+                    this.server.name
+                );
+                const content = await this.deduplicator.deduplicate(dedupKey, fetchLibrary);
+
+                if (content?.MediaContainer?.Metadata) {
+                    const wanted = parseGenreFilter(this.server.genreFilter);
+                    const items = wanted.length
+                        ? await completeGenres(
+                              this.plex,
+                              library.key,
+                              content.MediaContainer.Metadata,
+                              title => wanted.some(g => title.toLowerCase().includes(g))
+                          )
+                        : content.MediaContainer.Metadata;
+                    // Add library info to each item
+                    const itemsWithLibrary = items.map(item => ({
+                        ...item,
+                        librarySectionTitle: name,
+                        librarySectionID: library.key,
+                    }));
+                    if (this.isDebug) {
+                        logger.debug(
+                            `[PlexSource:${this.server.name}] Library "${name}" provided ${content.MediaContainer.Metadata.length} items`
+                        );
+                    }
+                    return itemsWithLibrary;
+                }
+                return [];
+            } catch (libraryError) {
+                logger.error(
+                    `[PlexSource:${this.server.name}] Failed to fetch from library "${name}":`,
+                    {
+                        error: libraryError.message,
+                        type,
+                        libraryKey: library.key,
+                    }
+                );
+                this.fetchErrors.push({ type, message: `${name}: ${libraryError.message}` });
+                // Return empty array to continue with other libraries
+                return [];
+            }
+        });
+
+        // Wait for all library queries to complete
+        const libraryResults = await Promise.all(libraryPromises);
+        allItems = libraryResults.flat();
+
+        if (this.isDebug) {
+            logger.debug(
+                `[PlexSource:${this.server.name}] Found ${allItems.length} total items in specified libraries.`
+            );
+            if (allItems.length === 0) {
+                logger.debug(
+                    `[PlexSource:${this.server.name}] No items returned. Check that library names exist and contain media. Names: ${libraryNames.join(', ')}`
+                );
+            }
+        }
+
+        // Apply content filtering
+        const filteredItems = this.applyContentFiltering(allItems);
+        this.metrics.itemsProcessed += allItems.length;
+        this.metrics.itemsFiltered += Math.max(0, allItems.length - filteredItems.length);
+        if (this.isDebug) {
+            logger.debug(
+                `[PlexSource:${this.server.name}] After filtering: ${filteredItems.length} items remaining.`
+            );
+            if (filteredItems.length === 0) {
+                logger.debug(
+                    `[PlexSource:${this.server.name}] All items filtered out. Check ratingFilter (${JSON.stringify(
+                        this.server.ratingFilter || 'none'
+                    )}), qualityFilter (${JSON.stringify(
+                        this.server.qualityFilter || 'none'
+                    )}), yearFilter (${JSON.stringify(this.server.yearFilter || 'none')}).`
+                );
+            }
+        }
+
+        return filteredItems;
+    }
+
+    /**
      * Fetches a specified number of items from a list of libraries.
      * @param {string[]} libraryNames - The names of the libraries to fetch from.
      * @param {string} type - The type of media ('movie' or 'show').
@@ -166,114 +285,7 @@ class PlexSource {
         }
 
         try {
-            const allLibraries = await executeWithRetry(() => this.getPlexLibraries(this.server), {
-                source: 'plex',
-                operation: 'getPlexLibraries',
-                params: { serverName: this.server.name },
-            });
-            let allItems = [];
-
-            // Parallelize library queries for better performance
-            const libraryPromises = libraryNames.map(async name => {
-                const library = allLibraries.get(name);
-                if (!library) {
-                    logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
-                    return [];
-                }
-
-                try {
-                    // Wrap library query with deduplication and retry logic
-                    const fetchLibrary = () =>
-                        executeWithRetry(
-                            () =>
-                                // No paging parameters: the filters below need the whole library
-                                this.plex.query(`/library/sections/${library.key}/all`),
-                            {
-                                source: 'plex',
-                                operation: 'fetchLibrary',
-                                params: { libraryName: name, libraryKey: library.key },
-                            }
-                        );
-                    const dedupKey = this.deduplicator.generateKey(
-                        'library',
-                        library.key,
-                        this.server.name
-                    );
-                    const content = await this.deduplicator.deduplicate(dedupKey, fetchLibrary);
-
-                    if (content?.MediaContainer?.Metadata) {
-                        const wanted = parseGenreFilter(this.server.genreFilter);
-                        const items = wanted.length
-                            ? await completeGenres(
-                                  this.plex,
-                                  library.key,
-                                  content.MediaContainer.Metadata,
-                                  title => wanted.some(g => title.toLowerCase().includes(g))
-                              )
-                            : content.MediaContainer.Metadata;
-                        // Add library info to each item
-                        const itemsWithLibrary = items.map(item => ({
-                            ...item,
-                            librarySectionTitle: name,
-                            librarySectionID: library.key,
-                        }));
-                        if (this.isDebug) {
-                            logger.debug(
-                                `[PlexSource:${this.server.name}] Library "${name}" provided ${content.MediaContainer.Metadata.length} items`
-                            );
-                        }
-                        return itemsWithLibrary;
-                    }
-                    return [];
-                } catch (libraryError) {
-                    logger.error(
-                        `[PlexSource:${this.server.name}] Failed to fetch from library "${name}":`,
-                        {
-                            error: libraryError.message,
-                            type,
-                            libraryKey: library.key,
-                        }
-                    );
-                    this.fetchErrors.push({ type, message: `${name}: ${libraryError.message}` });
-                    // Return empty array to continue with other libraries
-                    return [];
-                }
-            });
-
-            // Wait for all library queries to complete
-            const libraryResults = await Promise.all(libraryPromises);
-            allItems = libraryResults.flat();
-
-            if (this.isDebug) {
-                logger.debug(
-                    `[PlexSource:${this.server.name}] Found ${allItems.length} total items in specified libraries.`
-                );
-                if (allItems.length === 0) {
-                    logger.debug(
-                        `[PlexSource:${this.server.name}] No items returned. Check that library names exist and contain media. Names: ${libraryNames.join(', ')}`
-                    );
-                }
-            }
-
-            // Apply content filtering
-            const filteredItems = this.applyContentFiltering(allItems);
-            this.metrics.itemsProcessed += allItems.length;
-            this.metrics.itemsFiltered += Math.max(0, allItems.length - filteredItems.length);
-            if (this.isDebug) {
-                logger.debug(
-                    `[PlexSource:${this.server.name}] After filtering: ${filteredItems.length} items remaining.`
-                );
-                if (filteredItems.length === 0) {
-                    logger.debug(
-                        `[PlexSource:${this.server.name}] All items filtered out. Check ratingFilter (${JSON.stringify(
-                            this.server.ratingFilter || 'none'
-                        )}), qualityFilter (${JSON.stringify(
-                            this.server.qualityFilter || 'none'
-                        )}), yearFilter (${JSON.stringify(this.server.yearFilter || 'none')}).`
-                    );
-                }
-            }
-
+            const filteredItems = await this.fetchFilteredItems(libraryNames, type);
             const shuffledItems = this.shuffleArray(filteredItems);
             const selectedItems = count > 0 ? shuffledItems.slice(0, count) : shuffledItems;
 

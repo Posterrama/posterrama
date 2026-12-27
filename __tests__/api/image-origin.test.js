@@ -41,6 +41,11 @@ describe('image requests by server name', () => {
         expect(url).toMatch(/^https:\/\/media\.example:8920\/jelly\/Items\/abc\/Images\/Primary\?/);
         const again = buildServerImageRequest(jellyfin, '/jelly/Items/abc/Images/Primary');
         expect(again.url).toBe(url);
+        // Jellyfin 12 and Emby each want their own header
+        expect(again.headers).toEqual({
+            Authorization: 'MediaBrowser Token="jf-secret"',
+            'X-Emby-Token': 'jf-secret',
+        });
     });
 
     test.each([

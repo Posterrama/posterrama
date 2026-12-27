@@ -44,6 +44,20 @@ const fallbackMetrics = {
 };
 
 /**
+ * Music settings are stored in two places: the filters with the server, the order and the minimum
+ * rating with the display settings
+ */
+function musicSettings(serverFilters, musicMode) {
+    const { minRating, sortMode, sortWeights } = musicMode || {};
+    return {
+        ...serverFilters,
+        minRating: minRating || serverFilters.minRating,
+        sortMode: sortMode || serverFilters.sortMode,
+        sortWeights: sortWeights || serverFilters.sortWeights,
+    };
+}
+
+/**
  * Track fallback image usage for monitoring upstream health
  * @param {string} reason - Reason for fallback (serverNotFound, httpError, etc.)
  * @param {Object} context - Additional context (serverName, status, path, etc.)
@@ -228,6 +242,10 @@ module.exports = function createMediaRouter({
 }) {
     const router = express.Router();
 
+    // Games of the last successful answer of RomM
+    const GAMES_FRESH_MS = 60 * 1000;
+    let lastGames = { key: '', items: [], at: 0 };
+
     // Displays ask for these modes on every refresh, also when there is only Jellyfin
     const missingPlexNoted = new Set();
     const noteMissingPlex = feature => {
@@ -393,7 +411,7 @@ module.exports = function createMediaRouter({
                     const albums = await plexSource.fetchMusic(
                         musicLibraries,
                         count || 50,
-                        musicFilters
+                        musicSettings(musicFilters, effectiveWallartMode.musicMode)
                     );
                     return res.json(albums);
                 } catch (err) {
@@ -713,33 +731,28 @@ module.exports = function createMediaRouter({
                                     ? serverConfig.selectedPlatforms
                                     : [];
 
-                                const batches = [];
-                                if (selectedPlatforms.length) {
-                                    for (const platformId of selectedPlatforms) {
-                                        batches.push(
+                                const answers = await Promise.allSettled(
+                                    (selectedPlatforms.length ? selectedPlatforms : [null]).map(
+                                        platform =>
                                             client.getRoms({
-                                                platform_id: platformId,
+                                                ...(platform && { platform_id: platform }),
                                                 search_term: q,
                                                 limit: Math.min(50, wanted),
                                                 offset: 0,
                                             })
-                                        );
-                                        if (batches.length >= 3) break;
-                                    }
-                                } else {
-                                    batches.push(
-                                        client.getRoms({
-                                            search_term: q,
-                                            limit: Math.min(50, wanted),
-                                            offset: 0,
-                                        })
-                                    );
-                                }
+                                    )
+                                );
 
-                                for (const p of batches) {
+                                for (const answer of answers) {
                                     if (results.length >= limit) break;
                                     if (added >= wanted) break;
-                                    const payload = await p;
+                                    if (answer.status === 'rejected') {
+                                        logger.warn(
+                                            `[Media Search] RomM search failed: ${answer.reason?.message}`
+                                        );
+                                        continue;
+                                    }
+                                    const payload = answer.value;
                                     const roms = Array.isArray(payload?.items)
                                         ? payload.items
                                         : Array.isArray(payload?.results)
@@ -761,15 +774,14 @@ module.exports = function createMediaRouter({
                                             ''
                                         ).toString();
                                         if (!title) continue;
-                                        const posterAbs = rom?.url_cover
-                                            ? String(rom.url_cover)
-                                            : null;
-                                        const posterUrl = posterAbs
-                                            ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                            : null;
+                                        const cover = RommSource.coverUrl(rom, serverConfig.name);
+                                        const posterUrl = /^https?:/.test(cover || '')
+                                            ? `/image?url=${encodeURIComponent(cover)}`
+                                            : cover;
                                         const platform =
                                             rom?.platform_custom_name ||
                                             rom?.platform_name ||
+                                            rom?.platform_display_name ||
                                             rom?.platform?.name ||
                                             rom?.platform?.short_name ||
                                             null;
@@ -1563,11 +1575,12 @@ module.exports = function createMediaRouter({
                     gamesOnlyParam: req.query?.gamesOnly,
                     isGamesOnlyEnabled,
                     isGamesOnlyRequest,
-                    willBypassCache: isGamesOnlyEnabled && isGamesOnlyRequest,
+                    willBypassCache: isGamesOnlyRequest,
                 });
             }
 
-            if (isGamesOnlyEnabled && isGamesOnlyRequest) {
+            // Displays ask for games when their own settings say so, also when the general setting is off
+            if (isGamesOnlyRequest) {
                 // Games mode active - fetch games directly, bypass cache
                 try {
                     const RommSource = require('../sources/romm');
@@ -1581,25 +1594,38 @@ module.exports = function createMediaRouter({
                     }
 
                     const platforms = rommServer.selectedPlatforms || [];
-                    if (platforms.length === 0) {
-                        logger.warn('Games mode enabled but no platforms selected');
-                        return res.json([]);
-                    }
-
                     const rommSource = new RommSource(rommServer, shuffleArray, isDebug);
                     // Default to fetching all games (2000 max) instead of just 100
                     const count = parseInt(req.query?.count, 10) || 2000;
                     const ROMM_GAMES_LIMIT = 2000;
 
                     logger.info(
-                        `[Games Mode] Fetching up to ${count} games from platforms: ${platforms.join(', ')}`
+                        `[Games Mode] Fetching up to ${count} games from platforms: ${platforms.join(', ') || '(all)'}`
                     );
 
-                    const games = await rommSource.fetchMedia(
+                    // While RomM is down, keep showing the games it had before
+                    const gamesKey = JSON.stringify([
+                        rommServer.url,
                         platforms,
-                        'game',
-                        Math.min(count, ROMM_GAMES_LIMIT)
-                    );
+                        rommServer.filters,
+                    ]);
+                    const known = lastGames.key === gamesKey ? lastGames : null;
+                    let games = known?.items || [];
+                    if (!known || Date.now() - known.at > GAMES_FRESH_MS) {
+                        const fetched = await rommSource
+                            .fetchMedia(platforms, 'game', ROMM_GAMES_LIMIT)
+                            .catch(error => {
+                                logger.warn(`[Games Mode] RomM is not available: ${error.message}`);
+                                return [];
+                            });
+                        if (fetched.length || !rommSource.metrics.errorCount) {
+                            games = fetched;
+                            lastGames = { key: gamesKey, items: fetched, at: Date.now() };
+                        } else if (known) {
+                            // Do not make every display wait for a server that is down
+                            known.at = Date.now();
+                        }
+                    }
 
                     // Also include locally generated RomM posterpacks (complete/romm-export and manual)
                     // so game mode rotation can use posterpack assets.
@@ -1773,7 +1799,7 @@ module.exports = function createMediaRouter({
                     const musicAlbums = await plexSource.fetchMusic(
                         musicLibraries,
                         count,
-                        musicFilters
+                        musicSettings(musicFilters, musicMode)
                     );
 
                     logger.info(`[Music Mode] Returning ${musicAlbums.length} music albums`);

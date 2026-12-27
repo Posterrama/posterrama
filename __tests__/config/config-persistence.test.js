@@ -166,3 +166,27 @@ describe('checkConfigRanges', () => {
         expect(next.cinema.orientation).toBe('sideways');
     });
 });
+
+test('settings of MQTT and RomM survive a restart', () => {
+    const { removeUnknownProperties } = require('../../config/config-repair');
+    const schema = require('../../config.schema.json');
+    const settings = {
+        mqtt: {
+            enabled: true,
+            broker: { host: 'ha.lan', port: 8883, tls: true },
+            topicPrefix: 'posters',
+            publishInterval: 60,
+            discovery: { enabled: true, prefix: 'ha' },
+        },
+        mediaServers: [
+            {
+                type: 'romm',
+                name: 'Games',
+                filters: { favouritesOnly: true, playableOnly: true, excludeUnidentified: true },
+            },
+        ],
+    };
+    const restarted = structuredClone(settings);
+    removeUnknownProperties(restarted, schema, { persist: false });
+    expect(restarted).toEqual(settings);
+});

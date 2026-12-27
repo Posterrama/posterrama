@@ -3,6 +3,8 @@
  * Handles local media scanning, browsing, uploads, job queue management, and posterpack generation
  */
 
+const { completeGenres } = require('../utils/plex-genres');
+
 module.exports = function createLocalDirectoryRouter({
     logger,
     config,
@@ -1730,6 +1732,7 @@ module.exports = function createLocalDirectoryRouter({
                     for (const id of libraryIds) {
                         try {
                             // For estimation respecting filters, we need to scan items (shallow) and apply filters
+                            const all = [];
                             let start = 0;
                             const pageSize = Math.max(
                                 1,
@@ -1741,64 +1744,76 @@ module.exports = function createLocalDirectoryRouter({
                                 const q = `/library/sections/${id}/all?X-Plex-Container-Start=${start}&X-Plex-Container-Size=${pageSize}`;
                                 const resp = await plex.query(q);
                                 const mc = resp?.MediaContainer;
-                                const items = Array.isArray(mc?.Metadata) ? mc.Metadata : [];
-                                total = Number(mc?.totalSize || mc?.size || start + items.length);
-                                for (const it of items) {
-                                    // Years
-                                    if (yearOk) {
-                                        let y = undefined;
-                                        if (it.year != null) {
-                                            const yy = Number(it.year);
-                                            y = Number.isFinite(yy) ? yy : undefined;
-                                        }
-                                        if (y == null && it.originallyAvailableAt) {
-                                            const d = new Date(it.originallyAvailableAt);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null && it.firstAired) {
-                                            const d = new Date(it.firstAired);
-                                            if (!Number.isNaN(d.getTime())) y = d.getFullYear();
-                                        }
-                                        if (y == null || !yearOk(y)) continue;
+                                const listed = Array.isArray(mc?.Metadata) ? mc.Metadata : [];
+                                if (!listed.length) break;
+                                all.push(...listed);
+                                total = Number(mc?.totalSize || mc?.size || start + listed.length);
+                                start += listed.length;
+                            } while (start < total);
+                            // Posterpacks cannot be made from music, and a listing lacks some genres
+                            const needed = f.genres.map(g => g.toLowerCase());
+                            const candidates = all.filter(
+                                it => !['artist', 'album', 'track'].includes(it.type)
+                            );
+                            const items = needed.length
+                                ? await completeGenres(plex, id, candidates, title =>
+                                      needed.includes(title.toLowerCase())
+                                  )
+                                : candidates;
+                            for (const it of items) {
+                                // Years
+                                if (yearOk) {
+                                    let y = undefined;
+                                    if (it.year != null) {
+                                        const yy = Number(it.year);
+                                        y = Number.isFinite(yy) ? yy : undefined;
                                     }
-                                    // Genres
-                                    if (f.genres.length) {
-                                        const g = Array.isArray(it.Genre)
-                                            ? it.Genre.map(x =>
-                                                  x && x.tag ? String(x.tag).toLowerCase() : ''
-                                              )
-                                            : [];
-                                        if (
-                                            !f.genres.some(need =>
-                                                g.includes(String(need).toLowerCase())
-                                            )
-                                        )
-                                            continue;
+                                    if (y == null && it.originallyAvailableAt) {
+                                        const d = new Date(it.originallyAvailableAt);
+                                        if (!Number.isNaN(d.getTime())) y = d.getFullYear();
                                     }
-                                    // Ratings
-                                    if (f.ratings.length) {
-                                        const r = it.contentRating
-                                            ? String(it.contentRating).trim().toUpperCase()
-                                            : null;
-                                        if (!r || !f.ratings.includes(r)) continue;
+                                    if (y == null && it.firstAired) {
+                                        const d = new Date(it.firstAired);
+                                        if (!Number.isNaN(d.getTime())) y = d.getFullYear();
                                     }
-                                    // Qualities
-                                    if (f.qualities.length) {
-                                        const medias = Array.isArray(it.Media) ? it.Media : [];
-                                        let ok = false;
-                                        for (const m of medias) {
-                                            const label = mapResToLabel(m?.videoResolution);
-                                            if (f.qualities.includes(label)) {
-                                                ok = true;
-                                                break;
-                                            }
-                                        }
-                                        if (!ok) continue;
-                                    }
-                                    matched++;
+                                    if (y == null || !yearOk(y)) continue;
                                 }
-                                start += items.length;
-                            } while (start < total && pageSize > 0);
+                                // Genres
+                                if (f.genres.length) {
+                                    const g = Array.isArray(it.Genre)
+                                        ? it.Genre.map(x =>
+                                              x && x.tag ? String(x.tag).toLowerCase() : ''
+                                          )
+                                        : [];
+                                    if (
+                                        !f.genres.some(need =>
+                                            g.includes(String(need).toLowerCase())
+                                        )
+                                    )
+                                        continue;
+                                }
+                                // Ratings
+                                if (f.ratings.length) {
+                                    const r = it.contentRating
+                                        ? String(it.contentRating).trim().toUpperCase()
+                                        : null;
+                                    if (!r || !f.ratings.includes(r)) continue;
+                                }
+                                // Qualities
+                                if (f.qualities.length && it.type !== 'show') {
+                                    const medias = Array.isArray(it.Media) ? it.Media : [];
+                                    let ok = false;
+                                    for (const m of medias) {
+                                        const label = mapResToLabel(m?.videoResolution);
+                                        if (f.qualities.includes(label)) {
+                                            ok = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!ok) continue;
+                                }
+                                matched++;
+                            }
                             perLibrary.push({ id, count: matched });
                             totalItems += matched;
                         } catch (e) {
@@ -2024,16 +2039,11 @@ module.exports = function createLocalDirectoryRouter({
                             totalItems++;
                             if (exampleItems.length < 12) {
                                 const title = String(rom?.name || rom?.fs_name_no_ext || '').trim();
-                                const posterAbs = rom?.url_cover ? String(rom.url_cover) : '';
-                                exampleItems.push({
-                                    title,
-                                    thumbnailUrl: posterAbs
-                                        ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                        : '',
-                                    posterUrl: posterAbs
-                                        ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                        : '',
-                                });
+                                const cover = RommSource.coverUrl(rom, rommServer.name) || '';
+                                const posterUrl = /^https?:/.test(cover)
+                                    ? `/image?url=${encodeURIComponent(cover)}`
+                                    : cover;
+                                exampleItems.push({ title, thumbnailUrl: posterUrl, posterUrl });
                             }
                             if (totalItems >= limit) break;
                         }
