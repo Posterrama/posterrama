@@ -30,7 +30,7 @@ const fileStore = new SafeFileStore(storePath, {
     useLocking: process.env.NODE_ENV !== 'test',
 });
 
-let writeQueue = Promise.resolve();
+let writeQueue = Promise.resolve(); // settles after the last queued write; never rejects
 let cache = null; // in-memory cache of profiles
 
 /**
@@ -61,10 +61,12 @@ async function readAll() {
  */
 async function writeAll(profiles) {
     cache = profiles;
-    writeQueue = writeQueue.then(async () => {
+    const write = writeQueue.then(async () => {
         await fileStore.write(profiles);
     });
-    return writeQueue;
+    // The caller gets the error, but a failed write must not block the ones after it
+    writeQueue = write.catch(() => {});
+    return write;
 }
 
 /**
