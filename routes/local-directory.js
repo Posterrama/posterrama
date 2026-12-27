@@ -5,6 +5,17 @@
 
 const { completeGenres } = require('../utils/plex-genres');
 
+// An ES module. Node.js before 20.19 cannot require those: it is not supported anymore, but a server
+// that updated itself there still has to start and make zip files.
+async function loadZipArchive() {
+    try {
+        return require('archiver').ZipArchive;
+    } catch (error) {
+        if (error.code !== 'ERR_REQUIRE_ESM') throw error;
+        return (await import('archiver')).ZipArchive;
+    }
+}
+
 module.exports = function createLocalDirectoryRouter({
     logger,
     config,
@@ -24,7 +35,6 @@ module.exports = function createLocalDirectoryRouter({
 }) {
     const router = express.Router();
 
-    const { ZipArchive } = require('archiver');
     const { shuffleArray } = require('../utils/array-utils');
     const debugEnabled = Boolean(isDebug);
 
@@ -619,6 +629,7 @@ module.exports = function createLocalDirectoryRouter({
                     throw e;
                 }
 
+                const ZipArchive = await loadZipArchive();
                 if (aborted) return;
 
                 const ts = new Date();
@@ -815,6 +826,7 @@ module.exports = function createLocalDirectoryRouter({
                         .json({ error: 'No valid files found', code: 'not_found' });
                 }
 
+                const ZipArchive = await loadZipArchive();
                 const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
                 const filename = `posterrama-files-${timestamp}.zip`;
 
@@ -2284,6 +2296,7 @@ module.exports = function createLocalDirectoryRouter({
                     return res.status(404).json({ error: 'No posterpacks found' });
                 }
 
+                const ZipArchive = await loadZipArchive();
                 const filename = `${source}-posterpacks-${Date.now()}.zip`;
                 res.setHeader('Content-Type', 'application/zip');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
