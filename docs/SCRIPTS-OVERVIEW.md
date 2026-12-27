@@ -244,7 +244,7 @@ Complete guide to all scripts in the `scripts/` directory, what they do, and how
 
 #### `generate-icons.js`
 
-**Purpose:** Generate multi-size icons from SVG source
+**Purpose:** Generate the app icons, favicon, logo and website icons from `public/icons/posterrama-icon.svg`
 **npm command:** `npm run icons:generate`
 **Standalone:** Yes
 **Used by:** Icon generation workflow

@@ -1,7 +1,7 @@
 // Posterrama PWA Service Worker
-// Version 2.2.10 - Only cache display pages
+// Version 2.2.11 - Only cache display pages
 
-const CACHE_NAME = 'posterrama-pwa-v2.2.10';
+const CACHE_NAME = 'posterrama-pwa-v2.2.11';
 const MEDIA_CACHE_NAME = 'posterrama-media-v1.1.1';
 
 // Cache limits to avoid QuotaExceededError
