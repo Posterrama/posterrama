@@ -564,6 +564,146 @@
         if (refreshMediaIn) refreshMediaIn(500 + Math.random() * 4500);
     };
 
+    // ===== Own posters: a picture of the owner once every so many titles =====
+    // They come with /get-config and are never in the media list, which every page shuffles in its
+    // own way. The pages ask here, each time they are about to show another title.
+    let titlesShown = 0; // Since the last own poster
+    let nextInTurn = 0;
+    let wallTitles = null;
+    let ownPosterLayer = null;
+
+    /** What to show, or null when there is nothing to show between the titles */
+    function ownPosterSettings() {
+        const { enabled, every, order, pictures } = window.appConfig?.ownPosters || {};
+        if (enabled !== true || !(every > 1) || !pictures?.length) return null;
+        return {
+            every,
+            random: order === 'random',
+            items: pictures.map(({ title, url }) => ({
+                id: `own:${url.split('?')[0]}`,
+                title,
+                type: 'own',
+                posterUrl: url,
+                ownPoster: true,
+            })),
+        };
+    }
+
+    /** The next one that is not in `shown` (addresses), if there is one */
+    function pickOwnPoster({ random, items }, shown = []) {
+        const free = items.filter(item => !shown.includes(item.posterUrl));
+        if (!free.length) return null;
+        if (random) return free[Math.floor(Math.random() * free.length)];
+        while (shown.includes(items[nextInTurn % items.length].posterUrl)) nextInTurn++;
+        return items[nextInTurn++ % items.length];
+    }
+
+    /** For a page with one title at a time: the own poster to show now, or null for a title */
+    Core.nextOwnPoster = function nextOwnPoster() {
+        const settings = ownPosterSettings();
+        if (settings && titlesShown >= settings.every) {
+            titlesShown = 0;
+            // Not the same one twice in a row, when there are more
+            const last = settings.items.length > 1 ? [ownPosterLayer?.last] : [];
+            return pickOwnPoster(settings, settings.random ? last : []);
+        }
+        titlesShown = settings ? titlesShown + 1 : 0;
+        return null;
+    };
+
+    /** The own poster that every synced screen shows in this time slot, or null for a title */
+    Core.ownPosterAt = function ownPosterAt(slot) {
+        const settings = ownPosterSettings();
+        if (!settings || slot % (settings.every + 1) !== settings.every) return null;
+        const { items, random } = settings;
+        const turn = Math.floor(slot / (settings.every + 1));
+        // The same order on every screen, without talking to each other
+        const at = random ? Math.floor(Math.abs(Math.sin(turn * 12.9898) * 43758.5453)) : turn;
+        return items[at % items.length];
+    };
+
+    /**
+     * For a wall: the own poster for the next tile, or null for a title. At most one for every so
+     * many tiles, and none that is on the wall already.
+     * @param {Iterable<string|{posterUrl: string}>} onWall - What is on the wall now
+     */
+    Core.ownPosterForWall = function ownPosterForWall(onWall) {
+        const settings = ownPosterSettings();
+        if (!settings) {
+            wallTitles = null;
+            return null;
+        }
+        const { every, items } = settings;
+        // Not always at the same place after a start
+        if (wallTitles === null) wallTitles = Math.floor(Math.random() * every);
+        if (wallTitles >= every) {
+            const shown = [...onWall].map(one => one?.posterUrl || one);
+            const own = shown.filter(url => items.some(item => item.posterUrl === url));
+            const room = own.length < Math.max(1, Math.floor(shown.length / every));
+            const item = room ? pickOwnPoster(settings, own) : null;
+            if (item) {
+                wallTitles = 0;
+                return item;
+            }
+        }
+        wallTitles++;
+        return null;
+    };
+
+    /**
+     * Show an own poster over everything of the page: the whole picture, whatever its shape
+     * @param {{title: string, posterUrl: string}} item
+     * @param {() => boolean} wanted - Whether it still has to be shown once it is loaded
+     * @returns {Promise<boolean>} False when the picture cannot be loaded
+     */
+    Core.showOwnPoster = async function showOwnPoster(item, wanted = () => true) {
+        const picture = new Image();
+        const loaded = await new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 30000);
+            const done = ok => {
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            picture.onload = () => done(true);
+            picture.onerror = () => done(false);
+            picture.src = item.posterUrl;
+        });
+        if (!loaded || !wanted()) return loaded;
+
+        const before = ownPosterLayer?.node;
+        const layer = document.createElement('div');
+        layer.className = 'own-poster';
+        // Above the poster, the texts and the clock; below the buttons, messages and codes
+        const level = document.body.dataset.mode === 'cinema' ? 300 : 15;
+        layer.style.cssText = `position: fixed; inset: 0; z-index: ${level}; overflow: hidden;
+            background: #000; opacity: 0; transition: opacity 1s ease;`;
+        const behind = picture.cloneNode();
+        behind.alt = '';
+        behind.style.cssText = `position: absolute; inset: -5%; width: 110%; height: 110%;
+            object-fit: cover; filter: blur(40px) brightness(0.45);`;
+        picture.alt = item.title;
+        picture.style.cssText = `position: absolute; inset: 0; width: 100%; height: 100%;
+            object-fit: contain;`;
+        layer.append(behind, picture);
+        document.body.appendChild(layer);
+        void layer.offsetWidth; // So that it fades in
+        layer.style.opacity = '1';
+        ownPosterLayer = { node: layer, last: item.posterUrl, shown: true };
+        if (before) setTimeout(() => before.remove(), 1100);
+        return true;
+    };
+
+    /** The next title is there: let it come through */
+    Core.hideOwnPoster = function hideOwnPoster() {
+        if (!ownPosterLayer?.shown) return;
+        const { node } = ownPosterLayer;
+        ownPosterLayer = { ...ownPosterLayer, node: null, shown: false };
+        node.style.opacity = '0';
+        setTimeout(() => node.remove(), 1100);
+    };
+
+    Core.isOwnPosterShown = () => ownPosterLayer?.shown === true;
+
     // Start a lightweight poll that keeps the page in the correct mode and picks up new settings
     // Options: { currentMode: 'cinema'|'wallart'|'screensaver', intervalMs?: number }
     Core.startAutoExitPoll = function startAutoExitPoll(opts = {}) {

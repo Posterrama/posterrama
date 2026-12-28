@@ -298,6 +298,11 @@
     "pauseIndicator": {
         "enabled": true
     },
+    "ownPosters": {
+        "enabled": false,
+        "every": 10,
+        "order": "in-turn"
+    },
     "clientDebugViewer": {
         "enabled": false
     },

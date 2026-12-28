@@ -2122,6 +2122,8 @@
                 ) {
                     try {
                         if (!Array.isArray(mediaQueue) || mediaQueue.length === 0) return null;
+                        const own = window.PosterramaCore?.ownPosterForWall?.(currentPosters || []);
+                        if (own) return own;
 
                         const visibleIds = new Set();
                         try {

@@ -2046,6 +2046,36 @@
                 "enabled": true
             }
         },
+        "ownPosters": {
+            "description": "Pictures of your own, such as an announcement or house rules, shown once every so many titles. They are in the folder own of the media folder (localDirectory.rootPath); that source does not have to be on. Can also be set in a profile or for one screen.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show them between the titles. Nothing changes while the folder is empty"
+                },
+                "every": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 100,
+                    "default": 10,
+                    "description": "One own poster after this many titles. On a wall: at most one for this many posters"
+                },
+                "order": {
+                    "type": "string",
+                    "enum": ["in-turn", "random"],
+                    "default": "in-turn",
+                    "description": "in-turn: by file name, one after the other. random: any of them"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": false,
+                "every": 10,
+                "order": "in-turn"
+            }
+        },
         "clientDebugViewer": {
             "description": "Client-side debug viewer for live troubleshooting on display devices",
             "type": "object",

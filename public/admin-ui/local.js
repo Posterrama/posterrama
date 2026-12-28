@@ -12,18 +12,19 @@ import {
     bytes,
     debounce,
     confirm,
-    dialog,
     menu,
     formDialog,
     loading,
 } from './ui.js';
-import { get, post, plain, loadSettings, saveSettings } from './api.js';
+import { get, post, loadSettings, saveSettings } from './api.js';
 import { settingsForm } from './form.js';
 import { multi, select } from './fields.js';
+import { dropZone, sendFiles } from './uploads.js';
 import { yearProblem, tidyYears, genresOf } from './sources.js';
 import { finish } from './reading.js';
 
 const NAMES = {
+    own: 'Announcements',
     posters: 'Posters',
     backgrounds: 'Backgrounds',
     motion: 'Moving posters',
@@ -176,74 +177,12 @@ export async function local(box, { app, sub, changed, counted }) {
         const chosen = new Map();
         const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Folder' });
         const list = h('ul', { class: 'files' });
-        const picker = h('input', {
-            type: 'file',
-            multiple: true,
-            hidden: true,
+        const drop = dropZone(inner, {
+            help: 'Pictures, videos and posterpacks (zip)',
             accept: 'image/*,video/*,.mkv,.zip',
-            onChange: () => {
-                const picked = [...picker.files];
-                picker.value = '';
-                upload(picked);
-            },
-        });
-        const drop = h(
-            'div',
-            { class: 'drop' },
-            icon('upload'),
-            h(
-                'div',
-                {},
-                h('b', {}, 'Drop your files here'),
-                h('p', { class: 'soft small' }, 'Pictures, videos and posterpacks (zip)')
-            ),
-            button('Choose files', { go: true, onClick: () => picker.click() }),
-            picker
-        );
-        const over = on => event => {
-            if (![...(event.dataTransfer?.types || [])].includes('Files')) return;
-            event.preventDefault();
-            drop.classList.toggle('over', on);
-        };
-        inner.addEventListener('dragover', over(true));
-        inner.addEventListener('dragleave', over(false));
-        inner.addEventListener('drop', event => {
-            over(false)(event);
-            upload([...(event.dataTransfer?.files || [])]);
+            onFiles: picked => upload(picked),
         });
         const bar = h('div', { class: 'savebar', hidden: true });
-
-        /** Files with these names are there already: 'replace', 'keep' (both) or nothing */
-        const whenThere = files =>
-            dialog({
-                title:
-                    files.length === 1
-                        ? `“${files[0].name}” is already there`
-                        : `${plural(files.length, 'file')} are already there`,
-                question: true,
-                body: () => [
-                    files.length > 1 &&
-                        h(
-                            'p',
-                            { class: 'soft' },
-                            files
-                                .slice(0, 5)
-                                .map(one => one.name)
-                                .join(', '),
-                            files.length > 5 && ` and ${files.length - 5} more`
-                        ),
-                    h(
-                        'p',
-                        {},
-                        'Replace what is there, or keep both? With both, the new one gets a number behind its name.'
-                    ),
-                ],
-                foot: close => [
-                    button('Do not upload', { onClick: () => close() }),
-                    button('Replace', { onClick: () => close('replace') }),
-                    button('Keep both', { go: true, onClick: () => close('keep') }),
-                ],
-            });
 
         async function upload(all) {
             const good = all.filter(({ name }) =>
@@ -295,67 +234,12 @@ export async function local(box, { app, sub, changed, counted }) {
                 });
                 if (!go) return;
             }
-            const failed = [];
-            const there = [];
-            const meter = h('i', { style: { width: '0' } });
-            const said = h('span', {});
-            const progress = h(
-                'div',
-                { class: 'job', role: 'status' },
-                said,
-                h('div', { class: 'bar' }, meter)
-            );
-            drop.after(progress);
-            const send = async (files, ifExists) => {
-                for (const [i, file] of files.entries()) {
-                    said.textContent = `Uploading ${i + 1} of ${files.length}: ${file.name}`;
-                    meter.style.width = `${(i / files.length) * 100}%`;
-                    const data = new FormData();
-                    // The server picks the folder while it reads the form, so this goes first
-                    data.append(
-                        'targetDirectory',
-                        ZIP.test(file.name)
-                            ? where.zip
-                            : VIDEO.test(file.name)
-                              ? 'motion'
-                              : where.image
-                    );
-                    data.append('ifExists', ifExists);
-                    data.append('files', file);
-                    try {
-                        await post('/api/local/upload', data);
-                    } catch (error) {
-                        if (error.body?.code === 'exists') there.push(file);
-                        else
-                            failed.push(
-                                `${file.name}: ${plain(error.body?.errors?.[0]?.error || '') || error.message}`
-                            );
-                    }
-                }
-            };
-            await send(good, 'ask');
-            let skipped = 0;
-            if (there.length) {
-                const twice = there.splice(0);
-                const what = await whenThere(twice);
-                if (what) await send(twice, what);
-                else skipped = twice.length;
-            }
-            progress.remove();
-            const done = good.length - failed.length - skipped;
-            if (done) toast(`${plural(done, 'file')} uploaded`);
-            if (failed.length) {
-                const problem = note(
-                    h(
-                        'span',
-                        {},
-                        `${plural(failed.length, 'file')} not uploaded. `,
-                        failed.slice(0, 5).join('. ')
-                    ),
-                    { kind: 'bad', action: button('Close', { onClick: () => problem.remove() }) }
-                );
-                drop.after(problem);
-            }
+            await sendFiles(good, {
+                to: '/api/local/upload',
+                drop,
+                folder: ({ name }) =>
+                    ZIP.test(name) ? where.zip : VIDEO.test(name) ? 'motion' : where.image,
+            });
             await show(folder);
             changed();
         }
@@ -430,7 +314,10 @@ export async function local(box, { app, sub, changed, counted }) {
         const small = path => {
             const source = ZIP.test(path)
                 ? `/local-posterpack?zip=${encodeURIComponent(path)}&entry=poster`
-                : IMAGE.test(path) && `/local-media/${url(path)}`;
+                : IMAGE.test(path) &&
+                  (path.startsWith('own/')
+                      ? `/own-posters/${url(path.slice(4))}`
+                      : `/local-media/${url(path)}`);
             if (!source) return h('span', { class: 'thumb' }, icon('film'));
             const image = h('img', { class: 'thumb', src: source, alt: '', loading: 'lazy' });
             image.addEventListener('error', () =>

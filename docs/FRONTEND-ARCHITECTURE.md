@@ -35,6 +35,7 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 | `look.js`                              | The Look page with the live preview and profiles                               |
 | `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one                        |
 | `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                               |
+| `own-posters.js`, `uploads.js`         | Announcements between the titles; dropping and sending files                   |
 | `system.js`, `reports.js`              | The System page; log, performance and stored pictures                          |
 | `search.js`, `notices.js`              | Search through settings and titles; what needs attention                       |
 | `account.js`                           | Password, two-step login, photo, light or dark                                 |
@@ -76,6 +77,10 @@ A setting that the preview does not follow is a fault in the display page, not i
 Each display reads `/get-config` with its own identity, so settings for one screen or its profile are already in the answer,
 and `/get-media` for the titles. `device-mgmt.js` registers the screen, reports what it shows and receives commands over a
 WebSocket. When the mode changes, `core.js` and `mode-redirect.js` bring the screen to the other page.
+
+Own posters (`ownPosters`, Announcements in the admin) are pictures in the folder `own` of the media folder. They are not in
+`/get-media`, so they are never counted or filtered as titles. `/get-config` names them, and each page asks `core.js` when it is
+about to show another title: `nextOwnPoster()`, or `ownPosterForWall()` for a tile. Film and artist cards do not show them.
 
 A screen that nobody connected yet shows a window with a code. Someone who is logged in scans it and the screen is added.
 

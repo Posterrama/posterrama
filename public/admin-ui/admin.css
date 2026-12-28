@@ -1021,6 +1021,16 @@
     object-fit: cover;
 }
 
+.thumb.whole {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+}
+
+a.file {
+    text-decoration: none;
+}
+
 .job {
     display: grid;
     gap: 10px;

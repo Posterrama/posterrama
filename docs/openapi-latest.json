@@ -15031,6 +15031,237 @@
                 }
             }
         },
+        "/own-posters/{name}": {
+            "get": {
+                "summary": "Get the picture of an own poster",
+                "description": "Serves a picture from the folder \"own\" of the media folder. It also works when the local directory is not used as a source.",
+                "tags": ["Local Media"],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "File name"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture",
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "There is no such picture"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/own-posters": {
+            "get": {
+                "summary": "List the own posters",
+                "description": "The pictures that are shown once every so many titles (see ownPosters in the configuration), in the order of their names.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The pictures",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "pictures": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "House rules.jpg"
+                                                    },
+                                                    "title": {
+                                                        "type": "string",
+                                                        "example": "House rules"
+                                                    },
+                                                    "url": {
+                                                        "type": "string",
+                                                        "example": "/own-posters/House%20rules.jpg?v=1767225600000"
+                                                    },
+                                                    "size": {
+                                                        "type": "integer",
+                                                        "description": "In bytes"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Upload own posters",
+                "description": "Adds pictures (jpg, png, webp, gif or bmp). It also works when the local directory is not used as a source.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ifExists": {
+                                        "type": "string",
+                                        "enum": ["replace", "keep", "ask"],
+                                        "description": "What to do when a file with this name is there already, see /api/local/upload. Send it before the files."
+                                    },
+                                    "files": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "binary"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Uploaded"
+                    },
+                    "400": {
+                        "description": "Not a picture"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "409": {
+                        "description": "A file with this name is already there (only with ifExists=ask)"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/own-posters/{name}": {
+            "delete": {
+                "summary": "Delete an own poster",
+                "description": "Removes the picture from the disk. There is no copy.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "File name"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "There is no such picture"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/profile/photo": {
             "get": {
                 "summary": "Get current user's profile photo",
