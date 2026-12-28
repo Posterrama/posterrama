@@ -785,3 +785,4 @@ class JellyfinSource {
 }
 
 module.exports = JellyfinSource;
+module.exports.ITEM_FIELDS = ITEM_FIELDS;

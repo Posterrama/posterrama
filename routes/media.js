@@ -26,6 +26,8 @@ const {
     fetchImage,
 } = require('./helpers/image-origin');
 
+const { publicItem } = require('./helpers/public-item');
+const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
 
 const IMAGE_DOWNLOADS_PER_HOST = 8;
@@ -47,6 +49,19 @@ const fallbackMetrics = {
     },
     lastFallbacks: [], // Last 20 fallback events with timestamp and reason
 };
+
+/** Where an item comes from: plex, jellyfin, ... */
+function sourceOf(item) {
+    const source = String(item.source || item.serverType || '').toLowerCase();
+    if (source === 'plex' || source === 'jellyfin') return source;
+    const key = String(item.key || '').toLowerCase();
+    if (key.startsWith('plex-')) return 'plex';
+    if (key.startsWith('jellyfin_')) return 'jellyfin';
+    return source || 'unknown';
+}
+
+/** A switch in the query: '1', 'true', or true after validation */
+const isYes = value => ['1', 'true'].includes(String(value));
 
 /**
  * Music settings are stored in two places: the filters with the server, the order and the minimum
@@ -257,7 +272,10 @@ module.exports = function createMediaRouter({
         };
         const json = res.json.bind(res);
         res.json = body => {
-            if (Array.isArray(body)) return json(body.map(hidePaths));
+            if (Array.isArray(body)) {
+                const items = body.map(hidePaths);
+                return json(isYes(req.query.full) ? items : items.map(publicItem));
+            }
             if (body?.result) return json({ ...body, result: hidePaths(body.result) });
             return json(hidePaths(body));
         };
@@ -1312,7 +1330,7 @@ module.exports = function createMediaRouter({
 
             const cacheEntry = getPlaylistCache?.();
             const items = Array.isArray(cacheEntry?.cache) ? cacheEntry.cache : [];
-            const found = items.find(it => (it?.key || '').toString() === key) || null;
+            const found = items.find(it => String(it?.key || it?.id || '') === key) || null;
 
             if (!found) {
                 // Fallback: resolve by key directly from upstream server.
@@ -1391,6 +1409,7 @@ module.exports = function createMediaRouter({
                                 const resp = await client.http.get('/Items', {
                                     params: {
                                         Ids: itemId,
+                                        Fields: ITEM_FIELDS.join(','),
                                         IncludeItemTypes: 'Movie,Series',
                                         Recursive: true,
                                     },
@@ -1419,26 +1438,18 @@ module.exports = function createMediaRouter({
                 return res.json({ result: null });
             }
 
-            const source = (found?.source || found?.serverType || '').toString().toLowerCase();
-            const k = (found?.key || '').toString().toLowerCase();
-            const inferredSource =
-                source === 'plex' || source === 'jellyfin'
-                    ? source
-                    : k.startsWith('plex-')
-                      ? 'plex'
-                      : k.startsWith('jellyfin_')
-                        ? 'jellyfin'
-                        : source || 'unknown';
-
             res.json({
                 result: {
-                    key: found?.key,
-                    title: found?.title || found?.name || '',
-                    year: found?.year || found?.releaseYear || null,
-                    type: found?.type || found?.mediaType || found?.itemType || null,
-                    source: inferredSource,
-                    posterUrl: found?.posterUrl || found?.poster_path || null,
-                    backdropUrl: found?.backdropUrl || found?.backdrop_path || null,
+                    ...found,
+                    title: found.title || found.name || '',
+                    year: found.year || found.releaseYear || null,
+                    type: found.type || found.mediaType || found.itemType || null,
+                    source: sourceOf(found),
+                    posterUrl: found.posterUrl || found.poster_path || null,
+                    backgroundUrl:
+                        found.backgroundUrl || found.backdropUrl || found.backdrop_path || null,
+                    backdropUrl:
+                        found.backdropUrl || found.backgroundUrl || found.backdrop_path || null,
                 },
             });
         })
@@ -1510,6 +1521,15 @@ module.exports = function createMediaRouter({
      *         schema:
      *           type: boolean
      *         description: When true, enriches items with trailers and theme music URLs (Plex/Jellyfin only). Note that this adds latency to the request as it fetches additional metadata per item.
+     *       - in: query
+     *         name: full
+     *         schema:
+     *           type: string
+     *           enum: ['1', 'true']
+     *         description: >
+     *           Return every field that is known. Without it the items hold what the display pages
+     *           use: no subtitles, reviews, chapters, crew details or extra artwork, and at most
+     *           20 cast members with name, role and thumbUrl.
      *       - in: query
      *         name: mode
      *         schema:
@@ -1773,8 +1793,7 @@ module.exports = function createMediaRouter({
 
             // Check if music mode is requested
             const musicMode = wallartMode.musicMode || {};
-            const isMusicModeRequest =
-                req.query?.musicMode === '1' || req.query?.musicMode === 'true';
+            const isMusicModeRequest = isYes(req.query?.musicMode);
 
             // If music mode is active, fetch and return music albums instead (bypass regular cache)
             if (isMusicModeRequest) {
@@ -1834,8 +1853,7 @@ module.exports = function createMediaRouter({
             }
 
             // Check if film cards mode is requested
-            const isFilmCardsModeRequest =
-                req.query?.filmCards === '1' || req.query?.filmCards === 'true';
+            const isFilmCardsModeRequest = isYes(req.query?.filmCards);
 
             // If film cards mode is active, fetch more items directly from source (bypass 300-item cache)
             if (isFilmCardsModeRequest) {
@@ -2077,6 +2095,37 @@ module.exports = function createMediaRouter({
         })
     );
 
+    const MAX_ARTISTS = 200;
+    const ARTISTS_FRESH_MS = 5 * 60 * 1000;
+    /** @type {{key: string, at: number, albums?: Promise<any[]>}} The last answer */
+    let artistAlbums = { key: '', at: 0 };
+
+    async function readArtistAlbums(servers, artistCount) {
+        const PlexSource = require('../sources/plex');
+        const albums = await Promise.all(
+            servers.map(async server => {
+                const source = new PlexSource(
+                    server,
+                    getPlexClient,
+                    processPlexItem,
+                    getPlexLibraries,
+                    shuffleArray,
+                    0,
+                    isDebug
+                );
+                try {
+                    return await source.fetchArtistAlbums(artistCount);
+                } catch (error) {
+                    logger.error(
+                        `[Music Artists] Error fetching from ${server.name}: ${error.message}`
+                    );
+                    return [];
+                }
+            })
+        );
+        return albums.flat();
+    }
+
     /**
      * @swagger
      * /get-music-artists:
@@ -2095,160 +2144,37 @@ module.exports = function createMediaRouter({
      *         description: Number of random artists to fetch (1-200, default 50)
      *     responses:
      *       200:
-     *         description: Array of albums from random artists
+     *         description: >
+     *           Array of albums from random artists. Each has title, year, posterUrl, artist,
+     *           artistPhoto and, when known, artistGenres and artistStyles. The same selection is
+     *           returned for five minutes.
      */
     router.get(
         '/get-music-artists',
         asyncHandler(async (req, res) => {
-            const artistCount = parseInt(req.query.count, 10) || 50;
+            const artistCount = Math.min(
+                MAX_ARTISTS,
+                Math.max(1, parseInt(String(req.query.count), 10) || 50)
+            );
+            const servers = (Array.isArray(config.mediaServers) ? config.mediaServers : []).filter(
+                s => s.type === 'plex' && s.enabled === true
+            );
+            if (servers.length === 0) return res.json([]);
 
-            try {
-                const mediaServers = Array.isArray(config.mediaServers) ? config.mediaServers : [];
-                const plexServers = mediaServers.filter(
-                    s => s.type === 'plex' && s.enabled === true
-                );
-
-                if (plexServers.length === 0) {
-                    return res.json([]);
-                }
-
-                const allAlbums = [];
-
-                for (const serverConfig of plexServers) {
-                    try {
-                        const plex = await getPlexClient(serverConfig);
-                        const sectionsResponse = await plex.query('/library/sections');
-                        const allSections = sectionsResponse?.MediaContainer?.Directory || [];
-                        const musicSections = allSections.filter(s => s.type === 'artist');
-
-                        for (const section of musicSections) {
-                            // Get all artists (type=8 for artists in Plex)
-                            const artistsResponse = await plex.query(
-                                `/library/sections/${section.key}/all?type=8`
-                            );
-                            const artists = artistsResponse?.MediaContainer?.Metadata || [];
-
-                            // Shuffle and limit to requested count
-                            const selectedArtists = artists
-                                .sort(() => Math.random() - 0.5)
-                                .slice(0, artistCount);
-
-                            logger.info(
-                                `[Music Artists] Selected ${selectedArtists.length} random artists from ${section.title}`
-                            );
-
-                            // For each artist, fetch all albums
-                            for (const artist of selectedArtists) {
-                                try {
-                                    // Fetch full artist metadata (the /all endpoint doesn't include all fields)
-                                    // Remove /children from artist.key to get the artist metadata endpoint
-                                    const artistMetadataPath = artist.key.replace(
-                                        /\/children$/,
-                                        ''
-                                    );
-                                    const fullArtistResponse = await plex.query(artistMetadataPath);
-                                    const fullArtist =
-                                        fullArtistResponse?.MediaContainer?.Metadata?.[0] || artist;
-
-                                    // Debug: log artist thumb to verify it's correct
-                                    if (fullArtist.title === 'Metallica') {
-                                        logger.debug(
-                                            `[Music Artists] Metallica thumb: ${fullArtist.thumb}`,
-                                            {
-                                                key: fullArtist.key,
-                                                ratingKey: fullArtist.ratingKey,
-                                            }
-                                        );
-                                    }
-
-                                    // Fetch albums for this artist (type=9 for albums in Plex)
-                                    // artist.key already includes /children (e.g., /library/metadata/{artistId}/children)
-                                    const albumsResponse = await plex.query(`${artist.key}?type=9`);
-                                    const albums = albumsResponse?.MediaContainer?.Metadata || [];
-
-                                    // Add artist info to each album for grouping
-                                    albums.forEach(album => {
-                                        album.artistName = fullArtist.title;
-                                        // Use 'art' field for artist photo (background art), fallback to 'thumb'
-                                        album.artistThumb = fullArtist.art || fullArtist.thumb;
-                                    });
-
-                                    // Extract artist genres and styles from full metadata
-                                    const artistGenres =
-                                        fullArtist.Genre?.map(g => g.tag).filter(Boolean) || [];
-                                    const artistStyles =
-                                        fullArtist.Style?.map(s => s.tag).filter(Boolean) || [];
-
-                                    // Process each album
-                                    const processedAlbums = await Promise.all(
-                                        albums.map(async album => {
-                                            const processed = await processPlexItem(
-                                                album,
-                                                serverConfig,
-                                                plex
-                                            );
-                                            if (processed) {
-                                                // Add artist metadata
-                                                processed.artist = fullArtist.title;
-
-                                                // Add genres and styles from artist
-                                                if (artistGenres.length > 0) {
-                                                    processed.artistGenres = artistGenres;
-                                                }
-                                                if (artistStyles.length > 0) {
-                                                    processed.artistStyles = artistStyles;
-                                                }
-
-                                                // Extract path from artist photo (prefer 'art' over 'thumb')
-                                                const artistThumbPath =
-                                                    fullArtist.art || fullArtist.thumb;
-                                                if (artistThumbPath) {
-                                                    let thumbPath = artistThumbPath;
-                                                    // If it's a full URL, extract just the path part
-                                                    if (thumbPath.startsWith('http')) {
-                                                        try {
-                                                            const url = new URL(thumbPath);
-                                                            thumbPath = url.pathname + url.search;
-                                                        } catch (e) {
-                                                            // If parsing fails, use as-is
-                                                        }
-                                                    }
-                                                    processed.artistPhoto = `/image?server=${encodeURIComponent(serverConfig.name)}&path=${encodeURIComponent(thumbPath)}`;
-                                                } else {
-                                                    processed.artistPhoto = null;
-                                                }
-                                            }
-                                            return processed;
-                                        })
-                                    );
-
-                                    // Filter out null/undefined results before adding
-                                    const validAlbums = processedAlbums.filter(
-                                        album => album != null
-                                    );
-                                    allAlbums.push(...validAlbums);
-                                } catch (err) {
-                                    logger.warn(
-                                        `[Music Artists] Error fetching albums for artist ${artist.title}: ${err.message}`
-                                    );
-                                }
-                            }
-                        }
-                    } catch (err) {
-                        logger.error(
-                            `[Music Artists] Error fetching from ${serverConfig.name}: ${err.message}`
-                        );
-                    }
-                }
-
-                logger.info(
-                    `[Music Artists] Returning ${allAlbums.length} albums from ${artistCount} artists`
-                );
-                res.json(allAlbums);
-            } catch (err) {
-                logger.error(`[Music Artists] Failed: ${err.message}`, err.stack);
-                res.json([]);
+            // Screens that ask at about the same time get the same artists
+            const key = JSON.stringify([servers, artistCount]);
+            if (artistAlbums.key !== key || Date.now() - artistAlbums.at > ARTISTS_FRESH_MS) {
+                artistAlbums = {
+                    key,
+                    at: Date.now(),
+                    albums: readArtistAlbums(servers, artistCount),
+                };
             }
+            const mine = artistAlbums;
+            const albums = await mine.albums;
+            // Nothing found, or a server did not answer: try again the next time
+            if (albums.length === 0 && artistAlbums === mine) artistAlbums = { key: '', at: 0 };
+            res.json(albums);
         })
     );
 
@@ -2339,7 +2265,7 @@ module.exports = function createMediaRouter({
             }
 
             let mediaItem = null;
-            if (type === 'plex') {
+            if (type === 'plex' && /^\d+$/.test(originalKey)) {
                 const plex = await getPlexClient(serverConfig);
                 mediaItem = await processPlexItem(
                     { key: `/library/metadata/${originalKey}` },

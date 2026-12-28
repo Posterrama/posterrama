@@ -692,6 +692,83 @@ class PlexSource {
     }
 
     /**
+     * Every album of a random selection of artists, for the artist cards.
+     * @param {number} artistCount - Artists per music library
+     * @returns {Promise<object[]>} Processed albums with artistPhoto, artistGenres, artistStyles
+     */
+    async fetchArtistAlbums(artistCount) {
+        await this.ensurePlexClient();
+        const libraries = [...(await this.getPlexLibraries(this.server))].filter(
+            ([, library]) => library?.type === 'artist'
+        );
+        const imageUrl = imagePath =>
+            imagePath
+                ? `/image?server=${encodeURIComponent(this.server.name)}&path=${encodeURIComponent(imagePath)}`
+                : null;
+        const tagsOf = list => (list || []).map(one => one.tag).filter(Boolean);
+        const result = [];
+
+        for (const [name, library] of libraries) {
+            const albumsOf = new Map();
+            for (const album of await this.fetchAllAlbums(name, library.key)) {
+                const artist = album.parentRatingKey || album.parentTitle;
+                if (!albumsOf.has(artist)) albumsOf.set(artist, []);
+                albumsOf.get(artist).push(album);
+            }
+            const chosen = this.shuffleArray([...albumsOf.keys()]).slice(0, artistCount);
+            const details = await this.fetchArtists(chosen.filter(id => /^\d+$/.test(String(id))));
+
+            for (const id of chosen) {
+                const artist = details.get(String(id)) || {};
+                for (const album of albumsOf.get(id)) {
+                    const processed = await this.processMusicAlbum(album, this.server);
+                    const key = `plex-${this.server.name}-${album.ratingKey}`;
+                    const artistGenres = tagsOf(artist.Genre);
+                    const artistStyles = tagsOf(artist.Style);
+                    result.push({
+                        ...processed,
+                        id: key,
+                        key,
+                        source: 'plex',
+                        serverName: this.server.name,
+                        parentTitle: processed.artist,
+                        backgroundUrl: imageUrl(artist.art || album.art || album.parentThumb),
+                        thumbnailUrl: processed.posterUrl,
+                        artistPhoto: imageUrl(artist.art || artist.thumb || album.parentThumb),
+                        ...(artistGenres.length > 0 && { artistGenres }),
+                        ...(artistStyles.length > 0 && { artistStyles }),
+                    });
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The details of artists: photo, genres and styles. Plex gives many items in one answer.
+     * @param {Array<string|number>} ids
+     * @returns {Promise<Map<string, any>>} By id. Artists that cannot be read are left out
+     * @private
+     */
+    async fetchArtists(ids) {
+        const perRequest = 50;
+        const groups = [];
+        for (let i = 0; i < ids.length; i += perRequest) groups.push(ids.slice(i, i + perRequest));
+        const answers = await mapLimit(groups, 3, group =>
+            this.plex
+                .query(`/library/metadata/${group.join(',')}`)
+                .then(content => content?.MediaContainer?.Metadata || [])
+                .catch(error => {
+                    logger.warn(
+                        `[PlexSource:${this.server.name}] No artist details: ${error.message}`
+                    );
+                    return [];
+                })
+        );
+        return new Map(answers.flat().map(artist => [String(artist.ratingKey), artist]));
+    }
+
+    /**
      * Applies music-specific filtering (genres, artists, minRating).
      * @param {object[]} albums - Array of Plex album items to filter.
      * @param {object} filters - Filter options (genres, artists, minRating).

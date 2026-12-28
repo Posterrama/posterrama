@@ -825,8 +825,10 @@ app.get('/api/v1/config', (req, res) => {
  *               statusCode: 500
  */
 app.get('/api/v1/media', (req, res) => {
-    req.url = '/get-media';
-    req.originalUrl = '/get-media';
+    // With its query, or the cache mixes up the answers for different questions
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/get-media${query}`;
+    req.originalUrl = req.url;
     app._router.handle(req, res);
 });
 
