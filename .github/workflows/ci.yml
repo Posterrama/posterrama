@@ -37,6 +37,8 @@ jobs:
             - name: Test hygiene and API docs
               run: npm run test:hygiene
             - run: npm run config:validate:example
+            - name: Version numbers agree with package.json
+              run: npm run version:check
             - name: OpenAPI snapshot is valid and up to date
               run: |
                   npm run openapi:validate
