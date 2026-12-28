@@ -201,11 +201,8 @@ const { restartMqttBridge, stopMqttBridge } = require('./lib/mqtt-bridge-manager
 global.__restartMqttBridge = restartMqttBridge;
 global.__stopMqttBridge = stopMqttBridge;
 
-const { toPublicSession } = require('./routes/helpers/public-sessions');
-// Plex Sessions Poller
-const PlexSessionsPoller = require('./services/plexSessionsPoller');
-// Jellyfin Sessions Poller
-const JellyfinSessionsPoller = require('./services/jellyfinSessionsPoller');
+const { startSessionPollers } = require('./lib/session-pollers');
+const { startSyncTicker } = require('./lib/sync-ticker');
 const app = express();
 // Which proxies may tell us the client address and protocol (TRUST_PROXY). Everything that uses
 // req.ip or req.secure depends on this, so it comes first.
@@ -1170,104 +1167,10 @@ if (require.main === module) {
             }
         })();
 
-        // Initialize Plex Sessions Poller
-        (async () => {
-            try {
-                logger.info('🎬 Initializing Plex sessions poller...');
-                const sessionsPoller = new PlexSessionsPoller({
-                    getPlexClient,
-                    config,
-                    pollInterval: 10000, // 10 seconds
-                });
-
-                // Store globally for access in routes
-                global.__posterramaSessionsPoller = sessionsPoller;
-
-                // Broadcast sessions updates via WebSocket
-                sessionsPoller.on('sessions', sessions => {
-                    wsHub.broadcastAdmin({
-                        kind: 'plex-sessions',
-                        // A signal to reload; viewers and players stay on the server
-                        payload: {
-                            sessions: sessions.map(s => toPublicSession(s, 'plex')),
-                            timestamp: Date.now(),
-                        },
-                    });
-                });
-
-                // Start polling
-                sessionsPoller.start();
-
-                logger.info('✅ Plex sessions poller initialized successfully');
-            } catch (error) {
-                logger.error('❌ Failed to initialize Plex sessions poller:', error);
-                // Don't crash the server if poller fails
-            }
-        })();
-
-        // Initialize Jellyfin Sessions Poller
-        (async () => {
-            try {
-                logger.info('🎬 Initializing Jellyfin sessions poller...');
-                const jellyfinSessionsPoller = new JellyfinSessionsPoller({
-                    getJellyfinClient,
-                    config,
-                    pollInterval: 10000, // 10 seconds
-                });
-
-                // Store globally for access in routes
-                global.__posterramaJellyfinSessionsPoller = jellyfinSessionsPoller;
-
-                // Broadcast sessions updates via WebSocket
-                jellyfinSessionsPoller.on('sessions', sessions => {
-                    wsHub.broadcastAdmin({
-                        kind: 'jellyfin-sessions',
-                        payload: {
-                            sessions: sessions.map(s => toPublicSession(s, 'jellyfin')),
-                            timestamp: Date.now(),
-                        },
-                    });
-                });
-
-                // Start polling
-                jellyfinSessionsPoller.start();
-
-                logger.info('✅ Jellyfin sessions poller initialized successfully');
-            } catch (error) {
-                logger.error('❌ Failed to initialize Jellyfin sessions poller:', error);
-                // Don't crash the server if poller fails
-            }
-        })();
+        startSessionPollers({ config, getPlexClient, getJellyfinClient });
 
         // Start sync-tick broadcaster even if initial fetch failed
-        try {
-            if (!global.__posterramaSyncTicker) {
-                const minMs = 2000;
-                global.__posterramaSyncTicker = setInterval(() => {
-                    try {
-                        const periodMs = Math.max(
-                            minMs,
-                            // @ts-ignore - Config.transitionIntervalSeconds exists at runtime
-                            Number(config.transitionIntervalSeconds || 15) * 1000
-                        );
-                        const now = Date.now();
-                        const nextAt = Math.ceil(now / periodMs) * periodMs;
-                        const msToNext = nextAt - now;
-                        // @ts-ignore - Config.syncEnabled exists at runtime
-                        if (config.syncEnabled !== false && msToNext <= 800) {
-                            wsHub.broadcast({
-                                kind: 'sync-tick',
-                                payload: { serverTime: now, periodMs, nextAt },
-                            });
-                        }
-                    } catch (_) {
-                        /* no-op: broadcasting sync tick is best-effort */
-                    }
-                }, 500);
-            }
-        } catch (e) {
-            logger.warn('[SyncTick] scheduler init failed', e);
-        }
+        startSyncTicker({ config });
     });
 
     // Note: The rest of the startup logic (intervals, cleanup) will be moved inside the app.listen callback
