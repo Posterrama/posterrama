@@ -266,7 +266,7 @@ describe('plan of the faults', () => {
         });
     });
 
-    test.each([1, 10, 60])('a test of %i minutes has room for its faults', minutes => {
+    test.each([1, 10, 60, 300])('a test of %i minutes has room for its faults', minutes => {
         const plan = planFaults(minutes);
         expect(plan.length).toBeGreaterThanOrEqual(3);
         expect(plan.at(-1).at + plan.at(-1).minutes).toBeLessThan(minutes);

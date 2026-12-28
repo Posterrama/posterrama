@@ -54,7 +54,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
-<tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
+<tr><td><b>Screens</b></td><td>Name them, give them a profile, and restart or pause them from one page. Many screens hang together by place, and you choose a whole floor at once.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
 <tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
