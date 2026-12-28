@@ -9,17 +9,22 @@ const source = fs.readFileSync(path.join(__dirname, '../../public/device-mgmt.js
 
 let win;
 
-async function startDevice({ identity = true } = {}) {
+function createWindow(url = 'https://example.test/cinema') {
     const dom = new JSDOM('<!DOCTYPE html><body data-mode="cinema"></body>', {
         runScripts: 'outside-only',
-        url: 'https://example.test/cinema',
+        url,
     });
-    win = dom.window;
+    const win = dom.window;
     win.console = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
     ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'].forEach(name => {
         win[name] = (...args) => global[name](...args);
     });
     win.localStorage.setItem('posterrama.hardwareId', 'hw-1');
+    return win;
+}
+
+async function startDevice({ identity = true, socket = class {} } = {}) {
+    win = createWindow();
     if (identity) {
         win.localStorage.setItem('posterrama.device.id', 'd1');
         win.localStorage.setItem('posterrama.device.secret', 's1');
@@ -34,7 +39,7 @@ async function startDevice({ identity = true } = {}) {
         status: 200,
         json: async () => replies[url] || {},
     }));
-    win.WebSocket = class {};
+    win.WebSocket = socket;
     win.eval(source);
     win.PosterramaDevice.init({});
     await jest.advanceTimersByTimeAsync(1000);
@@ -70,4 +75,113 @@ test('pin and unpin commands reach the display', async () => {
 test('recovery sends no name that could replace the one of the device', async () => {
     await startDevice({ identity: false });
     expect(bodies('/api/devices/register')).toEqual([{ hardwareId: 'hw-1' }]);
+});
+
+describe('starting', () => {
+    const answers = (own = {}) =>
+        jest.fn(async url => {
+            const key = Object.keys(own).find(k => String(url).startsWith(k));
+            const answer = key ? await own[key]() : {};
+            return { ok: true, status: 200, json: async () => answer };
+        });
+    const card = () => win.document.getElementById('pr-welcome-overlay');
+    const load = async (fetch, { url = 'https://example.test/cinema', starts = 1 } = {}) => {
+        win = createWindow(url);
+        win.fetch = fetch;
+        win.eval(source);
+        for (let i = 0; i < starts; i++) win.PosterramaDevice.init({});
+        await jest.advanceTimersByTimeAsync(1000);
+    };
+
+    test('a pairing code is used once, however often the page starts it', async () => {
+        const pair = jest.fn(() => new Promise(() => {}));
+        await load(answers({ '/api/devices/pair': pair }), {
+            url: 'https://example.test/cinema?pair=123456',
+            starts: 2,
+        });
+        expect(pair).toHaveBeenCalledTimes(1);
+    });
+
+    test('a screen on the bypass list never shows the card, also when the answer is slow', async () => {
+        const slow = () =>
+            new Promise(resolve => setTimeout(() => resolve({ bypass: true }), 3000));
+        await load(answers({ '/api/devices/bypass-check': slow }));
+        expect(card()).toBeNull();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(card()).toBeNull();
+        expect(win.PosterramaDevice.bypass).toBe(true);
+        expect(win.fetch.mock.calls.map(([u]) => u.split('?')[0])).toEqual([
+            '/api/devices/bypass-check',
+        ]);
+    });
+
+    test('a new screen waits for the server before it shows the card', async () => {
+        let up = false;
+        const fetch = answers();
+        await load(
+            jest.fn((...args) => (up ? fetch(...args) : Promise.reject(new TypeError('no server'))))
+        );
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(card()).toBeNull();
+        up = true;
+        await jest.advanceTimersByTimeAsync(31000);
+        expect(card()).not.toBeNull();
+    });
+});
+
+describe('live connection', () => {
+    let sockets;
+    const closeLast = () => {
+        const ws = sockets[sockets.length - 1];
+        ws.readyState = 3;
+        ws.onclose({});
+    };
+    const start = async () => {
+        sockets = [];
+        await startDevice({
+            socket: class {
+                static CONNECTING = 0;
+                static OPEN = 1;
+                constructor() {
+                    this.readyState = 0;
+                    sockets.push(this);
+                }
+                close() {}
+                send() {}
+            },
+        });
+        expect(sockets).toHaveLength(1);
+    };
+
+    test('keeps trying after an outage of any length, at most every 36 seconds', async () => {
+        await start();
+        for (let i = 0; i < 60; i++) {
+            const before = sockets.length;
+            closeLast();
+            await jest.advanceTimersByTimeAsync(36000);
+            expect(sockets).toHaveLength(before + 1);
+        }
+    });
+
+    test.each([
+        ['the network returns', () => win.dispatchEvent(new win.Event('online'))],
+        [
+            'the page is shown again',
+            () => win.document.dispatchEvent(new win.Event('visibilitychange')),
+        ],
+    ])('connects at once when %s', async (_, happen) => {
+        await start();
+        Object.defineProperty(win.document, 'visibilityState', { value: 'visible' });
+        for (let i = 0; i < 12; i++) {
+            closeLast();
+            await jest.advanceTimersByTimeAsync(36000);
+        }
+        closeLast();
+        const before = sockets.length;
+        happen();
+        expect(sockets).toHaveLength(before + 1);
+        // And not a second time by the timer that was running
+        await jest.advanceTimersByTimeAsync(36000);
+        expect(sockets).toHaveLength(before + 1);
+    });
 });

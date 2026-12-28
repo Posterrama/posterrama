@@ -38,36 +38,30 @@
     } catch (_) {
         // ignore pre-config inspection errors
     }
-    // Create a synchronous-ish XHR (avoid adding async waterfall) but only if fetch not yet used.
-    // We prefer fetch but guard for older browsers; keep it very small.
-    try {
-        // Use a tiny fetch with cache busting to avoid stale intermediary caches.
-        const ctrl = new AbortController();
-        setTimeout(() => ctrl.abort(), 1500); // 1.5s safety timeout
-        // Fire and forget; we don't await because early return saves runtime cost.
-        fetch('/api/devices/bypass-check?_r=' + Date.now().toString(36), {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: ctrl.signal,
-        })
-            .then(r => (r.ok ? r.json() : null))
-            .then(j => {
-                if (j && j.bypass) {
-                    console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
-                    // Replace the IIFE body with a noop; future calls to PosterramaDevice.init will be ignored.
-                    window.PosterramaDevice = {
-                        init: () => {},
-                        getState: () => null,
-                        bypass: true,
-                    };
-                }
-            })
-            .catch(() => {
-                /* silent */
+    // Ask the server whether this screen is on the bypass list. Resolves to true or false, or to
+    // null when the server gives no answer. init() waits for it before it does anything.
+    async function askBypass() {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = setTimeout(() => ctrl && ctrl.abort(), 10000);
+        try {
+            const res = await fetch('/api/devices/bypass-check?_r=' + Date.now().toString(36), {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                signal: ctrl ? ctrl.signal : undefined,
             });
-    } catch (_) {
-        // ignore probe errors
+            // Busy, or a proxy in front of a server that is down
+            if (res.status >= 500 || res.status === 429) return null;
+            if (!res.ok) return false;
+            const answer = await res.json();
+            return !!(answer && answer.bypass);
+        } catch (_) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
     }
+    let bypassProbe = askBypass(); // Early, so init() has the answer sooner
+
     const STORAGE_KEYS = {
         id: 'posterrama.device.id',
         secret: 'posterrama.device.secret',
@@ -942,7 +936,6 @@
     // Reconnection state management
     const reconnection = {
         attempts: 0,
-        maxAttempts: 10,
         baseDelay: 1000, // 1 second
         maxDelay: 30000, // 30 seconds
         backoffMultiplier: 1.5,
@@ -1473,7 +1466,7 @@
             reconnection.maxDelay
         );
         // Add jitter (±20%) to prevent thundering herd
-        const jitter = delay * 0.2 * (Math.random() - 0.5);
+        const jitter = delay * 0.4 * (Math.random() - 0.5);
         return Math.floor(delay + jitter);
     }
 
@@ -1481,14 +1474,7 @@
     function scheduleReconnect() {
         if (reconnection.reconnectTimer) return; // Already scheduled
 
-        if (reconnection.attempts >= reconnection.maxAttempts) {
-            liveDbg('[Live] Max reconnection attempts reached', {
-                attempts: reconnection.attempts,
-                maxAttempts: reconnection.maxAttempts,
-            });
-            return;
-        }
-
+        // Never give up: a display has nobody to reload it after a long outage
         const delay = getReconnectDelay();
         liveDbg('[Live] Scheduling reconnect', {
             attempt: reconnection.attempts + 1,
@@ -1500,6 +1486,17 @@
             reconnection.attempts++;
             connectWS();
         }, delay);
+    }
+
+    // Do not wait for the timer when there is a reason to think the server can be reached again
+    function reconnectNow() {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) return;
+        if (reconnection.reconnectTimer) {
+            clearTimeout(reconnection.reconnectTimer);
+            reconnection.reconnectTimer = null;
+        }
+        reconnection.attempts = 0;
+        connectWS();
     }
 
     // Start ping/pong health checks
@@ -2015,6 +2012,7 @@
                 }
             };
             ws.onclose = ev => {
+                if (state.ws && state.ws !== ws) return; // Already replaced by a newer one
                 state.ws = null;
                 stopPingPongCheck(); // Stop health checks
 
@@ -2587,8 +2585,10 @@
                 if (document.visibilityState === 'visible') {
                     // send a quick beat when user returns
                     sendHeartbeat();
+                    reconnectNow();
                 }
             });
+            window.addEventListener('online', reconnectNow);
 
             // debounce small resize bursts
             let resizeDebounce;
@@ -2614,7 +2614,19 @@
         }
     }
 
-    async function init(appConfig) {
+    // A page can ask for this more than once, but a pairing code can only be used once
+    let initPromise = null;
+    function init(appConfig) {
+        if (!initPromise) {
+            initPromise = runInit(appConfig).catch(err => {
+                initPromise = null;
+                throw err;
+            });
+        }
+        return initPromise;
+    }
+
+    async function runInit(appConfig) {
         state.appConfig = appConfig || {};
 
         // DISABLE device management completely on promo site
@@ -2625,6 +2637,26 @@
         }
 
         const { id, secret } = await loadIdentityAsync();
+
+        // Without an answer a known screen just goes on. A new one waits, as the server also has
+        // to tell whether it needs the "Connect this screen" card.
+        let bypass = await bypassProbe;
+        for (
+            let wait = 2000;
+            bypass === null && !(id && secret);
+            wait = Math.min(wait * 2, 30000)
+        ) {
+            await new Promise(resolve => setTimeout(resolve, wait));
+            bypassProbe = askBypass();
+            bypass = await bypassProbe;
+        }
+        if (bypass) {
+            console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
+            state.enabled = false;
+            window.PosterramaDevice = { init: () => {}, getState: () => null, bypass: true };
+            return;
+        }
+
         state.deviceId = id;
         state.deviceSecret = secret;
         state.installId = getInstallId();
