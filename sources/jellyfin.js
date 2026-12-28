@@ -8,6 +8,7 @@ const { RequestDeduplicator } = require('../utils/request-deduplicator');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
 const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
+const { rememberTitles } = require('../lib/coming-soon');
 
 // Initialize deduplicator for Jellyfin requests. The HTTP client enforces the timeout of each
 // attempt; this one spans all retries together, so it only guards against a request that hangs.
@@ -88,6 +89,9 @@ class JellyfinSource {
         // Titles that pass the filters, per type: more than a refresh returns
         /** @type {Record<string, number>} */
         this.available = {};
+        // Set by who wants to know what is in the chosen libraries, also what the filters leave out
+        /** @type {Set<string>|null} */
+        this.listed = null;
 
         // Debug: log rating filters configuration
         if (this.isDebug) {
@@ -370,6 +374,7 @@ class JellyfinSource {
             // Wait for all libraries to complete
             const libraryResults = await Promise.all(libraryPromises);
             allItems = libraryResults.flat();
+            rememberTitles(this.listed, allItems, type);
 
             if (this.isDebug) {
                 logger.debug(
