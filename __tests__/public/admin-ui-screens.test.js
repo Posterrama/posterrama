@@ -53,7 +53,7 @@ test('a person and a film that are gone are said to be gone', async () => {
     serve({
         '/api/admin/config': { body: { config: {}, env: {} } },
         '/api/plex/users': { body: { users: [{ username: 'ada' }] } },
-        '/api/admin/media/details': { status: 404 },
+        '/api/admin/media/details': { body: { details: null } },
     });
     const { own } = require('../../public/admin-ui/screen-tools.js');
     own([
@@ -65,7 +65,7 @@ test('a person and a film that are gone are said to be gone', async () => {
     await flush();
     const text = document.querySelector('dialog').textContent;
     expect(text).toContain('bo (not found in Plex any more)');
-    expect(text).toContain('A title that is not in your library any more');
+    expect(text).toContain('A title that is not found now');
 });
 
 test('without offline screens it says so and leaves what was chosen', async () => {

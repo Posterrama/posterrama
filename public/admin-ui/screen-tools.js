@@ -522,13 +522,11 @@ function filmPicker(chosen, onPick) {
     if (chosen?.key && chosen.title === chosen.key)
         get(`/api/admin/media/details?key=${encodeURIComponent(chosen.key)}`).then(
             answer => {
-                const title = answer?.details?.title;
-                if (title && now.firstChild) draw({ ...chosen, title });
+                // Gone, or its server does not answer: that cannot be told apart here
+                const title = answer?.details?.title || 'A title that is not found now';
+                if (now.firstChild) draw({ ...chosen, title });
             },
-            error => {
-                if (error.status === 404 && now.firstChild)
-                    draw({ ...chosen, title: 'A title that is not in your library any more' });
-            }
+            () => {}
         );
     return h('div', { style: { display: 'grid', gap: '10px' } }, now, input, results);
 }
