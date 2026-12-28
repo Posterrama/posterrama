@@ -51,6 +51,11 @@ describe('updater', () => {
             /9\.0\.0 needs Node\.js 22 or newer, but this server runs v20\.11\.1\. Nothing was changed/
         );
         expect(() => updater.assertNodeVersion(zip, 'v22.0.0')).not.toThrow();
+
+        zipWith(zip, '>=22.13.0');
+        expect(() => updater.assertNodeVersion(zip, 'v22.5.1')).toThrow(
+            /needs Node\.js 22\.13 or newer/
+        );
     });
 
     test('stops before services or files are touched', async () => {

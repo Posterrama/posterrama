@@ -561,7 +561,8 @@ class AutoUpdater {
         if (!required || !semver.validRange(required) || semver.satisfies(running, required))
             return;
 
-        const minimum = semver.minVersion(required)?.major;
+        const { major, minor } = semver.minVersion(required);
+        const minimum = minor ? `${major}.${minor}` : major;
         throw new Error(
             `Posterrama ${release.version} needs Node.js ${minimum} or newer, but this server runs ${running}. ` +
                 'Nothing was changed and Posterrama keeps running. Upgrade Node.js first by running the ' +
