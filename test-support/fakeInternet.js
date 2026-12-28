@@ -26,7 +26,12 @@ function answer(host, url) {
     if (host === 'api.github.com') {
         if (pathname.endsWith('/releases/latest')) return [200, RELEASE];
         if (pathname.endsWith('/releases')) {
-            return [200, Array(Number(searchParams.get('per_page')) || 1).fill(RELEASE)];
+            return [
+                200,
+                Array(100)
+                    .fill(RELEASE)
+                    .slice(0, Number(searchParams.get('per_page')) || 1),
+            ];
         }
         return [200, { full_name: 'made-up/posterrama', stargazers_count: 7, description: 'x' }];
     }

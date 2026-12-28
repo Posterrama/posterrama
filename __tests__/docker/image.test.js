@@ -85,10 +85,7 @@ describe('with a pretended Docker', () => {
                  esac`
             );
             stub('curl', `[ -z "$DEAD" ] || exit 7; echo '{"status":"ok","version":"4.6.1"}'`);
-            return run(
-                [path.join(root, '__tests__/docker/check-image.sh'), 'made-up:image', ...more],
-                env
-            );
+            return run(['__tests__/docker/check-image.sh', 'made-up:image', ...more], env, root);
         };
 
         test('a good one passes, and leaves nothing behind', () => {

@@ -868,7 +868,7 @@ Object.assign(routes, {
 /* ---- Finding the answer ---- */
 
 const pattern = path =>
-    new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:(\w+)/g, '(?<$1>[^/]+?)')}$`);
+    new RegExp(`^${path.replace(/[\\.]/g, '\\$&').replace(/:(\w+)/g, '(?<$1>[^/]+?)')}$`);
 
 /** The route for an address; a fixed one goes before one with a part that differs */
 function find(method, path) {
