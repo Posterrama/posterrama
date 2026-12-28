@@ -46,9 +46,8 @@ function documentedFiles() {
         .map(file => path.join(__dirname, 'routes', String(file)))
         .filter(file => file.endsWith('.js'))
         .sort((a, b) => a.localeCompare(b, 'en'));
-    const first = FIRST.map(file =>
-        file.startsWith('./routes/') ? path.join(__dirname, file) : file
-    );
+    // From here and not from the working folder: that is the data folder in a container
+    const first = FIRST.map(file => path.join(__dirname, file));
     return [...first, ...routes.filter(file => !first.includes(file))];
 }
 

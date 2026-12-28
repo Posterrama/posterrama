@@ -140,6 +140,10 @@ POST /api/profiles/ [AdminAuth]
 PATCH /api/profiles/:id [AdminAuth]
 DELETE /api/profiles/:id [AdminAuth]
 POST /api/profiles/:id/command [AdminAuth]
+GET /api/film-night [requestLimiter] [IsAuthenticated]
+PUT /api/film-night [requestLimiter] [IsAuthenticated]
+POST /api/film-night/start [requestLimiter] [IsAuthenticated]
+POST /api/film-night/stop [requestLimiter] [IsAuthenticated]
 GET /get-config/
 GET /admin/setup [requestLimiter]
 POST /admin/setup
