@@ -28,6 +28,7 @@
         "test": "jest",
         "test:all": "npm run test",
         "test:browser": "node --test --test-concurrency=1 __tests__/browser/smoke.js __tests__/browser/website.js __tests__/browser/demo.js",
+        "test:endurance": "node scripts/endurance.js",
         "test:stress": "bash -c 'for i in {1..5}; do echo Run $i; npx jest --runInBand || exit 1; done'",
         "test:watch": "jest --watch",
         "test:coverage": "jest --coverage",

@@ -124,8 +124,6 @@ test('tells that Posterrama was off during the evening', async () => {
     await open({ ended: { reason: 'missed', at: 1 } });
     expect(root().querySelector('.note').textContent).toContain('was off');
 });
-    expect(root().querySelector('.note').textContent).toContain('started again');
-});
 
 test('the page with all screens says that film night is on, and nothing without one', async () => {
     await open({}, []);

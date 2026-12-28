@@ -1,0 +1,61 @@
+name: Endurance
+
+# Does Posterrama stay healthy when it runs for long? See docs/TESTING.md. Not a check for a proposal:
+# it takes hours, so it runs every week and can be started by hand.
+on:
+    schedule:
+        - cron: '17 1 * * 0'
+    workflow_dispatch:
+        inputs:
+            minutes:
+                description: 'How long, in minutes (at most 330)'
+                type: number
+                default: 300
+
+permissions:
+    contents: read
+
+concurrency:
+    group: endurance-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    # The pages run in the Chrome of the machine, so skip the download
+    PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+jobs:
+    endurance:
+        name: Twenty screens and a very large library
+        if: github.repository == 'Posterrama/posterrama'
+        runs-on: ubuntu-latest
+        timeout-minutes: 355
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - name: Run
+              env:
+                  MINUTES: ${{ inputs.minutes || 300 }}
+              run: node scripts/endurance.js --minutes "$MINUTES" --screens 20 --titles 20000 --folder "$RUNNER_TEMP/endurance"
+            - name: Report
+              if: always()
+              run: |
+                  {
+                      echo '```'
+                      node scripts/endurance.js report "$RUNNER_TEMP/endurance"
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+            # Only made-up titles
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: endurance
+                  path: |
+                      ${{ runner.temp }}/endurance
+                      !${{ runner.temp }}/endurance/work
+                  retention-days: 30
