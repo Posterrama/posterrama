@@ -15,6 +15,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const { execFileSync } = require('child_process');
 const logger = require('./logger');
 
@@ -100,7 +101,7 @@ function fixOwnership(options = {}) {
         return { skipped: true, reason: 'POSTERRAMA_AUTO_CHOWN!=true' };
     }
 
-    const baseDir = options.baseDir || path.join(__dirname, '..');
+    const baseDir = options.baseDir || DATA_DIR;
     const { uid, gid } = resolveIds();
     if (uid === null && gid === null) {
         return { skipped: true, reason: 'no target uid/gid resolved' };

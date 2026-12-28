@@ -15,6 +15,7 @@
  */
 
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const crypto = require('crypto');
 const EventEmitter = require('events');
 const logger = require('./logger');
@@ -26,11 +27,11 @@ const deviceEvents = new EventEmitter();
 
 // In tests, isolate the device store per worker to avoid concurrent write contention
 const testSuffix = process.env.NODE_ENV === 'test' ? `.test.${process.pid}` : '';
-const defaultStore = path.join(__dirname, '..', `devices${testSuffix}.json`);
+const defaultStore = path.join(DATA_DIR, `devices${testSuffix}.json`);
 const storePath = process.env.DEVICES_STORE_PATH
     ? path.isAbsolute(process.env.DEVICES_STORE_PATH)
         ? process.env.DEVICES_STORE_PATH
-        : path.join(__dirname, '..', process.env.DEVICES_STORE_PATH)
+        : path.join(DATA_DIR, process.env.DEVICES_STORE_PATH)
     : defaultStore;
 
 // Initialize SafeFileStore for atomic writes and backup

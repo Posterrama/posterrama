@@ -12,7 +12,7 @@ mkdir -p .git/hooks
 cat > .git/hooks/pre-push << 'EOF'
 #!/bin/bash
 
-# Pre-push hook: Update badges and coverage docs before pushing to remote
+# Pre-push hook: Update badges before pushing to remote
 # This runs automatically when you `git push` and ensures badges are current
 
 set -e
@@ -47,23 +47,22 @@ while read local_ref local_sha remote_ref remote_sha; do
         fi
         
         # Check if there are changes to commit
-        if ! git diff --quiet --exit-code -- README.md docs/COVERAGE.md 2>/dev/null; then
-            echo "📝 Found badge/coverage updates - staging changes..."
+        if ! git diff --quiet --exit-code -- README.md 2>/dev/null; then
+            echo "📝 Found badge updates - staging changes..."
             
             # Stage the changes
             git add README.md 2>/dev/null || true
-            git add docs/COVERAGE.md 2>/dev/null || true
             git add docs/openapi-latest.json 2>/dev/null || true
             git add coverage/coverage-final.json 2>/dev/null || true
             git add coverage/lcov.info 2>/dev/null || true
             git add coverage/lcov-report 2>/dev/null || true
             
             # Commit the changes
-            git commit -m "chore: update badges and coverage docs [pre-push]"
+            git commit -m "chore: update badges [pre-push]"
             
-            echo "✅ Badge and coverage updates committed locally"
+            echo "✅ Badge updates committed locally"
         else
-            echo "✅ No badge or coverage changes needed"
+            echo "✅ No badge changes needed"
         fi
         
         echo "🚀 Pre-push checks complete!"

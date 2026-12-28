@@ -75,11 +75,45 @@ jobs:
             - name: Block critical vulnerabilities in production dependencies
               run: npm audit --omit=dev --audit-level=critical
 
+    docker:
+        name: Docker image (${{ matrix.runner }})
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                # amd64 and arm64
+                runner: [ubuntu-latest, ubuntu-24.04-arm]
+        steps:
+            - uses: actions/checkout@v7
+            # Only built to see that it works; nothing is published
+            - run: docker build -t posterrama:ci .
+            - name: Native packages load
+              run: docker run --rm posterrama:ci node -e "require('sharp'); require('bcrypt')"
+            - name: Starts, and keeps its data in a new container
+              run: |
+                  start() {
+                      docker run -d --name posterrama -p 4000:4000 -v posterrama-ci:/data posterrama:ci
+                      for i in $(seq 1 60); do
+                          curl -fsS http://localhost:4000/health && return 0
+                          sleep 2
+                      done
+                      docker logs posterrama
+                      return 1
+                  }
+                  secret() { docker exec posterrama grep '^SESSION_SECRET=.' /data/.env; }
+                  start
+                  test "$(docker exec posterrama id -u)" != 0
+                  before=$(secret)
+                  docker rm -f posterrama
+                  start
+                  test "$before" = "$(secret)"
+
     # Single check for branch protection, so jobs can change without editing the rules
     ci-passed:
         name: CI passed
         if: always()
-        needs: [quality, test, security]
+        needs: [quality, test, security, docker]
         runs-on: ubuntu-latest
         steps:
             - name: Check that every job succeeded

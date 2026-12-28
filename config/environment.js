@@ -18,64 +18,13 @@
  */
 
 const logger = require('../utils/logger');
-const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
+const { ensureSessionSecret } = require('./session-secret');
 
-/**
- * Auto-generate SESSION_SECRET if missing in production
- * This ensures backward compatibility for existing installations
- */
-function ensureSessionSecret() {
-    if (!process.env.SESSION_SECRET && process.env.NODE_ENV === 'production') {
-        logger.info('SESSION_SECRET missing - auto-generating for backward compatibility');
-
-        const newSecret = crypto.randomBytes(48).toString('base64');
-        const envPath = path.resolve(process.cwd(), '.env');
-
-        try {
-            // Set in current process FIRST (prevents restart loop)
-            process.env.SESSION_SECRET = newSecret;
-
-            // Then save to .env file for future restarts (best-effort, async)
-            void (async () => {
-                let envContent = '';
-                try {
-                    envContent = await fs.promises.readFile(envPath, 'utf8');
-                    if (!envContent.endsWith('\n')) {
-                        envContent += '\n';
-                    }
-                } catch (err) {
-                    // Missing .env is fine; other errors should surface to logging
-                    if (err && err.code !== 'ENOENT') {
-                        throw err;
-                    }
-                }
-
-                // A second line would win from the first and log everybody out
-                if (/^SESSION_SECRET=./m.test(envContent)) return;
-                envContent += `SESSION_SECRET="${newSecret}"\n`;
-                await fs.promises.writeFile(envPath, envContent, 'utf8');
-
-                logger.info('✅ SESSION_SECRET generated and saved to .env');
-            })()
-                .catch(err => {
-                    logger.error('Failed to save SESSION_SECRET to .env:', err.message);
-                    logger.warn('⚠️  Continuing with in-memory SESSION_SECRET (not persisted)');
-                })
-                .finally(() => {
-                    logger.info('✅ Using auto-generated SESSION_SECRET for this session');
-                });
-        } catch (err) {
-            logger.error('Failed to save SESSION_SECRET to .env:', err.message);
-            logger.warn('⚠️  Continuing with in-memory SESSION_SECRET (not persisted)');
-            // Don't exit - use the in-memory secret
-        }
-    }
+// Everything below reads process.env once, so the secret must be there first
+if (process.env.NODE_ENV === 'production') {
+    ensureSessionSecret(path.resolve(process.cwd(), '.env'));
 }
-
-// Auto-generate SESSION_SECRET if needed (before any config access)
-ensureSessionSecret();
 
 /**
  * Parse boolean environment variable

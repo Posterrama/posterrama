@@ -8,6 +8,7 @@ const { requestLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const fs = require('fs').promises;
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const logger = require('../utils/logger');
 
 const MAX_LOGS_LIMIT = 1000;
@@ -297,7 +298,7 @@ router.get('/logs/stream', (req, res) => {
  */
 router.get('/logs/files', requestLimiter, async (req, res) => {
     try {
-        const logsDir = path.join(__dirname, '..', 'logs');
+        const logsDir = path.join(DATA_DIR, 'logs');
         const files = await fs.readdir(logsDir);
 
         // Filter for log files and get stats
@@ -365,7 +366,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
 
         if (filename) {
             // Download specific log file
-            const logsDir = path.join(__dirname, '..', 'logs');
+            const logsDir = path.join(DATA_DIR, 'logs');
             const filePath = path.join(logsDir, filename);
 
             // Security check: ensure path is within logs directory

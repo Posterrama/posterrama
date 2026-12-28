@@ -2,6 +2,7 @@ const winston = require('winston');
 const Transport = require('winston-transport');
 const { EventEmitter } = require('events');
 const path = require('path');
+const { DATA_DIR, CONFIG_FILE } = require('../config/paths');
 const fs = require('fs');
 const fsp = fs.promises;
 
@@ -10,7 +11,7 @@ const fsp = fs.promises;
 const events = new EventEmitter();
 
 // Logs directory path
-const logsDir = path.join(__dirname, '..', 'logs');
+const logsDir = path.join(DATA_DIR, 'logs');
 
 let logsDirReadyPromise = null;
 function ensureLogsDirReady() {
@@ -74,7 +75,7 @@ let cachedClockTimezone = null;
 function getClockTimezone() {
     if (cachedClockTimezone != null) return cachedClockTimezone;
     try {
-        const config = require('../config.json');
+        const config = require(CONFIG_FILE);
         cachedClockTimezone = config.clockTimezone || 'auto';
         return cachedClockTimezone;
     } catch (e) {

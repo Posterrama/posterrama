@@ -1,0 +1,33 @@
+# Posterrama in a container. Everything of the user lives in /data; see docker-compose.example.yml.
+FROM node:24-bookworm-slim AS packages
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --omit=dev
+
+FROM node:24-bookworm-slim
+# For motion posters
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV NODE_ENV=production \
+    SERVER_PORT=4000 \
+    POSTERRAMA_DATA_DIR=/data \
+    POSTERRAMA_IN_CONTAINER=true
+
+WORKDIR /app
+COPY --from=packages /app/node_modules ./node_modules
+COPY . .
+
+# The code belongs to root, so the server can only write in /data
+RUN mkdir /data && chown node:node /data
+USER node
+VOLUME /data
+
+# 4001 is the public page, which has its own switch on the admin page
+EXPOSE 4000 4001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.SERVER_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+CMD ["node", "server.js"]

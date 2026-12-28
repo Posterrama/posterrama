@@ -1,0 +1,26 @@
+# Only what is named here goes into the image, so settings, keys and media on this machine cannot
+*
+
+!package.json
+!package-lock.json
+!.npmrc
+!LICENSE
+!server.js
+!swagger.js
+!ecosystem.config.js
+!config.schema.json
+!config.example.json
+!config.example.env
+!config
+!lib
+!middleware
+!public
+!routes
+!scripts
+!services
+!sources
+!utils
+
+**/.DS_Store
+**/*.log
+**/*.backup

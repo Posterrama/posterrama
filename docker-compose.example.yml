@@ -1,0 +1,26 @@
+# Copy this file to docker-compose.yml and run: docker compose up -d --build
+services:
+    posterrama:
+        build: .
+        image: posterrama
+        container_name: posterrama
+        # Fixed, so that Home Assistant keeps recognising this Posterrama after an update
+        hostname: posterrama
+        # Also starts it again after "Restart" on the admin page
+        restart: unless-stopped
+        ports:
+            - '4000:4000'
+            # The public page, when it is turned on
+            # - '4001:4001'
+        environment:
+            # For the clock and the time of the daily backup
+            TZ: Etc/UTC
+        volumes:
+            # Settings, screens, media, backups and caches, all in one place.
+            - posterrama-data:/data
+            # Or a folder of your own. Give it to the user in the container first:
+            #   mkdir posterrama-data && sudo chown 1000:1000 posterrama-data
+            # - ./posterrama-data:/data
+
+volumes:
+    posterrama-data:

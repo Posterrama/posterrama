@@ -6,8 +6,9 @@
 const winston = require('winston');
 const DailyRotateFile = require('winston-daily-rotate-file');
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 
-const LOG_DIR = path.join(__dirname, '..', 'logs');
+const LOG_DIR = path.join(DATA_DIR, 'logs');
 
 // Create audit logger with daily rotation
 const auditLogger = winston.createLogger({

@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..', '..');
 
 test('nothing loads config/environment before .env has been read', () => {
     const source = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-    const before = source.slice(0, source.indexOf('initializeEnvironment(__dirname)'));
+    const before = source.slice(0, source.indexOf('initializeEnvironment(DATA_DIR'));
     const modules = [...before.matchAll(/^[^/\n]*require\('(\.\/[^']+)'\)/gm)].map(m => m[1]);
     expect(modules).toContain('./lib/jellyfin-helpers');
 
