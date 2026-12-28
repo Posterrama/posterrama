@@ -485,11 +485,7 @@
             },
             certifiedFresh: () => {
                 if (media && getText('certifiedFresh')) {
-                    const rtScore =
-                        media.rottenTomatoesScore ||
-                        media.audienceRating ||
-                        media.rottenTomatoes?.score ||
-                        0;
+                    const rtScore = getRtScore(media);
                     if (rtScore >= 90) {
                         log('Context header: Certified Fresh', { rtScore });
                         return getText('certifiedFresh');
@@ -730,6 +726,14 @@
             .map(person => (typeof person === 'string' ? person : person?.name))
             .filter(Boolean)
             .slice(0, 3);
+    }
+
+    // Rotten Tomatoes percentage (0-100), or null. The audience rating of a media server is
+    // something else, and goes from 0 to 10.
+    function getRtScore(media) {
+        const { score, rating } = media.rottenTomatoes || {};
+        const value = media.rottenTomatoesScore ?? score ?? rating ?? media.rtScore;
+        return Math.round(parseFloat(value)) || null;
     }
 
     // The first two sentences of the plot
@@ -1984,8 +1988,7 @@
         }
 
         // Get rating from media - check multiple possible field names
-        // RT score can be in: rottenTomatoes.rating, rottenTomatoesScore, rtScore
-        const rtScore = media.rottenTomatoes?.rating || media.rottenTomatoesScore || media.rtScore;
+        const rtScore = getRtScore(media);
         // IMDB/general rating can be in: imdbRating, rating, audienceScore
         const imdbRating = media.imdbRating || media.rating || media.audienceScore;
 
@@ -2101,7 +2104,7 @@
         }
 
         // Get RT score to determine "critically acclaimed"
-        const rtScore = media.rottenTomatoes?.rating || media.rottenTomatoesScore || media.rtScore;
+        const rtScore = getRtScore(media);
 
         // Check for awards data - use RT score >= 90 as proxy for critically acclaimed
         const hasAwards =
@@ -3307,7 +3310,7 @@
                 posterUrl: media.posterUrl,
                 backgroundUrl: media.backgroundUrl,
                 thumbnailUrl: media.thumbnailUrl || media.posterUrl, // Fallback to posterUrl if no thumbnail
-                runtime: media.runtime,
+                runtime: media.runtime || Math.round(media.runtimeMs / 60000) || null,
                 genres: media.genres,
                 overview: media.overview,
                 tagline: media.tagline,
@@ -3519,7 +3522,6 @@
         let resolution = media.resolution || null;
         let audioCodec = media.audioCodec || null;
         let audioChannels = media.audioChannels || null;
-        let aspectRatio = media.aspectRatio || null;
         const hasHDR = media.hasHDR || false;
         const hasDolbyVision = media.hasDolbyVision || false;
 
@@ -3547,13 +3549,17 @@
                     audioCodec.toLowerCase().includes('dca') ||
                     audioCodec.toLowerCase().includes('dts')
                 ) {
-                    audioCodec =
-                        audio.profile && audio.profile.includes('MA') ? 'DTS-HD MA' : 'DTS';
+                    audioCodec = /\bma\b/i.test(audio.codecProfile || audio.profile || '')
+                        ? 'DTS-HD MA'
+                        : 'DTS';
                 } else if (
-                    audioCodec.toLowerCase().includes('truehd') ||
-                    audioCodec.toLowerCase().includes('atmos')
+                    /atmos/i.test(
+                        [audio.codec, audio.codecProfile, audio.title, audio.displayTitle].join(' ')
+                    )
                 ) {
                     audioCodec = 'Dolby Atmos';
+                } else if (audioCodec.toLowerCase().includes('truehd')) {
+                    audioCodec = 'Dolby TrueHD';
                 } else if (
                     audioCodec.toLowerCase().includes('eac3') ||
                     audioCodec.toLowerCase().includes('dd+')
@@ -3577,16 +3583,18 @@
             }
         }
 
-        // Fallback: Map aspect ratio from videoStreams (for non-session media)
-        if (!aspectRatio && media.videoStreams && media.videoStreams.length > 0) {
-            const video = media.videoStreams[0];
-            aspectRatio = video.aspectRatio || null;
-
-            // Convert decimal to ratio (e.g. 2.39 -> 2.39:1)
-            if (aspectRatio && !aspectRatio.includes(':')) {
-                aspectRatio = `${aspectRatio}:1`;
-            }
-        }
+        // Shape of the picture, such as "2.39:1". A plain number gets the ":1" the others have.
+        const shape = [
+            media,
+            media.mediaStreams?.[0],
+            media.Media?.[0],
+            media.videoStreams?.[0],
+        ].find(source => source?.aspectRatio)?.aspectRatio;
+        const aspectRatio = shape
+            ? String(shape)
+                  .trim()
+                  .replace(/^\d+(\.\d+)?$/, '$&:1')
+            : null;
 
         // Media servers list all directors and studios
         const firstOf = list => (Array.isArray(list) && list.length > 0 ? list[0] : null);
@@ -3598,6 +3606,7 @@
             ...media,
             director: media.director || director || null,
             studio: media.studio || firstOf(media.studios),
+            runtime: media.runtime || Math.round(media.runtimeMs / 60000) || null,
             resolution,
             audioCodec,
             audioChannels,

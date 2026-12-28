@@ -198,6 +198,66 @@ describe('cinema', () => {
         expect(header().textContent).not.toContain('On now');
     });
 
+    describe('details of a film, as the server gives them', () => {
+        const film = {
+            ...movies(1)[0],
+            runtimeMs: 7560000,
+            audienceRating: 7,
+            rottenTomatoes: { score: 93, icon: 'certified-fresh', originalScore: 9.3 },
+        };
+        const show = async (item, overrides) => {
+            media = { body: [{ ...film, ...item }] };
+            await startCinema(overrides);
+        };
+        const text = selector => win.document.querySelector(selector)?.textContent.trim();
+        const specs = () =>
+            [...win.document.querySelectorAll('.cinema-spec-item')].map(el => el.textContent);
+        const contextHeaders = { enabled: true, certifiedFresh: 'Certified Fresh' };
+
+        test('length in hours and minutes', async () => {
+            await show();
+            expect(text('.runtime')).toBe('2h 6m');
+        });
+
+        test.each([
+            [{ score: 93 }, 7, '93%', true],
+            [{ score: 59 }, 9.6, '59%', false],
+            [null, 95, undefined, false],
+        ])('Rotten Tomatoes %j with audience rating %p', async (rt, audience, badge, acclaimed) => {
+            await show(
+                { rottenTomatoes: rt, audienceRating: audience },
+                {
+                    promotional: { showRating: true, showAwardsBadge: true },
+                    header: { ...cinema.header, contextHeaders },
+                }
+            );
+            expect(text('.cinema-rating-badge .rating-value')).toBe(badge);
+            expect(!!text('.cinema-awards-badge')).toBe(acclaimed);
+            expect(header().textContent.includes('Certified Fresh')).toBe(acclaimed);
+        });
+
+        test.each([
+            [{ aspectRatio: '2.39:1' }, '2.39:1'],
+            [{ aspectRatio: '1.85' }, '1.85:1'],
+            [{ mediaStreams: [{ aspectRatio: 2.35 }] }, '2.35:1'],
+            [{ videoStreams: [{ aspectRatio: 1.78 }] }, '1.78:1'],
+        ])('picture shape of %j', async (item, shown) => {
+            await show(item, { metadata: { specs: { showAspectRatio: true } } });
+            expect(specs()).toContain(shown);
+        });
+
+        test.each([
+            [{ codec: 'truehd', title: 'Dolby TrueHD Atmos 7.1' }, 'Dolby Atmos'],
+            [{ codec: 'truehd', title: 'English' }, 'Dolby TrueHD'],
+            [{ codec: 'eac3', title: 'Dolby Digital Plus Atmos' }, 'Dolby Atmos'],
+            [{ codec: 'dca', codecProfile: 'ma' }, 'DTS-HD MA'],
+            [{ codec: 'dca' }, 'DTS'],
+        ])('sound of %j', async (track, shown) => {
+            await show({ audioTracks: [track] });
+            expect(specs()).toEqual([shown]);
+        });
+    });
+
     test('a Material icon is only shown once its font works', async () => {
         const specs = { iconSet: 'material', style: 'icons-text' };
         media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
