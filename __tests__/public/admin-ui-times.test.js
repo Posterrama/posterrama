@@ -81,7 +81,7 @@ test('days can have other times, be off, and be like the others again', async ()
     });
     await choose('Friday', 'Off all day');
     expect(last().days.fri).toEqual({ allDayOff: true });
-    await choose('Friday', 'The same times');
+    await choose('Friday', 'As usual');
     expect(last().days).toEqual({ sun: { allDayOff: true } });
     node.querySelector('[role="switch"]').click();
     expect(last()).toEqual(daily);

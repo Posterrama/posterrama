@@ -53,7 +53,7 @@ function period(value, onChange, name = '') {
         );
         return h('div', { class: 'time' }, h('span', { class: 'soft' }, label), input);
     };
-    const hint = h('p', { class: 'help', role: 'status' });
+    const hint = h('p', { class: 'help soft', role: 'status' });
     const tell = () => {
         hint.textContent =
             now.on === now.off
@@ -94,7 +94,7 @@ function dayRow([id, name], days, usual, onChange) {
             h('div', { class: 'what' }, name),
             select(
                 [
-                    ['', 'The same times'],
+                    ['', 'As usual'],
                     ['own', 'Other times'],
                     ['off', 'Off all day'],
                 ],
@@ -170,7 +170,8 @@ export function timesInput(value, onChange, { like, usual } = {}) {
         };
         const special = Object.keys(own.days).length > 0;
         node.replaceChildren(kind);
-        if (like && !now) return void node.append(h('p', { class: 'help' }, timesInWords(usual)));
+        if (like && !now)
+            return void node.append(h('p', { class: 'help soft' }, timesInWords(usual)));
         if (!now?.enabled) return;
         const label = 'Other times on some days';
         node.append(
