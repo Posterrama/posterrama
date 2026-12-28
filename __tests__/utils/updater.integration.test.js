@@ -1,3 +1,4 @@
+const path = require('path');
 const fs = require('fs').promises;
 
 // Mock logger
@@ -227,9 +228,11 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
         });
 
         test('should handle paths and directory resolution correctly', () => {
-            expect(AutoUpdater.appRoot).toContain('posterrama');
-            expect(AutoUpdater.backupDir).toContain('backups');
-            expect(AutoUpdater.tempDir).toContain('temp');
+            // Whatever the folder is called
+            const root = path.join(__dirname, '..', '..');
+            expect(AutoUpdater.appRoot).toBe(root);
+            expect(AutoUpdater.backupDir).toBe(path.join(root, 'backups'));
+            expect(AutoUpdater.tempDir).toBe(path.join(root, 'temp'));
         });
 
         test('should handle cleanup with missing temp directory', async () => {
