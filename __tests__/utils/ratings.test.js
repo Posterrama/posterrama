@@ -364,7 +364,7 @@ describe('Media Source Ratings Utilities', () => {
                 partial: false,
             });
             // Only movie libraries are queried (TV shows don't have series-level quality info)
-            expect(mockClient.getQualitiesWithCounts).toHaveBeenCalledWith(['lib1'], false);
+            expect(mockClient.getQualitiesWithCounts).toHaveBeenCalledWith(['lib1']);
         });
 
         it('should return empty array when no movie/TV libraries found', async () => {
@@ -436,7 +436,7 @@ describe('Media Source Ratings Utilities', () => {
                 ],
                 partial: false,
             });
-            expect(mockClient.getQualitiesWithCounts).toHaveBeenCalledWith(['lib1'], false);
+            expect(mockClient.getQualitiesWithCounts).toHaveBeenCalledWith(['lib1']);
         });
 
         it('should handle errors gracefully', async () => {

@@ -251,7 +251,6 @@ async function getRatingsWithCounts({
  * @param {Function} params.getJellyfinLibraries - Function to get Jellyfin libraries
  * @param {boolean} params.isDebug - Debug mode flag
  * @param {Object} params.logger - Logger instance
- * @param {boolean} [params.fullScan=false] - Whether to perform full scan
  * @returns {Promise<Array>} Array of quality objects with count
  */
 async function getJellyfinQualitiesWithCounts({
@@ -260,7 +259,6 @@ async function getJellyfinQualitiesWithCounts({
     getJellyfinLibraries,
     isDebug,
     logger,
-    fullScan = false,
 }) {
     try {
         const jellyfinClient = await getJellyfinClient(serverConfig);
@@ -292,7 +290,7 @@ async function getJellyfinQualitiesWithCounts({
         }
 
         // Use the HTTP client method to get qualities with counts
-        const result = await jellyfinClient.getQualitiesWithCounts(libraryIds, fullScan);
+        const result = await jellyfinClient.getQualitiesWithCounts(libraryIds);
 
         if (isDebug)
             logger.debug(

@@ -2182,14 +2182,13 @@ app.use('/', profilePhotoRouter);
 // Helper functions for admin endpoints that use ratings utilities
 const ratingsUtil = require('./utils/ratings');
 
-async function getJellyfinQualitiesWithCounts(serverConfig, fullScan = false) {
+async function getJellyfinQualitiesWithCounts(serverConfig) {
     return ratingsUtil.getJellyfinQualitiesWithCounts({
         serverConfig,
         getJellyfinClient,
         getJellyfinLibraries,
         isDebug,
         logger,
-        fullScan,
     });
 }
 

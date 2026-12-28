@@ -739,18 +739,13 @@ class JellyfinHttpClient extends BaseHttpClient {
     /**
      * Get all unique quality/resolution values with counts from specified libraries
      * @param {Array<string>} libraryIds - Array of library IDs to scan
-     * @param {boolean} [fullScan=false] - If true, scan all items; if false, use 50-item sample
-     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts with partial flag
+     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts. `partial` is always
+     *   false: every film is counted
      */
-    async getQualitiesWithCounts(libraryIds, fullScan = false) {
+    async getQualitiesWithCounts(libraryIds) {
         try {
             const qualityCounts = new Map();
-            const sampleSize = fullScan ? 10000 : 50;
-            let partial = false;
-
-            this.debug(
-                `[JellyfinHttpClient] Starting ${fullScan ? 'FULL' : 'SAMPLE'} quality scan (limit: ${sampleSize})`
-            );
+            const pageSize = 500;
 
             // Process all libraries in parallel for faster response
             const libraryPromises = libraryIds.map(async libraryId => {
@@ -759,59 +754,61 @@ class JellyfinHttpClient extends BaseHttpClient {
                 try {
                     // Get items with media stream information
                     // Only scan Movies - Series don't have MediaStreams at series level
-                    const response = await this.getItems({
-                        parentId: libraryId,
-                        includeItemTypes: ['Movie'],
-                        fields: ['MediaStreams', 'MediaSources'],
-                        limit: sampleSize,
-                        recursive: true,
-                    });
+                    for (let start = 0, total = 1; start < total; start += pageSize) {
+                        const response = await this.getItems({
+                            parentId: libraryId,
+                            includeItemTypes: ['Movie'],
+                            fields: ['MediaStreams', 'MediaSources'],
+                            startIndex: start,
+                            limit: pageSize,
+                            recursive: true,
+                        });
+                        total = response.Items?.length ? Number(response.TotalRecordCount) || 0 : 0;
 
-                    this.debug(
-                        `[JellyfinHttpClient] Library ${libraryId}: Found ${response.Items ? response.Items.length : 0} items (includeItemTypes: ['Movie', 'Series']) - LIMIT: 50`
-                    );
+                        if (response.Items) {
+                            response.Items.forEach(item => {
+                                let videoStream = null;
 
-                    if (response.TotalRecordCount > sampleSize) partial = true;
-                    if (response.Items) {
-                        response.Items.forEach(item => {
-                            let videoStream = null;
+                                // First try direct MediaStreams on item level
+                                if (item.MediaStreams && Array.isArray(item.MediaStreams)) {
+                                    videoStream = item.MediaStreams.find(
+                                        stream => stream.Type === 'Video'
+                                    );
+                                }
 
-                            // First try direct MediaStreams on item level
-                            if (item.MediaStreams && Array.isArray(item.MediaStreams)) {
-                                videoStream = item.MediaStreams.find(
-                                    stream => stream.Type === 'Video'
-                                );
-                            }
-
-                            // If not found, try MediaSources > MediaStreams (nested)
-                            if (
-                                !videoStream &&
-                                item.MediaSources &&
-                                Array.isArray(item.MediaSources)
-                            ) {
-                                for (const source of item.MediaSources) {
-                                    if (source.MediaStreams && Array.isArray(source.MediaStreams)) {
-                                        videoStream = source.MediaStreams.find(
-                                            stream => stream.Type === 'Video'
-                                        );
-                                        if (videoStream) break; // Use first video stream found
+                                // If not found, try MediaSources > MediaStreams (nested)
+                                if (
+                                    !videoStream &&
+                                    item.MediaSources &&
+                                    Array.isArray(item.MediaSources)
+                                ) {
+                                    for (const source of item.MediaSources) {
+                                        if (
+                                            source.MediaStreams &&
+                                            Array.isArray(source.MediaStreams)
+                                        ) {
+                                            videoStream = source.MediaStreams.find(
+                                                stream => stream.Type === 'Video'
+                                            );
+                                            if (videoStream) break; // Use first video stream found
+                                        }
                                     }
                                 }
-                            }
 
-                            // Process the video stream if found
-                            if (videoStream && videoStream.Height) {
-                                const quality = qualityFromSize(
-                                    videoStream.Width,
-                                    videoStream.Height
-                                );
+                                // Process the video stream if found
+                                if (videoStream && videoStream.Height) {
+                                    const quality = qualityFromSize(
+                                        videoStream.Width,
+                                        videoStream.Height
+                                    );
 
-                                libraryQualities.set(
-                                    quality,
-                                    (libraryQualities.get(quality) || 0) + 1
-                                );
-                            }
-                        });
+                                    libraryQualities.set(
+                                        quality,
+                                        (libraryQualities.get(quality) || 0) + 1
+                                    );
+                                }
+                            });
+                        }
                     }
                 } catch (error) {
                     this.warnThrottled(
@@ -857,7 +854,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                     return a.quality.localeCompare(b.quality);
                 });
 
-            return { qualities: result, partial };
+            return { qualities: result, partial: false };
         } catch (error) {
             throw new Error(`Failed to fetch qualities with counts: ${error.message}`);
         }

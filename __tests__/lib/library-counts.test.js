@@ -135,6 +135,24 @@ describe('Jellyfin', () => {
         expect(await count({})).toEqual([{ rating: 'PG', count: 4501 }]);
     });
 
+    test('qualities come from every film', async () => {
+        const jellyfin = new JellyfinHttpClient({ hostname: 'h', port: 1, apiKey: 'k' });
+        const films = Array.from({ length: 1201 }, (_, i) => ({
+            MediaStreams: [{ Type: 'Video', Width: i ? 1920 : 3840, Height: i ? 1080 : 2160 }],
+        }));
+        jellyfin.getItems = async ({ startIndex, limit }) => ({
+            Items: films.slice(startIndex, startIndex + limit),
+            TotalRecordCount: films.length,
+        });
+        expect(await jellyfin.getQualitiesWithCounts(['a'])).toEqual({
+            qualities: [
+                { quality: '1080p', count: 1200 },
+                { quality: '4K', count: 1 },
+            ],
+            partial: false,
+        });
+    });
+
     test('qualities of the chosen libraries', async () => {
         const asked = async serverConfig => {
             const getQualitiesWithCounts = jest.fn(async () => ({ qualities: [], partial: false }));
