@@ -211,6 +211,22 @@ describe('with a pretended Docker', () => {
             );
         });
 
+        test.each([
+            ['right away', 1, true],
+            ['after a moment', 4, true],
+            ['never', 99, false],
+        ])('a visitor can download it %s', (_, from, good) => {
+            stub(
+                'docker',
+                `echo "$*" >> "$DIR/calls"
+                 [ "$1" = logout ] || [ "$(wc -l < "$DIR/calls")" -gt ${from} ]`
+            );
+            const { status, output } = runStep('Everybody can download it');
+            expect(status === 0).toBe(good);
+            expect(calls()[0]).toBe('logout ghcr.io');
+            expect(output.includes('::error::')).toBe(!good);
+        });
+
         test('nothing happens to the tags when GitHub does not answer', () => {
             stub('gh', 'exit 1');
             expect(runStep('Move the other tags', { DIGEST: 'sha256:abc' }).status).not.toBe(0);
