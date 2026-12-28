@@ -38,6 +38,7 @@ if (!fs.existsSync(configPath)) {
 // (some tests assert console usage).
 const logger = require('../utils/logger');
 const { migrateConfig, removeUnknownProperties } = require('./config-repair');
+const { parseConfig, recoverConfig } = require('./config-recovery');
 
 function envFlag(name) {
     const raw = String(process.env[name] || '')
@@ -191,8 +192,13 @@ const validate = ajv.compile(configSchema);
 
 let config;
 try {
-    config = JSON.parse(String(safeReadFile(configPath, { preferMockForConfig: true })));
+    config = parseConfig(String(safeReadFile(configPath, { preferMockForConfig: true })));
 } catch (error) {
+    if (error.damaged && !isTestRun) config = recoverConfig(configPath, error);
+    if (!config) stopWithoutConfig(error);
+}
+
+function stopWithoutConfig(error) {
     console.error('\x1b[31m%s\x1b[0m', 'FATAL ERROR: Could not read or parse config.json.');
     console.error(error.message);
     if (process.env.NODE_ENV !== 'test') {

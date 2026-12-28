@@ -91,6 +91,16 @@ export async function notices() {
             label: 'Show screen',
         });
     }
+    const recovery = status?.configRecovery;
+    if (recovery)
+        list.push({
+            id: `recovery-${recovery.recoveredAt}`,
+            kind: 'warn',
+            title: 'Your settings were restored',
+            text: `The settings file was damaged, so Posterrama went back to the settings of ${new Date(recovery.backupDate).toLocaleString()}. Check whether something you changed later is missing.`,
+            open: 'system/backups',
+            label: 'Show backups',
+        });
     if (status?.disk?.status === 'error' || status?.disk?.status === 'warning')
         list.push({
             id: `disk-${status.disk.available}`,

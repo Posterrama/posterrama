@@ -15,6 +15,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const logger = require('./logger');
 const lockfile = require('proper-lockfile');
+const { FILE_MODE, restrictFile } = require('./privateFiles');
 
 /**
  * Safe file store with atomic writes and backup/recovery
@@ -157,7 +158,10 @@ class SafeFileStore {
                 await fs.access(this.filePath);
             } catch (error) {
                 if (error.code === 'ENOENT') {
-                    await fs.writeFile(this.filePath, '{}', 'utf8');
+                    await fs.writeFile(this.filePath, '{}', {
+                        encoding: 'utf8',
+                        mode: FILE_MODE,
+                    });
                     logger.debug(
                         `[SafeFileStore] Created initial file for locking: ${this.filePath}`
                     );
@@ -190,13 +194,12 @@ class SafeFileStore {
             const jsonData = JSON.stringify(data, null, this.indent);
 
             // 3. Write to unique temporary file first
-            await fs.writeFile(uniqueTempPath, jsonData, 'utf8');
+            await this._writeTemp(uniqueTempPath, jsonData);
 
             // 4. Create backup of existing file (if it exists and backup is enabled)
             if (this.createBackup) {
                 try {
-                    await fs.copyFile(this.filePath, this.backupPath);
-                    logger.debug(`[SafeFileStore] Created backup: ${this.backupPath}`);
+                    await this._updateBackup(`${uniqueTempPath}b`);
                 } catch (error) {
                     // Ignore if main file doesn't exist yet
                     if (error.code !== 'ENOENT') {
@@ -232,6 +235,31 @@ class SafeFileStore {
                 }
             }
         }
+    }
+
+    /** Write a file completely, onto the disk itself: after a power cut it must not be empty */
+    async _writeTemp(file, content) {
+        // @ts-ignore - flush is missing in the type definitions
+        await fs.writeFile(file, content, { encoding: 'utf8', mode: FILE_MODE, flush: true });
+    }
+
+    /** Keep the current file as backup, unless it is damaged: the backup is what is left then */
+    async _updateBackup(tempPath) {
+        const current = await fs.readFile(this.filePath, 'utf8');
+        try {
+            JSON.parse(current);
+        } catch (_) {
+            logger.warn(`[SafeFileStore] ${this.filePath} is damaged, keeping the older backup`);
+            return;
+        }
+        try {
+            await this._writeTemp(tempPath, current);
+            await fs.rename(tempPath, this.backupPath);
+        } catch (error) {
+            await fs.rm(tempPath, { force: true }).catch(() => {});
+            throw error;
+        }
+        logger.debug(`[SafeFileStore] Created backup: ${this.backupPath}`);
     }
 
     /**
@@ -288,6 +316,7 @@ class SafeFileStore {
 
             // Copy backup to main file
             await fs.copyFile(this.backupPath, this.filePath);
+            await restrictFile(this.filePath);
 
             logger.info(`[SafeFileStore] Restored from backup: ${this.backupPath}`);
             return true;

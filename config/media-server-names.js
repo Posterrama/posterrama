@@ -1,5 +1,5 @@
 const fs = require('fs');
-const path = require('path');
+const { replaceFileSync } = require('../utils/privateFiles');
 
 const DEFAULT_NAMES = {
     plex: 'Plex Server',
@@ -49,18 +49,7 @@ function migrateMediaServerNames(configPath) {
     const rawConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     if (!repairMediaServerNames(rawConfig)) return false;
 
-    const { mode } = fs.statSync(configPath);
-    const tempPath = path.join(
-        path.dirname(configPath),
-        `.${path.basename(configPath)}.${process.pid}.tmp`
-    );
-    try {
-        fs.writeFileSync(tempPath, JSON.stringify(rawConfig, null, 2), { mode });
-        fs.renameSync(tempPath, configPath);
-    } catch (error) {
-        fs.rmSync(tempPath, { force: true });
-        throw error;
-    }
+    replaceFileSync(configPath, JSON.stringify(rawConfig, null, 2));
     return true;
 }
 

@@ -5,6 +5,7 @@ const logger = require('./logger');
 const pkg = require('../package.json');
 const deviceStore = require('./deviceStore');
 const metricsManager = require('./metrics');
+const { getRecoveryNotice } = require('../config/config-recovery');
 let GitHubService = null; // lazy-loaded for optional update check to avoid startup cost
 
 // Health check cache to avoid expensive checks on every request
@@ -53,6 +54,16 @@ async function checkConfiguration() {
     try {
         const config = await readConfig();
         const enabledServers = (config.mediaServers || []).filter(s => s.enabled);
+
+        const recovery = getRecoveryNotice();
+        if (recovery) {
+            return {
+                name: 'configuration',
+                status: 'warning',
+                message: `The settings file was damaged. The settings of ${recovery.backupDate} were restored from a backup; check whether later changes are missing.`,
+                details: { recoveredAt: recovery.recoveredAt, backupDate: recovery.backupDate },
+            };
+        }
 
         if (enabledServers.length === 0) {
             return {

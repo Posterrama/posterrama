@@ -2,6 +2,7 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { auditLog } = require('./auditLogger');
+const { FILE_MODE, restrictFile } = require('./privateFiles');
 
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
@@ -71,6 +72,7 @@ async function createBackup(options = {}) {
         const dst = path.join(dir, name);
         await ensureDir(path.dirname(dst));
         await fsp.copyFile(src, dst);
+        await restrictFile(dst);
         files.push({ name, size: st.size });
     }
     const meta = {
@@ -225,11 +227,13 @@ async function restoreFile(backupId, fileName, auditContext) {
         await ensureDir(safedir);
         try {
             await fsp.copyFile(dst, path.join(safedir, fileName));
+            await restrictFile(path.join(safedir, fileName));
         } catch (_) {
             /* ignore safety copy failure */
         }
     }
     await fsp.copyFile(src, dst);
+    await restrictFile(dst);
 
     auditLog('backup.restored', { backupId, fileName }, auditContext);
 
@@ -337,7 +341,10 @@ async function writeScheduleConfig(cfg) {
     config.backups = backupConfig;
     const tempFile = `${CONFIG_FILE}.${process.pid}.${Date.now()}.tmp`;
     try {
-        await fsp.writeFile(tempFile, JSON.stringify(config, null, 2), 'utf8');
+        await fsp.writeFile(tempFile, JSON.stringify(config, null, 2), {
+            encoding: 'utf8',
+            mode: FILE_MODE,
+        });
         await fsp.rename(tempFile, CONFIG_FILE);
     } catch (error) {
         await fsp.rm(tempFile, { force: true }).catch(() => {});
