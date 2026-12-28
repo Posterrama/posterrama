@@ -1,0 +1,283 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`the routes, their order and their guards 1`] = `
+"-- query
+-- expressInit
+-- compression
+-- security
+-- permissionsPolicy
+-- cors
+-- deviceBypassMiddleware
+-- session
+-- dropOutdatedLogin
+-- crossSiteRequestGuard
+-- middleware
+-- middleware
+-- /api middleware
+GET /api/v1/config
+GET /api/v1/media
+GET /api/v1/media/:key
+GET /api/v1/devices/bypass-status
+POST /api/v1/devices/reload
+-- middleware
+GET /setup.html
+GET /login.html
+GET /2fa-verify.html [requestLimiter]
+GET /logs [IsAuthenticated]
+GET /logs.html [IsAuthenticated]
+GET /performance [requestLimiter] [IsAuthenticated]
+GET /preview
+GET /admin or /admin.html [requestLimiter]
+GET / or /index.html [requestLimiter]
+GET /cinema or /cinema.html
+GET /wallart or /wallart.html
+GET /screensaver or /screensaver.html
+GET /metrics [MetricsAuth]
+-- metricsMiddleware
+-- userContextMiddleware
+GET /api/_internal/health-debug
+GET /local-media/* [mediaFileLimiter]
+GET /own-posters/:name [mediaFileLimiter]
+GET /api/own-posters [IsAuthenticated]
+POST /api/own-posters [IsAuthenticated]
+DELETE /api/own-posters/:name [IsAuthenticated]
+GET /local-folderpack
+GET /local-posterpack
+HEAD /local-posterpack
+POST /api/admin/filter-preview [IsAuthenticated]
+POST /api/v1/admin/config/validate
+POST /api/v1/admin/plex/validate-connection
+GET /api/v1/test-error [IsAuthenticated]
+GET /api/v1/test-async-error [IsAuthenticated]
+GET /api/v1/metrics/performance [IsAuthenticated]
+GET /api/v1/metrics/endpoints [IsAuthenticated]
+GET /api/v1/metrics/errors [IsAuthenticated]
+GET /api/v1/metrics/cache [IsAuthenticated]
+GET /api/v1/metrics/system [IsAuthenticated]
+GET /api/v1/metrics/realtime [IsAuthenticated]
+GET /api/v1/metrics/history [IsAuthenticated]
+GET /api/v1/metrics/dashboard [IsAuthenticated]
+GET /api/v1/metrics/dashboard-kpi [IsAuthenticated] [requestLimiter]
+POST /api/v1/metrics/track-display
+GET /api/v1/metrics/export [IsAuthenticated]
+GET /api/metrics/source-errors [IsAuthenticated]
+GET /api/metrics/source-errors/:source [IsAuthenticated]
+DELETE /api/metrics/source-errors/:source [IsAuthenticated]
+POST /api/v1/admin/metrics/config [IsAuthenticated]
+-- middleware
+GET /favicon.png
+GET /apple-touch-icon.png or /apple-touch-icon-precomposed.png
+-- serveStatic
+-- middleware
+-- urlencodedParser
+-- jsonParser
+-- /api/admin middleware
+-- requestLogging
+GET /api/admin/profile/photo [requestLimiter] [AdminAuth]
+POST /api/admin/profile/photo [requestLimiter] [AdminAuth]
+DELETE /api/admin/profile/photo [requestLimiter] [AdminAuth]
+GET /api/sources/:sourceType/ratings
+GET /api/sources/:sourceType/ratings-with-counts
+GET /api/admin/rating-cache/stats [IsAuthenticated]
+POST /api/admin/rating-cache/:sourceType/refresh [IsAuthenticated]
+GET /api/version
+GET /api/github/latest
+GET /api/config
+GET /api/admin/config [IsAuthenticated]
+POST /api/admin/config [IsAuthenticated]
+GET /api/config/schema [IsAuthenticated]
+GET /api/admin/config/schema [IsAuthenticated]
+GET /api/admin/config-schema [IsAuthenticated]
+POST /api/admin/test-plex [IsAuthenticated]
+GET /api/admin/plex-server-status [IsAuthenticated]
+POST /api/admin/plex-libraries [IsAuthenticated]
+POST /api/admin/test-jellyfin [IsAuthenticated]
+GET /api/admin/jellyfin-server-status [IsAuthenticated]
+POST /api/admin/test-romm [IsAuthenticated]
+POST /api/admin/test-arr [IsAuthenticated]
+POST /api/admin/romm-platforms [IsAuthenticated]
+GET /api/admin/plex-qualities-with-counts [IsAuthenticated]
+GET /api/admin/jellyfin-qualities-with-counts [IsAuthenticated]
+POST /api/admin/jellyfin-libraries [IsAuthenticated]
+GET /api/admin/plex-genres [IsAuthenticated]
+GET /api/admin/plex-genres-with-counts [IsAuthenticated]
+POST /api/admin/plex-genres-test [IsAuthenticated]
+POST /api/admin/plex-genres-with-counts-test [IsAuthenticated]
+POST /api/admin/jellyfin-genres [IsAuthenticated]
+POST /api/admin/jellyfin-genres-with-counts [IsAuthenticated]
+GET /api/admin/jellyfin-genres-all [IsAuthenticated]
+GET /api/admin/cache/metrics [AdminAuth]
+GET /api/admin/cache/metrics/summary [AdminAuth]
+GET /api/admin/cache/recommendations [AdminAuth]
+GET /api/admin/cache/analyze [AdminAuth]
+GET /api/admin/cache/browser [AdminAuth]
+GET /api/admin/cache/image/:filename [AdminAuth]
+POST /api/admin/cache/reset [AdminAuth]
+POST /api/admin/cache/clear [AdminAuth]
+-- /api/admin IsAuthenticated
+GET /api/admin/logs
+GET /api/admin/logs/stream
+GET /api/admin/logs/files [requestLimiter]
+GET /api/admin/logs/download [requestLimiter]
+POST /api/admin/logs/clear
+GET /api/admin/logs/stats
+GET /api/admin/performance/metrics [AdminAuth]
+GET /api/admin/performance/summary [AdminAuth]
+GET /api/admin/plex/music-libraries [requestLimiter] [AdminAuth]
+GET /api/admin/plex/music-genres [requestLimiter] [AdminAuth]
+GET /api/admin/plex/music-artists [requestLimiter] [AdminAuth]
+POST /csp-report
+GET /api/admin/cache/stats [IsAuthenticated]
+GET /api-docs/swagger.json
+GET /api-docs [requestLimiter]
+POST /api/telemetry/error [limit 30/600000]
+GET /admin/logs [IsAuthenticated]
+GET /health
+GET /api/health
+GET /api/profiles/ [AdminAuth]
+GET /api/profiles/:id [AdminAuth]
+POST /api/profiles/ [AdminAuth]
+PATCH /api/profiles/:id [AdminAuth]
+DELETE /api/profiles/:id [AdminAuth]
+POST /api/profiles/:id/command [AdminAuth]
+GET /api/film-night [requestLimiter] [IsAuthenticated]
+PUT /api/film-night [requestLimiter] [IsAuthenticated]
+POST /api/film-night/start [requestLimiter] [IsAuthenticated]
+POST /api/film-night/stop [requestLimiter] [IsAuthenticated]
+GET /get-config/
+GET /admin/setup [requestLimiter]
+POST /admin/setup
+GET /admin/login
+POST /admin/login
+GET /admin/2fa-verify
+POST /admin/2fa-verify
+GET /admin/logout
+POST /admin/api/admin/2fa/generate [authLimiter] [IsAuthenticated]
+POST /admin/api/admin/2fa/verify [authLimiter] [IsAuthenticated]
+POST /admin/api/admin/2fa/disable [authLimiter] [IsAuthenticated]
+GET /setup [requestLimiter]
+POST /setup
+GET /login
+POST /login
+GET /2fa-verify
+POST /2fa-verify
+GET /logout
+POST /api/admin/2fa/generate [authLimiter] [IsAuthenticated]
+POST /api/admin/2fa/verify [authLimiter] [IsAuthenticated]
+POST /api/admin/2fa/disable [authLimiter] [IsAuthenticated]
+POST /api/devices/register [limit 10/60000]
+POST /api/devices/check
+POST /api/devices/heartbeat
+GET /api/devices/bypass-check
+POST /api/devices/pair [limit 10/60000]
+POST /api/devices/:id/pairing-code [AdminAuth]
+GET /api/devices/pairing-codes/active [AdminAuth]
+GET /api/devices/ [AdminAuthDevices]
+GET /api/devices/:id [AdminAuthDevices]
+GET /api/devices/:id/preview
+DELETE /api/devices/:id [AdminAuthDevices]
+PATCH /api/devices/:id [AdminAuthDevices]
+POST /api/devices/:id/merge [AdminAuthDevices]
+POST /api/devices/:id/command [AdminAuth]
+POST /api/devices/command [AdminAuth]
+POST /api/devices/clear-reload [AdminAuth]
+-- /get-media/?(?=/|$)|^/get-media-by-key/?(?=/|$)|^/api/media/lookup middleware
+POST /api/admin/media/preview [IsAuthenticated]
+GET /api/admin/media/search [IsAuthenticated]
+GET /api/admin/media/details [IsAuthenticated]
+GET /api/media/lookup
+GET /get-media
+GET /get-music-artists
+GET /get-media-by-key/:key
+GET /image
+GET /get-trailer
+GET /get-watch-providers
+GET /api/media/fallback-metrics [IsAuthenticated]
+GET /fallback-poster.png
+GET /api/qr [requestLimiter]
+GET /api/admin/logs/level [IsAuthenticated]
+POST /api/admin/logs/level [IsAuthenticated]
+POST /api/admin/notify/test [IsAuthenticated]
+POST /api/admin/sse-test [IsAuthenticated]
+GET /api/admin/events [IsAuthenticated]
+GET /api/admin/config-backups [IsAuthenticated]
+POST /api/admin/config-backups [IsAuthenticated]
+POST /api/admin/config-backups/cleanup [IsAuthenticated]
+POST /api/admin/config-backups/restore [IsAuthenticated]
+DELETE /api/admin/config-backups/:id [IsAuthenticated]
+PATCH /api/admin/config-backups/:id [IsAuthenticated]
+GET /api/admin/config-backups/schedule [IsAuthenticated]
+POST /api/admin/config-backups/schedule [IsAuthenticated]
+GET /api/health
+GET /api/frontend/static-dir
+POST /api/admin/restart-app [AdminAuth]
+POST /api/local/scan [IsAuthenticated]
+GET /api/local/browse [IsAuthenticated]
+GET /api/local/summary [IsAuthenticated]
+GET /api/local/search [IsAuthenticated]
+GET /api/local/download [IsAuthenticated]
+GET /api/local/download-all [IsAuthenticated]
+POST /api/local/bulk-download [IsAuthenticated]
+POST /api/local/bulk-delete [IsAuthenticated]
+POST /api/local/import-posterpacks [IsAuthenticated]
+POST /api/local/upload [IsAuthenticated]
+POST /api/local/cleanup [IsAuthenticated]
+POST /api/local/generate-posterpack [IsAuthenticated]
+POST /api/local/generate-motion-posterpack [IsAuthenticated]
+POST /api/local/motion-jobs [IsAuthenticated]
+GET /api/local/motion-jobs/:jobId [IsAuthenticated]
+GET /api/local/motion-jobs [IsAuthenticated]
+POST /api/local/motion-jobs/:jobId/cancel [IsAuthenticated]
+POST /api/local/preview-posterpack [IsAuthenticated]
+GET /api/local/posterpacks [IsAuthenticated]
+GET /api/local/posterpacks/download [IsAuthenticated]
+GET /api/local/posterpacks/download-all [IsAuthenticated]
+GET /api/local/jobs/:jobId [IsAuthenticated]
+GET /api/local/jobs [IsAuthenticated]
+POST /api/local/jobs/:jobId/cancel [IsAuthenticated]
+GET /api/local/metadata [IsAuthenticated]
+GET /api/local/stats [IsAuthenticated]
+POST /api/admin/test-tmdb [IsAuthenticated]
+GET /api/admin/tmdb-genres [IsAuthenticated]
+POST /api/admin/tmdb-genres-test [IsAuthenticated]
+GET /api/admin/tmdb-total [IsAuthenticated]
+GET /api/admin/tmdb-cache-stats [IsAuthenticated]
+POST /api/admin/change-password [authLimiter] [IsAuthenticated]
+GET /api/admin/status [IsAuthenticated]
+GET /api/admin/version [IsAuthenticated]
+GET /api/admin/update-check [IsAuthenticated]
+GET /api/admin/github/releases [IsAuthenticated]
+GET /api/admin/github/repository [IsAuthenticated]
+POST /api/admin/github/clear-cache [IsAuthenticated]
+POST /api/admin/update/start [IsAuthenticated]
+GET /api/admin/update/status [IsAuthenticated]
+POST /api/admin/update/rollback [IsAuthenticated]
+GET /api/admin/update/backups [IsAuthenticated]
+POST /api/admin/update/cleanup [IsAuthenticated]
+GET /api/admin/performance [IsAuthenticated]
+GET /api/admin/refresh-media [IsAuthenticated]
+POST /api/admin/refresh-media [IsAuthenticated]
+POST /api/admin/mqtt/generate-dashboard [IsAuthenticated]
+POST /api/admin/mqtt/republish [IsAuthenticated]
+POST /api/admin/mqtt/test-connection [IsAuthenticated]
+POST /api/admin/mqtt/reconnect [IsAuthenticated]
+GET /api/admin/mqtt/status [IsAuthenticated]
+POST /api/admin/reset-refresh [IsAuthenticated]
+GET /reset-refresh [IsAuthenticated]
+GET /api/admin/debug-cache [IsAuthenticated]
+POST /api/admin/clear-image-cache [IsAuthenticated]
+GET /api/admin/cache-stats [IsAuthenticated]
+GET /api/admin/source-status [IsAuthenticated]
+POST /api/admin/cleanup-cache [IsAuthenticated]
+GET /api/admin/api-key [IsAuthenticated]
+GET /api/admin/api-key/status [IsAuthenticated]
+POST /api/admin/api-key/generate [IsAuthenticated]
+POST /api/admin/api-key/revoke [IsAuthenticated]
+GET /api/plex/sessions [requestLimiter]
+GET /api/jellyfin/sessions [requestLimiter]
+GET /api/plex/users [IsAuthenticated]
+GET /admin/debug [IsAuthenticated]
+GET /api/admin/events
+-- notFoundHandler
+-- error"
+`;

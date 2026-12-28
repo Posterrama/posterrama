@@ -630,28 +630,28 @@
                 window.__posterramaLastHeartbeatTime = Date.now();
             }
 
+            const waiting = Array.isArray(data.queuedCommands) ? data.queuedCommands : [];
             window.debugLog &&
                 window.debugLog('DEVICE_MGMT_HEARTBEAT_SUCCESS', {
                     status: res.status,
-                    hasCommands:
-                        Array.isArray(data.commandsQueued) && data.commandsQueued.length > 0,
+                    hasCommands: waiting.length > 0,
                 });
 
-            if (Array.isArray(data.commandsQueued) && data.commandsQueued.length) {
+            if (waiting.length) {
                 try {
                     liveDbg('[Live] heartbeat delivered commands', {
-                        count: data.commandsQueued.length,
-                        types: data.commandsQueued.map(c => c && c.type).filter(Boolean),
+                        count: waiting.length,
+                        types: waiting.map(c => c && c.type).filter(Boolean),
                     });
                     window.debugLog &&
                         window.debugLog('DEVICE_MGMT_HEARTBEAT_COMMANDS', {
-                            count: data.commandsQueued.length,
-                            types: data.commandsQueued.map(c => c && c.type).filter(Boolean),
+                            count: waiting.length,
+                            types: waiting.map(c => c && c.type).filter(Boolean),
                         });
                 } catch (_) {
                     /* ignore debug errors */
                 }
-                for (const cmd of data.commandsQueued) {
+                for (const cmd of inOrder(waiting)) {
                     await handleCommand(cmd);
                 }
             }
@@ -2067,6 +2067,27 @@
 
     // Legacy scheduleReconnect for backward compatibility (now uses new reconnection system)
     // This function might be called from other parts of the code
+    /** Commands that load the page again, the most thorough first */
+    const LEAVING = [
+        'core.mgmt.reset',
+        'core.mgmt.clearCache',
+        'core.mgmt.swUnregister',
+        'mode.navigate',
+        'mode.cycle',
+        'core.mgmt.reload',
+    ];
+
+    /**
+     * The commands that waited while this screen was away. Whatever comes after a new page is lost, so
+     * those that load one come last, and only one of them.
+     */
+    function inOrder(commands) {
+        const last = [...commands].reverse();
+        const leaving = LEAVING.map(type => last.find(cmd => cmd?.type === type)).find(Boolean);
+        const staying = commands.filter(cmd => !LEAVING.includes(cmd?.type));
+        return leaving ? [...staying, leaving] : staying;
+    }
+
     async function handleCommand(cmd) {
         const type = cmd?.type || '';
         const payload = cmd?.payload;

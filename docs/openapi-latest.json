@@ -763,7 +763,7 @@
                         "type": "integer",
                         "example": 1730000000000
                     },
-                    "commandsQueued": {
+                    "queuedCommands": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/DeviceQueuedCommand"
@@ -772,7 +772,7 @@
                 },
                 "example": {
                     "serverTime": 1730000000000,
-                    "commandsQueued": []
+                    "queuedCommands": []
                 }
             },
             "PairingCodeRequest": {
@@ -4815,6 +4815,11 @@
                                         "releaseName": {
                                             "type": "string",
                                             "example": "Version 3.0.0"
+                                        },
+                                        "container": {
+                                            "type": "boolean",
+                                            "description": "Posterrama runs in a container, where an update is a new image",
+                                            "example": false
                                         }
                                     }
                                 },

@@ -22,6 +22,11 @@ REQUIRED_NODE_MAJOR=22
 REQUIRED_NODE_MINOR=13
 REQUIRED_NODE="$REQUIRED_NODE_MAJOR.$REQUIRED_NODE_MINOR"
 INSTALL_URL="https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh"
+REPOSITORY="https://github.com/Posterrama/posterrama"
+RELEASE_API="https://api.github.com/repos/Posterrama/posterrama/releases/latest"
+# What gets installed: the tag of the latest release, see choose_version
+TARGET=""
+TARGET_COMMIT=""
 # Set when this script replaced an older Node.js: native modules and PM2 then need a refresh
 NODE_UPGRADED=false
 
@@ -490,11 +495,106 @@ create_user() {
     print_success "User '$POSTERRAMA_USER' created successfully"
 }
 
+# The tag of the latest release that was published, or nothing when GitHub cannot be asked
+latest_release() {
+    local version="" pattern='v[0-9]+\.[0-9]+\.[0-9]+'
+    # The releases page forwards to the latest one. The API can do this too, but answers only a few
+    # questions per hour.
+    if command -v curl >/dev/null 2>&1; then
+        version=$(curl -sS --retry 2 --max-time 30 -o /dev/null -w '%{redirect_url}' "$REPOSITORY/releases/latest" |
+            sed -nE "s#^.*/releases/tag/($pattern)\$#\1#p") || true
+        if [[ -z "$version" ]]; then
+            version=$(curl -fsSL --max-time 30 "$RELEASE_API" |
+                sed -nE "s/.*\"tag_name\": *\"($pattern)\".*/\1/p" | head -n1) || true
+        fi
+    elif command -v wget >/dev/null 2>&1; then
+        version=$(wget -S --spider --max-redirect=0 --timeout=30 "$REPOSITORY/releases/latest" 2>&1 |
+            sed -nE "s#^ *[Ll]ocation: .*/releases/tag/($pattern).*#\1#p" | head -n1) || true
+    fi
+    echo "$version"
+}
+
+# Everybody gets the latest release, and never what is still being worked on
+choose_version() {
+    if [[ -n "${POSTERRAMA_REF:-}" ]]; then
+        # Only for testing: a branch, tag or commit
+        if [[ ! "$POSTERRAMA_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ || "$POSTERRAMA_REF" == *..* ]]; then
+            print_error "POSTERRAMA_REF is not the name of a branch, tag or commit. Nothing was changed."
+            exit 1
+        fi
+        TARGET="$POSTERRAMA_REF"
+        print_warning "POSTERRAMA_REF is set: using $TARGET instead of the latest release"
+        return 0
+    fi
+    TARGET=$(latest_release)
+    if [[ -z "$TARGET" ]]; then
+        print_error "Could not ask GitHub for the latest version of Posterrama. Nothing was changed."
+        print_status "Check the internet connection of this machine, or try again later."
+        exit 1
+    fi
+    print_status "Latest version: ${TARGET#v}"
+}
+
+# Run one command as the user of Posterrama, from a folder that every user can open
+as_posterrama() {
+    if [[ -n "$SUDO" ]]; then
+        (cd / && $SUDO -u "$POSTERRAMA_USER" "$@")
+    else
+        su - "$POSTERRAMA_USER" -c "$(printf '%q ' "$@")"
+    fi
+}
+
+# Read the version from a package.json
+version_in() {
+    sed -nE 's/^ *"version": *"([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n1
+}
+
+# The version of the files in the installation folder
+installed_version() {
+    $SUDO cat "$POSTERRAMA_DIR/package.json" 2>/dev/null | version_in
+}
+
+# Whether version $1 is newer than version $2
+version_is_newer() {
+    local -a a b
+    local i
+    IFS=. read -r -a a <<< "$1"
+    IFS=. read -r -a b <<< "$2"
+    for i in 0 1 2; do
+        if [[ "${a[i]:-0}" -ne "${b[i]:-0}" ]]; then
+            [[ "${a[i]:-0}" -gt "${b[i]:-0}" ]]
+            return
+        fi
+    done
+    return 1
+}
+
+# Get the chosen version from GitHub. The files in the folder stay as they are.
+fetch_target() {
+    local dir="$1" ref="$TARGET"
+    if [[ -z "${POSTERRAMA_REF:-}" ]]; then
+        ref="+refs/tags/$TARGET:refs/tags/$TARGET"
+    fi
+    as_posterrama git -C "$dir" fetch --quiet origin "$ref" || return 1
+    TARGET_COMMIT=$(as_posterrama git -C "$dir" rev-parse --verify --quiet 'FETCH_HEAD^{commit}' | tail -n1)
+    [[ -n "$TARGET_COMMIT" ]]
+}
+
+# Put the files of the chosen version in the folder. No branch: those are for development.
+check_out_target() {
+    as_posterrama git -C "$1" checkout --quiet --force --detach "$TARGET_COMMIT"
+}
+
 # Download into a new folder beside the installation folder and swap them when that worked. Nothing in
 # an existing folder is deleted.
 download_posterrama() {
-    local new_dir="$POSTERRAMA_DIR.new"
-    print_status "Cloning Posterrama repository..."
+    local new_dir="$POSTERRAMA_DIR.new" version
+    version=$(installed_version)
+    if [[ -n "$version" && -z "${POSTERRAMA_REF:-}" ]] && version_is_newer "$version" "${TARGET#v}"; then
+        print_error "$POSTERRAMA_DIR has version $version, which is newer than the latest release. Nothing was changed there."
+        exit 1
+    fi
+    print_status "Downloading Posterrama ${TARGET#v}..."
     if [[ -e "$new_dir" ]]; then
         print_error "$new_dir is left from an earlier attempt. Remove it and run this script again."
         exit 1
@@ -510,11 +610,7 @@ download_posterrama() {
 }
 
 clone_repository() {
-    if [[ -n "$SUDO" ]]; then
-        $SUDO -u "$POSTERRAMA_USER" git clone https://github.com/Posterrama/posterrama.git "$1"
-    else
-        su - "$POSTERRAMA_USER" -c "git clone https://github.com/Posterrama/posterrama.git '$1'"
-    fi
+    as_posterrama git clone --no-checkout "$REPOSITORY.git" "$1" && fetch_target "$1" && check_out_target "$1"
 }
 
 # Swap the installation folder for the new one. The old folder stays as a dated backup, and what does
@@ -1027,10 +1123,78 @@ detect_existing_installation() {
     return 1  # No existing installation
 }
 
-# Git refuses to read a folder of another user, so ask as root
-installed_commit() {
-    $SUDO git -c safe.directory="$POSTERRAMA_DIR" -C "$POSTERRAMA_DIR" rev-parse --short HEAD 2>/dev/null ||
-        echo "unknown"
+# Git in the installation folder
+app_git() {
+    as_posterrama git -C "$POSTERRAMA_DIR" "$@"
+}
+
+# Whether this machine is ahead of the latest release. An update from the admin page replaces the files
+# and tells git nothing, so look at the version of the files first.
+is_ahead_of_target() {
+    local version git_version
+    if [[ -n "${POSTERRAMA_REF:-}" ]]; then
+        return 1
+    fi
+    version=$(installed_version)
+    if [[ "$version" != "${TARGET#v}" ]]; then
+        version_is_newer "${version:-0}" "${TARGET#v}"
+        return
+    fi
+    # The same number, but older versions of this script also installed what came after a release
+    git_version=$(app_git show HEAD:package.json 2>/dev/null | version_in)
+    if [[ "$git_version" != "$version" || "$(app_git rev-parse HEAD | tail -n1)" == "$TARGET_COMMIT" ]]; then
+        return 1
+    fi
+    if [[ "$(app_git rev-parse --is-shallow-repository | tail -n1)" == true ]]; then
+        # Without its history git cannot tell which of the two came first
+        if ! app_git fetch --quiet --unshallow origin; then
+            print_error "Could not download the new version. Nothing was changed in $POSTERRAMA_DIR."
+            exit 1
+        fi
+    fi
+    app_git merge-base --is-ancestor "$TARGET_COMMIT" HEAD
+}
+
+# Whether the files in the installation folder are those of a version, without changes. Leaves out what
+# this script and npm change themselves.
+files_are_from() {
+    local index="$POSTERRAMA_DIR/.git/posterrama-check" result=1
+    if as_posterrama env GIT_INDEX_FILE="$index" git -C "$POSTERRAMA_DIR" read-tree "$1" 2>/dev/null &&
+        as_posterrama env GIT_INDEX_FILE="$index" git -C "$POSTERRAMA_DIR" -c core.fileMode=false \
+            diff --quiet -- . ':!package-lock.json'; then
+        result=0
+    fi
+    $SUDO rm -f "$index"
+    return "$result"
+}
+
+# The program is about to be replaced: keep what somebody changed in it as a branch in git
+keep_own_changes() {
+    local branch saved unchanged=false
+    if files_are_from HEAD || files_are_from "refs/tags/v$(installed_version)"; then
+        unchanged=true
+        if app_git merge-base --is-ancestor HEAD "$TARGET_COMMIT"; then
+            return 0
+        fi
+    fi
+    branch="before-${TARGET//\//-}-$(date +%Y%m%d-%H%M%S)"
+    saved=$(app_git -c user.name=Posterrama -c user.email=posterrama@localhost stash create | tail -n1) || true
+    # In the middle of a merge git saves nothing, and answers with a complaint
+    [[ "$saved" =~ ^[0-9a-f]+$ ]] || saved=""
+    if app_git branch "$branch" "${saved:-HEAD}" && [[ -n "$saved" || "$unchanged" == true ]]; then
+        print_warning "The program was changed on this machine. Those changes are replaced, and kept in git as $branch"
+    else
+        print_warning "The program was changed on this machine. Those changes are replaced."
+    fi
+}
+
+# Replace the program with the chosen version. Settings and media are not part of it, but very old
+# versions had some of them in git: forget those first, or git would remove them.
+replace_program() {
+    keep_own_changes
+    app_git rm -r --cached --quiet --ignore-unmatch -- config.json .env devices.json profiles.json \
+        device-presets.json media sessions cache image_cache logs backups || return 1
+    check_out_target "$POSTERRAMA_DIR"
 }
 
 # Function to update existing installation
@@ -1038,9 +1202,19 @@ update_posterrama() {
     print_status "Existing Posterrama installation detected"
     print_status "Performing update..."
     
-    # Get current version/commit before update
-    CURRENT_COMMIT=$(installed_commit)
-    print_status "Current version: $CURRENT_COMMIT"
+    local before after ahead=false
+    before=$(installed_version)
+    print_status "Current version: ${before:-unknown}"
+
+    print_status "Downloading Posterrama ${TARGET#v}..."
+    if ! fetch_target "$POSTERRAMA_DIR"; then
+        print_error "Could not download the new version. Nothing was changed in $POSTERRAMA_DIR."
+        exit 1
+    fi
+    
+    if is_ahead_of_target; then
+        ahead=true
+    fi
     
     # Backup config before update
     if $SUDO test -f "$POSTERRAMA_DIR/config.json"; then
@@ -1048,21 +1222,19 @@ update_posterrama() {
         $SUDO cp -p "$POSTERRAMA_DIR/config.json" "$POSTERRAMA_DIR/config.json.backup.$(date +%Y%m%d_%H%M%S)"
     fi
     
-    # Pull latest changes
-    print_status "Pulling latest changes from repository..."
-    if [[ -n "$SUDO" ]]; then
-        $SUDO -u $POSTERRAMA_USER git -C $POSTERRAMA_DIR fetch --all
-        $SUDO -u $POSTERRAMA_USER git -C $POSTERRAMA_DIR reset --hard origin/main
+    if [[ "$ahead" == true ]]; then
+        print_warning "This machine has something newer than the latest release (${TARGET#v}), so the program stays as it is."
+        print_status "Run this script again after the next release to go on with that."
+    elif replace_program; then
+        after=$(installed_version)
+        if [[ "$before" == "$after" ]]; then
+            print_success "Already at version $after"
+        else
+            print_success "Updated from ${before:-unknown} to $after"
+        fi
     else
-        su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && git fetch --all && git reset --hard origin/main"
-    fi
-    
-    NEW_COMMIT=$(installed_commit)
-    
-    if [[ "$CURRENT_COMMIT" == "$NEW_COMMIT" ]]; then
-        print_success "Already at latest version ($NEW_COMMIT)"
-    else
-        print_success "Updated from $CURRENT_COMMIT to $NEW_COMMIT"
+        print_error "Could not put the new version in place. Your settings and media are safe. Run this script again."
+        exit 1
     fi
     
     # Update npm to latest version first
@@ -1173,7 +1345,7 @@ show_update_completion_info() {
     echo -e "${GREEN}✅ Posterrama Update Complete!${NC}"
     echo "=================================================================="
     echo ""
-    echo -e "${BLUE}📦 Updated to:${NC} $(installed_commit)"
+    echo -e "${BLUE}📦 Version:${NC} $(installed_version)"
     echo -e "${BLUE}📍 Installation Directory:${NC} $POSTERRAMA_DIR"
     echo -e "${BLUE}🌐 Web Interface:${NC} http://$SERVER_IP:$DEFAULT_PORT"
     echo -e "${BLUE}⚙️  Admin Panel:${NC} http://$SERVER_IP:$DEFAULT_PORT/admin"
@@ -1223,6 +1395,7 @@ main() {
     
     check_root
     repair_lost_permissions /usr/bin
+    choose_version
     
     # Check for existing installation first
     if detect_existing_installation; then

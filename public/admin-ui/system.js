@@ -384,20 +384,23 @@ export async function show(root, app, path) {
                     answer?.hasUpdate
                         ? [
                               h('h3', { class: 'big' }, `Version ${answer.latestVersion}`),
-                              h(
-                                  'p',
-                                  {},
-                                  `You use ${answer.currentVersion}. A copy of it is kept, so that you can go back. Screens lose their connection for a moment while Posterrama restarts.`
-                              ),
-                              h(
-                                  'div',
-                                  { class: 'group' },
-                                  button(`Install ${answer.latestVersion}`, {
-                                      go: true,
-                                      icon: 'download',
-                                      onClick: () => begin('/api/admin/update/start', {}),
-                                  })
-                              ),
+                              answer.container && newImage(answer),
+                              !answer.container &&
+                                  h(
+                                      'p',
+                                      {},
+                                      `You use ${answer.currentVersion}. A copy of it is kept, so that you can go back. Screens lose their connection for a moment while Posterrama restarts.`
+                                  ),
+                              !answer.container &&
+                                  h(
+                                      'div',
+                                      { class: 'group' },
+                                      button(`Install ${answer.latestVersion}`, {
+                                          go: true,
+                                          icon: 'download',
+                                          onClick: () => begin('/api/admin/update/start', {}),
+                                      })
+                                  ),
                           ]
                         : [
                               h(
@@ -429,6 +432,7 @@ export async function show(root, app, path) {
                             )
                         )
                 );
+                return !!answer?.container;
             };
             const copies = async () => {
                 const kept = await get('/api/admin/update/backups').catch(() => []);
@@ -497,8 +501,9 @@ export async function show(root, app, path) {
                 );
             };
             const now = await get('/api/admin/update/status').catch(() => null);
-            await (now?.isUpdating ? follow() : start(now));
-            await copies();
+            const container = await (now?.isUpdating ? follow() : start(now));
+            // A container has no copies: there you go back by naming an older image
+            if (!container) await copies();
         },
 
         async behaviour(box, topic) {
@@ -1183,6 +1188,30 @@ async function makeDashboard() {
         ],
     });
 }
+
+/** How to update in a container, where a new version is a new image */
+const newImage = ({ currentVersion }) => [
+    h(
+        'p',
+        {},
+        `You use ${currentVersion}. Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run:`
+    ),
+    h('pre', { class: 'mono pre' }, 'docker compose pull\ndocker compose up -d'),
+    h(
+        'p',
+        { class: 'soft' },
+        'Your settings, screens and posters stay. Did you build the image yourself, or do you want to go back to an older version? ',
+        h(
+            'a',
+            {
+                href: 'https://github.com/Posterrama/posterrama#docker',
+                target: '_blank',
+                rel: 'noopener',
+            },
+            'Read how'
+        )
+    ),
+];
 
 /** The few marks that release notes use, as elements: nothing in them can become code */
 export function markdown(text) {

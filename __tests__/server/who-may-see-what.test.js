@@ -116,3 +116,29 @@ test('the public page passes on its own addresses and nothing else', async () =>
         expect({ path, status: (await site(path)).status }).toEqual({ path, status: 400 });
     }
 });
+
+test('the public page shows the displays, and the admin only to who is logged in', async () => {
+    const site = (path, options) =>
+        fetch(`http://127.0.0.1:${sitePort}${path}`, { redirect: 'manual', ...options });
+    const config = await (await site('/get-config')).json();
+    expect(config).toMatchObject({ promoBoxEnabled: true, displaySchedule: { enabled: false } });
+    expect(config.transitionIntervalSeconds).toBeGreaterThanOrEqual(8);
+
+    const home = await site('/');
+    expect([home.status, await home.text()]).toEqual([
+        200,
+        fs.readFileSync(`${dir}/public/index.html`, 'utf8'),
+    ]);
+    expect((await site('/cinema')).status).toBe(200);
+    expect((await site('/admin-ui/app.js')).headers.get('cache-control')).toContain('no-store');
+    expect((await site('/favicon.ico?cb=1')).headers.get('cache-control')).toContain('no-store');
+    for (const path of ['/admin/login', '/api/devices', '/health']) {
+        const answer = await site(path);
+        expect([answer.status, answer.headers.get('location')]).toEqual([302, '/']);
+    }
+
+    const preview = headers => site('/api/admin/media/preview', { method: 'POST', headers });
+    expect((await preview()).status).toBe(401);
+    expect((await preview({ 'X-API-Key': ADMIN.token })).status).not.toBe(401);
+    expect((await site('/api/admin/mqtt/status')).status).toBe(401);
+});

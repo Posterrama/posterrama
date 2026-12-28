@@ -37,7 +37,7 @@ class AutoUpdater {
         // The code of a container belongs to its image: whatever is changed in it is gone with the
         // next container
         this.refusal = IN_CONTAINER
-            ? 'Posterrama runs in a container here. Update the image instead: get the new version, build it and start the container again. Your settings stay in the data folder. The README shows how.'
+            ? 'Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run: docker compose pull && docker compose up -d. Your settings stay. If you built the image yourself, the README shows how to update it.'
             : null;
         // True from the moment services stop or files change: only then there is something to undo
         this.installTouched = false;

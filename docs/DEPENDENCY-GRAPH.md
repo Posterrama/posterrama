@@ -24,7 +24,7 @@ This document maps the dependency relationships between Posterrama's modules (se
 ```mermaid
 graph TB
  %% Core Server
- SERVER[server.js<br/>7,666 lines]
+ SERVER[server.js]
 
  %% Route Modules (21)
  R_CONFIG[routes/admin-config.js]
