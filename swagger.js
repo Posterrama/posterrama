@@ -14,6 +14,7 @@ const FIRST = [
     './routes/api-v1.js',
     './routes/prometheus.js',
     './server.js',
+    './routes/admin-filter-preview.js',
     './routes/admin-validate.js',
     './routes/admin-metrics-config.js',
     './routes/plex-music.js',
