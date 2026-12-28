@@ -894,9 +894,15 @@ fieldset input:focus-visible + i {
     margin: 0 auto;
 }
 
+.programme ol {
+    grid-template-columns: repeat(3, minmax(0, 18rem));
+    justify-content: space-between;
+    max-width: 70rem;
+}
+
 .programme img {
     display: block;
-    width: min(100%, 18rem);
+    width: 100%;
     height: auto;
     border-radius: 0.35rem;
     box-shadow:
@@ -923,6 +929,10 @@ fieldset input:focus-visible + i {
     font: 400 clamp(2.2rem, 3.2vw, 3.4rem) / 0.94 var(--display);
     text-transform: uppercase;
     text-wrap: balance;
+}
+
+.programme h3 {
+    font-size: clamp(2.2rem, 3.1vw, 2.9rem);
 }
 
 .programme li p,
@@ -1620,7 +1630,7 @@ fieldset input:focus-visible + i {
     content: '';
     position: absolute;
     z-index: -1;
-    inset: 0 -14vw;
+    inset: 0 -14vw -10vh;
     background: radial-gradient(closest-side, rgb(6 6 7 / 0.92) 55%, rgb(6 6 7 / 0));
 }
 
