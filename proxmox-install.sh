@@ -180,7 +180,7 @@ fi
 msg "📦 Updating and installing curl inside container..."
 pct exec "$next_ctid" -- bash -c "apt update && apt upgrade -y && apt install -y curl"
 
-# ===== Install Posterrama (install.sh also installs a supported Node.js, 22 or newer) =====
+# ===== Install Posterrama (install.sh also installs a supported Node.js, 22.13 or newer) =====
 msg "📦 Installing $APP inside container..."
 pct exec "$next_ctid" -- bash -c "curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash"
 
