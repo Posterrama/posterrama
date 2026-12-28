@@ -119,6 +119,7 @@ const {
     restrictFile,
 } = require('./utils/privateFiles');
 const fileLocks = require('./utils/fileLocks');
+const { mainAppAddress } = require('./lib/site-proxy-path');
 if (!process.env.JEST_WORKER_ID) {
     protectPrivateFiles(__dirname, {
         sessionsDir: process.env.SESSION_DIR || undefined,
@@ -6597,7 +6598,8 @@ if (require.main === module) {
         // A simple proxy for API requests to the main application.
         // This ensures that the public site can fetch data without exposing admin endpoints.
         const proxyApiRequest = async (req, res) => {
-            const targetUrl = `${mainAppUrl}${req.originalUrl}`;
+            const targetUrl = mainAppAddress(req.originalUrl, mainAppUrl);
+            if (!targetUrl) return res.status(400).json({ error: 'Invalid path' });
             try {
                 if (isDebug)
                     logger.debug(`[Site Server Proxy] Forwarding request to: ${targetUrl}`);
