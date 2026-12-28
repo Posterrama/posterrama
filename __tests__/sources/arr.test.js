@@ -123,7 +123,7 @@ test('a film gets the shape of the playlist and the first date that is still to 
         comingSoon: true,
         source: 'radarr',
         year: 2027,
-        summary: 'A made-up story.',
+        overview: 'A made-up story.',
         genres: ['Drama'],
         runtime: 101,
         contentRating: 'PG',

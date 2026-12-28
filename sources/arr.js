@@ -203,7 +203,7 @@ class ArrSource {
             backgroundUrl: this.cover(title, 'fanart'),
             clearLogoUrl: this.cover(title, 'clearlogo'),
             tagline: '',
-            summary: title.overview || '',
+            overview: title.overview || '',
             year: title.year || null,
             rating: rating ? Math.round(rating * 10) / 10 : null,
             contentRating: title.certification || null,

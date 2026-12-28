@@ -5,6 +5,7 @@ import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
 import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
+import { coming } from './coming.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -15,6 +16,12 @@ const SOURCES = [
         title: 'TMDB and streaming',
         help: 'Popular, new, or on Netflix and others',
         from: ['tmdb', 'streaming'],
+    },
+    {
+        id: 'coming',
+        title: 'Coming soon',
+        help: 'On its way, from Radarr and Sonarr',
+        from: ['radarr', 'sonarr'],
     },
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
@@ -31,6 +38,7 @@ const sourceOf = item => {
 };
 const isOn = (config, id) => {
     if (id === 'tmdb') return !!(config.tmdbSource?.enabled || config.streamingSources?.enabled);
+    if (id === 'coming') return !!config.comingSoon?.enabled;
     if (id === 'local') return !!config.localDirectory?.enabled;
     return !!(config.mediaServers || []).find(one => one.type === id)?.enabled;
 };
@@ -206,6 +214,7 @@ export async function show(root, app, path) {
         jellyfin: (box, options) => mediaServer(box, 'jellyfin', options),
         romm,
         tmdb,
+        coming,
         local,
     };
 
@@ -440,6 +449,13 @@ const picture = item => {
     return image;
 };
 
+/** A film has a day, which is the same everywhere; an episode has a moment */
+const dateOf = date =>
+    new Date(date).toLocaleDateString(undefined, {
+        dateStyle: 'long',
+        ...(date.length === 10 && { timeZone: 'UTC' }),
+    });
+
 /** What is known about one title */
 function about(item) {
     const names = list =>
@@ -464,7 +480,13 @@ function about(item) {
                     h(
                         'dl',
                         { class: 'pairs' },
-                        line('From', source?.title),
+                        line(
+                            'From',
+                            item.comingSoon && source
+                                ? { radarr: 'Radarr', sonarr: 'Sonarr' }[item.source]
+                                : source?.title
+                        ),
+                        line('Coming on', item.comingSoon && dateOf(item.releaseDate)),
                         line('Genres', names(item.genres)),
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),

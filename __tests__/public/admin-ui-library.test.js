@@ -367,3 +367,118 @@ describe('the switches in the list', () => {
         expect(at('yearFilter').querySelector('input').value).toBe('1999');
     });
 });
+
+describe('Coming soon, from Radarr and Sonarr', () => {
+    const radarr = more => ({
+        type: 'radarr',
+        enabled: true,
+        url: 'http://attic:7878',
+        apiKey: true,
+        ...more,
+    });
+    const tested = () => asked.filter(([, url]) => url === '/api/admin/test-arr');
+    const connect = async name => {
+        document.querySelector(`#main [aria-label="Connect ${name}"]`).click();
+        await flush();
+    };
+    const isOn = key => at(key).querySelector('[role="switch"]').getAttribute('aria-checked');
+
+    test('connecting turns it on, and saving stores it without restarting', async () => {
+        await open(
+            'coming',
+            {},
+            {
+                '/api/admin/test-arr': { body: { success: true, message: 'Radarr 5.1.0 answers' } },
+            }
+        );
+        type('radarr.url', 'http://attic:7878/');
+        type('radarr.apiKey', 'fresh-key');
+        type('daysAhead', '90');
+        await connect('Radarr');
+        expect(tested()[0][2]).toEqual({
+            type: 'radarr',
+            url: 'http://attic:7878/',
+            insecureHttps: false,
+            apiKey: 'fresh-key',
+        });
+        expect(messages().join()).toContain('Radarr 5.1.0 answers, and is turned on');
+        await save();
+        expect(saved().config).toEqual({
+            comingSoon: {
+                enabled: true,
+                daysAhead: 90,
+                maxItems: 20,
+                sources: [
+                    {
+                        type: 'radarr',
+                        enabled: true,
+                        url: 'http://attic:7878',
+                        insecureHttps: false,
+                        apiKey: 'fresh-key',
+                    },
+                ],
+            },
+        });
+        expect(dialogs()).toEqual([]);
+    });
+
+    test('says what is wrong next to the field, and what the server says', async () => {
+        await open(
+            'coming',
+            {},
+            {
+                '/api/admin/test-arr': {
+                    status: 400,
+                    body: { error: 'This is Radarr, not Sonarr. Is the port right?' },
+                },
+            }
+        );
+        at('sonarr.enabled').querySelector('[role="switch"]').click();
+        await save();
+        expect(saved()).toBeUndefined();
+        expect(at('sonarr.url').textContent).toContain('Type the address of Sonarr first');
+        type('sonarr.url', 'attic:8989');
+        await save();
+        expect(at('sonarr.url').textContent).toContain('starts with http://');
+        type('sonarr.url', 'http://attic:8989');
+        type('sonarr.apiKey', 'k');
+        await connect('Sonarr');
+        expect(messages().join()).toContain('This is Radarr, not Sonarr');
+    });
+
+    test('a stored key stays, and so does a second Radarr', async () => {
+        const second = radarr({ name: 'Second', url: 'http://cellar:7878' });
+        await open('coming', {
+            comingSoon: { enabled: true, daysAhead: 60, maxItems: 20, sources: [radarr(), second] },
+        });
+        expect(isOn('radarr.enabled')).toBe('true');
+        type('maxItems', '5');
+        await save();
+        expect(saved().config.comingSoon).toMatchObject({
+            maxItems: 5,
+            sources: [radarr({ insecureHttps: false }), second],
+        });
+    });
+
+    test('the switch in the list turns all of it off and on again', async () => {
+        const toggle = () =>
+            document.querySelector('.side-list [aria-label="Use Coming soon"]').click();
+        await open('', { comingSoon: { enabled: true, sources: [radarr()] } });
+        toggle();
+        await flush();
+        expect(saved().config.comingSoon).toEqual({ enabled: false, sources: [radarr()] });
+
+        leave();
+        await open('', { comingSoon: { enabled: false, sources: [radarr({ enabled: false })] } });
+        toggle();
+        await flush();
+        expect(saved().config.comingSoon).toEqual({ enabled: true, sources: [radarr()] });
+
+        leave();
+        await open('', {});
+        toggle();
+        await flush();
+        expect(saved()).toBeUndefined();
+        expect(app.go).toHaveBeenCalledWith('library/coming');
+    });
+});
