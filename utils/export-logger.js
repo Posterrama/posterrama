@@ -1,5 +1,6 @@
 const fsp = require('fs').promises;
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 
 // Max total size for all export logs combined (250 MB)
 const MAX_TOTAL_BYTES = 250 * 1024 * 1024;
@@ -8,7 +9,7 @@ const COMBINED_ROTATE_BYTES = 10 * 1024 * 1024;
 
 function resolveMediaRoot(config) {
     const root = config?.localDirectory?.rootPath || 'media';
-    return path.isAbsolute(root) ? root : path.resolve(path.join(__dirname, '..', root));
+    return path.isAbsolute(root) ? root : path.join(DATA_DIR, root);
 }
 
 function getLogsDir(config) {

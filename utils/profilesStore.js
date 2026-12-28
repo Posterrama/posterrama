@@ -1,4 +1,5 @@
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const crypto = require('crypto');
 const SafeFileStore = require('./safeFileStore');
 const deviceStore = require('./deviceStore');
@@ -16,11 +17,11 @@ let resolvedProfilesPath;
 if (process.env.PROFILES_STORE_PATH) {
     resolvedProfilesPath = path.isAbsolute(process.env.PROFILES_STORE_PATH)
         ? process.env.PROFILES_STORE_PATH
-        : path.join(__dirname, '..', process.env.PROFILES_STORE_PATH);
+        : path.join(DATA_DIR, process.env.PROFILES_STORE_PATH);
 } else if (process.env.NODE_ENV === 'test') {
-    resolvedProfilesPath = path.join(__dirname, '..', 'profiles.test.json');
+    resolvedProfilesPath = path.join(DATA_DIR, 'profiles.test.json');
 } else {
-    resolvedProfilesPath = path.join(__dirname, '..', 'profiles.json');
+    resolvedProfilesPath = path.join(DATA_DIR, 'profiles.json');
 }
 const storePath = resolvedProfilesPath;
 

@@ -126,3 +126,7 @@ performance-baseline.json
 
 # Copilot configuration (private)
 .copilot-config.json
+
+# Docker: your own version of docker-compose.example.yml, and its data
+/docker-compose.yml
+/posterrama-data/

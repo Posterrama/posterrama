@@ -1,5 +1,7 @@
 // First: explains an unsupported Node.js version before a dependency fails on it
 require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
+const { DATA_DIR, CONFIG_FILE, useDataDir } = require('./config/paths');
+useDataDir();
 
 const logger = require('./utils/logger');
 const fs = require('fs');
@@ -73,7 +75,7 @@ const {
 } = require('./lib/playlist-cache');
 
 // Force reload environment on startup to prevent PM2 cache issues
-forceReloadEnv(__dirname);
+forceReloadEnv(DATA_DIR);
 
 // Default to production when NODE_ENV is not set.
 // NOTE: This runs AFTER dotenv has loaded .env, so setting NODE_ENV=development in .env still works.
@@ -82,7 +84,7 @@ if (!process.env.NODE_ENV || !String(process.env.NODE_ENV).trim()) {
 }
 
 // Initialize environment (directories, .env, config.json)
-const { imageCacheDir, avatarDir } = initializeEnvironment(__dirname);
+const { imageCacheDir, avatarDir } = initializeEnvironment(DATA_DIR, __dirname);
 
 // Load env-derived configuration AFTER dotenv is loaded
 const env = require('./config/environment');
@@ -104,7 +106,7 @@ logger.info(`[Server] Static files served from: ${publicDir}`);
 // Persist missing media server names before config.json is loaded and validated
 try {
     const { migrateMediaServerNames } = require('./config/media-server-names');
-    if (migrateMediaServerNames(path.join(__dirname, 'config.json'))) {
+    if (migrateMediaServerNames(CONFIG_FILE)) {
         logger.info('[Config Migration] Added missing "name" fields to mediaServers');
     }
 } catch (e) {
@@ -113,7 +115,7 @@ try {
 
 // Import Config class instance (provides methods like getTimeout())
 const config = require('./config/');
-const configJson = require('./config.json');
+const configJson = require(CONFIG_FILE);
 
 // Validate configuration at startup (Issue #10: Config Validation Runs Too Late)
 // This ensures invalid configurations are caught before services initialize
@@ -385,7 +387,7 @@ const autoUpdater = require('./utils/updater');
 // IMPORTANT: Keep test sessions isolated so running Jest on a live install doesn't wipe real sessions.
 const __sessionsDir = process.env.SESSION_DIR
     ? path.resolve(String(process.env.SESSION_DIR))
-    : path.join(__dirname, env.server.nodeEnv === 'test' ? 'sessions-test' : 'sessions');
+    : path.join(DATA_DIR, env.server.nodeEnv === 'test' ? 'sessions-test' : 'sessions');
 const __fileStore = new FileStore({
     path: __sessionsDir, // Sessions will be stored in a stable, absolute directory
     logFn: isDebug ? logger.debug : () => {},
@@ -2903,7 +2905,7 @@ app.use('/', adminObservableRouter);
 const createConfigBackupsRouter = require('./routes/config-backups');
 const { createRestorePreparer } = require('./lib/apply-restored-file');
 const prepareRestore = createRestorePreparer({
-    rootDir: __dirname,
+    rootDir: DATA_DIR,
     config,
     logger,
     clearCaches: () => {
@@ -3887,7 +3889,7 @@ app.get(
             // Check database connection (file system access)
             let databaseStatus = 'disconnected';
             try {
-                await fsp.access(path.join(__dirname, 'sessions'), fs.constants.F_OK);
+                await fsp.access(path.join(DATA_DIR, 'sessions'), fs.constants.F_OK);
                 databaseStatus = 'connected';
             } catch (e) {
                 databaseStatus = 'error';
@@ -3897,8 +3899,8 @@ app.get(
             let cacheStatus = 'inactive';
             try {
                 // Check if cache directory exists and is accessible
-                const cacheDir = path.join(__dirname, 'cache');
-                const imageCacheDir = path.join(__dirname, 'image_cache');
+                const cacheDir = path.join(DATA_DIR, 'cache');
+                const imageCacheDir = path.join(DATA_DIR, 'image_cache');
 
                 await fsp.access(cacheDir, fs.constants.F_OK);
                 await fsp.access(imageCacheDir, fs.constants.F_OK);
@@ -3921,7 +3923,7 @@ app.get(
             // Get disk space
             let diskUsage = { available: 'Unknown', status: 'info' };
             try {
-                const stats = await fsp.statfs(__dirname);
+                const stats = await fsp.statfs(DATA_DIR);
                 const totalSpace = stats.bavail * stats.bsize;
                 const totalSpaceGB = (totalSpace / 1024 ** 3).toFixed(1);
                 const totalSpaceNum = parseFloat(totalSpaceGB);
@@ -4328,6 +4330,8 @@ app.post(
  *                   type: string
  *       400:
  *         description: Update already in progress or invalid request
+ *       409:
+ *         description: Posterrama runs in a container, where the image has to be updated
  *       500:
  *         description: Failed to start update process
  */
@@ -4344,6 +4348,8 @@ app.post(
             if (requestedVersion && !require('semver').valid(String(requestedVersion))) {
                 return res.status(400).json({ error: 'Invalid version' });
             }
+
+            if (autoUpdater.refusal) return res.status(409).json({ error: autoUpdater.refusal });
 
             // The update runs in another process, so ask the status it reports
             if ((await autoUpdater.readStatus()).isUpdating) {
@@ -4488,6 +4494,8 @@ app.get(
  *                   type: string
  *       400:
  *         description: No backup available for rollback
+ *       409:
+ *         description: Posterrama runs in a container, where the image has to be updated
  *       500:
  *         description: Rollback failed
  */
@@ -4497,6 +4505,8 @@ app.post(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         try {
+            if (autoUpdater.refusal) return res.status(409).json({ error: autoUpdater.refusal });
+
             // The update runs in another process, so ask the status it reports
             if ((await autoUpdater.readStatus()).isUpdating) {
                 return res
@@ -4730,7 +4740,7 @@ app.get(
             // Disk information (basic)
             let diskUsage = { usage: 0, used: '0 GB', total: '0 GB' };
             try {
-                const stats = await fsp.statfs(__dirname);
+                const stats = await fsp.statfs(DATA_DIR);
                 const totalSpace = stats.blocks * stats.bsize;
                 const freeSpace = stats.bavail * stats.bsize;
                 const usedSpace = totalSpace - freeSpace;
@@ -5512,7 +5522,7 @@ app.post(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         if (isDebug) logger.debug('[Admin API] Received request to clear image cache.');
-        const imageCacheDir = path.join(__dirname, 'image_cache');
+        const imageCacheDir = path.join(DATA_DIR, 'image_cache');
         let clearedCount = 0;
 
         try {
@@ -5568,7 +5578,7 @@ app.get(
 
             // Calculate image cache size
             try {
-                const imageCacheDir = path.join(__dirname, 'image_cache');
+                const imageCacheDir = path.join(DATA_DIR, 'image_cache');
                 const files = await fsp.readdir(imageCacheDir);
                 for (const file of files) {
                     try {
@@ -5585,7 +5595,7 @@ app.get(
 
             // Calculate log files size
             try {
-                const logsDir = path.join(__dirname, 'logs');
+                const logsDir = path.join(DATA_DIR, 'logs');
                 const files = await fsp.readdir(logsDir);
                 for (const file of files) {
                     try {
@@ -5821,8 +5831,8 @@ app.post(
 
             // Cache directories to clean
             const cacheDirectories = [
-                path.join(__dirname, 'cache'),
-                path.join(__dirname, 'image_cache'),
+                path.join(DATA_DIR, 'cache'),
+                path.join(DATA_DIR, 'image_cache'),
             ];
 
             if (isDebug)

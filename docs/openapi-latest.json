@@ -4865,6 +4865,9 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "Posterrama runs in a container, where the image has to be updated"
+                    },
                     "500": {
                         "description": "Failed to start update process"
                     }
@@ -5022,6 +5025,9 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "description": "Posterrama runs in a container, where the image has to be updated"
                     },
                     "500": {
                         "description": "Rollback failed"

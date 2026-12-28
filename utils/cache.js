@@ -1,6 +1,7 @@
 // @ts-nocheck - TODO: Fix remaining LRUCache type issues (Week 1)
 const crypto = require('crypto');
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const fs = require('fs').promises;
 const { LRUCache } = require('lru-cache');
 const ErrorLogger = require('./errorLogger');
@@ -85,7 +86,7 @@ class CacheManager {
         this.config = {
             defaultTTL: options.defaultTTL || 300000, // 5 minutes default
             maxSize: options.maxSize || 500, // Max cache entries (increased from 100)
-            persistPath: options.persistPath || path.resolve(__dirname, '../cache'),
+            persistPath: options.persistPath || path.join(DATA_DIR, 'cache'),
             enablePersistence: options.enablePersistence || false,
             enableCompression: options.enableCompression || false,
             // Tiered cache configuration

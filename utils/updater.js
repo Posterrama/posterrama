@@ -11,6 +11,7 @@ const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
+const { IN_CONTAINER } = require('../config/paths');
 
 // The installer makes the app folder the home folder of the service user. What other programs keep
 // there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
@@ -33,6 +34,11 @@ class AutoUpdater {
         this.tempDir = path.resolve(this.appRoot, 'temp');
         this.statusFile = path.resolve(this.appRoot, 'logs', 'updater-status.json');
         this.deferStop = false;
+        // The code of a container belongs to its image: whatever is changed in it is gone with the
+        // next container
+        this.refusal = IN_CONTAINER
+            ? 'Posterrama runs in a container here. Update the image instead: get the new version, build it and start the container again. Your settings stay in the data folder. The README shows how.'
+            : null;
         // True from the moment services stop or files change: only then there is something to undo
         this.installTouched = false;
         // Whether PM2 took care of the last (re)start
@@ -168,6 +174,7 @@ class AutoUpdater {
      */
     async startUpdate(targetVersion = null, options = {}) {
         const { dryRun = false, force = false, deferStop = false } = options || {};
+        if (this.refusal) throw new Error(this.refusal);
         if (this.updateInProgress) {
             throw new Error('Update already in progress');
         }
@@ -853,6 +860,7 @@ class AutoUpdater {
      * Rollback to previous version
      */
     async rollback() {
+        if (this.refusal) throw new Error(this.refusal);
         if (!this.updateStatus.backupPath) {
             // The update ran in another process: use the backup it made, or else the newest one
             const { status } = await this.readStatus();

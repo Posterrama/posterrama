@@ -4,12 +4,12 @@
  */
 const pkg = require('./package.json');
 const fs = require('fs');
-const path = require('path');
+const { ENV_FILE } = require('./config/paths');
 const { heapMb, restartMb } = require('./config/memory-limits').memoryLimits();
 
 // Load environment variables from .env file
 function loadEnvFile() {
-    const envPath = path.join(__dirname, '.env');
+    const envPath = ENV_FILE;
     const envVars = {};
 
     if (fs.existsSync(envPath)) {

@@ -65,7 +65,12 @@ function ensureSessionSecret(envPath) {
         const place = all.findIndex(isSecret);
         const lines = all.filter((line, index) => index === place || !isSecret(line));
         if (place >= 0) lines[place] = `SESSION_SECRET=${secret}`;
-        else lines.splice(lines.at(-1) === '' ? -1 : lines.length, 0, `SESSION_SECRET=${secret}`);
+        else
+            lines.splice(
+                lines[lines.length - 1] === '' ? -1 : lines.length,
+                0,
+                `SESSION_SECRET=${secret}`
+            );
         replaceEnvFile(envPath, lines.join('\n'));
         logger.info('[Config] SESSION_SECRET was missing: made a new one and saved it in .env');
     } catch (error) {

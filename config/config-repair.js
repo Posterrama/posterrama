@@ -4,10 +4,8 @@
  */
 
 const fs = require('fs');
-const path = require('path');
+const { CONFIG_FILE: configPath } = require('./paths');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
-
-const configPath = path.join(__dirname, '..', 'config.json');
 
 /**
  * Migrate and repair config to ensure it always validates against schema.

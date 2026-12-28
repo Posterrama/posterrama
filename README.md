@@ -104,6 +104,19 @@ pm2 startup
 
 The last command prints one more command. Run that too, so that Posterrama starts with the machine.
 
+## Docker
+
+```bash
+git clone https://github.com/Posterrama/posterrama.git
+cd posterrama
+cp docker-compose.example.yml docker-compose.yml
+docker compose up -d --build
+```
+
+Your settings, screens, artwork and backups are in one volume, `/data` in the container, so a new container carries on where the old one stopped. Put your own artwork in `/data/media`, or upload it on the admin page.
+
+Update with `git pull` followed by `docker compose up -d --build`. The update button on the admin page is not for containers. **Restart** does work, because Docker starts the container again.
+
 ## Good to know
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.

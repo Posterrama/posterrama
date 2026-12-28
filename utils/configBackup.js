@@ -1,11 +1,12 @@
 // Utilities for managing configuration backups (create/list/cleanup/restore) and schedule
 const fsp = require('fs').promises;
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const { auditLog } = require('./auditLogger');
 
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
-    : path.join(__dirname, '..');
+    : DATA_DIR;
 const BACKUP_DIR = path.join(ROOT, 'backups', 'config');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 

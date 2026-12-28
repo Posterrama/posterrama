@@ -7,10 +7,9 @@
 
 const bcrypt = require('bcrypt');
 const fs = require('fs').promises;
-const path = require('path');
 const crypto = require('crypto');
 
-const ENV_FILE = path.join(__dirname, '..', '.env');
+const { ENV_FILE } = require('../config/paths');
 const SALT_ROUNDS = 10;
 
 async function generateSecurePassword() {
