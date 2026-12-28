@@ -1227,6 +1227,11 @@ function generateSwaggerSpec(req = null) {
                                 type: 'array',
                                 items: { $ref: '#/components/schemas/PlexLibrary' },
                             },
+                            missingLibraries: {
+                                type: 'array',
+                                description: 'Chosen libraries that the server no longer has.',
+                                items: { $ref: '#/components/schemas/MissingLibrary' },
+                            },
                         },
                         example: {
                             success: true,
@@ -1433,20 +1438,90 @@ function generateSwaggerSpec(req = null) {
                                 'API key generated successfully. Store this securely - it will not be shown again.',
                         },
                     },
-                    RefreshMediaResponse: {
+                    MissingLibrary: {
+                        type: 'object',
+                        description:
+                            'A library that is chosen in the settings but that was renamed or removed on the server.',
+                        properties: {
+                            server: { type: 'string', example: 'Home' },
+                            type: { type: 'string', example: 'plex' },
+                            name: { type: 'string', example: 'Old films' },
+                        },
+                    },
+                    MediaPlaylistState: {
                         type: 'object',
                         properties: {
-                            success: { type: 'boolean', example: true },
-                            message: {
-                                type: 'string',
-                                example: 'Media playlist successfully refreshed. 150 items found.',
+                            refreshing: {
+                                type: 'boolean',
+                                description: 'Whether the playlist is being refreshed right now.',
                             },
                             itemCount: {
                                 type: 'integer',
-                                example: 150,
-                                description: 'Number of media items found after refresh.',
+                                description: 'Titles in the playlist.',
+                                example: 350,
+                            },
+                            lastRefresh: {
+                                type: 'integer',
+                                nullable: true,
+                                description: 'When the playlist was last filled (epoch ms).',
+                            },
+                            failedSources: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                description: 'Sources that did not answer. Absent when all did.',
+                            },
+                            missingLibraries: {
+                                type: 'array',
+                                description: 'Chosen libraries that the server no longer has.',
+                                items: { $ref: '#/components/schemas/MissingLibrary' },
+                            },
+                            libraryCounts: {
+                                type: 'array',
+                                description:
+                                    'Per Plex or Jellyfin server: titles that pass the filters (available) and titles in the playlist (used).',
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        server: { type: 'string', example: 'Home' },
+                                        type: { type: 'string', example: 'plex' },
+                                        movies: {
+                                            type: 'object',
+                                            properties: {
+                                                available: { type: 'integer', example: 925 },
+                                                used: { type: 'integer', example: 300 },
+                                            },
+                                        },
+                                        shows: {
+                                            type: 'object',
+                                            properties: {
+                                                available: { type: 'integer', example: 80 },
+                                                used: { type: 'integer', example: 80 },
+                                            },
+                                        },
+                                    },
+                                },
                             },
                         },
+                    },
+                    RefreshMediaResponse: {
+                        allOf: [
+                            { $ref: '#/components/schemas/MediaPlaylistState' },
+                            {
+                                type: 'object',
+                                properties: {
+                                    success: { type: 'boolean', example: true },
+                                    message: {
+                                        type: 'string',
+                                        example:
+                                            'Media playlist successfully refreshed. 150 items found.',
+                                    },
+                                    cacheCleared: {
+                                        type: 'integer',
+                                        description: 'Cached answers that were dropped.',
+                                    },
+                                },
+                            },
+                        ],
                         example: {
                             success: true,
                             message: 'Media playlist successfully refreshed. 150 items found.',

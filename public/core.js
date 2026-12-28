@@ -375,28 +375,40 @@
      * @param {() => Promise<boolean>} refresh - Resolves to false when it should be retried soon
      */
     let mediaRefreshTimer = null;
+    let refreshMediaIn = null;
     Core.startMediaRefresh = function startMediaRefresh(refresh) {
         if (Core.isPreviewMode()) return;
         if (mediaRefreshTimer) clearTimeout(mediaRefreshTimer);
-        const schedule = retry => {
+        const schedule = (retry, soon = 0) => {
             const delay = Core.getMediaRefreshDelay(window.appConfig);
             // Disabled: look again later, the setting can change while the display is running
-            const wait = retry
-                ? MEDIA_REFRESH_RETRY_MS * (1 + Math.random())
-                : delay || MEDIA_REFRESH_MIN_MINUTES * 60 * 1000;
-            mediaRefreshTimer = setTimeout(async () => {
+            const wait =
+                soon ||
+                (retry
+                    ? MEDIA_REFRESH_RETRY_MS * (1 + Math.random())
+                    : delay || MEDIA_REFRESH_MIN_MINUTES * 60 * 1000);
+            clearTimeout(mediaRefreshTimer);
+            const timer = setTimeout(async () => {
                 let ok = true;
-                if (retry || delay) {
+                if (soon || retry || delay) {
                     try {
                         ok = (await refresh()) !== false;
                     } catch (_) {
                         ok = false;
                     }
                 }
-                schedule(!ok);
+                // Unless other titles were announced in the meantime
+                if (mediaRefreshTimer === timer) schedule(!ok);
             }, wait);
+            mediaRefreshTimer = timer;
         };
         schedule(false);
+        refreshMediaIn = ms => schedule(false, ms);
+    };
+
+    /** The server has other titles: get them now, spread over a few seconds for many displays. */
+    Core.refreshMediaSoon = function refreshMediaSoon() {
+        if (refreshMediaIn) refreshMediaIn(500 + Math.random() * 4500);
     };
 
     // Start a lightweight poll that keeps the page in the correct mode and picks up new settings

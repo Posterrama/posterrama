@@ -65,6 +65,9 @@ const { testServerConnection } = require('./lib/server-test-helpers');
 const {
     refreshPlaylistCache: refreshPlaylistCacheCore,
     onRefresh: onPlaylistRefresh,
+    enableRefreshRetries,
+    stopRefreshRetries,
+    clearPlaylistRefreshInterval,
     schedulePlaylistBackgroundRefresh: schedulePlaylistBackgroundRefreshCore,
     getPlaylistCache,
     isPlaylistRefreshing,
@@ -173,10 +176,6 @@ const ASSET_VERSION = pkg.version || '3.0.0';
 
 // --- Fixed hardcoded limits (not user-configurable) ---
 const FIXED_LIMITS = Object.freeze({
-    PLEX_MOVIES: 150,
-    PLEX_SHOWS: 75,
-    JELLYFIN_MOVIES: 150,
-    JELLYFIN_SHOWS: 75,
     TMDB_MOVIES: 100,
     TMDB_TV: 50,
     STREAMING_MOVIES_PER_PROVIDER: 10,
@@ -1827,6 +1826,7 @@ app.post(
             const plexServer = serverOf('plex');
             const jellyfinServer = serverOf('jellyfin');
             const { countPlexTitles, countJellyfinTitles } = require('./utils/filter-count');
+            const rtMinScore = Number(/** @type {any} */ (config).rottenTomatoesMinimumScore) || 0;
 
             const [plexCount, jfCount] = await Promise.all([
                 plexServer
@@ -1834,6 +1834,7 @@ app.post(
                           countPlexTitles(plexServer, plex, filtersPlex, {
                               getClient: getPlexClient,
                               getLibraries: getPlexLibraries,
+                              rtMinScore,
                           }),
                           timeoutMs,
                           'plex'
@@ -1844,9 +1845,7 @@ app.post(
                           countJellyfinTitles(jellyfinServer, jellyfin, filtersJellyfin, {
                               getClient: getJellyfinClient,
                               getLibraries: getJellyfinLibraries,
-                              rtMinScore:
-                                  Number(/** @type {any} */ (config).rottenTomatoesMinimumScore) ||
-                                  0,
+                              rtMinScore,
                           }),
                           timeoutMs,
                           'jellyfin'
@@ -2226,6 +2225,10 @@ const adminConfigRouter = createAdminConfigRouter({
     writeEnvFile,
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
+    refreshMedia: () => {
+        clearMediaCounts();
+        return refreshPlaylistCache({ reason: 'settings' });
+    },
     wsHub,
     cacheManager,
     apiCache,
@@ -2699,17 +2702,37 @@ if (isDebug) {
 // Browser error reports
 app.use(require('./routes/telemetry')());
 
-// Cached /get-media answers describe the previous playlist
-onPlaylistRefresh(() => apiCache.clear());
+/** Forget the counts that the admin shows with the libraries and filters */
+function clearMediaCounts() {
+    adminFilterPreviewCache.clear();
+    // @ts-ignore - Custom method on router
+    adminConfigRouter.clearLibrariesCache();
+    // @ts-ignore - Custom method on router
+    publicApiRouter.clearRatings().catch(error => {
+        logger.warn('Could not drop the stored age ratings', { error: error?.message });
+    });
+}
+
+onPlaylistRefresh(({ reason, changed }) => {
+    // Cached /get-media answers describe the previous playlist
+    apiCache.clear();
+    clearMediaCounts();
+    // Screens look for new titles once per refresh interval. Do not let them wait that long when
+    // the admin chose other titles, or when a source that was away is back.
+    if (reason === 'settings' || reason === 'manual' || (reason === 'retry' && changed)) {
+        wsHub.broadcast({ kind: 'media-updated', payload: {} });
+    }
+});
 
 // --- Main Data Aggregation ---
 
 /**
  * Legacy wrapper for getPlaylistMedia that injects dependencies.
  * This maintains backward compatibility while using the extracted module.
+ * @param {{onlyFailed?: boolean}} [options] - onlyFailed: read only the sources that failed
  * @returns {Promise<Array>} Array of media items from all sources
  */
-async function getPlaylistMediaWrapper() {
+async function getPlaylistMediaWrapper({ onlyFailed = false } = {}) {
     // @ts-ignore - Returns {media, errors} object, not array
     return getPlaylistMedia({
         config,
@@ -2718,14 +2741,17 @@ async function getPlaylistMediaWrapper() {
         localDirectorySource,
         logger,
         isDebug,
+        onlyFailed,
     });
 }
 
 /**
  * Wrapper for refreshPlaylistCache that injects dependencies.
+ * @param {{reason?: 'refresh'|'settings'|'manual'|'retry'}} [options]
  */
-async function refreshPlaylistCache() {
+async function refreshPlaylistCache({ reason = 'refresh' } = {}) {
     return refreshPlaylistCacheCore({
+        reason,
         getPlaylistMediaWrapper,
         shuffleArray,
         totalCap: FIXED_LIMITS.TOTAL_CAP,
@@ -2739,7 +2765,7 @@ function schedulePlaylistBackgroundRefresh() {
     return schedulePlaylistBackgroundRefreshCore({
         // @ts-ignore - Config.backgroundRefreshMinutes exists at runtime
         intervalMinutes: config.backgroundRefreshMinutes,
-        refreshCallback: refreshPlaylistCache,
+        refreshCallback: () => refreshPlaylistCache(),
     });
 }
 
@@ -2913,11 +2939,7 @@ const prepareRestore = createRestorePreparer({
         invalidateJellyfinClient();
     },
     schedulePlaylistRefresh: schedulePlaylistBackgroundRefresh,
-    refreshPlaylist: () => {
-        // A refresh that already runs still uses the old settings
-        if (isPlaylistRefreshing()) resetRefreshState();
-        return refreshPlaylistCache();
-    },
+    refreshPlaylist: () => refreshPlaylistCache({ reason: 'settings' }),
     restartMqtt: restartMqttBridge,
     reloadDisplays: () =>
         wsHub.broadcast({ kind: 'command', type: 'core.mgmt.reload', payload: {} }),
@@ -4784,14 +4806,49 @@ app.get(
     })
 );
 
+/** What the last refresh of the playlist gave, for the admin */
+function describePlaylist() {
+    const {
+        cache,
+        timestamp,
+        errors = [],
+        missingLibraries = [],
+        libraryCounts = [],
+    } = getPlaylistCache();
+    const failed = [...new Set(errors.filter(e => !e.minor).map(e => e.source))];
+    return {
+        itemCount: cache ? cache.length : 0,
+        lastRefresh: timestamp || null,
+        ...(failed.length && { failedSources: failed }),
+        missingLibraries,
+        libraryCounts,
+    };
+}
+
 /**
  * @swagger
  * /api/admin/refresh-media:
+ *   get:
+ *     summary: State of the media playlist
+ *     description: >
+ *       Tells whether the playlist is being refreshed and what the last refresh gave: failed
+ *       sources, chosen libraries that no longer exist, and per server how many titles pass the
+ *       filters (available) and how many of those are in the playlist (used).
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: The state of the playlist
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/MediaPlaylistState'
  *   post:
  *     summary: Force an immediate refresh of the media playlist
  *     description: >
- *       Manually starts the process to fetch media from all configured servers.
- *       This is an asynchronous operation. The API responds when the refresh is complete.
+ *       Manually starts the process to fetch media from all configured servers, or joins the
+ *       refresh that is already running. The API responds when the refresh is complete.
  *       This endpoint is secured and requires an active admin session.
  *     tags: ['Admin']
  *     security:
@@ -4804,6 +4861,14 @@ app.get(
  *             schema:
  *               $ref: '#/components/schemas/RefreshMediaResponse'
  */
+app.get(
+    '/api/admin/refresh-media',
+    // @ts-ignore - Express router overload with middleware
+    isAuthenticated,
+    (req, res) => {
+        res.json({ refreshing: isPlaylistRefreshing(), ...describePlaylist() });
+    }
+);
 app.post(
     '/api/admin/refresh-media',
     // @ts-ignore - Express router overload with middleware
@@ -4815,35 +4880,21 @@ app.post(
         const cleared = cacheManager.clear('media');
         logger.info('Media cache cleared before refresh', { cleared });
 
-        // Force reset any stuck refresh state before starting
-        if (isPlaylistRefreshing()) {
-            logger.warn('Admin refresh: Force-clearing stuck refresh state', {
-                action: 'admin_force_clear_refresh',
-                stuckDuration: getRefreshStartTime()
-                    ? `${Date.now() - getRefreshStartTime()}ms`
-                    : 'unknown',
-            });
-            resetRefreshState();
-        }
+        isPlaylistRefreshing(); // Gives up on a refresh that hangs
+        await refreshPlaylistCache({ reason: 'manual' });
 
-        // The refreshPlaylistCache function already has a lock (isRefreshing)
-        // so we can call it directly. We'll await it to give feedback to the user.
-        await refreshPlaylistCache();
-
-        const { cache: playlistCache, errors = [] } = getPlaylistCache();
-        const itemCount = playlistCache ? playlistCache.length : 0;
-        const failed = [...new Set(errors.map(e => e.source))];
+        const playlist = describePlaylist();
+        const { itemCount, failedSources: failed = [] } = playlist;
         const message = failed.length
-            ? `Could not reach ${failed.join(', ')}. ${itemCount} items available.`
+            ? `Could not read everything from ${failed.join(', ')}. ${itemCount} items available.`
             : `Media playlist successfully refreshed. ${itemCount} items found. Cache cleared: ${cleared} entries.`;
         if (isDebug) logger.debug(`[Admin API] ${message}`);
 
         res.json({
             success: failed.length === 0 || itemCount > 0,
             message,
-            itemCount,
             cacheCleared: cleared,
-            ...(failed.length && { failedSources: failed }),
+            ...playlist,
         });
     })
 );
@@ -6260,6 +6311,9 @@ if (require.main === module) {
     // Pre-populate cache before starting the server to prevent race conditions
     logger.info('Performing initial playlist fetch before server startup...');
 
+    // A source that is not up yet gets another chance long before the next scheduled refresh
+    enableRefreshRetries(() => refreshPlaylistCache({ reason: 'retry' }));
+
     const STARTUP_FETCH_TIMEOUT_MS = Math.max(5000, env.performance.startupFetchTimeoutMs);
 
     const startupFetch = Promise.race([
@@ -6285,14 +6339,6 @@ if (require.main === module) {
             logger.warn(
                 `Initial playlist fetch is taking too long (> ${STARTUP_FETCH_TIMEOUT_MS}ms). Starting server now and continuing refresh in background.`
             );
-            // Kick a background refresh if one isn't already active
-            setTimeout(() => {
-                try {
-                    refreshPlaylistCache();
-                } catch (_) {
-                    /* fire-and-forget */
-                }
-            }, 0);
         } else if (result && result.error) {
             logger.error('Initial playlist fetch failed during startup:', result.error);
         }
@@ -6371,16 +6417,6 @@ if (require.main === module) {
                 }, cacheCleanupInterval);
                 logger.debug('Automatic cache cleanup scheduled every 30 minutes.');
             }
-
-            // Optional: trigger a one-off refresh shortly after startup to warm caches further
-
-            setTimeout(() => {
-                try {
-                    refreshPlaylistCache();
-                } catch (_) {
-                    /* optional logging only */
-                }
-            }, 5000);
 
             // Initialize WebSocket hub once server is listening
             initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
@@ -6803,6 +6839,8 @@ if (!__isJestRun && require.main === module) {
             () => global.__posterramaSessionsPoller?.stop(),
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
+            stopRefreshRetries,
+            clearPlaylistRefreshInterval,
         ],
         flush: [() => deviceStore.flush?.(), () => profilesStore.flush?.()],
         disconnect: [() => global.__stopMqttBridge?.('shutdown')],
