@@ -104,8 +104,11 @@ describe('Timeout Configuration (Issue #7)', () => {
             expect(content).not.toMatch(/Math\.max\(\s*500\s*,/);
         });
 
-        test('server.js should use config timeout for process shutdown', () => {
-            const content = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+        test('restarting should use config timeout for process shutdown', () => {
+            const content = fs.readFileSync(
+                path.join(__dirname, '../../routes/admin-restart.js'),
+                'utf8'
+            );
 
             // Should require config/ (inline or at top)
             expect(content).toMatch(/require\(['"].*config.*['"]\)/);
@@ -206,7 +209,7 @@ describe('Timeout Configuration (Issue #7)', () => {
             const filesToCheck = [
                 'utils/healthCheck.js',
                 'utils/wsHub.js',
-                'server.js',
+                'routes/admin-restart.js',
                 'utils/updater.js',
                 'utils/job-queue.js',
                 'utils/mqttBridge.js',
@@ -220,10 +223,7 @@ describe('Timeout Configuration (Issue #7)', () => {
                 const getTimeoutMatches = content.match(/getTimeout\(/g) || [];
 
                 // File should use getTimeout at least once if it has timeouts
-                if (
-                    content.includes('setTimeout') &&
-                    !file.includes('server.js') // server.js has many other setTimeout calls
-                ) {
+                if (content.includes('setTimeout')) {
                     expect(getTimeoutMatches.length).toBeGreaterThan(0);
                 }
             });
