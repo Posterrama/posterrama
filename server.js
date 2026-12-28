@@ -207,6 +207,7 @@ const FIXED_LIMITS = Object.freeze({
 });
 
 const TMDBSource = require('./sources/tmdb');
+const { tmdbRequest, KEY_REFUSED } = require('./utils/tmdb-request');
 const LocalDirectorySource = require('./sources/local');
 const { getPlaylistMedia } = require('./lib/media-aggregator');
 const { getCacheConfig: getCacheConfigUtil } = require('./lib/cache-utils');
@@ -3407,7 +3408,8 @@ app.post(
                     const baseUrl = 'https://api.themoviedb.org/3';
                     const testUrl = `${baseUrl}/discover/movie?api_key=${encodeURIComponent(apiKey)}&with_watch_providers=8&watch_region=${encodeURIComponent(String(region))}&page=1&sort_by=popularity.desc`;
 
-                    const response = await fetch(testUrl);
+                    const response = await fetch(...tmdbRequest(testUrl));
+                    if (response.status === 401) throw new Error(KEY_REFUSED);
                     if (!response.ok) {
                         throw new Error(`TMDB API responded with status ${response.status}`);
                     }
@@ -3424,7 +3426,10 @@ app.post(
                 } catch (error) {
                     res.json({
                         success: false,
-                        error: `Streaming test failed: ${error.message}`,
+                        error:
+                            error.message === KEY_REFUSED
+                                ? KEY_REFUSED
+                                : `Streaming test failed: ${error.message}`,
                     });
                 }
             } else {

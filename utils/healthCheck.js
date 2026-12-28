@@ -7,6 +7,7 @@ const pkg = require('../package.json');
 const deviceStore = require('./deviceStore');
 const metricsManager = require('./metrics');
 const { lastSeenMs } = require('./deviceStatus');
+const { tmdbRequest } = require('./tmdb-request');
 const { getRecoveryNotice } = require('../config/config-recovery');
 let GitHubService = null; // lazy-loaded for optional update check to avoid startup cost
 
@@ -860,10 +861,12 @@ async function checkTMDBConnectivity() {
         const start = Date.now();
         try {
             const r = await fetch(
-                `https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(
-                    src.apiKey
-                )}`,
-                { method: 'GET', signal: controller.signal }
+                ...tmdbRequest(
+                    `https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(
+                        src.apiKey
+                    )}`,
+                    { method: 'GET', signal: controller.signal }
+                )
             );
             httpStatus = r.status;
             if (r.ok) {

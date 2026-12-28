@@ -876,7 +876,7 @@ export async function tmdb(box, { changed, counted }) {
                         label: 'Key of TMDB',
                         type: 'secret',
                         help: [
-                            'Free, after you make an account. Also used for trailers and where to watch. ',
+                            'Free, after you make an account: the API Key or the API Read Access Token, both work. Also used for trailers and where to watch. ',
                             h(
                                 'a',
                                 {
