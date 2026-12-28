@@ -247,6 +247,7 @@ export async function startScreensaver() {
             // Device init is optional
         }
 
+        await window.PosterramaPower?.whenOn();
         const hasMedia = await ensureMediaQueue();
         if (!hasMedia) {
             console.log('[Screensaver] No media available, redirecting to no-media page');

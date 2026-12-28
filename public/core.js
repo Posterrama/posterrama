@@ -390,7 +390,8 @@
             clearTimeout(mediaRefreshTimer);
             const timer = setTimeout(async () => {
                 let ok = true;
-                if (soon || retry || delay) {
+                // Dark: the present posters do until the screen is on again
+                if ((soon || retry || delay) && !window.__posterramaPoweredOff) {
                     try {
                         ok = (await refresh()) !== false;
                     } catch (_) {

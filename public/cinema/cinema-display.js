@@ -1416,7 +1416,7 @@
         trailerHidden = false;
 
         // Remove existing trailer if disabled or no media
-        if (!trailerConfig.enabled || !media) {
+        if (!trailerConfig.enabled || !media || window.__posterramaPoweredOff) {
             removeTrailerOverlay();
             return;
         }
@@ -2621,6 +2621,10 @@
 
     function animateStarfield() {
         if (!starfieldCtx || !starfieldCanvas) return;
+        if (window.__posterramaPoweredOff) {
+            starfieldAnimationId = requestAnimationFrame(animateStarfield);
+            return;
+        }
 
         starfieldCtx.fillStyle = '#000';
         starfieldCtx.fillRect(0, 0, starfieldCanvas.width, starfieldCanvas.height);
@@ -3586,6 +3590,7 @@
                 }
                 data = await response.json();
             }
+            window.PosterramaPower?.update(data);
             return data.cinema || {};
         } catch (err) {
             error('Failed to load cinema configuration', err);
@@ -4112,7 +4117,12 @@
             log('Starting poster rotation', { intervalMinutes, intervalMs });
 
             rotationTimer = setInterval(() => {
-                if (!isPinned && !nowPlayingActive && !window.__posterramaPaused) {
+                if (
+                    !isPinned &&
+                    !nowPlayingActive &&
+                    !window.__posterramaPaused &&
+                    !window.__posterramaPoweredOff
+                ) {
                     debug('ROTATION TIMER TICK', {
                         intervalMs,
                         timestamp: new Date().toISOString(),
@@ -4626,6 +4636,8 @@
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
+            // Turned off: stays dark, whatever starts to play
+            if (window.__posterramaPoweredOff) return;
             // Paused: leave the display as it is, the next check after resuming catches up
             if (window.__posterramaPaused && initialNowPlayingCheckDone) return;
 
@@ -4814,7 +4826,7 @@
                 stopNowPlayingRotation();
                 return;
             }
-            if (window.__posterramaPaused) return;
+            if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
             // Cycle to next session
             currentSessionIndex = (currentSessionIndex + 1) % nowPlayingSessions.length;
@@ -5063,7 +5075,12 @@
                 return;
             }
 
-            const config = await loadCinemaConfig();
+            let config = await loadCinemaConfig();
+            if (window.__posterramaPoweredOff) {
+                await window.PosterramaPower.whenOn();
+                // The settings can have been changed in the meantime
+                config = window.appConfig?.cinema || config;
+            }
             await initWithCinemaConfig(config);
         } catch (e) {
             error('Auto-init failed', {
@@ -5107,6 +5124,9 @@
             // Check if cinema mode is enabled
             if (settings.cinemaMode === false) return;
 
+            // Still dark since the page was opened: starts with the latest settings later
+            if (window.__posterramaPoweredOff && !cinemaModeInitialized) return;
+
             // Check if cinema config object exists with settings
             if (settings.cinema && typeof settings.cinema === 'object') {
                 if (IS_PREVIEW_MODE && !cinemaModeInitialized) {
@@ -5125,6 +5145,11 @@
                 stack: e?.stack,
             });
         }
+    });
+
+    // A screen that is turned off plays no trailer; it starts again with the poster
+    window.addEventListener('posterrama:power', () => {
+        if (cinemaInitialized) createTrailerOverlay(currentMedia);
     });
 
     // Recompute on resize to keep layout correct

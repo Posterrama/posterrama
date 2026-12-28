@@ -53,6 +53,7 @@
         try {
             config = await read('/get-config');
             window.__serverConfig = config;
+            window.PosterramaPower?.update(config);
             // Shows how to connect this screen, when it is not connected yet
             if (window.PosterramaDevice) await window.PosterramaDevice.init(config);
         } catch (_) {

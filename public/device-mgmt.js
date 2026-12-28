@@ -499,6 +499,8 @@
         let pinned;
         let pinMediaId;
         let poweredOff;
+        // When a dark screen goes on by itself, by the times that were set for it
+        let offUntil = null;
         try {
             if (typeof window !== 'undefined') {
                 // Current media identifier (legacy script.js used to expose this)
@@ -511,6 +513,7 @@
                     pinMediaId = window.__posterramaPinnedMediaId;
                 if (window.__posterramaPoweredOff != null)
                     poweredOff = !!window.__posterramaPoweredOff;
+                offUntil = window.PosterramaPower?.offUntil() ?? null;
             }
         } catch (_) {
             // ignore inability to read runtime media state
@@ -546,6 +549,7 @@
                 // When unpinned, force pinMediaId to '' so the server clears lingering values
                 pinMediaId: pinned === false ? '' : pinMediaId,
                 poweredOff,
+                offUntil,
                 // Optional media context (used by admin device list for tiny preview)
                 title: curr && curr.title,
                 year: curr && curr.year,
@@ -1705,30 +1709,6 @@
                                 api.resume();
                                 return void sendAck('ok');
                             }
-                            if (t === 'power.off') {
-                                if (api.powerOff) {
-                                    liveDbg('[Live] invoking power.off');
-                                    api.powerOff();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
-                            if (t === 'power.on') {
-                                if (api.powerOn) {
-                                    liveDbg('[Live] invoking power.on');
-                                    api.powerOn();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
-                            if (t === 'power.toggle') {
-                                if (api.powerToggle) {
-                                    liveDbg('[Live] invoking power.toggle');
-                                    api.powerToggle();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
                         } catch (_) {
                             /* ignore playback hook errors */
                         }
@@ -2225,107 +2205,15 @@
                 }
                 break;
             }
-            case 'power.off': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerOff) {
-                        liveDbg('[Live] invoking power.off (queued)');
-                        return void api.powerOff();
-                    }
-                    // Fallback: create simple power off overlay
-                    liveDbg('[Live] power.off fallback - creating overlay');
-                    const overlay = document.createElement('div');
-                    overlay.id = 'posterrama-power-off-overlay';
-                    overlay.style.cssText = `
-                        position: fixed;
-                        inset: 0;
-                        background: #000;
-                        z-index: 999999;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        color: rgba(255,255,255,0.3);
-                        font-family: system-ui, -apple-system, sans-serif;
-                        font-size: 24px;
-                    `;
-                    overlay.innerHTML = '<div>Display Off</div>';
-                    document.body.appendChild(overlay);
-
-                    // Mark as powered off
-                    if (typeof window !== 'undefined') {
-                        window.__posterramaPoweredOff = true;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.off':
+                window.PosterramaPower?.set(false);
                 break;
-            }
-            case 'power.on': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerOn) {
-                        liveDbg('[Live] invoking power.on (queued)');
-                        return void api.powerOn();
-                    }
-                    // Fallback: remove power off overlay if present
-                    liveDbg('[Live] power.on fallback - removing overlay');
-                    const overlay = document.getElementById('posterrama-power-off-overlay');
-                    if (overlay) {
-                        overlay.remove();
-                    }
-
-                    // Mark as powered on
-                    if (typeof window !== 'undefined') {
-                        window.__posterramaPoweredOff = false;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.on':
+                window.PosterramaPower?.set(true);
                 break;
-            }
-            case 'power.toggle': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerToggle) {
-                        liveDbg('[Live] invoking power.toggle (queued)');
-                        return void api.powerToggle();
-                    }
-                    // Fallback: toggle based on current state
-                    liveDbg('[Live] power.toggle fallback');
-                    const isPoweredOff = window.__posterramaPoweredOff || false;
-                    if (isPoweredOff) {
-                        // Currently off, turn on
-                        const overlay = document.getElementById('posterrama-power-off-overlay');
-                        if (overlay) overlay.remove();
-                        window.__posterramaPoweredOff = false;
-                    } else {
-                        // Currently on, turn off
-                        const overlay = document.createElement('div');
-                        overlay.id = 'posterrama-power-off-overlay';
-                        overlay.style.cssText = `
-                            position: fixed;
-                            inset: 0;
-                            background: #000;
-                            z-index: 999999;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            color: rgba(255,255,255,0.3);
-                            font-family: system-ui, -apple-system, sans-serif;
-                            font-size: 24px;
-                        `;
-                        overlay.innerHTML = '<div>Display Off</div>';
-                        document.body.appendChild(overlay);
-                        window.__posterramaPoweredOff = true;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.toggle':
+                window.PosterramaPower?.toggle();
                 break;
-            }
             case 'remote.key': {
                 try {
                     const api =
@@ -2598,6 +2486,9 @@
                     sendHeartbeat();
                 }
             });
+
+            // Turned on or off, by hand or by the clock
+            window.addEventListener('posterrama:power', () => setTimeout(sendHeartbeat, 250));
 
             // debounce small resize bursts
             let resizeDebounce;
