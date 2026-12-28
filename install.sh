@@ -47,7 +47,7 @@ detect_os() {
     if [[ -f /etc/os-release ]]; then
         # shellcheck source=/dev/null
         . /etc/os-release
-        OS=$NAME
+        OS=${NAME:-Linux}
         VER=$VERSION_ID
     elif type lsb_release >/dev/null 2>&1; then
         OS=$(lsb_release -si)
