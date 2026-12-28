@@ -88,26 +88,73 @@ describe('permissions of programs', () => {
         expect(recursive[0]).toContain('"$prefix/lib/node_modules/$name"');
     });
 
-    test('tells when an older version took the permission away', () => {
-        const folder = path.join(dir, 'usr/bin');
-        write(path.join(folder, 'sudo'), 'x', 0o755);
-        write(path.join(folder, 'su'), 'x', 0o4755);
-        const { output } = run(`warn_about_lost_permissions "${folder}"`);
-        expect(output).toMatch(/do not work for normal users: sudo\s*$/m);
-        const [, anchor] = output.match(/DEPLOYMENT-GUIDE\.md#(\S+)/);
-        const headings = read(root, 'docs/DEPLOYMENT-GUIDE.md').match(/^#+ .*$/gm);
-        const anchors = headings.map(heading =>
-            heading
-                .replace(/^#+ /, '')
-                .toLowerCase()
-                .replace(/[^\w\- ]/g, '')
-                .replace(/ /g, '-')
-        );
-        expect(anchors).toContain(anchor);
-        expect(fs.statSync(path.join(folder, 'sudo')).mode & 0o7777).toBe(0o755);
+    describe('taken away by an older version', () => {
+        const NAMES = ['sudo', 'su', 'passwd'];
+        const mode = name => fs.statSync(path.join(dir, 'usr/bin', name)).mode & 0o7777;
+        const start = (...lost) => {
+            for (const name of NAMES) {
+                write(path.join(dir, 'usr/bin', name), 'x', lost.includes(name) ? 0o755 : 0o4755);
+            }
+            return run(`repair_lost_permissions "${path.join(dir, 'usr/bin')}"`);
+        };
+        /** A package manager that knows the right permissions */
+        const dpkg = (works = true) => {
+            stub('dpkg', 'echo "tools:amd64: $2"');
+            stub(
+                'apt-get',
+                `echo "apt-get $*" >> "$TEST_DIR/calls"
+                [ "$1" = install ] || exit 0
+                ${works ? 'chmod 4755 "$TEST_DIR"/usr/bin/*' : 'exit 100'}`
+            );
+        };
+        const calls = () => {
+            const file = path.join(dir, 'calls');
+            return fs.existsSync(file) ? read(file) : '';
+        };
 
-        fs.chmodSync(path.join(folder, 'sudo'), 0o4755);
-        expect(run(`warn_about_lost_permissions "${folder}"`).output).toBe('');
+        test('from all of them: it comes back', () => {
+            dpkg();
+            const { output, status } = start(...NAMES);
+            expect(status).toBe(0);
+            expect(output).toMatch(/do not work for normal users: sudo su passwd\s*$/m);
+            expect(output).toContain('The commands work again');
+            expect(calls()).toMatch(
+                /^apt-get install -y --reinstall --no-remove .*force-confold tools$/m
+            );
+            for (const name of NAMES) expect(mode(name)).toBe(0o4755);
+        });
+
+        test('from all of them, but it cannot come back: tells how, and goes on', () => {
+            dpkg(false);
+            const { output, status } = start(...NAMES);
+            expect(status).toBe(0);
+            expect(output).not.toContain('work again');
+            const [, anchor] = output.match(/DEPLOYMENT-GUIDE\.md#(\S+)/);
+            const headings = read(root, 'docs/DEPLOYMENT-GUIDE.md').match(/^#+ .*$/gm);
+            const anchors = headings.map(heading =>
+                heading
+                    .replace(/^#+ /, '')
+                    .toLowerCase()
+                    .replace(/[^\w\- ]/g, '')
+                    .replace(/ /g, '-')
+            );
+            expect(anchors).toContain(anchor);
+        });
+
+        test('from one of them: only tells, as that can be a choice', () => {
+            dpkg();
+            const { output } = start('su');
+            expect(output).toMatch(/do not work for normal users: su\s*$/m);
+            expect(output).toContain('DEPLOYMENT-GUIDE.md#');
+            expect(calls()).toBe('');
+            expect(mode('su')).toBe(0o755);
+        });
+
+        test('from none of them: says and does nothing', () => {
+            dpkg();
+            expect(start().output).toBe('');
+            expect(calls()).toBe('');
+        });
     });
 });
 

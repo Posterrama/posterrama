@@ -245,18 +245,27 @@ For another heap size, set `NODE_OPTIONS=--max-old-space-size=3000` in `.env`. A
 Up to version 4.5 the installer could change the permissions of every program in `/usr/bin` when it ran
 as root. Commands such as `sudo`, `su`, `passwd` and `mount` then stop working for normal users
 (`sudo: /usr/bin/sudo must be owned by uid 0 and have the setuid bit set`). Posterrama itself keeps
-running. Newer versions no longer do this, but do not repair it either: that is a change to your system,
-so it is up to you.
+running.
+
+**Run the installer again as root.** It sees that these permissions are gone, and puts them back as your
+distribution made them:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
+```
+
+`sudo` does not work now, so log in as root on the machine itself or over SSH; on Proxmox,
+`pct enter <container id>` on the host does it. Without a root password, use the recovery mode of your
+distribution. When only one of these commands misses its permission, the installer leaves it alone: that
+can be a choice of yours.
+
+**By hand, without updating Posterrama:**
 
 Check first. Healthy lines start with `-rws`; `-rwx` means the permission is gone:
 
 ```bash
 ls -l /usr/bin/sudo /usr/bin/su /usr/bin/passwd
 ```
-
-The repair needs root, and `sudo` does not work now. Log in as root on the machine itself or over SSH; on
-Proxmox, `pct enter <container id>` on the host does it. Without a root password, use the recovery mode of
-your distribution.
 
 **Debian, Ubuntu and Raspberry Pi OS.** Look up which installed packages these programs belong to, and
 install those again. Look at the list before you confirm:
@@ -281,9 +290,8 @@ echo $packages
 rpm --setperms $packages
 ```
 
-Then run the `ls` command again, and try `sudo` as a normal user. These commands follow the
-documentation of `dpkg`, `apt` and `rpm`, but were **not tested** on a machine with this problem. Other
-programs with a special permission, which you installed yourself, need the same treatment.
+Then run the `ls` command again, and try `sudo` as a normal user. Other programs with a special
+permission, which you installed yourself, need the same treatment.
 
 ### Core dumps are off for the whole machine
 

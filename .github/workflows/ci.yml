@@ -124,11 +124,26 @@ jobs:
                   start
                   test "$before" = "$(secret)"
 
+    installer-repair:
+        name: Installer repairs sudo (${{ matrix.image }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                image: ['debian:12', 'debian:13', 'ubuntu:24.04', 'fedora:latest', 'rockylinux:9']
+        steps:
+            - uses: actions/checkout@v7
+            - name: Break the permissions as version 4.5 did, and repair them
+              run: >
+                  docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }}
+                  bash /src/__tests__/docker/repair-permissions.sh
+
     # Single check for branch protection, so jobs can change without editing the rules
     ci-passed:
         name: CI passed
         if: always()
-        needs: [quality, test, browser, security, docker]
+        needs: [quality, test, browser, security, docker, installer-repair]
         runs-on: ubuntu-latest
         steps:
             - name: Check that every job succeeded
