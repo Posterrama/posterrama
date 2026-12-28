@@ -46,8 +46,12 @@ function createPage(mode, html, responses) {
     };
     win.fetch = jest.fn(async url => {
         const key = Object.keys(responses).find(k => String(url).includes(k));
-        const { status = 200, body = {} } = key ? responses[key]() : { status: 404 };
+        const answer = key ? responses[key](String(url)) : { status: 404 };
+        const { status = 200, body = {}, wait = 0 } = answer;
+        if (wait) await new Promise(resolve => global.setTimeout(resolve, wait));
         return {
+            url: answer.url || String(url),
+            blob: async () => ({}),
             ok: status >= 200 && status < 300,
             status,
             headers: { get: () => null },
@@ -68,6 +72,17 @@ afterEach(() => {
     if (dom) dom.window.close();
 });
 
+// What the image address of the server answers: the image, late, or its replacement
+let images;
+const image = url => {
+    const [, name] = url.match(/path=\/(\w+)/) || [];
+    if (images.broken.some(start => name.startsWith(start))) return { url: '/fallback-poster.png' };
+    return { wait: images.wait };
+};
+beforeEach(() => {
+    images = { broken: [], wait: 0 };
+});
+
 describe('cinema', () => {
     const cinema = {
         orientation: 'auto',
@@ -86,6 +101,7 @@ describe('cinema', () => {
             '/get-media': () => media,
             sessions: () => sessions,
             '/api/qr': () => qr,
+            '/image?': image,
         });
         win.appConfig = config;
         prepare();
@@ -171,6 +187,74 @@ describe('cinema', () => {
         await startCinema({ nowPlaying: { enabled: true, updateIntervalSeconds: 15 } });
         await jest.advanceTimersByTimeAsync(5000);
         expect(poster()).toContain('server=Living%20Room');
+    });
+
+    describe('while sessions cannot be read', () => {
+        const playing = {
+            body: { sessions: [{ ratingKey: '1', title: 'A', type: 'movie', thumb: '/on-now' }] },
+        };
+        const isPlaying = () => decodeURIComponent(poster()).includes('/on-now');
+        beforeEach(async () => {
+            sessions = playing;
+            await startCinema({ nowPlaying: { enabled: true, updateIntervalSeconds: 15 } });
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(isPlaying()).toBe(true);
+        });
+
+        test('one or two failures do not end Now Playing', async () => {
+            sessions = { status: 500 };
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(isPlaying()).toBe(true);
+            sessions = playing;
+            await jest.advanceTimersByTimeAsync(15000);
+            sessions = { status: 502 };
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(isPlaying()).toBe(true);
+        });
+
+        test('three failures in a row do', async () => {
+            sessions = { status: 500 };
+            await jest.advanceTimersByTimeAsync(50000);
+            expect(isPlaying()).toBe(false);
+        });
+
+        test('an answer without sessions ends it at once', async () => {
+            sessions = { body: { sessions: [] } };
+            await jest.advanceTimersByTimeAsync(17000);
+            expect(isPlaying()).toBe(false);
+        });
+    });
+
+    describe('changing the poster', () => {
+        test('the old one stays until the new one has loaded', async () => {
+            await startCinema();
+            const before = poster();
+            images.wait = 8000;
+            win.__posterramaPlayback.next();
+            await jest.advanceTimersByTimeAsync(7000);
+            expect(poster()).toBe(before);
+            await jest.advanceTimersByTimeAsync(2000);
+            expect(poster()).not.toBe(before);
+            expect(poster()).not.toContain('quality=30');
+        });
+
+        test('posters that cannot be loaded are skipped', async () => {
+            await startCinema();
+            const number = () => Number(poster().match(/\/p(\d)/)[1]);
+            const left = (number() + 1) % 5;
+            images.broken = [0, 1, 2, 3, 4].filter(n => n !== left).map(n => `p${n}`);
+            win.__posterramaPlayback.next();
+            await jest.advanceTimersByTimeAsync(10000);
+            expect(number()).toBe(left);
+        });
+
+        test('is asked for no larger than the screen needs', async () => {
+            await startCinema({}, () => {
+                Object.defineProperty(win, 'innerWidth', { value: 1920 });
+                Object.defineProperty(win, 'innerHeight', { value: 1080 });
+            });
+            expect(poster()).toMatch(/&width=720"?\)$/);
+        });
     });
 
     test('the timeline border shows the first session once its script has loaded', async () => {
@@ -381,6 +465,42 @@ describe('screensaver', () => {
         expect(win.document.body.innerHTML).toBe(layers);
     });
 
+    test('the small poster changes once it has loaded, and broken ones are skipped', async () => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div>' +
+                '<div id="poster-wrapper"><div id="poster"></div></div>',
+            { '/image?': image }
+        );
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(5000);
+        const poster = () => win.document.getElementById('poster').style.backgroundImage;
+        const before = poster();
+        expect(before).toContain('/p');
+
+        images.wait = 4000;
+        win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(poster()).toBe(before);
+        await jest.advanceTimersByTimeAsync(3000);
+        const second = poster();
+        expect(second).not.toBe(before);
+        expect(second).not.toContain('quality=30');
+
+        // Only the first poster is left
+        images.wait = 0;
+        const name = before.match(/p\d/)[0];
+        images.broken = ['p0', 'p1', 'p2', 'p3', 'p4'].filter(p => p !== name);
+        for (let i = 0; i < 4 && poster() !== before; i++) {
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+            await jest.advanceTimersByTimeAsync(3000);
+        }
+        expect(poster().match(/p\d/)[0]).toBe(name);
+    });
+
     describe('item details', () => {
         async function show(item) {
             createPage(
@@ -534,6 +654,22 @@ describe('screensaver', () => {
             await startScreen({ clockFormat: '24h' });
             expect(el('time-ampm').textContent).toBe('');
         });
+    });
+
+    test('images are asked for in a few sizes only', () => {
+        createPage('screensaver', '', {});
+        const { sizedImage } = win.PosterramaCore;
+        const url = '/image?server=Plex&path=/p1';
+        expect(sizedImage(url, 194)).toBe(`${url}&width=240`);
+        expect(sizedImage(url, 200)).toBe(sizedImage(url, 239));
+        expect(sizedImage(url, 1920, 1080)).toBe(`${url}&width=1920&height=1080`);
+        win.devicePixelRatio = 2;
+        expect(sizedImage(url, 194)).toBe(`${url}&width=480`);
+        // Too large, unknown, or not from a media server: as it is
+        expect(sizedImage(url, 3000)).toBe(url);
+        expect(sizedImage(url, 0)).toBe(url);
+        expect(sizedImage('/image?url=https://a.test/x.jpg', 194)).not.toContain('width');
+        expect(sizedImage('/local-posterpack?entry=1', 194)).toBe('/local-posterpack?entry=1');
     });
 
     test('the page is only marked as in use after mouse movement or touch', () => {

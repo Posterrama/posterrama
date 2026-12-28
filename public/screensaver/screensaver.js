@@ -21,6 +21,7 @@
             pinnedMediaId: null,
             isTransitioning: false,
             posterToken: 0,
+            loadedPoster: null, // Address of the last small poster that is ready to be shown
             transitionToken: 0,
             loadToken: 0,
             loadingSince: 0,
@@ -65,6 +66,18 @@
         // Quote a URL for use in a CSS url() value
         const cssUrl = url =>
             `url("${String(url).replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+        // Images at the size they are shown on this screen; the poster grows with --content-scale
+        const sized = (url, width, height) =>
+            window.PosterramaCore?.sizedImage
+                ? window.PosterramaCore.sizedImage(url, width, height)
+                : url;
+        const screenImage = url => sized(url, window.innerWidth, window.innerHeight);
+        const smallPoster = url => {
+            const scale = parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
+            );
+            return sized(url, 270 * (scale || 1));
+        };
         const isUsableUrl = url => !!url && url !== 'null' && url !== 'undefined';
         // Small helpers for DOM access
         const $ = sel => document.getElementById(sel);
@@ -114,7 +127,10 @@
                 if (!poster) return;
                 // Ignore a slow full-size image once another poster has been requested
                 const token = ++_state.posterToken;
-                if (url) {
+                if (url && _state.loadedPoster === smallPoster(url)) {
+                    poster.style.backgroundImage = cssUrl(_state.loadedPoster);
+                    poster.style.filter = 'none';
+                } else if (url) {
                     // PROGRESSIVE LOADING: Show thumbnail first for instant feedback
                     const thumbUrl = url.includes('?')
                         ? `${url}&quality=30&width=400`
@@ -128,7 +144,7 @@
                     const fullImg = new Image();
                     fullImg.onload = () => {
                         if (token !== _state.posterToken) return;
-                        poster.style.backgroundImage = cssUrl(url);
+                        poster.style.backgroundImage = cssUrl(fullImg.src);
                         poster.style.filter = 'none';
                     };
                     fullImg.onerror = () => {
@@ -136,7 +152,7 @@
                         // Keep thumbnail, remove blur
                         poster.style.filter = 'none';
                     };
-                    fullImg.src = url;
+                    fullImg.src = smallPoster(url);
                 } else {
                     poster.style.backgroundImage = '';
                 }
@@ -839,7 +855,7 @@
                 // Load the image now, so it is there on time
                 const item = window.mediaQueue[_state.order[position]];
                 const url = [item.backgroundUrl, item.posterUrl].find(isUsableUrl);
-                if (url) new Image().src = url;
+                if (url) new Image().src = screenImage(url);
 
                 // This change replaces the one of our own timer
                 clearInterval(_state.cycleTimer);
@@ -1025,7 +1041,7 @@
                     const loadToken = ++_state.loadToken;
                     _state.loadingSince = Date.now();
                     const img = new Image();
-                    img.onerror = () => {
+                    const skip = () => {
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
                         // Broken image: move on to the next item, but do not loop endlessly
@@ -1039,7 +1055,7 @@
                             });
                         }
                     };
-                    img.onload = () => {
+                    const show = () => {
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1070,7 +1086,7 @@
                             resetLayer(inactive);
 
                             // Prepare inactive background
-                            inactive.style.backgroundImage = cssUrl(nextUrl);
+                            inactive.style.backgroundImage = cssUrl(screenImage(nextUrl));
 
                             // Fast path: first paint or forced immediate
                             if (opts.immediate) {
@@ -1277,7 +1293,26 @@
                             /* noop */
                         }
                     };
-                    img.src = nextUrl;
+                    img.onerror = skip;
+                    img.onload = async () => {
+                        // The small poster changes at the same moment, so it has to be there too.
+                        // The first time it may follow later: there is nothing on screen yet.
+                        const url =
+                            window.appConfig?.showPoster !== false && nextItem?.posterUrl
+                                ? smallPoster(nextItem.posterUrl)
+                                : null;
+                        if (url && $('poster')?.style.backgroundImage) {
+                            const stop = new AbortController();
+                            const timer = setTimeout(() => stop.abort(), 15000);
+                            const loaded = await window.PosterramaCore.loadImage(url, stop.signal);
+                            clearTimeout(timer);
+                            if (loadToken !== _state.loadToken) return;
+                            if (!loaded) return skip();
+                            _state.loadedPoster = url;
+                        }
+                        show();
+                    };
+                    img.src = screenImage(nextUrl);
                 } catch (_) {
                     /* noop */
                 }

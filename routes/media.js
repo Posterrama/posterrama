@@ -2378,6 +2378,27 @@ module.exports = function createMediaRouter({
      *           format: uri
      *           maxLength: 2048
      *         description: Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters.
+     *       - in: query
+     *         name: width
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 4000
+     *         description: Smaller version of about this width, for server+path. Never enlarged. Default is the full size.
+     *       - in: query
+     *         name: height
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 4000
+     *         description: Together with width, the area the image has to cover. Default is 1.5 times the width, as for a poster.
+     *       - in: query
+     *         name: quality
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 100
+     *         description: Image quality. Below 50 gives a small preview.
      *     responses:
      *       200:
      *         description: The requested image.
@@ -2422,6 +2443,7 @@ module.exports = function createMediaRouter({
             // is not allowed never gets an answer from an earlier request.
             const quality = parseInt(req.query.quality, 10) || 100;
             const width = parseInt(req.query.width, 10) || 0;
+            const height = (width && parseInt(req.query.height, 10)) || 0;
             const servers = Array.isArray(config.mediaServers) ? config.mediaServers : [];
             let imageRequest;
             try {
@@ -2439,6 +2461,7 @@ module.exports = function createMediaRouter({
                     imageRequest = buildServerImageRequest(serverConfig, imagePath, {
                         quality,
                         width,
+                        height,
                     });
                 }
             } catch (error) {
@@ -2453,7 +2476,9 @@ module.exports = function createMediaRouter({
             }
 
             // Quality/width are part of the cache key so high-res and low-res are cached separately
-            const qualitySuffix = quality < 50 || width > 0 ? `-q${quality}-w${width}` : '-hires';
+            const heightSuffix = height ? `-h${height}` : '';
+            const qualitySuffix =
+                quality < 50 || width > 0 ? `-q${quality}-w${width}${heightSuffix}` : '-hires';
             const cacheKey = directUrl
                 ? `${directUrl}${qualitySuffix}`
                 : `${serverName}-${imagePath}${qualitySuffix}`;

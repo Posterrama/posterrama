@@ -127,6 +127,54 @@
         return data && Array.isArray(data.results) ? data.results : null;
     };
 
+    // ----- Images -----
+    // A few widths only, so that the caches of the server and the browser stay small
+    const IMAGE_WIDTHS = [240, 360, 480, 720, 1080, 1440, 1920, 2560, 3840];
+
+    /**
+     * The address of an image that is just large enough for the place where it is shown.
+     * Only the own server can deliver other sizes; other addresses stay as they are.
+     * @param {string} url
+     * @param {number} width - Width on the page in CSS pixels
+     * @param {number} [height] - Height it has to cover, for anything else than a 2:3 poster
+     */
+    Core.sizedImage = function sizedImage(url, width, height) {
+        if (!/^\/image\?/.test(url || '') || !/[?&]server=/.test(url)) return url;
+        if (/[?&]width=/.test(url) || !(width > 0)) return url;
+        const step = IMAGE_WIDTHS.find(
+            w => w >= Math.floor(width * (window.devicePixelRatio || 1))
+        );
+        if (!step) return url;
+        if (!height) return `${url}&width=${step}`;
+        const high = Math.ceil((step * height) / width);
+        return high > 4000 ? url : `${url}&width=${step}&height=${high}`;
+    };
+
+    /**
+     * Resolves to true once an image can be shown at once, and to false when it cannot be loaded.
+     * @param {string} url
+     * @param {AbortSignal} [signal] - To stop waiting
+     */
+    Core.loadImage = async function loadImage(url, signal) {
+        try {
+            // Without the image the server sends a replacement, which looks fine to an <img>
+            if (/^\/image\?/.test(url)) {
+                const res = await fetch(url, { signal });
+                if (!res.ok || /fallback-poster/.test(res.url)) return false;
+                await res.blob();
+            }
+            return await new Promise(resolve => {
+                const img = new Image();
+                if (signal) signal.addEventListener('abort', () => resolve(false));
+                img.onload = () => resolve(true);
+                img.onerror = () => resolve(false);
+                img.src = url;
+            });
+        } catch (_) {
+            return false;
+        }
+    };
+
     // Marks the body while somebody uses a mouse or touches the screen, so that buttons can stay
     // hidden on an unattended display
     Core.trackPointer = function trackPointer() {

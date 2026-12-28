@@ -253,24 +253,6 @@ export async function startScreensaver() {
             return;
         }
 
-        // Preload first poster for better LCP (Largest Contentful Paint)
-        try {
-            if (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) {
-                const firstPoster = window.mediaQueue[0];
-                const posterUrl = firstPoster?.posterUrl || firstPoster?.poster_path;
-
-                if (posterUrl) {
-                    // Create hidden image to trigger browser preload with high priority
-                    const preloadImg = new Image();
-                    preloadImg.fetchPriority = 'high';
-                    preloadImg.src = posterUrl;
-                    // No need to wait - browser will cache it
-                }
-            }
-        } catch (_) {
-            // Preload is optional performance optimization
-        }
-
         // Initialize burn-in prevention (loads dynamically if enabled)
         try {
             const { initBurnInPrevention } = await import('./display-mode-init.js');

@@ -2777,7 +2777,7 @@
                 media.thumbnail_url ||
                 '';
             if (posterUrl) {
-                root.style.setProperty('--cinema-poster-url', cssUrl(posterUrl));
+                root.style.setProperty('--cinema-poster-url', cssUrl(posterForScreen(posterUrl)));
 
                 // Extract dominant color if not provided
                 // Also extract if ton-sur-ton is enabled (for frame color)
@@ -3281,6 +3281,7 @@
                 currentlyUpdating: currentMedia?.title,
             });
             pendingUpdate = media;
+            if (posterWait) posterWait.abort();
             return;
         }
 
@@ -3288,8 +3289,10 @@
         isUpdateInProgress = true;
         lastUpdateTime = now;
 
+        let shown = true;
         try {
-            await performCinemaDisplayUpdate(media, updateId);
+            shown = (await performCinemaDisplayUpdate(media, updateId)) !== false;
+            if (shown) skippedPosters = 0;
         } finally {
             // Release the lock
             isUpdateInProgress = false;
@@ -3304,8 +3307,33 @@
                 });
                 // Use setTimeout to avoid deep call stacks
                 setTimeout(() => updateCinemaDisplay(nextMedia), 50);
+            } else if (!shown && ++skippedPosters <= 5) {
+                // On to the next one. After five the server has a problem: wait for the usual moment.
+                setTimeout(() => stepPoster(), 1000);
+            } else if (!shown) {
+                skippedPosters = 0;
             }
         }
+    }
+
+    let skippedPosters = 0; // How many in a row could not be loaded
+    let stepPoster = () => showNextPoster(); // The way the posters are going: forward or back
+
+    let posterWait = null; // Stops waiting for a slow poster
+    async function loadPoster(url) {
+        posterWait = new AbortController();
+        const timer = setTimeout(() => posterWait.abort(), 30000);
+        try {
+            return await window.PosterramaCore.loadImage(url, posterWait.signal);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // The poster at the size it can get on this screen
+    function posterForScreen(url) {
+        const width = Math.min(window.innerWidth, window.innerHeight / 1.5);
+        return window.PosterramaCore ? window.PosterramaCore.sizedImage(url, width) : url;
     }
 
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
@@ -3315,6 +3343,18 @@
             title: media?.title,
             key: media?.key,
         });
+
+        // Keep the poster on screen until the next one has loaded
+        const onScreen = document.getElementById('poster')?.style.backgroundImage;
+        let loadedPoster = false;
+        if (onScreen && media?.posterUrl) {
+            loadedPoster = await loadPoster(posterForScreen(media.posterUrl));
+            // Something else was asked for in the meantime
+            if (pendingUpdate) return true;
+            // Skip a poster that cannot be loaded, unless it has to be this one
+            if (!loadedPoster && mediaQueue.includes(media) && !nowPlayingActive && !isPinned)
+                return false;
+        }
 
         log('Updating cinema display', media);
 
@@ -3417,7 +3457,7 @@
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
         if (posterEl && media && media.posterUrl) {
-            const url = media.posterUrl;
+            const url = posterForScreen(media.posterUrl);
 
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
@@ -3443,9 +3483,9 @@
 
             // An empty filter leaves the filter of the overlay effect (sepia, VHS, ...) in place
             // Show low-quality thumbnail immediately (skip blur when motion poster is active)
-            const thumbUrl = url.includes('?')
-                ? `${url}&quality=30&width=400`
-                : `${url}?quality=30&width=400`;
+            const thumbUrl = media.posterUrl.includes('?')
+                ? `${media.posterUrl}&quality=30&width=400`
+                : `${media.posterUrl}?quality=30&width=400`;
             posterSampleUrl = thumbUrl;
 
             debug(`Cinema Update #${updateId} THUMBNAIL loading`, {
@@ -3454,8 +3494,8 @@
                 title: media.title,
             });
 
-            posterEl.style.backgroundImage = cssUrl(thumbUrl);
-            if (!motionUrl) {
+            posterEl.style.backgroundImage = cssUrl(loadedPoster ? url : thumbUrl);
+            if (!motionUrl && !loadedPoster) {
                 posterEl.style.filter = 'blur(3px)';
                 posterEl.style.transition = 'filter 0.5s ease-out';
             } else {
@@ -4341,6 +4381,7 @@
                 currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
             }
             const nextMedia = mediaQueue[currentMediaIndex];
+            stepPoster = showNextPoster;
 
             debug('showNextPoster called', {
                 index: currentMediaIndex,
@@ -4375,6 +4416,7 @@
 
             currentMediaIndex = (currentMediaIndex - 1 + mediaQueue.length) % mediaQueue.length;
             const prevMedia = mediaQueue[currentMediaIndex];
+            stepPoster = showPreviousPoster;
 
             debug('showPreviousPoster called', {
                 index: currentMediaIndex,
@@ -4427,6 +4469,7 @@
     async function fetchPlexSessions() {
         try {
             if (Date.now() < nowPlayingBackoff.plexDisabledUntil) return [];
+            // null: no answer, which says nothing about what is playing
             const res = await fetch('/api/plex/sessions', {
                 cache: 'no-cache',
                 headers: { 'Cache-Control': 'no-cache' },
@@ -4441,7 +4484,7 @@
                 }
                 return [];
             }
-            if (!res.ok) return [];
+            if (!res.ok) return null;
             const data = await res.json();
 
             // Cache server name for image proxy URLs
@@ -4454,7 +4497,7 @@
             return sessions.map(s => ({ ...s, _source: 'plex' }));
         } catch (e) {
             error('Failed to fetch Plex sessions', e);
-            return [];
+            return null;
         }
     }
 
@@ -4476,7 +4519,7 @@
                 }
                 return [];
             }
-            if (!res.ok) return [];
+            if (!res.ok) return null;
             const data = await res.json();
 
             // Cache server name for image proxy URLs
@@ -4488,8 +4531,17 @@
             return data?.sessions || [];
         } catch (e) {
             error('Failed to fetch Jellyfin / Emby sessions', e);
-            return [];
+            return null;
         }
+    }
+
+    // One failed request does not end Now Playing: until the third in a row the last answer counts
+    const lastSessions = { plex: [], jellyfin: [] };
+    const sessionFailures = { plex: 0, jellyfin: 0 };
+    function bridgeFailure(source, sessions) {
+        sessionFailures[source] = sessions ? 0 : sessionFailures[source] + 1;
+        if (sessions || sessionFailures[source] >= 3) lastSessions[source] = sessions || [];
+        return lastSessions[source];
     }
 
     /**
@@ -4499,8 +4551,8 @@
     async function fetchAllSessions() {
         // Fetch from both sources in parallel
         const [plexSessions, jellyfinSessions] = await Promise.all([
-            fetchPlexSessions(),
-            fetchJellyfinSessions(),
+            fetchPlexSessions().then(list => bridgeFailure('plex', list)),
+            fetchJellyfinSessions().then(list => bridgeFailure('jellyfin', list)),
         ]);
 
         // Combine sessions

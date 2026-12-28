@@ -429,15 +429,6 @@
                 if (!items) return null;
                 if (!items.length) return false;
 
-                // OPTIMIZATION: Preload first 10 posters immediately for instant display
-                items.slice(0, 10).forEach((item, i) => {
-                    const posterUrl = item?.posterUrl || item?.poster_path;
-                    if (posterUrl) {
-                        const img = new Image();
-                        img.fetchPriority = i < 3 ? 'high' : 'low';
-                        img.src = posterUrl;
-                    }
-                });
                 window.mediaQueue = items;
                 return true;
             }

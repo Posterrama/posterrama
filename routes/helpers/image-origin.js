@@ -133,10 +133,11 @@ function authHeaders(server) {
  *
  * @param {object} server - Entry from config.mediaServers
  * @param {string} imagePath - Path (and query) as stored in the item
- * @param {{quality?: number, width?: number}} size - Requested size; default is full quality
+ * @param {{quality?: number, width?: number, height?: number}} size - Requested size; default is
+ *   full quality. The image covers this size; without a height it is taken for a 2:3 poster.
  * @returns {{url: string, headers: object, insecure: boolean}}
  */
-function buildServerImageRequest(server, imagePath, { quality = 100, width = 0 } = {}) {
+function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, height = 0 } = {}) {
     const incomplete = { plex: 'plexIncomplete', jellyfin: 'jellyfinIncomplete' };
     if (!IMAGE_PATHS[server.type]) {
         throw new ImageProxyError('unsupportedServer', 'Unsupported server type', {
@@ -183,15 +184,20 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0 }
         target = new URL(`${base.basePath}/photo/:/transcode`, base.origin);
         target.search = new URLSearchParams({
             width: String(thumbWidth),
-            height: String(Math.round(thumbWidth * 1.5)), // Poster aspect ratio
+            height: String(height || Math.round(thumbWidth * 1.5)), // Poster aspect ratio
             minSize: '1',
             upscale: '0',
             url: serverPath + url.search,
         }).toString();
     } else if (server.type === 'jellyfin') {
+        // Jellyfin has no "cover": on a high screen a 16:9 background has to be wider than the screen
+        const coverWidth = Math.max(
+            width || 400,
+            height === width ? 0 : Math.min(4000, Math.round((height * 16) / 9))
+        );
         const defaults = fullQuality
             ? { maxWidth: 1000, maxHeight: 1500, quality: 100 }
-            : { maxWidth: width || 400, quality: Math.max(quality, 50) };
+            : { maxWidth: coverWidth, quality: Math.max(quality, 50) };
         const present = new Set([...url.searchParams.keys()].map(k => k.toLowerCase()));
         for (const [key, value] of Object.entries(defaults)) {
             if (!present.has(key.toLowerCase())) url.searchParams.set(key, String(value));

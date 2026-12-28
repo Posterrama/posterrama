@@ -163,8 +163,8 @@ self.addEventListener('fetch', event => {
 
                     return fetch(request)
                         .then(networkResponse => {
-                            // Only cache successful responses
-                            if (networkResponse.ok) {
+                            // Only cache successful responses, not the replacement for a missing image
+                            if (networkResponse.ok && !networkResponse.redirected) {
                                 const responseClone = networkResponse.clone();
                                 return safeCachePut(
                                     cache,
