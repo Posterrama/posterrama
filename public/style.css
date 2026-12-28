@@ -54,6 +54,7 @@ img.lazy-error {
     --text-color-strong: rgba(255, 255, 255, 0.85);
 
     /* UI Scaling variables - defaults to 1 (100%) */
+    --screen-scale: 1; /* Above 1920x1080: how much larger the screen is. Part of the three below */
     --content-scale: 1;
     --clearlogo-scale: 1;
     --clock-scale: 1;
@@ -214,8 +215,8 @@ body {
 /* --- Widgets (Clock & ClearLogo) --- */
 #clock-widget-container {
     position: fixed;
-    top: 30px;
-    left: 50px; /* Align with poster and controls margin */
+    top: calc(30px * var(--screen-scale));
+    left: calc(50px * var(--screen-scale)); /* Align with poster and controls margin */
     z-index: 10;
     display: none; /* Hide by default to prevent FOUC */
 }
@@ -241,8 +242,8 @@ body {
 
 #clearlogo-container {
     position: fixed;
-    top: 30px;
-    right: 40px;
+    top: calc(30px * var(--screen-scale));
+    right: calc(40px * var(--screen-scale));
     z-index: 10;
     max-width: 250px;
     max-height: 120px;
@@ -266,8 +267,9 @@ body {
 #info-container {
     position: fixed;
     bottom: 0px;
-    left: 50px;
-    right: 50px; /* Use right instead of fixed width for better responsiveness */
+    left: calc(50px * var(--screen-scale));
+    /* Use right instead of fixed width for better responsiveness */
+    right: calc(50px * var(--screen-scale));
     top: 50px; /* Add top constraint to prevent overflow at top */
     max-width: none; /* Remove max-width constraint */
     display: flex;
@@ -280,13 +282,18 @@ body {
         opacity 0.8s ease-out,
         transform 0.8s ease-out;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-    padding-bottom: 50px;
+    padding-bottom: calc(50px * var(--screen-scale));
     overflow: visible; /* Allow shadows to be visible */
 }
 
 #info-container.visible {
     opacity: 1;
     transform: translateY(0);
+}
+
+/* No empty frame while the display waits for the server */
+.is-waiting #info-container {
+    visibility: hidden;
 }
 
 #poster-wrapper {
@@ -551,8 +558,8 @@ body[data-mode='screensaver'] #pr-setup-btn {
     }
 
     body.screensaver-mode #poster-wrapper {
-        padding-left: 20px !important;
-        margin-left: -10px !important;
+        padding-left: calc(20px * var(--screen-scale)) !important;
+        margin-left: calc(-10px * var(--screen-scale)) !important;
     }
 
     #poster {
@@ -573,7 +580,8 @@ body[data-mode='screensaver'] #pr-setup-btn {
     /* Poster layers are hidden, no screensaver specific rules needed */
 
     #text-wrapper {
-        padding-left: calc(30px * var(--content-scale)) !important; /* Extra space for shadow */
+        /* Extra space for shadow. The screen scale is applied again by the transform. */
+        padding-left: calc(30px * var(--content-scale) / var(--screen-scale)) !important;
     }
 }
 
@@ -650,6 +658,7 @@ body[data-mode='screensaver'] #pr-setup-btn {
     #title {
         /* min, ideal, max - smaller for mobile */
         font-size: clamp(1.1rem, 4vw, 1.4rem);
+        overflow-wrap: anywhere; /* A very long word does not fit next to the poster */
         line-height: 1.1;
         margin-bottom: 4px; /* Compact spacing */
     }
@@ -732,8 +741,11 @@ body[data-mode='screensaver'] #pr-setup-btn {
         max-width: max(33vw, min(560px, 50vw)) !important;
         /* Whatever the scale, end at the edge of the screen (this width is scaled as well) */
         max-width: min(
-            max(33vw, min(560px, 50vw)),
-            calc((100vw - 110px - 220px * var(--content-scale)) / var(--content-scale))
+            max(33vw / var(--screen-scale), min(560px, 50vw / var(--screen-scale))),
+            calc(
+                (100vw - 110px * var(--screen-scale) - 220px * var(--content-scale)) /
+                    var(--content-scale)
+            )
         ) !important;
         word-wrap: break-word !important;
     }

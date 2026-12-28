@@ -1,6 +1,7 @@
 const request = require('supertest');
 const express = require('express');
 const { errorHandler, notFoundHandler } = require('../../middleware/errorHandler');
+const { requestLimiter } = require('../../middleware/rateLimiter');
 const { ApiError } = require('../../utils/errors');
 
 describe('Error Handler Middleware', () => {
@@ -40,7 +41,7 @@ describe('Error Handler Middleware', () => {
 
     describe('notFoundHandler', () => {
         it('should return 404 for unknown routes', done => {
-            app.use(notFoundHandler);
+            app.use(requestLimiter, notFoundHandler);
 
             request(app).get('/unknown-route').expect(404, done);
         });

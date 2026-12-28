@@ -1,4 +1,7 @@
+const path = require('path');
 const logger = require('../utils/logger');
+
+const NOT_FOUND_PAGE = path.join(__dirname, '..', 'public', 'not-found.html');
 
 function toErrorCode(err, statusCode) {
     if (err && typeof err.code === 'string' && err.code.trim()) return err.code.trim();
@@ -207,28 +210,34 @@ function notFoundHandler(req, res, _next) {
     const requestId = req.requestId || res.locals.requestId || 'unknown';
     const timestamp = new Date().toISOString();
     const method = req.method;
-    const path = req.path;
+    const requested = req.path;
 
     // Log the 404
-    logger.warn(`Route ${method} ${path} not found`, {
+    logger.warn(`Route ${method} ${requested} not found`, {
         ip: req.ip,
         method,
-        path,
+        path: requested,
         requestId,
-        stack: new Error(`Route ${method} ${path} not found`).stack,
+        stack: new Error(`Route ${method} ${requested} not found`).stack,
         statusCode: 404,
         timestamp,
         userAgent: req.get('User-Agent'),
     });
 
+    // Somebody who mistypes an address in a browser gets a page, programs get JSON
+    const isPage = ['GET', 'HEAD'].includes(method) && !/^\/api(\/|$)/.test(requested);
+    if (isPage && req.accepts(['json', 'html']) === 'html') {
+        return res.status(404).sendFile(NOT_FOUND_PAGE, { cacheControl: false });
+    }
+
     // Build response with suggestions
-    const suggestions = findSimilarEndpoints(path);
+    const suggestions = findSimilarEndpoints(requested);
 
     const errorResponse = {
         error: 'Not Found',
         code: 'not_found',
         timestamp,
-        path,
+        path: requested,
         method,
         requestId,
     };

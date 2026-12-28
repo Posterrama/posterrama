@@ -211,17 +211,16 @@ describe('MQTT Command Routing', () => {
 
     describe('Command Validation', () => {
         test('ignores commands to non-existent devices', async () => {
+            const commandHandler = jest.fn();
+            capabilityRegistry.get.mockReturnValueOnce({ id: 'playback.pause', commandHandler });
             mockDeviceStore.getById.mockReturnValueOnce(null);
 
             const topic = 'posterrama/device/unknown-device/command/playback.pause';
-            const payload = {};
-
-            mockClient.simulateMessage(topic, JSON.stringify(payload));
-
+            mockClient.simulateMessage(topic, '{}');
             await new Promise(resolve => setTimeout(resolve, 50));
 
-            // Command should not be routed if device doesn't exist
-            // (this depends on mqttBridge implementation)
+            expect(mockDeviceStore.getById).toHaveBeenCalledWith('unknown-device');
+            expect(commandHandler).not.toHaveBeenCalled();
         });
 
         test('logs warning for invalid capability', async () => {

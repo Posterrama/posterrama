@@ -8,6 +8,18 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 (function () {
     'use strict';
 
+    // Images at the size they are shown here
+    const sized = (url, width, height) =>
+        window.PosterramaCore?.sizedImage
+            ? window.PosterramaCore.sizedImage(url, width, height)
+            : url;
+    const isPortraitScreen = () => window.innerHeight > window.innerWidth;
+    const screenImage = url =>
+        sized(url, window.innerWidth, window.innerHeight * (isPortraitScreen() ? 0.35 : 1));
+    // Width of one of the tiles at the bottom: five on a portrait screen, else eight
+    const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
+    const tileImage = url => sized(url, tileWidth(), tileWidth()); // Covers are square
+
     window.ArtistCards = {
         _artistRotationIntervalId: null,
         _albumRotationIntervalId: null,
@@ -127,7 +139,8 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             const startArtistRotation = () => {
                 clearInterval(this._artistRotationIntervalId);
                 this._artistRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused) showNextArtist();
+                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+                        showNextArtist();
                 }, rotationSeconds * 1000);
             };
             startArtistRotation();
@@ -272,7 +285,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Grayscale photo
                     const bluePhoto = document.createElement('img');
-                    bluePhoto.src = photo;
+                    bluePhoto.src = screenImage(photo);
                     bluePhoto.style.cssText = `
                         width: 100%;
                         height: 285%;
@@ -298,7 +311,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Bottom section: Original colors (65%)
                     const originalPhoto = document.createElement('img');
-                    originalPhoto.src = photo;
+                    originalPhoto.src = screenImage(photo);
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -326,7 +339,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Grayscale photo
                     const bluePhoto = document.createElement('img');
-                    bluePhoto.src = photo;
+                    bluePhoto.src = screenImage(photo);
                     bluePhoto.style.cssText = `
                         width: 250%;
                         height: 100%;
@@ -352,7 +365,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                     // Right side: Original colors (60%)
                     const originalPhoto = document.createElement('img');
-                    originalPhoto.src = photo;
+                    originalPhoto.src = screenImage(photo);
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -562,7 +575,8 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             const visibleAlbums = albumsToShow;
             visibleAlbums.forEach((album, idx) => {
                 const albumCover = document.createElement('img');
-                albumCover.src = album.posterUrl || '';
+                albumCover.src = tileImage(album.posterUrl) || '';
+                albumCover.dataset.poster = album.posterUrl || '';
                 albumCover.alt = album.title || '';
 
                 // Calculate width based on number of albums and gaps
@@ -618,7 +632,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 const albumCovers = albumGrid.querySelectorAll('img');
                 const ids = new Set();
                 albumCovers.forEach(img => {
-                    const src = img.getAttribute('src'); // As in posterUrl, not resolved
+                    const src = img.dataset.poster; // As in posterUrl, whatever the size
                     // Extract album identifier from src
                     if (src) ids.add(src);
                 });
@@ -645,7 +659,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     clearInterval(rotationInterval);
                     return;
                 }
-                if (window.__posterramaPaused) return;
+                if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
                 const albumCovers = albumGrid.querySelectorAll('img');
                 if (albumCovers.length === 0) return;
@@ -696,7 +710,8 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                             // Change source and fade in
                             setTimeout(() => {
-                                img.src = nextAlbum.posterUrl || '';
+                                img.src = preload.src;
+                                img.dataset.poster = nextAlbum.posterUrl || '';
                                 img.alt = nextAlbum.title || '';
 
                                 // Reset transform and fade in
@@ -707,7 +722,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                             }, 400);
                         }, idx * 150); // Stagger by 150ms per cover
                     };
-                    preload.src = nextAlbum.posterUrl || '';
+                    preload.src = tileImage(nextAlbum.posterUrl) || '';
                 });
             }, albumRotationSeconds * 1000); // Use configured interval
             this._albumRotationIntervalId = rotationInterval;

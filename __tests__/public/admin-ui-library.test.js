@@ -1,0 +1,544 @@
+/**
+ * Library: saving a source is followed until the titles are there, and nothing about it is silent.
+ */
+const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admin-page');
+
+let library, reading, leave, app, asked;
+const plex = more => ({
+    type: 'plex',
+    name: 'Plex Server',
+    enabled: true,
+    hostname: 'attic',
+    port: 32400,
+    tokenEnvVar: 'PLEX_TOKEN',
+    movieLibraryNames: ['Films'],
+    showLibraryNames: ['Series'],
+    ...more,
+});
+const LIBRARIES = [
+    { name: 'Films', type: 'movie', itemCount: 925 },
+    { name: 'Series', type: 'show', itemCount: 40 },
+];
+const titles = n =>
+    Array.from({ length: n }, (_, i) => ({ title: `Paper ${i}`, type: 'movie', source: 'plex' }));
+
+/** Opens a part of Library with these settings; `answers` changes what the server says */
+const open = async (part, config, answers = {}, env = { PLEX_TOKEN: true }) => {
+    asked = serve({
+        '/get-media': { body: titles(3) },
+        '/health': { body: { uptime: 0 } },
+        '/api/admin/config': (sent, method) => (method === 'POST' ? {} : { config, env }),
+        '/api/admin/plex-libraries': { body: { libraries: LIBRARIES } },
+        '/api/admin/plex-server-status': { body: { connected: true, serverName: 'Attic' } },
+        '/api/admin/test-': { body: { success: true } },
+        '/api/admin/filter-preview': { body: { counts: { plex: 12, jellyfin: 12 } } },
+        '/api/': { body: {} },
+        ...answers,
+    });
+    app = { go: jest.fn(), title: jest.fn(), badge() {} };
+    const root = document.getElementById('main');
+    const view = await library.show(root, app, part ? [part] : []);
+    leave = view.leave;
+    await flush();
+    return view;
+};
+const at = key => document.querySelector(`#main [data-key="${key}"]`);
+const find = (text, from = document) =>
+    [...from.querySelectorAll('button')].find(one => one.textContent.trim() === text);
+const dialogs = () => [...document.querySelectorAll('dialog[open]')];
+const press = async (text, from) => {
+    find(text, from).click();
+    await flush();
+};
+const type = (key, text) => {
+    const input = at(key).querySelector('input');
+    input.value = text;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+};
+const save = () => press('Save', document.querySelector('.savebar'));
+const messages = () => [...document.querySelectorAll('.toast .what')].map(one => one.textContent);
+const notes = () => [...document.querySelectorAll('.note:not([hidden])')].map(n => n.textContent);
+const saved = () =>
+    asked
+        .filter(([method, url]) => method === 'POST' && url === '/api/admin/config')
+        .map(([, , sent]) => sent)
+        .pop();
+
+beforeEach(() => {
+    jest.resetModules();
+    const load = openAdmin();
+    library = load('library');
+    reading = load('reading');
+});
+afterEach(() => {
+    for (const one of dialogs()) one.close();
+    leave?.();
+    closeAdmin();
+});
+
+const withRefresh = (config, refresh) => ({
+    '/api/admin/config': (sent, method) =>
+        method === 'POST' ? { mediaRefreshing: true } : { config, env: { PLEX_TOKEN: true } },
+    '/api/admin/refresh-media': refresh,
+});
+
+describe('after saving a source', () => {
+    test('says it is reading, and then how many titles there are, also in the list', async () => {
+        const config = { mediaServers: [plex()] };
+        let ready;
+        await open('plex', config, {
+            ...withRefresh(config, () => new Promise(done => (ready = done))),
+            '/get-media': () => titles(ready === undefined || ready === true ? 3 : 250),
+        });
+        expect(app.title).toHaveBeenCalledWith('library', 'Plex');
+        type('yearFilter', '1999');
+        await save();
+        expect(messages()).toEqual(['Saved. Now reading your library…']);
+        // Something typed in the meantime is not lost
+        type('yearFilter', '2001');
+        ready({ itemCount: 250, available: { movies: 925 }, used: { movies: 250 } });
+        await flush(40);
+        expect(messages()).toEqual(['There are now 250 titles: 250 of 925 films.']);
+        expect(document.querySelector('.side-list').textContent).toContain('250 titles');
+        expect(at('yearFilter').querySelector('input').value).toBe('2001');
+    });
+
+    test('says what could not be reached or found', async () => {
+        const config = { mediaServers: [plex()] };
+        await open(
+            'plex',
+            config,
+            withRefresh(config, () => ({
+                itemCount: 3,
+                failedSources: ['Jellyfin', 'Local Directory'],
+                missingLibraries: [{ server: 'Plex Server', type: 'plex', name: 'Old films' }],
+            }))
+        );
+        type('yearFilter', '1999');
+        await save();
+        await flush(30);
+        expect(messages()).toEqual([
+            'Could not reach Jellyfin and your own files. “Old films” is not found in Plex any more. There are now 3 titles.',
+        ]);
+    });
+
+    test('says when reading failed', async () => {
+        const config = { mediaServers: [plex()] };
+        await open('plex', config, {
+            ...withRefresh(config),
+            '/api/admin/refresh-media': { status: 500, body: { message: 'The disk is full' } },
+        });
+        type('yearFilter', '1999');
+        await save();
+        await flush(30);
+        expect(messages()).toEqual(['Saved, but your library could not be read: The disk is full']);
+    });
+
+    test('an older server that says nothing gives the old message', async () => {
+        await open('plex', { mediaServers: [plex()] });
+        type('yearFilter', '1999');
+        await save();
+        expect(messages()).toEqual(['Saved']);
+        expect(asked.some(([, url]) => url.includes('refresh-media'))).toBe(false);
+    });
+});
+
+test('after a start the titles come by themselves', async () => {
+    let calls = 0;
+    await open(
+        '',
+        { mediaServers: [plex()] },
+        {
+            '/get-media': () => (++calls > 1 ? titles(7) : { status: 'building' }),
+        }
+    );
+    expect(document.querySelector('.side-body').textContent).toContain('Reading your library');
+    await flush(2600);
+    expect(document.querySelector('.side-list').textContent).toContain('7 titles');
+});
+
+describe('libraries and filters that are gone', () => {
+    test('are marked, one press removes them, and it warns when nothing is left', async () => {
+        const gone = plex({ movieLibraryNames: ['Old films'], showLibraryNames: [] });
+        await open('plex', { mediaServers: [gone] });
+        const chip = at('movies').querySelector('.chip.gone');
+        expect(chip.textContent).toContain('not found in Plex any more');
+        expect(notes().join()).toContain('None of the libraries you chose is in Plex any more');
+        chip.click();
+        await flush();
+        expect(at('movies').querySelector('.chip.gone')).toBeNull();
+        expect(notes().join()).not.toContain('None of the libraries');
+        await press('Films925', at('movies'));
+        await save();
+        expect(saved().config.mediaServers[0].movieLibraryNames).toEqual(['Films']);
+    });
+
+    test('nothing is called gone when Plex does not answer', async () => {
+        await open(
+            'plex',
+            { mediaServers: [plex()] },
+            {
+                '/api/admin/plex-libraries': { status: 400, body: { message: 'No answer' } },
+            }
+        );
+        expect(document.querySelector('.chip.gone')).toBeNull();
+        expect(at('movies').querySelector('.chip').textContent).toBe('Films');
+        expect(notes().join()).not.toContain('None of the libraries');
+    });
+
+    test('a genre is only gone when the whole library was looked at', async () => {
+        const config = { mediaServers: [plex({ genreFilter: 'Western,drama' })] };
+        const genres = [{ genre: 'Drama', count: 4 }];
+        await open('plex', config, {
+            '/api/admin/plex-genres-with-counts': { body: { genres, partial: true } },
+        });
+        expect(at('genres').querySelector('.gone')).toBeNull();
+        leave();
+        await open('plex', config, {
+            '/api/admin/plex-genres-with-counts': { body: { genres } },
+        });
+        const gone = [...at('genres').querySelectorAll('.gone')];
+        expect(gone).toHaveLength(1);
+        expect(gone[0].textContent).toContain('Western');
+    });
+});
+
+test('titles without an age rating: asked once a rating is chosen, and saved', async () => {
+    await open(
+        'plex',
+        { mediaServers: [plex()] },
+        {
+            '/api/sources/plex/ratings-with-counts': {
+                body: { data: [{ rating: 'PG', count: 9 }] },
+            },
+        }
+    );
+    expect(at('includeUnrated').hidden).toBe(true);
+    await press('PG9', at('ratings'));
+    expect(at('includeUnrated').hidden).toBe(false);
+    const control = at('includeUnrated').querySelector('[role=switch]');
+    expect(control.getAttribute('aria-checked')).toBe('true');
+    control.click();
+    await flush();
+    await save();
+    expect(saved().config.mediaServers[0]).toMatchObject({
+        ratingFilter: ['PG'],
+        includeUnrated: false,
+    });
+});
+
+describe('how many at a time', () => {
+    test('is said with the numbers of this library, and can be changed', async () => {
+        await open('plex', { mediaServers: [plex()], libraryLimits: { shows: 20 } });
+        expect(notes().join()).toContain('965 titles to choose from.');
+        expect(notes().join()).toContain('300 of 925 films and 20 of 40 series');
+        await press('How many at a time');
+        const [films, series] = dialogs()[0].querySelectorAll('input');
+        expect([films.value, series.value]).toEqual(['300', '20']);
+        films.value = '5';
+        await press('Save', dialogs()[0]);
+        expect(dialogs()[0].querySelector('.error').textContent).toBe('Films: At least 10');
+        films.value = '500';
+        await press('Save', dialogs()[0]);
+        expect(saved().config).toEqual({ libraryLimits: { movies: 500, shows: 20 } });
+    });
+
+    test('is said with all titles', async () => {
+        const counts = { movies: { available: 925, used: 300 }, shows: { available: 0, used: 0 } };
+        await open(
+            '',
+            { mediaServers: [plex()] },
+            {
+                '/get-media': { body: titles(300) },
+                '/api/admin/refresh-media': { body: { libraryCounts: [counts] } },
+            }
+        );
+        await flush();
+        expect(document.querySelector('.side-body').textContent).toContain(
+            'These are 300 of 925 films, picked at random.'
+        );
+    });
+
+    test('in words', () => {
+        const { howMany } = reading;
+        expect(howMany({ movies: 925, shows: 80 }, { movies: 300, shows: 80 })).toBe(
+            '300 of 925 films and 80 series'
+        );
+        expect(howMany({ movies: 1 }, { movies: 1 })).toBe('1 film');
+        expect(howMany(undefined, undefined)).toBe('');
+        expect(
+            reading.outcome({
+                itemCount: 420,
+                libraryCounts: [
+                    { movies: { available: 900, used: 300 }, shows: { available: 0, used: 0 } },
+                    { movies: { available: 25, used: 25 }, shows: { available: 95, used: 95 } },
+                ],
+            }).text
+        ).toBe('There are now 420 titles: 325 of 925 films and 95 series.');
+    });
+});
+
+describe('a first connection', () => {
+    const fresh = { mediaServers: [plex({ enabled: false, hostname: 'your-server-address' })] };
+    const fill = () => {
+        type('hostname', 'attic');
+        type('secret', 'typed-in');
+    };
+
+    test('is turned on by a Connect that works', async () => {
+        await open('plex', fresh, {}, {});
+        fill();
+        await press('Connect');
+        expect(at('enabled').querySelector('[role=switch]').getAttribute('aria-checked')).toBe(
+            'true'
+        );
+        expect(messages().join()).toContain('Plex answers, and is turned on');
+    });
+
+    test('saved without Connect asks whether to use it', async () => {
+        await open('plex', fresh, {}, {});
+        fill();
+        await save();
+        expect(dialogs()[0].textContent).toContain('Plex answers. Use it now?');
+        await press('Use it', dialogs()[0]);
+        expect(saved().config.mediaServers[0]).toMatchObject({ enabled: true, hostname: 'attic' });
+    });
+
+    test('that does not work is saved, not used, and says why', async () => {
+        const answers = { '/api/admin/test-': { status: 400, body: { message: 'Wrong token' } } };
+        await open('plex', fresh, answers, {});
+        fill();
+        await save();
+        expect(dialogs()).toHaveLength(0);
+        expect(saved().config.mediaServers[0].enabled).toBe(false);
+        expect(messages().join()).toContain('Saved, but not in use yet. Wrong token');
+    });
+
+    test('of TMDB asks whether it is for posters too', async () => {
+        await open('tmdb', {}, {}, {});
+        type('secret', 'typed-in');
+        await save();
+        expect(dialogs()[0].textContent).toContain('Show posters from TMDB?');
+        await press('Show them', dialogs()[0]);
+        expect(saved().config.tmdbSource).toMatchObject({ enabled: true, apiKey: 'typed-in' });
+    });
+});
+
+describe('the switches in the list', () => {
+    const turn = async name => {
+        document.querySelector(`[aria-label="Use ${name}"]`).click();
+        await flush();
+    };
+    const TMDB = 'TMDB and streaming';
+
+    test('TMDB off turns both parts off, and on brings back what was on', async () => {
+        const config = {
+            tmdbSource: { enabled: false, apiKey: 'EXISTING_TOKEN' },
+            streamingSources: { enabled: true, netflix: true },
+        };
+        await open('', config);
+        await turn(TMDB);
+        expect(saved().config.streamingSources).toEqual({ enabled: false });
+        expect(saved().config.tmdbSource.enabled).toBe(false);
+        config.streamingSources.enabled = false;
+        leave();
+        await open('', config);
+        await turn(TMDB);
+        expect(saved().config.streamingSources).toEqual({ enabled: true });
+        expect(saved().config.tmdbSource.enabled).toBe(false);
+    });
+
+    test.each(['Plex', 'Your own files'])('%s asks before it restarts', async name => {
+        await open('', { mediaServers: [plex()], localDirectory: { enabled: true } });
+        await turn(name);
+        expect(dialogs()[0].textContent).toContain('Turn off and restart?');
+        await press('Cancel', dialogs()[0]);
+        expect(saved()).toBeUndefined();
+    });
+
+    test('ask before something typed in the open form is lost', async () => {
+        await open('plex', { mediaServers: [plex()], localDirectory: { enabled: true } });
+        type('yearFilter', '1999');
+        await turn('Your own files');
+        expect(dialogs()[0].textContent).toContain('Leave without saving?');
+        await press('Go back', dialogs()[0]);
+        expect(dialogs()).toHaveLength(0);
+        expect(saved()).toBeUndefined();
+        expect(at('yearFilter').querySelector('input').value).toBe('1999');
+    });
+});
+
+describe('announcements', () => {
+    const picture = name => ({
+        name: `${name}.jpg`,
+        title: name,
+        url: `/own-posters/${name}.jpg?v=1`,
+        size: 2048,
+    });
+    const page = () => document.querySelector('.side-body').textContent;
+    const line = () => document.querySelector('.side-list [data-id=announcements]').textContent;
+
+    test('without pictures it says that nothing changes, and it is saved', async () => {
+        await open(
+            'announcements',
+            { ownPosters: { enabled: false, every: 10 } },
+            {
+                '/api/own-posters': { body: { pictures: [] } },
+            }
+        );
+        expect(page()).not.toContain('There are no pictures yet');
+        expect(at('ownPosters.every').hidden).toBe(true);
+        at('ownPosters.enabled').querySelector('[role=switch]').click();
+        await flush();
+        expect(page()).toContain('There are no pictures yet, so nothing changes on your screens');
+        type('ownPosters.every', '25');
+        await save();
+        expect(saved().config || saved()).toMatchObject({
+            ownPosters: { enabled: true, every: 25, order: 'in-turn' },
+        });
+    });
+
+    test('shows the pictures, and deletes one after asking', async () => {
+        let pictures = [picture('House rules'), picture('Cinema night')];
+        await open(
+            'announcements',
+            { ownPosters: { enabled: true, every: 12 } },
+            {
+                '/api/own-posters': (_, method) => {
+                    if (method === 'DELETE') pictures = pictures.slice(1);
+                    return { pictures };
+                },
+            }
+        );
+        expect(line()).toContain('one after every 12 titles');
+        expect(at('ownPosters.order').hidden).toBe(false);
+        const thumbs = () =>
+            [...document.querySelectorAll('.files img')].map(one => one.getAttribute('src'));
+        expect(thumbs()).toEqual(pictures.map(one => one.url));
+
+        document.querySelector('[aria-label="Delete House rules.jpg"]').click();
+        await flush();
+        expect(asked.some(([method]) => method === 'DELETE')).toBe(false);
+        await press('Delete', dialogs()[0]);
+        await flush();
+        expect(asked).toContainEqual(['DELETE', '/api/own-posters/House%20rules.jpg', undefined]);
+        expect(thumbs()).toEqual([picture('Cinema night').url]);
+        // Only a question with more than one
+        expect(at('ownPosters.order').hidden).toBe(true);
+    });
+});
+
+describe('Coming soon, from Radarr and Sonarr', () => {
+    const radarr = more => ({
+        type: 'radarr',
+        enabled: true,
+        url: 'http://attic:7878',
+        apiKey: true,
+        ...more,
+    });
+    const tested = () => asked.filter(([, url]) => url === '/api/admin/test-arr');
+    const connect = async name => {
+        document.querySelector(`#main [aria-label="Connect ${name}"]`).click();
+        await flush();
+    };
+    const isOn = key => at(key).querySelector('[role="switch"]').getAttribute('aria-checked');
+
+    test('connecting turns it on, and saving stores it without restarting', async () => {
+        await open(
+            'coming',
+            {},
+            {
+                '/api/admin/test-arr': { body: { success: true, message: 'Radarr 5.1.0 answers' } },
+            }
+        );
+        type('radarr.url', 'http://attic:7878/');
+        type('radarr.apiKey', 'fresh-key');
+        type('daysAhead', '90');
+        await connect('Radarr');
+        expect(tested()[0][2]).toEqual({
+            type: 'radarr',
+            url: 'http://attic:7878/',
+            insecureHttps: false,
+            apiKey: 'fresh-key',
+        });
+        expect(messages().join()).toContain('Radarr 5.1.0 answers, and is turned on');
+        await save();
+        expect(saved().config).toEqual({
+            comingSoon: {
+                enabled: true,
+                daysAhead: 90,
+                maxItems: 20,
+                sources: [
+                    {
+                        type: 'radarr',
+                        enabled: true,
+                        url: 'http://attic:7878',
+                        insecureHttps: false,
+                        apiKey: 'fresh-key',
+                    },
+                ],
+            },
+        });
+        expect(dialogs()).toEqual([]);
+    });
+
+    test('says what is wrong next to the field, and what the server says', async () => {
+        await open(
+            'coming',
+            {},
+            {
+                '/api/admin/test-arr': {
+                    status: 400,
+                    body: { error: 'This is Radarr, not Sonarr. Is the port right?' },
+                },
+            }
+        );
+        at('sonarr.enabled').querySelector('[role="switch"]').click();
+        await save();
+        expect(saved()).toBeUndefined();
+        expect(at('sonarr.url').textContent).toContain('Type the address of Sonarr first');
+        type('sonarr.url', 'attic:8989');
+        await save();
+        expect(at('sonarr.url').textContent).toContain('starts with http://');
+        type('sonarr.url', 'http://attic:8989');
+        type('sonarr.apiKey', 'k');
+        await connect('Sonarr');
+        expect(messages().join()).toContain('This is Radarr, not Sonarr');
+    });
+
+    test('a stored key stays, and so does a second Radarr', async () => {
+        const second = radarr({ name: 'Second', url: 'http://cellar:7878' });
+        await open('coming', {
+            comingSoon: { enabled: true, daysAhead: 60, maxItems: 20, sources: [radarr(), second] },
+        });
+        expect(isOn('radarr.enabled')).toBe('true');
+        type('maxItems', '5');
+        await save();
+        expect(saved().config.comingSoon).toMatchObject({
+            maxItems: 5,
+            sources: [radarr({ insecureHttps: false }), second],
+        });
+    });
+
+    test('the switch in the list turns all of it off and on again', async () => {
+        const toggle = () =>
+            document.querySelector('.side-list [aria-label="Use Coming soon"]').click();
+        await open('', { comingSoon: { enabled: true, sources: [radarr()] } });
+        toggle();
+        await flush();
+        expect(saved().config.comingSoon).toEqual({ enabled: false, sources: [radarr()] });
+
+        leave();
+        await open('', { comingSoon: { enabled: false, sources: [radarr({ enabled: false })] } });
+        toggle();
+        await flush();
+        expect(saved().config.comingSoon).toEqual({ enabled: true, sources: [radarr()] });
+
+        leave();
+        await open('', {});
+        toggle();
+        await flush();
+        expect(saved()).toBeUndefined();
+        expect(app.go).toHaveBeenCalledWith('library/coming');
+    });
+});

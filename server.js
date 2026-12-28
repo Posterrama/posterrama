@@ -1,5 +1,7 @@
 // First: explains an unsupported Node.js version before a dependency fails on it
 require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
+const { DATA_DIR, CONFIG_FILE, useDataDir } = require('./config/paths');
+useDataDir();
 
 const logger = require('./utils/logger');
 const fs = require('fs');
@@ -65,6 +67,9 @@ const { testServerConnection } = require('./lib/server-test-helpers');
 const {
     refreshPlaylistCache: refreshPlaylistCacheCore,
     onRefresh: onPlaylistRefresh,
+    enableRefreshRetries,
+    stopRefreshRetries,
+    clearPlaylistRefreshInterval,
     schedulePlaylistBackgroundRefresh: schedulePlaylistBackgroundRefreshCore,
     getPlaylistCache,
     isPlaylistRefreshing,
@@ -73,7 +78,7 @@ const {
 } = require('./lib/playlist-cache');
 
 // Force reload environment on startup to prevent PM2 cache issues
-forceReloadEnv(__dirname);
+forceReloadEnv(DATA_DIR);
 
 // Default to production when NODE_ENV is not set.
 // NOTE: This runs AFTER dotenv has loaded .env, so setting NODE_ENV=development in .env still works.
@@ -82,7 +87,7 @@ if (!process.env.NODE_ENV || !String(process.env.NODE_ENV).trim()) {
 }
 
 // Initialize environment (directories, .env, config.json)
-const { imageCacheDir, avatarDir } = initializeEnvironment(__dirname);
+const { imageCacheDir, avatarDir } = initializeEnvironment(DATA_DIR, __dirname);
 
 // Load env-derived configuration AFTER dotenv is loaded
 const env = require('./config/environment');
@@ -104,16 +109,37 @@ logger.info(`[Server] Static files served from: ${publicDir}`);
 // Persist missing media server names before config.json is loaded and validated
 try {
     const { migrateMediaServerNames } = require('./config/media-server-names');
-    if (migrateMediaServerNames(path.join(__dirname, 'config.json'))) {
+    if (migrateMediaServerNames(CONFIG_FILE)) {
         logger.info('[Config Migration] Added missing "name" fields to mediaServers');
     }
 } catch (e) {
     logger.warn('[Config Migration] Could not save updated config:', e.message);
 }
 
+// Only we may read the settings, displays and sessions; a killed process can leave half a file behind
+const {
+    FOLDER_MODE,
+    protectPrivateFiles,
+    removeLeftovers,
+    restrictFile,
+} = require('./utils/privateFiles');
+const fileLocks = require('./utils/fileLocks');
+const { mainAppAddress } = require('./lib/site-proxy-path');
+if (!process.env.JEST_WORKER_ID) {
+    protectPrivateFiles(DATA_DIR, {
+        sessionsDir: process.env.SESSION_DIR || undefined,
+        files: [process.env.DEVICES_STORE_PATH, process.env.PROFILES_STORE_PATH]
+            .filter(Boolean)
+            .map(file => path.resolve(DATA_DIR, String(file))),
+    });
+    const leftovers = removeLeftovers(DATA_DIR);
+    if (leftovers.length) logger.info('[Startup] Removed half-written files', { files: leftovers });
+}
+
 // Import Config class instance (provides methods like getTimeout())
 const config = require('./config/');
-const configJson = require('./config.json');
+const configJson = require(CONFIG_FILE);
+const { getRecoveryNotice } = require('./config/config-recovery');
 
 // Validate configuration at startup (Issue #10: Config Validation Runs Too Late)
 // This ensures invalid configurations are caught before services initialize
@@ -173,10 +199,6 @@ const ASSET_VERSION = pkg.version || '3.0.0';
 
 // --- Fixed hardcoded limits (not user-configurable) ---
 const FIXED_LIMITS = Object.freeze({
-    PLEX_MOVIES: 150,
-    PLEX_SHOWS: 75,
-    JELLYFIN_MOVIES: 150,
-    JELLYFIN_SHOWS: 75,
     TMDB_MOVIES: 100,
     TMDB_TV: 50,
     STREAMING_MOVIES_PER_PROVIDER: 10,
@@ -385,7 +407,12 @@ const autoUpdater = require('./utils/updater');
 // IMPORTANT: Keep test sessions isolated so running Jest on a live install doesn't wipe real sessions.
 const __sessionsDir = process.env.SESSION_DIR
     ? path.resolve(String(process.env.SESSION_DIR))
-    : path.join(__dirname, env.server.nodeEnv === 'test' ? 'sessions-test' : 'sessions');
+    : path.join(DATA_DIR, env.server.nodeEnv === 'test' ? 'sessions-test' : 'sessions');
+try {
+    fs.mkdirSync(__sessionsDir, { recursive: true, mode: FOLDER_MODE });
+} catch (_) {
+    // The store reports it
+}
 const __fileStore = new FileStore({
     path: __sessionsDir, // Sessions will be stored in a stable, absolute directory
     logFn: isDebug ? logger.debug : () => {},
@@ -394,24 +421,24 @@ const __fileStore = new FileStore({
     retries: 3, // Retry file operations up to 3 times
 });
 
+// A session file that is gone or damaged means: not logged in. The browser then gets a new session
+// instead of an error page.
+const __isUnusableSession = err =>
+    !!err &&
+    (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)) || err.name === 'SyntaxError');
+
 if (typeof __fileStore.get === 'function') {
     const __origGet = __fileStore.get.bind(__fileStore);
     __fileStore.get = (sid, cb) => {
+        const done = (err, sess) => {
+            if (!__isUnusableSession(err)) return cb(err, sess);
+            logger.debug?.('[Session] Session file missing or damaged — treating as no session');
+            return cb(null, null);
+        };
         try {
-            __origGet(sid, (err, sess) => {
-                if (err && (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)))) {
-                    // Treat missing session file as no session instead of an error
-                    logger.debug?.(`[Session] ENOENT for sid ${sid} — treating as no session`);
-                    return cb(null, null);
-                }
-                return cb(err, sess);
-            });
+            __origGet(sid, done);
         } catch (e) {
-            if (e && (e.code === 'ENOENT' || /ENOENT/.test(String(e.message)))) {
-                logger.debug?.(`[Session] ENOENT (thrown) for sid ${sid} — treating as no session`);
-                return cb(null, null);
-            }
-            return cb(e);
+            done(e);
         }
     };
 }
@@ -422,23 +449,27 @@ if (typeof __fileStore.get === 'function') {
 if (typeof __fileStore.touch === 'function') {
     const __origTouch = __fileStore.touch.bind(__fileStore);
     __fileStore.touch = (sid, sess, cb) => {
-        const callback = typeof cb === 'function' ? cb : () => {};
+        const done = err => {
+            const callback = typeof cb === 'function' ? cb : () => {};
+            if (!__isUnusableSession(err)) return callback(err);
+            logger.debug?.('[Session] Session file missing or damaged on touch — ignoring');
+            return callback(null);
+        };
         try {
-            __origTouch(sid, sess, err => {
-                if (err && (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)))) {
-                    logger.debug?.(`[Session] ENOENT on touch for sid ${sid} — ignoring`);
-                    return callback(null);
-                }
-                return callback(err);
-            });
+            __origTouch(sid, sess, done);
         } catch (e) {
-            if (e && (e.code === 'ENOENT' || /ENOENT/.test(String(e.message)))) {
-                logger.debug?.(`[Session] ENOENT (thrown) on touch for sid ${sid} — ignoring`);
-                return callback(null);
-            }
-            return callback(e);
+            done(e);
         }
     };
+}
+
+// Session files let whoever can read them in as admin
+if (typeof __fileStore.set === 'function') {
+    const __origSet = __fileStore.set.bind(__fileStore);
+    __fileStore.set = (sid, sess, cb) =>
+        __origSet(sid, sess, (err, saved) => {
+            void restrictFile(path.join(__sessionsDir, `${sid}.json`)).then(() => cb?.(err, saved));
+        });
 }
 
 // Validate session secret BEFORE initializing session middleware (Security Fix: Issue #2)
@@ -704,8 +735,9 @@ app.use('/api', (req, res, next) => {
  *               statusCode: 500
  */
 app.get('/api/v1/config', (req, res) => {
-    req.url = '/get-config';
-    req.originalUrl = '/get-config';
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/get-config${query}`;
+    req.originalUrl = req.url;
     app._router.handle(req, res);
 });
 
@@ -826,8 +858,10 @@ app.get('/api/v1/config', (req, res) => {
  *               statusCode: 500
  */
 app.get('/api/v1/media', (req, res) => {
-    req.url = '/get-media';
-    req.originalUrl = '/get-media';
+    // With its query, or the cache mixes up the answers for different questions
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/get-media${query}`;
+    req.originalUrl = req.url;
     app._router.handle(req, res);
 });
 
@@ -1074,6 +1108,8 @@ const frontendPagesRouter = createFrontendPagesRouter({
     logger,
     publicDir,
     getConfig: () => config,
+    hasMedia: () => (getPlaylistCache().cache || []).length > 0,
+    ipAddress: serverIPAddress,
 });
 app.use('/', frontendPagesRouter);
 
@@ -1169,6 +1205,7 @@ app.use(userContextMiddleware);
 // Input Validation Middleware and Endpoints
 const {
     createValidationMiddleware,
+    validateConfigBody,
     validateGetConfigQuery,
     validateGetMediaQuery,
     validateImageQuery,
@@ -1204,6 +1241,9 @@ app.use(
         getSource: () => (config.localDirectory?.enabled ? localDirectorySource : null),
     })
 );
+
+// Pictures of the owner that come by once every so many titles
+app.use(require('./routes/own-posters')({ config, isAuthenticated, asyncHandler, cacheManager }));
 
 /**
  * Stream assets from a folder-based local "pack" (used for motion posterpacks).
@@ -1827,6 +1867,7 @@ app.post(
             const plexServer = serverOf('plex');
             const jellyfinServer = serverOf('jellyfin');
             const { countPlexTitles, countJellyfinTitles } = require('./utils/filter-count');
+            const rtMinScore = Number(/** @type {any} */ (config).rottenTomatoesMinimumScore) || 0;
 
             const [plexCount, jfCount] = await Promise.all([
                 plexServer
@@ -1834,6 +1875,7 @@ app.post(
                           countPlexTitles(plexServer, plex, filtersPlex, {
                               getClient: getPlexClient,
                               getLibraries: getPlexLibraries,
+                              rtMinScore,
                           }),
                           timeoutMs,
                           'plex'
@@ -1844,9 +1886,7 @@ app.post(
                           countJellyfinTitles(jellyfinServer, jellyfin, filtersJellyfin, {
                               getClient: getJellyfinClient,
                               getLibraries: getJellyfinLibraries,
-                              rtMinScore:
-                                  Number(/** @type {any} */ (config).rottenTomatoesMinimumScore) ||
-                                  0,
+                              rtMinScore,
                           }),
                           timeoutMs,
                           'jellyfin'
@@ -1902,7 +1942,7 @@ app.post(
  * /api/v1/admin/config/validate:
  *   post:
  *     summary: Validate configuration data
- *     description: Validates configuration object against schema and returns sanitized data
+ *     description: Checks a configuration the way saving and starting do, and returns sanitized data
  *     tags: ['Validation']
  *     requestBody:
  *       required: true
@@ -1910,7 +1950,11 @@ app.post(
  *         application/json:
  *           schema:
  *             type: object
- *             description: Configuration object to validate
+ *             required: [config]
+ *             properties:
+ *               config:
+ *                 type: object
+ *                 description: Configuration object to validate
  *     responses:
  *       200:
  *         description: Configuration is valid
@@ -1935,18 +1979,13 @@ app.post(
  *             schema:
  *               $ref: '#/components/schemas/StandardErrorResponse'
  */
-app.post(
-    '/api/v1/admin/config/validate',
-    express.json(),
-    createValidationMiddleware(schemas.config, 'body'),
-    (req, res) => {
-        res.json({
-            success: true,
-            message: 'Configuration is valid',
-            sanitized: req.body,
-        });
-    }
-);
+app.post('/api/v1/admin/config/validate', express.json(), validateConfigBody, (req, res) => {
+    res.json({
+        success: true,
+        message: 'Configuration is valid',
+        sanitized: req.body,
+    });
+});
 
 /**
  * @swagger
@@ -2181,14 +2220,13 @@ app.use('/', profilePhotoRouter);
 // Helper functions for admin endpoints that use ratings utilities
 const ratingsUtil = require('./utils/ratings');
 
-async function getJellyfinQualitiesWithCounts(serverConfig, fullScan = false) {
+async function getJellyfinQualitiesWithCounts(serverConfig) {
     return ratingsUtil.getJellyfinQualitiesWithCounts({
         serverConfig,
         getJellyfinClient,
         getJellyfinLibraries,
         isDebug,
         logger,
-        fullScan,
     });
 }
 
@@ -2226,6 +2264,10 @@ const adminConfigRouter = createAdminConfigRouter({
     writeEnvFile,
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
+    refreshMedia: () => {
+        clearMediaCounts();
+        return refreshPlaylistCache({ reason: 'settings' });
+    },
     wsHub,
     cacheManager,
     apiCache,
@@ -2234,6 +2276,8 @@ const adminConfigRouter = createAdminConfigRouter({
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
+    getOwnPorts: () =>
+        runningServers.map(one => /** @type {any} */ (one.address())?.port).filter(Boolean),
     serverIPAddress,
     port,
 });
@@ -2699,17 +2743,37 @@ if (isDebug) {
 // Browser error reports
 app.use(require('./routes/telemetry')());
 
-// Cached /get-media answers describe the previous playlist
-onPlaylistRefresh(() => apiCache.clear());
+/** Forget the counts that the admin shows with the libraries and filters */
+function clearMediaCounts() {
+    adminFilterPreviewCache.clear();
+    // @ts-ignore - Custom method on router
+    adminConfigRouter.clearLibrariesCache();
+    // @ts-ignore - Custom method on router
+    publicApiRouter.clearRatings().catch(error => {
+        logger.warn('Could not drop the stored age ratings', { error: error?.message });
+    });
+}
+
+onPlaylistRefresh(({ reason, changed }) => {
+    // Cached /get-media answers describe the previous playlist
+    apiCache.clear();
+    clearMediaCounts();
+    // Screens look for new titles once per refresh interval. Do not let them wait that long when
+    // the admin chose other titles, or when a source that was away is back.
+    if (reason === 'settings' || reason === 'manual' || (reason === 'retry' && changed)) {
+        wsHub.broadcast({ kind: 'media-updated', payload: {} });
+    }
+});
 
 // --- Main Data Aggregation ---
 
 /**
  * Legacy wrapper for getPlaylistMedia that injects dependencies.
  * This maintains backward compatibility while using the extracted module.
+ * @param {{onlyFailed?: boolean}} [options] - onlyFailed: read only the sources that failed
  * @returns {Promise<Array>} Array of media items from all sources
  */
-async function getPlaylistMediaWrapper() {
+async function getPlaylistMediaWrapper({ onlyFailed = false } = {}) {
     // @ts-ignore - Returns {media, errors} object, not array
     return getPlaylistMedia({
         config,
@@ -2718,14 +2782,17 @@ async function getPlaylistMediaWrapper() {
         localDirectorySource,
         logger,
         isDebug,
+        onlyFailed,
     });
 }
 
 /**
  * Wrapper for refreshPlaylistCache that injects dependencies.
+ * @param {{reason?: 'refresh'|'settings'|'manual'|'retry'}} [options]
  */
-async function refreshPlaylistCache() {
+async function refreshPlaylistCache({ reason = 'refresh' } = {}) {
     return refreshPlaylistCacheCore({
+        reason,
         getPlaylistMediaWrapper,
         shuffleArray,
         totalCap: FIXED_LIMITS.TOTAL_CAP,
@@ -2739,7 +2806,7 @@ function schedulePlaylistBackgroundRefresh() {
     return schedulePlaylistBackgroundRefreshCore({
         // @ts-ignore - Config.backgroundRefreshMinutes exists at runtime
         intervalMinutes: config.backgroundRefreshMinutes,
-        refreshCallback: refreshPlaylistCache,
+        refreshCallback: () => refreshPlaylistCache(),
     });
 }
 
@@ -2903,7 +2970,7 @@ app.use('/', adminObservableRouter);
 const createConfigBackupsRouter = require('./routes/config-backups');
 const { createRestorePreparer } = require('./lib/apply-restored-file');
 const prepareRestore = createRestorePreparer({
-    rootDir: __dirname,
+    rootDir: DATA_DIR,
     config,
     logger,
     clearCaches: () => {
@@ -2913,11 +2980,7 @@ const prepareRestore = createRestorePreparer({
         invalidateJellyfinClient();
     },
     schedulePlaylistRefresh: schedulePlaylistBackgroundRefresh,
-    refreshPlaylist: () => {
-        // A refresh that already runs still uses the old settings
-        if (isPlaylistRefreshing()) resetRefreshState();
-        return refreshPlaylistCache();
-    },
+    refreshPlaylist: () => refreshPlaylistCache({ reason: 'settings' }),
     restartMqtt: restartMqttBridge,
     reloadDisplays: () =>
         wsHub.broadcast({ kind: 'command', type: 'core.mgmt.reload', payload: {} }),
@@ -3864,6 +3927,23 @@ app.post(
  *                 uptimeSeconds:
  *                   type: integer
  *                   example: 183600
+ *                 configRecovery:
+ *                   type: object
+ *                   description: Only present when config.json was damaged at startup and the settings were restored from a backup
+ *                   properties:
+ *                     recoveredAt:
+ *                       type: string
+ *                       format: date-time
+ *                     restoredFrom:
+ *                       type: string
+ *                       example: "config.json.backup"
+ *                     backupDate:
+ *                       type: string
+ *                       format: date-time
+ *                     damagedFile:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "config.json.damaged-20260101-020000"
  */
 app.get(
     '/api/admin/status',
@@ -3887,7 +3967,7 @@ app.get(
             // Check database connection (file system access)
             let databaseStatus = 'disconnected';
             try {
-                await fsp.access(path.join(__dirname, 'sessions'), fs.constants.F_OK);
+                await fsp.access(path.join(DATA_DIR, 'sessions'), fs.constants.F_OK);
                 databaseStatus = 'connected';
             } catch (e) {
                 databaseStatus = 'error';
@@ -3897,8 +3977,8 @@ app.get(
             let cacheStatus = 'inactive';
             try {
                 // Check if cache directory exists and is accessible
-                const cacheDir = path.join(__dirname, 'cache');
-                const imageCacheDir = path.join(__dirname, 'image_cache');
+                const cacheDir = path.join(DATA_DIR, 'cache');
+                const imageCacheDir = path.join(DATA_DIR, 'image_cache');
 
                 await fsp.access(cacheDir, fs.constants.F_OK);
                 await fsp.access(imageCacheDir, fs.constants.F_OK);
@@ -3921,7 +4001,7 @@ app.get(
             // Get disk space
             let diskUsage = { available: 'Unknown', status: 'info' };
             try {
-                const stats = await fsp.statfs(__dirname);
+                const stats = await fsp.statfs(DATA_DIR);
                 const totalSpace = stats.bavail * stats.bsize;
                 const totalSpaceGB = (totalSpace / 1024 ** 3).toFixed(1);
                 const totalSpaceNum = parseFloat(totalSpaceGB);
@@ -3955,6 +4035,8 @@ app.get(
                 },
                 uptime: uptimeString,
                 uptimeSeconds: uptimeSeconds,
+                // Only there when the settings had to come from a backup at this start
+                configRecovery: getRecoveryNotice() || undefined,
             };
 
             res.json(statusData);
@@ -4328,6 +4410,8 @@ app.post(
  *                   type: string
  *       400:
  *         description: Update already in progress or invalid request
+ *       409:
+ *         description: Posterrama runs in a container, where the image has to be updated
  *       500:
  *         description: Failed to start update process
  */
@@ -4344,6 +4428,8 @@ app.post(
             if (requestedVersion && !require('semver').valid(String(requestedVersion))) {
                 return res.status(400).json({ error: 'Invalid version' });
             }
+
+            if (autoUpdater.refusal) return res.status(409).json({ error: autoUpdater.refusal });
 
             // The update runs in another process, so ask the status it reports
             if ((await autoUpdater.readStatus()).isUpdating) {
@@ -4488,6 +4574,8 @@ app.get(
  *                   type: string
  *       400:
  *         description: No backup available for rollback
+ *       409:
+ *         description: Posterrama runs in a container, where the image has to be updated
  *       500:
  *         description: Rollback failed
  */
@@ -4497,6 +4585,8 @@ app.post(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         try {
+            if (autoUpdater.refusal) return res.status(409).json({ error: autoUpdater.refusal });
+
             // The update runs in another process, so ask the status it reports
             if ((await autoUpdater.readStatus()).isUpdating) {
                 return res
@@ -4730,7 +4820,7 @@ app.get(
             // Disk information (basic)
             let diskUsage = { usage: 0, used: '0 GB', total: '0 GB' };
             try {
-                const stats = await fsp.statfs(__dirname);
+                const stats = await fsp.statfs(DATA_DIR);
                 const totalSpace = stats.blocks * stats.bsize;
                 const freeSpace = stats.bavail * stats.bsize;
                 const usedSpace = totalSpace - freeSpace;
@@ -4784,14 +4874,49 @@ app.get(
     })
 );
 
+/** What the last refresh of the playlist gave, for the admin */
+function describePlaylist() {
+    const {
+        cache,
+        timestamp,
+        errors = [],
+        missingLibraries = [],
+        libraryCounts = [],
+    } = getPlaylistCache();
+    const failed = [...new Set(errors.filter(e => !e.minor).map(e => e.source))];
+    return {
+        itemCount: cache ? cache.length : 0,
+        lastRefresh: timestamp || null,
+        ...(failed.length && { failedSources: failed }),
+        missingLibraries,
+        libraryCounts,
+    };
+}
+
 /**
  * @swagger
  * /api/admin/refresh-media:
+ *   get:
+ *     summary: State of the media playlist
+ *     description: >
+ *       Tells whether the playlist is being refreshed and what the last refresh gave: failed
+ *       sources, chosen libraries that no longer exist, and per server how many titles pass the
+ *       filters (available) and how many of those are in the playlist (used).
+ *     tags: ['Admin']
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: The state of the playlist
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/MediaPlaylistState'
  *   post:
  *     summary: Force an immediate refresh of the media playlist
  *     description: >
- *       Manually starts the process to fetch media from all configured servers.
- *       This is an asynchronous operation. The API responds when the refresh is complete.
+ *       Manually starts the process to fetch media from all configured servers, or joins the
+ *       refresh that is already running. The API responds when the refresh is complete.
  *       This endpoint is secured and requires an active admin session.
  *     tags: ['Admin']
  *     security:
@@ -4804,6 +4929,14 @@ app.get(
  *             schema:
  *               $ref: '#/components/schemas/RefreshMediaResponse'
  */
+app.get(
+    '/api/admin/refresh-media',
+    // @ts-ignore - Express router overload with middleware
+    isAuthenticated,
+    (req, res) => {
+        res.json({ refreshing: isPlaylistRefreshing(), ...describePlaylist() });
+    }
+);
 app.post(
     '/api/admin/refresh-media',
     // @ts-ignore - Express router overload with middleware
@@ -4815,35 +4948,21 @@ app.post(
         const cleared = cacheManager.clear('media');
         logger.info('Media cache cleared before refresh', { cleared });
 
-        // Force reset any stuck refresh state before starting
-        if (isPlaylistRefreshing()) {
-            logger.warn('Admin refresh: Force-clearing stuck refresh state', {
-                action: 'admin_force_clear_refresh',
-                stuckDuration: getRefreshStartTime()
-                    ? `${Date.now() - getRefreshStartTime()}ms`
-                    : 'unknown',
-            });
-            resetRefreshState();
-        }
+        isPlaylistRefreshing(); // Gives up on a refresh that hangs
+        await refreshPlaylistCache({ reason: 'manual' });
 
-        // The refreshPlaylistCache function already has a lock (isRefreshing)
-        // so we can call it directly. We'll await it to give feedback to the user.
-        await refreshPlaylistCache();
-
-        const { cache: playlistCache, errors = [] } = getPlaylistCache();
-        const itemCount = playlistCache ? playlistCache.length : 0;
-        const failed = [...new Set(errors.map(e => e.source))];
+        const playlist = describePlaylist();
+        const { itemCount, failedSources: failed = [] } = playlist;
         const message = failed.length
-            ? `Could not reach ${failed.join(', ')}. ${itemCount} items available.`
+            ? `Could not read everything from ${failed.join(', ')}. ${itemCount} items available.`
             : `Media playlist successfully refreshed. ${itemCount} items found. Cache cleared: ${cleared} entries.`;
         if (isDebug) logger.debug(`[Admin API] ${message}`);
 
         res.json({
             success: failed.length === 0 || itemCount > 0,
             message,
-            itemCount,
             cacheCleared: cleared,
-            ...(failed.length && { failedSources: failed }),
+            ...playlist,
         });
     })
 );
@@ -5512,7 +5631,7 @@ app.post(
     isAuthenticated,
     asyncHandler(async (req, res) => {
         if (isDebug) logger.debug('[Admin API] Received request to clear image cache.');
-        const imageCacheDir = path.join(__dirname, 'image_cache');
+        const imageCacheDir = path.join(DATA_DIR, 'image_cache');
         let clearedCount = 0;
 
         try {
@@ -5568,7 +5687,7 @@ app.get(
 
             // Calculate image cache size
             try {
-                const imageCacheDir = path.join(__dirname, 'image_cache');
+                const imageCacheDir = path.join(DATA_DIR, 'image_cache');
                 const files = await fsp.readdir(imageCacheDir);
                 for (const file of files) {
                     try {
@@ -5585,7 +5704,7 @@ app.get(
 
             // Calculate log files size
             try {
-                const logsDir = path.join(__dirname, 'logs');
+                const logsDir = path.join(DATA_DIR, 'logs');
                 const files = await fsp.readdir(logsDir);
                 for (const file of files) {
                     try {
@@ -5821,8 +5940,8 @@ app.post(
 
             // Cache directories to clean
             const cacheDirectories = [
-                path.join(__dirname, 'cache'),
-                path.join(__dirname, 'image_cache'),
+                path.join(DATA_DIR, 'cache'),
+                path.join(DATA_DIR, 'image_cache'),
             ];
 
             if (isDebug)
@@ -6260,6 +6379,9 @@ if (require.main === module) {
     // Pre-populate cache before starting the server to prevent race conditions
     logger.info('Performing initial playlist fetch before server startup...');
 
+    // A source that is not up yet gets another chance long before the next scheduled refresh
+    enableRefreshRetries(() => refreshPlaylistCache({ reason: 'retry' }));
+
     const STARTUP_FETCH_TIMEOUT_MS = Math.max(5000, env.performance.startupFetchTimeoutMs);
 
     const startupFetch = Promise.race([
@@ -6285,14 +6407,6 @@ if (require.main === module) {
             logger.warn(
                 `Initial playlist fetch is taking too long (> ${STARTUP_FETCH_TIMEOUT_MS}ms). Starting server now and continuing refresh in background.`
             );
-            // Kick a background refresh if one isn't already active
-            setTimeout(() => {
-                try {
-                    refreshPlaylistCache();
-                } catch (_) {
-                    /* fire-and-forget */
-                }
-            }, 0);
         } else if (result && result.error) {
             logger.error('Initial playlist fetch failed during startup:', result.error);
         }
@@ -6371,16 +6485,6 @@ if (require.main === module) {
                 }, cacheCleanupInterval);
                 logger.debug('Automatic cache cleanup scheduled every 30 minutes.');
             }
-
-            // Optional: trigger a one-off refresh shortly after startup to warm caches further
-
-            setTimeout(() => {
-                try {
-                    refreshPlaylistCache();
-                } catch (_) {
-                    /* optional logging only */
-                }
-            }, 5000);
 
             // Initialize WebSocket hub once server is listening
             initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
@@ -6546,7 +6650,8 @@ if (require.main === module) {
         // A simple proxy for API requests to the main application.
         // This ensures that the public site can fetch data without exposing admin endpoints.
         const proxyApiRequest = async (req, res) => {
-            const targetUrl = `${mainAppUrl}${req.originalUrl}`;
+            const targetUrl = mainAppAddress(req.originalUrl, mainAppUrl);
+            if (!targetUrl) return res.status(400).json({ error: 'Invalid path' });
             try {
                 if (isDebug)
                     logger.debug(`[Site Server Proxy] Forwarding request to: ${targetUrl}`);
@@ -6609,6 +6714,8 @@ if (require.main === module) {
                         ),
                         // Force promo box to be visible
                         promoBoxEnabled: true,
+                        // The times are for the screens at home, not for visitors
+                        displaySchedule: { enabled: false },
                         // Preserve original mode settings - promo box shows on top
                         wallartMode: originalConfig.wallartMode,
                         // Preserve original cinema mode setting
@@ -6657,6 +6764,7 @@ if (require.main === module) {
         siteApp.get('/image', proxyApiRequest);
         siteApp.get('/local-posterpack', proxyApiRequest);
         siteApp.get('/local-media/*', proxyApiRequest);
+        siteApp.get('/own-posters/:name', proxyApiRequest);
 
         // Compatibility endpoint (always public/)
         siteApp.get('/api/frontend/static-dir', proxyApiRequest);
@@ -6803,8 +6911,15 @@ if (!__isJestRun && require.main === module) {
             () => global.__posterramaSessionsPoller?.stop(),
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
+            stopRefreshRetries,
+            clearPlaylistRefreshInterval,
         ],
-        flush: [() => deviceStore.flush?.(), () => profilesStore.flush?.()],
+        flush: [
+            () => deviceStore.flush?.(),
+            () => profilesStore.flush?.(),
+            () => fileLocks.configFile.idle(),
+            () => fileLocks.envFile.idle(),
+        ],
         disconnect: [() => global.__stopMqttBridge?.('shutdown')],
         cleanup,
     });
@@ -6824,7 +6939,7 @@ try {
 if (env.server.exposeInternalEndpoints) {
     try {
         // Lazy require only when needed
-        testRoutes = require('./__tests__/routes/test-endpoints');
+        testRoutes = require('./test-support/test-endpoints');
         app.use(testRoutes);
         logger.debug?.('[init] internal test routes mounted (EXPOSE_INTERNAL_ENDPOINTS)');
     } catch (e) {

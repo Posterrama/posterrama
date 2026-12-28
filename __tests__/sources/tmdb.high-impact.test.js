@@ -352,13 +352,14 @@ describe('TMDB Source High-Impact Coverage Tests', () => {
             ['trending_tv_day', 'tv', '/trending/tv/day'],
             ['trending_movie_week', 'movie', '/trending/movie/week'],
             ['discover_movie', 'movie', '/discover/movie'],
+            ['popular', 'movie', '/movie/popular'],
         ])('%s is only queried for %s', async (category, type, path) => {
             expect((await paths(category, type)).urls).toEqual([path]);
             const other = type === 'tv' ? 'movie' : 'tv';
             expect(await paths(category, other)).toEqual({ items: 0, urls: [] });
         });
 
-        test.each(['popular', 'trending_all_day', 'streaming_netflix'])(
+        test.each(['trending_all_day', 'streaming_netflix'])(
             '%s serves both types',
             async category => {
                 expect((await paths(category, 'movie')).items).toBe(1);

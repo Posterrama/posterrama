@@ -181,13 +181,7 @@ function compressionMiddleware() {
         if (handled.has(res)) return next();
         handled.add(res);
 
-        // Skip compression for specific problematic endpoints
-        // 1) Media endpoints stream a lot and benefit little from compression
-        if (req.path === '/get-media' || req.path.includes('get-media')) {
-            return next();
-        }
-
-        // 2) NEVER compress Server‑Sent Events (SSE) — compression buffers small chunks and
+        // NEVER compress Server‑Sent Events (SSE) — compression buffers small chunks and
         //    prevents immediate delivery, breaking EventSource open/heartbeat behavior.
         //    Detect by path or Accept header, since Content-Type is set later in the route.
         const accept = req.headers['accept'] || '';

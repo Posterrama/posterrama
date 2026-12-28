@@ -1,4 +1,5 @@
 const configSchema = require('../config.schema.json');
+const { CONFIG_FILE } = require('./paths');
 const { repairMediaServerNames } = require('./media-server-names');
 
 class Config {
@@ -82,11 +83,11 @@ class Config {
      * Load or reload config.json, bypassing Node's require cache
      */
     loadConfig() {
-        const configPath = require.resolve('../config.json');
+        const configPath = require.resolve(CONFIG_FILE);
         delete require.cache[configPath];
         // config.json can legitimately vary between environments; keep typing permissive.
         /** @type {any} */
-        const loaded = require('../config.json');
+        const loaded = require(CONFIG_FILE);
 
         // Backward-compatibility: migrate deprecated cinematic transition names in-memory
         // so clients don't get stuck with removed enum values.

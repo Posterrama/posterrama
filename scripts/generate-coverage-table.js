@@ -2,7 +2,7 @@
 /**
  * Generate a per-file coverage table (Statements, Branches, Functions, Lines)
  * using Istanbul JSON (coverage/coverage-final.json) and LCOV (coverage/lcov.info),
- * compare against per-file thresholds defined in jest.config.js, and write docs/COVERAGE.md.
+ * compare against per-file thresholds defined in jest.config.js, and write coverage/COVERAGE.md.
  */
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, '..');
 const COVERAGE_DIR = path.join(ROOT, 'coverage');
 const JSON_PATH = path.join(COVERAGE_DIR, 'coverage-final.json');
 const LCOV_PATH = path.join(COVERAGE_DIR, 'lcov.info');
-const OUTPUT_MD = path.join(ROOT, 'docs', 'COVERAGE.md');
+const OUTPUT_MD = path.join(COVERAGE_DIR, 'COVERAGE.md');
 const JEST_CONFIG_PATH = path.join(ROOT, 'jest.config.js');
 
 function toRel(filePath) {

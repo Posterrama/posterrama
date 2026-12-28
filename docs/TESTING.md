@@ -51,6 +51,16 @@ npm test -- devices
 npm test -- mqtt
 ```
 
+### Real browser
+
+Opens the login, the admin home and the three displays in Chrome, against a started server and a made-up Plex, and looks for a visible poster and errors in the console:
+
+```bash
+npm run test:browser
+```
+
+It is not part of `npm test`. It uses the Chrome on your machine; set `CHROME_PATH` when that is somewhere else. With `BROWSER_TEST_PICTURES=/some/folder` it saves a picture of every page.
+
 ### Regression suites
 
 - Full regression folder:
@@ -64,8 +74,6 @@ npm run test:regression
 ```bash
 npm run test:regression:contracts
 npm run test:regression:config
-npm run test:regression:external
-npm run test:regression:e2e
 ```
 
 ---
@@ -126,21 +134,11 @@ Some phases may depend on local-only files (for example `private/test-credential
 npm run coverage:table
 ```
 
-This updates `docs/COVERAGE.md`.
-
----
-
-## Mutation Testing (Optional)
-
-```bash
-npm run test:mutation
-npm run test:mutation:quick
-```
+This writes `coverage/COVERAGE.md`. It is not kept in Git.
 
 ---
 
 ## Related Docs
 
 - `SCRIPTS-OVERVIEW.md`
-- `COVERAGE.md`
 - `PERFORMANCE-BASELINE.md`

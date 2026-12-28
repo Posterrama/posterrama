@@ -7,7 +7,13 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
+const { replaceDays } = require('../utils/display-schedule');
+const fileLocks = require('../utils/fileLocks');
+const { findPortProblem } = require('../utils/portCheck');
+const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
+const { connectionProblem } = require('../lib/connection-problem');
+const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
     assertEnvValues,
@@ -69,6 +75,14 @@ function streamingArrayToObject(entries, maxItems) {
     };
 }
 
+const rommProblem = (error, url) =>
+    connectionProblem(error, {
+        name: 'RomM',
+        secret: 'username or the password',
+        address: String(url || '').replace(/^https?:\/\//i, ''),
+        canTrust: true,
+    });
+
 /**
  * Put stored secrets back where the client sent a mask, marker or boolean instead of one.
  * Mutates nextConfig.
@@ -96,12 +110,43 @@ function restoreStoredSecrets(nextConfig, existingConfig) {
     if (tmdb && tmdb.apiKey !== '' && tmdb.apiKey != null && isSecretPlaceholder(tmdb.apiKey)) {
         tmdb.apiKey = existingConfig.tmdbSource?.apiKey ?? '';
     }
+    const storedArrs = existingConfig.comingSoon?.sources || [];
+    const arrs = nextConfig.comingSoon?.sources;
+    (Array.isArray(arrs) ? arrs : []).forEach((source, index) => {
+        if (!source || source.apiKey === '' || !isSecretPlaceholder(source.apiKey)) return;
+        const sameType = storedArrs.filter(s => s?.type === source.type);
+        const stored =
+            (sameType.length === 1 && sameType[0]) ||
+            sameType.find(s => s.url === source.url) ||
+            (storedArrs[index]?.type === source.type && storedArrs[index]);
+        source.apiKey = (stored && stored.apiKey) || '';
+    });
     const broker = nextConfig.mqtt?.broker;
     if (broker && broker.password !== '' && isSecretPlaceholder(broker.password)) {
         const stored = existingConfig.mqtt?.broker?.password;
         if (typeof stored === 'string') broker.password = stored;
         else delete broker.password;
     }
+}
+
+// Settings that decide which titles are in the playlist
+const MEDIA_CONFIG_KEYS = [
+    'mediaServers',
+    'libraryLimits',
+    'tmdbSource',
+    'streamingSources',
+    'comingSoon',
+    'localDirectory',
+    'rottenTomatoesMinimumScore',
+];
+
+/** Whether a save changes which titles are shown, or how to reach the servers that have them */
+function changesMedia(before, after, env = {}) {
+    if (MEDIA_CONFIG_KEYS.some(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
+        return true;
+    }
+    const secrets = (after.mediaServers || []).flatMap(s => [s?.tokenEnvVar, s?.passwordEnvVar]);
+    return ['TMDB_API_KEY', ...secrets].some(key => key && key in env);
 }
 
 // Cache for RomM platform counts (30 minute TTL)
@@ -129,6 +174,7 @@ module.exports = function createAdminConfigRouter({
     writeEnvFile,
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
+    refreshMedia,
     wsHub,
     cacheManager,
     apiCache,
@@ -137,6 +183,7 @@ module.exports = function createAdminConfigRouter({
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
+    getOwnPorts,
     serverIPAddress,
 }) {
     const router = express.Router();
@@ -229,6 +276,9 @@ module.exports = function createAdminConfigRouter({
                     }
                 });
             }
+            for (const source of configForResponse.comingSoon?.sources || []) {
+                if (source?.apiKey) source.apiKey = true;
+            }
             const broker = configForResponse.mqtt?.broker;
             if (broker?.password) broker.password = true;
             // The admin UI expects text here; this marker is recognized when it comes back
@@ -301,17 +351,44 @@ module.exports = function createAdminConfigRouter({
      *                 description: Environment variables to update
      *     responses:
      *       200:
-     *         description: Configuration saved successfully
+     *         description: >
+     *           Configuration saved successfully. `mediaRefreshing` is true when the change affects
+     *           which titles are shown: the playlist is then being refreshed. GET
+     *           /api/admin/refresh-media tells when it is ready; POST waits for it.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                 message:
+     *                   type: string
+     *                 modeChanged:
+     *                   type: boolean
+     *                 targetMode:
+     *                   type: string
+     *                 restartRequired:
+     *                   type: boolean
+     *                 restartReasons:
+     *                   type: array
+     *                   items:
+     *                     type: string
+     *                 mediaRefreshing:
+     *                   type: boolean
      *       400:
-     *         description: Invalid request body
+     *         description: Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved.
      *       401:
      *         description: Unauthorized
      */
+    // A save starts from the stored settings, so the next one waits until this one is done
+    const oneAtATime = handler =>
+        asyncHandler((req, res) => fileLocks.configFile.run(() => handler(req, res)));
     router.post(
         '/api/admin/config',
         isAuthenticated,
         express.json(),
-        asyncHandler(async (req, res) => {
+        oneAtATime(async (req, res) => {
             const { config: newConfig, env: newEnv } = req.body || {};
 
             if (!newConfig || !newEnv) {
@@ -327,7 +404,7 @@ module.exports = function createAdminConfigRouter({
 
             // Read existing config for merging and mode change detection
             const existingConfig = await readConfig();
-            const mergedConfig = deepMerge({}, existingConfig, newConfig);
+            const mergedConfig = replaceDays(deepMerge({}, existingConfig, newConfig), newConfig);
 
             restoreStoredSecrets(mergedConfig, existingConfig);
 
@@ -530,6 +607,19 @@ module.exports = function createAdminConfigRouter({
             // Refuse now: after config.json is written, half of the change would be saved
             assertEnvValues(sanitizedEnv);
 
+            // A port that is taken would keep the server from starting, also to correct it
+            const portProblem = await findPortProblem({
+                before: existingConfig,
+                after: mergedConfig,
+                envPort: sanitizedEnv.SERVER_PORT,
+                ownPorts: getOwnPorts?.(),
+            });
+            if (portProblem) {
+                const { field, message } = portProblem;
+                res.status(400).json({ error: message, code: 'port_unusable', field });
+                return;
+            }
+
             const restartReasons = RESTART_CONFIG_KEYS.filter(
                 key => JSON.stringify(existingConfig[key]) !== JSON.stringify(mergedConfig[key])
             );
@@ -617,6 +707,12 @@ module.exports = function createAdminConfigRouter({
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
             }
 
+            // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has
+            // to wait for it; refreshes report their own failures.
+            const mediaRefreshing =
+                Boolean(refreshMedia) && changesMedia(existingConfig, mergedConfig, sanitizedEnv);
+            if (mediaRefreshing) Promise.resolve(refreshMedia()).catch(() => {});
+
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({
                 success: true,
@@ -625,6 +721,7 @@ module.exports = function createAdminConfigRouter({
                 targetMode: broadcastModeChange || undefined,
                 restartRequired: restartReasons.length > 0,
                 restartReasons,
+                mediaRefreshing,
             });
 
             // Restart PM2 after response if environment variables changed
@@ -780,7 +877,7 @@ module.exports = function createAdminConfigRouter({
             const { port: portValue } = req.body;
 
             if (!hostname || !portValue) {
-                throw new ApiError(400, 'Hostname and port are required for the test.');
+                throw new ApiError(400, 'Type the address and the port first');
             }
 
             // Sanitize hostname to remove http(s):// prefix
@@ -794,10 +891,7 @@ module.exports = function createAdminConfigRouter({
                 getStoredSecret(config.mediaServers.find(s => s.type === 'plex'))
             );
             if (!token) {
-                throw new ApiError(
-                    400,
-                    'Connection test failed: No new token was provided, and no token is configured on the server.'
-                );
+                throw new ApiError(400, 'Type the token first');
             }
 
             try {
@@ -830,18 +924,15 @@ module.exports = function createAdminConfigRouter({
                         hostname,
                         port: portValue,
                     });
-                let userMessage = 'Connection failed. Please check the hostname, port, and token.';
-                if (error.code === 'ECONNREFUSED' || error.message.includes('ECONNREFUSED')) {
-                    userMessage = `Connection refused to ${hostname}:${portValue}. Is Plex running on this address? Check if the hostname and port are correct.`;
-                } else if (error.message.includes('401 Unauthorized')) {
-                    userMessage =
-                        'Connection failed: Unauthorized. The Plex token is incorrect or has expired.';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = `Connection timed out to ${hostname}:${portValue}. Is the server reachable? Check firewall settings.`;
-                } else if (error.code === 'ENOTFOUND' || error.message.includes('ENOTFOUND')) {
-                    userMessage = `Hostname "${hostname}" not found. Please check if the hostname is correct.`;
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port: portValue,
+                    })
+                );
             }
         })
     );
@@ -929,7 +1020,12 @@ module.exports = function createAdminConfigRouter({
                     enabled: true,
                     configured: true,
                     connected: false,
-                    error: error.message,
+                    error: connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port: port || 32400,
+                    }),
                 });
             }
         })
@@ -973,6 +1069,16 @@ module.exports = function createAdminConfigRouter({
                 serverType: 'plex',
                 requestBody: req.body || {},
             });
+            const answer = (libraries, cached) => ({
+                success: true,
+                libraries,
+                cached,
+                missingLibraries: findMissingLibraries(
+                    config,
+                    { type: 'plex', hostname, port },
+                    libraries.map(library => library.name)
+                ),
+            });
 
             // Final validation: ensure we have all required connection details
             if (!hostname || !port || !token) {
@@ -988,7 +1094,7 @@ module.exports = function createAdminConfigRouter({
             const cached = plexLibrariesCache.get(cacheKey);
             if (cached && Date.now() - cached.timestamp < PLEX_LIBRARIES_CACHE_TTL) {
                 if (isDebug) logger.debug('[Plex Libraries] Returning cached result');
-                return res.json({ success: true, libraries: cached.data, cached: true });
+                return res.json(answer(cached.data, true));
             }
 
             try {
@@ -1067,26 +1173,18 @@ module.exports = function createAdminConfigRouter({
                     timestamp: Date.now(),
                 });
 
-                res.json({ success: true, libraries, cached: false });
+                res.json(answer(libraries, false));
             } catch (error) {
                 if (isDebug) console.error('[Plex Lib Fetch] Failed:', error.message);
-                let userMessage = 'Could not fetch libraries. Please check the connection details.';
-                if (error.message.includes('401 Unauthorized')) {
-                    userMessage = 'Unauthorized. Is the Plex token correct?';
-                } else if (
-                    error.code === 'ECONNREFUSED' ||
-                    error.message.includes('ECONNREFUSED')
-                ) {
-                    userMessage = 'Connection refused. Is the hostname and port correct?';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('The string did not match the expected pattern')
-                ) {
-                    userMessage =
-                        'Invalid hostname format. Use an IP address or hostname without http:// or https://.';
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port,
+                    })
+                );
             }
         })
     );
@@ -1137,7 +1235,7 @@ module.exports = function createAdminConfigRouter({
             const { port: portValue, insecureHttps } = req.body;
 
             if (!hostname || !portValue) {
-                throw new ApiError(400, 'Hostname and port are required for the test.');
+                throw new ApiError(400, 'Type the address and the port first');
             }
 
             // Sanitize hostname to remove http(s):// prefix
@@ -1160,10 +1258,7 @@ module.exports = function createAdminConfigRouter({
             }
             const apiKey = resolveSecret(req.body.apiKey, storedKey);
             if (!apiKey) {
-                throw new ApiError(
-                    400,
-                    'Connection test failed: No new API key was provided, and no API key is configured on the server.'
-                );
+                throw new ApiError(400, 'Type the API key first');
             }
 
             const port = parseInt(portValue, 10);
@@ -1198,35 +1293,16 @@ module.exports = function createAdminConfigRouter({
                 });
             } catch (error) {
                 if (isDebug) console.error('[Jellyfin Test] Failed:', error.message);
-                let userMessage =
-                    'Could not connect to Jellyfin. Please check the connection details.';
-                if (error.isCloudflare || error.message?.includes('Cloudflare')) {
-                    userMessage = `⚠️ Cloudflare Proxy Error: ${error.message}. Check your Cloudflare Tunnel status.`;
-                } else if (
-                    error.message.includes('401') ||
-                    error.message.includes('Unauthorized')
-                ) {
-                    userMessage = 'Unauthorized. Is the API key correct?';
-                } else if (error.code === 'EJELLYFIN_NOT_FOUND' || /404/.test(error.message)) {
-                    userMessage =
-                        'Not found. If Jellyfin is behind a base path (e.g. /jellyfin), include it in the hostname field.';
-                } else if (error.code === 'EJELLYFIN_CERT') {
-                    userMessage =
-                        'TLS certificate error. If using a self-signed cert, enable Insecure HTTPS for the test.';
-                } else if (
-                    error.code === 'ECONNREFUSED' ||
-                    error.message.includes('ECONNREFUSED')
-                ) {
-                    userMessage = 'Connection refused. Is the hostname and port correct?';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('The string did not match the expected pattern')
-                ) {
-                    userMessage =
-                        'Invalid hostname format. Use an IP address or hostname without http:// or https://.';
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port,
+                        canTrust: true,
+                    })
+                );
             }
         })
     );
@@ -1362,7 +1438,13 @@ module.exports = function createAdminConfigRouter({
                     configured: true,
                     connected: false,
                     hasPendingRestart: false,
-                    error: error.message,
+                    error: connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port: port || 443,
+                        canTrust: true,
+                    }),
                 });
             }
         })
@@ -1398,7 +1480,7 @@ module.exports = function createAdminConfigRouter({
 
             if (!url || !username || !password) {
                 logger.warn('[RomM Test] Missing required fields even after config fallback');
-                throw new ApiError(400, 'URL, username, and password are required');
+                throw new ApiError(400, 'Type the address, the username and the password first');
             }
 
             try {
@@ -1449,25 +1531,99 @@ module.exports = function createAdminConfigRouter({
                     code: error.code,
                 });
 
-                let userMessage = 'Could not connect to RomM. Please check the connection details.';
-                if (error.message.includes('401') || error.message.includes('Unauthorized')) {
-                    userMessage = 'Authentication failed. Check username and password.';
-                } else if (error.message.includes('ECONNREFUSED')) {
-                    userMessage = 'Connection refused. Is the URL correct?';
-                } else if (error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('certificate') ||
-                    error.message.includes('CERT')
-                ) {
-                    userMessage =
-                        'TLS certificate error. Enable "Allow self-signed certificates" if using HTTPS with a self-signed cert.';
-                } else {
-                    // Include actual error message for debugging
-                    userMessage = `Connection failed: ${error.message}`;
-                }
+                throw new ApiError(400, rommProblem(error, url));
+            }
+        })
+    );
 
-                throw new ApiError(400, userMessage);
+    /**
+     * @swagger
+     * /api/admin/test-arr:
+     *   post:
+     *     summary: Test the connection with Radarr or Sonarr
+     *     description: >
+     *       Asks Radarr or Sonarr for its status. What is left out is taken from the stored
+     *       settings, so a stored API key does not have to be sent again. Nothing is changed.
+     *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required:
+     *               - type
+     *             properties:
+     *               type:
+     *                 type: string
+     *                 enum: [radarr, sonarr]
+     *               url:
+     *                 type: string
+     *                 example: http://192.168.1.10:7878
+     *               apiKey:
+     *                 type: string
+     *               insecureHttps:
+     *                 type: boolean
+     *     responses:
+     *       200:
+     *         description: It answers
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                 message:
+     *                   type: string
+     *                   example: Radarr 5.1.0 answers
+     *                 version:
+     *                   type: string
+     *       400:
+     *         description: Something is missing or the connection failed; the message says what
+     *       401:
+     *         description: Unauthorized
+     */
+    router.post(
+        '/api/admin/test-arr',
+        isAuthenticated,
+        express.json(),
+        asyncHandler(async (req, res) => {
+            const { type } = req.body || {};
+            const name = type === 'radarr' ? 'Radarr' : type === 'sonarr' ? 'Sonarr' : '';
+            if (!name) throw new ApiError(400, 'Choose Radarr or Sonarr');
+
+            const config = await readConfig();
+            const stored = (config.comingSoon?.sources || []).find(s => s?.type === type);
+            const url = String(req.body.url || stored?.url || '').trim();
+            const apiKey = resolveSecret(req.body.apiKey, stored?.apiKey);
+            const insecureHttps = req.body.insecureHttps ?? stored?.insecureHttps;
+            if (!url) throw new ApiError(400, 'Type the address first');
+            if (!apiKey) throw new ApiError(400, 'Type the API key first');
+
+            const server = { type, url, apiKey, insecureHttps: insecureHttps === true };
+            try {
+                const { version } = await new ArrSource(server).testConnection();
+                res.json({
+                    success: true,
+                    message: `${[name, version].filter(Boolean).join(' ')} answers`,
+                    version,
+                });
+            } catch (error) {
+                logger.warn(`[${name} Test] Failed: ${error.message}`);
+                throw new ApiError(
+                    400,
+                    error.appName
+                        ? `This is ${error.appName}, not ${name}. Is the port right?`
+                        : connectionProblem(error, {
+                              name,
+                              secret: 'API key',
+                              address: url.replace(/^https?:\/\//i, ''),
+                              canTrust: true,
+                          })
+                );
             }
         })
     );
@@ -1536,7 +1692,7 @@ module.exports = function createAdminConfigRouter({
 
             if (!url || !username || !password) {
                 logger.warn('[RomM Platforms] Missing required fields even after config fallback');
-                throw new ApiError(400, 'URL, username, and password are required');
+                throw new ApiError(400, 'Type the address, the username and the password first');
             }
 
             try {
@@ -1656,10 +1812,13 @@ module.exports = function createAdminConfigRouter({
                     stack: error.stack,
                     code: error.code,
                 });
-                throw new ApiError(400, `Failed to fetch platforms: ${error.message}`);
+                throw new ApiError(400, rommProblem(error, url));
             }
         })
     );
+
+    // @ts-ignore - Custom method on router: forget the libraries of the servers
+    router.clearLibrariesCache = () => plexLibrariesCache.clear();
 
     return router;
 };

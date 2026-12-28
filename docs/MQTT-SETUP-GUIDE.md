@@ -1,1393 +1,373 @@
-# Posterrama MQTT Setup Guide
+# Posterrama and Home Assistant (MQTT)
 
-Complete guide for integrating Posterrama with Home Assistant via MQTT.
+Operate your screens from Home Assistant: switch modes, skip a poster, change settings and see what is on.
+Home Assistant finds every screen by itself, over MQTT.
 
-**Version**: 3.0.0
-**Last Updated**: 2025-12-14
-**Prerequisites**: Posterrama v3.0.0+, Home Assistant with MQTT broker
+1. [Set it up](#set-it-up)
+2. [What your entities are called](#what-your-entities-are-called)
+3. [All entities](#all-entities)
+4. [Examples](#examples)
+5. [Without Home Assistant](#without-home-assistant)
+6. [Settings](#settings)
+7. [When something does not work](#when-something-does-not-work)
+8. [Questions](#questions)
 
-**Quick Troubleshooting:**
+## Set it up
 
-- Not connecting? Check broker IP and credentials in config.json
-- 🟡 Entities not appearing? Ensure discovery.enabled: true and restart Posterrama
-- 🟢 Works but slow? Expect up to ~30s periodic refresh; most updates are event-driven
+You need Home Assistant with an MQTT broker, such as the Mosquitto add-on, and a login for that broker.
+For the Mosquitto add-on, any Home Assistant user works; one of its own, such as `posterrama`, is best.
 
----
+1. In Home Assistant, install and start the **Mosquitto broker** add-on and add the **MQTT** integration
+   (Settings → Devices & services).
+2. In Posterrama, open `http://your-posterrama-ip:4000/admin`, go to **System → Home Assistant** and turn on
+   **Connect to Home Assistant**.
+3. Fill in the address of the broker (the address of Home Assistant), port `1883`, the username and the
+   password. **Try the connection** tells whether it works. Save.
+4. In Home Assistant, every screen now appears under Settings → Devices & services → MQTT → Devices, with
+   "Posterrama" as manufacturer.
 
-## Table of Contents
+A ready-made dashboard: **Make a dashboard** on the same page gives you the YAML for a screen, with the right
+entity names, to paste into Home Assistant.
 
-1. [Quick Start](#quick-start)
-2. [Prerequisites](#prerequisites)
-3. [Installation Steps](#installation-steps)
-4. [Configuration](#configuration)
-5. [Home Assistant Discovery](#home-assistant-discovery)
-6. [Available Entities](#available-entities)
-7. [Usage Examples](#usage-examples)
-8. [Troubleshooting](#troubleshooting)
-9. [Advanced Configuration](#advanced-configuration)
-10. [FAQ](#faq)
+## What your entities are called
 
----
-
-## Quick Start
-
-**TL;DR**: Enable MQTT in config.json → Devices auto-appear in Home Assistant → Control from dashboard.
-
-```bash
-# 1. Edit config.json
-nano /var/www/posterrama/config.json
-
-# 2. Enable MQTT (see Configuration section)
-# 3. Restart Posterrama
-pm2 restart posterrama
-
-# 4. Check Home Assistant → Settings → Devices & Services → MQTT
-# Your devices appear automatically under "Posterrama" manufacturer
-```
-
----
-
-## Prerequisites
-
-### Required
-
-- **Posterrama**: v3.0.0 or higher
-- **Home Assistant**: Any recent version (2023.x+)
-- **MQTT Broker**: One of:
-- Mosquitto (built into Home Assistant)
-- External MQTT broker (optional)
-
-### Recommended Knowledge
-
-- Basic Home Assistant configuration
-- YAML editing (for automations)
-- Basic networking (IP addresses, ports)
-
----
-
-## Installation Steps
-
-### Step 1: Verify MQTT Broker
-
-**If using Home Assistant's built-in Mosquitto:**
-
-1. Go to **Settings** → **Add-ons** → **Add-on Store**
-2. Search for "Mosquitto broker"
-3. Click **Install** (if not already installed)
-4. Click **Start**
-5. Enable **Start on boot**
-
-**Check broker status:**
-
-- Go to **Settings** → **Devices & Services** → **MQTT**
-- Should show "Connected" status
-
-### Step 2: Get MQTT Credentials
-
-**Create dedicated Posterrama user (recommended):**
-
-```bash
-# SSH into Home Assistant
-# Run in terminal add-on or SSH
-
-# Create user
-mosquitto_passwd -b /config/mosquitto/passwd posterrama YOUR_SECURE_PASSWORD
-
-# Restart Mosquitto add-on to apply changes
-```
-
-**Or use existing Home Assistant credentials:**
-
-- Username: Your HA username
-- Password: Your HA password
-
-### Step 3: Configure Posterrama
-
-1. **Open config.json:**
-
-```bash
-cd /var/www/posterrama
-nano config.json
-```
-
-2. **Enable MQTT section:**
-
-```json
-{
-    "mqtt": {
-        "enabled": true,
-        "broker": {
-            "host": "192.168.1.100",
-            "port": 1883,
-            "username": "posterrama",
-            "passwordEnvVar": "MQTT_PASSWORD",
-            "password": ""
-        },
-        "discovery": {
-            "enabled": true
-        },
-        "externalUrl": "http://192.168.1.100:4000",
-        "availability": {
-            "enabled": true,
-            "timeout": 60
-        }
-    }
-}
-```
-
-3. **Set password in .env:**
-
-```bash
-nano .env
-# Add line:
-MQTT_PASSWORD=YOUR_SECURE_PASSWORD
-```
-
-**Configuration parameters:**
-
-- `host`: IP address of your MQTT broker (Home Assistant IP)
-- `port`: Default 1883
-- `username`: MQTT username
-- `passwordEnvVar`: Environment variable name containing password
-- `discovery.enabled`: Auto-create entities in Home Assistant
-- `externalUrl`: URL Home Assistant can reach Posterrama on
-- `availability.timeout`: Mark device offline after X seconds
-
-### Step 4: Restart Posterrama
-
-```bash
-# If using PM2
-pm2 restart posterrama
-
-# Or if running directly
-npm start
-```
-
-### Step 5: Verify Connection
-
-**Check Posterrama logs:**
-
-```bash
-pm2 logs posterrama --lines 50 | grep -i mqtt
-```
-
-**Expected output:**
+An entity name is what it does, followed by a short code for the screen:
 
 ```
- Initializing MQTT bridge...
- Connected to MQTT broker
- Publishing Home Assistant discovery configs...
- Published discovery for device living-room-display
- MQTT bridge initialized successfully
+select.mode_select_ab12cd34
+       └── what ──┘ └screen┘
 ```
 
-**Check Admin UI:**
-
-1. Go to http://localhost:4000/admin
-2. Open **System**, then **Home Assistant**
-3. It should show:
-
-- 🟢 **Connected** (green pill)
-- Broker info
-- Connected devices
-
-**Check Home Assistant:**
-
-1. Go to **Settings** → **Devices & Services** → **MQTT**
-2. Click **DEVICES** tab
-3. You should see devices with manufacturer "Posterrama"
-
----
-
-## Configuration
-
-### Basic Configuration
-
-Minimal working config:
-
-```json
-{
-    "mqtt": {
-        "enabled": true,
-        "broker": {
-            "host": "192.168.1.100",
-            "port": 1883,
-            "username": "posterrama",
-            "passwordEnvVar": "MQTT_PASSWORD"
-        }
-    }
-}
-```
-
-### Advanced Configuration
-
-Full configuration (schema-supported options):
-
-```json
-{
-    "mqtt": {
-        "enabled": true,
-        "broker": {
-            "host": "homeassistant.local",
-            "port": 1883,
-            "username": "posterrama",
-            "passwordEnvVar": "MQTT_PASSWORD"
-        },
-        "externalUrl": "http://posterrama.local:4000",
-        "discovery": {
-            "enabled": true
-        },
-        "availability": {
-            "enabled": true,
-            "timeout": 90
-        }
-    }
-}
-```
-
-**Parameter reference:**
-
-| Parameter               | Default     | Description                         |
-| ----------------------- | ----------- | ----------------------------------- |
-| `enabled`               | `false`     | Enable/disable MQTT integration     |
-| `broker.host`           | `localhost` | MQTT broker hostname or IP          |
-| `broker.port`           | `1883`      | MQTT broker port                    |
-| `broker.username`       | -           | MQTT username (optional)            |
-| `broker.passwordEnvVar` | -           | Environment variable with password  |
-| `broker.password`       | `""`        | MQTT password (direct; less secure) |
-| `externalUrl`           | `baseUrl`   | URL HA can use to reach Posterrama  |
-| `discovery.enabled`     | `true`      | Auto-create Home Assistant entities |
-| `availability.enabled`  | `true`      | Track device online/offline         |
-| `availability.timeout`  | `60`        | Offline timeout (seconds)           |
-
-### Network Configuration
-
-**Finding your Home Assistant IP:**
-
-```bash
-# Method 1: Home Assistant UI
-# Settings → System → Network
-
-# Method 2: Terminal
-hostname -I
-
-# Method 3: Router admin panel
-# Look for device named "homeassistant"
-```
-
-**Firewall rules (if needed):**
-
-```bash
-# Allow MQTT port on Home Assistant
-sudo ufw allow 1883/tcp comment 'MQTT'
-```
-
----
-
-## Home Assistant Discovery
-
-### How Discovery Works
-
-1. **Posterrama publishes discovery messages** to:
-
-```
-homeassistant/{entity_type}/posterrama_{device_id}/{capability}/config
-```
-
-2. **Home Assistant auto-creates entities:**
-
-- Buttons (play, pause, next, refresh)
-- Switches (clockWidget, showMetadata)
-- Selects (mode, transitionEffect)
-- Numbers (transitionInterval, uiScaling)
-- Sensors (currentPoster, deviceInfo)
-- Camera (current poster image)
-
-3. **Entities grouped by device** in Home Assistant UI
-
-### Discovery Topics
-
-Example discovery topic structure:
-
-```
-homeassistant/button/posterrama_living-room/playback_play/config
-homeassistant/switch/posterrama_living-room/display_clock/config
-homeassistant/select/posterrama_living-room/mode_select/config
-homeassistant/camera/posterrama_living-room/camera/config
-```
-
-### Rediscovering Devices
-
-If devices don't appear in Home Assistant:
-
-```bash
-# Method 1: Restart Posterrama
-pm2 restart posterrama
-
-# Method 2: Force republish (in Posterrama admin)
-# Open System → Home Assistant and press Save (this triggers an in-process MQTT bridge restart if MQTT settings changed)
-```
-
----
-
-## Available Entities
-
-### Overview by Category
-
-Posterrama devices expose 50+ capabilities organized in categories:
-
-| Category             | Entity Types           | Count | Examples                               |
-| -------------------- | ---------------------- | ----- | -------------------------------------- |
-| **Playback**         | Button                 | 7     | Play, Pause, Next, Previous, Shuffle   |
-| **Power**            | Button                 | 3     | Restart, Sleep, Wake                   |
-| **Navigation**       | Button                 | 4     | Next Poster, Previous Poster, Random   |
-| **Mode Control**     | Select                 | 3     | Mode, Cinema Orientation, Layout       |
-| **Display Settings** | Switch, Number         | 20+   | Clock, Metadata, UI Scaling, Intervals |
-| **Cinema Mode**      | Switch, Select         | 10+   | Header/Footer, Ambilight, Specs        |
-| **Wallart Mode**     | Switch, Number, Select | 15+   | Density, Animation, Layout             |
-| **Device Info**      | Sensor                 | 8     | Current Poster, Library Size, Mode     |
-| **Camera**           | Camera                 | 1     | Current Poster Image (base64)          |
-
-### Playback Controls
-
-**Buttons:**
-
-- `button.living_room_play` - Resume playback
-- `button.living_room_pause` - Pause playback
-- `button.living_room_next` - Next item
-- `button.living_room_previous` - Previous item
-- `button.living_room_stop` - Stop playback
-- `button.living_room_shuffle_on` - Enable shuffle
-- `button.living_room_shuffle_off` - Disable shuffle
-
-**Usage:**
-
-```yaml
-# Automation example
-automation:
- - alias: 'Pause all displays at bedtime'
- trigger:
- - platform: time
- at: '23:00:00'
- action:
- - service: button.press
- target:
- entity_id: button.living_room_pause
-```
-
-### Power Management
-
-**Buttons:**
-
-- `button.living_room_restart` - Restart device
-- `button.living_room_sleep` - Enter sleep mode
-- `button.living_room_wake` - Wake from sleep
-
-### Display Settings
-
-**Switches (ON/OFF):**
-
-- `switch.living_room_clock` - Show clock widget
-- `switch.living_room_metadata` - Show media metadata
-- `switch.living_room_poster` - Show poster
-- `switch.living_room_clearlogo` - Show clear logo
-- `switch.living_room_rotten_tomatoes` - Show RT scores
-
-**Numbers (Sliders):**
-
-- `number.living_room_transition_interval` (1-600 seconds)
-- `number.living_room_ui_scaling_content` (50-200%)
-- `number.living_room_ui_scaling_clearlogo` (50-200%)
-- `number.living_room_ui_scaling_clock` (50-200%)
-- `number.living_room_ui_scaling_global` (50-200%)
-
-**Selects (Dropdowns):**
-
-- `select.living_room_mode` (screensaver, wallart, cinema)
-- `select.living_room_transition_effect` (fade, slide, kenburns, etc.)
-- `select.living_room_clock_format` (12h, 24h)
-
-### Mode Control
-
-**Select entity for mode switching:**
-
-```yaml
-# Switch to wallart mode
-service: select.select_option
-target:
-    entity_id: select.living_room_mode
-data:
-    option: 'wallart'
-```
-
-Available modes:
-
-- `screensaver` - Classic slideshow mode
-- `wallart` - Grid layout with hero poster
-- `cinema` - Theater-style display
-
-### Cinema Mode Settings
-
-**Switches:**
-
-- `switch.living_room_cinema_header_enabled`
-- `switch.living_room_cinema_footer_enabled`
-- `switch.living_room_cinema_ambilight_enabled`
-- `switch.living_room_cinema_specs_resolution`
-- `switch.living_room_cinema_specs_audio`
-
-**Selects:**
-
-- `select.living_room_cinema_header_text`
-- `select.living_room_cinema_header_style` (classic, modern)
-- `select.living_room_cinema_footer_type` (specs, marquee)
-- `select.living_room_cinema_orientation` (auto, portrait, landscape)
-
-**Numbers:**
-
-- `number.living_room_cinema_ambilight_strength` (0-100%)
-
-### Wallart Mode Settings
-
-**Switches:**
-
-- `switch.living_room_wallart_enabled`
-- `switch.living_room_wallart_ambient_gradient`
-- `switch.living_room_wallart_auto_refresh`
-- `switch.living_room_wallart_hero_bias`
-
-**Selects:**
-
-- `select.living_room_wallart_density` (low, medium, high, ultra)
-- `select.living_room_wallart_animation` (fade, slide, zoom, none)
-- `select.living_room_wallart_layout` (heroGrid, masonry, grid)
-- `select.living_room_wallart_hero_side` (left, right, top, bottom)
-
-**Numbers:**
-
-- `number.living_room_wallart_refresh_rate` (1-60 minutes)
-- `number.living_room_wallart_randomness` (1-10)
-- `number.living_room_wallart_items_per_screen` (10-100)
-- `number.living_room_wallart_columns` (2-12)
-- `number.living_room_wallart_transition_interval` (5-300 seconds)
-- `number.living_room_wallart_hero_rotation` (1-120 minutes)
-
-### Device Sensors
-
-**Read-only sensors:**
-
-- `sensor.living_room_current_poster` - Current poster title
-- `sensor.living_room_mode` - Current display mode
-- `sensor.living_room_library_size` - Total media items
-- `sensor.living_room_last_update` - Last state update time
-- `sensor.living_room_device_name` - Device friendly name
-- `sensor.living_room_version` - Posterrama version
-- `sensor.living_room_ip_address` - Device IP
-- `sensor.living_room_uptime` - Device uptime (seconds)
-
-### Camera Entity
-
-**Current Poster Camera:**
-
-- `camera.living_room_current_poster` - Live view of current poster
-- Updates every 30 seconds (configurable)
-- Base64 encoded image
-- No external URL needed
-- Works in dashboards, automations, notifications
-
-**Usage in automations:**
-
-```yaml
-# Send current poster to phone
-service: notify.mobile_app
-data:
-    message: 'Now showing in living room'
-    data:
-    image: "{{ state_attr('camera.living_room_current_poster', 'entity_picture') }}"
-```
-
----
-
-## Usage Examples
-
-### Basic Automations
-
-#### 1. Morning Movie Routine
+The code is the first 8 characters of the device ID. You find it in the sensor **Device ID** of the screen in
+Home Assistant. Every example below uses the made-up codes `ab12cd34` (living room) and `ef56ab78` (bedroom):
+replace them with yours. Names that you changed in Home Assistant stay as you made them.
+
+**Entities come and go with the mode.** The Wallart entities exist while the screen shows Wallart, and so on.
+After switching the mode in an automation, wait a few seconds before you use them, as the examples do.
+
+## All entities
+
+Add the code of your screen to each name.
+
+### Always
+
+| Entity                                                                                                                                                                                                  | What it does                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `select.mode_select`                                                                                                                                                                                    | `screensaver`, `wallart` or `cinema`             |
+| `switch.power_toggle`                                                                                                                                                                                   | On or off, also by its on and off times          |
+| `button.power_off`, `button.power_on`                                                                                                                                                                   | The same as buttons; "on" exists while it is off |
+| `button.mgmt_reload`                                                                                                                                                                                    | Load the page on the screen again                |
+| `button.mgmt_reset`                                                                                                                                                                                     | Reset the screen                                 |
+| `camera.camera_preview`                                                                                                                                                                                 | The poster that is on now                        |
+| `sensor.media_title`, `sensor.media_year`, `sensor.media_rating`, `sensor.media_runtime`, `sensor.media_genres`, `sensor.media_contentrating`, `sensor.media_tagline`                                   | About the title that is on now                   |
+| `sensor.device_status`, `sensor.device_wsstatus`, `sensor.device_mode`, `sensor.device_id`, `sensor.device_location`, `sensor.device_resolution`, `sensor.device_clienttype`, `sensor.device_useragent` | About the screen                                 |
+
+### Screensaver
+
+| Entity                                                                                                                                            | Values                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `button.playback_pause`, `button.playback_resume`, `button.playback_toggle`                                                                       | Pause and continue                                                       |
+| `button.playback_next`, `button.playback_previous`                                                                                                | Another title                                                            |
+| `button.pin_current`, `button.pin_unpin`                                                                                                          | Keep this title on; "unpin" exists while one is pinned                   |
+| `switch.settings_showclock`                                                                                                                       | Clock                                                                    |
+| `switch.settings_showmetadata`                                                                                                                    | Title and details                                                        |
+| `switch.settings_showlogo`                                                                                                                        | Logo of the title                                                        |
+| `switch.settings_showrottentomatoes`                                                                                                              | Rotten Tomatoes score                                                    |
+| `number.settings_transitioninterval`                                                                                                              | 5 to 300 seconds                                                         |
+| `select.settings_transitioneffect`                                                                                                                | `slide`, `kenburns`, `fade`                                              |
+| `select.settings_clockformat`                                                                                                                     | `12h`, `24h`                                                             |
+| `number.settings_uiscaling_global`, `number.settings_uiscaling_content`, `number.settings_uiscaling_clearlogo`, `number.settings_uiscaling_clock` | 50 to 200%                                                               |
+| `select.settings_screensavermode_orientation`                                                                                                     | `auto`, `portrait`, `landscape`, `portrait-flipped`, `landscape-flipped` |
+
+### Wallart
+
+| Entity                                        | Values                                                                                                                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `select.settings_wallartmode_density`         | `low`, `medium`, `high`, `ludicrous`                                                                                                                                     |
+| `select.settings_wallartmode_layout`          | `classic`, `hero-grid`, `film-cards`                                                                                                                                     |
+| `select.settings_wallartmode_animationtype`   | `random`, `fade`, `slideLeft`, `slideUp`, `zoom`, `flip`, `staggered`, `ripple`, `scanline`, `parallax`, `parallaxDepth`, `neonPulse`, `chromaticShift`, `mosaicShatter` |
+| `number.settings_wallartmode_refreshrate`     | 1 to 10; a higher number changes posters more often                                                                                                                      |
+| `number.settings_wallartmode_randomness`      | 0 to 10                                                                                                                                                                  |
+| `switch.settings_wallartmode_ambientgradient` | Colour behind the posters                                                                                                                                                |
+| `switch.settings_wallartmode_gamesonly`       | Only games                                                                                                                                                               |
+| `select.settings_wallartmode_heroside`        | `left`, `right`; with `hero-grid`                                                                                                                                        |
+| `number.settings_wallartmode_herorotation`    | 1 to 60 minutes; with `hero-grid`                                                                                                                                        |
+| `number.settings_wallartmode_biastoambiance`  | 0 to 100%; above 50 counts as on; with `hero-grid`                                                                                                                       |
+| `select.settings_wallartmode_orientation`     | `auto`, `portrait`, `landscape`, `portrait-flipped`, `landscape-flipped`                                                                                                 |
+
+### Cinema
+
+| Entity                                                                                                                                                                                                              | Values                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `select.settings_cinema_orientation`                                                                                                                                                                                | `auto`, `portrait`, `portrait-flipped`, `landscape`, `landscape-flipped`                                                                                                                        |
+| `switch.settings_cinema_header_enabled`                                                                                                                                                                             | Text above the poster                                                                                                                                                                           |
+| `select.settings_cinema_header_text`                                                                                                                                                                                | `Now Playing`, `Coming Soon`, `Certified Fresh`, `Late Night Feature`, `Weekend Matinee`, `New Arrival`, `4K Ultra HD`, `Home Cinema`, `Feature Presentation`, `Super Cool`, and your own texts |
+| `switch.settings_cinema_footer_enabled`                                                                                                                                                                             | Bar below the poster                                                                                                                                                                            |
+| `select.settings_cinema_footer_type`                                                                                                                                                                                | `marquee`, `metadata`, `tagline`                                                                                                                                                                |
+| `select.settings_cinema_footer_marqueetext`                                                                                                                                                                         | The same texts as the header                                                                                                                                                                    |
+| `switch.settings_cinema_footer_taglinemarquee`                                                                                                                                                                      | Let the tagline scroll                                                                                                                                                                          |
+| `switch.settings_cinema_ambilight_enabled`                                                                                                                                                                          | Glow in the colours of the poster                                                                                                                                                               |
+| `number.settings_cinema_ambilight_strength`                                                                                                                                                                         | 0 to 100%                                                                                                                                                                                       |
+| `select.settings_cinema_nowplaying_priority`                                                                                                                                                                        | `global`, `first`, `random`, `user`                                                                                                                                                             |
+| `select.settings_cinema_nowplaying_filteruser`                                                                                                                                                                      | `global`, or one of your users                                                                                                                                                                  |
+| `select.settings_cinema_nowplaying_sourcepreference`                                                                                                                                                                | `auto`, `plex`, `jellyfin`                                                                                                                                                                      |
+| `text.settings_cinema_pinnedmediakey`, `button.settings_cinema_pinnedmediakey_clear`                                                                                                                                | One title that stays on                                                                                                                                                                         |
+| `switch.settings_cinema_metadata_specs_showresolution`, `switch.settings_cinema_metadata_specs_showaudio`, `switch.settings_cinema_metadata_specs_showaspectratio`, `switch.settings_cinema_metadata_specs_showhdr` | Which details to show                                                                                                                                                                           |
+| `select.settings_cinema_metadata_specs_style`                                                                                                                                                                       | `dark-glass`, `glass`, `icons-only`, `icons-text`                                                                                                                                               |
+| `select.settings_cinema_metadata_specs_iconset`                                                                                                                                                                     | `tabler`, `material`                                                                                                                                                                            |
+| `select.settings_cinema_poster_cinematictransitions_selectionmode`                                                                                                                                                  | `random`, `sequential`, `smart`, `single`                                                                                                                                                       |
+| `select.settings_cinema_poster_cinematictransitions_singletransition`                                                                                                                                               | The transition for `single`                                                                                                                                                                     |
+| `switch.settings_cinema_poster_cinematictransitions_enabled_…`                                                                                                                                                      | One for every transition                                                                                                                                                                        |
+
+The letters of the header and footer have settings of their own, in entities that start with
+`settings_cinema_header_typography_` and `settings_cinema_footer_typography_`: font, size, colour, shadow and,
+for the header, effects.
+
+Home Assistant reads `none` as "no value". An option that is called "none" in Posterrama is `off` there.
+
+## Examples
+
+### Cinema in the evening
 
 ```yaml
 automation:
- - alias: 'Morning Movie Display'
- trigger:
- - platform: time
- at: '07:00:00'
- condition:
- - condition: state
- entity_id: binary_sensor.workday
- state: 'on'
- action:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'cinema'
- - service: switch.turn_on
- target:
- entity_id:
- - switch.living_room_cinema_header_enabled
- - switch.living_room_cinema_ambilight_enabled
- - service: select.select_option
- target:
- entity_id: select.living_room_cinema_header_text
- data:
- option: 'Good Morning'
+    - alias: Cinema in the evening
+      triggers:
+          - trigger: time
+            at: '20:00:00'
+      actions:
+          - action: select.select_option
+            target:
+                entity_id: select.mode_select_ab12cd34
+            data:
+                option: cinema
+          # The Cinema entities appear when the screen has switched
+          - delay: '00:00:10'
+          - action: select.select_option
+            target:
+                entity_id: select.settings_cinema_header_text_ab12cd34
+            data:
+                option: Feature Presentation
+          - action: switch.turn_on
+            target:
+                entity_id:
+                    - switch.settings_cinema_header_enabled_ab12cd34
+                    - switch.settings_cinema_ambilight_enabled_ab12cd34
+          - action: number.set_value
+            target:
+                entity_id: number.settings_cinema_ambilight_strength_ab12cd34
+            data:
+                value: 80
 ```
 
-#### 2. Bedtime Wallart
+### A calm wall at night
 
 ```yaml
 automation:
- - alias: 'Bedtime Wallart Mode'
- trigger:
- - platform: time
- at: '22:00:00'
- action:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'wallart'
- - service: select.select_option
- target:
- entity_id: select.living_room_wallart_density
- data:
- option: 'low'
- - service: number.set_value
- target:
- entity_id: number.living_room_wallart_refresh_rate
- data:
- value: 10
+    - alias: A calm wall at night
+      triggers:
+          - trigger: time
+            at: '23:00:00'
+      actions:
+          - action: select.select_option
+            target:
+                entity_id: select.mode_select_ab12cd34
+            data:
+                option: wallart
+          - delay: '00:00:10'
+          - action: select.select_option
+            target:
+                entity_id: select.settings_wallartmode_density_ab12cd34
+            data:
+                option: low
+          - action: number.set_value
+            target:
+                entity_id: number.settings_wallartmode_refreshrate_ab12cd34
+            data:
+                value: 2
 ```
 
-#### 3. Movie Night Scene
+### Screens off when nobody is home
 
 ```yaml
-scene:
- - name: 'Movie Night'
- entities:
- select.living_room_mode: 'cinema'
- select.living_room_cinema_orientation: 'landscape'
- select.living_room_cinema_header_text: 'Feature Presentation'
- switch.living_room_cinema_header_enabled: on
- switch.living_room_cinema_footer_enabled: on
- switch.living_room_cinema_ambilight_enabled: on
- number.living_room_cinema_ambilight_strength: 80
+automation:
+    - alias: Screens follow who is home
+      triggers:
+          - trigger: state
+            entity_id: binary_sensor.somebody_home
+            to: 'off'
+            for: '00:30:00'
+            id: gone
+          - trigger: state
+            entity_id: binary_sensor.somebody_home
+            to: 'on'
+            id: back
+      actions:
+          - choose:
+                - conditions:
+                      - condition: trigger
+                        id: gone
+                  sequence:
+                      - action: switch.turn_off
+                        target:
+                            entity_id:
+                                - switch.power_toggle_ab12cd34
+                                - switch.power_toggle_ef56ab78
+                - conditions:
+                      - condition: trigger
+                        id: back
+                  sequence:
+                      - action: switch.turn_on
+                        target:
+                            entity_id:
+                                - switch.power_toggle_ab12cd34
+                                - switch.power_toggle_ef56ab78
 ```
 
-#### 4. Pause All Displays
+`binary_sensor.somebody_home` is made up: use a sensor of your own.
+
+### Pause every screen
 
 ```yaml
 script:
-    pause_all_displays:
-    alias: 'Pause All Posterrama Displays'
-    sequence:
-        - service: button.press
-    target:
-    entity_id:
-        - button.living_room_pause
-        - button.bedroom_pause
-        - button.kitchen_pause
+    pause_all_screens:
+        alias: Pause every screen
+        sequence:
+            - action: button.press
+              target:
+                  entity_id:
+                      - button.playback_pause_ab12cd34
+                      - button.playback_pause_ef56ab78
 ```
 
-### Dashboard Cards
+### Family evening
 
-#### 1. Quick Controls Card
+Which titles a screen shows cannot be changed over MQTT. Choose genres and ratings in the admin panel, under
+**Library**. What does work is one title that stays on: pin it.
 
 ```yaml
-type: entities
-title: Living Room Display
-entities:
-    - entity: select.living_room_mode
-    - entity: switch.living_room_clock
-    - entity: switch.living_room_metadata
-    - entity: number.living_room_transition_interval
-    - entity: button.living_room_next
-    - entity: button.living_room_pause
+automation:
+    - alias: Keep this title on
+      triggers:
+          - trigger: state
+            entity_id: input_boolean.family_evening
+            to: 'on'
+      actions:
+          - action: button.press
+            target:
+                entity_id: button.pin_current_ab12cd34
 ```
 
-#### 2. Picture Entity Card (Current Poster)
+### Cards for a dashboard
 
 ```yaml
 type: picture-entity
-entity: camera.living_room_current_poster
+entity: camera.camera_preview_ab12cd34
 camera_view: live
 show_state: false
-show_name: true
-name: 'Now Showing'
+name: Now showing
 ```
-
-#### 3. Cinema Controls
-
-```yaml
-type: vertical-stack
-cards:
- - type: entities
- title: Cinema Mode
- entities:
- - entity: select.living_room_mode
- - entity: select.living_room_cinema_orientation
- - entity: switch.living_room_cinema_header_enabled
- - entity: select.living_room_cinema_header_text
- - entity: switch.living_room_cinema_footer_enabled
- - type: entities
- title: Ambilight
- entities:
- - entity: switch.living_room_cinema_ambilight_enabled
- - entity: number.living_room_cinema_ambilight_strength
-```
-
-#### 4. Wallart Controls
 
 ```yaml
 type: entities
-title: Wallart Settings
+title: Living room
 entities:
-    - entity: switch.living_room_wallart_enabled
-    - entity: select.living_room_wallart_density
-    - entity: select.living_room_wallart_layout
-    - entity: select.living_room_wallart_animation
-    - entity: number.living_room_wallart_refresh_rate
-    - entity: number.living_room_wallart_columns
+    - entity: switch.power_toggle_ab12cd34
+    - entity: select.mode_select_ab12cd34
+    - entity: button.playback_previous_ab12cd34
+    - entity: button.playback_next_ab12cd34
+    - entity: number.settings_transitioninterval_ab12cd34
+    - entity: switch.settings_showclock_ab12cd34
+    - entity: sensor.media_title_ab12cd34
 ```
 
-#### 5. Multi-Device Control
+## Without Home Assistant
 
-```yaml
-type: grid
-columns: 2
-square: false
-cards:
- - type: button
- name: Pause All
- icon: mdi:pause
- tap_action:
- action: call-service
- service: script.pause_all_displays
- - type: button
- name: Cinema Mode
- icon: mdi:movie-open
- tap_action:
- action: call-service
- service: scene.turn_on
- target:
- entity_id: scene.movie_night
- - type: button
- name: Wallart Mode
- icon: mdi:view-gallery
- tap_action:
- action: call-service
- service: select.select_option
- target:
- entity_id:
- - select.living_room_mode
- - select.bedroom_mode
- data:
- option: wallart
- - type: button
- name: Next Poster
- icon: mdi:skip-next
- tap_action:
- action: call-service
- service: button.press
- target:
- entity_id:
- - button.living_room_next
- - button.bedroom_next
-```
+Any MQTT program can operate the screens. Commands always work, whatever the mode is. In topics the device ID
+is written in full, and capitals count.
 
-### Advanced Automations
-
-#### 1. Weather-Based Display
-
-```yaml
-automation:
- - alias: 'Rainy Day Cozy Mode'
- trigger:
- - platform: state
- entity_id: weather.home
- to: 'rainy'
- action:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'cinema'
- - service: number.set_value
- target:
- entity_id: number.living_room_transition_interval
- data:
- value: 20
- - service: number.set_value
- target:
- entity_id: number.living_room_cinema_ambilight_strength
- data:
- value: 40
-```
-
-#### 2. Presence-Based Control
-
-```yaml
-automation:
- - alias: 'Display Control Based on Presence'
- trigger:
- - platform: state
- entity_id: binary_sensor.living_room_occupancy
- action:
- - choose:
- - conditions:
- - condition: state
- entity_id: binary_sensor.living_room_occupancy
- state: 'on'
- sequence:
- - service: button.press
- target:
- entity_id: button.living_room_wake
- - service: button.press
- target:
- entity_id: button.living_room_play
- - conditions:
- - condition: state
- entity_id: binary_sensor.living_room_occupancy
- state: 'off'
- - condition: state
- entity_id: binary_sensor.living_room_occupancy
- state: 'off'
- for:
- minutes: 30
- sequence:
- - service: button.press
- target:
- entity_id: button.living_room_sleep
-```
-
-#### 3. Content Rating Filter
-
-```yaml
-automation:
- - alias: 'Kids Mode - Filter Content'
- trigger:
- - platform: state
- entity_id: input_boolean.kids_mode
- to: 'on'
- action:
- - service: mqtt.publish
- data:
- topic: 'posterrama/living-room/command/settings'
- payload: >
- {
- "ratingFilter": ["G", "PG"],
- "genreFilter": "family,animation,comedy"
- }
-```
-
-#### 4. Time-of-Day Themes
-
-```yaml
-automation:
- - alias: 'Dynamic Display Themes'
- trigger:
- - platform: time
- at:
- - '06:00:00'
- - '12:00:00'
- - '18:00:00'
- - '22:00:00'
- action:
- - choose:
- # Morning: Cinema with "Good Morning"
- - conditions:
- - condition: time
- after: '06:00:00'
- before: '12:00:00'
- sequence:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'cinema'
- - service: select.select_option
- target:
- entity_id: select.living_room_cinema_header_text
- data:
- option: 'Good Morning'
- - service: number.set_value
- target:
- entity_id: number.living_room_ui_scaling_global
- data:
- value: 100
-
- # Afternoon: Wallart medium density
- - conditions:
- - condition: time
- after: '12:00:00'
- before: '18:00:00'
- sequence:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'wallart'
- - service: select.select_option
- target:
- entity_id: select.living_room_wallart_density
- data:
- option: 'medium'
-
- # Evening: Cinema with "Now Playing"
- - conditions:
- - condition: time
- after: '18:00:00'
- before: '22:00:00'
- sequence:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'cinema'
- - service: select.select_option
- target:
- entity_id: select.living_room_cinema_header_text
- data:
- option: 'Now Playing'
- - service: switch.turn_on
- target:
- entity_id: switch.living_room_cinema_ambilight_enabled
-
- # Night: Wallart low density
- - conditions:
- - condition: time
- after: '22:00:00'
- sequence:
- - service: select.select_option
- target:
- entity_id: select.living_room_mode
- data:
- option: 'wallart'
- - service: select.select_option
- target:
- entity_id: select.living_room_wallart_density
- data:
- option: 'low'
- - service: number.set_value
- target:
- entity_id: number.living_room_ui_scaling_global
- data:
- value: 80
-```
-
----
-
-## Troubleshooting
-
-### Connection Issues
-
-#### Problem: "MQTT not connecting"
-
-**Check 1: Verify broker is running**
+| Topic                                          | Meaning                                |
+| ---------------------------------------------- | -------------------------------------- |
+| `posterrama/device/<device id>/command/<what>` | Command for one screen                 |
+| `posterrama/broadcast/command/<what>`          | Command for all screens                |
+| `posterrama/device/<device id>/state`          | Everything about the screen, as JSON   |
+| `posterrama/device/<device id>/availability`   | `online` or `offline`                  |
+| `posterrama/device/<device id>/camera`         | Current poster, as base64              |
+| `posterrama/device/<device id>/camera/state`   | Address of the current poster, as JSON |
 
 ```bash
-# On Home Assistant machine
-systemctl status mosquitto
+# All screens to Wallart
+mosquitto_pub -h 192.168.1.10 -u posterrama -P your-password \
+    -t 'posterrama/broadcast/command/mode_select' -m 'wallart'
 
-# Or check add-on status in HA UI
-# Settings → Add-ons → Mosquitto broker → Should be "Running"
+# Next title on one screen
+mosquitto_pub -h 192.168.1.10 -u posterrama -P your-password \
+    -t 'posterrama/device/ab12cd34-0000-4000-8000-000000000001/command/playback_next' -m '{}'
+
+# Switches take ON and OFF
+mosquitto_pub -h 192.168.1.10 -u posterrama -P your-password \
+    -t 'posterrama/broadcast/command/settings_showClock' -m 'ON'
 ```
 
-**Check 2: Test connection manually**
+## Settings
+
+The admin panel has the common ones. The others are in the `mqtt` part of `config.json`; restart Posterrama
+after changing that file.
+
+| Setting                 | Default         | Meaning                                                                                    |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------------ |
+| `enabled`               | -               | Turns the connection on                                                                    |
+| `broker.host`           | -               | Address of the broker. `mqtts://address` uses TLS                                          |
+| `broker.port`           | `1883`          | Port `8883` uses TLS                                                                       |
+| `broker.tls`            | `false`         | Use TLS on another port                                                                    |
+| `broker.username`       | -               | Leave empty for a broker without a login                                                   |
+| `broker.password`       | -               | Goes before `broker.passwordEnvVar`                                                        |
+| `broker.passwordEnvVar` | `MQTT_PASSWORD` | Name of a variable in `.env` that holds the password, to keep it out of `config.json`      |
+| `discovery.enabled`     | `true`          | Screens appear in Home Assistant by themselves                                             |
+| `discovery.prefix`      | `homeassistant` | The discovery prefix of Home Assistant, when you changed it there                          |
+| `topicPrefix`           | `posterrama`    | First part of all other topics. Use another one for a second Posterrama on the same broker |
+| `publishInterval`       | `30`            | Seconds between regular updates. Changes are sent at once                                  |
+| `externalUrl`           | -               | Address at which Home Assistant reaches Posterrama, such as `http://192.168.1.100:4000`    |
+| `availability.enabled`  | `true`          | Shows screens as unavailable when they are gone                                            |
+| `availability.timeout`  | `60`            | Seconds without a sign of life before that happens                                         |
+
+## When something does not work
+
+**It does not connect.** Use **Try the connection** under System → Home Assistant. "Nothing answers" means a
+wrong address or port, a broker that is not running, or a firewall. A refused login means a wrong username or
+password. From the machine that runs Posterrama you can check the broker itself:
 
 ```bash
-# From Posterrama server
-mosquitto_sub -h YOUR_HA_IP -p 1883 -u posterrama -P YOUR_PASSWORD -t "homeassistant/#" -v
-
-# Should show Home Assistant discovery messages
-# If timeout: firewall or network issue
-# If auth error: wrong credentials
+mosquitto_sub -h 192.168.1.10 -u posterrama -P your-password -t 'posterrama/#' -v
 ```
 
-**Check 3: Verify credentials**
+**A screen does not appear.** It has to be in the list under **Screens** in the admin panel. Press **Send
+again** under System → Home Assistant to announce every screen again. Check that the MQTT integration in Home
+Assistant is set up, and that its discovery prefix is `homeassistant` or the same as `discovery.prefix`.
 
-```bash
-# Check .env file
-cat /var/www/posterrama/.env | grep MQTT_PASSWORD
+**An entity is missing.** It belongs to another mode; see
+[what your entities are called](#what-your-entities-are-called).
 
-# Test login
-mosquitto_pub -h YOUR_HA_IP -u posterrama -P YOUR_PASSWORD -t "test" -m "test"
-```
+**Entities are unavailable.** The screen is off or not connected, or Posterrama is not running. When a screen
+goes back and forth, raise `availability.timeout`.
 
-**Check 4: Firewall rules**
+**Old entities stay behind.** On the machine that runs Posterrama, in its folder:
+`node scripts/mqtt-cleanup-entities.js`.
 
-```bash
-# On Home Assistant machine
-sudo ufw status | grep 1883
+**Looking further.** The log is under **System → Logs**; search for "MQTT".
 
-# Should show:
-# 1883/tcp ALLOW Anywhere
+## Questions
 
-# If not, add rule:
-sudo ufw allow 1883/tcp
-```
+**Do I need Home Assistant?** No. See [without Home Assistant](#without-home-assistant).
 
-**Check 5: Network connectivity**
+**Can I change the topics?** Yes, with `topicPrefix` and `discovery.prefix` in `config.json`. See
+[settings](#settings). Entity names do not change with them. After changing `topicPrefix`, press **Send again**
+so that Home Assistant uses the new topics.
 
-```bash
-# From Posterrama server
-ping YOUR_HA_IP
-telnet YOUR_HA_IP 1883
+**Can I run two Posterramas on one broker?** Yes. Screens have unique IDs, so their entities never collide.
+Give the second one its own `topicPrefix` when a broadcast should reach only its own screens.
 
-# Should connect successfully
-```
+**Is the connection encrypted?** Only with TLS: use port `8883`, `mqtts://` or `broker.tls`. Without it, use a
+broker in your own network.
 
-#### Problem: "Authentication failed"
-
-**Solution 1: Verify username/password**
-
-```bash
-# Check Mosquitto password file
-cat /config/mosquitto/passwd
-
-# Should contain line like:
-# posterrama:$6$random_hash...
-
-# If missing, add user:
-mosquitto_passwd -b /config/mosquitto/passwd posterrama YOUR_PASSWORD
-
-# Restart Mosquitto
-```
-
-**Solution 2: Check passwordEnvVar**
-
-```bash
-# Verify environment variable exists
-echo $MQTT_PASSWORD
-
-# If empty, add to .env:
-echo "MQTT_PASSWORD=your_actual_password" >> .env
-
-# Restart Posterrama
-pm2 restart posterrama
-```
-
-**Solution 3: Try without auth (testing only)**
-
-Edit Mosquitto config to allow anonymous (temporary):
-
-```yaml
-# /config/mosquitto/mosquitto.conf
-allow_anonymous: true
-```
-
-Restart Mosquitto and test. If works, issue is with auth.
-
-### Discovery Issues
-
-#### Problem: "Devices not appearing in Home Assistant"
-
-**Solution 1: Force rediscovery**
-
-```bash
-# Method 1: Restart Posterrama
-pm2 restart posterrama
-
-# Method 2: Clear retained messages
-mosquitto_pub -h YOUR_HA_IP -u posterrama -P YOUR_PASSWORD -t "homeassistant/+/posterrama_+/+/config" -n -r
-
-# Method 3: Restart Home Assistant
-# Settings → System → Restart
-```
-
-**Solution 2: Check discovery prefix**
-
-```json
-// In config.json, verify:
-{
-    "mqtt": {
-        "discovery": {
-            "enabled": true
-        }
-    }
-}
-```
-
-**Solution 3: Monitor discovery topics**
-
-```bash
-# Subscribe to discovery topics
-mosquitto_sub -h YOUR_HA_IP -u posterrama -P YOUR_PASSWORD -t "homeassistant/#" -v | grep posterrama
-
-# Should see messages like:
-# homeassistant/button/posterrama_device-id/playback_play/config
-```
-
-**Solution 4: Check MQTT integration in HA**
-
-1. Settings → Devices & Services → MQTT
-2. Should show "Configured" status
-3. If not, add integration:
-
-- Click "Add Integration"
-- Search "MQTT"
-- Configure broker settings
-
-#### Problem: "Entities unavailable (grey in HA)"
-
-**Solution 1: Check device online**
-
-```bash
-# Check Posterrama device status
-curl http://localhost:4000/admin/api/devices
-
-# Verify device has recent heartbeat
-```
-
-**Solution 2: Check availability topics**
-
-```bash
-# Monitor availability
-mosquitto_sub -h YOUR_HA_IP -u posterrama -P YOUR_PASSWORD -t "posterrama/device/+/availability" -v
-
-# Should show:
-# posterrama/device/device-id/availability online
-```
-
-**Solution 3: Tune availability timeout**
-
-```json
-// In config.json:
-{
-    "mqtt": {
-        "availability": {
-            "enabled": true,
-            "timeout": 90
-        }
-    }
-}
-```
-
-### Performance Issues
-
-#### Problem: "MQTT consuming too many resources"
-
-**Solution 1: Reduce entity count and refresh churn**
-
-- Disable MQTT if you don't need HA entities for all devices.
-- Prefer fewer devices and fewer frequent UI changes.
-
-**Solution 2: Disable camera if not needed**
-
-Camera entity sends base64 images (can be large):
-
-```bash
-# Monitor camera topic size
-mosquitto_sub -h YOUR_HA_IP -u posterrama -P YOUR_PASSWORD -t "posterrama/device/+/camera" -v | head -c 100
-```
-
-**Solution 3: Check broker load**
-
-```bash
-# Monitor Mosquitto logs
-docker logs -f addon_core_mosquitto
-
-# Look for connection spikes or errors
-```
-
-#### Problem: "State updates delayed"
-
-**Solution 1: Confirm expected refresh behavior**
-
-- Posterrama publishes most updates event-driven.
-- It also does a periodic "catch-up" publish (internally defaults to ~30s).
-
-**Solution 2: Check network latency**
-
-```bash
-# Ping MQTT broker
-ping YOUR_HA_IP
-
-# Should be <10ms on local network
-```
-
-**Solution 3: Check broker + HA health**
-
-- Restart the Mosquitto add-on / MQTT integration.
-- Check for broker disconnects and auth errors.
-
-### Common Error Messages
-
-#### Error: "ECONNREFUSED"
-
-```
-Error: connect ECONNREFUSED 192.168.1.100:1883
-```
-
-**Causes:**
-
-- Broker not running
-- Wrong IP address
-- Firewall blocking port
-
-**Solutions:**
-
-1. Verify broker status (see Connection Issues)
-2. Check IP address in config.json
-3. Test with telnet (see above)
-
-#### Error: "Not authorized"
-
-```
-Error: Connection refused: Not authorized
-```
-
-**Causes:**
-
-- Wrong username/password
-- User not in Mosquitto passwd file
-- ACL restrictions
-
-**Solutions:**
-
-1. Verify credentials in .env
-2. Check Mosquitto passwd file
-3. Test manual connection (see above)
-
-#### Error: "Protocol version not supported"
-
-```
-Error: Connection refused: Unacceptable protocol version
-```
-
-**Causes:**
-
-- Broker expects specific MQTT version
-- Client/server version mismatch
-
-**Solutions:**
-
-```json
-// Add to config.json:
-{
-    "mqtt": {
-        "broker": {
-            "protocolVersion": 5 // Try 3, 4, or 5
-        }
-    }
-}
-```
-
-### Debug Mode
-
-Enable verbose MQTT logging:
-
-```bash
-# Method 1: Environment variable
-export DEBUG=mqtt*
-pm2 restart posterrama
-
-# Method 2: PM2 config
-pm2 restart posterrama --update-env --log-date-format "YYYY-MM-DD HH:mm:ss"
-
-# Method 3: Check Posterrama logs
-tail -f /var/www/posterrama/logs/combined.log | grep -i mqtt
-```
-
-### Health Check Endpoint
-
-Verify MQTT status via API:
-
-```bash
-# Get MQTT status
-curl http://localhost:4000/api/admin/mqtt/status
-
-# Expected response:
-{
- "enabled": true,
- "connected": true,
- "stats": {
- "messagesPublished": 1234,
- "messagesReceived": 56,
- "commandsExecuted": 12,
- "connectedAt": "2025-10-24T10:30:00.000Z",
- "uptime": 3600000
- },
- "deviceSummary": {
- "total": 3,
- "online": 3,
- "offline": 0
- }
-}
-```
-
----
-
-## Advanced Configuration
-
-### Notes (v3.0.0)
-
-- Home Assistant discovery prefix is fixed to `homeassistant`.
-- Posterrama topics are fixed to the `posterrama/...` prefix.
-- The bridge publishes most updates event-driven, with a periodic catch-up publish (~30s).
-
-TLS, QoS/retain tuning, and custom topic templates are not exposed via the validated configuration schema in v3.0.0. If you need TLS, terminate it at the broker/proxy layer.
-
----
-
-## FAQ
-
-### General Questions
-
-**Q: Do I need Home Assistant for MQTT?**
-A: No, Posterrama works with any MQTT broker. Home Assistant discovery is optional but recommended for easy setup.
-
-**Q: Can I use external MQTT brokers (CloudMQTT, AWS IoT)?**
-A: Yes, configure `broker.host` to point to external broker. Ensure network access and credentials are correct.
-
-**Q: How many devices can I connect?**
-A: No hard limit. Tested with 20+ devices. Performance depends on device count, camera usage, and broker capacity.
-
-**Q: Does MQTT work offline?**
-A: Devices need network access to MQTT broker. If broker is local (Home Assistant), works on LAN without internet.
-
-**Q: Can I control devices without Home Assistant?**
-A: Yes, send MQTT commands directly using mosquitto_pub or any MQTT client.
-
-### Technical Questions
-
-**Q: What MQTT version is supported?**
-A: MQTT 3.1.1 and 5.0 (auto-negotiated).
-
-**Q: Are messages retained?**
-A: Home Assistant discovery configs are published so HA can recreate entities. State/camera publishing is handled by the bridge; if you need broker-side retain tuning, that’s not exposed via the validated config schema in v3.0.0.
-
-**Q: What happens if MQTT disconnects?**
-A: Bridge auto-reconnects with exponential backoff. Devices continue working via WebSocket.
-
-**Q: Can I use MQTT and WebSocket simultaneously?**
-A: Yes, both work independently. MQTT for HA integration, WebSocket for direct device control.
-
-**Q: How much bandwidth does MQTT use?**
-A: Minimal. ~1KB per state update. Camera entity ~50-200KB per update (base64 image).
-
-### Security Questions
-
-**Q: Is MQTT traffic encrypted?**
-A: Plain MQTT (1883) is unencrypted. In v3.0.0, TLS options are not exposed via the validated config schema; use a trusted LAN broker or terminate TLS at the broker/proxy.
-
-**Q: Should I use authentication?**
-A: Yes, always use username/password, especially if broker is exposed to internet.
-
-**Q: Can I restrict MQTT access by IP?**
-A: Yes, configure Mosquitto ACLs or firewall rules.
-
-**Q: Where are passwords stored?**
-A: Prefer environment variables (`.env` via `broker.passwordEnvVar`). A direct `broker.password` is supported but less secure; keep secrets out of source control.
-
-### Troubleshooting Questions
-
-**Q: Why don't entities appear in Home Assistant?**
-A: Check `mqtt.enabled`, `discovery.enabled`, MQTT integration configured in HA, and restart Posterrama.
-
-**Q: Why are entities unavailable?**
-A: Device offline, MQTT disconnected, or availability timeout too low. Check device heartbeat and increase timeout.
-
-**Q: Commands not working?**
-A: Verify device online, check command topic, monitor logs for errors, test with mosquitto_pub manually.
-
-**Q: Camera not updating?**
-A: Verify the device is online and has a poster loaded, then monitor the camera topic size.
-
-### Configuration Questions
-
-**Q: How often does state update?**
-A: Most updates are event-driven. The bridge also performs a periodic catch-up publish (internally defaults to ~30s).
-
-**Q: Should I enable availability tracking?**
-A: Yes, shows device online/offline status in Home Assistant. Disable if causing false offline alerts.
-
-**Q: Do I need discovery enabled?**
-A: No, but highly recommended. Without it, you must manually create entities in Home Assistant.
-
-**Q: Can I change the MQTT topic prefixes?**
-A: Not via the validated configuration schema in v3.0.0. Topics use the `posterrama/...` prefix and discovery uses `homeassistant/...`.
-
----
-
-## Additional Resources
-
-### Official Documentation
-
-- **Posterrama Docs**: `/var/www/posterrama/docs/`
-- **API Reference**: http://localhost:4000/api-docs (Scalar UI)
-- **Admin Panel**: http://localhost:4000/admin
-
-### MQTT Resources
-
-- **MQTT.org**: https://mqtt.org/
-- **Mosquitto**: https://mosquitto.org/
-- **Home Assistant MQTT**: https://www.home-assistant.io/integrations/mqtt/
-- **MQTT Explorer** (GUI tool): http://mqtt-explorer.com/
-
-### Community & Support
-
-- **GitHub Issues**: Use your repository issue tracker
-- **Home Assistant Community**: https://community.home-assistant.io/
-- **MQTT Cheat Sheet**: https://github.com/hobbyquaker/mqtt-cheatsheet
-
-### Example Projects
-
-**1. Complete Dashboard YAML:**
-See `examples/home-assistant-dashboard.yaml` (if available)
-
-**2. Automation Bundle:**
-See `examples/posterrama-automations.yaml` (if available)
-
-**3. Node-RED Flows:**
-Compatible with Node-RED MQTT nodes for advanced automation
-
-### Version History
-
-- **v2.8.1** (2025-10-24): Added Admin UI MQTT Status Panel, comprehensive integration tests
-- **v2.8.0** (2025-10): MQTT bridge implementation, Home Assistant discovery
-- **v2.7.x** (2025-09): Foundation for MQTT support
-
----
-
-## Next Steps
-
-After completing setup:
-
-1. **Verify all devices appear** in Home Assistant
-2. **Create basic automation** (e.g., mode change on schedule)
-3. **Add dashboard card** with quick controls
-4. **Test camera entity** in dashboard
-5. **Setup scenes** for different viewing modes
-6. **Explore advanced settings** (wallart, cinema customization)
-7. **Create automations** based on presence, time, weather
-8. **Share your setup** with the community!
-
-### Recommended First Automations
-
-1. **Time-based mode switching** (morning cinema, evening wallart)
-2. **Presence detection** (pause when away, resume when home)
-3. **Scene activation** (movie night, guests arriving)
-4. **Notification integration** (send current poster to phone)
-
-### Monitoring & Maintenance
-
-- **Check Admin UI MQTT Status** regularly
-- **Monitor logs** for connection issues: `pm2 logs posterrama | grep -i mqtt`
-- **Update Posterrama** when new versions available
-- **Backup config.json** before major changes
-
----
-
-**Happy Automating! **
-
-_For issues or questions, check troubleshooting section or refer to Posterrama documentation._
+**What happens when the broker is gone?** The screens keep working. Posterrama connects again by itself.

@@ -1,10 +1,13 @@
 const fsModule = require('fs');
 const fs = fsModule.promises;
 const path = require('path');
+const { DATA_DIR, CONFIG_FILE } = require('../config/paths');
 const logger = require('./logger');
 const pkg = require('../package.json');
 const deviceStore = require('./deviceStore');
 const metricsManager = require('./metrics');
+const { lastSeenMs } = require('./deviceStatus');
+const { getRecoveryNotice } = require('../config/config-recovery');
 let GitHubService = null; // lazy-loaded for optional update check to avoid startup cost
 
 // Health check cache to avoid expensive checks on every request
@@ -24,7 +27,7 @@ const CONNECTIVITY_CACHE_DISABLED = process.env.NODE_ENV === 'test';
  */
 async function readConfig() {
     try {
-        const content = await fs.readFile(path.join(__dirname, '../config.json'), 'utf-8');
+        const content = await fs.readFile(CONFIG_FILE, 'utf-8');
         return JSON.parse(content);
     } catch (error) {
         logger.error('Failed to read config.json in healthCheck', { error: error.message });
@@ -53,6 +56,16 @@ async function checkConfiguration() {
     try {
         const config = await readConfig();
         const enabledServers = (config.mediaServers || []).filter(s => s.enabled);
+
+        const recovery = getRecoveryNotice();
+        if (recovery) {
+            return {
+                name: 'configuration',
+                status: 'warning',
+                message: `The settings file was damaged. The settings of ${recovery.backupDate} were restored from a backup; check whether later changes are missing.`,
+                details: { recoveredAt: recovery.recoveredAt, backupDate: recovery.backupDate },
+            };
+        }
 
         if (enabledServers.length === 0) {
             return {
@@ -88,17 +101,17 @@ async function checkConfiguration() {
 async function checkFilesystem() {
     try {
         // Check if we can read/write to the sessions directory
-        const sessionsDir = path.join(__dirname, '..', 'sessions');
+        const sessionsDir = path.join(DATA_DIR, 'sessions');
         const R_OK = fsModule.constants?.R_OK || 4;
         const W_OK = fsModule.constants?.W_OK || 2;
         await fs.access(sessionsDir, R_OK | W_OK);
 
         // Check if we can access the image cache directory
-        const imageCacheDir = path.join(__dirname, '..', 'image_cache');
+        const imageCacheDir = path.join(DATA_DIR, 'image_cache');
         await fs.access(imageCacheDir, R_OK | W_OK);
 
         // Check if we can access logs directory
-        const logsDir = path.join(__dirname, '..', 'logs');
+        const logsDir = path.join(DATA_DIR, 'logs');
         await fs.access(logsDir, R_OK | W_OK);
 
         return {
@@ -126,7 +139,7 @@ async function checkMediaCache() {
     try {
         // This would need access to the playlist cache
         // For now, we'll do a basic check
-        const imageCacheDir = path.join(__dirname, '..', 'image_cache');
+        const imageCacheDir = path.join(DATA_DIR, 'image_cache');
         const stats = await fs.stat(imageCacheDir);
         const files = await fs.readdir(imageCacheDir);
 
@@ -166,7 +179,7 @@ async function checkDeviceSLA() {
         const staleError = [];
 
         for (const d of all) {
-            const ts = Date.parse(d?.lastSeenAt || 0) || 0;
+            const ts = lastSeenMs(d);
             if (!ts) continue; // never seen; ignore for SLA
             const age = now - ts;
             if (age >= errorMs) {

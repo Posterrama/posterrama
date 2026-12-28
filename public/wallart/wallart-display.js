@@ -425,6 +425,16 @@
             }
         };
 
+        // Smallest version of an image that is sharp on a tile. Covers of music are square.
+        const sizedPoster = (url, item, width) =>
+            window.PosterramaCore?.sizedImage
+                ? window.PosterramaCore.sizedImage(
+                      url,
+                      width,
+                      item.type === 'music' ? width : undefined
+                  )
+                : url;
+
         const posterId = poster => poster && (poster.id || poster.title || poster.posterUrl);
 
         // Ids of the posters around a position: touching along a side, or at a corner only
@@ -755,10 +765,15 @@
                             for (let i = 0; i < preloadCount; i++) {
                                 const poster = currentPosters[i];
                                 const posterUrl = poster?.posterUrl || poster?.poster_path;
-                                if (posterUrl) {
+                                const tile = wallartGrid.children[i];
+                                if (posterUrl && tile) {
                                     const preloadImg = new Image();
                                     preloadImg.fetchPriority = i === 0 ? 'high' : 'low';
-                                    preloadImg.src = posterUrl;
+                                    preloadImg.src = sizedPoster(
+                                        posterUrl,
+                                        poster,
+                                        tile.offsetWidth
+                                    );
                                 }
                             }
                         }
@@ -810,7 +825,7 @@
                                     isPinned: !!_state.isPinned,
                                 });
                             // Respect paused state or pinned state (used by remote controls)
-                            if (_state.paused || _state.isPinned) {
+                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) {
                                 _state.refreshTimeout = setTimeout(refreshTick, 2000);
                                 return;
                             }
@@ -1665,7 +1680,12 @@
                                     if (heroRotationMinutes > 0) {
                                         const ms = heroRotationMinutes * 60 * 1000;
                                         window.wallartHeroTimer = setInterval(() => {
-                                            if (_state.paused || _state.isPinned) return;
+                                            if (
+                                                _state.paused ||
+                                                _state.isPinned ||
+                                                window.__posterramaPoweredOff
+                                            )
+                                                return;
                                             const currentHero = currentPosters[0];
                                             const excludeId = currentHero
                                                 ? currentHero.id ||
@@ -2055,7 +2075,7 @@
                             const fullImg = new Image();
                             fullImg.onload = () => {
                                 if (img.dataset.replaced) return;
-                                img.src = imageUrl;
+                                img.src = fullImg.src;
                                 img.style.filter = 'none';
                             };
                             fullImg.onerror = () => {
@@ -2067,7 +2087,8 @@
                             const isFirstBatch = index < 12;
                             const delay = isFirstBatch ? 0 : (index - 12) * 50; // First 12 instant, rest 50ms apart
                             setTimeout(() => {
-                                fullImg.src = imageUrl;
+                                // The tile has its place, and so its size, by now
+                                fullImg.src = sizedPoster(imageUrl, item, posterItem.offsetWidth);
                             }, delay);
                         } else {
                             img.src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
@@ -2106,6 +2127,8 @@
                 ) {
                     try {
                         if (!Array.isArray(mediaQueue) || mediaQueue.length === 0) return null;
+                        const own = window.PosterramaCore?.ownPosterForWall?.(currentPosters || []);
+                        if (own) return own;
 
                         const visibleIds = new Set();
                         try {
@@ -2617,12 +2640,14 @@
                 if (!element || !newItem || !newItem.posterUrl) return;
                 const preload = new Image();
                 element._pendingPoster = preload;
+                const url = sizedPoster(newItem.posterUrl, newItem, element.offsetWidth);
+                const id = newItem.id || newItem.title || newItem.posterUrl;
                 preload.onload = () => {
                     if (element._pendingPoster !== preload || !element.isConnected) return;
                     element._pendingPoster = null;
-                    runPosterAnimation(element, newItem, animationType);
+                    runPosterAnimation(element, { ...newItem, id, posterUrl: url }, animationType);
                 };
-                preload.src = newItem.posterUrl;
+                preload.src = url;
             };
 
             const runPosterAnimation = (element, newItem, animationType) => {

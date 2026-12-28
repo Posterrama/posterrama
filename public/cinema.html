@@ -2,8 +2,12 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
+        <!-- First, before anything starts: turns the picture on a screen that hangs on its side -->
+        <script src="/turn.js?v={{ASSET_VERSION}}"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Posterrama Cinema</title>
+        <!-- On and off times: before anything is drawn, so that a dark screen stays dark on a reload -->
+        <script src="/display-schedule.js?v={{ASSET_VERSION}}"></script>
 
         <!-- Favicons and Icons -->
         <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
@@ -13,18 +17,21 @@
         <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png?v=3" />
 
         <!-- Fonts -->
+        <!-- Web fonts are a nicety: "print" keeps them from holding up the page when Google does not answer -->
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
             href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,500&family=Space+Grotesk:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Cinzel:wght@400;500;600;700&family=Lilita+One&family=Limelight&family=Press+Start+2P&family=Tilt+Neon&display=swap"
             rel="stylesheet"
+            media="print"
+            onload="this.onload=null;this.media='all'"
         />
         
         <!-- Tabler Icons (webfont) -->
         <link rel="stylesheet" href="/vendor/tabler/tabler-subset.css" />
         
         <!-- Material Symbols -->
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0" />
+        <link id="material-icons" rel="stylesheet" media="print" onload="this.onload=null;this.media='all'" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0" />
         
         <!-- Preconnect to media server for faster poster loading -->
         <link rel="dns-prefetch" href="/image" />
@@ -38,16 +45,29 @@
         
         <!-- Global Error Handler -->
         <script type="module" src="/error-handler.js"></script>
+        <!-- Too old a browser cannot read the scripts below: say so instead of staying black.
+             The second script is old JavaScript on purpose. -->
+        <script>window.__modernBrowser = { yes: true }?.yes ?? false;</script>
+        <script>
+            if (!window.__modernBrowser) {
+                document.addEventListener('DOMContentLoaded', function () {
+                    document.body.innerHTML =
+                        '<div role="alert" style="position:fixed;top:0;left:0;width:100%;height:100%;padding:8vw;background:#000;color:#fff;font:4vmin/1.5 sans-serif;text-align:center;box-sizing:border-box">' +
+                        'The browser of this screen is too old for Posterrama.<br>It needs one from 2020 or newer, such as Chrome 80, Firefox 74 or Safari 13.1.</div>';
+                });
+            }
+        </script>
     </head>
     <body data-mode="cinema">
         <!-- Mode-based redirect: automatically redirect to mode-specific page -->
-                <script type="module">
-            import { checkModeRedirect, loadPromoOverlayIfEnabled, startPeriodicModeCheck } from './mode-redirect.js?v=1765570858';
+        <script type="module">
+            import { checkModeRedirect, loadPromoOverlayIfEnabled, startPeriodicModeCheck } from './mode-redirect.js?v={{ASSET_VERSION}}';
             
-            await checkModeRedirect('cinema', '__cinemaModeVerified');
-            window.MODE_HINT = 'cinema';
-            startPeriodicModeCheck('cinema');
-            await loadPromoOverlayIfEnabled();
+            checkModeRedirect('cinema', '__cinemaModeVerified').then(() => {
+                window.MODE_HINT = 'cinema';
+                startPeriodicModeCheck('cinema');
+                loadPromoOverlayIfEnabled();
+            });
         </script>
         <!-- Error message -->
         <div id="error-message" class="is-hidden"></div>
@@ -69,17 +89,10 @@
         
         <!-- Mode initialization -->
         <script type="module">
-            import { initDevice, startAutoExitPoll } from './display-mode-init.js';
-            import { loadPromoOverlayIfEnabled } from './mode-redirect.js?v=1765570858';
+            import { startAutoExitPoll } from './display-mode-init.js';
             
-            // Initialize device management (non-blocking)
-            initDevice();
-            
-            // Start auto-exit polling
+            // Start auto-exit polling (cinema-bootstrap.js starts device management)
             startAutoExitPoll('cinema', 15000);
-            
-            // Load promo overlay if enabled
-            await loadPromoOverlayIfEnabled();
         </script>
     </body>
 </html>

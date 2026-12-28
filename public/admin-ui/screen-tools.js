@@ -16,9 +16,12 @@ import {
     debounce,
     icon,
     ago,
+    poster,
 } from './ui.js';
 import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
+import { TURNS, TURN_HELP } from './look-settings.js';
+import { timesInput } from './times.js';
 
 const api = id => `/api/devices/${encodeURIComponent(id)}`;
 export const nameOf = screen => screen.name || 'Screen without a name';
@@ -37,6 +40,27 @@ export const modeOf = screen =>
     screen.clientInfo?.mode ||
     screen.settingsOverride?.mode ||
     'screensaver';
+
+const COUNT = 'No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve'.split(' ');
+const say = n => COUNT[n] || String(n);
+
+/** All screens in one line: "Two screens on, one off, one offline" */
+export function summary(screens) {
+    if (!screens.length) return 'Screens';
+    const is = state => screens.filter(one => stateOf(one) === state).length;
+    const reach = screens.filter(isOn);
+    const off = reach.filter(isDark).length;
+    const lit = reach.length - off;
+    if (lit === screens.length) return lit === 1 ? 'Your screen is on' : 'All screens are on';
+    const others = [
+        [off, 'off'],
+        [is('offline'), 'offline'],
+        [is('new'), 'to connect'],
+    ]
+        .filter(([n]) => n)
+        .map(([n, text]) => `${say(n).toLowerCase()} ${text}`);
+    return `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.join(', ')}`;
+}
 
 /** The same browser on the same screen that registered twice */
 export function twins(screen, all) {
@@ -110,7 +134,16 @@ export function ownSettings(screen) {
     if (own.mode) list.push(`always ${MODE_NAMES[own.mode]?.toLowerCase() || own.mode}`);
     if (own.cinema?.pinnedMediaKey) list.push('one fixed film');
     if (screen.plexUsername || own.cinema?.nowPlaying?.filterUser) list.push('one viewer');
-    const known = ['mode', 'cinemaMode', 'wallartMode', 'cinema'];
+    if (own.displayRotation !== undefined) list.push('turned its own way');
+    if (own.displaySchedule) list.push('own on and off times');
+    const known = [
+        'displayRotation',
+        'displaySchedule',
+        'mode',
+        'cinemaMode',
+        'wallartMode',
+        'cinema',
+    ];
     const wall = Object.keys(own.wallartMode || {}).filter(key => key !== 'enabled');
     if (Object.keys(own).some(key => !known.includes(key)) || wall.length)
         list.push('other settings');
@@ -129,6 +162,75 @@ export async function clearOwn(screens) {
     if (!sure) return;
     await Promise.all(screens.map(one => patch(api(one.id), { settingsOverride: {} })));
     await command(screens, 'core.mgmt.reload', { done: 'Looks like the others again' });
+}
+
+/* ---- On and off times ---- */
+
+async function askTimes({ title, text, value, like, usual, save }) {
+    let next = value ?? null;
+    return formDialog({
+        title,
+        content: () => [
+            h('p', { class: 'soft' }, text),
+            timesInput(next, chosen => (next = chosen), { like, usual }),
+        ],
+        submit: async () => {
+            await save(next);
+            toast('Saved');
+        },
+    });
+}
+
+/** For the chosen screens alone */
+export async function times(screens, profiles) {
+    const { config } = await loadSettings(true);
+    const [first] = screens;
+    const profile = profiles.find(one => one.id === first.profileId);
+    const together = screens.every(one => one.profileId === first.profileId);
+    const theirs = together && profile?.settings?.displaySchedule;
+    return askTimes({
+        title:
+            screens.length > 1
+                ? `On and off times of ${screens.length} screens`
+                : `On and off times of ${nameOf(first)}`,
+        text:
+            screens.length > 1
+                ? 'What you choose here goes to all of these screens.'
+                : 'Turning the screen on or off by hand counts until the next time.',
+        value: first.settingsOverride?.displaySchedule,
+        like: theirs ? `As in “${profile.name}”` : 'As all screens',
+        usual: theirs || config.displaySchedule,
+        save: async value => {
+            await Promise.all(
+                screens.map(screen => {
+                    const settingsOverride = { ...screen.settingsOverride };
+                    if (value) settingsOverride.displaySchedule = value;
+                    else delete settingsOverride.displaySchedule;
+                    return patch(api(screen.id), { settingsOverride });
+                })
+            );
+            const reach = screens.filter(isOn);
+            if (reach.length) await command(reach, 'core.mgmt.reload');
+        },
+    });
+}
+
+/** For every screen with this profile */
+export async function profileTimes(profile) {
+    const { config } = await loadSettings(true);
+    return askTimes({
+        title: `On and off times of “${profile.name}”`,
+        text: 'For every screen that uses this profile.',
+        value: profile.settings?.displaySchedule,
+        like: 'As all screens',
+        usual: config.displaySchedule,
+        save: async value => {
+            const settings = { ...profile.settings };
+            if (value) settings.displaySchedule = value;
+            else delete settings.displaySchedule;
+            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+        },
+    });
 }
 
 export const setProfile = async (screens, profileId) => {
@@ -464,7 +566,7 @@ function filmPicker(chosen, onPick) {
                             fill(results);
                         },
                     },
-                    h('img', { src: film.posterUrl, alt: film.title, loading: 'lazy' })
+                    poster(film)
                 )
             ),
             !found.length &&
@@ -501,8 +603,9 @@ function filmPicker(chosen, onPick) {
     if (chosen?.key && chosen.title === chosen.key)
         get(`/api/admin/media/details?key=${encodeURIComponent(chosen.key)}`).then(
             answer => {
-                const title = answer?.details?.title;
-                if (title && now.firstChild) draw({ ...chosen, title });
+                // Gone, or its server does not answer: that cannot be told apart here
+                const title = answer?.details?.title || 'A title that is not found now';
+                if (now.firstChild) draw({ ...chosen, title });
             },
             () => {}
         );
@@ -526,6 +629,8 @@ export async function own(screens) {
     let person = viewer;
     let priority = now.nowPlaying?.priority || '';
     let source = now.nowPlaying?.sourcePreference || 'auto';
+    const turnOf = one => one.settingsOverride?.displayRotation ?? '';
+    let turn = screens.every(one => turnOf(one) === turnOf(first)) ? turnOf(first) : 'mixed';
     const same = [['', 'As under Look']];
     return formDialog({
         title:
@@ -550,6 +655,15 @@ export async function own(screens) {
                     mode,
                     value => (mode = value)
                 )
+            ),
+            field(
+                'Turn the picture',
+                select(
+                    [...(turn === 'mixed' ? [['mixed', 'Different now']] : []), ...same, ...TURNS],
+                    turn,
+                    value => (turn = value)
+                ),
+                TURN_HELP
             ),
             h('h3', {}, 'In cinema'),
             field(
@@ -579,7 +693,14 @@ export async function own(screens) {
                 'Person',
                 names.length
                     ? select(
-                          [['', 'Everyone'], ...names.map(name => [name, name])],
+                          [
+                              ['', 'Everyone'],
+                              ...names.map(name => [name, name]),
+                              // Somebody who is not in Plex now stays chosen, but not in silence
+                              ...(viewer && !names.includes(viewer)
+                                  ? [[viewer, `${viewer} (not found in Plex any more)`]]
+                                  : []),
+                          ],
                           viewer,
                           value => {
                               person = value;
@@ -626,6 +747,8 @@ export async function own(screens) {
                         next.cinemaMode = mode === 'cinema';
                         next.wallartMode = { ...next.wallartMode, enabled: mode === 'wallart' };
                     }
+                    if (turn === '') delete next.displayRotation;
+                    else if (turn !== 'mixed') next.displayRotation = turn;
                     const cinema = (next.cinema ||= {});
                     const playing = (cinema.nowPlaying ||= {});
                     const put = (object, key, value) =>

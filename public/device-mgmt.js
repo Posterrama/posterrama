@@ -12,7 +12,9 @@
     // Skip device management entirely in preview mode (iframe embed in admin)
     try {
         const params = new URLSearchParams(window.location.search);
-        const isPreview = params.get('preview') === '1' || window.self !== window.top;
+        const isPreview =
+            params.get('preview') === '1' ||
+            (window.self !== window.top && !window.PosterramaTurn?.inside);
         if (isPreview) {
             // console.info('[DeviceMgmt] Preview mode detected – skipping initialization.');
             return; // abort IIFE
@@ -38,36 +40,30 @@
     } catch (_) {
         // ignore pre-config inspection errors
     }
-    // Create a synchronous-ish XHR (avoid adding async waterfall) but only if fetch not yet used.
-    // We prefer fetch but guard for older browsers; keep it very small.
-    try {
-        // Use a tiny fetch with cache busting to avoid stale intermediary caches.
-        const ctrl = new AbortController();
-        setTimeout(() => ctrl.abort(), 1500); // 1.5s safety timeout
-        // Fire and forget; we don't await because early return saves runtime cost.
-        fetch('/api/devices/bypass-check?_r=' + Date.now().toString(36), {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: ctrl.signal,
-        })
-            .then(r => (r.ok ? r.json() : null))
-            .then(j => {
-                if (j && j.bypass) {
-                    console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
-                    // Replace the IIFE body with a noop; future calls to PosterramaDevice.init will be ignored.
-                    window.PosterramaDevice = {
-                        init: () => {},
-                        getState: () => null,
-                        bypass: true,
-                    };
-                }
-            })
-            .catch(() => {
-                /* silent */
+    // Ask the server whether this screen is on the bypass list. Resolves to true or false, or to
+    // null when the server gives no answer. init() waits for it before it does anything.
+    async function askBypass() {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = setTimeout(() => ctrl && ctrl.abort(), 10000);
+        try {
+            const res = await fetch('/api/devices/bypass-check?_r=' + Date.now().toString(36), {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                signal: ctrl ? ctrl.signal : undefined,
             });
-    } catch (_) {
-        // ignore probe errors
+            // Busy, or a proxy in front of a server that is down
+            if (res.status >= 500 || res.status === 429) return null;
+            if (!res.ok) return false;
+            const answer = await res.json();
+            return !!(answer && answer.bypass);
+        } catch (_) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
     }
+    let bypassProbe = askBypass(); // Early, so init() has the answer sooner
+
     const STORAGE_KEYS = {
         id: 'posterrama.device.id',
         secret: 'posterrama.device.secret',
@@ -363,6 +359,12 @@
         }
     }
 
+    /** Tells the server which browser this is */
+    const idHeaders = () => ({
+        'X-Install-Id': state.installId || getInstallId() || '',
+        'X-Hardware-Id': state.hardwareId || getHardwareId() || '',
+    });
+
     async function registerIfNeeded() {
         if (state.deviceId && state.deviceSecret) return true;
 
@@ -455,11 +457,14 @@
 
     function collectClientInfo() {
         try {
+            const size = [window.screen?.width || 0, window.screen?.height || 0];
+            // As people see it, so that the admin draws this screen upright
+            if (window.PosterramaTurn?.inside && window.PosterramaTurn.now !== 180) size.reverse();
             return {
                 userAgent: navigator.userAgent,
                 screen: {
-                    w: window.screen?.width || 0,
-                    h: window.screen?.height || 0,
+                    w: size[0],
+                    h: size[1],
                     dpr: window.devicePixelRatio || 1,
                 },
             };
@@ -493,6 +498,8 @@
         let pinned;
         let pinMediaId;
         let poweredOff;
+        // When a dark screen goes on by itself, by the times that were set for it
+        let offUntil = null;
         try {
             if (typeof window !== 'undefined') {
                 // Current media identifier (legacy script.js used to expose this)
@@ -505,6 +512,7 @@
                     pinMediaId = window.__posterramaPinnedMediaId;
                 if (window.__posterramaPoweredOff != null)
                     poweredOff = !!window.__posterramaPoweredOff;
+                offUntil = window.PosterramaPower?.offUntil() ?? null;
             }
         } catch (_) {
             // ignore inability to read runtime media state
@@ -540,6 +548,7 @@
                 // When unpinned, force pinMediaId to '' so the server clears lingering values
                 pinMediaId: pinned === false ? '' : pinMediaId,
                 poweredOff,
+                offUntil,
                 // Optional media context (used by admin device list for tiny preview)
                 title: curr && curr.title,
                 year: curr && curr.year,
@@ -764,7 +773,7 @@
                 try {
                     const res = await fetch('/api/devices/pair', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...idHeaders() },
                         body: JSON.stringify({ code }),
                     });
                     if (res.status === 429)
@@ -942,7 +951,6 @@
     // Reconnection state management
     const reconnection = {
         attempts: 0,
-        maxAttempts: 10,
         baseDelay: 1000, // 1 second
         maxDelay: 30000, // 30 seconds
         backoffMultiplier: 1.5,
@@ -1473,7 +1481,7 @@
             reconnection.maxDelay
         );
         // Add jitter (±20%) to prevent thundering herd
-        const jitter = delay * 0.2 * (Math.random() - 0.5);
+        const jitter = delay * 0.4 * (Math.random() - 0.5);
         return Math.floor(delay + jitter);
     }
 
@@ -1481,14 +1489,7 @@
     function scheduleReconnect() {
         if (reconnection.reconnectTimer) return; // Already scheduled
 
-        if (reconnection.attempts >= reconnection.maxAttempts) {
-            liveDbg('[Live] Max reconnection attempts reached', {
-                attempts: reconnection.attempts,
-                maxAttempts: reconnection.maxAttempts,
-            });
-            return;
-        }
-
+        // Never give up: a display has nobody to reload it after a long outage
         const delay = getReconnectDelay();
         liveDbg('[Live] Scheduling reconnect', {
             attempt: reconnection.attempts + 1,
@@ -1500,6 +1501,17 @@
             reconnection.attempts++;
             connectWS();
         }, delay);
+    }
+
+    // Do not wait for the timer when there is a reason to think the server can be reached again
+    function reconnectNow() {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) return;
+        if (reconnection.reconnectTimer) {
+            clearTimeout(reconnection.reconnectTimer);
+            reconnection.reconnectTimer = null;
+        }
+        reconnection.attempts = 0;
+        connectWS();
     }
 
     // Start ping/pong health checks
@@ -1699,30 +1711,6 @@
                                 api.resume();
                                 return void sendAck('ok');
                             }
-                            if (t === 'power.off') {
-                                if (api.powerOff) {
-                                    liveDbg('[Live] invoking power.off');
-                                    api.powerOff();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
-                            if (t === 'power.on') {
-                                if (api.powerOn) {
-                                    liveDbg('[Live] invoking power.on');
-                                    api.powerOn();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
-                            if (t === 'power.toggle') {
-                                if (api.powerToggle) {
-                                    liveDbg('[Live] invoking power.toggle');
-                                    api.powerToggle();
-                                    return void sendAck('ok');
-                                }
-                                // No early return - fall through to handleCommand for fallback
-                            }
                         } catch (_) {
                             /* ignore playback hook errors */
                         }
@@ -1906,6 +1894,9 @@
                         } catch (_) {
                             /* ignore sync handler errors */
                         }
+                    } else if (msg.kind === 'media-updated') {
+                        // The server has a new playlist, e.g. after other libraries were chosen
+                        window.PosterramaCore?.refreshMediaSoon?.();
                     } else if (msg.kind === 'apply-settings' && msg.payload) {
                         // Apply partial settings live if a global applySettings is exposed
                         try {
@@ -2015,6 +2006,7 @@
                 }
             };
             ws.onclose = ev => {
+                if (state.ws && state.ws !== ws) return; // Already replaced by a newer one
                 state.ws = null;
                 stopPingPongCheck(); // Stop health checks
 
@@ -2216,107 +2208,15 @@
                 }
                 break;
             }
-            case 'power.off': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerOff) {
-                        liveDbg('[Live] invoking power.off (queued)');
-                        return void api.powerOff();
-                    }
-                    // Fallback: create simple power off overlay
-                    liveDbg('[Live] power.off fallback - creating overlay');
-                    const overlay = document.createElement('div');
-                    overlay.id = 'posterrama-power-off-overlay';
-                    overlay.style.cssText = `
-                        position: fixed;
-                        inset: 0;
-                        background: #000;
-                        z-index: 999999;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        color: rgba(255,255,255,0.3);
-                        font-family: system-ui, -apple-system, sans-serif;
-                        font-size: 24px;
-                    `;
-                    overlay.innerHTML = '<div>Display Off</div>';
-                    document.body.appendChild(overlay);
-
-                    // Mark as powered off
-                    if (typeof window !== 'undefined') {
-                        window.__posterramaPoweredOff = true;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.off':
+                window.PosterramaPower?.set(false);
                 break;
-            }
-            case 'power.on': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerOn) {
-                        liveDbg('[Live] invoking power.on (queued)');
-                        return void api.powerOn();
-                    }
-                    // Fallback: remove power off overlay if present
-                    liveDbg('[Live] power.on fallback - removing overlay');
-                    const overlay = document.getElementById('posterrama-power-off-overlay');
-                    if (overlay) {
-                        overlay.remove();
-                    }
-
-                    // Mark as powered on
-                    if (typeof window !== 'undefined') {
-                        window.__posterramaPoweredOff = false;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.on':
+                window.PosterramaPower?.set(true);
                 break;
-            }
-            case 'power.toggle': {
-                try {
-                    const api =
-                        (typeof window !== 'undefined' && window.__posterramaPlayback) || {};
-                    if (api.powerToggle) {
-                        liveDbg('[Live] invoking power.toggle (queued)');
-                        return void api.powerToggle();
-                    }
-                    // Fallback: toggle based on current state
-                    liveDbg('[Live] power.toggle fallback');
-                    const isPoweredOff = window.__posterramaPoweredOff || false;
-                    if (isPoweredOff) {
-                        // Currently off, turn on
-                        const overlay = document.getElementById('posterrama-power-off-overlay');
-                        if (overlay) overlay.remove();
-                        window.__posterramaPoweredOff = false;
-                    } else {
-                        // Currently on, turn off
-                        const overlay = document.createElement('div');
-                        overlay.id = 'posterrama-power-off-overlay';
-                        overlay.style.cssText = `
-                            position: fixed;
-                            inset: 0;
-                            background: #000;
-                            z-index: 999999;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            color: rgba(255,255,255,0.3);
-                            font-family: system-ui, -apple-system, sans-serif;
-                            font-size: 24px;
-                        `;
-                        overlay.innerHTML = '<div>Display Off</div>';
-                        document.body.appendChild(overlay);
-                        window.__posterramaPoweredOff = true;
-                    }
-                } catch (_) {
-                    // ignore unsupported API or runtime
-                }
+            case 'power.toggle':
+                window.PosterramaPower?.toggle();
                 break;
-            }
             case 'remote.key': {
                 try {
                     const api =
@@ -2587,8 +2487,13 @@
                 if (document.visibilityState === 'visible') {
                     // send a quick beat when user returns
                     sendHeartbeat();
+                    reconnectNow();
                 }
             });
+            window.addEventListener('online', reconnectNow);
+
+            // Turned on or off, by hand or by the clock
+            window.addEventListener('posterrama:power', () => setTimeout(sendHeartbeat, 250));
 
             // debounce small resize bursts
             let resizeDebounce;
@@ -2614,7 +2519,19 @@
         }
     }
 
-    async function init(appConfig) {
+    // A page can ask for this more than once, but a pairing code can only be used once
+    let initPromise = null;
+    function init(appConfig) {
+        if (!initPromise) {
+            initPromise = runInit(appConfig).catch(err => {
+                initPromise = null;
+                throw err;
+            });
+        }
+        return initPromise;
+    }
+
+    async function runInit(appConfig) {
         state.appConfig = appConfig || {};
 
         // DISABLE device management completely on promo site
@@ -2625,6 +2542,26 @@
         }
 
         const { id, secret } = await loadIdentityAsync();
+
+        // Without an answer a known screen just goes on. A new one waits, as the server also has
+        // to tell whether it needs the "Connect this screen" card.
+        let bypass = await bypassProbe;
+        for (
+            let wait = 2000;
+            bypass === null && !(id && secret);
+            wait = Math.min(wait * 2, 30000)
+        ) {
+            await new Promise(resolve => setTimeout(resolve, wait));
+            bypassProbe = askBypass();
+            bypass = await bypassProbe;
+        }
+        if (bypass) {
+            console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
+            state.enabled = false;
+            window.PosterramaDevice = { init: () => {}, getState: () => null, bypass: true };
+            return;
+        }
+
         state.deviceId = id;
         state.deviceSecret = secret;
         state.installId = getInstallId();
@@ -2643,7 +2580,7 @@
                 try {
                     const res = await fetch('/api/devices/pair', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...idHeaders() },
                         body: JSON.stringify({
                             code: pairCode.trim(),
                             token: pairToken || undefined,

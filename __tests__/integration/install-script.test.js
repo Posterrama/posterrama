@@ -3,7 +3,7 @@
  * Tests the install.sh script functionality in isolated environments
  */
 
-const { execSync } = require('child_process');
+const { execSync, spawnSync } = require('child_process');
 const fs = require('fs').promises;
 const path = require('path');
 const os = require('os');
@@ -48,19 +48,11 @@ describe('Install Script Integration Tests', () => {
         });
 
         test('install.sh passes shellcheck validation', () => {
-            try {
-                // shellcheck should already be installed in CI
-                execSync(`shellcheck ${installScriptPath}`, { encoding: 'utf8' });
-                expect(true).toBe(true); // shellcheck passed
-            } catch (err) {
-                if (err.message.includes('not found')) {
-                    console.log('⚠️  shellcheck not available, skipping validation');
-                    return;
-                }
-                // shellcheck found issues
-                expect(true).toBe(false); // Force test to fail
-                console.error(`shellcheck validation failed:\n${err.stdout}`);
-            }
+            const result = spawnSync('shellcheck', [installScriptPath], { encoding: 'utf8' });
+            // GitHub has it; on another machine it may be missing
+            if (result.error?.code === 'ENOENT' && !process.env.CI) return;
+            expect(result.stdout).toBe('');
+            expect(result.status).toBe(0);
         });
 
         test('install.sh has proper error handling (set -e)', async () => {
@@ -86,7 +78,7 @@ describe('Install Script Integration Tests', () => {
         test('install_nodejs function checks version compatibility', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');
             expect(content).toMatch(/install_nodejs\(\)/);
-            expect(content).toMatch(/MAJOR_VERSION.*-ge \$REQUIRED_NODE_MAJOR/);
+            expect(content).toMatch(/if node_is_supported node/);
         });
 
         test('install_pm2 function exists', async () => {
@@ -150,17 +142,25 @@ describe('Install Script Integration Tests', () => {
             const result = await runInstall({ installed: '20.11.1', afterInstall: '24.12.0' });
             expect(result.failed).toBe(false);
             expect(result.output).toMatch(
-                /20\.11\.1 is too old: Posterrama needs version 22 or newer/
+                /20\.11\.1 is too old: Posterrama needs version 22\.13 or newer/
             );
             expect(result.calls).toMatch(/nodesource/);
             expect(result.calls).toMatch(/apt-get install -y nodejs/);
             expect(result.output).toMatch(/UPGRADED=true/);
         });
 
-        test.each(['22.0.0', '25.1.0'])('keeps an existing version %s', async installed => {
+        test.each(['22.13.0', '25.1.0'])('keeps an existing version %s', async installed => {
             const result = await runInstall({ installed, afterInstall: '24.12.0' });
             expect(result.calls).toBe('');
             expect(result.output).toMatch(/UPGRADED=false/);
+        });
+
+        // engines.node in package.json asks for more than just the major version
+        test('upgrades an early version of the right major', async () => {
+            const { engines } = require('../../package.json');
+            expect(engines.node).toBe('>=22.13.0');
+            const result = await runInstall({ installed: '22.12.0', afterInstall: '24.12.0' });
+            expect(result.output).toMatch(/UPGRADED=true/);
         });
 
         test('stops when the installed version is still too old', async () => {

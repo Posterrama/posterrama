@@ -926,15 +926,13 @@ class LocalDirectorySource {
                 ];
 
                 const relPath = path.relative(base, targetPath);
-                const isKnownDir = knownDirs.some(
-                    dir => relPath === dir || relPath.startsWith(dir + path.sep)
-                );
+                const isKnownDir = knownDirs.includes(relPath);
 
                 if (isKnownDir) {
                     logger.info(`LocalDirectorySource: Auto-creating directory ${targetPath}`);
                     await fs.ensureDir(targetPath);
                 } else {
-                    throw new Error('Directory not found');
+                    throw Object.assign(new Error('Directory not found'), { code: 'ENOENT' });
                 }
             }
 

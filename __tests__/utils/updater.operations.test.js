@@ -28,7 +28,7 @@ jest.mock('fs', () => ({
         unlink: jest.fn(),
         readFile: jest.fn(),
         access: jest.fn(),
-        rmdir: jest.fn(),
+        rm: jest.fn(),
         mkdir: jest.fn(),
     },
     createWriteStream: jest.fn(),
@@ -244,7 +244,7 @@ describe('AutoUpdater - Advanced Operations', () => {
             expect(AutoUpdater.copyDirectory).toHaveBeenCalledWith(
                 'backups/test-backup',
                 expect.any(String),
-                ['backup-manifest.json']
+                expect.arrayContaining(['backup-manifest.json'])
             );
             expect(AutoUpdater.updateDependencies).toHaveBeenCalled();
             expect(AutoUpdater.startServices).toHaveBeenCalled();

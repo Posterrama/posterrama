@@ -2,8 +2,12 @@
 <html lang="en" data-theme="dark">
     <head>
         <meta charset="UTF-8" />
+        <!-- First: turns the picture on a screen that hangs on its side -->
+        <script src="/turn.js"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <title>No posters yet - Posterrama</title>
+        <!-- On and off times: before anything is drawn, so that a dark screen stays dark on a reload -->
+        <script src="/display-schedule.js"></script>
         <meta name="theme-color" content="#0c0a09" />
         <link rel="icon" type="image/svg+xml" href="/icons/posterrama-icon.svg?v=4" />
         <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png?v=3" />
@@ -23,8 +27,8 @@
                     Posterrama
                 </div>
                 <div class="intro">
-                    <h1>No posters yet</h1>
-                    <p class="soft">On a computer or phone, open Posterrama, go to Library and connect Plex, Jellyfin, Emby, RomM or TMDB, or add your own files.</p>
+                    <h1 id="title">No posters yet</h1>
+                    <p class="soft" id="advice">On a computer or phone, open Posterrama, go to Library and connect Plex, Jellyfin, Emby, RomM or TMDB, or add your own files.</p>
                 </div>
                 <p id="address"></p>
                 <p class="soft" id="status" role="status">Looking for posters</p>

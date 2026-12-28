@@ -1,4 +1,5 @@
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const crypto = require('crypto');
 const SafeFileStore = require('./safeFileStore');
 const deviceStore = require('./deviceStore');
@@ -16,11 +17,11 @@ let resolvedProfilesPath;
 if (process.env.PROFILES_STORE_PATH) {
     resolvedProfilesPath = path.isAbsolute(process.env.PROFILES_STORE_PATH)
         ? process.env.PROFILES_STORE_PATH
-        : path.join(__dirname, '..', process.env.PROFILES_STORE_PATH);
+        : path.join(DATA_DIR, process.env.PROFILES_STORE_PATH);
 } else if (process.env.NODE_ENV === 'test') {
-    resolvedProfilesPath = path.join(__dirname, '..', 'profiles.test.json');
+    resolvedProfilesPath = path.join(DATA_DIR, 'profiles.test.json');
 } else {
-    resolvedProfilesPath = path.join(__dirname, '..', 'profiles.json');
+    resolvedProfilesPath = path.join(DATA_DIR, 'profiles.json');
 }
 const storePath = resolvedProfilesPath;
 
@@ -166,8 +167,8 @@ async function createProfile({ id = '', name = '', description = '', settings = 
 
         const profile = {
             id: pid,
-            name: name.toString().slice(0, 256),
-            description: description.toString().slice(0, 1024),
+            name: String(name ?? '').slice(0, 256),
+            description: String(description ?? '').slice(0, 1024),
             settings: settings && typeof settings === 'object' ? settings : {},
             createdAt: now,
             updatedAt: now,
@@ -198,6 +199,7 @@ async function patchProfile(id, patch = {}) {
         for (const k of allowed) {
             if (k in patch) update[k] = patch[k];
         }
+        for (const k of ['name', 'description']) if (update[k] === null) update[k] = '';
 
         // Sanitize settings if provided
         if ('settings' in update) {

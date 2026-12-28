@@ -23,6 +23,7 @@
         density: 'high',
         posterQueue: [],
         allPosters: [],
+        placed: null, // Own posters used so far, while the wall is being filled
         boost: 0, // Extra distance to scroll quickly after "next" (pixels)
         animationFrame: null,
         lastTime: 0,
@@ -47,7 +48,9 @@
         state.isActive = true;
 
         // Create layer containers
+        state.placed = [];
         createLayers();
+        state.placed = null;
 
         // Start animation loop
         startScrolling();
@@ -160,9 +163,11 @@
             justify-content: center;
         `;
 
-        // Posters are shown small, so load thumbnails instead of the originals
-        const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
-        const imageWidth = posterWidth * scale * pixelRatio > 450 ? 600 : 400;
+        // Posters are shown small, so load thumbnails instead of the originals. What is nearer than
+        // the screen looks larger.
+        const perspective = parseInt(state.config.perspective) || 1000;
+        const nearness = perspective / Math.max(perspective - translateZ, perspective / 4);
+        const imageWidth = posterWidth * scale * nearness;
 
         // Fill layer with calculated poster count
         console.log(
@@ -202,7 +207,9 @@
 
     // Our own image proxy can deliver a thumbnail, other URLs are used as they are
     function thumbnailUrl(url, width) {
-        return url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+        return window.PosterramaCore?.sizedImage
+            ? window.PosterramaCore.sizedImage(url, width)
+            : url;
     }
 
     function setPosterImage(img, poster, width) {
@@ -278,6 +285,14 @@
      */
     function getNextPoster(visiblePosters = new Set()) {
         if (state.allPosters.length === 0) return null;
+        const own = window.PosterramaCore?.ownPosterForWall?.([
+            ...visiblePosters,
+            ...(state.placed || []),
+        ]);
+        if (own) {
+            state.placed?.push(own.posterUrl);
+            return own;
+        }
 
         if (state.posterQueue.length === 0) {
             state.posterQueue = shuffleArray(state.allPosters);
@@ -324,7 +339,8 @@
             state.lastTime = currentTime;
 
             // Update each layer
-            if (!window.__posterramaPaused) updateLayers(deltaTime);
+            if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+                updateLayers(deltaTime);
 
             state.animationFrame = requestAnimationFrame(animate);
         }

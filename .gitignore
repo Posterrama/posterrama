@@ -8,6 +8,7 @@ profiles.json
 # Prevent sensitive data from being committed to Git
 .env
 config.json
+config.json.*
 .env.backup
 
 # Node dependencies
@@ -126,3 +127,7 @@ performance-baseline.json
 
 # Copilot configuration (private)
 .copilot-config.json
+
+# Docker: your own version of docker-compose.example.yml, and its data
+/docker-compose.yml
+/posterrama-data/

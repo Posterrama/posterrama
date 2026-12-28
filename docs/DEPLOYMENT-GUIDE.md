@@ -80,8 +80,10 @@ git push origin main
 grep NODE_ENV .env
 # Should show: NODE_ENV=production
 
-# 2. Pull latest changes
-git pull origin main
+# 2. Get the latest version. "git pull" stops when an update from the admin panel has replaced files;
+#    this does not. It undoes changes to the code, and leaves settings and media alone.
+git fetch origin && git reset --hard origin/main
+npm install
 
 # 3. Restart server
 pm2 delete posterrama && pm2 start ecosystem.config.js
@@ -110,46 +112,51 @@ This script:
 name: Deploy to Production
 
 on:
- push:
- branches: [main]
+    push:
+        branches: [main]
 
 jobs:
- deploy:
- runs-on: ubuntu-latest
- steps:
- - uses: actions/checkout@v3
-
- - name: Deploy to server
- run: |
- ssh user@server << 'EOF'
- cd /var/www/posterrama
- git pull origin main
-
- # Ensure production mode
- grep -q "NODE_ENV=production" .env || echo "NODE_ENV=production" >> .env
-
- pm2 delete posterrama
- pm2 start ecosystem.config.js
- pm2 save
- EOF
+    deploy:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Deploy to server
+              run: |
+                  ssh user@server << 'EOF'
+                  cd /var/www/posterrama
+                  git fetch origin && git reset --hard origin/main
+                  npm install
+                  pm2 delete posterrama
+                  pm2 start ecosystem.config.js
+                  pm2 save
+                  EOF
 ```
 
-### Scenario 4: Manual Update (Fallback)
+### Scenario 4: Updating by Hand
 
-**If automatic updates fail or for troubleshooting:**
+**Run the installer again.** It keeps your settings and media, upgrades Node.js when that is needed, and
+works after an update from the admin panel, also a failed one:
 
 ```bash
-# Run manual update script
+curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | sudo bash
+```
+
+**A specific version, or an installation without git:**
+
+```bash
 sudo bash scripts/manual-update.sh [version]
 ```
 
 This script:
 
-1. Downloads the specified version (or latest)
-2. Backs up configuration (`config.json`, `devices.json`, `.env`)
-3. Replaces code while preserving data
-4. Restores configuration
-5. Restalls dependencies and restarts PM2
+1. Downloads the given version, or the latest one. It stops when it cannot find out which that is.
+2. Backs up configuration (`config.json`, `devices.json`, `profiles.json`, `.env`)
+3. Replaces the code; settings, media and caches stay where they are
+4. Installs dependencies as the owner of the installation
+5. Restarts Posterrama in the PM2 of the user that runs it
+
+Versions of this script up to 4.5 restarted the PM2 of root, which could start a second Posterrama.
+When `sudo pm2 list` shows one and `sudo -u posterrama pm2 list` does too, remove the first:
+`sudo pm2 delete posterrama && sudo pm2 save`.
 
 ---
 
@@ -177,6 +184,10 @@ PLEX_TOKEN=your_token_here
 
 **Important:** `.env` is gitignored! Each environment has its own `.env`.
 
+**Another folder for your files:** settings, screens, media, backups, caches and logs are in the folder of
+the app. Start Posterrama with the environment variable `POSTERRAMA_DATA_DIR=/some/folder` to keep them
+elsewhere, as the Docker image does. It has no effect in `.env`, because that file is in the folder too.
+
 ### 2. Version Control Strategy
 
 **Commit to Git:**
@@ -185,7 +196,9 @@ PLEX_TOKEN=your_token_here
 - `server.js`
 - `ecosystem.config.js` (PM2 config)
 - `config.example.env` (template)
-- `.env` (secrets, in `.gitignore`)
+
+**Never commit:** `.env`, `config.json`, `devices.json` and `profiles.json`. They hold your secrets and
+settings, and are in `.gitignore`.
 
 ### 3. Multiple Developers
 
@@ -208,7 +221,75 @@ pm2 start ecosystem.config.js
 
 ---
 
+## Memory
+
+`ecosystem.config.js` picks the limits from the memory of the machine:
+
+| Memory         | Node.js heap | PM2 restarts above |
+| -------------- | -----------: | -----------------: |
+| 1 GB           |       512 MB |             850 MB |
+| 2 GB           |      1024 MB |            1536 MB |
+| 4 GB           |      2048 MB |            3072 MB |
+| 8 GB and above |      4096 MB |            6144 MB |
+
+For another heap size, set `NODE_OPTIONS=--max-old-space-size=3000` in `.env`. An installation from
+4.5 or older keeps its old limits until you run the installer again, or
+`pm2 delete posterrama && pm2 start ecosystem.config.js && pm2 save` as the user that runs it.
+
+---
+
 ## Troubleshooting
+
+### Repair sudo, su and passwd
+
+Up to version 4.5 the installer could change the permissions of every program in `/usr/bin` when it ran
+as root. Commands such as `sudo`, `su`, `passwd` and `mount` then stop working for normal users
+(`sudo: /usr/bin/sudo must be owned by uid 0 and have the setuid bit set`). Posterrama itself keeps
+running. Newer versions no longer do this, but do not repair it either: that is a change to your system,
+so it is up to you.
+
+Check first. Healthy lines start with `-rws`; `-rwx` means the permission is gone:
+
+```bash
+ls -l /usr/bin/sudo /usr/bin/su /usr/bin/passwd
+```
+
+The repair needs root, and `sudo` does not work now. Log in as root on the machine itself or over SSH; on
+Proxmox, `pct enter <container id>` on the host does it. Without a root password, use the recovery mode of
+your distribution.
+
+**Debian, Ubuntu and Raspberry Pi OS.** Look up which installed packages these programs belong to, and
+install those again. Look at the list before you confirm:
+
+```bash
+packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage expiry mount umount \
+    crontab ssh-agent pkexec fusermount3 newuidmap newgidmap at write wall; do
+    dpkg -S "/usr/bin/$name" "/bin/$name" 2>/dev/null
+done | grep -v '^diversion' | cut -d: -f1 | sort -u)
+echo $packages
+apt-get install --reinstall $packages
+```
+
+**Fedora, CentOS, RHEL, Rocky Linux and AlmaLinux.** RPM can put the permissions back without a download:
+
+```bash
+packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage mount umount \
+    crontab pkexec fusermount3 newuidmap newgidmap at write; do
+    test -e "/usr/bin/$name" && rpm -qf --qf '%{NAME}\n' "/usr/bin/$name"
+done | sort -u)
+echo $packages
+rpm --setperms $packages
+```
+
+Then run the `ls` command again, and try `sudo` as a normal user. These commands follow the
+documentation of `dpkg`, `apt` and `rpm`, but were **not tested** on a machine with this problem. Other
+programs with a special permission, which you installed yourself, need the same treatment.
+
+### Core dumps are off for the whole machine
+
+Up to version 4.5 the installer also switched off core dumps for every program. To undo that, remove the
+lines `* soft core 0` and `* hard core 0` from `/etc/security/limits.conf` and
+`kernel.core_pattern=|/bin/false` from `/etc/sysctl.conf`, and restart the machine.
 
 ### Server Serves Wrong Directory
 
@@ -304,5 +385,4 @@ No frontend build step is required.
 
 ---
 
-**Last updated:** December 14, 2025
-**Version:** 3.0.0
+**Last updated:** December 28, 2026

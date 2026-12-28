@@ -87,6 +87,40 @@ export function icon(name) {
     return svg;
 }
 
+/** The address of a poster at about this width. Without the picture it fails, instead of giving another. */
+export const small = (url, width) => {
+    if (!url?.includes('/image?')) return url;
+    const sized = width && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+    return /[?&]fallback=/.test(sized) ? sized : `${sized}&fallback=none`;
+};
+
+/** A picture, or what comes in its place when it cannot be loaded (nothing when that gives null) */
+export function image(attributes, otherwise) {
+    const node = h('img', { alt: '', ...attributes });
+    node.addEventListener('error', () => node.replaceWith(...[otherwise?.()].filter(Boolean)), {
+        once: true,
+    });
+    return node;
+}
+
+/**
+ * The poster of a title. Without the picture its name is there, or a sign where that does not fit.
+ * @param {{title: string, posterUrl?: string, thumbnailUrl?: string}} item
+ * @param {number} [width] - About how wide it is shown
+ * @param {object} [attributes]
+ */
+export const poster = (item, width, attributes = {}) =>
+    image(
+        {
+            src: small(item.posterUrl || item.thumbnailUrl, width),
+            alt: item.title,
+            loading: 'lazy',
+            decoding: 'async',
+            ...attributes,
+        },
+        () => h('span', { class: 'poster none' }, width && width <= 160 ? icon('film') : item.title)
+    );
+
 let ids = 0;
 export const uid = (name = 'f') => `${name}-${++ids}`;
 
@@ -246,6 +280,12 @@ export function toggle(value, onChange, props = {}) {
     return node;
 }
 
+/** A message that stays until the work is done. Returns what takes it away. */
+export function working(message) {
+    const node = toast(message, { time: Infinity });
+    return () => node.remove();
+}
+
 /** A line with a name, an explanation and something to operate on the right */
 export function row(label, help, ...controls) {
     return h(
@@ -257,13 +297,25 @@ export function row(label, help, ...controls) {
 }
 
 export function field(label, control, help) {
-    const id = control.id || (control.id = uid());
+    const target = control.input || control;
+    const id = target.id || (target.id = uid());
+    // Only a real control has a label; anything else is a group with a name
+    const single = target.matches('input, select, textarea, button');
+    if (!single) {
+        target.setAttribute('role', 'group');
+        target.setAttribute('aria-labelledby', `${id}-name`);
+    }
+    if (help) target.setAttribute('aria-describedby', `${id}-help`);
     return h(
         'div',
         { class: 'field' },
-        h('label', { for: id }, h('b', {}, label)),
+        h(
+            single ? 'label' : 'div',
+            { ...(single && { for: id }), id: `${id}-name` },
+            h('b', {}, label)
+        ),
         control,
-        help && h('div', { class: 'help' }, help)
+        help && h('div', { class: 'help', id: `${id}-help` }, help)
     );
 }
 
@@ -386,7 +438,7 @@ export function toast(message, { kind = '', time, action } = {}) {
     node.message = message;
     toastHost.append(node);
     while (toastHost.children.length > 4) toastHost.firstChild.remove();
-    setTimeout(() => node.remove(), time || (kind === 'bad' ? 9000 : 4500));
+    if (time !== Infinity) setTimeout(() => node.remove(), time || (kind === 'bad' ? 9000 : 4500));
     return node;
 }
 
@@ -416,12 +468,14 @@ export function note(text, { kind = '', action } = {}) {
  * Open a dialog. body(close) returns its content; foot(close) its buttons.
  * Resolves with what close() was given.
  */
-export function dialog({ title, body, foot, wide, onClose }) {
+export function dialog({ title, body, foot, wide, question, onClose }) {
     return new Promise(resolve => {
         const titleId = uid('dialog');
         const node = h('dialog', {
             class: `sheet${wide ? ' wide' : ''}`,
             'aria-labelledby': titleId,
+            // The focus starts on a button, so the question itself has to be read out too
+            ...(question && { role: 'alertdialog', 'aria-describedby': `${titleId}-text` }),
         });
         let result;
         const close = value => {
@@ -441,7 +495,7 @@ export function dialog({ title, body, foot, wide, onClose }) {
                 })
             )
         );
-        const content = h('div', { class: 'sheet-body' });
+        const content = h('div', { class: 'sheet-body', id: `${titleId}-text` });
         append(content, [body(close, node)]);
         node.append(content);
         const buttons = foot?.(close, node);
@@ -471,6 +525,7 @@ export async function confirm({ title, text, yes = 'Continue', no = 'Cancel', da
     return (
         (await dialog({
             title,
+            question: true,
             body: () => (typeof text === 'string' ? h('p', {}, text) : text),
             foot: close => [
                 button(no, { onClick: () => close(false), autofocus: true }),
@@ -486,7 +541,12 @@ export function formDialog({ title, content, yes = 'Save', submit, danger, wide 
         title,
         wide,
         body: close => {
-            const problem = h('p', { class: 'error', role: 'alert', hidden: true });
+            const problem = h('p', {
+                class: 'error',
+                id: uid('error'),
+                role: 'alert',
+                hidden: true,
+            });
             const form = h('form', {
                 class: 'form',
                 id: uid('form'),
@@ -494,9 +554,15 @@ export function formDialog({ title, content, yes = 'Save', submit, danger, wide 
                 onSubmit: event => {
                     event.preventDefault();
                     const inputs = [...form.elements].filter(one => one.validity);
-                    for (const one of inputs)
-                        if (one.matches('.input'))
-                            one.setAttribute('aria-invalid', String(!one.validity.valid));
+                    for (const one of inputs) {
+                        // Only spaces is nothing, but in a password they count
+                        if (one.required && one.type !== 'password' && !one.value.trim())
+                            one.value = '';
+                        if (!one.matches('.input')) continue;
+                        one.setAttribute('aria-invalid', String(!one.validity.valid));
+                        if (one.validity.valid) one.removeAttribute('aria-errormessage');
+                        else one.setAttribute('aria-errormessage', problem.id);
+                    }
                     const wrong = inputs.find(one => !one.validity.valid);
                     if (wrong) {
                         const name =

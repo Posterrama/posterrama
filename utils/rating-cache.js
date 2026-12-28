@@ -5,11 +5,12 @@
 
 const fs = require('fs').promises;
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const logger = require('./logger');
 
 class RatingCacheManager {
     constructor() {
-        this.cachePath = path.join(__dirname, '..', 'cache', 'ratings.json');
+        this.cachePath = path.join(DATA_DIR, 'cache', 'ratings.json');
         this.cache = {};
         this.loadCache();
     }

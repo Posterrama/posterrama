@@ -89,7 +89,8 @@ describe('settings', () => {
     test('every field is a real setting, with values the server accepts', () => {
         const wrong = [];
         for (const field of all().filter(one => one.key)) {
-            const rule = known.get(field.key);
+            // One field can also be about a whole group, such as the on and off times
+            const rule = known.get(field.key) || schema.properties[field.key];
             if (!rule) {
                 wrong.push(`${field.key} does not exist`);
                 continue;
@@ -113,8 +114,6 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
-            // Which look the old admin had pressed; the new one recognises it by its settings
-            'cinema.selectedPreset',
             'wallartMode.parallaxDepth.smoothScroll',
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
@@ -129,10 +128,6 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
-            'plexClientOptions',
-            'testKeyConfig',
-            'someInt',
-            'dashboardCards',
         ];
         const have = new Set(all().map(field => field.key));
         const missing = [...known.keys()].filter(key => {
@@ -539,6 +534,21 @@ describe('small rules', () => {
         expect(tools.stateOf({ lastSeenAt, status: 'offline' })).toBe('offline');
         expect(tools.stateOf({})).toBe('new');
         expect(tools.isOn({ lastSeenAt, status: 'offline' })).toBe(false);
+    });
+
+    test('says how many screens are on, off, offline and still to connect', () => {
+        const now = new Date().toISOString();
+        const on = { status: 'online', lastSeenAt: now };
+        const off = { ...on, currentState: { poweredOff: true } };
+        const gone = { ...off, status: 'offline' };
+        expect(tools.summary([on, on, off, gone, {}])).toBe(
+            'Two screens on, one off, one offline, one to connect'
+        );
+        expect(tools.summary([on, gone])).toBe('One screen on, one offline');
+        expect(tools.summary([on, on])).toBe('All screens are on');
+        expect(tools.summary([on])).toBe('Your screen is on');
+        expect(tools.summary([gone])).toBe('No screens on, one offline');
+        expect(tools.summary([])).toBe('Screens');
     });
 
     test('search puts a name that starts with the word first', () => {

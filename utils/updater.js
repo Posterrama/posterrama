@@ -11,6 +11,11 @@ const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
+const { IN_CONTAINER } = require('../config/paths');
+
+// The installer makes the app folder the home folder of the service user. What other programs keep
+// there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
+const HOME_FOLDERS = ['.pm2', '.npm', '.cache', '.config', '.local', '.node-gyp', '.ssh', '.gnupg'];
 
 class AutoUpdater {
     constructor() {
@@ -29,6 +34,11 @@ class AutoUpdater {
         this.tempDir = path.resolve(this.appRoot, 'temp');
         this.statusFile = path.resolve(this.appRoot, 'logs', 'updater-status.json');
         this.deferStop = false;
+        // The code of a container belongs to its image: whatever is changed in it is gone with the
+        // next container
+        this.refusal = IN_CONTAINER
+            ? 'Posterrama runs in a container here. Update the image instead: get the new version, build it and start the container again. Your settings stay in the data folder. The README shows how.'
+            : null;
         // True from the moment services stop or files change: only then there is something to undo
         this.installTouched = false;
         // Whether PM2 took care of the last (re)start
@@ -164,6 +174,7 @@ class AutoUpdater {
      */
     async startUpdate(targetVersion = null, options = {}) {
         const { dryRun = false, force = false, deferStop = false } = options || {};
+        if (this.refusal) throw new Error(this.refusal);
         if (this.updateInProgress) {
             throw new Error('Update already in progress');
         }
@@ -452,9 +463,16 @@ class AutoUpdater {
             'sessions',
             'coverage',
             'screenshots',
+            ...HOME_FOLDERS,
         ];
 
-        await this.copyDirectory(this.appRoot, backupPath, excludePatterns);
+        try {
+            await this.copyDirectory(this.appRoot, backupPath, excludePatterns);
+        } catch (error) {
+            // Half a backup is never listed, so nothing else would clean it up
+            await fs.rm(backupPath, { recursive: true, force: true }).catch(() => {});
+            throw error;
+        }
 
         // Create backup manifest
         const manifest = {
@@ -550,7 +568,8 @@ class AutoUpdater {
         if (!required || !semver.validRange(required) || semver.satisfies(running, required))
             return;
 
-        const minimum = semver.minVersion(required)?.major;
+        const { major, minor } = semver.minVersion(required);
+        const minimum = minor ? `${major}.${minor}` : major;
         throw new Error(
             `Posterrama ${release.version} needs Node.js ${minimum} or newer, but this server runs ${running}. ` +
                 'Nothing was changed and Posterrama keeps running. Upgrade Node.js first by running the ' +
@@ -841,6 +860,7 @@ class AutoUpdater {
      * Rollback to previous version
      */
     async rollback() {
+        if (this.refusal) throw new Error(this.refusal);
         if (!this.updateStatus.backupPath) {
             // The update ran in another process: use the backup it made, or else the newest one
             const { status } = await this.readStatus();
@@ -869,6 +889,7 @@ class AutoUpdater {
             // Restore from backup
             await this.copyDirectory(this.updateStatus.backupPath, this.appRoot, [
                 'backup-manifest.json',
+                ...HOME_FOLDERS,
             ]);
 
             // Reinstall dependencies
@@ -907,12 +928,7 @@ class AutoUpdater {
                 .then(() => true)
                 .catch(() => false);
             if (tempExists) {
-                if (fs.rm) {
-                    await fs.rm(this.tempDir, { recursive: true, force: true });
-                } else {
-                    // Fallback for very old Node versions
-                    await fs.rmdir(this.tempDir, { recursive: true });
-                }
+                await fs.rm(this.tempDir, { recursive: true, force: true });
             }
 
             logger.info('Cleanup completed');
@@ -923,7 +939,8 @@ class AutoUpdater {
     }
 
     /**
-     * Utility: Copy directory with exclusions
+     * Utility: Copy directory with exclusions. Only files and folders: a socket, pipe or device
+     * cannot be copied, and a link to nothing has no content.
      */
     async copyDirectory(source, destination, exclude = []) {
         await fs.mkdir(destination, { recursive: true });
@@ -936,12 +953,21 @@ class AutoUpdater {
             const sourcePath = path.join(source, item);
             const destPath = path.join(destination, item);
 
-            const stats = await fs.stat(sourcePath);
+            let stats;
+            try {
+                stats = await fs.stat(sourcePath);
+            } catch (error) {
+                if (error.code !== 'ENOENT') throw error;
+                logger.warn('Skipped a file that is not there', { path: sourcePath });
+                continue;
+            }
 
             if (stats.isDirectory()) {
                 await this.copyDirectory(sourcePath, destPath, exclude);
-            } else {
+            } else if (stats.isFile()) {
                 await fs.copyFile(sourcePath, destPath);
+            } else {
+                logger.debug('Skipped a special file', { path: sourcePath });
             }
         }
     }
@@ -1051,7 +1077,7 @@ class AutoUpdater {
 
             for (const backup of toDelete) {
                 try {
-                    await fs.rmdir(backup.path, { recursive: true });
+                    await fs.rm(backup.path, { recursive: true, force: true });
                     deleted++;
                     logger.info(`Deleted old backup: ${backup.name}`);
                 } catch (error) {

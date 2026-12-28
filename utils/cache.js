@@ -1,6 +1,7 @@
 // @ts-nocheck - TODO: Fix remaining LRUCache type issues (Week 1)
 const crypto = require('crypto');
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const fs = require('fs').promises;
 const { LRUCache } = require('lru-cache');
 const ErrorLogger = require('./errorLogger');
@@ -85,7 +86,7 @@ class CacheManager {
         this.config = {
             defaultTTL: options.defaultTTL || 300000, // 5 minutes default
             maxSize: options.maxSize || 500, // Max cache entries (increased from 100)
-            persistPath: options.persistPath || path.resolve(__dirname, '../cache'),
+            persistPath: options.persistPath || path.join(DATA_DIR, 'cache'),
             enablePersistence: options.enablePersistence || false,
             enableCompression: options.enableCompression || false,
             // Tiered cache configuration
@@ -1224,6 +1225,9 @@ function cacheMiddleware(options = {}) {
     };
 }
 
+// A cleanup goes on until this part of the maximum size is left
+const CLEANUP_TARGET = 0.95;
+
 /**
  * Cache disk management utilities
  */
@@ -1242,6 +1246,40 @@ class CacheDiskManager {
             atMs: 0,
             inFlight: null,
         };
+
+        // Size of the directory: measured by a cleanup, and from then on kept up to date by
+        // noteWritten. null = not measured yet.
+        this._knownSizeBytes = null;
+        this._writtenBytes = 0;
+        this._cleanupInFlight = null;
+    }
+
+    /**
+     * Count a file that was added, so that not every new file needs a scan of the directory.
+     * @param {number} bytes
+     */
+    noteWritten(bytes) {
+        this._writtenBytes += bytes;
+        if (this._knownSizeBytes !== null) this._knownSizeBytes += bytes;
+    }
+
+    /**
+     * Clean up when the files that were added make it necessary. Looks at the known size and only
+     * scans the directory when that is over the limit, or not measured yet.
+     */
+    async cleanupIfNeeded() {
+        if (this._knownSizeBytes !== null && this._knownSizeBytes <= this.maxSizeBytes) {
+            const free = await this.getFreeDiskSpace();
+            if (free === null || free >= this.minFreeDiskSpaceBytes) {
+                return {
+                    cleaned: false,
+                    reason: 'No cleanup needed',
+                    deletedFiles: 0,
+                    freedSpaceBytes: 0,
+                };
+            }
+        }
+        return this.cleanupCache();
     }
 
     /**
@@ -1338,20 +1376,54 @@ class CacheDiskManager {
     }
 
     /**
-     * Clean up old cache files to stay within limits
+     * Clean up old cache files to stay within limits. Callers during a cleanup share it.
      */
-    async cleanupCache() {
+    cleanupCache() {
+        this._cleanupInFlight ??= this._cleanup().finally(() => {
+            this._cleanupInFlight = null;
+        });
+        return this._cleanupInFlight;
+    }
+
+    async _cleanup() {
         try {
             const fs = require('fs').promises;
             const path = require('path');
 
-            const usage = await this.getDiskUsage();
+            // One look at every file, for the size and for the order to delete in
+            const writtenBefore = this._writtenBytes;
+            const files = await fs.readdir(this.imageCacheDir, { withFileTypes: true });
+            const fileStats = [];
+            let totalSizeBytes = 0;
+            for (const file of files) {
+                if (!file.isFile()) continue;
+                const filePath = path.join(this.imageCacheDir, file.name);
+                // A picture that is being stored has another name a moment later
+                const stats = await fs.stat(filePath).catch(error => {
+                    if (error.code === 'ENOENT') return null;
+                    throw error;
+                });
+                if (!stats) continue;
+                totalSizeBytes += stats.size;
+                fileStats.push({
+                    name: file.name,
+                    path: filePath,
+                    size: stats.size,
+                    atime: stats.atimeMs,
+                });
+            }
+            // Files stored during the scan can be missing from it. Counting them twice only makes
+            // the next cleanup come a little earlier.
+            const setKnownSize = size => {
+                this._knownSizeBytes = size + this._writtenBytes - writtenBefore;
+            };
+            setKnownSize(totalSizeBytes);
             const freeDiskSpace = await this.getFreeDiskSpace();
 
             // Check if cleanup is needed
             const diskAlmostFull = freed =>
                 freeDiskSpace !== null && freeDiskSpace + freed < this.minFreeDiskSpaceBytes;
-            const needsCleanup = usage.totalSizeBytes > this.maxSizeBytes || diskAlmostFull(0);
+            const needsCleanup = totalSizeBytes > this.maxSizeBytes || diskAlmostFull(0);
 
             if (!needsCleanup) {
                 return {
@@ -1362,39 +1434,18 @@ class CacheDiskManager {
                 };
             }
 
-            // Get all files with their access times
-            const files = await fs.readdir(this.imageCacheDir, { withFileTypes: true });
-            const fileStats = [];
-
-            for (const file of files) {
-                if (file.isFile()) {
-                    const filePath = path.join(this.imageCacheDir, file.name);
-                    const stats = await fs.stat(filePath).catch(error => {
-                        if (error.code === 'ENOENT') return null;
-                        throw error;
-                    });
-                    if (!stats) continue;
-                    fileStats.push({
-                        name: file.name,
-                        path: filePath,
-                        size: stats.size,
-                        atime: stats.atime,
-                        mtime: stats.mtime,
-                    });
-                }
-            }
-
             // Sort by oldest access time first
             fileStats.sort((a, b) => a.atime - b.atime);
 
             let deletedFiles = 0;
             let freedSpaceBytes = 0;
-            let currentSize = usage.totalSizeBytes;
+            let currentSize = totalSizeBytes;
+            // Make some room, or every next picture would need a cleanup of its own
+            const targetSize = this.maxSizeBytes * CLEANUP_TARGET;
 
             // Delete files until we're within limits
             for (const file of fileStats) {
-                const shouldDelete =
-                    currentSize > this.maxSizeBytes || diskAlmostFull(freedSpaceBytes);
+                const shouldDelete = currentSize > targetSize || diskAlmostFull(freedSpaceBytes);
 
                 if (!shouldDelete) break;
 
@@ -1416,6 +1467,10 @@ class CacheDiskManager {
                     });
                 }
             }
+
+            setKnownSize(currentSize);
+            // The free space that was measured before is out of date
+            this._freeDiskSpaceCache.atMs = 0;
 
             logger.info('Cache cleanup completed', {
                 deletedFiles,

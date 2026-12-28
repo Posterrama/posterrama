@@ -535,14 +535,13 @@ describe('Metrics Aggregation (Issue #9)', () => {
     describe('shutdown', () => {
         it('should clear aggregation timer on shutdown', () => {
             // Manually start aggregation
-            metrics.aggregationTimer = setInterval(() => {}, 1000);
-
-            expect(metrics.aggregationTimer).toBeDefined();
+            const timer = setInterval(() => {}, 1000);
+            metrics.aggregationTimer = timer;
 
             metrics.shutdown();
 
-            // Timer should be cleared (can't directly verify, but no errors should occur)
-            expect(true).toBe(true);
+            // Node.js forgets how to repeat a timer that was cleared
+            expect(timer._destroyed).toBe(true);
         });
     });
 

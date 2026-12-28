@@ -1,0 +1,69 @@
+/**
+ * The three display pages: which browsers can read them, and what holds up the first picture
+ */
+const fs = require('fs');
+const path = require('path');
+const acorn = require('acorn');
+const { JSDOM } = require('jsdom');
+const pageWithout = require('../../test-support/pageWithout');
+
+const publicDir = path.join(__dirname, '../../public');
+const read = file => fs.readFileSync(path.join(publicDir, file), 'utf8');
+const canRead = (code, ecmaVersion, module) => {
+    try {
+        acorn.parse(code, { ecmaVersion, sourceType: module ? 'module' : 'script' });
+        return true;
+    } catch (_) {
+        return false;
+    }
+};
+
+describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
+    const html = read(`${mode}.html`);
+    const { document } = new JSDOM(html).window;
+    const inline = [...document.querySelectorAll('script:not([src])')];
+
+    test('every script can be read by a browser of 2020', () => {
+        inline.forEach(script =>
+            expect(canRead(script.textContent, 2020, script.type === 'module')).toBe(true)
+        );
+        const files = [
+            ...[...html.matchAll(/<script[^>]* src="([^"?]+)/g)].map(m => m[1]),
+            ...[...html.matchAll(/from '([^'?]+)/g)].map(m => m[1]),
+        ];
+        expect(files.length).toBeGreaterThan(4);
+        files.forEach(file => {
+            const code = read(file.replace(/^\.?\//, ''));
+            const module = /^(import|export) /m.test(code);
+            expect([file, canRead(code, 2020, module)]).toEqual([file, true]);
+        });
+    });
+
+    test('an older browser says what it needs', async () => {
+        // Such a browser skips every script it cannot read
+        const old = pageWithout(
+            html,
+            'script',
+            ({ src, type, textContent }) =>
+                src || type === 'module' || !textContent.trim() || !canRead(textContent, 2019)
+        );
+        const { window } = new JSDOM(old, { runScripts: 'dangerously' });
+        await new Promise(resolve => window.addEventListener('load', resolve));
+        expect(window.document.body.textContent).toContain('too old for Posterrama');
+        expect(window.document.body.textContent).toContain('2020');
+        window.close();
+    });
+
+    test('nothing of another site holds up the page', () => {
+        const others = [...document.querySelectorAll('link[rel="stylesheet"]')].filter(link =>
+            /^https?:/.test(link.getAttribute('href'))
+        );
+        expect(others.length).toBeGreaterThan(0);
+        // Only read when printing, until it has arrived
+        others.forEach(link => {
+            expect(link.media).toBe('print');
+            expect(link.getAttribute('onload')).toContain("this.media='all'");
+        });
+        expect(document.querySelectorAll('script[src^="http"]')).toHaveLength(0);
+    });
+});

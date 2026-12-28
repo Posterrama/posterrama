@@ -1,0 +1,118 @@
+/** What a started server tells somebody who is not logged in, also through the public page */
+const fs = require('fs');
+const http = require('http');
+const {
+    ADMIN,
+    createAppFolder,
+    freePort,
+    startServer,
+} = require('../../test-support/runningServer');
+
+const PLEX = {
+    name: 'Made up',
+    type: 'plex',
+    enabled: false,
+    hostname: 'plex.made-up.test',
+    port: 32400,
+    tokenEnvVar: 'PLEX_TOKEN',
+};
+let dir, server, sitePort;
+beforeAll(async () => {
+    sitePort = await freePort();
+    dir = createAppFolder({
+        config: {
+            mediaServers: [PLEX],
+            tmdbSource: {},
+            siteServer: { enabled: true, port: sitePort },
+        },
+    });
+    // The strictest case: somebody left NODE_ENV=test in the environment
+    server = await startServer(dir, { env: { NODE_ENV: 'test' } });
+}, 60000);
+afterAll(async () => {
+    await server?.stop('SIGKILL');
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** The path goes out exactly as written; fetch would tidy it up first */
+const ask = (path, { port = server.port, headers = {}, method = 'GET' } = {}) =>
+    new Promise((resolve, reject) => {
+        const request = http.request({ host: '127.0.0.1', port, path, method, headers }, answer => {
+            let body = '';
+            answer.on('data', data => (body += data));
+            answer.on('end', () => resolve({ status: answer.statusCode, body }));
+        });
+        request.on('error', reject);
+        request.end();
+    });
+
+const PRIVATE = [
+    ...['performance', 'endpoints', 'errors', 'cache', 'system', 'realtime', 'history'].map(
+        name => `/api/v1/metrics/${name}`
+    ),
+    '/api/v1/metrics/dashboard',
+    '/api/v1/metrics/dashboard-kpi',
+    '/api/v1/metrics/export',
+    '/api/metrics/source-errors',
+    '/api/media/fallback-metrics',
+];
+
+test.each(PRIVATE)('%s is for admins', async path => {
+    expect((await ask(path)).status).toBe(401);
+    expect((await ask(path, { headers: { 'X-API-Key': ADMIN.token } })).status).toBe(200);
+});
+
+test('displays can still tell which poster they show', async () => {
+    const answer = await fetch(`${server.url}/api/v1/metrics/track-display`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mediaId: 'made-up-1', title: 'Made up' }),
+    });
+    expect(answer.status).toBe(200);
+});
+
+test('the address of the Plex server is for admins', async () => {
+    const shape = server => ({ plex: { server, token: true }, tmdb: { enabled: false } });
+    expect(JSON.parse((await ask('/api/config')).body)).toEqual(shape(null));
+    const headers = { Authorization: `Bearer ${ADMIN.token}` };
+    expect(JSON.parse((await ask('/api/config', { headers })).body)).toEqual(
+        shape('plex.made-up.test:32400')
+    );
+});
+
+test.each([{ Authorization: 'Bearer anything' }, { 'X-API-Key': 'anything' }])(
+    'a made-up token is no login, also with NODE_ENV=test: %j',
+    async headers => {
+        for (const path of [
+            '/api/admin/config',
+            '/api/devices',
+            '/metrics',
+            '/api/v1/metrics/system',
+        ]) {
+            expect((await ask(path, { headers })).status).toBe(401);
+        }
+        expect((await ask('/api/devices')).status).toBe(401);
+        expect((await ask('/api/devices?apikey=anything')).status).toBe(401);
+    }
+);
+
+test('the public page passes on its own addresses and nothing else', async () => {
+    const site = path => ask(path, { port: sitePort });
+    expect(JSON.parse((await site('/get-config?_t=1')).body).isPublicSite).toBe(true);
+    expect((await site('/local-media/movies/100%25%20real%20%C3%A9.jpg')).status).toBe(404);
+
+    for (const path of [
+        '/local-media/../admin/login',
+        '/local-media/%2e%2e/admin/login',
+        '/local-media/%2E./admin/login',
+        '/local-media/..%2fadmin/login',
+        '/local-media/x/..%5c..%5cadmin/login',
+        '/local-media/..\\admin/login',
+        '/local-media/%252e%252e/admin/login',
+        '/local-media/%25252e%25252e%25252fadmin/login',
+        '/local-media/./x',
+        '/get-media-by-key/..%2f..%2fapi%2fdevices',
+    ]) {
+        expect({ path, status: (await site(path)).status }).toEqual({ path, status: 400 });
+    }
+});

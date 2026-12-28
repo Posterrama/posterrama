@@ -3,6 +3,28 @@
     "title": "Posterrama Configuration",
     "description": "Schema for the Posterrama config.json file.",
     "type": "object",
+    "definitions": {
+        "displayScheduleDay": {
+            "type": "object",
+            "properties": {
+                "on": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Goes on at this time, instead of the usual one"
+                },
+                "off": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Goes off at this time, instead of the usual one"
+                },
+                "allDayOff": {
+                    "type": "boolean",
+                    "description": "Does not go on on this day"
+                }
+            },
+            "additionalProperties": false
+        }
+    },
     "properties": {
         "syncEnabled": {
             "description": "Enable synchronized transitions across devices. When false, each device advances independently.",
@@ -76,6 +98,12 @@
             "type": "string",
             "enum": ["12h", "24h"],
             "default": "24h"
+        },
+        "displayRotation": {
+            "description": "Turns the whole picture clockwise by this many degrees, in every mode. For a screen that hangs on its side and cannot turn the picture itself.",
+            "type": "integer",
+            "enum": [0, 90, 180, 270],
+            "default": 0
         },
         "screensaverMode": {
             "description": "Screensaver mode settings - displays single poster with metadata and effects",
@@ -1582,11 +1610,6 @@
                     "enum": ["auto", "portrait", "portrait-flipped"],
                     "default": "auto",
                     "description": "Cinema mode orientation (auto = portrait, or force specific orientation)"
-                },
-                "selectedPreset": {
-                    "type": "string",
-                    "default": "",
-                    "description": "Last applied cinema preset (classicCinema, noir, neonNights, vintageTheater, modernMinimal, filmProjector, blockbuster, artDeco, driveIn, imaxPremium, indieFilm, homeTheater)"
                 }
             },
             "additionalProperties": false,
@@ -1594,7 +1617,7 @@
                 "orientation": "auto",
                 "header": {
                     "enabled": true,
-                    "text": "Super Cool",
+                    "text": "Now Playing",
                     "style": "classic"
                 },
                 "footer": {
@@ -1662,8 +1685,7 @@
                     "textColor": "#ffffff",
                     "tonSurTonIntensity": 45,
                     "textEffect": "subtle"
-                },
-                "selectedPreset": ""
+                }
             }
         },
         "transitionEffect": {
@@ -1713,6 +1735,27 @@
                 }
             },
             "required": ["content", "clearlogo", "clock", "global"]
+        },
+        "libraryLimits": {
+            "type": "object",
+            "description": "How many titles each Plex or Jellyfin server may add to the playlist. More titles take more memory and a longer refresh.",
+            "properties": {
+                "movies": {
+                    "type": "integer",
+                    "description": "Films per server.",
+                    "minimum": 10,
+                    "maximum": 2000,
+                    "default": 300
+                },
+                "shows": {
+                    "type": "integer",
+                    "description": "Series per server.",
+                    "minimum": 10,
+                    "maximum": 1000,
+                    "default": 100
+                }
+            },
+            "additionalProperties": false
         },
         "mediaServers": {
             "description": "An array of media server configurations.",
@@ -1872,6 +1915,11 @@
                             "type": "string"
                         }
                     },
+                    "includeUnrated": {
+                        "type": "boolean",
+                        "description": "Whether titles without an age rating are shown when ratingFilter is used.",
+                        "default": true
+                    },
                     "yearFilter": {
                         "type": ["integer", "string", "null"],
                         "description": "Release year filter: number (>=) or comma-separated years/ranges like '2010, 2015-2020'.",
@@ -1969,7 +2017,7 @@
             "properties": {
                 "enabled": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable promotional site server on separate port"
                 },
                 "port": {
@@ -2001,12 +2049,12 @@
                             "items": {
                                 "type": "string"
                             },
-                            "default": ["127.0.0.1", "10.255.0.0/16"]
+                            "default": ["127.0.0.1", "::1"]
                         }
                     },
                     "additionalProperties": false,
                     "default": {
-                        "ipAllowList": ["127.0.0.1", "10.255.0.0/16"]
+                        "ipAllowList": ["127.0.0.1", "::1"]
                     }
                 }
             }
@@ -2026,6 +2074,36 @@
                 "enabled": true
             }
         },
+        "ownPosters": {
+            "description": "Pictures of your own, such as an announcement or house rules, shown once every so many titles. They are in the folder own of the media folder (localDirectory.rootPath); that source does not have to be on. Can also be set in a profile or for one screen.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show them between the titles. Nothing changes while the folder is empty"
+                },
+                "every": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 100,
+                    "default": 10,
+                    "description": "One own poster after this many titles. On a wall: at most one for this many posters"
+                },
+                "order": {
+                    "type": "string",
+                    "enum": ["in-turn", "random"],
+                    "default": "in-turn",
+                    "description": "in-turn: by file name, one after the other. random: any of them"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": false,
+                "every": 10,
+                "order": "in-turn"
+            }
+        },
         "clientDebugViewer": {
             "description": "Client-side debug viewer for live troubleshooting on display devices",
             "type": "object",
@@ -2034,6 +2112,48 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Enable semi-transparent debug log viewer overlay on screensaver, wallart, and cinema modes"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": false
+            }
+        },
+        "displaySchedule": {
+            "description": "Turns the displays off and on by the clock. Outside these hours a display is black and loads nothing. In the time zone of clockTimezone; with 'auto' that is the time zone of the display itself.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Without it the displays are always on"
+                },
+                "on": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "08:00",
+                    "description": "Goes on at this time (HH:MM)"
+                },
+                "off": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "23:00",
+                    "description": "Goes off at this time (HH:MM). Earlier than on: the next day. The same as on: day and night on."
+                },
+                "days": {
+                    "type": "object",
+                    "description": "Days that differ, by the day on which they start. A day has other times or is off all day.",
+                    "properties": {
+                        "mon": { "$ref": "#/definitions/displayScheduleDay" },
+                        "tue": { "$ref": "#/definitions/displayScheduleDay" },
+                        "wed": { "$ref": "#/definitions/displayScheduleDay" },
+                        "thu": { "$ref": "#/definitions/displayScheduleDay" },
+                        "fri": { "$ref": "#/definitions/displayScheduleDay" },
+                        "sat": { "$ref": "#/definitions/displayScheduleDay" },
+                        "sun": { "$ref": "#/definitions/displayScheduleDay" }
+                    },
+                    "additionalProperties": false,
+                    "default": {}
                 }
             },
             "additionalProperties": false,
@@ -2320,13 +2440,13 @@
                 "category": {
                     "type": "string",
                     "default": "popular",
-                    "description": "TMDB category to fetch (popular, top_rated, now_playing, upcoming)"
+                    "description": "TMDB list to fetch. Films: popular, top_rated, now_playing, upcoming, latest, discover_movie. Series: tv_popular, tv_top_rated, tv_on_the_air, tv_airing_today, tv_latest, discover_tv. Both: trending_all_day, trending_all_week."
                 },
                 "minRating": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 10,
-                    "default": 8,
+                    "default": 0,
                     "description": "Minimum TMDB rating to include (0-10)"
                 },
                 "apiKey": {
@@ -2337,7 +2457,67 @@
                 "genreFilter": {
                     "type": "string",
                     "default": "",
-                    "description": "Comma-separated genre IDs to filter by"
+                    "description": "Comma-separated names of the genres to show; empty = all."
+                }
+            }
+        },
+        "comingSoon": {
+            "description": "Posters of films and series that are on their way, from Radarr and Sonarr. Posterrama only reads their calendar.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show what is coming between the other posters."
+                },
+                "daysAhead": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365,
+                    "default": 60,
+                    "description": "How many days ahead to look."
+                },
+                "maxItems": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20,
+                    "description": "At most this many titles, all sources together."
+                },
+                "sources": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": ["radarr", "sonarr"],
+                                "description": "Radarr has films, Sonarr has series."
+                            },
+                            "enabled": {
+                                "type": "boolean",
+                                "description": "Use this one."
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "A name for messages; empty = Radarr or Sonarr."
+                            },
+                            "url": {
+                                "type": "string",
+                                "description": "Its address, such as http://192.168.1.10:7878, with its folder when it has one."
+                            },
+                            "apiKey": {
+                                "type": "string",
+                                "description": "Its API key, from Settings > General."
+                            },
+                            "insecureHttps": {
+                                "type": "boolean",
+                                "description": "Accept a certificate that you made yourself."
+                            }
+                        },
+                        "required": ["type"]
+                    }
                 }
             }
         },
@@ -2376,11 +2556,6 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 65535
-        },
-        "plexClientOptions": {
-            "description": "Advanced options to pass to the plex-api client.",
-            "type": "object",
-            "default": {}
         },
         "serverPort": {
             "description": "The port that the server listens on for HTTP connections.",
@@ -2459,16 +2634,6 @@
                 "bypassParam": "landing"
             }
         },
-        "testKeyConfig": {
-            "type": "string",
-            "default": "fromConfig",
-            "description": "Test configuration key (for testing purposes only)"
-        },
-        "someInt": {
-            "type": "number",
-            "default": 42,
-            "description": "Test integer value (for testing purposes only)"
-        },
         "localDirectory": {
             "description": "Local directory support for managing poster collections and generating posterpacks. Accepts legacy configuration properties for backwards compatibility.",
             "type": "object",
@@ -2540,32 +2705,6 @@
             "type": "string",
             "default": "landscape",
             "description": "Default orientation for preview mode (landscape or portrait)"
-        },
-        "dashboardCards": {
-            "description": "Selected dashboard cards for the admin panel overview page",
-            "type": "array",
-            "items": {
-                "type": "string",
-                "enum": [
-                    "media-items",
-                    "active-devices",
-                    "now-playing",
-                    "system-health",
-                    "recent-activity",
-                    "library-stats",
-                    "active-mode",
-                    "offline-devices",
-                    "poster-health",
-                    "source-response",
-                    "fallback-rate",
-                    "library-freshness",
-                    "most-displayed",
-                    "error-rate"
-                ]
-            },
-            "minItems": 1,
-            "maxItems": 12,
-            "default": ["media-items", "active-devices", "now-playing", "system-health"]
         }
     },
     "required": [

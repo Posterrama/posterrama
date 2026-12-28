@@ -5,19 +5,40 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 
 ## The parts
 
-| Part               | Files                                                                                      | What it is                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| Shared look        | `app.css`, `theme.js`, `fonts/`                                                            | Colours, letters, buttons and fields; light and dark        |
-| Admin              | `admin.html`, `admin-ui/`                                                                  | Screens, Look, Library and System                           |
-| Before the admin   | `login.html`, `2fa-verify.html`, `setup.html`, `index.html`, `error.html`, `no-media.html` | Small pages with `entry.css` and `entry.js`                 |
-| Screensaver        | `screensaver.html`, `screensaver-bootstrap.js`, `screensaver/`                             | One title at a time over its artwork                        |
-| Wallart            | `wallart.html`, `wallart/`                                                                 | A wall of posters, music or games                           |
-| Cinema             | `cinema.html`, `cinema/`                                                                   | One poster, with what surrounds it                          |
-| Shared by displays | `core.js`, `device-mgmt.js`, `mode-redirect.js`, `burn-in-prevention.js`, `style.css`      | Settings, being operated from the admin, changing mode      |
-| Presentation card  | `promo/`                                                                                   | The card over the posters on the public page (`siteServer`) |
-| Service worker     | `sw.js`                                                                                    | Lets a screen keep its last pages when the server is away   |
+| Part               | Files                                                                                            | What it is                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Shared look        | `app.css`, `theme.js`, `fonts/`                                                                  | Colours, letters, buttons and fields; light and dark                        |
+| Admin              | `admin.html`, `admin-ui/`                                                                        | Screens, Look, Library and System                                           |
+| Before the admin   | `login.html`, `2fa-verify.html`, `setup.html`, `index.html`, `error.html`, `no-media.html`       | Small pages with `entry.css` and `entry.js`                                 |
+| Screensaver        | `screensaver.html`, `screensaver-bootstrap.js`, `screensaver/`                                   | One title at a time over its artwork                                        |
+| Wallart            | `wallart.html`, `wallart/`                                                                       | A wall of posters, music or games                                           |
+| Cinema             | `cinema.html`, `cinema/`                                                                         | One poster, with what surrounds it                                          |
+| Shared by displays | `turn.js`, `core.js`, `device-mgmt.js`, `mode-redirect.js`, `burn-in-prevention.js`, `style.css` | Turning the picture, settings, being operated from the admin, changing mode |
+| On and off times   | `display-schedule.js`                                                                            | When a display is dark, by the clock or by hand                             |
+| Presentation card  | `promo/`                                                                                         | The card over the posters on the public page (`siteServer`)                 |
+| Service worker     | `sw.js`                                                                                          | Lets a screen keep its last pages when the server is away                   |
 
 `style.css` is for the screensaver and wallart; cinema only uses `cinema/cinema-display.css`. Neither is used by the admin.
+
+### On and off times
+
+`display-schedule.js` is the first script of every display page, before any style, so a screen that reloads at night never shows a poster. It keeps `displaySchedule` in the browser and goes by its own clock, also when the server is away. A new part of a display follows it with two rules:
+
+- Wait for `PosterramaPower.whenOn()` before the first poster is fetched.
+- Do nothing in a timer while `window.__posterramaPoweredOff` is true. The event `posterrama:power` tells when that changes.
+
+`displaySchedule` can be in `config.json`, in a profile and in the settings of one screen. The most specific one counts per value, but `days` is always replaced as a whole.
+
+```json
+"displaySchedule": {
+    "enabled": true,
+    "on": "08:00",
+    "off": "23:00",
+    "days": { "fri": { "off": "01:00" }, "sun": { "allDayOff": true } }
+}
+```
+
+An evening that ends after midnight belongs to the day on which it starts. The same time for on and off means day and night on. The times are in `clockTimezone`; with `auto` that is the time zone of the screen.
 
 ## The admin
 
@@ -34,7 +55,9 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 | `system-settings.js`                   | Every setting of the installation itself                                       |
 | `look.js`                              | The Look page with the live preview and profiles                               |
 | `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one                        |
+| `times.js`                             | On and off times: for all screens, a profile or one screen                     |
 | `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                               |
+| `own-posters.js`, `uploads.js`         | Announcements between the titles; dropping and sending files                   |
 | `system.js`, `reports.js`              | The System page; log, performance and stored pictures                          |
 | `search.js`, `notices.js`              | Search through settings and titles; what needs attention                       |
 | `account.js`                           | Password, two-step login, photo, light or dark                                 |
@@ -76,6 +99,15 @@ A setting that the preview does not follow is a fault in the display page, not i
 Each display reads `/get-config` with its own identity, so settings for one screen or its profile are already in the answer,
 and `/get-media` for the titles. `device-mgmt.js` registers the screen, reports what it shows and receives commands over a
 WebSocket. When the mode changes, `core.js` and `mode-redirect.js` bring the screen to the other page.
+
+`displayRotation` turns the picture for a screen that hangs on its side. `turn.js` is the first script of every display page:
+on a turned screen it puts the page in one frame of the other shape and turns that frame, and nothing else runs around it. So
+the page measures an upright window by itself, and needs no code for it. The angle is kept in the browser, because the page has
+to turn before it can ask the server. Previews in the admin are not turned; they get the shape of the screen as it hangs.
+
+Own posters (`ownPosters`, Announcements in the admin) are pictures in the folder `own` of the media folder. They are not in
+`/get-media`, so they are never counted or filtered as titles. `/get-config` names them, and each page asks `core.js` when it is
+about to show another title: `nextOwnPoster()`, or `ownPosterForWall()` for a tile. Film and artist cards do not show them.
 
 A screen that nobody connected yet shows a window with a code. Someone who is logged in scans it and the screen is added.
 

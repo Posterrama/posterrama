@@ -1,3 +1,4 @@
+const path = require('path');
 const fs = require('fs').promises;
 
 // Mock logger
@@ -18,7 +19,7 @@ jest.mock('fs', () => ({
         writeFile: jest.fn(),
         copyFile: jest.fn(),
         access: jest.fn(),
-        rmdir: jest.fn(),
+        rm: jest.fn(),
         unlink: jest.fn(),
     },
     existsSync: jest.fn().mockReturnValue(true),
@@ -43,7 +44,7 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
         fs.writeFile.mockResolvedValue();
         fs.copyFile.mockResolvedValue();
         fs.access.mockResolvedValue();
-        fs.rmdir.mockResolvedValue();
+        fs.rm.mockResolvedValue();
         fs.unlink.mockResolvedValue();
 
         delete require.cache[require.resolve('../../utils/updater')];
@@ -117,7 +118,7 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
                 if (filePath.includes('subdir')) {
                     return Promise.resolve({ isDirectory: () => true });
                 }
-                return Promise.resolve({ isDirectory: () => false });
+                return Promise.resolve({ isDirectory: () => false, isFile: () => true });
             });
             fs.readdir.mockResolvedValueOnce(['file2.js']); // subdir contents
 
@@ -129,7 +130,7 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
 
         test('should exclude specified items during copy', async () => {
             fs.readdir.mockResolvedValue(['file1.js', 'node_modules', 'file2.js']);
-            fs.stat.mockResolvedValue({ isDirectory: () => false });
+            fs.stat.mockResolvedValue({ isDirectory: () => false, isFile: () => true });
 
             await AutoUpdater.copyDirectory('/source', '/dest', ['node_modules']);
 
@@ -154,7 +155,7 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
                 if (filePath.includes('subdir') && callCount <= 2) {
                     return Promise.resolve({ isDirectory: () => true });
                 }
-                return Promise.resolve({ isDirectory: () => false });
+                return Promise.resolve({ isDirectory: () => false, isFile: () => true });
             });
 
             // Second call - subdirectory
@@ -227,16 +228,18 @@ describe('AutoUpdater - Full Workflow & Edge Cases', () => {
         });
 
         test('should handle paths and directory resolution correctly', () => {
-            expect(AutoUpdater.appRoot).toContain('posterrama');
-            expect(AutoUpdater.backupDir).toContain('backups');
-            expect(AutoUpdater.tempDir).toContain('temp');
+            // Whatever the folder is called
+            const root = path.join(__dirname, '..', '..');
+            expect(AutoUpdater.appRoot).toBe(root);
+            expect(AutoUpdater.backupDir).toBe(path.join(root, 'backups'));
+            expect(AutoUpdater.tempDir).toBe(path.join(root, 'temp'));
         });
 
         test('should handle cleanup with missing temp directory', async () => {
             fs.access.mockRejectedValue(new Error('ENOENT')); // temp dir doesn't exist
 
             await expect(AutoUpdater.cleanup()).resolves.toBeUndefined();
-            expect(fs.rmdir).not.toHaveBeenCalled();
+            expect(fs.rm).not.toHaveBeenCalled();
         });
 
         test('should handle backup creation with existing backup directory', async () => {

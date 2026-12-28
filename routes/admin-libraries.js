@@ -17,8 +17,10 @@ module.exports = function createAdminLibrariesRouter({
     getPlexGenres,
     getPlexGenresWithCounts,
 }) {
+    const { findMissingLibraries } = require('../lib/source-utils');
     const express = require('express');
     const config = require('../config/');
+    const { connectionProblem } = require('../lib/connection-problem');
     const router = express.Router();
 
     /**
@@ -57,6 +59,11 @@ module.exports = function createAdminLibrariesRouter({
      *             schema:
      *               type: object
      *               properties:
+     *                 others:
+     *                   type: array
+     *                   description: Names of libraries that cannot be chosen, such as mixed ones
+     *                   items:
+     *                     type: string
      *                 libraries:
      *                   type: array
      *                   items:
@@ -70,6 +77,11 @@ module.exports = function createAdminLibrariesRouter({
      *                         type: number
      *                       type:
      *                         type: string
+     *                 missingLibraries:
+     *                   type: array
+     *                   description: Chosen libraries that the server no longer has
+     *                   items:
+     *                     $ref: '#/components/schemas/MissingLibrary'
      *       400:
      *         description: Could not fetch libraries (e.g., incorrect credentials).
      */
@@ -188,7 +200,16 @@ module.exports = function createAdminLibrariesRouter({
                 );
 
                 const responsePayload = {
+                    // Mixed libraries cannot be chosen, but one that was chosen before does exist
+                    others: formattedLibraries
+                        .filter(lib => lib.type === 'unknown')
+                        .map(lib => lib.name),
                     libraries: formattedLibraries.filter(lib => lib.type !== 'unknown'),
+                    missingLibraries: findMissingLibraries(
+                        currentConfig,
+                        { type: 'jellyfin', hostname, port },
+                        formattedLibraries.map(library => library.name)
+                    ),
                 };
 
                 if (isDebug) {
@@ -200,7 +221,16 @@ module.exports = function createAdminLibrariesRouter({
                 return res.json(responsePayload);
             } catch (error) {
                 logger.error('[Admin API] Failed to fetch Jellyfin libraries:', error?.message);
-                throw new ApiError(400, error?.message || 'Could not fetch libraries. Check logs.');
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port,
+                        canTrust: true,
+                    })
+                );
             }
         })
     );
@@ -623,11 +653,11 @@ module.exports = function createAdminLibrariesRouter({
 
                 // Get all libraries to verify selected ones
                 const allLibraries = await fetchJellyfinLibraries(client);
+                // Virtual folders use ItemId, not Id
+                const allIds = allLibraries.map(lib => lib.ItemId || lib.Id);
                 const libraryIds = selectedLibraries?.length
-                    ? allLibraries
-                          .filter(lib => selectedLibraries.includes(lib.Id))
-                          .map(lib => lib.Id)
-                    : allLibraries.map(lib => lib.Id);
+                    ? allIds.filter(id => selectedLibraries.includes(id))
+                    : allIds;
 
                 if (libraryIds.length === 0) {
                     return res.json({ genres: [] });
@@ -853,7 +883,7 @@ module.exports = function createAdminLibrariesRouter({
                     retryBaseDelay: 300,
                 });
                 const libs = await fetchJellyfinLibraries(client);
-                const ids = libs.map(l => l.Id);
+                const ids = libs.map(l => l.ItemId || l.Id);
                 const genres = await client.getGenres(ids);
                 // De-duplicate and sort
                 const unique = Array.from(

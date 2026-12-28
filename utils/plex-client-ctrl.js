@@ -105,7 +105,12 @@ function toLegacyItem(item) {
         titleSort: item.titleSort,
         summary: item.summary,
         rating: item.rating,
+        ratingImage: item.ratingImage,
+        audienceRating: item.audienceRating,
+        audienceRatingImage: item.audienceRatingImage,
+        Rating: item.Rating,
         year: item.year,
+        originallyAvailableAt: item.originallyAvailableAt,
         thumb: item.thumb,
         art: item.art,
         duration: item.duration,
@@ -114,6 +119,9 @@ function toLegacyItem(item) {
         contentRating: item.contentRating,
         studio: item.studio,
         tagline: item.tagline,
+        theme: item.theme,
+        Image: item.Image,
+        Guid: item.Guid,
         // Media array (needed for quality detection)
         Media:
             item.media?.map(m => {
@@ -129,6 +137,7 @@ function toLegacyItem(item) {
                     width: m.width,
                     height: m.height,
                     bitrate: m.bitrate,
+                    aspectRatio: m.aspectRatio,
                 };
             }) || [],
         Genre: item.genres?.map(g => ({ tag: g.tag })) || [],
@@ -193,6 +202,8 @@ class PlexClientAdapter {
                             uuid: section.uuid,
                             updatedAt: section.updatedAt,
                             scannedAt: section.scannedAt,
+                            // True while Plex scans the library
+                            refreshing: section.refreshing === true,
                         })),
                     },
                 };

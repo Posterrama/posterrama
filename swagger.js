@@ -570,6 +570,13 @@ function generateSwaggerSpec(req = null) {
                                     pinned: { type: 'boolean', nullable: true },
                                     pinMediaId: { type: 'string', nullable: true },
                                     poweredOff: { type: 'boolean', nullable: true },
+                                    offUntil: {
+                                        type: 'string',
+                                        nullable: true,
+                                        example: '2026-12-29T08:00',
+                                        description:
+                                            'When a screen that is off goes on by itself, by its own clock. Null when it does not.',
+                                    },
                                 },
                             },
                             wsConnected: {
@@ -632,6 +639,13 @@ function generateSwaggerSpec(req = null) {
                             pinned: { type: 'boolean' },
                             pinMediaId: { type: 'string' },
                             poweredOff: { type: 'boolean' },
+                            offUntil: {
+                                type: 'string',
+                                nullable: true,
+                                example: '2026-12-29T08:00',
+                                description:
+                                    'When a screen that is off goes on by itself, by its own clock. Null when it does not.',
+                            },
                             installId: { type: 'string' },
                             hardwareId: { type: 'string' },
                         },
@@ -814,6 +828,12 @@ function generateSwaggerSpec(req = null) {
                                 type: 'boolean',
                                 description: 'Whether the clock widget is enabled.',
                             },
+                            displayRotation: {
+                                type: 'integer',
+                                enum: [0, 90, 180, 270],
+                                description:
+                                    'How many degrees this screen turns the whole picture clockwise.',
+                            },
                             transitionIntervalSeconds: {
                                 type: 'integer',
                                 description: 'Time in seconds between media transitions.',
@@ -851,6 +871,29 @@ function generateSwaggerSpec(req = null) {
                                 properties: {
                                     enabled: { type: 'boolean' },
                                     durationSeconds: { type: 'integer' },
+                                },
+                            },
+                            displaySchedule: {
+                                type: 'object',
+                                description:
+                                    'Times at which the display goes on and off, in the time zone of clockTimezone. Off earlier than on is the next day; the same time is day and night on.',
+                                properties: {
+                                    enabled: { type: 'boolean' },
+                                    on: { type: 'string', example: '08:00' },
+                                    off: { type: 'string', example: '23:00' },
+                                    days: {
+                                        type: 'object',
+                                        description:
+                                            'Days that differ (mon, tue, wed, thu, fri, sat, sun). In a profile or for one device this replaces all days.',
+                                        additionalProperties: {
+                                            type: 'object',
+                                            properties: {
+                                                on: { type: 'string', example: '10:00' },
+                                                off: { type: 'string', example: '01:00' },
+                                                allDayOff: { type: 'boolean' },
+                                            },
+                                        },
+                                    },
                                 },
                             },
                             isPublicSite: {
@@ -1227,6 +1270,11 @@ function generateSwaggerSpec(req = null) {
                                 type: 'array',
                                 items: { $ref: '#/components/schemas/PlexLibrary' },
                             },
+                            missingLibraries: {
+                                type: 'array',
+                                description: 'Chosen libraries that the server no longer has.',
+                                items: { $ref: '#/components/schemas/MissingLibrary' },
+                            },
                         },
                         example: {
                             success: true,
@@ -1433,20 +1481,90 @@ function generateSwaggerSpec(req = null) {
                                 'API key generated successfully. Store this securely - it will not be shown again.',
                         },
                     },
-                    RefreshMediaResponse: {
+                    MissingLibrary: {
+                        type: 'object',
+                        description:
+                            'A library that is chosen in the settings but that was renamed or removed on the server.',
+                        properties: {
+                            server: { type: 'string', example: 'Home' },
+                            type: { type: 'string', example: 'plex' },
+                            name: { type: 'string', example: 'Old films' },
+                        },
+                    },
+                    MediaPlaylistState: {
                         type: 'object',
                         properties: {
-                            success: { type: 'boolean', example: true },
-                            message: {
-                                type: 'string',
-                                example: 'Media playlist successfully refreshed. 150 items found.',
+                            refreshing: {
+                                type: 'boolean',
+                                description: 'Whether the playlist is being refreshed right now.',
                             },
                             itemCount: {
                                 type: 'integer',
-                                example: 150,
-                                description: 'Number of media items found after refresh.',
+                                description: 'Titles in the playlist.',
+                                example: 350,
+                            },
+                            lastRefresh: {
+                                type: 'integer',
+                                nullable: true,
+                                description: 'When the playlist was last filled (epoch ms).',
+                            },
+                            failedSources: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                description: 'Sources that did not answer. Absent when all did.',
+                            },
+                            missingLibraries: {
+                                type: 'array',
+                                description: 'Chosen libraries that the server no longer has.',
+                                items: { $ref: '#/components/schemas/MissingLibrary' },
+                            },
+                            libraryCounts: {
+                                type: 'array',
+                                description:
+                                    'Per Plex or Jellyfin server: titles that pass the filters (available) and titles in the playlist (used).',
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        server: { type: 'string', example: 'Home' },
+                                        type: { type: 'string', example: 'plex' },
+                                        movies: {
+                                            type: 'object',
+                                            properties: {
+                                                available: { type: 'integer', example: 925 },
+                                                used: { type: 'integer', example: 300 },
+                                            },
+                                        },
+                                        shows: {
+                                            type: 'object',
+                                            properties: {
+                                                available: { type: 'integer', example: 80 },
+                                                used: { type: 'integer', example: 80 },
+                                            },
+                                        },
+                                    },
+                                },
                             },
                         },
+                    },
+                    RefreshMediaResponse: {
+                        allOf: [
+                            { $ref: '#/components/schemas/MediaPlaylistState' },
+                            {
+                                type: 'object',
+                                properties: {
+                                    success: { type: 'boolean', example: true },
+                                    message: {
+                                        type: 'string',
+                                        example:
+                                            'Media playlist successfully refreshed. 150 items found.',
+                                    },
+                                    cacheCleared: {
+                                        type: 'integer',
+                                        description: 'Cached answers that were dropped.',
+                                    },
+                                },
+                            },
+                        ],
                         example: {
                             success: true,
                             message: 'Media playlist successfully refreshed. 150 items found.',
@@ -1888,7 +2006,7 @@ function generateSwaggerSpec(req = null) {
         },
         // Listed in a fixed order: a pattern gives the files in the order of the file system, and
         // the generated documentation would differ per computer
-        apis: ['./server.js', ...routeFiles(), './__tests__/routes/test-endpoints.js'],
+        apis: ['./server.js', ...routeFiles(), './test-support/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);

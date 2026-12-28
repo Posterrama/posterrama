@@ -28,6 +28,11 @@
                 const stored = localStorage?.getItem?.('posterrama.installId');
                 if (stored) headers['X-Install-Id'] = stored;
             }
+            // Before device management has started: the answer is about this screen from the start
+            if (!headers['X-Device-Id']) {
+                const stored = localStorage?.getItem?.('posterrama.device.id');
+                if (stored) headers['X-Device-Id'] = stored;
+            }
         } catch (_) {
             // Ignore device header injection failures
         }
@@ -38,7 +43,180 @@
             ...extra,
         });
         if (!resp.ok) throw new Error('config fetch failed');
-        return resp.json();
+        const config = await resp.json();
+        // Turned another way: the page starts again, so nothing may go on with this answer
+        if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        return config;
+    };
+
+    // ----- Waiting for the server -----
+    const WAITING_TEXT = 'Waiting for Posterrama';
+    let waitingText = WAITING_TEXT;
+    let waiting = 0;
+
+    // One quiet line at the bottom of the screen, for as long as something is waiting
+    function showWaiting() {
+        document.body.classList.toggle('is-waiting', waiting > 0);
+        let line = document.getElementById('posterrama-waiting');
+        if (!waiting) return line && line.remove();
+        if (!line) {
+            line = document.createElement('div');
+            line.id = 'posterrama-waiting';
+            line.setAttribute('role', 'status');
+            line.style.cssText =
+                'position:fixed;left:0;right:0;bottom:6vh;z-index:9000;padding:0 5vw;' +
+                'text-align:center;pointer-events:none;color:rgba(255,255,255,.5);' +
+                'font:500 max(16px,2.2vmin)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+            document.body.appendChild(line);
+        }
+        if (line.textContent !== waitingText) line.textContent = waitingText;
+    }
+
+    // Resolves when the time is over, or earlier when the network returns
+    function pause(ms) {
+        return new Promise(resolve => {
+            const done = () => {
+                clearTimeout(timer);
+                window.removeEventListener('online', done);
+                resolve(null);
+            };
+            const timer = setTimeout(done, ms);
+            window.addEventListener('online', done);
+        });
+    }
+
+    /**
+     * Repeat `attempt` until the server gives an answer. A display has nobody to reload it, so
+     * this never gives up. Says that it is waiting after ten seconds.
+     * @param {() => Promise<any>} attempt - Resolves to null or fails when there is no answer yet
+     */
+    Core.waitForServer = async function waitForServer(attempt) {
+        let shown = false;
+        const show = () => {
+            if (!shown) waiting++;
+            shown = true;
+            showWaiting();
+        };
+        const timer = setTimeout(show, 10000);
+        try {
+            for (let i = 0; ; i++) {
+                waitingText = WAITING_TEXT;
+                // A connection to a server that was switched off can hang for minutes
+                const answer = await Promise.race([
+                    Promise.resolve()
+                        .then(attempt)
+                        .catch(() => null),
+                    pause(Math.min(30000 * Math.pow(2, i), 300000)),
+                ]);
+                if (answer !== null && answer !== undefined) return answer;
+                if (shown) showWaiting();
+                await pause(Math.min(1000 * Math.pow(2, i), 15000) * (0.8 + 0.4 * Math.random()));
+            }
+        } finally {
+            clearTimeout(timer);
+            if (shown) waiting--;
+            showWaiting();
+        }
+    };
+
+    /**
+     * The media in an answer of the server: a list, which can be empty. Or null when the answer
+     * says nothing about the library, as it is still being read or something else is wrong.
+     * @param {Response} res
+     */
+    Core.readMedia = async function readMedia(res) {
+        const data = await res.json().catch(() => null);
+        if (res.status === 202) waitingText = 'Your library is being read. This takes a moment.';
+        // The server itself is fine, but could not reach the library
+        if (data && data.status === 'failed') return [];
+        if ([202, 408, 429, 502, 503, 504].includes(res.status)) return null;
+        if (!res.ok) return [];
+        if (Array.isArray(data)) return data;
+        return data && Array.isArray(data.results) ? data.results : null;
+    };
+
+    // ----- Keep the screen on -----
+    // Browsers only offer this on a secure address (https or localhost). They end it when the page
+    // is hidden, and may refuse it, for instance to save the battery; then nothing changes.
+    // While the picture is off, by the clock or by hand, the TV itself may go to sleep too.
+    let wakeLock = null;
+    const wantsAwake = () =>
+        document.visibilityState === 'visible' &&
+        !window.__posterramaPoweredOff &&
+        !Core.isPreviewMode();
+    function letSleep() {
+        wakeLock?.release?.().catch(() => {});
+        wakeLock = null;
+    }
+    async function keepScreenOn() {
+        if (!wantsAwake()) return letSleep();
+        if (wakeLock && !wakeLock.released) return;
+        try {
+            const lock = await navigator.wakeLock?.request('screen');
+            if (wakeLock && wakeLock !== lock) letSleep();
+            wakeLock = lock || null;
+            // Turned off while the browser was still answering
+            if (!wantsAwake()) letSleep();
+        } catch (_) {
+            /* the screen follows the settings of the device */
+        }
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!['cinema', 'screensaver', 'wallart'].includes(document.body.dataset.mode)) return;
+            document.addEventListener('visibilitychange', keepScreenOn);
+            // Whether it is off is in window.__posterramaPoweredOff by then
+            window.addEventListener('posterrama:power', keepScreenOn);
+            keepScreenOn();
+        });
+    }
+
+    // ----- Images -----
+    // A few widths only, so that the caches of the server and the browser stay small
+    const IMAGE_WIDTHS = [240, 360, 480, 720, 1080, 1440, 1920, 2560, 3840];
+
+    /**
+     * The address of an image that is just large enough for the place where it is shown.
+     * Only the own server can deliver other sizes; other addresses stay as they are.
+     * @param {string} url
+     * @param {number} width - Width on the page in CSS pixels
+     * @param {number} [height] - Height it has to cover, for anything else than a 2:3 poster
+     */
+    Core.sizedImage = function sizedImage(url, width, height) {
+        if (!/^\/image\?/.test(url || '') || !/[?&]server=/.test(url)) return url;
+        if (/[?&]width=/.test(url) || !(width > 0)) return url;
+        const step = IMAGE_WIDTHS.find(
+            w => w >= Math.floor(width * (window.devicePixelRatio || 1))
+        );
+        if (!step) return url;
+        if (!height) return `${url}&width=${step}`;
+        const high = Math.ceil((step * height) / width);
+        return high > 4000 ? url : `${url}&width=${step}&height=${high}`;
+    };
+
+    /**
+     * Resolves to true once an image can be shown at once, and to false when it cannot be loaded.
+     * @param {string} url
+     * @param {AbortSignal} [signal] - To stop waiting
+     */
+    Core.loadImage = async function loadImage(url, signal) {
+        try {
+            // Without the image the server sends a replacement, which looks fine to an <img>
+            if (/^\/image\?/.test(url)) {
+                const res = await fetch(url, { signal });
+                if (!res.ok || /fallback-poster/.test(res.url)) return false;
+                await res.blob();
+            }
+            return await new Promise(resolve => {
+                const img = new Image();
+                if (signal) signal.addEventListener('abort', () => resolve(false));
+                img.onload = () => resolve(true);
+                img.onerror = () => resolve(false);
+                img.src = url;
+            });
+        } catch (_) {
+            return false;
+        }
     };
 
     // Marks the body while somebody uses a mouse or touches the screen, so that buttons can stay
@@ -242,6 +420,27 @@
         return false;
     };
 
+    // "Coming soon · 15 January" for a title that is on its way, or "New season · 15 January",
+    // otherwise an empty text
+    Core.comingSoonText = function comingSoonText(item) {
+        if (!item?.comingSoon || !item.releaseDate) return '';
+        // Films have a day, which is the same everywhere; episodes have a moment
+        const isDay = item.releaseDate.length === 10;
+        const date = new Date(item.releaseDate);
+        const now = new Date();
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        if (Number.isNaN(date.getTime()) || date < (isDay ? today : now)) return '';
+        const year = isDay ? date.getUTCFullYear() : date.getFullYear();
+        const words = date.toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            ...(year !== now.getFullYear() && { year: 'numeric' }),
+            ...(isDay && { timeZone: 'UTC' }),
+        });
+        const isNewSeason = item.releaseSeason > 1 && item.releaseEpisode === 1;
+        return `${isNewSeason ? 'New season' : 'Coming soon'} · ${words}`;
+    };
+
     // Detect if running in preview mode (iframe embed in admin)
     Core.isPreviewMode = function isPreviewMode() {
         try {
@@ -253,7 +452,7 @@
 
             // Also check if running in iframe (secondary check)
             try {
-                if (window.self !== window.top) {
+                if (window.self !== window.top && !window.PosterramaTurn?.inside) {
                     return true;
                 }
             } catch (e) {
@@ -375,29 +574,182 @@
      * @param {() => Promise<boolean>} refresh - Resolves to false when it should be retried soon
      */
     let mediaRefreshTimer = null;
+    let refreshMediaIn = null;
     Core.startMediaRefresh = function startMediaRefresh(refresh) {
         if (Core.isPreviewMode()) return;
         if (mediaRefreshTimer) clearTimeout(mediaRefreshTimer);
-        const schedule = retry => {
+        const schedule = (retry, soon = 0) => {
             const delay = Core.getMediaRefreshDelay(window.appConfig);
             // Disabled: look again later, the setting can change while the display is running
-            const wait = retry
-                ? MEDIA_REFRESH_RETRY_MS * (1 + Math.random())
-                : delay || MEDIA_REFRESH_MIN_MINUTES * 60 * 1000;
-            mediaRefreshTimer = setTimeout(async () => {
+            const wait =
+                soon ||
+                (retry
+                    ? MEDIA_REFRESH_RETRY_MS * (1 + Math.random())
+                    : delay || MEDIA_REFRESH_MIN_MINUTES * 60 * 1000);
+            clearTimeout(mediaRefreshTimer);
+            const timer = setTimeout(async () => {
                 let ok = true;
-                if (retry || delay) {
+                // Dark: the present posters do until the screen is on again
+                if ((soon || retry || delay) && !window.__posterramaPoweredOff) {
                     try {
                         ok = (await refresh()) !== false;
                     } catch (_) {
                         ok = false;
                     }
                 }
-                schedule(!ok);
+                // Unless other titles were announced in the meantime
+                if (mediaRefreshTimer === timer) schedule(!ok);
             }, wait);
+            mediaRefreshTimer = timer;
         };
         schedule(false);
+        refreshMediaIn = ms => schedule(false, ms);
     };
+
+    /** The server has other titles: get them now, spread over a few seconds for many displays. */
+    Core.refreshMediaSoon = function refreshMediaSoon() {
+        if (refreshMediaIn) refreshMediaIn(500 + Math.random() * 4500);
+    };
+
+    // ===== Own posters: a picture of the owner once every so many titles =====
+    // They come with /get-config and are never in the media list, which every page shuffles in its
+    // own way. The pages ask here, each time they are about to show another title.
+    let titlesShown = 0; // Since the last own poster
+    let nextInTurn = 0;
+    let wallTitles = null;
+    let ownPosterLayer = null;
+
+    /** What to show, or null when there is nothing to show between the titles */
+    function ownPosterSettings() {
+        const { enabled, every, order, pictures } = window.appConfig?.ownPosters || {};
+        if (enabled !== true || !(every > 1) || !pictures?.length) return null;
+        return {
+            every,
+            random: order === 'random',
+            items: pictures.map(({ title, url }) => ({
+                id: `own:${url.split('?')[0]}`,
+                title,
+                type: 'own',
+                posterUrl: url,
+                ownPoster: true,
+            })),
+        };
+    }
+
+    /** The next one that is not in `shown` (addresses), if there is one */
+    function pickOwnPoster({ random, items }, shown = []) {
+        const free = items.filter(item => !shown.includes(item.posterUrl));
+        if (!free.length) return null;
+        if (random) return free[Math.floor(Math.random() * free.length)];
+        while (shown.includes(items[nextInTurn % items.length].posterUrl)) nextInTurn++;
+        return items[nextInTurn++ % items.length];
+    }
+
+    /** For a page with one title at a time: the own poster to show now, or null for a title */
+    Core.nextOwnPoster = function nextOwnPoster() {
+        const settings = ownPosterSettings();
+        if (settings && titlesShown >= settings.every) {
+            titlesShown = 0;
+            // Not the same one twice in a row, when there are more
+            const last = settings.items.length > 1 ? [ownPosterLayer?.last] : [];
+            return pickOwnPoster(settings, settings.random ? last : []);
+        }
+        titlesShown = settings ? titlesShown + 1 : 0;
+        return null;
+    };
+
+    /** The own poster that every synced screen shows in this time slot, or null for a title */
+    Core.ownPosterAt = function ownPosterAt(slot) {
+        const settings = ownPosterSettings();
+        if (!settings || slot % (settings.every + 1) !== settings.every) return null;
+        const { items, random } = settings;
+        const turn = Math.floor(slot / (settings.every + 1));
+        // The same order on every screen, without talking to each other
+        const at = random ? Math.floor(Math.abs(Math.sin(turn * 12.9898) * 43758.5453)) : turn;
+        return items[at % items.length];
+    };
+
+    /**
+     * For a wall: the own poster for the next tile, or null for a title. At most one for every so
+     * many tiles, and none that is on the wall already.
+     * @param {Iterable<string|{posterUrl: string}>} onWall - What is on the wall now
+     */
+    Core.ownPosterForWall = function ownPosterForWall(onWall) {
+        const settings = ownPosterSettings();
+        if (!settings) {
+            wallTitles = null;
+            return null;
+        }
+        const { every, items } = settings;
+        // Not always at the same place after a start
+        if (wallTitles === null) wallTitles = Math.floor(Math.random() * every);
+        if (wallTitles >= every) {
+            const shown = [...onWall].map(one => one?.posterUrl || one);
+            const own = shown.filter(url => items.some(item => item.posterUrl === url));
+            const room = own.length < Math.max(1, Math.floor(shown.length / every));
+            const item = room ? pickOwnPoster(settings, own) : null;
+            if (item) {
+                wallTitles = 0;
+                return item;
+            }
+        }
+        wallTitles++;
+        return null;
+    };
+
+    /**
+     * Show an own poster over everything of the page: the whole picture, whatever its shape
+     * @param {{title: string, posterUrl: string}} item
+     * @param {() => boolean} wanted - Whether it still has to be shown once it is loaded
+     * @returns {Promise<boolean>} False when the picture cannot be loaded
+     */
+    Core.showOwnPoster = async function showOwnPoster(item, wanted = () => true) {
+        const picture = new Image();
+        const loaded = await new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 30000);
+            const done = ok => {
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            picture.onload = () => done(true);
+            picture.onerror = () => done(false);
+            picture.src = item.posterUrl;
+        });
+        if (!loaded || !wanted()) return loaded;
+
+        const before = ownPosterLayer?.node;
+        const layer = document.createElement('div');
+        layer.className = 'own-poster';
+        // Above the poster, the texts and the clock; below the buttons, messages and codes
+        const level = document.body.dataset.mode === 'cinema' ? 300 : 15;
+        layer.style.cssText = `position: fixed; inset: 0; z-index: ${level}; overflow: hidden;
+            background: #000; opacity: 0; transition: opacity 1s ease;`;
+        const behind = picture.cloneNode();
+        behind.alt = '';
+        behind.style.cssText = `position: absolute; inset: -5%; width: 110%; height: 110%;
+            object-fit: cover; filter: blur(40px) brightness(0.45);`;
+        picture.alt = item.title;
+        picture.style.cssText = `position: absolute; inset: 0; width: 100%; height: 100%;
+            object-fit: contain;`;
+        layer.append(behind, picture);
+        document.body.appendChild(layer);
+        void layer.offsetWidth; // So that it fades in
+        layer.style.opacity = '1';
+        ownPosterLayer = { node: layer, last: item.posterUrl, shown: true };
+        if (before) setTimeout(() => before.remove(), 1100);
+        return true;
+    };
+
+    /** The next title is there: let it come through */
+    Core.hideOwnPoster = function hideOwnPoster() {
+        if (!ownPosterLayer?.shown) return;
+        const { node } = ownPosterLayer;
+        ownPosterLayer = { ...ownPosterLayer, node: null, shown: false };
+        node.style.opacity = '0';
+        setTimeout(() => node.remove(), 1100);
+    };
+
+    Core.isOwnPosterShown = () => ownPosterLayer?.shown === true;
 
     // Start a lightweight poll that keeps the page in the correct mode and picks up new settings
     // Options: { currentMode: 'cinema'|'wallart'|'screensaver', intervalMs?: number }
@@ -713,6 +1065,17 @@
     try {
         window.addEventListener('settingsUpdated', () => {
             if (!Core.isPreviewMode()) Core.initBurnInPrevention(window.appConfig || {});
+        });
+    } catch (_) {
+        // ignore missing event support
+    }
+
+    // Settings that arrive while running can be those for all screens: ask what holds for this one
+    try {
+        window.addEventListener('settingsUpdated', event => {
+            const turn = event.detail?.settings?.displayRotation;
+            if (turn === undefined || Core.isPreviewMode() || !window.PosterramaTurn) return;
+            if (turn !== window.PosterramaTurn.now) Core.fetchConfig().catch(() => {});
         });
     } catch (_) {
         // ignore missing event support

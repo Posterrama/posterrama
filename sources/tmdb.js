@@ -5,6 +5,7 @@
 const logger = require('../utils/logger');
 const { logSourceError } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
+const { genreMatcher } = require('../utils/content-filters');
 
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -131,6 +132,10 @@ class TMDBSource {
         const category = this.source.category || 'popular';
         if (/^(tv_|trending_tv|discover_tv)/.test(category)) return type === 'tv';
         if (/^(trending_movie|discover_movie)/.test(category)) return type === 'movie';
+        // Lists of films; the same lists of series are the tv_* categories
+        if (/^(popular|top_rated|now_playing|upcoming|latest)$/.test(category)) {
+            return type === 'movie';
+        }
         return true;
     }
 
@@ -288,10 +293,12 @@ class TMDBSource {
                         await new Promise(resolve => setTimeout(resolve, delay));
                         return this.cachedApiRequest(url, retryCount + 1);
                     } else {
-                        throw new Error('TMDB API rate limit exceeded. Please try again later.');
+                        throw new Error(
+                            'TMDB is asked too much at the moment. Try again in a minute.'
+                        );
                     }
                 } else if (response.status === 401) {
-                    throw new Error('Invalid TMDB API key. Please check your configuration.');
+                    throw new Error('TMDB does not accept the key. Is it right, and still valid?');
                 } else if (response.status === 404) {
                     throw new Error('TMDB API endpoint not found.');
                 } else if (response.status >= 500) {
@@ -851,33 +858,16 @@ class TMDBSource {
 
         // Genre filter with proper name mapping
         if (this.source.genreFilter && this.source.genreFilter.trim() !== '') {
-            const genreNames = this.source.genreFilter
-                .split(',')
-                .map(g => g.trim().toLowerCase())
-                .filter(g => g);
-
-            if (genreNames.length > 0) {
-                filteredItems = filteredItems.filter(item => {
-                    if (!item.genre_ids || !Array.isArray(item.genre_ids)) return false;
-
-                    // Convert genre IDs to names and check if any match our filter
-                    const itemGenreNames = item.genre_ids
-                        .map(id => genreMap.get(id))
-                        .filter(name => name)
-                        .map(name => name.toLowerCase());
-
-                    // Check if any of the item's genres match our filter
-                    return genreNames.some(filterGenre =>
-                        itemGenreNames.some(
-                            itemGenre =>
-                                itemGenre.includes(filterGenre) || filterGenre.includes(itemGenre)
-                        )
-                    );
-                });
-
+            const isWanted = genreMatcher(this.source.genreFilter);
+            if (isWanted) {
+                filteredItems = filteredItems.filter(
+                    item =>
+                        Array.isArray(item.genre_ids) &&
+                        item.genre_ids.some(id => isWanted(genreMap.get(id) || ''))
+                );
                 if (this.isDebug) {
                     logger.debug(
-                        `[TMDBSource:${this.source.name}] Genre filter (${genreNames.join(', ')}): ${filteredItems.length} items.`
+                        `[TMDBSource:${this.source.name}] Genre filter (${this.source.genreFilter}): ${filteredItems.length} items.`
                     );
                 }
             }

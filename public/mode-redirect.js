@@ -11,7 +11,9 @@
 export function isPreviewMode() {
     const params = new URLSearchParams(window.location.search);
     return (
-        params.get('preview') === '1' || window.self !== window.top || window.IS_PREVIEW === true
+        params.get('preview') === '1' ||
+        (window.self !== window.top && !window.PosterramaTurn?.inside) ||
+        window.IS_PREVIEW === true
     );
 }
 
@@ -69,6 +71,16 @@ function getDeviceHeaders() {
         }
     }
 
+    // Fallback to localStorage for deviceId if not set
+    if (!headers['X-Device-Id']) {
+        try {
+            const stored = localStorage.getItem('posterrama.device.id');
+            if (stored) headers['X-Device-Id'] = stored;
+        } catch (_) {
+            // localStorage not available
+        }
+    }
+
     // Fallback to localStorage for hardwareId if not set
     if (!headers['X-Hardware-Id']) {
         try {
@@ -90,14 +102,25 @@ export async function fetchConfig() {
     const headers = getDeviceHeaders();
     // Add cache-busting query parameter
     const url = `/get-config?_t=${Date.now()}`;
-    const response = await fetch(url, {
-        cache: 'no-store',
-        headers,
-    });
-    if (!response.ok) {
-        throw new Error(`Config fetch failed: ${response.status}`);
+    // The display starts after this check, so do not wait for a server that hangs
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(), 10000);
+    try {
+        const response = await fetch(url, {
+            cache: 'no-store',
+            headers,
+            signal: control.signal,
+        });
+        if (!response.ok) {
+            throw new Error(`Config fetch failed: ${response.status}`);
+        }
+        const config = await response.json();
+        // Turned another way: the page starts again, so nothing may go on with this answer
+        if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        return config;
+    } finally {
+        clearTimeout(timer);
     }
-    return response.json();
 }
 
 /**
@@ -281,6 +304,7 @@ export async function loadPromoOverlayIfEnabled() {
             window.PosterramaCore.loadPromoOverlay(cfg);
         }
     } catch (e) {
-        // Silently ignore promo overlay errors
+        // No answer: look again later
+        setTimeout(loadPromoOverlayIfEnabled, 30000);
     }
 }

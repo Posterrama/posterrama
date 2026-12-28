@@ -12,6 +12,8 @@
  */
 
 const logger = require('./logger');
+const { CONFIG_FILE } = require('../config/paths');
+const { deviceStatus } = require('./deviceStatus');
 
 let _cachedCinemaCinematicTransitionOptions = null;
 let _cachedCinemaCinematicSelectionModeOptions = null;
@@ -141,7 +143,7 @@ class CapabilityRegistry {
 
         // Try global config
         try {
-            const config = require('../config.json');
+            const config = require(CONFIG_FILE);
             let globalVal = config[mode];
             for (const part of parts) {
                 if (globalVal === undefined) break;
@@ -699,7 +701,7 @@ class CapabilityRegistry {
                 }
                 // Check global config
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.transitionIntervalSeconds !== undefined) {
                         return config.transitionIntervalSeconds;
                     }
@@ -731,7 +733,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.effectPauseTime;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.effectPauseTime !== undefined) {
                         return config.effectPauseTime;
                     }
@@ -758,7 +760,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.transitionEffect;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.transitionEffect !== undefined) {
                         return config.transitionEffect;
                     }
@@ -785,7 +787,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.clockFormat;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.clockFormat !== undefined) {
                         return config.clockFormat;
                     }
@@ -817,7 +819,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.uiScaling.global;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.uiScaling?.global !== undefined) {
                         return config.uiScaling.global;
                     }
@@ -849,7 +851,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.uiScaling.content;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.uiScaling?.content !== undefined) {
                         return config.uiScaling.content;
                     }
@@ -881,7 +883,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.uiScaling.clearlogo;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.uiScaling?.clearlogo !== undefined) {
                         return config.uiScaling.clearlogo;
                     }
@@ -913,7 +915,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.uiScaling.clock;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.uiScaling?.clock !== undefined) {
                         return config.uiScaling.clock;
                     }
@@ -942,7 +944,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.density;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.density !== undefined) {
                         return config.wallartMode.density;
                     }
@@ -988,7 +990,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.refreshRate;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.refreshRate !== undefined) {
                         return config.wallartMode.refreshRate;
                     }
@@ -1034,7 +1036,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.randomness;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.randomness !== undefined) {
                         return config.wallartMode.randomness;
                     }
@@ -1078,7 +1080,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.animationType;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.animationType !== undefined) {
                         return config.wallartMode.animationType;
                     }
@@ -1118,7 +1120,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.ambientGradient;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.ambientGradient !== undefined) {
                         return config.wallartMode.ambientGradient;
                     }
@@ -1147,7 +1149,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.orientation;
                 }
                 try {
-                    const config = /** @type {any} */ (require('../config.json'));
+                    const config = /** @type {any} */ (require(CONFIG_FILE));
                     if (config.wallartMode?.orientation !== undefined) {
                         return config.wallartMode.orientation;
                     }
@@ -1199,7 +1201,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.biasToAmbiance;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (
                         config.wallartMode?.layoutSettings?.heroGrid?.biasAmbientToHero !==
                         undefined
@@ -1249,7 +1251,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.layout;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.layoutVariant !== undefined) {
                         // Convert camelCase to kebab-case
                         return config.wallartMode.layoutVariant === 'heroGrid'
@@ -1283,7 +1285,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.gamesOnly;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.gamesOnly !== undefined) {
                         return config.wallartMode.gamesOnly;
                     }
@@ -1325,7 +1327,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.heroSide;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.wallartMode?.layoutSettings?.heroGrid?.heroSide !== undefined) {
                         return config.wallartMode.layoutSettings.heroGrid.heroSide;
                     }
@@ -1371,7 +1373,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.wallartMode.heroRotation;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (
                         config.wallartMode?.layoutSettings?.heroGrid?.heroRotationMinutes !==
                         undefined
@@ -1561,7 +1563,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.screensaverMode.orientation;
                 }
                 try {
-                    const config = /** @type {any} */ (require('../config.json'));
+                    const config = /** @type {any} */ (require(CONFIG_FILE));
                     if (config.screensaverMode?.orientation !== undefined) {
                         return config.screensaverMode.orientation;
                     }
@@ -2587,13 +2589,8 @@ class CapabilityRegistry {
             icon: 'mdi:information-outline',
             stateGetter: device => {
                 const wsHub = require('./wsHub');
-                const isConnected = wsHub.isConnected(device.id);
-                const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt) : null;
-                const now = new Date();
-
-                if (isConnected) return 'live';
-                if (lastSeen && (now.getTime() - lastSeen.getTime()) / 1000 < 60) return 'online';
-                return 'offline';
+                if (wsHub.isConnected(device.id)) return 'live';
+                return deviceStatus(device) === 'online' ? 'online' : 'offline';
             },
         });
 
@@ -2683,7 +2680,7 @@ class CapabilityRegistry {
                         ? device.settingsOverride.clockWidget
                         : (() => {
                               try {
-                                  const config = require('../config.json');
+                                  const config = require(CONFIG_FILE);
                                   return config.clockWidget !== undefined
                                       ? config.clockWidget
                                       : true;
@@ -2712,7 +2709,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.showClearLogo;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.showClearLogo !== undefined) {
                         return config.showClearLogo;
                     }
@@ -2740,7 +2737,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.showMetadata;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.showMetadata !== undefined) {
                         return config.showMetadata;
                     }
@@ -2768,7 +2765,7 @@ class CapabilityRegistry {
                     return device.settingsOverride.showRottenTomatoes;
                 }
                 try {
-                    const config = require('../config.json');
+                    const config = require(CONFIG_FILE);
                     if (config.showRottenTomatoes !== undefined) {
                         return config.showRottenTomatoes;
                     }

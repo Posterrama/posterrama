@@ -15,8 +15,6 @@ const NOT_PUBLIC = [
     'previewOrientation',
     'serverName',
     'serverPort',
-    'someInt',
-    'testKeyConfig',
 ];
 
 /** A valid value that differs from both the saved one and the default */
@@ -68,5 +66,45 @@ test('/get-config returns the saved value of every simple setting, not its defau
     } finally {
         config.config = before;
         config.syncBackingFields();
+    }
+});
+
+test('one screen can be turned and the others not', async () => {
+    const before = config.config;
+    const devices = {
+        hall: {},
+        attic: { profileId: 'sideways' },
+        desk: { profileId: 'sideways', settingsOverride: { displayRotation: 0 } },
+        stairs: { settingsOverride: { displayRotation: 270 } },
+    };
+    const app = express();
+    app.use(
+        '/get-config',
+        createConfigPublicRouter({
+            config,
+            validateGetConfigQuery: (req, res, next) => next(),
+            cacheMiddleware: () => (req, res, next) => next(),
+            isDebug: false,
+            deviceStore: {
+                getAll: async () => [],
+                getById: async id => devices[id] && { id, ...devices[id] },
+            },
+            profilesStore: {
+                getAll: async () => [],
+                getById: async id => id === 'sideways' && { id, settings: { displayRotation: 90 } },
+            },
+        })
+    );
+    const turnOf = async id =>
+        (await request(app).get('/get-config').set('X-Device-Id', id)).body.displayRotation;
+    config.config = { ...before };
+    delete config.config.displayRotation;
+    try {
+        expect(await turnOf('hall')).toBe(0);
+        expect(await turnOf('attic')).toBe(90);
+        expect(await turnOf('desk')).toBe(0);
+        expect(await turnOf('stairs')).toBe(270);
+    } finally {
+        config.config = before;
     }
 });

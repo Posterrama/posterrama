@@ -14,6 +14,7 @@ import {
     field as formField,
     plural,
     problemWith,
+    uid,
 } from './ui.js';
 import { select, colour, range, stepper, time } from './controls.js';
 
@@ -46,6 +47,7 @@ const optionLabel = (options, value) => {
 /** What a setting is now, in words: for the summaries */
 export function describe(field, value) {
     if (value === undefined || value === null) return '';
+    if (field.words) return field.words(value);
     if (field.type === 'switch') return value ? 'On' : 'Off';
     if (field.options && !Array.isArray(value))
         return optionLabel(field.options, value) ?? String(value);
@@ -62,8 +64,11 @@ const amount = (field, value) =>
         ? field.show(value)
         : `${value}${field.unit ? (field.unit === '%' ? '%' : ` ${field.unit}`) : ''}`;
 
-/** Choose any number from a list; long lists get a search field */
-export function multi(options, value, onChange, { label, empty } = {}) {
+/**
+ * Choose any number from a list; long lists get a search field.
+ * `gone` says in words that a chosen value is not on the list any more; without it nothing is said.
+ */
+export function multi(options, value, onChange, { label, empty, gone } = {}) {
     let chosen = new Set(value || []);
     let query = '';
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': label });
@@ -83,12 +88,34 @@ export function multi(options, value, onChange, { label, empty } = {}) {
     let all = false;
     const draw = () => {
         const known = new Set(options.map(([id]) => id));
-        const list = [...options, ...[...chosen].filter(id => !known.has(id)).map(id => [id, id])];
+        const strange = [...chosen].filter(id => !known.has(id));
+        const lost = gone ? strange : [];
+        const list = gone ? options : [...options, ...strange.map(id => [id, id])];
         const found = list
             .filter(([, text]) => !query || String(text).toLowerCase().includes(query))
             .sort((a, b) => chosen.has(b[0]) - chosen.has(a[0]));
         const shown = all || query ? found.slice(0, 400) : found.slice(0, LIMIT);
         chips.replaceChildren(
+            ...lost.map(id =>
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        class: 'chip gone',
+                        'aria-label': `${id}: ${gone}. Remove`,
+                        title: 'Remove',
+                        onClick: () => {
+                            chosen.delete(id);
+                            onChange([...chosen]);
+                            draw();
+                            chips.querySelector('button')?.focus();
+                        },
+                    },
+                    String(id),
+                    h('span', { class: 'small' }, gone),
+                    icon('close')
+                )
+            ),
             ...shown.map(([id, text, count]) =>
                 h(
                     'button',
@@ -226,7 +253,14 @@ function control(field, value, change, ctx) {
         value: value ?? '',
     });
     node.set = next => {
-        if (document.activeElement !== node) node.value = next ?? '';
+        // What is typed and not right yet stays, so that the message about it fits
+        if (document.activeElement === node || node.getAttribute('aria-invalid') === 'true') return;
+        node.value = next ?? '';
+    };
+    /** Back to what is stored, also when something wrong was typed */
+    node.undo = () => {
+        node.setCustomValidity('');
+        node.value = ctx.get(field) ?? '';
     };
     node.addEventListener('input', () => {
         node.setCustomValidity('');
@@ -256,10 +290,34 @@ function control(field, value, change, ctx) {
 
 /**
  * Draw a list of fields. ctx: { get(field), set(field, value), value(key) , invalid(field, message) }
- * The returned element has refresh(): show the current values and only what matters now.
+ * The returned element has refresh(): show the current values and only what matters now;
+ * problem(key, message): what is wrong with one field, said next to it; wrong(): go to the first
+ * field that is not right; and undo(): forget what was typed wrong.
  */
-export function fields(list, ctx) {
+export function fields(list, outer) {
     const parts = [];
+    const problem = (key, message) => {
+        const part = parts.find(one => one.error && one.field.key === key);
+        if (!part) return false;
+        part.error.textContent = message || '';
+        part.error.hidden = !message;
+        part.told = message;
+        if (message) part.target.setAttribute('aria-invalid', 'true');
+        else part.target.removeAttribute('aria-invalid');
+        return true;
+    };
+    const ctx = {
+        ...outer,
+        // What was wrong with the value before says nothing about this one
+        set: (field, value) => {
+            if (parts.find(one => one.field.key === field.key)?.told) ctx.invalid(field, null);
+            outer.set(field, value);
+        },
+        invalid: (field, message) => {
+            problem(field.key, message);
+            outer.invalid?.(field, message);
+        },
+    };
     const node = h('div', { class: 'fields' });
     for (const field of list.filter(Boolean)) {
         if (field.type === 'note') {
@@ -274,7 +332,14 @@ export function fields(list, ctx) {
             if (output) output.textContent = amount(field, value);
         };
         const input = control(field, ctx.get(field), change, ctx);
-        const help = field.help && h('div', { class: 'help' }, field.help);
+        const help = field.help && h('div', { class: 'help', id: uid('help') }, field.help);
+        const error = h('p', { class: 'error small', id: uid('error'), hidden: true });
+        const target = input.input || input;
+        if (target.matches('input, button'))
+            target.setAttribute(
+                'aria-describedby',
+                [help && help.id, error.id].filter(Boolean).join(' ')
+            );
         const inline =
             ['switch', 'number'].includes(field.type) || (field.type === 'select' && !field.tall);
         const suffix =
@@ -283,7 +348,7 @@ export function fields(list, ctx) {
             ? h(
                   'div',
                   { class: 'row' },
-                  h('div', { class: 'what' }, h('b', {}, field.label), help),
+                  h('div', { class: 'what' }, h('b', {}, field.label), help, error),
                   input,
                   suffix
               )
@@ -292,10 +357,11 @@ export function fields(list, ctx) {
                   { class: 'field' },
                   h('div', { class: 'top' }, h('b', {}, field.label), output),
                   input,
+                  error,
                   help
               );
         line.dataset.key = field.key || '';
-        parts.push({ field, line, input, output });
+        parts.push({ field, line, input, output, error, target });
         node.append(line);
     }
     node.refresh = () => {
@@ -310,6 +376,21 @@ export function fields(list, ctx) {
         // The first visible line has no rule above it
         const shown = parts.filter(part => !part.line.hidden);
         shown.forEach((part, i) => part.line.style.setProperty('border-top-width', i ? '' : '0'));
+    };
+    node.problem = problem;
+    node.undo = () => {
+        for (const { field, target, told } of parts)
+            if (told) {
+                problem(field.key);
+                target.undo?.();
+            }
+    };
+    node.wrong = () => {
+        const part = parts.find(one => one.told && !one.line.hidden);
+        if (!part) return false;
+        const { target } = part;
+        (target.matches('input, button') ? target : target.querySelector('button, input'))?.focus();
+        return true;
     };
     node.reload = () => Promise.all(parts.map(part => part.input?.reload?.()));
     node.refresh();

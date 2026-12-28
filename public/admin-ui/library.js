@@ -1,9 +1,12 @@
 // Library: where the posters come from.
-import { h, fill, icon, button, toggle, toast, loading, plural, dialog } from './ui.js';
+import { h, fill, icon, button, toggle, loading, plural, dialog, poster } from './ui.js';
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
+import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
+import { ownPosters, ownPostersLine } from './own-posters.js';
+import { coming } from './coming.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -15,8 +18,20 @@ const SOURCES = [
         help: 'Popular, new, or on Netflix and others',
         from: ['tmdb', 'streaming'],
     },
+    {
+        id: 'coming',
+        title: 'Coming soon',
+        help: 'On its way, from Radarr and Sonarr',
+        from: ['radarr', 'sonarr'],
+    },
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
+// Not a source: these are no titles, and they do not count as such
+const BETWEEN = {
+    id: 'announcements',
+    title: 'Announcements',
+    help: 'Your own poster once every so many titles',
+};
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
@@ -30,6 +45,7 @@ const sourceOf = item => {
 };
 const isOn = (config, id) => {
     if (id === 'tmdb') return !!(config.tmdbSource?.enabled || config.streamingSources?.enabled);
+    if (id === 'coming') return !!config.comingSoon?.enabled;
     if (id === 'local') return !!config.localDirectory?.enabled;
     return !!(config.mediaServers || []).find(one => one.type === id)?.enabled;
 };
@@ -63,6 +79,12 @@ export async function show(root, app, path) {
     let items = [];
     let counts = {};
     let ending;
+    let limits = {};
+    // After a start Posterrama first reads the library; then the titles come by themselves
+    let building = false;
+    let again;
+    // What the last reading on this page found, such as 300 of 925 films
+    let found;
 
     async function read() {
         const [{ config }, media] = await Promise.all([
@@ -70,6 +92,10 @@ export async function show(root, app, path) {
             get('/get-media?includeExtras=false').catch(() => []),
         ]);
         items = Array.isArray(media) ? media : [];
+        limits = limitsOf(config);
+        building = media?.status === 'building';
+        clearTimeout(again);
+        if (building) again = setTimeout(() => list.isConnected && recount(), 2500);
         counts = {};
         for (const item of items) counts[sourceOf(item)] = (counts[sourceOf(item)] || 0) + 1;
         side(config);
@@ -89,14 +115,21 @@ export async function show(root, app, path) {
         };
         fill(
             list,
-            line('titles', 'All titles', plural(items.length, 'title'), 'library'),
+            line(
+                'titles',
+                'All titles',
+                building ? 'Reading your library' : plural(items.length, 'title'),
+                'library'
+            ),
             SOURCES.map(source => {
                 const active = isOn(config, source.id);
                 const count = counts[source.id];
                 const control = toggle(
                     active,
                     async next => {
-                        if (!(await turn(source.id, next, app))) return false;
+                        // Afterwards the page is drawn again, so ask before something typed is lost
+                        if (form?.mayLeave && !(await form.mayLeave())) return false;
+                        if (!(await turn(source.id, next, app, recount))) return false;
                         await refresh();
                         return true;
                     },
@@ -111,13 +144,16 @@ export async function show(root, app, path) {
                           ? plural(count, 'title')
                           : source.id === 'romm'
                             ? 'On, for a wall with only games'
-                            : 'On, no titles yet',
+                            : building
+                              ? 'Reading'
+                              : 'On, no titles yet',
                     source.id === 'local' ? 'folder' : 'link',
                     control
                 );
                 link.classList.toggle('off', !active);
                 return link;
-            })
+            }),
+            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell')
         );
     }
 
@@ -127,8 +163,17 @@ export async function show(root, app, path) {
         await open([root.classList.contains('sub') && at], true);
     }
 
+    /** After reading the library again: only the numbers, or something typed meanwhile is lost */
+    async function recount(answer) {
+        found = countsOf(answer);
+        await read();
+        if (at === 'titles')
+            await open([root.classList.contains('sub') && at, form?.query?.()], true);
+        else await form?.counted?.();
+    }
+
     async function open(next, force) {
-        const id = SOURCES.some(one => one.id === next[0]) ? next[0] : 'titles';
+        const id = [...SOURCES, BETWEEN].some(one => one.id === next[0]) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -142,14 +187,16 @@ export async function show(root, app, path) {
         for (const link of list.querySelectorAll('a'))
             if (link.dataset.id === id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
-        const source = SOURCES.find(one => one.id === id);
+        const source = [...SOURCES, BETWEEN].find(one => one.id === id);
+        app.title('library', source?.title);
         const box = h('div', { class: id === 'titles' ? '' : 'side-content' });
         fill(content, loading());
         const options = {
             app,
             sub: next[1],
             // A server shows other choices after saving; your files stay as you were looking at them
-            changed: id === 'local' ? read : refresh,
+            changed: ['local', BETWEEN.id].includes(id) ? read : refresh,
+            counted: recount,
         };
         const made = await PAGES[id](box, options);
         if (at !== id) return made?.end?.();
@@ -175,7 +222,9 @@ export async function show(root, app, path) {
         jellyfin: (box, options) => mediaServer(box, 'jellyfin', options),
         romm,
         tmdb,
+        coming,
         local,
+        [BETWEEN.id]: ownPosters,
     };
 
     /** The wall with everything that may be shown */
@@ -194,7 +243,7 @@ export async function show(root, app, path) {
         });
         const draw = () => {
             const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-            const found = items.filter(
+            const shown = items.filter(
                 item =>
                     (!type || typeOf(item) === type) &&
                     (!from || sourceOf(item) === from) &&
@@ -205,12 +254,12 @@ export async function show(root, app, path) {
                     )
             );
             said.textContent =
-                found.length === items.length
+                shown.length === items.length
                     ? `${plural(items.length, 'title')} may come by on your screens.`
-                    : `${plural(found.length, 'title')} of ${items.length.toLocaleString('en-US')}`;
+                    : `${plural(shown.length, 'title')} of ${items.length.toLocaleString('en-US')}`;
             fill(
                 wall,
-                found.slice(0, limit).map(item =>
+                shown.slice(0, limit).map(item =>
                     h(
                         'button',
                         {
@@ -218,11 +267,11 @@ export async function show(root, app, path) {
                             title: `${item.title}${item.year ? ` (${item.year})` : ''}`,
                             onClick: () => about(item),
                         },
-                        picture(item)
+                        poster(item)
                     )
                 )
             );
-            more.hidden = found.length <= limit;
+            more.hidden = shown.length <= limit;
         };
         const chips = (options, get, set) =>
             options.length > 1 &&
@@ -256,10 +305,20 @@ export async function show(root, app, path) {
             icon: 'reload',
             onClick: async () => {
                 const answer = await post('/api/admin/refresh-media');
-                await refresh();
-                toast(`Read again: ${plural(answer?.itemCount ?? items.length, 'title')}`);
+                await recount(answer);
+                sayOutcome({ itemCount: items.length, ...answer });
             },
         });
+        if (!items.length && building)
+            return void fill(
+                box,
+                h(
+                    'div',
+                    { class: 'empty', role: 'status' },
+                    h('h2', {}, 'Reading your library'),
+                    h('p', {}, 'This can take a few minutes. The posters come here by themselves.')
+                )
+            );
         if (!items.length)
             return void fill(
                 box,
@@ -285,6 +344,37 @@ export async function show(root, app, path) {
                     h('div', {}, again)
                 )
             );
+        // Said only when a server gave as many as it may
+        const most = h('p', { class: 'soft', hidden: true });
+        const full = ['plex', 'jellyfin'].some(id =>
+            [
+                ['movie', 'movies'],
+                ['series', 'shows'],
+            ].some(
+                ([kind, key]) =>
+                    items.filter(item => sourceOf(item) === id && typeOf(item) === kind).length >=
+                    limits[key]
+            )
+        );
+        const sayMost = () => {
+            const many = howMany(found?.available, found?.used);
+            most.textContent = many.includes(' of ')
+                ? `These are ${many}, picked at random. Each time your library is read others are picked.`
+                : `At most ${limits.movies.toLocaleString('en-US')} films and ${limits.shows.toLocaleString('en-US')} series of one server are used at a time. Each time your library is read others are picked.`;
+        };
+        if (full) {
+            most.hidden = false;
+            sayMost();
+            // What the last reading found is known without reading again
+            if (!found?.available)
+                get('/api/admin/refresh-media').then(
+                    answer => {
+                        found = countsOf(answer);
+                        sayMost();
+                    },
+                    () => {}
+                );
+        }
         const sources = SOURCES.filter(one => counts[one.id]).map(one => [
             one.id,
             one.title,
@@ -312,7 +402,8 @@ export async function show(root, app, path) {
                         draw();
                     },
                 }),
-                again
+                again,
+                limitsButton(recount)
             ),
             chips(
                 sources,
@@ -325,11 +416,13 @@ export async function show(root, app, path) {
                 next => (type = next)
             ),
             said,
+            most,
             wall,
             h('div', { class: 'group' }, more)
         );
         draw();
         return {
+            query: () => query,
             /** Search for something else: #library/titles/<words> */
             open: (next = '') => {
                 query = next;
@@ -345,22 +438,19 @@ export async function show(root, app, path) {
         open,
         dirty: () => !!form?.dirty?.(),
         mayLeave: async () => !form?.mayLeave || form.mayLeave(),
-        leave: () => ending?.(),
+        leave: () => {
+            clearTimeout(again);
+            ending?.();
+        },
     };
 }
 
-const picture = item => {
-    const image = h('img', {
-        src: item.posterUrl || item.thumbnailUrl,
-        alt: item.title,
-        loading: 'lazy',
-        decoding: 'async',
+/** A film has a day, which is the same everywhere; an episode has a moment */
+const dateOf = date =>
+    new Date(date).toLocaleDateString(undefined, {
+        dateStyle: 'long',
+        ...(date.length === 10 && { timeZone: 'UTC' }),
     });
-    image.addEventListener('error', () =>
-        image.replaceWith(h('span', { class: 'poster none' }, item.title))
-    );
-    return image;
-};
 
 /** What is known about one title */
 function about(item) {
@@ -378,7 +468,7 @@ function about(item) {
             h(
                 'div',
                 { class: 'about-title' },
-                picture(item),
+                poster(item),
                 h(
                     'div',
                     {},
@@ -386,7 +476,13 @@ function about(item) {
                     h(
                         'dl',
                         { class: 'pairs' },
-                        line('From', source?.title),
+                        line(
+                            'From',
+                            item.comingSoon && source
+                                ? { radarr: 'Radarr', sonarr: 'Sonarr' }[item.source]
+                                : source?.title
+                        ),
+                        line('Coming on', item.comingSoon && dateOf(item.releaseDate)),
                         line('Genres', names(item.genres)),
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),

@@ -1,16 +1,30 @@
 // Screens: every screen as it hangs on the wall, with what it shows now.
-import { h, fill, icon, button, seg, menu, plural, ago, warn, dialog, formDialog } from './ui.js';
+import {
+    h,
+    fill,
+    icon,
+    button,
+    seg,
+    menu,
+    plural,
+    small,
+    image,
+    poster as posterOf,
+    ago,
+    toast,
+    warn,
+    dialog,
+    formDialog,
+} from './ui.js';
 import { get, on } from './api.js';
 import { dismiss, watchNotices } from './notices.js';
 import { newProfile, removeProfile } from './look.js';
 import * as tools from './screen-tools.js';
+import { offInWords } from './times.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
 /* Kept while you visit another page */
 const keep = { screens: null, chosen: [], several: false, query: '', library: null };
-
-const small = (url, width) =>
-    url?.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
 
 const sizeOf = screen => {
     const { w, h: high } = screen.clientInfo?.screen || {};
@@ -21,13 +35,16 @@ const sizeOf = screen => {
           : [1920, 1080];
 };
 
+/** In the place of a picture: a dark screen that says why there is none */
+const empty = (sign, text) =>
+    h('div', { class: 'pic off' }, icon(sign), text && h('span', {}, text));
+
 /** What a screen shows, drawn small: its real poster, in the way of its mode */
 function picture(screen, library, defaults) {
     const now = screen.currentState || {};
     const state = stateOf(screen);
-    if (state === 'new')
-        return h('div', { class: 'pic off' }, icon('link'), h('span', {}, 'Not connected yet'));
-    if (isDark(screen)) return h('div', { class: 'pic off' }, icon('power'));
+    if (state === 'new') return empty('link', 'Not connected yet');
+    if (isDark(screen)) return empty('power');
     const mode = modeOf(screen);
     const poster = now.posterUrl || now.thumbnailUrl;
     const [w, high] = sizeOf(screen);
@@ -52,28 +69,33 @@ function picture(screen, library, defaults) {
             return h(
                 'div',
                 { class: 'pic grid', style: { '--across': across, '--down': down } },
-                films.map(film =>
-                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
-                )
+                films.map(film => posterOf(film, 160, { alt: '' }))
             );
     }
-    if (!poster && !now.backgroundUrl)
-        return h('div', { class: 'pic off' }, icon('film'), h('span', {}, 'Nothing to show yet'));
-    if (mode === 'cinema')
-        return h('div', { class: 'pic cinema' }, h('img', { src: small(poster, 400), alt: '' }));
-    return h(
-        'div',
-        { class: 'pic saver' },
-        h('img', { class: 'back', src: small(now.backgroundUrl || poster, 640), alt: '' }),
-        poster && h('img', { class: 'front', src: small(poster, 200), alt: '' })
-    );
+    if (!poster && !now.backgroundUrl) return empty('film', 'Nothing to show yet');
+
+    // The last poster of a screen that is away can be gone by now
+    const frame = h('div', { class: `pic ${mode === 'cinema' ? 'cinema' : 'saver'}` });
+    const gone = () => {
+        frame.replaceWith(state === 'offline' ? empty('screens', 'Offline') : empty('film'));
+    };
+    if (mode === 'cinema') {
+        frame.append(image({ src: small(poster || now.backgroundUrl, 400) }, gone));
+        return frame;
+    }
+    const back = (src, otherwise) => image({ class: 'back', src: small(src, 640) }, otherwise);
+    const ofPoster = poster && now.backgroundUrl ? () => back(poster, gone) : gone;
+    frame.append(back(now.backgroundUrl || poster, ofPoster));
+    if (poster) frame.append(image({ class: 'front', src: small(poster, 200) }));
+    return frame;
 }
 
 const words = screen => {
     const state = stateOf(screen);
     if (state === 'new') return ['Not connected yet', 'warn'];
-    if (state === 'offline') return [`Offline, ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
-    if (isDark(screen)) return ['Off', ''];
+    if (state === 'offline')
+        return [`Offline, last seen ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
+    if (isDark(screen)) return [offInWords(screen), ''];
     if (screen.currentState?.paused) return ['Paused', 'warn'];
     return ['On', 'on'];
 };
@@ -161,9 +183,12 @@ export async function show(root, app, path) {
             button('Add a screen', { go: true, icon: 'plus', onClick: addOne })
         )
     );
-    const pick = test => {
+    const pick = (test, none) => {
+        const found = keep.screens.filter(test).map(one => one.id);
+        // Nothing to choose: say so, and leave what is chosen
+        if (!found.length) return void toast(none);
         keep.several = true;
-        keep.chosen = keep.screens.filter(test).map(one => one.id);
+        keep.chosen = found;
         draw();
     };
     const headMenu = () => [
@@ -173,21 +198,29 @@ export async function show(root, app, path) {
             icon: 'copy',
             run: () => several.click(),
         },
-        { label: 'All screens', icon: 'check', run: () => pick(() => true) },
+        {
+            label: 'All screens',
+            icon: 'check',
+            run: () => pick(() => true, 'There are no screens yet'),
+        },
         {
             label: 'All that are on',
             icon: 'play',
-            run: () => pick(one => isOn(one) && !isDark(one)),
+            run: () => pick(one => isOn(one) && !isDark(one), 'No screen is on'),
         },
         {
             label: 'All that are offline',
             icon: 'power',
-            run: () => pick(one => stateOf(one) === 'offline'),
+            run: () => pick(one => stateOf(one) === 'offline', 'No screen is offline'),
         },
         ...Object.entries(MODE_NAMES).map(([mode, label]) => ({
             label: `All with ${label.toLowerCase()}`,
             icon: 'film',
-            run: () => pick(one => isOn(one) && modeOf(one) === mode),
+            run: () =>
+                pick(
+                    one => isOn(one) && modeOf(one) === mode,
+                    `No screen shows ${label.toLowerCase()} now`
+                ),
         })),
         'line',
         { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
@@ -241,6 +274,7 @@ export async function show(root, app, path) {
         const now = screen.currentState || {};
         const mark = JSON.stringify([
             stateOf(screen) === 'new',
+            stateOf(screen) === 'offline',
             isDark(screen),
             modeOf(screen),
             now.posterUrl,
@@ -293,9 +327,9 @@ export async function show(root, app, path) {
         const about = one
             ? [
                   stateOf(one) === 'offline'
-                      ? `Not seen since ${ago(one.lastSeenAt).toLowerCase()}`
+                      ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
                       : isDark(one)
-                        ? 'The screen is off'
+                        ? offInWords(one)
                         : one.currentState?.title && modeOf(one) !== 'wallart'
                           ? `Shows ${one.currentState.title}`
                           : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
@@ -402,6 +436,11 @@ export async function show(root, app, path) {
                 label: one ? 'Only for this screen' : 'Only for these screens',
                 icon: 'pin',
                 run: async () => (await tools.own(list)) && refresh(),
+            },
+            {
+                label: 'On and off times',
+                icon: 'power',
+                run: async () => (await tools.times(list, profiles.list)) && refresh(),
             },
             has && { label: 'Same as the other screens', icon: 'undo', run: run(tools.clearOwn) },
             'line',
@@ -572,11 +611,8 @@ export async function show(root, app, path) {
         fill(
             fresh,
             newest.map(film =>
-                h('img', {
-                    src: small(film.posterUrl, 200),
-                    alt: film.title,
+                posterOf(film, 200, {
                     title: `${film.title}${film.year ? ` (${film.year})` : ''}`,
-                    loading: 'lazy',
                 })
             )
         );
@@ -595,23 +631,6 @@ export async function show(root, app, path) {
             );
     };
 
-    const count = [
-        'No',
-        'One',
-        'Two',
-        'Three',
-        'Four',
-        'Five',
-        'Six',
-        'Seven',
-        'Eight',
-        'Nine',
-        'Ten',
-        'Eleven',
-        'Twelve',
-    ];
-    const say = (n, lower) =>
-        lower ? (count[n] || String(n)).toLowerCase() : count[n] || String(n);
     function draw() {
         const all = [...keep.screens].sort((a, b) =>
             nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true })
@@ -624,20 +643,7 @@ export async function show(root, app, path) {
                     .toLowerCase()
                     .includes(query)
         );
-        const lit = all.filter(one => isOn(one) && !isDark(one)).length;
-        const fresh = all.filter(one => stateOf(one) === 'new').length;
-        const rest = all.length - lit;
-        const others = [
-            rest > fresh && `${say(rest - fresh, true)} off`,
-            fresh && `${say(fresh, true)} to connect`,
-        ];
-        title.textContent = !all.length
-            ? 'Screens'
-            : !rest
-              ? all.length === 1
-                  ? 'Your screen is on'
-                  : 'All screens are on'
-              : `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.filter(Boolean).join(', ')}`;
+        title.textContent = tools.summary(all);
         search.hidden = all.length < 9 && !keep.query;
         several.hidden = all.length < 2;
         several.setLabel(keep.several ? 'Choose one' : 'Choose several');
@@ -765,6 +771,10 @@ export async function show(root, app, path) {
                             button('Change look', {
                                 onClick: () => app.go(`look/profile/${one.id}`),
                             }),
+                            button('On and off times', {
+                                onClick: async () =>
+                                    (await tools.profileTimes(one)) && drawProfiles(),
+                            }),
                             button('Choose screens', { onClick: () => whoUses(one) }),
                             button(`Remove ${one.name}`, {
                                 square: true,
@@ -822,6 +832,7 @@ export async function show(root, app, path) {
     async function open(next) {
         const list = next[0] === 'profiles';
         main.hidden = list;
+        app.title('screens', list && 'Profiles');
         other.hidden = !list;
         if (list) return drawProfiles();
         if (next[0] === 'add') {

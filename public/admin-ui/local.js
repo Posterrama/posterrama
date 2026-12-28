@@ -15,13 +15,17 @@ import {
     menu,
     formDialog,
     loading,
+    poster,
 } from './ui.js';
-import { get, post, loadSettings, saveSettings, restart } from './api.js';
+import { get, post, loadSettings, saveSettings } from './api.js';
 import { settingsForm } from './form.js';
 import { multi, select } from './fields.js';
+import { dropZone, sendFiles } from './uploads.js';
 import { yearProblem, tidyYears, genresOf } from './sources.js';
+import { finish } from './reading.js';
 
 const NAMES = {
+    own: 'Announcements',
     posters: 'Posters',
     backgrounds: 'Backgrounds',
     motion: 'Moving posters',
@@ -57,7 +61,7 @@ const TABS = [
 const url = path => path.split('/').map(encodeURIComponent).join('/');
 const nameOf = folder => NAMES[folder] || folder;
 
-export async function local(box, { app, sub, changed }) {
+export async function local(box, { app, sub, changed, counted }) {
     const { config } = await loadSettings();
     const active = !!config.localDirectory?.enabled;
     const area = h('div', { class: 'side-content wide' });
@@ -159,8 +163,7 @@ export async function local(box, { app, sub, changed }) {
                         posterpackGeneration: draft.speed,
                     },
                 });
-                if (answer?.restartRequired) return restart();
-                toast('Saved');
+                await finish(answer, undefined, counted);
                 changed();
             },
         });
@@ -175,40 +178,10 @@ export async function local(box, { app, sub, changed }) {
         const chosen = new Map();
         const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Folder' });
         const list = h('ul', { class: 'files' });
-        const picker = h('input', {
-            type: 'file',
-            multiple: true,
-            hidden: true,
+        const drop = dropZone(inner, {
+            help: 'Pictures, videos and posterpacks (zip)',
             accept: 'image/*,video/*,.mkv,.zip',
-            onChange: () => {
-                const picked = [...picker.files];
-                picker.value = '';
-                upload(picked);
-            },
-        });
-        const drop = h(
-            'div',
-            { class: 'drop' },
-            icon('upload'),
-            h(
-                'div',
-                {},
-                h('b', {}, 'Drop your files here'),
-                h('p', { class: 'soft small' }, 'Pictures, videos and posterpacks (zip)')
-            ),
-            button('Choose files', { go: true, onClick: () => picker.click() }),
-            picker
-        );
-        const over = on => event => {
-            if (![...(event.dataTransfer?.types || [])].includes('Files')) return;
-            event.preventDefault();
-            drop.classList.toggle('over', on);
-        };
-        inner.addEventListener('dragover', over(true));
-        inner.addEventListener('dragleave', over(false));
-        inner.addEventListener('drop', event => {
-            over(false)(event);
-            upload([...(event.dataTransfer?.files || [])]);
+            onFiles: picked => upload(picked),
         });
         const bar = h('div', { class: 'savebar', hidden: true });
 
@@ -262,47 +235,12 @@ export async function local(box, { app, sub, changed }) {
                 });
                 if (!go) return;
             }
-            const failed = [];
-            const meter = h('i', { style: { width: '0' } });
-            const said = h('span', {});
-            const progress = h(
-                'div',
-                { class: 'job', role: 'status' },
-                said,
-                h('div', { class: 'bar' }, meter)
-            );
-            drop.after(progress);
-            for (const [i, file] of good.entries()) {
-                said.textContent = `Uploading ${i + 1} of ${good.length}: ${file.name}`;
-                meter.style.width = `${(i / good.length) * 100}%`;
-                const data = new FormData();
-                // The server picks the folder while it reads the form, so this goes first
-                data.append(
-                    'targetDirectory',
-                    ZIP.test(file.name) ? where.zip : VIDEO.test(file.name) ? 'motion' : where.image
-                );
-                data.append('files', file);
-                try {
-                    await post('/api/local/upload', data);
-                } catch (error) {
-                    failed.push(`${file.name}: ${error.body?.errors?.[0]?.error || error.message}`);
-                }
-            }
-            progress.remove();
-            const done = good.length - failed.length;
-            if (done) toast(`${plural(done, 'file')} uploaded`);
-            if (failed.length) {
-                const problem = note(
-                    h(
-                        'span',
-                        {},
-                        `${plural(failed.length, 'file')} not uploaded. `,
-                        failed.slice(0, 5).join('. ')
-                    ),
-                    { kind: 'bad', action: button('Close', { onClick: () => problem.remove() }) }
-                );
-                drop.after(problem);
-            }
+            await sendFiles(good, {
+                to: '/api/local/upload',
+                drop,
+                folder: ({ name }) =>
+                    ZIP.test(name) ? where.zip : VIDEO.test(name) ? 'motion' : where.image,
+            });
             await show(folder);
             changed();
         }
@@ -377,7 +315,10 @@ export async function local(box, { app, sub, changed }) {
         const small = path => {
             const source = ZIP.test(path)
                 ? `/local-posterpack?zip=${encodeURIComponent(path)}&entry=poster`
-                : IMAGE.test(path) && `/local-media/${url(path)}`;
+                : IMAGE.test(path) &&
+                  (path.startsWith('own/')
+                      ? `/own-posters/${url(path.slice(4))}`
+                      : `/local-media/${url(path)}`);
             if (!source) return h('span', { class: 'thumb' }, icon('film'));
             const image = h('img', { class: 'thumb', src: source, alt: '', loading: 'lazy' });
             image.addEventListener('error', () =>
@@ -933,10 +874,7 @@ function some(part, from, motion, jobs) {
                 results,
                 fits.map(item => {
                     const name = `${item.title}${item.year ? ` (${item.year})` : ''}`;
-                    const image = h('img', { src: item.posterUrl, alt: '', loading: 'lazy' });
-                    image.addEventListener('error', () =>
-                        image.replaceWith(h('span', { class: 'poster none' }, item.title))
-                    );
+                    const image = poster(item, 0, { alt: '' });
                     const one = h(
                         'button',
                         {

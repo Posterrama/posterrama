@@ -28,7 +28,7 @@
             const params = new URLSearchParams(window.location.search || '');
             return (
                 params.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 window.PosterramaCore?.isPreviewMode?.()
             );
@@ -183,6 +183,8 @@
     let ambilightEl = null;
     let vignetteEl = null;
 
+    let footerGrowth = 1; // Higher than 1 when the text needs more room than the usual bar
+
     // Dynamically size poster area with perfectly symmetric top/bottom bars
     function updatePosterLayout() {
         try {
@@ -195,7 +197,7 @@
             // poster: make room for the header and footer
             const minBar = Math.round(Math.min(vw, vh) * 0.11);
             const minTop = headerShown() ? minBar : 0;
-            const minBottom = footerShown() ? minBar : 0;
+            const minBottom = footerShown() ? Math.round(minBar * footerGrowth) : 0;
             // Poster native aspect ratio is 2:3 (width:height)
             const posterHeightByWidth = Math.round(vw * 1.5);
             const posterHeight = Math.min(vh - minTop - minBottom, posterHeightByWidth);
@@ -268,10 +270,66 @@
                 content.every(el => el.scrollWidth <= el.clientWidth + 1)
             );
         };
-        for (let unit = target; unit >= target * 0.3; unit *= 0.94) {
-            footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
-            if (fits()) return;
+        const shrink = smallest => {
+            for (let unit = target; unit >= target * smallest; unit *= 0.94) {
+                footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
+                if (fits()) return true;
+            }
+            return false;
+        };
+        const growTo = growth => {
+            if (growth === footerGrowth) return;
+            footerGrowth = growth;
+            updatePosterLayout();
+            fitHeader();
+        };
+        const plot = footerEl.querySelector('.cinema-movie-plot');
+        const clampPlot = lines => {
+            if (plot) plot.style.cssText = lines ? `--plot-lines:${lines}` : '';
+            if (plot) plot.classList.toggle('clamped', lines > 0);
+        };
+
+        clampPlot(0);
+        growTo(1);
+        if (shrink(0.3)) return;
+        // Too much text for the bar. The poster gives some room, so that the text stays readable;
+        // after that the plot gets shorter.
+        for (const lines of plot ? [0, 2, 1] : [0]) {
+            clampPlot(lines);
+            for (const growth of [1.25, 1.5, 1.75, 2]) {
+                growTo(growth);
+                if (shrink(0.5)) return;
+            }
         }
+        shrink(0.2);
+    }
+
+    // Material icons are only shown once their font works
+    function loadMaterialIcons() {
+        const root = document.documentElement;
+        if (!document.fonts || root.classList.contains('has-material-icons')) return;
+        document.fonts
+            .load('24px "Material Symbols Rounded"')
+            .then(faces => {
+                if (faces.length === 0) return; // The stylesheet is not there yet
+                root.classList.add('has-material-icons');
+                fitFooter();
+            })
+            .catch(() => {
+                /* keep the own icons */
+            });
+    }
+
+    // Web fonts can arrive long after the text was measured
+    if (document.fonts && document.fonts.addEventListener) {
+        document.fonts.addEventListener('loadingdone', () => {
+            fitHeader();
+            fitFooter();
+        });
+        document.getElementById('material-icons')?.addEventListener('load', () => {
+            if (document.querySelector('.cinema-footer .material-symbols-rounded'))
+                loadMaterialIcons();
+        });
     }
 
     // "Poster only" leaves the space of the header and footer to the poster
@@ -379,6 +437,11 @@
         log(`Applied cinema orientation: ${orientation} (resolved: ${resolvedOrientation})`);
     }
 
+    // For a title of Radarr or Sonarr: "Coming soon" and the date
+    function comingSoonText(media) {
+        return window.PosterramaCore?.comingSoonText?.(media) || '';
+    }
+
     // ===== Context-Aware Header Text Selection =====
     /**
      * Determines the appropriate header text based on current context.
@@ -396,12 +459,18 @@
     function getContextAwareHeaderText() {
         const ctx = cinemaConfig.header?.contextHeaders;
 
+        const coming = comingSoonText(currentMedia);
+        // The owner can have own words for it
+        const words = (ctx?.enabled && ctx.comingSoon) || 'Coming soon';
+        if (coming) return coming.replace('Coming soon', () => words);
+
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
-            return cinemaConfig.header?.text || 'Now Playing';
+            // Emptied on purpose: no text
+            return cinemaConfig.header?.text ?? 'Now Playing';
         }
 
-        const defaultText = ctx.default || cinemaConfig.header?.text || 'Now Playing';
+        const defaultText = ctx.default ?? cinemaConfig.header?.text ?? 'Now Playing';
         const media = currentMedia;
         const now = new Date();
         const hour = now.getHours();
@@ -457,11 +526,7 @@
             },
             certifiedFresh: () => {
                 if (media && getText('certifiedFresh')) {
-                    const rtScore =
-                        media.rottenTomatoesScore ||
-                        media.audienceRating ||
-                        media.rottenTomatoes?.score ||
-                        0;
+                    const rtScore = getRtScore(media);
                     if (rtScore >= 90) {
                         log('Context header: Certified Fresh', { rtScore });
                         return getText('certifiedFresh');
@@ -704,6 +769,14 @@
             .slice(0, 3);
     }
 
+    // Rotten Tomatoes percentage (0-100), or null. The audience rating of a media server is
+    // something else, and goes from 0 to 10.
+    function getRtScore(media) {
+        const { score, rating } = media.rottenTomatoes || {};
+        const value = media.rottenTomatoesScore ?? score ?? rating ?? media.rtScore;
+        return Math.round(parseFloat(value)) || null;
+    }
+
     // The first two sentences of the plot
     function shortPlot(media) {
         const text = String(media.overview || media.summary || '').trim();
@@ -785,6 +858,9 @@
             });
         };
 
+        // The header says it, unless there is none
+        const coming = headerShown() ? '' : comingSoonText(currentMedia);
+
         if (cinemaConfig.footer.type === 'marquee') {
             // Marquee footer
             const marqueeDiv = document.createElement('div');
@@ -792,7 +868,8 @@
 
             const marqueeText = document.createElement('div');
             marqueeText.className = 'cinema-footer-marquee-content';
-            marqueeText.textContent = cinemaConfig.footer.marqueeText || 'Feature Presentation';
+            marqueeText.textContent =
+                coming || (cinemaConfig.footer.marqueeText ?? 'Feature Presentation');
 
             marqueeDiv.appendChild(marqueeText);
             footerEl.appendChild(marqueeDiv);
@@ -818,8 +895,15 @@
             const detailsRow = document.createElement('div');
             detailsRow.className = 'cinema-movie-details';
 
+            if (coming) {
+                const comingEl = document.createElement('span');
+                comingEl.className = 'cinema-detail-item coming-soon';
+                comingEl.textContent = coming;
+                detailsRow.appendChild(comingEl);
+            }
+
             // Year
-            if (meta.showYear !== false && currentMedia.year) {
+            if (!coming && meta.showYear !== false && currentMedia.year) {
                 const yearEl = document.createElement('span');
                 yearEl.className = 'cinema-detail-item year';
                 yearEl.textContent = currentMedia.year;
@@ -922,7 +1006,7 @@
             const isIconsOnly = specsStyle === 'icons-only';
 
             // Icon helper function - returns specific or generic icons based on style
-            const getIcon = (type, value) => {
+            const iconFrom = (iconSet, type, value) => {
                 // For icons-only mode, we need specific icons that represent the value
                 if (isIconsOnly && iconSet === 'material') {
                     // Resolution-specific icons
@@ -1059,6 +1143,17 @@
                 return '';
             };
 
+            // Without its font a Material icon is a word such as "videocam". Until the font is there,
+            // and always when it cannot be loaded, the own icon takes its place.
+            const getIcon = (type, value) => {
+                const icon = iconFrom(iconSet, type, value);
+                if (iconSet !== 'material') return icon;
+                loadMaterialIcons();
+                return (
+                    iconFrom('tabler', type, value).replace('class="', 'class="until-font ') + icon
+                );
+            };
+
             // Resolution
             if (specs.showResolution !== false && currentMedia.resolution) {
                 const item = document.createElement('div');
@@ -1135,7 +1230,8 @@
             });
         } else if (cinemaConfig.footer.type === 'tagline' && currentMedia) {
             // Tagline footer - displays the movie/series tagline
-            const taglineText = currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
+            const taglineText =
+                coming || currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
             const displayText = taglineText || currentMedia.title || '';
 
             if (cinemaConfig.footer.taglineMarquee) {
@@ -1416,7 +1512,7 @@
         trailerHidden = false;
 
         // Remove existing trailer if disabled or no media
-        if (!trailerConfig.enabled || !media) {
+        if (!trailerConfig.enabled || !media || window.__posterramaPoweredOff) {
             removeTrailerOverlay();
             return;
         }
@@ -1697,7 +1793,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const isPreview =
                 urlParams.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 false;
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
@@ -1945,8 +2041,7 @@
         }
 
         // Get rating from media - check multiple possible field names
-        // RT score can be in: rottenTomatoes.rating, rottenTomatoesScore, rtScore
-        const rtScore = media.rottenTomatoes?.rating || media.rottenTomatoesScore || media.rtScore;
+        const rtScore = getRtScore(media);
         // IMDB/general rating can be in: imdbRating, rating, audienceScore
         const imdbRating = media.imdbRating || media.rating || media.audienceScore;
 
@@ -2062,7 +2157,7 @@
         }
 
         // Get RT score to determine "critically acclaimed"
-        const rtScore = media.rottenTomatoes?.rating || media.rottenTomatoesScore || media.rtScore;
+        const rtScore = getRtScore(media);
 
         // Check for awards data - use RT score >= 90 as proxy for critically acclaimed
         const hasAwards =
@@ -2582,8 +2677,11 @@
 
             // Initialize stars
             starfieldResize = () => {
-                starfieldCanvas.width = window.innerWidth;
-                starfieldCanvas.height = window.innerHeight;
+                // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
+                const { innerWidth: w, innerHeight: h } = window;
+                const scale = Math.min(1, Math.sqrt((1920 * 1080) / (w * h)));
+                starfieldCanvas.width = Math.round(w * scale);
+                starfieldCanvas.height = Math.round(h * scale);
                 initStars();
                 if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
                 animateStarfield();
@@ -2621,6 +2719,10 @@
 
     function animateStarfield() {
         if (!starfieldCtx || !starfieldCanvas) return;
+        if (window.__posterramaPoweredOff) {
+            starfieldAnimationId = requestAnimationFrame(animateStarfield);
+            return;
+        }
 
         starfieldCtx.fillStyle = '#000';
         starfieldCtx.fillRect(0, 0, starfieldCanvas.width, starfieldCanvas.height);
@@ -2705,7 +2807,7 @@
                 media.thumbnail_url ||
                 '';
             if (posterUrl) {
-                root.style.setProperty('--cinema-poster-url', cssUrl(posterUrl));
+                root.style.setProperty('--cinema-poster-url', cssUrl(posterForScreen(posterUrl)));
 
                 // Extract dominant color if not provided
                 // Also extract if ton-sur-ton is enabled (for frame color)
@@ -3209,6 +3311,7 @@
                 currentlyUpdating: currentMedia?.title,
             });
             pendingUpdate = media;
+            if (posterWait) posterWait.abort();
             return;
         }
 
@@ -3216,8 +3319,10 @@
         isUpdateInProgress = true;
         lastUpdateTime = now;
 
+        let shown = true;
         try {
-            await performCinemaDisplayUpdate(media, updateId);
+            shown = (await performCinemaDisplayUpdate(media, updateId)) !== false;
+            if (shown) skippedPosters = 0;
         } finally {
             // Release the lock
             isUpdateInProgress = false;
@@ -3232,17 +3337,67 @@
                 });
                 // Use setTimeout to avoid deep call stacks
                 setTimeout(() => updateCinemaDisplay(nextMedia), 50);
+            } else if (!shown && ++skippedPosters <= 5) {
+                // On to the next one. After five the server has a problem: wait for the usual moment.
+                setTimeout(() => stepPoster(), 1000);
+            } else if (!shown) {
+                skippedPosters = 0;
             }
         }
     }
 
+    let skippedPosters = 0; // How many in a row could not be loaded
+    let stepPoster = () => showNextPoster(); // The way the posters are going: forward or back
+
+    let posterWait = null; // Stops waiting for a slow poster
+    async function loadPoster(url) {
+        posterWait = new AbortController();
+        const timer = setTimeout(() => posterWait.abort(), 30000);
+        try {
+            return await window.PosterramaCore.loadImage(url, posterWait.signal);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // The poster at the size it can get on this screen
+    function posterForScreen(url) {
+        const width = Math.min(window.innerWidth, window.innerHeight / 1.5);
+        return window.PosterramaCore ? window.PosterramaCore.sizedImage(url, width) : url;
+    }
+
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
+    /** A picture of the owner between the titles; what is behind it stays as it was */
+    async function showOwnPoster(item) {
+        const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
+        if (!shown || pendingUpdate) return shown;
+        createTrailerOverlay(null);
+        window.__posterramaCurrentMediaId = item.id;
+        window.__posterramaCurrentMedia = { ...item, mediaId: item.id };
+        triggerLiveBeat();
+        return true;
+    }
+
     async function performCinemaDisplayUpdate(media, updateId = 0) {
+        if (media?.ownPoster) return showOwnPoster(media);
+
         debug(`Cinema Update #${updateId} PERFORMING UPDATE`, {
             title: media?.title,
             key: media?.key,
         });
+
+        // Keep the poster on screen until the next one has loaded
+        const onScreen = document.getElementById('poster')?.style.backgroundImage;
+        let loadedPoster = false;
+        if (onScreen && media?.posterUrl) {
+            loadedPoster = await loadPoster(posterForScreen(media.posterUrl));
+            // Something else was asked for in the meantime
+            if (pendingUpdate) return true;
+            // Skip a poster that cannot be loaded, unless it has to be this one
+            if (!loadedPoster && mediaQueue.includes(media) && !nowPlayingActive && !isPinned)
+                return false;
+        }
 
         log('Updating cinema display', media);
 
@@ -3255,6 +3410,7 @@
 
         // Store current media for live config updates
         currentMedia = media;
+        window.PosterramaCore?.hideOwnPoster?.();
 
         // Expose current media globally for device heartbeat system
         if (typeof window !== 'undefined' && media) {
@@ -3268,7 +3424,7 @@
                 posterUrl: media.posterUrl,
                 backgroundUrl: media.backgroundUrl,
                 thumbnailUrl: media.thumbnailUrl || media.posterUrl, // Fallback to posterUrl if no thumbnail
-                runtime: media.runtime,
+                runtime: media.runtime || Math.round(media.runtimeMs / 60000) || null,
                 genres: media.genres,
                 overview: media.overview,
                 tagline: media.tagline,
@@ -3345,7 +3501,7 @@
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
         if (posterEl && media && media.posterUrl) {
-            const url = media.posterUrl;
+            const url = posterForScreen(media.posterUrl);
 
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
@@ -3371,9 +3527,9 @@
 
             // An empty filter leaves the filter of the overlay effect (sepia, VHS, ...) in place
             // Show low-quality thumbnail immediately (skip blur when motion poster is active)
-            const thumbUrl = url.includes('?')
-                ? `${url}&quality=30&width=400`
-                : `${url}?quality=30&width=400`;
+            const thumbUrl = media.posterUrl.includes('?')
+                ? `${media.posterUrl}&quality=30&width=400`
+                : `${media.posterUrl}?quality=30&width=400`;
             posterSampleUrl = thumbUrl;
 
             debug(`Cinema Update #${updateId} THUMBNAIL loading`, {
@@ -3382,8 +3538,8 @@
                 title: media.title,
             });
 
-            posterEl.style.backgroundImage = cssUrl(thumbUrl);
-            if (!motionUrl) {
+            posterEl.style.backgroundImage = cssUrl(loadedPoster ? url : thumbUrl);
+            if (!motionUrl && !loadedPoster) {
                 posterEl.style.filter = 'blur(3px)';
                 posterEl.style.transition = 'filter 0.5s ease-out';
             } else {
@@ -3480,7 +3636,6 @@
         let resolution = media.resolution || null;
         let audioCodec = media.audioCodec || null;
         let audioChannels = media.audioChannels || null;
-        let aspectRatio = media.aspectRatio || null;
         const hasHDR = media.hasHDR || false;
         const hasDolbyVision = media.hasDolbyVision || false;
 
@@ -3508,13 +3663,17 @@
                     audioCodec.toLowerCase().includes('dca') ||
                     audioCodec.toLowerCase().includes('dts')
                 ) {
-                    audioCodec =
-                        audio.profile && audio.profile.includes('MA') ? 'DTS-HD MA' : 'DTS';
+                    audioCodec = /\bma\b/i.test(audio.codecProfile || audio.profile || '')
+                        ? 'DTS-HD MA'
+                        : 'DTS';
                 } else if (
-                    audioCodec.toLowerCase().includes('truehd') ||
-                    audioCodec.toLowerCase().includes('atmos')
+                    /atmos/i.test(
+                        [audio.codec, audio.codecProfile, audio.title, audio.displayTitle].join(' ')
+                    )
                 ) {
                     audioCodec = 'Dolby Atmos';
+                } else if (audioCodec.toLowerCase().includes('truehd')) {
+                    audioCodec = 'Dolby TrueHD';
                 } else if (
                     audioCodec.toLowerCase().includes('eac3') ||
                     audioCodec.toLowerCase().includes('dd+')
@@ -3538,16 +3697,18 @@
             }
         }
 
-        // Fallback: Map aspect ratio from videoStreams (for non-session media)
-        if (!aspectRatio && media.videoStreams && media.videoStreams.length > 0) {
-            const video = media.videoStreams[0];
-            aspectRatio = video.aspectRatio || null;
-
-            // Convert decimal to ratio (e.g. 2.39 -> 2.39:1)
-            if (aspectRatio && !aspectRatio.includes(':')) {
-                aspectRatio = `${aspectRatio}:1`;
-            }
-        }
+        // Shape of the picture, such as "2.39:1". A plain number gets the ":1" the others have.
+        const shape = [
+            media,
+            media.mediaStreams?.[0],
+            media.Media?.[0],
+            media.videoStreams?.[0],
+        ].find(source => source?.aspectRatio)?.aspectRatio;
+        const aspectRatio = shape
+            ? String(shape)
+                  .trim()
+                  .replace(/^\d+(\.\d+)?$/, '$&:1')
+            : null;
 
         // Media servers list all directors and studios
         const firstOf = list => (Array.isArray(list) && list.length > 0 ? list[0] : null);
@@ -3559,6 +3720,7 @@
             ...media,
             director: media.director || director || null,
             studio: media.studio || firstOf(media.studios),
+            runtime: media.runtime || Math.round(media.runtimeMs / 60000) || null,
             resolution,
             audioCodec,
             audioChannels,
@@ -3572,10 +3734,11 @@
     async function loadCinemaConfig() {
         try {
             // Use Core.fetchConfig() to include device identity headers for profile settings
-            const useCore = !!(window.PosterramaCore && window.PosterramaCore.fetchConfig);
+            const core = window.PosterramaCore;
             let data;
-            if (useCore) {
-                data = await window.PosterramaCore.fetchConfig();
+            if (core && core.fetchConfig) {
+                // Starting with the default settings would show something else than was chosen
+                data = await core.waitForServer(() => core.fetchConfig());
             } else {
                 const response = await fetch(`/get-config?nocache=1&_t=${Date.now()}`, {
                     cache: 'no-store',
@@ -3586,6 +3749,7 @@
                 }
                 data = await response.json();
             }
+            window.PosterramaPower?.update(data);
             return data.cinema || {};
         } catch (err) {
             error('Failed to load cinema configuration', err);
@@ -3776,7 +3940,7 @@
     function updateTimelineBorderPreview(config) {
         // Check if we're in preview mode
         const isPreview =
-            window.self !== window.top ||
+            (window.self !== window.top && !window.PosterramaTurn?.inside) ||
             window.location.search.includes('preview=') ||
             window.Core?.isPreviewMode?.();
 
@@ -4112,7 +4276,12 @@
             log('Starting poster rotation', { intervalMinutes, intervalMs });
 
             rotationTimer = setInterval(() => {
-                if (!isPinned && !nowPlayingActive && !window.__posterramaPaused) {
+                if (
+                    !isPinned &&
+                    !nowPlayingActive &&
+                    !window.__posterramaPaused &&
+                    !window.__posterramaPoweredOff
+                ) {
                     debug('ROTATION TIMER TICK', {
                         intervalMs,
                         timestamp: new Date().toISOString(),
@@ -4253,6 +4422,13 @@
                 return;
             }
 
+            const own = window.PosterramaCore?.nextOwnPoster?.();
+            if (own) {
+                log('Showing an own poster', { title: own.title });
+                updateCinemaDisplay(own);
+                return;
+            }
+
             // Randomize starting position on first poster
             if (isFirstPoster) {
                 currentMediaIndex = Math.floor(Math.random() * mediaQueue.length);
@@ -4262,6 +4438,7 @@
                 currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
             }
             const nextMedia = mediaQueue[currentMediaIndex];
+            stepPoster = showNextPoster;
 
             debug('showNextPoster called', {
                 index: currentMediaIndex,
@@ -4294,8 +4471,11 @@
                 return;
             }
 
-            currentMediaIndex = (currentMediaIndex - 1 + mediaQueue.length) % mediaQueue.length;
+            // The title before an own poster is still the current one
+            const back = window.PosterramaCore?.isOwnPosterShown?.() ? 0 : 1;
+            currentMediaIndex = (currentMediaIndex - back + mediaQueue.length) % mediaQueue.length;
             const prevMedia = mediaQueue[currentMediaIndex];
+            stepPoster = showPreviousPoster;
 
             debug('showPreviousPoster called', {
                 index: currentMediaIndex,
@@ -4348,6 +4528,7 @@
     async function fetchPlexSessions() {
         try {
             if (Date.now() < nowPlayingBackoff.plexDisabledUntil) return [];
+            // null: no answer, which says nothing about what is playing
             const res = await fetch('/api/plex/sessions', {
                 cache: 'no-cache',
                 headers: { 'Cache-Control': 'no-cache' },
@@ -4362,7 +4543,7 @@
                 }
                 return [];
             }
-            if (!res.ok) return [];
+            if (!res.ok) return null;
             const data = await res.json();
 
             // Cache server name for image proxy URLs
@@ -4375,7 +4556,7 @@
             return sessions.map(s => ({ ...s, _source: 'plex' }));
         } catch (e) {
             error('Failed to fetch Plex sessions', e);
-            return [];
+            return null;
         }
     }
 
@@ -4397,7 +4578,7 @@
                 }
                 return [];
             }
-            if (!res.ok) return [];
+            if (!res.ok) return null;
             const data = await res.json();
 
             // Cache server name for image proxy URLs
@@ -4409,8 +4590,17 @@
             return data?.sessions || [];
         } catch (e) {
             error('Failed to fetch Jellyfin / Emby sessions', e);
-            return [];
+            return null;
         }
+    }
+
+    // One failed request does not end Now Playing: until the third in a row the last answer counts
+    const lastSessions = { plex: [], jellyfin: [] };
+    const sessionFailures = { plex: 0, jellyfin: 0 };
+    function bridgeFailure(source, sessions) {
+        sessionFailures[source] = sessions ? 0 : sessionFailures[source] + 1;
+        if (sessions || sessionFailures[source] >= 3) lastSessions[source] = sessions || [];
+        return lastSessions[source];
     }
 
     /**
@@ -4420,8 +4610,8 @@
     async function fetchAllSessions() {
         // Fetch from both sources in parallel
         const [plexSessions, jellyfinSessions] = await Promise.all([
-            fetchPlexSessions(),
-            fetchJellyfinSessions(),
+            fetchPlexSessions().then(list => bridgeFailure('plex', list)),
+            fetchJellyfinSessions().then(list => bridgeFailure('jellyfin', list)),
         ]);
 
         // Combine sessions
@@ -4626,6 +4816,8 @@
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
+            // Turned off: stays dark, whatever starts to play
+            if (window.__posterramaPoweredOff) return;
             // Paused: leave the display as it is, the next check after resuming catches up
             if (window.__posterramaPaused && initialNowPlayingCheckDone) return;
 
@@ -4814,7 +5006,7 @@
                 stopNowPlayingRotation();
                 return;
             }
-            if (window.__posterramaPaused) return;
+            if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
             // Cycle to next session
             currentSessionIndex = (currentSessionIndex + 1) % nowPlayingSessions.length;
@@ -5063,7 +5255,12 @@
                 return;
             }
 
-            const config = await loadCinemaConfig();
+            let config = await loadCinemaConfig();
+            if (window.__posterramaPoweredOff) {
+                await window.PosterramaPower.whenOn();
+                // The settings can have been changed in the meantime
+                config = window.appConfig?.cinema || config;
+            }
             await initWithCinemaConfig(config);
         } catch (e) {
             error('Auto-init failed', {
@@ -5107,6 +5304,9 @@
             // Check if cinema mode is enabled
             if (settings.cinemaMode === false) return;
 
+            // Still dark since the page was opened: starts with the latest settings later
+            if (window.__posterramaPoweredOff && !cinemaModeInitialized) return;
+
             // Check if cinema config object exists with settings
             if (settings.cinema && typeof settings.cinema === 'object') {
                 if (IS_PREVIEW_MODE && !cinemaModeInitialized) {
@@ -5125,6 +5325,11 @@
                 stack: e?.stack,
             });
         }
+    });
+
+    // A screen that is turned off plays no trailer; it starts again with the poster
+    window.addEventListener('posterrama:power', () => {
+        if (cinemaInitialized) createTrailerOverlay(currentMedia);
     });
 
     // Recompute on resize to keep layout correct

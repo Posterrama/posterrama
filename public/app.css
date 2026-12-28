@@ -664,6 +664,27 @@ input[type='number'].input {
     width: 92px;
 }
 
+.schedule {
+    display: grid;
+    gap: 12px;
+}
+
+.period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+}
+
+.period .help {
+    flex-basis: 100%;
+}
+
+/* The times of one day, under its name */
+.row + div > .period {
+    padding-bottom: 14px;
+}
+
 .range {
     /* Where the knob stands, 0 to 1: set by controls.js */
     --at: 0;

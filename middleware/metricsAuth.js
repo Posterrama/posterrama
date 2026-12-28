@@ -14,6 +14,7 @@
  */
 
 const crypto = require('crypto');
+const { inTestRunner } = require('../utils/testRunner');
 
 /**
  * Compare in constant time. Repeated headers and query parameters arrive as arrays: refuse those.
@@ -43,7 +44,7 @@ function createMetricsAuth({ logger }) {
             // Kept for scrapers that cannot send headers. Never log this value or the full URL.
             const qApiKey = req.query && (req.query.apiKey || req.query.apikey);
 
-            if (process.env.NODE_ENV === 'test') {
+            if (inTestRunner()) {
                 if ((authHeader && authHeader.trim()) || (xApiKey && String(xApiKey).trim())) {
                     return next();
                 }

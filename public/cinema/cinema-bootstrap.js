@@ -50,7 +50,8 @@
         }
     }
 
-    async function fetchOneMedia() {
+    // Resolves to a list, or to null when the server has no answer (yet)
+    async function fetchFirstMedia() {
         try {
             const cfg = window.appConfig || (await ensureConfig()) || {};
             const type = (cfg && cfg.type) || 'movies';
@@ -88,13 +89,8 @@
                 credentials: 'same-origin',
                 mode: 'cors',
             });
-            if (!res.ok) return null;
-            const data = await res.json();
-            const items = Array.isArray(data)
-                ? data
-                : Array.isArray(data?.results)
-                  ? data.results
-                  : [];
+            const items = await window.PosterramaCore.readMedia(res);
+            if (!items) return null;
 
             // Shuffle items for random order on each page load
             // Fisher-Yates shuffle algorithm
@@ -103,10 +99,8 @@
                 [items[i], items[j]] = [items[j], items[i]];
             }
 
-            // If rotation enabled, return all items; otherwise return first one (now randomized)
-            // No items (yet): the playlist can still be building on the server
-            if (items.length === 0) return null;
-            return rotationEnabled ? items : items[0];
+            // If rotation enabled, return all items; otherwise the first one (now randomized)
+            return rotationEnabled ? items : items.slice(0, 1);
         } catch (err) {
             console.error('[Cinema Bootstrap] Fetch media failed:', err.message, err.name);
             return null;
@@ -115,32 +109,31 @@
 
     async function start() {
         try {
-            // Force SW update first
-            await forceServiceWorkerUpdate();
+            // Not waited for: it cannot change this page any more, and hangs when the server does
+            forceServiceWorkerUpdate();
 
-            await ensureConfig();
-            // Initialize device management (WebSocket, heartbeat, etc.)
-            // IMPORTANT: await init() so setup overlay completes before media check
-            try {
-                if (window.PosterramaDevice && window.PosterramaDevice.init) {
-                    await window.PosterramaDevice.init(window.appConfig || {});
-                }
-            } catch (e) {
+            await window.PosterramaCore.waitForServer(ensureConfig);
+            // Initialize device management (WebSocket, heartbeat, etc.). It can show a card to
+            // connect this screen, with the poster behind it.
+            const deviceReady = Promise.resolve(
+                window.PosterramaDevice && window.PosterramaDevice.init
+                    ? window.PosterramaDevice.init(window.appConfig || {})
+                    : null
+            ).catch(e => {
                 console.warn('[Cinema Bootstrap] Failed to init device management:', e);
-            }
-            const media = await fetchOneMedia();
+            });
+            await window.PosterramaPower?.whenOn();
+            const mediaArray = await window.PosterramaCore.waitForServer(fetchFirstMedia);
             // Now Playing also works without a library; cinema-display keeps retrying the queue
-            if (!media && window.appConfig?.cinema?.nowPlaying?.enabled) return;
-            if (!media) {
+            if (!mediaArray.length && window.appConfig?.cinema?.nowPlaying?.enabled) return;
+            if (!mediaArray.length) {
+                await deviceReady;
                 console.log('[Cinema] No media available, redirecting to no-media page');
                 window.location.replace('/no-media.html');
                 return;
             }
 
             try {
-                // If media is an array, store it; otherwise wrap in array
-                const mediaArray = Array.isArray(media) ? media : [media];
-
                 if (!Object.getOwnPropertyDescriptor(window, 'mediaQueue')) {
                     Object.defineProperty(window, 'mediaQueue', {
                         value: mediaArray,
@@ -150,13 +143,12 @@
                     window.mediaQueue = mediaArray;
                 }
             } catch (_) {
-                window.mediaQueue = Array.isArray(media) ? media : [media];
+                window.mediaQueue = mediaArray;
             }
 
             // Dispatch event with first media item
-            const firstMedia = Array.isArray(media) ? media[0] : media;
             window.dispatchEvent(
-                new CustomEvent('mediaUpdated', { detail: { media: firstMedia } })
+                new CustomEvent('mediaUpdated', { detail: { media: mediaArray[0] } })
             );
         } catch (_) {
             // ignore: loader hide attempt after start is non-critical

@@ -5,19 +5,25 @@
 const logger = require('../utils/logger');
 const { RequestDeduplicator } = require('../utils/request-deduplicator');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
-const { executeWithRetry } = require('../utils/source-error-handler');
+const { executeWithRetry, DEFAULT_RETRY_CONFIG } = require('../utils/source-error-handler');
 const { completeGenres, ALBUM } = require('../utils/plex-genres');
+const { ratingsOf, rottenTomatoesPercentage } = require('../utils/plex-ratings');
+const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
+const { rememberTitles } = require('../lib/coming-soon');
+const { listLibrary } = require('../utils/plex-listing');
+const { mapLimit } = require('../utils/map-limit');
 
 // Initialize deduplicator for Plex requests
 // The client enforces the timeout of each attempt; this one spans all retries together,
 // so it only guards against a request that hangs.
 const deduplicator = new RequestDeduplicator({ keyPrefix: 'plex', timeout: 15 * 60 * 1000 });
 
-const parseGenreFilter = value =>
-    String(value || '')
-        .split(',')
-        .map(g => g.trim().toLowerCase())
-        .filter(Boolean);
+// Requests for the details of titles at the same time; Plex itself works on a few at once
+const DETAIL_CONCURRENCY = 8;
+// After this many titles in a row without details, the rest of the refresh goes without as well
+const MAX_DETAIL_FAILURES = 10;
+// With a minimum score, more titles are looked at to make up for the ones that fall off
+const SCORE_LOOKUPS_PER_TITLE = 4;
 
 /** Rating of an album (0-10): the user's own, else the critics'. Plex often only has the first. */
 const albumRating = album => Number(album.userRating ?? album.rating) || 0;
@@ -45,8 +51,23 @@ class PlexSource {
         // Request deduplicator for this instance
         this.deduplicator = deduplicator;
         // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
-        /** @type {Array<{type: string, message: string}>} */
+        /** @type {Array<{type: string, message: string, titlesComplete?: boolean, minor?: boolean}>} */
         this.fetchErrors = [];
+        // Chosen libraries that the server does not have (any more)
+        /** @type {Array<{type: string, name: string}>} */
+        this.missingLibraries = [];
+        // Libraries that answered without a single title; the caller knows if they had any before
+        /** @type {Array<{type: string, name: string, scanning: boolean}>} */
+        this.emptyLibraries = [];
+        // Keys of returned items that miss their details, because Plex did not give them
+        /** @type {Set<string>} */
+        this.itemsWithoutDetails = new Set();
+        // Titles that pass the filters, per type: more than a refresh returns
+        /** @type {Record<string, number>} */
+        this.available = {};
+        // Set by who wants to know what is in the chosen libraries, also what the filters leave out
+        /** @type {Set<string>|null} */
+        this.listed = null;
 
         // Performance metrics
         this.metrics = {
@@ -150,6 +171,7 @@ class PlexSource {
             operation: 'getPlexLibraries',
             params: { serverName: this.server.name },
         });
+        if (allLibraries.size === 0) throw new Error('The server lists no libraries');
         let allItems = [];
 
         // Parallelize library queries for better performance
@@ -157,53 +179,50 @@ class PlexSource {
             const library = allLibraries.get(name);
             if (!library) {
                 logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
+                this.missingLibraries.push({ type, name });
                 return [];
             }
 
             try {
-                // Wrap library query with deduplication and retry logic
-                const fetchLibrary = () =>
-                    executeWithRetry(
-                        () =>
-                            // No paging parameters: the filters below need the whole library
-                            this.plex.query(`/library/sections/${library.key}/all`),
-                        {
-                            source: 'plex',
-                            operation: 'fetchLibrary',
-                            params: { libraryName: name, libraryKey: library.key },
-                        }
-                    );
                 const dedupKey = this.deduplicator.generateKey(
                     'library',
                     library.key,
                     this.server.name
                 );
-                const content = await this.deduplicator.deduplicate(dedupKey, fetchLibrary);
-
-                if (content?.MediaContainer?.Metadata) {
-                    const wanted = parseGenreFilter(this.server.genreFilter);
-                    const items = wanted.length
-                        ? await completeGenres(
-                              this.plex,
-                              library.key,
-                              content.MediaContainer.Metadata,
-                              title => wanted.some(g => title.toLowerCase().includes(g))
-                          )
-                        : content.MediaContainer.Metadata;
-                    // Add library info to each item
-                    const itemsWithLibrary = items.map(item => ({
-                        ...item,
-                        librarySectionTitle: name,
-                        librarySectionID: library.key,
-                    }));
-                    if (this.isDebug) {
-                        logger.debug(
-                            `[PlexSource:${this.server.name}] Library "${name}" provided ${content.MediaContainer.Metadata.length} items`
-                        );
-                    }
-                    return itemsWithLibrary;
+                const listed = await this.deduplicator.deduplicate(dedupKey, () =>
+                    this.fetchLibraryListing(name, library.key)
+                );
+                if (this.isDebug) {
+                    logger.debug(
+                        `[PlexSource:${this.server.name}] Library "${name}" provided ${listed.length} items`
+                    );
                 }
-                return [];
+                if (listed.length === 0) {
+                    this.emptyLibraries.push({ type, name, scanning: library.refreshing === true });
+                    return [];
+                }
+
+                const isWanted = genreMatcher(this.server.genreFilter);
+                const items = isWanted
+                    ? await completeGenres(
+                          this.plex,
+                          library.key,
+                          listed,
+                          isWanted,
+                          undefined,
+                          error =>
+                              this.fetchErrors.push({
+                                  type,
+                                  message: `${name}: genres: ${error.message}`,
+                              })
+                      )
+                    : listed;
+                // Add library info to each item
+                return items.map(item => ({
+                    ...item,
+                    librarySectionTitle: name,
+                    librarySectionID: library.key,
+                }));
             } catch (libraryError) {
                 logger.error(
                     `[PlexSource:${this.server.name}] Failed to fetch from library "${name}":`,
@@ -222,6 +241,7 @@ class PlexSource {
         // Wait for all library queries to complete
         const libraryResults = await Promise.all(libraryPromises);
         allItems = libraryResults.flat();
+        rememberTitles(this.listed, allItems, type);
 
         if (this.isDebug) {
             logger.debug(
@@ -257,6 +277,65 @@ class PlexSource {
     }
 
     /**
+     * Every title of a library.
+     * @param {string} libraryName - For logging
+     * @param {string|number} libraryKey
+     * @returns {Promise<object[]>} Raw Plex items
+     * @private
+     */
+    fetchLibraryListing(libraryName, libraryKey) {
+        return listLibrary(this.plex, libraryKey, (request, start) =>
+            executeWithRetry(request, {
+                source: 'plex',
+                operation: 'fetchLibrary',
+                params: { libraryName, libraryKey, start },
+            })
+        );
+    }
+
+    /**
+     * The details of one title. A title that Plex does not explain is shown with what the library
+     * listing told about it; the failure is counted, so that fetchMedia can report it.
+     * @param {any} summary - The title in the library listing
+     * @param {string} path
+     * @param {{asked: number, failed: number, inARow: number, message: string}} state - Shared by one fetchMedia
+     * @returns {Promise<object|null>} Plex metadata; null when the title is gone
+     * @private
+     */
+    async loadDetails(summary, path, state) {
+        if (state.inARow < MAX_DETAIL_FAILURES) {
+            try {
+                const content = await executeWithRetry(
+                    async () => {
+                        const answer = await this.plex.query(path);
+                        if (!answer?.MediaContainer) throw new Error('Unreadable answer from Plex');
+                        return answer.MediaContainer;
+                    },
+                    {
+                        source: 'plex',
+                        operation: 'fetchMetadata',
+                        params: { ratingKey: summary.ratingKey, title: summary.title },
+                    },
+                    { maxRetries: Math.min(1, DEFAULT_RETRY_CONFIG.maxRetries) }
+                );
+                state.inARow = 0;
+                return content.Metadata?.[0] || null;
+            } catch (error) {
+                // Removed since the library was listed
+                if ((error.statusCode ?? error.cause?.response?.status) === 404) return null;
+                state.inARow++;
+                state.message = error.message;
+            }
+        }
+        state.failed++;
+        this.metrics.errorCount++;
+        this.itemsWithoutDetails.add(
+            `${this.server.type}-${this.server.name}-${summary.ratingKey}`
+        );
+        return { ...summary, Rating: ratingsOf(summary) };
+    }
+
+    /**
      * Fetches a specified number of items from a list of libraries.
      * @param {string[]} libraryNames - The names of the libraries to fetch from.
      * @param {string} type - The type of media ('movie' or 'show').
@@ -264,7 +343,10 @@ class PlexSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(libraryNames, type, count) {
-        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
+        for (const list of ['fetchErrors', 'missingLibraries', 'emptyLibraries']) {
+            this[list] = this[list].filter(entry => entry.type !== type);
+        }
+        this.available[type] = 0;
         if (!libraryNames || libraryNames.length === 0 || count === 0) {
             return [];
         }
@@ -286,82 +368,33 @@ class PlexSource {
 
         try {
             const filteredItems = await this.fetchFilteredItems(libraryNames, type);
-            const shuffledItems = this.shuffleArray(filteredItems);
-            const selectedItems = count > 0 ? shuffledItems.slice(0, count) : shuffledItems;
+            this.available[type] = filteredItems.length;
+            const pool = this.shuffleArray([...filteredItems]);
+            const wanted = count > 0 ? Math.min(count, pool.length) : pool.length;
+            const needsScore = this.rtMinScore > 0;
+            const candidates = needsScore
+                ? pool.slice(0, wanted * SCORE_LOOKUPS_PER_TITLE)
+                : pool.slice(0, wanted);
 
-            // Enrich items with extras data before processing
-            const enrichedItems = await Promise.all(
-                selectedItems.map(async item => {
-                    try {
-                        // Fetch full metadata including extras
-                        const ratingKey = item.ratingKey || item.key;
-                        if (!ratingKey) {
-                            if (this.isDebug) {
-                                logger.warn(
-                                    `[PlexSource:${this.server.name}] Item ${item.title} has no ratingKey or key`
-                                );
-                            }
-                            return item;
-                        }
+            const state = { asked: 0, failed: 0, inARow: 0, message: '' };
+            const finalItems = [];
+            for (let next = 0; next < candidates.length && finalItems.length < wanted;) {
+                const batch = candidates.slice(next, next + wanted - finalItems.length);
+                next += batch.length;
+                state.asked += batch.length;
+                const processed = await mapLimit(batch, DETAIL_CONCURRENCY, item =>
+                    this.processItem(item, state)
+                );
+                finalItems.push(...processed.filter(item => item && this.passesScore(item)));
+            }
 
-                        const fullMetadata = await executeWithRetry(
-                            () => this.plex.query(`/library/metadata/${ratingKey}`),
-                            {
-                                source: 'plex',
-                                operation: 'fetchMetadata',
-                                params: { ratingKey, title: item.title },
-                            }
-                        );
-                        if (fullMetadata?.MediaContainer?.Metadata?.[0]) {
-                            const metadata = fullMetadata.MediaContainer.Metadata[0];
-                            if (this.isDebug) {
-                                logger.debug(
-                                    `[PlexSource:${this.server.name}] Fetched extras for ${item.title}: ${metadata.Extras?.Metadata?.length || 0} extras`
-                                );
-                            }
-                            // Merge extras and images into the item
-                            return {
-                                ...item,
-                                Extras: metadata.Extras,
-                                Related: metadata.Related,
-                                Image: metadata.Image || item.Image,
-                            };
-                        }
-                        return item;
-                    } catch (e) {
-                        if (this.isDebug) {
-                            logger.debug(
-                                `[PlexSource:${this.server.name}] Could not fetch extras for ${item.title}: ${e.message}`
-                            );
-                        }
-                        return item;
-                    }
-                })
-            );
-
-            const processedItems = await Promise.all(
-                enrichedItems.map(async item => {
-                    try {
-                        return await this.processPlexItem(item, this.server, this.plex);
-                    } catch (e) {
-                        this.metrics.errorCount++;
-                        if (this.isDebug) {
-                            logger.warn(
-                                `[PlexSource:${this.server.name}] Failed to process item ${item.key || item.ratingKey || item.title || 'unknown'}: ${e.message}`
-                            );
-                        }
-                        return null;
-                    }
-                })
-            );
-
-            const finalItems = processedItems.filter(item => {
-                if (!item) return false;
-                if (this.rtMinScore > 0 && item.rottenTomatoes) {
-                    return item.rottenTomatoes.originalScore * 10 >= this.rtMinScore;
-                }
-                return true;
-            });
+            if (state.failed > 0) {
+                const message = `No details for ${state.failed} of the titles: ${state.message}`;
+                logger.warn(`[PlexSource:${this.server.name}] ${message}`, { type });
+                // A few broken titles stay broken; a server that has trouble fails many of them
+                const minor = state.failed * 10 <= state.asked;
+                this.fetchErrors.push({ type, message, titlesComplete: true, minor });
+            }
 
             // Mark successful fetch time
             this.lastFetch = Date.now();
@@ -413,6 +446,35 @@ class PlexSource {
             this.fetchErrors.push({ type, message: error.message });
             return [];
         }
+    }
+
+    /**
+     * @param {any} item - The title in the library listing
+     * @param {{asked: number, failed: number, inARow: number, message: string}} state
+     * @returns {Promise<object|null>}
+     * @private
+     */
+    async processItem(item, state) {
+        try {
+            return await this.processPlexItem(item, this.server, this.plex, false, {
+                loadDetails: path => this.loadDetails(item, path, state),
+            });
+        } catch (e) {
+            this.metrics.errorCount++;
+            state.failed++;
+            state.message = e.message;
+            return null;
+        }
+    }
+
+    /**
+     * Whether a title reaches the minimum Rotten Tomatoes score. Titles without a score pass.
+     * @param {any} item - Processed item
+     * @private
+     */
+    passesScore(item) {
+        if (!(this.rtMinScore > 0) || !item.rottenTomatoes) return true;
+        return item.rottenTomatoes.originalScore * 10 >= this.rtMinScore;
     }
 
     /**
@@ -635,6 +697,83 @@ class PlexSource {
     }
 
     /**
+     * Every album of a random selection of artists, for the artist cards.
+     * @param {number} artistCount - Artists per music library
+     * @returns {Promise<object[]>} Processed albums with artistPhoto, artistGenres, artistStyles
+     */
+    async fetchArtistAlbums(artistCount) {
+        await this.ensurePlexClient();
+        const libraries = [...(await this.getPlexLibraries(this.server))].filter(
+            ([, library]) => library?.type === 'artist'
+        );
+        const imageUrl = imagePath =>
+            imagePath
+                ? `/image?server=${encodeURIComponent(this.server.name)}&path=${encodeURIComponent(imagePath)}`
+                : null;
+        const tagsOf = list => (list || []).map(one => one.tag).filter(Boolean);
+        const result = [];
+
+        for (const [name, library] of libraries) {
+            const albumsOf = new Map();
+            for (const album of await this.fetchAllAlbums(name, library.key)) {
+                const artist = album.parentRatingKey || album.parentTitle;
+                if (!albumsOf.has(artist)) albumsOf.set(artist, []);
+                albumsOf.get(artist).push(album);
+            }
+            const chosen = this.shuffleArray([...albumsOf.keys()]).slice(0, artistCount);
+            const details = await this.fetchArtists(chosen.filter(id => /^\d+$/.test(String(id))));
+
+            for (const id of chosen) {
+                const artist = details.get(String(id)) || {};
+                for (const album of albumsOf.get(id)) {
+                    const processed = await this.processMusicAlbum(album, this.server);
+                    const key = `plex-${this.server.name}-${album.ratingKey}`;
+                    const artistGenres = tagsOf(artist.Genre);
+                    const artistStyles = tagsOf(artist.Style);
+                    result.push({
+                        ...processed,
+                        id: key,
+                        key,
+                        source: 'plex',
+                        serverName: this.server.name,
+                        parentTitle: processed.artist,
+                        backgroundUrl: imageUrl(artist.art || album.art || album.parentThumb),
+                        thumbnailUrl: processed.posterUrl,
+                        artistPhoto: imageUrl(artist.art || artist.thumb || album.parentThumb),
+                        ...(artistGenres.length > 0 && { artistGenres }),
+                        ...(artistStyles.length > 0 && { artistStyles }),
+                    });
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The details of artists: photo, genres and styles. Plex gives many items in one answer.
+     * @param {Array<string|number>} ids
+     * @returns {Promise<Map<string, any>>} By id. Artists that cannot be read are left out
+     * @private
+     */
+    async fetchArtists(ids) {
+        const perRequest = 50;
+        const groups = [];
+        for (let i = 0; i < ids.length; i += perRequest) groups.push(ids.slice(i, i + perRequest));
+        const answers = await mapLimit(groups, 3, group =>
+            this.plex
+                .query(`/library/metadata/${group.join(',')}`)
+                .then(content => content?.MediaContainer?.Metadata || [])
+                .catch(error => {
+                    logger.warn(
+                        `[PlexSource:${this.server.name}] No artist details: ${error.message}`
+                    );
+                    return [];
+                })
+        );
+        return new Map(answers.flat().map(artist => [String(artist.ratingKey), artist]));
+    }
+
+    /**
      * Applies music-specific filtering (genres, artists, minRating).
      * @param {object[]} albums - Array of Plex album items to filter.
      * @param {object} filters - Filter options (genres, artists, minRating).
@@ -844,65 +983,38 @@ class PlexSource {
             }
         }
 
-        // Rating filter (support both string and array formats, with comma-delimited values)
-        if (this.server.ratingFilter) {
-            let hasValidRatingFilter = false;
-
-            if (Array.isArray(this.server.ratingFilter)) {
-                hasValidRatingFilter = this.server.ratingFilter.length > 0;
-            } else if (typeof this.server.ratingFilter === 'string') {
-                hasValidRatingFilter = this.server.ratingFilter.trim() !== '';
-            }
-
-            if (hasValidRatingFilter) {
-                // Normalize to individual tokens (split by commas), trim and upper-case
-                const toTokens = v =>
-                    String(v)
-                        .split(',')
-                        .map(s => s.trim())
-                        .filter(Boolean);
-                const allowedRatings = (
-                    Array.isArray(this.server.ratingFilter)
-                        ? this.server.ratingFilter.flatMap(toTokens)
-                        : toTokens(this.server.ratingFilter)
-                ).map(r => String(r).toUpperCase());
-                const allowedSet = new Set(allowedRatings);
-
-                filteredItems = filteredItems.filter(item => {
-                    const itemRating = item.contentRating
-                        ? String(item.contentRating).trim().toUpperCase()
-                        : null;
-
-                    // If item has a rating and it's not in the list, exclude; if unrated, allow
-                    if (itemRating && !allowedSet.has(itemRating)) {
-                        if (this.isDebug) {
-                            logger.debug(
-                                `[PlexSource:${this.server.name}] Filtered out "${item.title}" - contentRating "${item.contentRating}" not in allowed list: ${allowedRatings.join(', ')}`
-                            );
-                        }
-                        return false;
-                    }
-                    return true;
-                });
-                if (this.isDebug)
-                    logger.debug(
-                        `[PlexSource:${this.server.name}] Rating filter (${allowedRatings.join(', ')}): ${filteredItems.length} items.`
-                    );
-            }
+        // Age ratings: the allowed ones, and by default also titles without a rating
+        const isAllowed = ratingMatcher(this.server.ratingFilter, this.server.includeUnrated);
+        if (isAllowed) {
+            filteredItems = filteredItems.filter(item => isAllowed(item.contentRating));
+            if (this.isDebug)
+                logger.debug(
+                    `[PlexSource:${this.server.name}] Rating filter (${this.server.ratingFilter}): ${filteredItems.length} items.`
+                );
         }
 
         // Genre filter (comma-separated allowed values)
-        if (this.server.genreFilter && this.server.genreFilter.trim() !== '') {
-            const genreList = parseGenreFilter(this.server.genreFilter);
-            filteredItems = filteredItems.filter(item => {
-                if (!item.Genre || !Array.isArray(item.Genre)) return false;
-                return item.Genre.some(genre =>
-                    genreList.some(filterGenre => genre.tag.toLowerCase().includes(filterGenre))
-                );
-            });
+        const isWanted = genreMatcher(this.server.genreFilter);
+        if (isWanted) {
+            filteredItems = filteredItems.filter(
+                item => Array.isArray(item.Genre) && item.Genre.some(genre => isWanted(genre.tag))
+            );
             if (this.isDebug)
                 logger.debug(
                     `[PlexSource:${this.server.name}] Genre filter (${this.server.genreFilter}): ${filteredItems.length} items.`
+                );
+        }
+
+        // Minimum Rotten Tomatoes score, for the titles whose listing tells it. fetchMedia checks
+        // the others once it has their details.
+        if (this.rtMinScore > 0) {
+            filteredItems = filteredItems.filter(item => {
+                const score = rottenTomatoesPercentage(item);
+                return score === null || score >= this.rtMinScore;
+            });
+            if (this.isDebug)
+                logger.debug(
+                    `[PlexSource:${this.server.name}] Minimum score (${this.rtMinScore}): ${filteredItems.length} items.`
                 );
         }
 

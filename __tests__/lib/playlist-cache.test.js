@@ -108,4 +108,111 @@ describe('playlist cache', () => {
         await refresh(async () => []);
         expect(seen).toHaveLength(1);
     });
+
+    describe('trying again after a failure', () => {
+        const SECOND = 1000;
+        const failed = { media: [], errors: [{ source: 'Home', message: 'down' }] };
+        const wait = seconds => jest.advanceTimersByTimeAsync(seconds * SECOND);
+        let answer;
+        let asked;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            asked = [];
+            answer = failed;
+            cache.enableRefreshRetries(() => cache.refreshPlaylistCache({ reason: 'retry' }));
+        });
+        afterEach(() => {
+            cache.stopRefreshRetries();
+            jest.useRealTimers();
+        });
+        const start = () =>
+            refresh(async ({ onlyFailed }) => {
+                asked.push(onlyFailed);
+                if (answer instanceof Error) throw answer;
+                return answer;
+            });
+
+        test('after 15 seconds, then less often up to 2 minutes, until it works', async () => {
+            await start();
+            expect(asked).toEqual([false]);
+            for (const seconds of [15, 30, 60, 120, 120]) {
+                const before = asked.length;
+                await wait(seconds - 1);
+                expect(asked).toHaveLength(before);
+                await wait(1);
+                expect(asked).toHaveLength(before + 1);
+            }
+            expect(asked.slice(1).every(Boolean)).toBe(true);
+
+            answer = { media: [{ id: 1 }], errors: [] };
+            await wait(120);
+            const done = asked.length;
+            expect(cache.getPlaylistCache().cache).toEqual([{ id: 1 }]);
+            await wait(3600);
+            expect(asked).toHaveLength(done);
+        });
+
+        test('also after a refresh that failed altogether', async () => {
+            answer = new Error('boom');
+            await start();
+            await wait(15);
+            expect(asked).toHaveLength(2);
+        });
+
+        test('not for a few titles that cannot be read', async () => {
+            answer = {
+                media: [{ id: 1 }],
+                errors: [{ source: 'Home', message: 'x', minor: true }],
+            };
+            await start();
+            await wait(3600);
+            expect(asked).toHaveLength(1);
+            expect(cache.getPlaylistCache().errors).toHaveLength(1);
+        });
+
+        test('not while a refresh runs, and not after shutdown', async () => {
+            await start();
+            const slow = deferred();
+            const running = refresh(() => slow.promise);
+            await wait(600);
+            expect(asked).toHaveLength(1);
+            slow.resolve(failed);
+            await running;
+
+            cache.stopRefreshRetries();
+            await wait(600);
+            expect(asked).toHaveLength(1);
+            expect(jest.getTimerCount()).toBe(0);
+        });
+    });
+
+    test('settings saved during a refresh lead to one more refresh, that waiters wait for', async () => {
+        const seen = [];
+        cache.onRefresh(({ reason, changed }) => seen.push([reason, changed]));
+        const slow = deferred();
+        let titles = 'old settings';
+        let running = 0;
+        const read = async () => {
+            expect(++running).toBe(1);
+            const id = titles;
+            if (id === 'old settings') await slow.promise;
+            running--;
+            return [{ id }];
+        };
+        const first = refresh(read);
+        await Promise.resolve();
+        titles = 'new settings';
+        const saved = [
+            cache.refreshPlaylistCache({ reason: 'settings' }),
+            cache.refreshPlaylistCache({ reason: 'settings' }),
+        ];
+        slow.resolve();
+        await Promise.all([first, ...saved]);
+        expect(cache.getPlaylistCache().cache).toEqual([{ id: 'new settings' }]);
+        expect(seen).toEqual([
+            ['refresh', true],
+            ['settings', true],
+        ]);
+    });
 });

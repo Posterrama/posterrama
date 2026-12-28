@@ -10,6 +10,7 @@
 const express = require('express');
 const path = require('path');
 const fsp = require('fs').promises;
+const { isAdminRequest } = require('../lib/auth-helpers');
 
 /**
  * Create public API router
@@ -97,6 +98,7 @@ module.exports = function createPublicApiRouter({
     // In-memory cache for ratings-with-counts (1 hour TTL, 50 min soft)
     const ratingsWithCountsCache = new Map();
     const ratingsWithCountsInFlight = new Map(); // Track in-flight requests
+    let ratingsGeneration = 0; // Goes up when the counts are dropped
     const RATINGS_WITH_COUNTS_TTL = 3600000; // 1 hour hard TTL
     const RATINGS_WITH_COUNTS_SOFT_TTL = 3000000; // 50 minutes soft TTL (triggers background refresh)
 
@@ -142,15 +144,17 @@ module.exports = function createPublicApiRouter({
         }
 
         // Start new request
+        const generation = ratingsGeneration;
         const promise = getRatingsWithCounts(sourceType)
             .then(data => {
-                setCachedRatingsWithCounts(sourceType, data);
-                ratingsWithCountsInFlight.delete(sourceType);
+                // Counts of the settings before a save must not be kept
+                if (generation === ratingsGeneration) setCachedRatingsWithCounts(sourceType, data);
                 return data;
             })
-            .catch(err => {
-                ratingsWithCountsInFlight.delete(sourceType);
-                throw err;
+            .finally(() => {
+                if (ratingsWithCountsInFlight.get(sourceType) === promise) {
+                    ratingsWithCountsInFlight.delete(sourceType);
+                }
             });
 
         ratingsWithCountsInFlight.set(sourceType, promise);
@@ -447,7 +451,7 @@ module.exports = function createPublicApiRouter({
      * /api/config:
      *   get:
      *     summary: Get public configuration
-     *     description: Public endpoint that returns non-sensitive configuration data.
+     *     description: Public endpoint that returns non-sensitive configuration data. The address of the Plex server is only filled in for an admin (login or API key), and null for others.
      *     tags: ['Public API']
      */
     router.get(
@@ -475,7 +479,8 @@ module.exports = function createPublicApiRouter({
 
                 const publicConfig = {
                     plex: {
-                        server: plexServerAddress,
+                        // Not for everybody: it tells where to find a server in the network
+                        server: isAdminRequest(req) ? plexServerAddress : null,
                         token: plexTokenConfigured, // Boolean only, not the actual token
                     },
                     tmdb: {
@@ -499,6 +504,14 @@ module.exports = function createPublicApiRouter({
             }
         })
     );
+
+    // @ts-ignore - Custom method on router: forget the age ratings, after a save or a refresh
+    router.clearRatings = async () => {
+        ratingsGeneration++;
+        ratingsWithCountsCache.clear();
+        ratingsWithCountsInFlight.clear();
+        for (const type of ['plex', 'jellyfin']) await ratingCache?.invalidateCache?.(type);
+    };
 
     return router;
 };

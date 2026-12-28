@@ -19,6 +19,9 @@ SERVICE_NAME="posterrama"
 DEFAULT_PORT="4000"
 # Oldest Node.js version Posterrama runs on (engines.node in package.json)
 REQUIRED_NODE_MAJOR=22
+REQUIRED_NODE_MINOR=13
+REQUIRED_NODE="$REQUIRED_NODE_MAJOR.$REQUIRED_NODE_MINOR"
+INSTALL_URL="https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh"
 # Set when this script replaced an older Node.js: native modules and PM2 then need a refresh
 NODE_UPGRADED=false
 
@@ -44,7 +47,7 @@ detect_os() {
     if [[ -f /etc/os-release ]]; then
         # shellcheck source=/dev/null
         . /etc/os-release
-        OS=$NAME
+        OS=${NAME:-Linux}
         VER=$VERSION_ID
     elif type lsb_release >/dev/null 2>&1; then
         OS=$(lsb_release -si)
@@ -141,15 +144,15 @@ install_build_tools() {
     fi
 }
 
-# Major version of a node binary, or 0 when it does not run
-node_major() {
-    local version
-    version=$("$1" --version 2>/dev/null | sed 's/^v//' | cut -d. -f1)
-    if [[ "$version" =~ ^[0-9]+$ ]]; then
-        echo "$version"
-    else
-        echo 0
-    fi
+# Whether a node binary runs and is new enough
+node_is_supported() {
+    local version major minor
+    version=$("$1" --version 2>/dev/null | sed 's/^v//')
+    major=$(echo "$version" | cut -d. -f1)
+    minor=$(echo "$version" | cut -d. -f2)
+    [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+    [[ $major -gt $REQUIRED_NODE_MAJOR ]] ||
+        [[ $major -eq $REQUIRED_NODE_MAJOR && $minor -ge $REQUIRED_NODE_MINOR ]]
 }
 
 # An older node in /usr/local/bin comes first in the PATH of the posterrama user: replace it
@@ -160,7 +163,7 @@ refresh_local_node() {
     if [[ ! -e "$local_node" && ! -L "$local_node" ]]; then
         return 0
     fi
-    if [[ $(node_major "$local_node") -ge $REQUIRED_NODE_MAJOR || ! -x "$system_node" ]]; then
+    if node_is_supported "$local_node" || [[ ! -x "$system_node" ]]; then
         return 0
     fi
 
@@ -180,9 +183,8 @@ install_nodejs() {
     # Check if Node.js is already installed
     if command -v node >/dev/null 2>&1; then
         NODE_VERSION=$(node --version | sed 's/v//')
-        MAJOR_VERSION=$(echo "$NODE_VERSION" | cut -d. -f1)
         
-        if [[ $MAJOR_VERSION -ge $REQUIRED_NODE_MAJOR ]]; then
+        if node_is_supported node; then
             print_success "Node.js $NODE_VERSION is already installed and compatible"
             # Ensure npm is also available
             if ! command -v npm >/dev/null 2>&1; then
@@ -205,7 +207,7 @@ install_nodejs() {
             fi
         else
             PREVIOUS_NODE_VERSION="$NODE_VERSION"
-            print_warning "Node.js $NODE_VERSION is too old: Posterrama needs version $REQUIRED_NODE_MAJOR or newer"
+            print_warning "Node.js $NODE_VERSION is too old: Posterrama needs version $REQUIRED_NODE or newer"
             print_status "Upgrading Node.js to the current LTS version. Other programs on this machine will use it too."
         fi
     fi
@@ -226,7 +228,7 @@ install_nodejs() {
             ;;
         *)
             print_error "Unsupported OS for automatic Node.js installation: $OS"
-            print_status "Please install Node.js $REQUIRED_NODE_MAJOR or newer manually from https://nodejs.org/"
+            print_status "Please install Node.js $REQUIRED_NODE or newer manually from https://nodejs.org/"
             exit 1
             ;;
     esac
@@ -239,8 +241,8 @@ install_nodejs() {
     # Verify installation
     if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
         NODE_VERSION=$(node --version)
-        if [[ $(node_major node) -lt $REQUIRED_NODE_MAJOR ]]; then
-            print_error "Node.js is still $NODE_VERSION at $(command -v node), but Posterrama needs version $REQUIRED_NODE_MAJOR or newer"
+        if ! node_is_supported node; then
+            print_error "Node.js is still $NODE_VERSION at $(command -v node), but Posterrama needs version $REQUIRED_NODE or newer"
             print_status "Install it manually from https://nodejs.org/ and run this script again. Nothing was changed in $POSTERRAMA_DIR."
             exit 1
         fi
@@ -330,6 +332,37 @@ install_jq() {
     fi
 }
 
+# Let every user run node, npm, npx and pm2, also when root installed them with a strict umask. Only
+# these: with NodeSource the folder is /usr/bin, where sudo, su and passwd have a special permission
+# that a chmod of the whole folder takes away.
+allow_everyone_to_run_node() {
+    local prefix="$1" name
+    for name in node npm npx pm2; do
+        if [[ -f "$prefix/bin/$name" ]]; then
+            $SUDO chmod a+rx "$prefix/bin/$name" 2>/dev/null || true
+        fi
+        # Adds permissions, never takes any away
+        if [[ -d "$prefix/lib/node_modules/$name" ]]; then
+            $SUDO chmod -R a+rX "$prefix/lib/node_modules/$name" 2>/dev/null || true
+        fi
+    done
+}
+
+# Older versions of this script took that permission away. Only tell: a repair is up to the owner.
+warn_about_lost_permissions() {
+    local folder="$1" name lost=""
+    for name in sudo su passwd; do
+        if [[ -f "$folder/$name" && ! -u "$folder/$name" ]]; then
+            lost="$lost $name"
+        fi
+    done
+    if [[ -n "$lost" ]]; then
+        print_warning "These commands lost a permission they need, so they do not work for normal users:$lost"
+        print_warning "An older version of this script could cause that. How to repair it:"
+        print_warning "https://github.com/Posterrama/posterrama/blob/main/docs/DEPLOYMENT-GUIDE.md#repair-sudo-su-and-passwd"
+    fi
+}
+
 # Function to install PM2
 install_pm2() {
     print_status "Installing PM2..."
@@ -380,11 +413,7 @@ install_pm2() {
                 $SUDO chmod 755 /usr/local/bin/pm2 2>/dev/null || true
             fi
             
-            # Ensure global node_modules PM2 directory is accessible
-            NPM_GLOBAL_DIR=$(npm config get prefix 2>/dev/null || echo "/usr/local")
-            if [[ -d "$NPM_GLOBAL_DIR/lib/node_modules/pm2" ]]; then
-                $SUDO chmod -R 755 "$NPM_GLOBAL_DIR/lib/node_modules/pm2" 2>/dev/null || true
-            fi
+            allow_everyone_to_run_node "$(npm config get prefix 2>/dev/null || echo "/usr/local")"
         fi
     fi
     
@@ -409,42 +438,93 @@ create_user() {
     print_success "User '$POSTERRAMA_USER' created successfully"
 }
 
+# Download into a new folder beside the installation folder and swap them when that worked. Nothing in
+# an existing folder is deleted.
+download_posterrama() {
+    local new_dir="$POSTERRAMA_DIR.new"
+    print_status "Cloning Posterrama repository..."
+    if [[ -e "$new_dir" ]]; then
+        print_error "$new_dir is left from an earlier attempt. Remove it and run this script again."
+        exit 1
+    fi
+    $SUDO mkdir -m 755 "$new_dir"
+    $SUDO chown "$POSTERRAMA_USER:$POSTERRAMA_USER" "$new_dir"
+    if ! clone_repository "$new_dir"; then
+        $SUDO rm -rf "$new_dir"
+        print_error "Could not download Posterrama. Nothing was changed in $POSTERRAMA_DIR."
+        exit 1
+    fi
+    put_in_place "$new_dir"
+}
+
+clone_repository() {
+    if [[ -n "$SUDO" ]]; then
+        $SUDO -u "$POSTERRAMA_USER" git clone https://github.com/Posterrama/posterrama.git "$1"
+    else
+        su - "$POSTERRAMA_USER" -c "git clone https://github.com/Posterrama/posterrama.git '$1'"
+    fi
+}
+
+# Swap the installation folder for the new one. The old folder stays as a dated backup, and what does
+# not belong to Posterrama itself (settings, media, the home folder of the user) returns to its place.
+put_in_place() {
+    local new_dir="$1" backup_dir
+    backup_dir="$POSTERRAMA_DIR.backup-$(date +%Y%m%d-%H%M%S)"
+
+    if ! $SUDO mv "$POSTERRAMA_DIR" "$backup_dir"; then
+        $SUDO rm -rf "$new_dir"
+        print_error "$POSTERRAMA_DIR has files in it and cannot be moved. Nothing was changed."
+        print_status "Move the folder yourself and run this script again."
+        exit 1
+    fi
+    if ! $SUDO mv "$new_dir" "$POSTERRAMA_DIR"; then
+        $SUDO mv "$backup_dir" "$POSTERRAMA_DIR"
+        print_error "Could not create the new $POSTERRAMA_DIR. The old one is back in place."
+        exit 1
+    fi
+
+    if ! bring_back_own_files "$backup_dir"; then
+        print_error "Not every file could be put back. They are safe in $backup_dir."
+        exit 1
+    fi
+
+    # Only works when it is empty: a new user has nothing but a few standard files
+    if ! $SUDO rmdir "$backup_dir" 2>/dev/null; then
+        print_success "Your settings and media are kept. The old folder is in $backup_dir"
+    fi
+}
+
+bring_back_own_files() {
+    local backup_dir="$1"
+    $SUDO find "$backup_dir" -mindepth 1 -maxdepth 1 -print0 | while IFS= read -r -d '' entry; do
+        name=$(basename "$entry")
+        # What the new version has itself, and what is installed again, stays in the backup
+        if [[ "$name" == "node_modules" || -e "$POSTERRAMA_DIR/$name" || -L "$POSTERRAMA_DIR/$name" ]]; then
+            continue
+        fi
+        case "$name" in
+            config.json|.env|devices.json|profiles.json)
+                # Small and precious: also keep them in the backup
+                $SUDO cp -p "$entry" "$POSTERRAMA_DIR/$name" || exit 1
+                ;;
+            *)
+                $SUDO mv "$entry" "$POSTERRAMA_DIR/$name" || exit 1
+                ;;
+        esac
+    done
+}
+
 # Function to download and install Posterrama
 install_posterrama() {
     print_status "Downloading and installing Posterrama..."
     
-    # Create directory if it doesn't exist and set proper ownership
+    # It is the home folder of the user that downloads
     if [[ ! -d "$POSTERRAMA_DIR" ]]; then
-        $SUDO mkdir -p $POSTERRAMA_DIR
-        $SUDO chown $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR
-    else
-        # Directory exists, ensure proper ownership
-        $SUDO chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR
+        $SUDO mkdir -p "$POSTERRAMA_DIR"
+        $SUDO chown "$POSTERRAMA_USER:$POSTERRAMA_USER" "$POSTERRAMA_DIR"
     fi
     
-    # Clone repository
-    if [[ -d "$POSTERRAMA_DIR/.git" ]]; then
-        print_status "Updating existing Posterrama installation..."
-        if [[ -n "$SUDO" ]]; then
-            $SUDO -u $POSTERRAMA_USER git -C $POSTERRAMA_DIR pull
-        else
-            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && git pull"
-        fi
-    else
-        print_status "Cloning Posterrama repository..."
-        # Remove any existing files first
-        if [[ "$(ls -A $POSTERRAMA_DIR 2>/dev/null)" ]]; then
-            print_status "Cleaning existing directory..."
-            $SUDO rm -rf $POSTERRAMA_DIR/*
-            $SUDO rm -rf $POSTERRAMA_DIR/.*  2>/dev/null || true
-        fi
-        
-        if [[ -n "$SUDO" ]]; then
-            $SUDO -u $POSTERRAMA_USER git clone https://github.com/Posterrama/posterrama.git $POSTERRAMA_DIR
-        else
-            su - $POSTERRAMA_USER -c "git clone https://github.com/Posterrama/posterrama.git $POSTERRAMA_DIR"
-        fi
-    fi
+    download_posterrama
     
     cd $POSTERRAMA_DIR
     
@@ -482,14 +562,7 @@ install_posterrama() {
     # For root-only systems, ensure the global node_modules directory is accessible
     if [[ "$ROOT_INSTALL" == true ]]; then
         print_status "Configuring for root installation..."
-        # Find npm global directory
-        NPM_GLOBAL_DIR=$(npm config get prefix 2>/dev/null || echo "/usr/local")
-        if [[ -d "$NPM_GLOBAL_DIR/lib/node_modules" ]]; then
-            $SUDO chmod -R 755 "$NPM_GLOBAL_DIR/lib/node_modules" 2>/dev/null || true
-        fi
-        if [[ -d "$NPM_GLOBAL_DIR/bin" ]]; then
-            $SUDO chmod -R 755 "$NPM_GLOBAL_DIR/bin" 2>/dev/null || true
-        fi
+        allow_everyone_to_run_node "$(npm config get prefix 2>/dev/null || echo "/usr/local")"
     fi
     
     # Set up proper PATH in posterrama user's profile
@@ -864,16 +937,16 @@ show_completion_info() {
         PM2_USER="$POSTERRAMA_USER"
     fi
     
+    # Not "git pull": that stops on the files an update from the admin panel has replaced
+    echo "• Update:         curl -fsSL $INSTALL_URL | ${SUDO:+$SUDO }bash"
     if [[ -n "$SUDO" ]]; then
         echo "• View status:    ${SUDO} systemctl status $SERVICE_NAME"
         echo "• Stop service:   ${SUDO} systemctl stop $SERVICE_NAME"
         echo "• Start service:  ${SUDO} systemctl start $SERVICE_NAME"
         if [[ "$PM2_USER" == "root" ]]; then
             echo "• View logs:      pm2 logs"
-            echo "• Update:         cd $POSTERRAMA_DIR && git pull && npm install && pm2 restart all && chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR"
         else
             echo "• View logs:      ${SUDO} -u $PM2_USER pm2 logs"
-            echo "• Update:         cd $POSTERRAMA_DIR && ${SUDO} -u $POSTERRAMA_USER git pull && ${SUDO} -u $POSTERRAMA_USER npm install && ${SUDO} -u $PM2_USER pm2 restart all"
         fi
     else
         echo "• View status:    systemctl status $SERVICE_NAME"
@@ -881,10 +954,8 @@ show_completion_info() {
         echo "• Start service:  systemctl start $SERVICE_NAME"
         if [[ "$PM2_USER" == "root" ]]; then
             echo "• View logs:      pm2 logs"
-            echo "• Update:         cd $POSTERRAMA_DIR && git pull && npm install && pm2 restart all && chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR"
         else
             echo "• View logs:      su - $PM2_USER -c 'pm2 logs'"
-            echo "• Update:         cd $POSTERRAMA_DIR && su - $POSTERRAMA_USER -c 'git pull && npm install' && su - $PM2_USER -c 'pm2 restart all'"
         fi
     fi
     echo ""
@@ -892,46 +963,22 @@ show_completion_info() {
     echo "=================================================================="
 }
 
-# Function to configure system limits and disable core dumps
-configure_system_limits() {
-    print_status "Configuring system limits and security settings..."
-    
-    # Disable core dumps to prevent large dump files (5GB+)
-    print_status "Disabling core dumps..."
-    
-    # Add to limits.conf if not already present
-    if ! grep -q "\\* soft core 0" /etc/security/limits.conf 2>/dev/null; then
-        echo "* soft core 0" | $SUDO tee -a /etc/security/limits.conf > /dev/null
-        echo "* hard core 0" | $SUDO tee -a /etc/security/limits.conf > /dev/null
-        print_success "Core dumps disabled in /etc/security/limits.conf"
-    else
-        print_success "Core dumps already disabled"
-    fi
-    
-    # Also disable for current session
-    ulimit -c 0 2>/dev/null || true
-    
-    # Add to sysctl for permanent effect
-    if [[ -w /etc/sysctl.conf ]] || [[ -n "$SUDO" ]]; then
-        if ! grep -q "kernel.core_pattern" /etc/sysctl.conf 2>/dev/null; then
-            echo "kernel.core_pattern=|/bin/false" | $SUDO tee -a /etc/sysctl.conf > /dev/null
-            $SUDO sysctl -p > /dev/null 2>&1 || true
-            print_success "Core dumps disabled via sysctl"
-        fi
-    fi
-    
-    print_success "✅ System limits configured successfully"
-}
-
 # Function to detect existing installation
 detect_existing_installation() {
-    if [[ -d "$POSTERRAMA_DIR/.git" ]] && [[ -f "$POSTERRAMA_DIR/package.json" ]]; then
+    # With sudo: the folder can be closed to other users
+    if $SUDO test -d "$POSTERRAMA_DIR/.git" && $SUDO test -f "$POSTERRAMA_DIR/package.json"; then
         # Check if it's actually a Posterrama installation (name can be posterrama or posterrama-app)
-        if grep -qE '"name": "posterrama(-app)?"' "$POSTERRAMA_DIR/package.json" 2>/dev/null; then
+        if $SUDO grep -qE '"name": "posterrama(-app)?"' "$POSTERRAMA_DIR/package.json" 2>/dev/null; then
             return 0  # Existing installation found
         fi
     fi
     return 1  # No existing installation
+}
+
+# Git refuses to read a folder of another user, so ask as root
+installed_commit() {
+    $SUDO git -c safe.directory="$POSTERRAMA_DIR" -C "$POSTERRAMA_DIR" rev-parse --short HEAD 2>/dev/null ||
+        echo "unknown"
 }
 
 # Function to update existing installation
@@ -939,16 +986,14 @@ update_posterrama() {
     print_status "Existing Posterrama installation detected"
     print_status "Performing update..."
     
-    cd $POSTERRAMA_DIR
-    
     # Get current version/commit before update
-    CURRENT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+    CURRENT_COMMIT=$(installed_commit)
     print_status "Current version: $CURRENT_COMMIT"
     
     # Backup config before update
-    if [[ -f "$POSTERRAMA_DIR/config.json" ]]; then
+    if $SUDO test -f "$POSTERRAMA_DIR/config.json"; then
         print_status "Backing up configuration..."
-        $SUDO cp config.json "config.json.backup.$(date +%Y%m%d_%H%M%S)"
+        $SUDO cp -p "$POSTERRAMA_DIR/config.json" "$POSTERRAMA_DIR/config.json.backup.$(date +%Y%m%d_%H%M%S)"
     fi
     
     # Pull latest changes
@@ -960,7 +1005,7 @@ update_posterrama() {
         su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && git fetch --all && git reset --hard origin/main"
     fi
     
-    NEW_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+    NEW_COMMIT=$(installed_commit)
     
     if [[ "$CURRENT_COMMIT" == "$NEW_COMMIT" ]]; then
         print_success "Already at latest version ($NEW_COMMIT)"
@@ -1049,22 +1094,15 @@ update_posterrama() {
         fi
     fi
 
+    # A plain restart keeps the settings PM2 already knows, such as the memory limit: start again
+    # from ecosystem.config.js and remember that for the next boot
+    local restart="cd $POSTERRAMA_DIR && { pm2 delete posterrama || true; } && pm2 start ecosystem.config.js && pm2 save"
     if [[ "$PM2_USER" == "root" ]]; then
-        $SUDO pm2 restart all
+        $SUDO bash -c "$restart"
+    elif [[ -n "$SUDO" ]]; then
+        $SUDO -u $PM2_USER bash -l -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
     else
-        if [[ -n "$SUDO" ]]; then
-            if $SUDO -u $PM2_USER bash -l -c "which pm2 >/dev/null 2>&1"; then
-                $SUDO -u $PM2_USER bash -l -c "pm2 restart all"
-            else
-                $SUDO -u $PM2_USER bash -c "/usr/local/bin/pm2 restart all"
-            fi
-        else
-            if su - $PM2_USER -c "which pm2 >/dev/null 2>&1"; then
-                su - $PM2_USER -c "pm2 restart all"
-            else
-                su - $PM2_USER -c "/usr/local/bin/pm2 restart all"
-            fi
-        fi
+        su - $PM2_USER -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
     fi
     
     print_success "Application restarted successfully"
@@ -1083,7 +1121,7 @@ show_update_completion_info() {
     echo -e "${GREEN}✅ Posterrama Update Complete!${NC}"
     echo "=================================================================="
     echo ""
-    echo -e "${BLUE}📦 Updated to:${NC} $(git -C $POSTERRAMA_DIR rev-parse --short HEAD 2>/dev/null || echo 'latest')"
+    echo -e "${BLUE}📦 Updated to:${NC} $(installed_commit)"
     echo -e "${BLUE}📍 Installation Directory:${NC} $POSTERRAMA_DIR"
     echo -e "${BLUE}🌐 Web Interface:${NC} http://$SERVER_IP:$DEFAULT_PORT"
     echo -e "${BLUE}⚙️  Admin Panel:${NC} http://$SERVER_IP:$DEFAULT_PORT/admin"
@@ -1131,6 +1169,9 @@ main() {
     echo "=================================================================="
     echo ""
     
+    check_root
+    warn_about_lost_permissions /usr/bin
+    
     # Check for existing installation first
     if detect_existing_installation; then
         print_success "Existing installation detected at $POSTERRAMA_DIR"
@@ -1138,7 +1179,6 @@ main() {
         echo ""
         
         # Perform minimal checks needed for update
-        check_root
         detect_os
         
         # An older Posterrama may run on a Node.js that the new version no longer supports.
@@ -1152,23 +1192,8 @@ main() {
         print_status "Starting fresh installation..."
         echo ""
 
-        # ------------------------------------------------------------------
-        # NOTE (2025-09-17): See install.txt for advanced guidance.
-        # Potential future enhancements (not implemented here to avoid
-        # behavioral changes in an automated update):
-        #   * Add flag parsing (e.g. --no-firewall, --user <name>, --no-pm2)
-        #   * Prefer `npm ci` when package-lock.json present for reproducible builds
-        #   * Emit POSTERRAMA_AUTO_CHOWN / POSTERRAMA_DROP_PRIVS usage tips in
-        #     completion banner if root created files on first run
-        #   * Optional integrity verification when switching from git clone to
-        #     release tarball installs
-        # These are documented in install.txt so operators can plan.
-        # ------------------------------------------------------------------
-        
         # Perform full installation steps
-        check_root
         detect_os
-        configure_system_limits
         install_build_tools
         install_git
         install_jq
@@ -1187,5 +1212,7 @@ main() {
 # Handle script interruption
 trap 'print_error "Installation interrupted"; exit 1' INT TERM
 
-# Run main function
-main "$@"
+# Run main function. The tests load the functions without running them.
+if [[ "${POSTERRAMA_INSTALL_FUNCTIONS_ONLY:-}" != "true" ]]; then
+    main "$@"
+fi

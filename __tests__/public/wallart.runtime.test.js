@@ -129,6 +129,62 @@ describe('wallart start', () => {
     });
 });
 
+const withCore = options => {
+    createPage(options);
+    win.fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
+    win.eval(read('core.js'));
+};
+
+describe('image sizes', () => {
+    test('a tile gets a poster of its own size, a larger tile a larger one', () => {
+        withCore();
+        let width = 194;
+        Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get: () => width });
+        start();
+        jest.advanceTimersByTime(5000);
+        const asked = () => images.splice(0).map(img => img.src);
+        const first = asked();
+        expect(first.length).toBeGreaterThan(20);
+        first.forEach(src => expect(src).toMatch(/&width=240$/));
+
+        width = 700;
+        const tile = win.document.querySelector('.wallart-poster-item');
+        win.animatePosterChange(tile, film(77), 'fade');
+        const [preload] = images;
+        expect(preload.src).toMatch(/&width=720$/);
+        preload.onload();
+        jest.advanceTimersByTime(3000);
+        expect(tile.querySelector('img').getAttribute('src')).toBe(preload.src);
+        expect(tile.dataset.posterId).toBe('f77');
+    });
+
+    test('film cards ask for small posters and still show every film once', () => {
+        const media = films(9, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
+        withCore({
+            media,
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+            },
+        });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        const shown = () =>
+            [...win.document.querySelectorAll('.film-poster-grid img')].map(img =>
+                img.getAttribute('src')
+            );
+        expect(shown()).toHaveLength(8);
+        shown().forEach(src => expect(src).toMatch(/&width=240$/));
+        const missing = media.find(f => !shown().includes(`${f.posterUrl}&width=240`));
+
+        images.length = 0;
+        jest.advanceTimersByTime(20000);
+        // Only the film that is not on screen yet can come next
+        expect(images[0].src).toBe(`${missing.posterUrl}&width=240`);
+    });
+});
+
 describe('wallart grid', () => {
     const tiles = () => [...win.document.querySelectorAll('.wallart-poster-item')];
     const size = (width, height) => {
@@ -266,7 +322,7 @@ describe('parallax depth', () => {
     const offset = () => Number(/translateY\(-?([\d.]+)px\)/.exec(layers()[0].style.transform)[1]);
 
     test('works with a single layer and requests thumbnails', () => {
-        createPage({ wallartMode });
+        withCore({ wallartMode });
         start();
         expect(layers()).toHaveLength(1);
         expect(layers()[0].style.transform).not.toContain('NaN');
@@ -355,5 +411,39 @@ describe('film and artist cards', () => {
 
         win.PosterramaWallart.stop();
         expect(jest.getTimerCount()).toBe(0);
+    });
+});
+
+describe('a screen that is turned off', () => {
+    const cards = { groupBy: 'genre', cardRotationSeconds: 60 };
+    const music = films(30).map((f, i) => ({ ...f, type: 'music', artist: `Artist ${i % 5}` }));
+    const genres = films(30).map((f, i) => ({ ...f, genres: [`Genre ${i % 5}`] }));
+
+    test.each([
+        ['classic', films(60), { layoutVariant: 'classic' }],
+        ['heroGrid', films(60), { layoutVariant: 'heroGrid' }],
+        ['filmCards', genres, { layoutVariant: 'filmCards', layoutSettings: { filmCards: cards } }],
+        ['artist cards', music, { musicMode: { enabled: true, displayStyle: 'artist-cards' } }],
+        ['parallax', films(60), { animationType: 'parallaxDepth' }],
+    ])('%s: no new posters until it is on again', (_name, media, wallartMode) => {
+        createPage({ media, wallartMode });
+        start();
+        const run = () => {
+            for (let i = 0; i < 60; i++) {
+                jest.advanceTimersByTime(20000);
+                for (let j = 0; j < 20; j++) frame();
+            }
+        };
+        run();
+        win.__posterramaPoweredOff = true;
+        const html = win.document.body.innerHTML;
+        const loaded = images.length;
+        run();
+        expect(win.document.body.innerHTML).toBe(html);
+        expect(images).toHaveLength(loaded);
+
+        win.__posterramaPoweredOff = false;
+        run();
+        expect(win.document.body.innerHTML).not.toBe(html);
     });
 });

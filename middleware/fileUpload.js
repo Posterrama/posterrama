@@ -56,11 +56,54 @@ function validateFilePath(filePath) {
 }
 
 /**
+ * Take a name that is not in use yet, so an upload never replaces a file: "Name (2).jpg" when there
+ * is a "Name.jpg". The empty file keeps the name for this upload.
+ * @param {string} folder
+ * @param {string} name
+ * @returns {Promise<string>}
+ */
+async function reserveName(folder, name) {
+    for (let number = 1; ; number++) {
+        const candidate = numberedName(name, number);
+        try {
+            await fs.close(await fs.open(path.join(folder, candidate), 'wx'));
+            return candidate;
+        } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+        }
+    }
+}
+
+const numberedName = (name, number) => {
+    const { name: base, ext } = path.parse(name);
+    return number === 1 ? name : `${base} (${number})${ext}`;
+};
+
+/**
+ * The same file that was uploaded before under this name
+ * @param {any} file - Multer file object
+ * @param {string} name - Name it would have had
+ * @returns {Promise<string|null>} Its name
+ */
+async function findSameFile(file, name) {
+    for (let number = 1; ; number++) {
+        const candidate = numberedName(name, number);
+        if (candidate === file.filename) return null;
+        const other = path.join(path.dirname(file.path), candidate);
+        const stat = await fs.stat(other).catch(() => null);
+        if (stat?.size !== file.size) continue;
+        const [one, two] = await Promise.all([fs.readFile(file.path), fs.readFile(other)]);
+        if (one.equals(two)) return candidate;
+    }
+}
+
+/**
  * Create multer storage configuration
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Object} Multer storage configuration
  */
-function createStorage(config) {
+function createStorage(config, only) {
     // Accept either full app config or the localDirectory sub-config
     const ld = (config && config.localDirectory) || config || {};
     return multer.diskStorage({
@@ -68,13 +111,14 @@ function createStorage(config) {
             try {
                 // Get target directory from request
                 const targetDirectory =
+                    only ||
                     (req.body && req.body.targetDirectory) ||
                     (req.query && req.query.targetDirectory) ||
                     'posters';
 
                 // Validate directory name
                 const allowedDirectories = ['posters', 'backgrounds', 'motion', 'complete'];
-                if (!allowedDirectories.includes(targetDirectory)) {
+                if (!only && !allowedDirectories.includes(targetDirectory)) {
                     return cb(new Error(`Invalid target directory: ${targetDirectory}`));
                 }
 
@@ -133,7 +177,7 @@ function createStorage(config) {
             }
         },
 
-        filename: (req, file, cb) => {
+        filename: async (req, file, cb) => {
             try {
                 // Store original filename for metadata
                 req.originalFilenames = req.originalFilenames || [];
@@ -147,8 +191,22 @@ function createStorage(config) {
                     return cb(new Error(`Invalid filename: ${file.originalname}`));
                 }
 
-                logger.debug(`FileUpload: ${file.originalname} → ${cleanName}`);
-                cb(null, cleanName);
+                // What to do when the name is taken: 'ask' refuses and says so, 'replace' puts the
+                // new file in its place once it proves to be good, anything else keeps both
+                if (
+                    req.body?.ifExists === 'ask' &&
+                    (await fs.pathExists(path.join(req.uploadTargetPath, cleanName)))
+                ) {
+                    const error = /** @type {any} */ (
+                        new Error('A file with this name is already there')
+                    );
+                    error.code = 'FILE_EXISTS';
+                    return cb(error);
+                }
+
+                const freeName = await reserveName(req.uploadTargetPath, cleanName);
+                logger.debug(`FileUpload: ${file.originalname} → ${freeName}`);
+                cb(null, freeName);
             } catch (error) {
                 logger.error('FileUpload: Filename generation error:', error);
                 cb(error);
@@ -157,18 +215,29 @@ function createStorage(config) {
     });
 }
 
+/** Opens a zip file, or says in plain words that it is none */
+function openZip(file) {
+    try {
+        return new AdmZip(file);
+    } catch (_) {
+        throw new Error('This is not a zip file, or it is damaged');
+    }
+}
+
 /**
  * Create file filter function
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Function} File filter function
  */
-function createFileFilter(config) {
+function createFileFilter(config, only) {
     // Accept either full app config or the localDirectory sub-config
     const ld = (config && config.localDirectory) || config || {};
     return (req, file, cb) => {
         try {
             // Determine target directory early; support both body and query (order-safe)
             const targetDirectory =
+                only ||
                 (req.body && req.body.targetDirectory) ||
                 (req.query && req.query.targetDirectory) ||
                 req.uploadTargetDirectory ||
@@ -178,6 +247,7 @@ function createFileFilter(config) {
             const allow = {
                 posters: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 backgrounds: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
+                own: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 // Motion supports raw video uploads AND motion posterpack ZIPs
                 motion: ['gif', 'mp4', 'webm', 'avi', 'mov', 'mkv', 'zip'],
                 complete: ['zip'],
@@ -230,11 +300,12 @@ function createFileFilter(config) {
 /**
  * Create multer upload instance
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Object} Configured multer instance
  */
-function createUploadMiddleware(config) {
-    const storage = createStorage(config);
-    const fileFilter = createFileFilter(config);
+function createUploadMiddleware(config, only) {
+    const storage = createStorage(config, only);
+    const fileFilter = createFileFilter(config, only);
 
     // Get limits from config
     const ld = (config && config.localDirectory) || config || {};
@@ -262,7 +333,8 @@ function createUploadMiddleware(config) {
  */
 async function handleUploadComplete(req, res, _next) {
     try {
-        if (!req.files || req.files.length === 0) {
+        const files = Array.isArray(req.files) ? req.files : [];
+        if (files.length === 0) {
             return res.status(400).json({
                 success: false,
                 error: 'No files uploaded',
@@ -273,8 +345,8 @@ async function handleUploadComplete(req, res, _next) {
         const errors = [];
 
         // Process each uploaded file
-        for (let i = 0; i < req.files.length; i++) {
-            const file = req.files[i];
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
             const originalName = req.originalFilenames[i];
             const ext = path.extname(originalName).toLowerCase().slice(1);
             const targetDir = req.uploadTargetDirectory;
@@ -323,7 +395,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -410,7 +482,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -509,21 +581,39 @@ async function handleUploadComplete(req, res, _next) {
                 }
 
                 // Validate uploaded file
-                const isValid = await validateUploadedFile(file.path, req.app.locals.config);
+                const isValid = await validateUploadedFile(file.path);
 
                 if (!isValid) {
                     // Remove invalid file
                     await fs.remove(file.path);
                     errors.push({
                         originalName: originalName,
-                        error: 'File validation failed',
+                        error: 'This is not a picture, video or zip, whatever its name says',
                     });
                     continue;
                 }
 
+                const wantedName = generateCleanFilename(originalName);
+                const replaces = req.body?.ifExists === 'replace' && file.filename !== wantedName;
+                if (replaces) {
+                    const target = path.join(path.dirname(file.path), wantedName);
+                    await fs.rename(file.path, target);
+                    file.filename = wantedName;
+                    file.path = target;
+                }
+
+                // Uploading it once more does not show it twice
+                const same = await findSameFile(file, wantedName);
+                if (same) {
+                    await fs.remove(file.path);
+                    file.filename = same;
+                    file.path = path.join(path.dirname(file.path), same);
+                }
+
                 // Generate metadata for non-ZIP media only. ZIPs (posterpack uploads) do not get sidecar metadata.
+                // Nor do own posters: they are only a picture.
                 let metadata = null;
-                if (!(targetDir === 'complete' || ext === 'zip')) {
+                if (!(['complete', 'own'].includes(targetDir) || ext === 'zip')) {
                     metadata = await generateFileMetadata(file, originalName, req);
                     const metadataPath = getMetadataPath(file.path);
                     await fs.outputJson(metadataPath, metadata, { spaces: 2 });
@@ -570,7 +660,7 @@ async function handleUploadComplete(req, res, _next) {
                 size: f.size,
                 path: f.path,
             })),
-            totalFiles: req.files.length,
+            totalFiles: files.length,
             targetDirectory: req.uploadTargetDirectory,
             targetPath: req.uploadTargetPath,
             completeSubdir: req.uploadCompleteSubdir,
@@ -578,7 +668,7 @@ async function handleUploadComplete(req, res, _next) {
 
         if (errors.length > 0) {
             response.errors = errors;
-            response.message = `${uploadResults.length} of ${req.files.length} files uploaded successfully`;
+            response.message = `${uploadResults.length} of ${files.length} files uploaded successfully`;
         }
 
         // Allow parent route to decide whether to trigger cache refresh.
@@ -603,76 +693,33 @@ async function handleUploadComplete(req, res, _next) {
     }
 }
 
+const PICTURES = ['jpg', 'png', 'gif', 'webp', 'bmp', 'avif'];
+const VIDEOS = ['mp4', 'mov', 'mkv', 'webm', 'avi'];
+const VIDEO_NAMES = [...VIDEOS, 'm4v'];
+
 /**
- * Validate uploaded file
+ * Judge an uploaded file by its content: a text file with a picture's name would end up on the
+ * displays as a broken poster.
  * @param {string} filePath - Path to uploaded file
- * @param {Object} config - Application configuration
- * @returns {Promise<boolean>} True if file is valid
+ * @returns {Promise<boolean>} True if the content fits the name
  */
-async function validateUploadedFile(filePath, config) {
+async function validateUploadedFile(filePath) {
     try {
-        // Check if file exists and has content
-        const stats = await fs.stat(filePath);
-        if (stats.size === 0) {
-            logger.warn(`FileUpload: Empty file: ${filePath}`);
-            return false;
-        }
-
-        // File type validation if enabled
-        if (config?.localDirectory?.security?.fileTypeValidation) {
-            return await validateFileTypeFromHeader(filePath);
-        }
-
-        return true;
+        const start = Buffer.alloc(512);
+        const fd = await fs.open(filePath, 'r');
+        const { bytesRead } = await fs
+            .read(fd, start, 0, start.length, 0)
+            .finally(() => fs.close(fd));
+        const content = start.subarray(0, bytesRead);
+        const type = detectExtension(content);
+        const ext = path.extname(filePath).toLowerCase().slice(1);
+        if (ext === 'zip') return type === 'zip';
+        if (!VIDEO_NAMES.includes(ext)) return PICTURES.includes(type || '');
+        // Not every old video is recognised, but none of them is text
+        const isBinary = content.some(byte => byte < 9 || (byte > 13 && byte < 32));
+        return type ? VIDEOS.includes(type) : isBinary;
     } catch (error) {
         logger.error(`FileUpload: File validation error for ${filePath}:`, error);
-        return false;
-    }
-}
-
-/**
- * Validate file type by reading file header
- * @param {string} filePath - Path to file
- * @returns {Promise<boolean>} True if file type is valid
- */
-async function validateFileTypeFromHeader(filePath) {
-    try {
-        // Read first 4KB to detect file type
-        const buffer = Buffer.alloc(4096);
-        const fd = await fs.open(filePath, 'r');
-        const { bytesRead } = await fs.read(fd, buffer, 0, 4096, 0);
-        await fs.close(fd);
-
-        if (bytesRead === 0) {
-            return false;
-        }
-
-        // Detect file type
-        const extension = detectExtension(buffer.subarray(0, bytesRead));
-
-        if (!extension) {
-            // Fallback to MIME type detection
-            const mimeType = mimeTypes.lookup(filePath);
-            return mimeType && (mimeType.startsWith('image/') || mimeType.startsWith('video/'));
-        }
-
-        // Check against valid types
-        const validTypes = [
-            'jpg',
-            'png',
-            'gif',
-            'webp',
-            'bmp',
-            'mp4',
-            'mov',
-            'mkv',
-            'webm',
-            'avi',
-            'zip',
-        ];
-        return validTypes.includes(extension);
-    } catch (error) {
-        logger.error(`FileUpload: File type validation failed for ${filePath}:`, error);
         return false;
     }
 }
@@ -743,9 +790,13 @@ function getMetadataPath(filePath) {
  * @param {Function} _next - Express next function (unused)
  */
 function handleUploadError(error, req, res, _next) {
+    const err = /** @type {any} */ (error);
+    if (err.code === 'FILE_EXISTS') {
+        return res.status(409).json({ success: false, error: error.message, code: 'exists' });
+    }
+
     logger.error('FileUpload: Upload error:', error);
 
-    const err = /** @type {any} */ (error);
     // Handle specific error types
     if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(413).json({

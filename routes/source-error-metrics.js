@@ -26,6 +26,8 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *
      *       Raw format shows per-operation metrics: {source: {operation: {total, errors, retries}}}
      *     tags: ['Source Metrics']
+     *     security:
+     *       - bearerAuth: []
      *     responses:
      *       200:
      *         description: Source error metrics retrieved successfully
@@ -64,8 +66,10 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *                       total: 8
      *                       errors: 1
      *                       retries: 2
+     *       401:
+     *         description: Unauthorized
      */
-    router.get('/api/metrics/source-errors', (req, res) => {
+    router.get('/api/metrics/source-errors', isAuthenticated, (req, res) => {
         const metrics = getErrorMetrics();
         res.json(metrics);
     });
@@ -79,6 +83,8 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *       Returns error metrics for a single media source (plex, jellyfin, tmdb, romm).
      *       Useful for targeted monitoring and debugging of specific integrations.
      *     tags: ['Source Metrics']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: source
@@ -108,8 +114,10 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *                   type: object
      *       404:
      *         description: Source not found or no metrics available
+     *       401:
+     *         description: Unauthorized
      */
-    router.get('/api/metrics/source-errors/:source', (req, res) => {
+    router.get('/api/metrics/source-errors/:source', isAuthenticated, (req, res) => {
         const { source } = req.params;
         const metrics = getErrorMetrics(source);
 
@@ -163,7 +171,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
         const { source } = req.params;
 
         // Validate source parameter
-        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm', 'local'];
+        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm', 'local', 'radarr', 'sonarr'];
         if (!validSources.includes(source)) {
             return res.status(400).json({
                 error: 'Bad Request',

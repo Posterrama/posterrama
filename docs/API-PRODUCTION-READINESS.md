@@ -25,7 +25,8 @@ GET /api/v1/media → Media collection
 GET /api/v1/media/{key} → Single media item
 GET /api/v1/devices/bypass-status → Device bypass check
 POST /api/v1/devices/reload → Reload all devices
-GET /api/v1/metrics/* → System & Performance metrics
+GET /api/v1/metrics/* → System & Performance metrics (admin login or API key)
+POST /api/v1/metrics/track-display → Counts a shown poster (open to displays)
 ```
 
 ---
@@ -116,7 +117,7 @@ Must verify after any API changes:
 - [ ] `GET /api/v1/media/{key}` returns single item
 - [ ] `GET /api/v1/devices/bypass-status` returns bypass status
 - [ ] `POST /api/v1/devices/reload` (with auth) reloads devices
-- [ ] `GET /api/v1/metrics/system` returns system metrics
+- [ ] `GET /api/v1/metrics/system` (with auth) returns system metrics
 
 ### Legacy Compatibility
 

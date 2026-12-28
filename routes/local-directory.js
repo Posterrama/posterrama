@@ -287,10 +287,11 @@ module.exports = function createLocalDirectoryRouter({
                 const contents = await localDirectorySource.browseDirectory(relativePath, type);
                 res.json(contents);
             } catch (error) {
-                logger.error('Local directory browse error:', error);
                 if (error.code === 'ENOENT') {
-                    res.status(404).json({ error: 'Directory not found' });
-                } else if (/^(Path outside|Invalid path)/.test(error.message)) {
+                    return res.status(404).json({ error: 'Directory not found' });
+                }
+                logger.error('Local directory browse error:', error);
+                if (/^(Path outside|Path is not|Invalid path)/.test(error.message)) {
                     res.status(400).json({ error: error.message });
                 } else {
                     res.status(500).json({ error: error.message });
@@ -1018,7 +1019,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/upload:
      *   post:
      *     summary: Upload media files to local directory
-     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).
+     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is only overwritten with ifExists=replace. Without it, when the name is taken, the new file is saved as "Name (2).jpg" (see uploadedFiles[].filename); the same file again is not saved twice.
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -1037,13 +1038,21 @@ module.exports = function createLocalDirectoryRouter({
      *               targetPath:
      *                 type: string
      *                 description: Target directory path
+     *               ifExists:
+     *                 type: string
+     *                 enum: [replace, keep, ask]
+     *                 description: >
+     *                   What to do when a file with this name is there already: replace it, keep
+     *                   both, or refuse with 409. Send it before the files.
      *     responses:
      *       200:
      *         description: Upload successful
      *       400:
-     *         description: Invalid request or files
+     *         description: Invalid request or files. The content has to be a picture, video or zip, as the name says.
      *       500:
      *         description: Upload failed
+     *       409:
+     *         description: A file with this name is already there (only with ifExists=ask)
      */
     router.post('/api/local/upload', isAuthenticated, (req, res) => {
         // Permit uploading even if Local source is disabled for playlist purposes.

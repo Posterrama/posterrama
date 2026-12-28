@@ -9,13 +9,13 @@ Free, open source and hosted by you.</p>
 
 ## Install
 
-On a Linux machine:
+On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux or AlmaLinux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
 ```
 
-Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser is all it needs. Another system? See the [manual install](#manual-install).
+Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install).
 
 ## Now showing
 
@@ -48,11 +48,15 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby, RomM and TMDB. Choose the libraries, and filter by genre, rating or quality.</td></tr>
+<tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
+<tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
 <tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
+<tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
+<tr><td><b>On and off times</b></td><td>Screens go dark at night and come back in the morning, by themselves. With other times per day, profile or screen.</td></tr>
 <tr><td><b>OLED care</b></td><td>Optional burn-in protection shifts the picture by a few pixels.</td></tr>
 <tr><td><b>Under the hood</b></td><td>Backups of your settings, a cache in memory and on disk, logs and metrics, and a documented API. Works behind a reverse proxy.</td></tr>
 </table>
@@ -67,6 +71,12 @@ Turn on MQTT in Posterrama and point it at your broker. Home Assistant then find
 
 The [MQTT guide](docs/MQTT-SETUP-GUIDE.md) has the setup and examples.
 
+## Updating
+
+Open **System → Updates** on the admin page and press **Install**. Your settings, screens and posters stay, and the version you use now is kept so that you can go back.
+
+You can also run the install command again. It updates Posterrama and keeps your own files. More ways are in the [deployment guide](docs/DEPLOYMENT-GUIDE.md#scenario-4-updating-by-hand).
+
 ## Android TV
 
 Install the "Dashboard" screensaver from Google Play, choose it in the Android TV settings and give it the address `http://your-posterrama-ip:4000`.
@@ -79,7 +89,7 @@ Install the "Dashboard" screensaver from Google Play, choose it in the Android T
 
 ## Manual install
 
-On Debian, Ubuntu or Raspberry Pi OS:
+On Debian, Ubuntu or Raspberry Pi OS (64-bit):
 
 ```bash
 sudo apt-get update
@@ -90,17 +100,32 @@ sudo apt-get install -y nodejs
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
 npm install
-npm install -g pm2
+sudo npm install -g pm2
 pm2 start ecosystem.config.js
-pm2 startup
 pm2 save
+pm2 startup
 ```
+
+The last command prints one more command. Run that too, so that Posterrama starts with the machine.
+
+## Docker
+
+```bash
+git clone https://github.com/Posterrama/posterrama.git
+cd posterrama
+cp docker-compose.example.yml docker-compose.yml
+docker compose up -d --build
+```
+
+Your settings, screens, artwork and backups are in one volume, `/data` in the container, so a new container carries on where the old one stopped. Put your own artwork in `/data/media`, or upload it on the admin page.
+
+Update with `git pull` followed by `docker compose up -d --build`. The update button on the admin page is not for containers. **Restart** does work, because Docker starts the container again.
 
 ## Good to know
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.
 
-Posterrama uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with Plex, Jellyfin, Emby, RomM or Home Assistant.
+Posterrama uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with Plex, Jellyfin, Emby, RomM, Radarr, Sonarr or Home Assistant.
 
 [Documentation](docs/INDEX.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Posterrama/posterrama/releases)
 

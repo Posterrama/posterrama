@@ -37,7 +37,7 @@ jest.mock('fs', () => ({
         copyFile: jest.fn().mockResolvedValue(),
         rename: jest.fn().mockResolvedValue(),
         unlink: jest.fn().mockResolvedValue(),
-        rmdir: jest.fn().mockResolvedValue(),
+        rm: jest.fn().mockResolvedValue(),
     },
     createWriteStream: jest.fn(() => ({
         close: jest.fn(),

@@ -135,4 +135,31 @@ describe('media refresh', () => {
         expect(ids(result.items)).toEqual(['a', 'c', 'd']);
         expect(result.index).toBe(0);
     });
+
+    test('an announcement brings the next refresh forward and keeps one schedule', async () => {
+        const { Core, timers } = loadCore({ appConfig: { backgroundRefreshMinutes: 60 } });
+        let finish;
+        const refresh = jest.fn(() => new Promise(resolve => (finish = resolve)));
+        Core.refreshMediaSoon();
+        expect(timers).toHaveLength(0);
+
+        Core.startMediaRefresh(refresh);
+        Core.refreshMediaSoon();
+        expect(timers[0].ms).toBeGreaterThanOrEqual(60 * 60000);
+        expect(timers[1].ms).toBeLessThanOrEqual(5000);
+        const running = timers[1].fn();
+        expect(refresh).toHaveBeenCalledTimes(1);
+
+        // Announced again while the titles are being fetched: that one stays planned
+        Core.refreshMediaSoon();
+        finish(true);
+        await running;
+        expect(timers).toHaveLength(3);
+        const last = timers[2].fn();
+        finish(true);
+        await last;
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(timers).toHaveLength(4);
+        expect(timers[3].ms).toBeGreaterThanOrEqual(60 * 60000);
+    });
 });

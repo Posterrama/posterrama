@@ -21,6 +21,7 @@
             pinnedMediaId: null,
             isTransitioning: false,
             posterToken: 0,
+            loadedPoster: null, // Address of the last small poster that is ready to be shown
             transitionToken: 0,
             loadToken: 0,
             loadingSince: 0,
@@ -65,6 +66,18 @@
         // Quote a URL for use in a CSS url() value
         const cssUrl = url =>
             `url("${String(url).replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+        // Images at the size they are shown on this screen; the poster grows with --content-scale
+        const sized = (url, width, height) =>
+            window.PosterramaCore?.sizedImage
+                ? window.PosterramaCore.sizedImage(url, width, height)
+                : url;
+        const screenImage = url => sized(url, window.innerWidth, window.innerHeight);
+        const smallPoster = url => {
+            const scale = parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
+            );
+            return sized(url, 270 * (scale || 1));
+        };
         const isUsableUrl = url => !!url && url !== 'null' && url !== 'undefined';
         // Small helpers for DOM access
         const $ = sel => document.getElementById(sel);
@@ -114,7 +127,10 @@
                 if (!poster) return;
                 // Ignore a slow full-size image once another poster has been requested
                 const token = ++_state.posterToken;
-                if (url) {
+                if (url && _state.loadedPoster === smallPoster(url)) {
+                    poster.style.backgroundImage = cssUrl(_state.loadedPoster);
+                    poster.style.filter = 'none';
+                } else if (url) {
                     // PROGRESSIVE LOADING: Show thumbnail first for instant feedback
                     const thumbUrl = url.includes('?')
                         ? `${url}&quality=30&width=400`
@@ -128,7 +144,7 @@
                     const fullImg = new Image();
                     fullImg.onload = () => {
                         if (token !== _state.posterToken) return;
-                        poster.style.backgroundImage = cssUrl(url);
+                        poster.style.backgroundImage = cssUrl(fullImg.src);
                         poster.style.filter = 'none';
                     };
                     fullImg.onerror = () => {
@@ -136,7 +152,7 @@
                         // Keep thumbnail, remove blur
                         poster.style.filter = 'none';
                     };
-                    fullImg.src = url;
+                    fullImg.src = smallPoster(url);
                 } else {
                     poster.style.backgroundImage = '';
                 }
@@ -244,7 +260,10 @@
                 const posterVisible = window.appConfig?.showPoster !== false;
                 // Title and tagline
                 setText('title', item?.title || '');
-                setText('tagline', item?.tagline || '');
+                setText(
+                    'tagline',
+                    window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
+                );
                 setText('year', item?.year ? String(item.year) : '');
                 setText('rating', formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');
@@ -782,7 +801,8 @@
                     const intervalMs = getIntervalMs();
                     _state.cycleTimer = setInterval(() => {
                         try {
-                            if (_state.paused || _state.isPinned) return;
+                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff)
+                                return;
                             api.showNextBackground();
                         } catch (_) {
                             /* noop */
@@ -835,11 +855,12 @@
                 if (slot === _state.syncedSlot) return;
                 const position = syncedPosition(slot);
                 if (position === -1) return;
+                const own = window.PosterramaCore.ownPosterAt?.(slot);
 
                 // Load the image now, so it is there on time
-                const item = window.mediaQueue[_state.order[position]];
+                const item = own || window.mediaQueue[_state.order[position]];
                 const url = [item.backgroundUrl, item.posterUrl].find(isUsableUrl);
-                if (url) new Image().src = url;
+                if (url) new Image().src = screenImage(url);
 
                 // This change replaces the one of our own timer
                 clearInterval(_state.cycleTimer);
@@ -849,6 +870,7 @@
                     if (!_state.started) return;
                     api.startCycler();
                     if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                    if (own) return showOwn(own, () => api.showNextBackground({ forceNext: true }));
                     // The list can have been replaced in the meantime
                     const target = syncedPosition(slot);
                     if (target === -1) return;
@@ -901,13 +923,24 @@
                     const total = items.length;
                     if (total === 0) return; // nothing to do
 
+                    // Once every so many titles a picture of the owner. When it cannot be loaded
+                    // the next title comes instead.
+                    const forward = !opts.keepIndex && !opts.retry && (opts.step || 1) > 0;
+                    const own = forward && window.PosterramaCore.nextOwnPoster?.();
+                    if (own) {
+                        showOwn(own, () => api.showNextBackground(opts));
+                        return;
+                    }
+
                     // Pick the item to show, skipping items without a background image
                     const step = opts.step || (opts.keepIndex ? 0 : 1);
                     const itemAt = i =>
                         items[_state.order && _state.order.length === total ? _state.order[i] : i];
                     const wrap = i => ((i % total) + total) % total;
+                    // The title before an own poster is still the current one
+                    const back = step < 0 && window.PosterramaCore.isOwnPosterShown?.();
                     const startIdx = step
-                        ? wrap(_state.idx + step)
+                        ? wrap(_state.idx + (back ? 0 : step))
                         : Math.max(0, Math.min(_state.idx, total - 1));
                     let nextUrl = null;
                     for (const field of ['backgroundUrl', 'posterUrl']) {
@@ -1025,7 +1058,7 @@
                     const loadToken = ++_state.loadToken;
                     _state.loadingSince = Date.now();
                     const img = new Image();
-                    img.onerror = () => {
+                    const skip = () => {
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
                         // Broken image: move on to the next item, but do not loop endlessly
@@ -1039,10 +1072,11 @@
                             });
                         }
                     };
-                    img.onload = () => {
+                    const show = () => {
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
+                        window.PosterramaCore.hideOwnPoster?.();
                         const transitionToken = ++_state.transitionToken;
                         const isCurrent = () => transitionToken === _state.transitionToken;
                         // Choose inactive/active layers from globals if present
@@ -1070,7 +1104,7 @@
                             resetLayer(inactive);
 
                             // Prepare inactive background
-                            inactive.style.backgroundImage = cssUrl(nextUrl);
+                            inactive.style.backgroundImage = cssUrl(screenImage(nextUrl));
 
                             // Fast path: first paint or forced immediate
                             if (opts.immediate) {
@@ -1277,7 +1311,26 @@
                             /* noop */
                         }
                     };
-                    img.src = nextUrl;
+                    img.onerror = skip;
+                    img.onload = async () => {
+                        // The small poster changes at the same moment, so it has to be there too.
+                        // The first time it may follow later: there is nothing on screen yet.
+                        const url =
+                            window.appConfig?.showPoster !== false && nextItem?.posterUrl
+                                ? smallPoster(nextItem.posterUrl)
+                                : null;
+                        if (url && $('poster')?.style.backgroundImage) {
+                            const stop = new AbortController();
+                            const timer = setTimeout(() => stop.abort(), 15000);
+                            const loaded = await window.PosterramaCore.loadImage(url, stop.signal);
+                            clearTimeout(timer);
+                            if (loadToken !== _state.loadToken) return;
+                            if (!loaded) return skip();
+                            _state.loadedPoster = url;
+                        }
+                        show();
+                    };
+                    img.src = screenImage(nextUrl);
                 } catch (_) {
                     /* noop */
                 }
@@ -1322,13 +1375,22 @@
                     try {
                         const uiScaling = window.appConfig?.uiScaling || {};
                         // The global scale multiplies the one of each element
+                        // and everything grows with a screen above 1920x1080, also when it is upright
+                        const { innerWidth: w, innerHeight: h } = window;
+                        const screenScale = Math.max(
+                            1,
+                            Math.min(Math.max(w, h) / 1920, Math.min(w, h) / 1080)
+                        );
                         const scaleOf = key =>
-                            ((uiScaling[key] || 100) / 100) * ((uiScaling.global || 100) / 100);
+                            screenScale *
+                            ((uiScaling[key] || 100) / 100) *
+                            ((uiScaling.global || 100) / 100);
                         const contentScale = scaleOf('content');
                         const clearlogoScale = scaleOf('clearlogo');
                         const clockScale = scaleOf('clock');
 
                         const root = document.documentElement;
+                        root.style.setProperty('--screen-scale', String(screenScale));
 
                         // Apply content scale via CSS variable (used by #info-container and #poster-wrapper)
                         root.style.setProperty('--content-scale', String(contentScale));
@@ -1559,6 +1621,21 @@
             },
         };
 
+        // A picture of the owner between the titles; what is behind it stays as it was
+        async function showOwn(item, otherwise) {
+            const token = ++_state.loadToken;
+            const wanted = () => token === _state.loadToken;
+            _state.loadingSince = Date.now();
+            const shown = await window.PosterramaCore.showOwnPoster(item, wanted);
+            if (!wanted()) return;
+            _state.loadingSince = 0;
+            if (!shown) return otherwise?.();
+            window.__posterramaCurrentMedia = item;
+            window.__posterramaCurrentMediaId = item.id;
+            window.__posterramaPaused = !!_state.paused;
+            triggerLiveBeat();
+        }
+
         function getIntervalMs() {
             return Math.max(
                 5000,
@@ -1632,6 +1709,7 @@
 
         // Attach to window; only on the screensaver page we actually use it, on others wrappers will no-op
         window.PosterramaScreensaver = api;
+        window.addEventListener('resize', () => _state.started && api.ensureVisibility());
 
         // Listen for settingsUpdated event from core.js (preview mode, WebSocket, BroadcastChannel, etc.)
         try {

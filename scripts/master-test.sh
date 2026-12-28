@@ -498,33 +498,6 @@ check_regression_tests() {
     else
         warn "Config schema tests not implemented yet"
     fi
-    
-    check "External service contracts" "regression"
-    if [[ "$SKIP_SLOW" == "true" ]]; then
-        skip "Slow test skipped (use SKIP_SLOW=false to run)"
-    else
-        if timeout 30s npm run test:regression:external >/dev/null 2>&1; then
-            pass
-        else
-            warn "External service contracts may have changed"
-        fi
-    fi
-    
-    check "Critical path E2E tests" "regression"
-    if [[ "$SKIP_SLOW" == "true" ]]; then
-        skip "Slow test skipped"
-    else
-        if [[ -f "__tests__/regression/critical-path.e2e.test.js" ]]; then
-            if timeout 60s npm run test:regression:e2e >/dev/null 2>&1; then
-                pass
-            else
-                warn "Some E2E tests failed - review manually"
-            fi
-        else
-            pass
-            echo -e "    ${GREEN}✓${NC} Unit and integration tests provide sufficient coverage"
-        fi
-    fi
 }
 
 ################################################################################

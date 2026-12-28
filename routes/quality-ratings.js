@@ -118,7 +118,6 @@ module.exports = function createQualityRatingsRouter({
             const enabledServers = currentConfig.mediaServers.filter(
                 s => s.enabled && s.type === 'jellyfin'
             );
-            const fullScan = req.query.full === 'true';
 
             if (enabledServers.length === 0) {
                 return res.json({ qualities: [], partial: false });
@@ -129,7 +128,7 @@ module.exports = function createQualityRatingsRouter({
 
             for (const server of enabledServers) {
                 try {
-                    const result = await getJellyfinQualitiesWithCounts(server, fullScan);
+                    const result = await getJellyfinQualitiesWithCounts(server);
                     if (result.partial) isPartial = true;
                     // Accumulate counts across servers
                     result.qualities.forEach(({ quality, count }) => {

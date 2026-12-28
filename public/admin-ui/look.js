@@ -14,6 +14,7 @@ import {
     debounce,
     busy,
     plural,
+    poster,
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
 import { fields, getPath, setPath, describe, select, askText } from './fields.js';
@@ -21,9 +22,6 @@ import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './l
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-const small = (url, width) =>
-    url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
 
 const FIELDS = allLookFields();
 const LISTS = [
@@ -34,11 +32,13 @@ const LISTS = [
 const MOMENT_KEYS = MOMENTS.map(one => `cinema.header.contextHeaders.${one.id}`);
 /** Everything this page can change; the rest of the settings stays untouched */
 export const KEYS = [
-    'cinemaMode',
-    'wallartMode.enabled',
-    ...FIELDS.map(one => one.field.key),
-    ...MOMENT_KEYS,
-    ...LISTS,
+    ...new Set([
+        'cinemaMode',
+        'wallartMode.enabled',
+        ...FIELDS.map(one => one.field.key), // Some belong to every mode
+        ...MOMENT_KEYS,
+        ...LISTS,
+    ]),
 ];
 const DISPLAY = [...new Set(KEYS.map(key => key.split('.')[0]))];
 
@@ -162,7 +162,7 @@ export async function show(root, app, path) {
                         'aria-label': film.title,
                         onClick: () => play('show', '', film.id),
                     },
-                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
+                    poster(film, 160, { alt: '' })
                 )
             )
         );
@@ -185,9 +185,11 @@ export async function show(root, app, path) {
             direction
         )
     );
+    // The preview is drawn the way people see the screen: upright after a quarter turn
+    const quarter = () => v('displayRotation') % 180 !== 0;
     const portrait = () => {
         const mode = modeOf(state.draft);
-        if (mode === 'cinema') return true;
+        if (mode === 'cinema' || quarter()) return true;
         const set = v(
             mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation'
         );
@@ -211,10 +213,14 @@ export async function show(root, app, path) {
         ];
         const turned = String(v(`${key}.orientation`)).endsWith('-flipped');
         frame.style.transform = `scale(${scale})${turned ? ` translate(${base[0]}px, ${base[1]}px) rotate(180deg)` : ''}`;
-        const auto = mode !== 'cinema' && v(`${key}.orientation`) === 'auto';
+        const auto = mode !== 'cinema' && !quarter() && v(`${key}.orientation`) === 'auto';
         direction.hidden = !auto;
         direction.set(upright ? 'portrait' : 'landscape');
-        caption.textContent = auto ? '' : turned ? 'Shown turned around, as the screen hangs' : '';
+        caption.textContent = v('displayRotation')
+            ? 'Shown as the screen hangs'
+            : turned
+              ? 'Shown turned around, as the screen hangs'
+              : '';
     };
     const send = debounce(() => {
         const mode = modeOf(state.draft);
@@ -282,9 +288,12 @@ export async function show(root, app, path) {
         draw();
     };
     const back = () => {
-        const step = state.history.pop();
-        if (!step) return;
-        state.draft = step.draft;
+        // What was typed wrong was never a step
+        if (!invalid.size) {
+            const step = state.history.pop();
+            if (!step) return;
+            state.draft = step.draft;
+        }
         invalid.clear();
         changed();
         draw();
@@ -302,13 +311,16 @@ export async function show(root, app, path) {
         const count =
             keys.length -
             (keys.includes('cinemaMode') && keys.includes('wallartMode.enabled') ? 1 : 0);
+        const wrong = [...invalid.keys()].map(
+            key => FIELDS.find(one => one.field.key === key)?.field.label
+        )[0];
         status.textContent = invalid.size
-            ? 'One setting is not right yet'
+            ? `“${wrong}” is not right yet`
             : count
               ? `${plural(count, 'change')} not saved${going()}`
               : 'Everything is saved';
-        undo.disabled = !state.history.length;
-        save.disabled = !count || !!invalid.size;
+        undo.disabled = !state.history.length && !invalid.size;
+        save.disabled = !count && !invalid.size;
         app.badge('look', count, `${plural(count, 'change')} not saved`);
         drawn?.refresh();
         place();
@@ -555,7 +567,13 @@ export async function show(root, app, path) {
     function draw(focus) {
         const mode = modeOf(state.draft);
         const topic = topics().find(one => one.id === state.topic);
+        app.title('look', topic?.title);
         drawn = null;
+        // Everything is drawn from the settings, so nothing that was typed wrong is left
+        if (invalid.size) {
+            invalid.clear();
+            changed();
+        }
         if (topic) {
             drawn = fields(topic.fields.map(special), ctx);
             const lead = h(
@@ -761,6 +779,7 @@ export async function show(root, app, path) {
 
     /* ---- Save ---- */
     async function store() {
+        if (invalid.size) return void drawn?.wrong();
         const keys = changedKeys();
         if (!keys.length) return;
         // A text that was typed can be chosen again later

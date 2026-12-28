@@ -5,14 +5,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const { CONFIG_FILE, ENV_FILE } = require('./paths');
 // --- Auto-create .env if missing ---
-const envPath = path.join(__dirname, '..', '.env');
 const exampleEnvPath = path.join(__dirname, '..', 'config.example.env');
-if (!fs.existsSync(envPath)) {
+if (!fs.existsSync(ENV_FILE)) {
     if (fs.existsSync(exampleEnvPath)) {
-        fs.copyFileSync(exampleEnvPath, envPath);
+        fs.copyFileSync(exampleEnvPath, ENV_FILE);
         // The session secret, tokens and password hash end up in this file
-        fs.chmodSync?.(envPath, 0o600);
+        fs.chmodSync?.(ENV_FILE, 0o600);
     } else {
         console.error('[Config] config.example.env is missing, cannot create .env!');
         if (process.env.NODE_ENV !== 'test') {
@@ -21,11 +21,10 @@ if (!fs.existsSync(envPath)) {
     }
 }
 // --- Auto-create config.json if missing ---
-const configPath = path.join(__dirname, '..', 'config.json');
 const exampleConfigPath = path.join(__dirname, '..', 'config.example.json');
-if (!fs.existsSync(configPath)) {
+if (!fs.existsSync(CONFIG_FILE)) {
     if (fs.existsSync(exampleConfigPath)) {
-        fs.copyFileSync(exampleConfigPath, configPath);
+        fs.copyFileSync(exampleConfigPath, CONFIG_FILE);
     } else {
         console.error('[Config] config.example.json is missing, cannot create config.json!');
         if (process.env.NODE_ENV !== 'test') {
@@ -38,6 +37,7 @@ if (!fs.existsSync(configPath)) {
 // (some tests assert console usage).
 const logger = require('../utils/logger');
 const { migrateConfig, removeUnknownProperties } = require('./config-repair');
+const { parseConfig, recoverConfig } = require('./config-recovery');
 
 function envFlag(name) {
     const raw = String(process.env[name] || '')
@@ -134,8 +134,12 @@ function createConfigMaintenanceReport() {
 
 const Ajv = require('ajv');
 // Use example env during tests, real .env otherwise
-const envFileToUse = process.env.NODE_ENV === 'test' ? exampleEnvPath : envPath;
+const envFileToUse = process.env.NODE_ENV === 'test' ? exampleEnvPath : ENV_FILE;
 require('dotenv').config({ path: envFileToUse });
+// Loading this module may come before lib/init.js, which does the same
+if (process.env.NODE_ENV !== 'test') {
+    require('./session-secret').ensureSessionSecret(ENV_FILE);
+}
 
 // --- Schema Validation ---
 // @ts-ignore - Ajv constructor is valid but TypeScript doesn't recognize it from require()
@@ -170,7 +174,7 @@ function safeReadFile(pathStr, { preferMockForConfig = false } = {}) {
     const isFsMocked =
         typeof fs.readFileSync === 'function' &&
         /** @type {any} */ (fs.readFileSync)._isMockFunction;
-    if (preferMockForConfig && isFsMocked && pathStr === configPath) {
+    if (preferMockForConfig && isFsMocked && pathStr === CONFIG_FILE) {
         // Let the test-provided mock supply config.json content
         return fs.readFileSync(pathStr, 'utf-8');
     }
@@ -191,8 +195,13 @@ const validate = ajv.compile(configSchema);
 
 let config;
 try {
-    config = JSON.parse(String(safeReadFile(configPath, { preferMockForConfig: true })));
+    config = parseConfig(String(safeReadFile(CONFIG_FILE, { preferMockForConfig: true })));
 } catch (error) {
+    if (error.damaged && !isTestRun) config = recoverConfig(CONFIG_FILE, error);
+    if (!config) stopWithoutConfig(error);
+}
+
+function stopWithoutConfig(error) {
     console.error('\x1b[31m%s\x1b[0m', 'FATAL ERROR: Could not read or parse config.json.');
     console.error(error.message);
     if (process.env.NODE_ENV !== 'test') {

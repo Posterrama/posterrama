@@ -10,7 +10,7 @@ jest.mock('fs', () => ({
         readFile: jest.fn(),
         writeFile: jest.fn(),
         unlink: jest.fn(),
-        rmdir: jest.fn(),
+        rm: jest.fn(),
         copyFile: jest.fn(),
     },
     existsSync: jest.fn().mockReturnValue(true),
@@ -45,7 +45,7 @@ describe('AutoUpdater - Filesystem Operations', () => {
         fs.readFile.mockResolvedValue('{}');
         fs.writeFile.mockResolvedValue();
         fs.unlink.mockResolvedValue();
-        fs.rmdir.mockResolvedValue();
+        fs.rm.mockResolvedValue();
         fs.copyFile.mockResolvedValue();
 
         delete require.cache[require.resolve('../../utils/updater')];
@@ -110,12 +110,10 @@ describe('AutoUpdater - Filesystem Operations', () => {
         test('should cleanup temp directory', async () => {
             // Mock temp directory exists and cleanup
             fs.access.mockResolvedValueOnce(); // temp dir exists
-            fs.rmdir.mockResolvedValue();
 
             await AutoUpdater.cleanup();
 
-            // Should attempt to clean temp directory
-            expect(fs.access).toHaveBeenCalled();
+            expect(fs.rm).toHaveBeenCalledWith(AutoUpdater.tempDir, expect.anything());
         });
     });
 
@@ -162,41 +160,6 @@ describe('AutoUpdater - Filesystem Operations', () => {
             const backups = await AutoUpdater.listBackups();
 
             expect(backups).toEqual([]);
-        });
-    });
-
-    describe('cleanupOldBackups', () => {
-        test('should cleanup old backups', async () => {
-            const mockBackups = Array.from({ length: 8 }, (_, i) => ({
-                name: `backup-${i}`,
-                path: `backups/backup-${i}`,
-                date: new Date(2023, 0, i + 1),
-            }));
-
-            jest.spyOn(AutoUpdater, 'listBackups').mockResolvedValue(mockBackups);
-            jest.spyOn(fs, 'rmdir').mockImplementation(() => Promise.resolve());
-
-            await AutoUpdater.cleanupOldBackups(5);
-
-            expect(fs.rmdir).toHaveBeenCalledTimes(3); // Remove 3 oldest backups
-        });
-
-        test('should handle rmdir errors gracefully', async () => {
-            const mockBackups = [
-                {
-                    name: 'backup-1',
-                    path: 'backups/backup-1',
-                    timestamp: '2023-01-01T00:00:00.000Z',
-                },
-            ];
-
-            jest.spyOn(AutoUpdater, 'listBackups').mockResolvedValue(mockBackups);
-            fs.rmdir.mockRejectedValue(new Error('Directory not empty'));
-
-            // Should not throw - cleanup is best effort and returns result
-            const result = await AutoUpdater.cleanupOldBackups(0);
-            expect(result).toHaveProperty('deleted');
-            expect(result).toHaveProperty('kept');
         });
     });
 });

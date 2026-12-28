@@ -1,10 +1,8 @@
 const fs = require('fs');
-const path = require('path');
+const { CONFIG_FILE } = require('../config/paths');
 const ipaddr = require('ipaddr.js');
 const logger = require('../utils/logger');
 const loggableUrl = require('./loggableUrl');
-
-const CFG_PATH = path.join(__dirname, '..', 'config.json');
 
 /**
  * Parse an IP or CIDR entry. Returns a predicate fn(ip: string)=>boolean.
@@ -53,7 +51,7 @@ function buildMatcher(entry) {
 
 async function loadAllowListFromDisk() {
     try {
-        const raw = await fs.promises.readFile(CFG_PATH, 'utf8');
+        const raw = await fs.promises.readFile(CONFIG_FILE, 'utf8');
         const cfg = JSON.parse(raw);
         const list = cfg?.deviceMgmt?.bypass?.ipAllowList;
         if (Array.isArray(list)) return list.filter(x => typeof x === 'string');
@@ -73,7 +71,7 @@ function seedAllowListFromConfigModule() {
     try {
         // Prefer the module cache (server.js requires config.json early), avoiding extra disk IO.
         // This runs at module init/startup, not on request path.
-        const cfg = require('../config.json');
+        const cfg = require(CONFIG_FILE);
         const list = cfg?.deviceMgmt?.bypass?.ipAllowList;
         if (Array.isArray(list)) {
             matchers = list.filter(x => typeof x === 'string').map(buildMatcher);

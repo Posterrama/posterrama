@@ -1,11 +1,14 @@
 // Utilities for managing configuration backups (create/list/cleanup/restore) and schedule
 const fsp = require('fs').promises;
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const { auditLog } = require('./auditLogger');
+const { FILE_MODE, restrictFile } = require('./privateFiles');
+const fileLocks = require('./fileLocks');
 
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
-    : path.join(__dirname, '..');
+    : DATA_DIR;
 const BACKUP_DIR = path.join(ROOT, 'backups', 'config');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 
@@ -71,6 +74,7 @@ async function createBackup(options = {}) {
         const dst = path.join(dir, name);
         await ensureDir(path.dirname(dst));
         await fsp.copyFile(src, dst);
+        await restrictFile(dst);
         files.push({ name, size: st.size });
     }
     const meta = {
@@ -83,7 +87,10 @@ async function createBackup(options = {}) {
     // Remove undefined fields for cleaner JSON
     if (meta.label === undefined) delete meta.label;
     if (meta.note === undefined) delete meta.note;
-    await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8');
+    await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2), {
+        encoding: 'utf8',
+        mode: FILE_MODE,
+    });
 
     // Audit log
     auditLog(
@@ -208,6 +215,12 @@ async function assertUsableConfig(file) {
 }
 
 async function restoreFile(backupId, fileName, auditContext) {
+    const lock = { 'config.json': fileLocks.configFile, '.env': fileLocks.envFile }[fileName];
+    const restore = () => restoreFileNow(backupId, fileName, auditContext);
+    return lock ? lock.run(restore) : restore();
+}
+
+async function restoreFileNow(backupId, fileName, auditContext) {
     if (!FILE_WHITELIST.includes(fileName)) {
         throw new Error('File not allowed');
     }
@@ -225,11 +238,13 @@ async function restoreFile(backupId, fileName, auditContext) {
         await ensureDir(safedir);
         try {
             await fsp.copyFile(dst, path.join(safedir, fileName));
+            await restrictFile(path.join(safedir, fileName));
         } catch (_) {
             /* ignore safety copy failure */
         }
     }
     await fsp.copyFile(src, dst);
+    await restrictFile(dst);
 
     auditLog('backup.restored', { backupId, fileName }, auditContext);
 
@@ -278,7 +293,10 @@ async function updateBackupMetadata(backupId, updates = {}) {
         }
     }
 
-    await fsp.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+    await fsp.writeFile(metaPath, JSON.stringify(meta, null, 2), {
+        encoding: 'utf8',
+        mode: FILE_MODE,
+    });
     return meta;
 }
 
@@ -299,6 +317,10 @@ async function readScheduleConfig() {
 }
 
 async function writeScheduleConfig(cfg) {
+    return fileLocks.configFile.run(() => writeScheduleConfigNow(cfg));
+}
+
+async function writeScheduleConfigNow(cfg) {
     if (cfg?.time && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cfg.time)) {
         throw new Error('time must be between 00:00 and 23:59');
     }
@@ -337,7 +359,10 @@ async function writeScheduleConfig(cfg) {
     config.backups = backupConfig;
     const tempFile = `${CONFIG_FILE}.${process.pid}.${Date.now()}.tmp`;
     try {
-        await fsp.writeFile(tempFile, JSON.stringify(config, null, 2), 'utf8');
+        await fsp.writeFile(tempFile, JSON.stringify(config, null, 2), {
+            encoding: 'utf8',
+            mode: FILE_MODE,
+        });
         await fsp.rename(tempFile, CONFIG_FILE);
     } catch (error) {
         await fsp.rm(tempFile, { force: true }).catch(() => {});

@@ -1,7 +1,9 @@
 const winston = require('winston');
+const { logTime } = require('./logTime');
 const Transport = require('winston-transport');
 const { EventEmitter } = require('events');
 const path = require('path');
+const { DATA_DIR } = require('../config/paths');
 const fs = require('fs');
 const fsp = fs.promises;
 
@@ -10,7 +12,7 @@ const fsp = fs.promises;
 const events = new EventEmitter();
 
 // Logs directory path
-const logsDir = path.join(__dirname, '..', 'logs');
+const logsDir = path.join(DATA_DIR, 'logs');
 
 let logsDirReadyPromise = null;
 function ensureLogsDirReady() {
@@ -70,22 +72,6 @@ function scheduleDiskLogging(inst) {
         });
 }
 
-let cachedClockTimezone = null;
-function getClockTimezone() {
-    if (cachedClockTimezone != null) return cachedClockTimezone;
-    try {
-        const config = require('../config.json');
-        cachedClockTimezone = config.clockTimezone || 'auto';
-        return cachedClockTimezone;
-    } catch (e) {
-        cachedClockTimezone = 'auto';
-        return cachedClockTimezone;
-    }
-}
-
-// Preload once so the first request log doesn't pay sync IO.
-getClockTimezone();
-
 // Redaction patterns (case-insensitive) for sensitive tokens/keys
 const REDACTION_PATTERNS = [
     /X-Plex-Token=([A-Za-z0-9]+)/gi,
@@ -130,33 +116,13 @@ const formatMessage = winston.format(info => {
     return info;
 });
 
-function buildTimestampFormat() {
-    return winston.format.timestamp({
-        format: () => {
-            try {
-                const timezone = getClockTimezone();
-                const baseOpts = {
-                    hour12: false,
-                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                };
-                if (timezone !== 'auto') baseOpts.timeZone = timezone;
-                return new Date().toLocaleString('sv-SE', baseOpts);
-            } catch (e) {
-                return new Date().toLocaleString('sv-SE', {
-                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                    hour12: false,
-                });
-            }
-        },
-    });
-}
-
 function buildBaseFormat() {
     return winston.format.combine(
-        formatMessage(),
-        buildTimestampFormat(),
-        winston.format.errors({ stack: true }),
+        // First: it adds the details of the call again, which would undo what comes after it
         winston.format.splat(),
+        formatMessage(),
+        winston.format.timestamp({ format: () => logTime() }),
+        winston.format.errors({ stack: true }),
         winston.format.json()
     );
 }
@@ -173,8 +139,8 @@ function createMemoryTransport(inst) {
                 this.emit('logged', info);
             });
             try {
-                // Use existing timestamp from Winston format (locale time), or fallback to ISO
-                const timestamp = info.timestamp || new Date().toISOString();
+                // Use existing timestamp from Winston format
+                const timestamp = info.timestamp || logTime();
                 const entry = {
                     timestamp,
                     level: (info.level || '').toUpperCase(),
