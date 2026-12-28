@@ -79,3 +79,9 @@ body.wallart-mode #branding-container {
 [data-layout-variant='classic'][data-classic-soft-tiles='true'] .wallart-poster-item img {
     border-radius: 5px;
 }
+
+/* A picture of the owner can have any shape: always show all of it */
+img[src*='/own-posters/'] {
+    object-fit: contain !important;
+    background: #000 !important;
+}

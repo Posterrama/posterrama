@@ -23,6 +23,7 @@
         density: 'high',
         posterQueue: [],
         allPosters: [],
+        placed: null, // Own posters used so far, while the wall is being filled
         boost: 0, // Extra distance to scroll quickly after "next" (pixels)
         animationFrame: null,
         lastTime: 0,
@@ -47,7 +48,9 @@
         state.isActive = true;
 
         // Create layer containers
+        state.placed = [];
         createLayers();
+        state.placed = null;
 
         // Start animation loop
         startScrolling();
@@ -278,6 +281,14 @@
      */
     function getNextPoster(visiblePosters = new Set()) {
         if (state.allPosters.length === 0) return null;
+        const own = window.PosterramaCore?.ownPosterForWall?.([
+            ...visiblePosters,
+            ...(state.placed || []),
+        ]);
+        if (own) {
+            state.placed?.push(own.posterUrl);
+            return own;
+        }
 
         if (state.posterQueue.length === 0) {
             state.posterQueue = shuffleArray(state.allPosters);

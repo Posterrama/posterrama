@@ -3238,7 +3238,20 @@
 
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
+    /** A picture of the owner between the titles; what is behind it stays as it was */
+    async function showOwnPoster(item) {
+        const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
+        if (!shown || pendingUpdate) return shown;
+        createTrailerOverlay(null);
+        window.__posterramaCurrentMediaId = item.id;
+        window.__posterramaCurrentMedia = { ...item, mediaId: item.id };
+        triggerLiveBeat();
+        return true;
+    }
+
     async function performCinemaDisplayUpdate(media, updateId = 0) {
+        if (media?.ownPoster) return showOwnPoster(media);
+
         debug(`Cinema Update #${updateId} PERFORMING UPDATE`, {
             title: media?.title,
             key: media?.key,
@@ -3255,6 +3268,7 @@
 
         // Store current media for live config updates
         currentMedia = media;
+        window.PosterramaCore?.hideOwnPoster?.();
 
         // Expose current media globally for device heartbeat system
         if (typeof window !== 'undefined' && media) {
@@ -4253,6 +4267,13 @@
                 return;
             }
 
+            const own = window.PosterramaCore?.nextOwnPoster?.();
+            if (own) {
+                log('Showing an own poster', { title: own.title });
+                updateCinemaDisplay(own);
+                return;
+            }
+
             // Randomize starting position on first poster
             if (isFirstPoster) {
                 currentMediaIndex = Math.floor(Math.random() * mediaQueue.length);
@@ -4294,7 +4315,9 @@
                 return;
             }
 
-            currentMediaIndex = (currentMediaIndex - 1 + mediaQueue.length) % mediaQueue.length;
+            // The title before an own poster is still the current one
+            const back = window.PosterramaCore?.isOwnPosterShown?.() ? 0 : 1;
+            currentMediaIndex = (currentMediaIndex - back + mediaQueue.length) % mediaQueue.length;
             const prevMedia = mediaQueue[currentMediaIndex];
 
             debug('showPreviousPoster called', {
