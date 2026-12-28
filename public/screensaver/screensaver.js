@@ -1357,13 +1357,22 @@
                     try {
                         const uiScaling = window.appConfig?.uiScaling || {};
                         // The global scale multiplies the one of each element
+                        // and everything grows with a screen above 1920x1080, also when it is upright
+                        const { innerWidth: w, innerHeight: h } = window;
+                        const screenScale = Math.max(
+                            1,
+                            Math.min(Math.max(w, h) / 1920, Math.min(w, h) / 1080)
+                        );
                         const scaleOf = key =>
-                            ((uiScaling[key] || 100) / 100) * ((uiScaling.global || 100) / 100);
+                            screenScale *
+                            ((uiScaling[key] || 100) / 100) *
+                            ((uiScaling.global || 100) / 100);
                         const contentScale = scaleOf('content');
                         const clearlogoScale = scaleOf('clearlogo');
                         const clockScale = scaleOf('clock');
 
                         const root = document.documentElement;
+                        root.style.setProperty('--screen-scale', String(screenScale));
 
                         // Apply content scale via CSS variable (used by #info-container and #poster-wrapper)
                         root.style.setProperty('--content-scale', String(contentScale));
@@ -1667,6 +1676,7 @@
 
         // Attach to window; only on the screensaver page we actually use it, on others wrappers will no-op
         window.PosterramaScreensaver = api;
+        window.addEventListener('resize', () => _state.started && api.ensureVisibility());
 
         // Listen for settingsUpdated event from core.js (preview mode, WebSocket, BroadcastChannel, etc.)
         try {

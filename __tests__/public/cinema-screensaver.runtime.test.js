@@ -397,6 +397,21 @@ describe('cinema', () => {
         });
     });
 
+    test('the starfield has no more pixels at 4K than at 1080p', async () => {
+        const size = async (width, height) => {
+            await startCinema({ background: { mode: 'starfield' } }, () => {
+                win.innerWidth = width;
+                win.innerHeight = height;
+            });
+            const { width: w, height: h } = win.document.getElementById('cinema-starfield');
+            return [w, h];
+        };
+        expect(await size(1920, 1080)).toEqual([1920, 1080]);
+        expect(await size(1366, 768)).toEqual([1366, 768]);
+        expect(await size(3840, 2160)).toEqual([1920, 1080]);
+        expect(await size(2160, 3840)).toEqual([1080, 1920]);
+    });
+
     test('a Material icon is only shown once its font works', async () => {
         const specs = { iconSet: 'material', style: 'icons-text' };
         media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
@@ -648,11 +663,69 @@ describe('screensaver', () => {
             expect(scale('--clearlogo-scale')).toBe('2');
         });
 
+        test.each([
+            [1366, 768, 1],
+            [1920, 1080, 1],
+            [2560, 1080, 1],
+            [3840, 2160, 2],
+            [2160, 3840, 2],
+        ])('on a screen of %ix%i everything is %i times as large', async (width, height, times) => {
+            await startScreen({ uiScaling: { content: 150 } });
+            win.innerWidth = width;
+            win.innerHeight = height;
+            win.dispatchEvent(new win.Event('resize'));
+            const scale = name => Number(win.document.documentElement.style.getPropertyValue(name));
+            expect(scale('--screen-scale')).toBe(times);
+            expect(scale('--content-scale')).toBe(1.5 * times);
+            expect(scale('--clock-scale')).toBe(times);
+        });
+
         test('the 12-hour clock says AM or PM', async () => {
             await startScreen({ clockFormat: '12h' });
             expect(el('time-ampm').textContent).toMatch(/^[AP]M$/);
             await startScreen({ clockFormat: '24h' });
             expect(el('time-ampm').textContent).toBe('');
+        });
+    });
+
+    describe('keeping the screen on', () => {
+        const open = async (mode, request) => {
+            createPage(mode, '', {});
+            Object.defineProperty(win.document, 'visibilityState', {
+                configurable: true,
+                value: 'visible',
+            });
+            if (request) win.navigator.wakeLock = { request };
+            // The browser itself says that the page is ready
+            await jest.advanceTimersByTimeAsync(10);
+        };
+        const visibility = value => {
+            Object.defineProperty(win.document, 'visibilityState', { configurable: true, value });
+            win.document.dispatchEvent(new win.Event('visibilitychange'));
+        };
+
+        test.each(['cinema', 'screensaver', 'wallart'])(
+            '%s asks for it again when it is back',
+            async mode => {
+                const request = jest.fn(async () => ({}));
+                await open(mode, request);
+                expect(request).toHaveBeenCalledTimes(1);
+                visibility('hidden');
+                expect(request).toHaveBeenCalledTimes(1);
+                visibility('visible');
+                expect(request).toHaveBeenCalledTimes(2);
+            }
+        );
+
+        test('other pages do not, and a refusal or old browser is no problem', async () => {
+            const request = jest.fn(async () => {
+                throw new Error('NotAllowedError');
+            });
+            await open('admin', request);
+            expect(request).not.toHaveBeenCalled();
+            await open('cinema', request);
+            expect(request).toHaveBeenCalledTimes(1);
+            await open('cinema');
         });
     });
 

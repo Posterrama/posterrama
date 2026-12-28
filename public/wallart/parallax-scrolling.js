@@ -160,9 +160,11 @@
             justify-content: center;
         `;
 
-        // Posters are shown small, so load thumbnails instead of the originals
-        const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
-        const imageWidth = posterWidth * scale * pixelRatio > 450 ? 600 : 400;
+        // Posters are shown small, so load thumbnails instead of the originals. What is nearer than
+        // the screen looks larger.
+        const perspective = parseInt(state.config.perspective) || 1000;
+        const nearness = perspective / Math.max(perspective - translateZ, perspective / 4);
+        const imageWidth = posterWidth * scale * nearness;
 
         // Fill layer with calculated poster count
         console.log(
@@ -202,7 +204,9 @@
 
     // Our own image proxy can deliver a thumbnail, other URLs are used as they are
     function thumbnailUrl(url, width) {
-        return url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+        return window.PosterramaCore?.sizedImage
+            ? window.PosterramaCore.sizedImage(url, width)
+            : url;
     }
 
     function setPosterImage(img, poster, width) {

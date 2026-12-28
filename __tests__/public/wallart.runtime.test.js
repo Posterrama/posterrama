@@ -129,13 +129,13 @@ describe('wallart start', () => {
     });
 });
 
-describe('image sizes', () => {
-    const withCore = options => {
-        createPage(options);
-        win.fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
-        win.eval(read('core.js'));
-    };
+const withCore = options => {
+    createPage(options);
+    win.fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
+    win.eval(read('core.js'));
+};
 
+describe('image sizes', () => {
     test('a tile gets a poster of its own size, a larger tile a larger one', () => {
         withCore();
         let width = 194;
@@ -322,7 +322,7 @@ describe('parallax depth', () => {
     const offset = () => Number(/translateY\(-?([\d.]+)px\)/.exec(layers()[0].style.transform)[1]);
 
     test('works with a single layer and requests thumbnails', () => {
-        createPage({ wallartMode });
+        withCore({ wallartMode });
         start();
         expect(layers()).toHaveLength(1);
         expect(layers()[0].style.transform).not.toContain('NaN');

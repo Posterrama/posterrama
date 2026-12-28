@@ -2654,8 +2654,11 @@
 
             // Initialize stars
             starfieldResize = () => {
-                starfieldCanvas.width = window.innerWidth;
-                starfieldCanvas.height = window.innerHeight;
+                // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
+                const { innerWidth: w, innerHeight: h } = window;
+                const scale = Math.min(1, Math.sqrt((1920 * 1080) / (w * h)));
+                starfieldCanvas.width = Math.round(w * scale);
+                starfieldCanvas.height = Math.round(h * scale);
                 initStars();
                 if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
                 animateStarfield();

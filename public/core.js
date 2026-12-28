@@ -127,6 +127,25 @@
         return data && Array.isArray(data.results) ? data.results : null;
     };
 
+    // ----- Keep the screen on -----
+    // Browsers only offer this on a secure address (https or localhost). They end it when the page
+    // is hidden, and may refuse it, for instance to save the battery; then nothing changes.
+    async function keepScreenOn() {
+        if (document.visibilityState !== 'visible' || Core.isPreviewMode()) return;
+        try {
+            await navigator.wakeLock?.request('screen');
+        } catch (_) {
+            /* the screen follows the settings of the device */
+        }
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!['cinema', 'screensaver', 'wallart'].includes(document.body.dataset.mode)) return;
+            document.addEventListener('visibilitychange', keepScreenOn);
+            keepScreenOn();
+        });
+    }
+
     // ----- Images -----
     // A few widths only, so that the caches of the server and the browser stay small
     const IMAGE_WIDTHS = [240, 360, 480, 720, 1080, 1440, 1920, 2560, 3840];
