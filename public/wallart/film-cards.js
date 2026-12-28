@@ -8,6 +8,18 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 (function () {
     'use strict';
 
+    // Images at the size they are shown here
+    const sized = (url, width, height) =>
+        window.PosterramaCore?.sizedImage
+            ? window.PosterramaCore.sizedImage(url, width, height)
+            : url;
+    const isPortraitScreen = () => window.innerHeight > window.innerWidth;
+    const screenImage = url =>
+        sized(url, window.innerWidth, window.innerHeight * (isPortraitScreen() ? 0.35 : 1));
+    // Width of one of the tiles at the bottom: five on a portrait screen, else eight
+    const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
+    const tileImage = url => sized(url, tileWidth());
+
     window.FilmCards = {
         _isPreview: false,
         _groupRotationIntervalId: null,
@@ -625,7 +637,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                     const redPhoto = document.createElement('img');
                     redPhoto.className = 'film-card-backdrop';
-                    redPhoto.src = backdropUrl;
+                    redPhoto.src = screenImage(backdropUrl);
                     redPhoto.style.cssText = `
                         width: 100%;
                         height: 285%;
@@ -657,7 +669,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     // Bottom section: Original colors (65%)
                     const originalPhoto = document.createElement('img');
                     originalPhoto.className = 'film-card-backdrop';
-                    originalPhoto.src = backdropUrl;
+                    originalPhoto.src = screenImage(backdropUrl);
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -685,7 +697,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                     const redPhoto = document.createElement('img');
                     redPhoto.className = 'film-card-backdrop';
-                    redPhoto.src = backdropUrl;
+                    redPhoto.src = screenImage(backdropUrl);
                     redPhoto.style.cssText = `
                         width: 250%;
                         height: 100%;
@@ -718,7 +730,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     // Right side: Original colors (60%)
                     const originalPhoto = document.createElement('img');
                     originalPhoto.className = 'film-card-backdrop';
-                    originalPhoto.src = backdropUrl;
+                    originalPhoto.src = screenImage(backdropUrl);
                     originalPhoto.style.cssText = `
                         position: absolute;
                         top: 0;
@@ -929,7 +941,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             // On portrait: positioned centered on dividing line between top and bottom sections
             if ((groupBy === 'actor' || groupBy === 'director') && groupData.photo) {
                 const actorPhoto = document.createElement('img');
-                actorPhoto.src = groupData.photo;
+                actorPhoto.src = sized(groupData.photo, window.innerWidth * 0.24);
                 if (isPortrait) {
                     actorPhoto.style.cssText = `
                         position: absolute;
@@ -1001,7 +1013,8 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             const visiblePosters = postersToShow;
             visiblePosters.forEach((film, idx) => {
                 const posterImg = document.createElement('img');
-                posterImg.src = film.posterUrl || '';
+                posterImg.src = tileImage(film.posterUrl) || '';
+                posterImg.dataset.poster = film.posterUrl || '';
                 posterImg.alt = film.title || '';
 
                 const gapsCount = maxPosters - 1;
@@ -1055,7 +1068,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 const posterImgs = posterGrid.querySelectorAll('img');
                 const ids = new Set();
                 posterImgs.forEach(img => {
-                    const src = img.getAttribute('src'); // As in posterUrl, not resolved
+                    const src = img.dataset.poster; // As in posterUrl, whatever the size
                     if (src) ids.add(src);
                 });
                 return ids;
@@ -1120,7 +1133,8 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                             img.style.transform = 'scale(0.9)';
 
                             setTimeout(() => {
-                                img.src = nextFilm.posterUrl || '';
+                                img.src = preload.src;
+                                img.dataset.poster = nextFilm.posterUrl || '';
                                 img.alt = nextFilm.title || '';
 
                                 setTimeout(() => {
@@ -1130,7 +1144,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                             }, 400);
                         }, idx * 150);
                     };
-                    preload.src = nextFilm.posterUrl || '';
+                    preload.src = tileImage(nextFilm.posterUrl) || '';
                 });
 
                 // Update background to match leftmost (first) poster
@@ -1143,7 +1157,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                             bgImg.style.opacity = '0';
 
                             setTimeout(() => {
-                                bgImg.src = nextFilms[0].backgroundUrl;
+                                bgImg.src = screenImage(nextFilms[0].backgroundUrl);
                                 bgImg.style.opacity = '1';
                             }, 800);
                         }, 600); // Start after first poster transition

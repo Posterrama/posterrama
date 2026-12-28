@@ -14311,6 +14311,36 @@
                             "maxLength": 2048
                         },
                         "description": "Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters."
+                    },
+                    {
+                        "in": "query",
+                        "name": "width",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "Smaller version of about this width, for server+path. Never enlarged. Default is the full size."
+                    },
+                    {
+                        "in": "query",
+                        "name": "height",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "Together with width, the area the image has to cover. Default is 1.5 times the width, as for a poster."
+                    },
+                    {
+                        "in": "query",
+                        "name": "quality",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        },
+                        "description": "Image quality. Below 50 gives a small preview."
                     }
                 ],
                 "responses": {

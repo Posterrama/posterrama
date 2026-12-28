@@ -15,7 +15,7 @@ On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux o
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
 ```
 
-Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser is all it needs. Another system? See the [manual install](#manual-install).
+Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install).
 
 ## Now showing
 

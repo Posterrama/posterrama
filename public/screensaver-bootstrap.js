@@ -126,7 +126,7 @@ async function ensureConfig() {
 }
 
 /**
- * Fetch the media list. Resolves to an empty array while the server is still building it.
+ * Fetch the media list. Resolves to null when the server has no answer (yet).
  */
 async function fetchMediaItems() {
     try {
@@ -163,24 +163,22 @@ async function fetchMediaItems() {
             mode: 'cors',
         });
 
-        if (!res.ok) return [];
-
-        const data = await res.json();
-        return Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+        return await window.PosterramaCore.readMedia(res);
     } catch (err) {
         console.error('[Screensaver] Fetch media failed:', err.message, err.name);
-        return [];
+        return null;
     }
 }
 
 /**
- * Ensure media queue is loaded into window.mediaQueue
+ * Ensure media queue is loaded into window.mediaQueue, however long the server takes.
+ * Resolves to false when there is really nothing to show.
  */
 async function ensureMediaQueue() {
     try {
         if (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) return true;
 
-        const items = await fetchMediaItems();
+        const items = await window.PosterramaCore.waitForServer(fetchMediaItems);
         if (!items.length) return false;
 
         try {
@@ -215,11 +213,11 @@ export async function startScreensaver() {
             /* ignore */
         }
 
-        // Force SW update first
-        await forceServiceWorkerUpdate();
+        // Not waited for: it cannot change this page any more, and hangs when the server does
+        forceServiceWorkerUpdate();
 
         // Load config and media
-        await ensureConfig();
+        await window.PosterramaCore.waitForServer(async () => (await ensureConfig()) || null);
 
         // Apply screensaver orientation from config
         try {
@@ -237,39 +235,22 @@ export async function startScreensaver() {
             // Orientation application is optional
         }
 
-        // Initialize device management (optional)
-        // IMPORTANT: await init() so setup overlay completes before media check
-        try {
-            if (window.PosterramaDevice && window.PosterramaDevice.init) {
-                await window.PosterramaDevice.init(window.appConfig || {});
-            }
-        } catch (_) {
+        // Initialize device management (optional). It can show a card to connect this screen,
+        // with the posters going on behind it.
+        const deviceReady = Promise.resolve(
+            window.PosterramaDevice && window.PosterramaDevice.init
+                ? window.PosterramaDevice.init(window.appConfig || {})
+                : null
+        ).catch(() => {
             // Device init is optional
-        }
+        });
 
         const hasMedia = await ensureMediaQueue();
         if (!hasMedia) {
+            await deviceReady;
             console.log('[Screensaver] No media available, redirecting to no-media page');
             window.location.replace('/no-media.html');
             return;
-        }
-
-        // Preload first poster for better LCP (Largest Contentful Paint)
-        try {
-            if (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) {
-                const firstPoster = window.mediaQueue[0];
-                const posterUrl = firstPoster?.posterUrl || firstPoster?.poster_path;
-
-                if (posterUrl) {
-                    // Create hidden image to trigger browser preload with high priority
-                    const preloadImg = new Image();
-                    preloadImg.fetchPriority = 'high';
-                    preloadImg.src = posterUrl;
-                    // No need to wait - browser will cache it
-                }
-            }
-        } catch (_) {
-            // Preload is optional performance optimization
         }
 
         // Initialize burn-in prevention (loads dynamically if enabled)
@@ -303,7 +284,7 @@ export async function startScreensaver() {
         if (window.PosterramaCore && window.PosterramaCore.startMediaRefresh) {
             window.PosterramaCore.startMediaRefresh(async () => {
                 const items = await fetchMediaItems();
-                if (!items.length) return false;
+                if (!items || !items.length) return false;
                 window.PosterramaScreensaver.updateMediaQueue(items);
                 return true;
             });

@@ -90,14 +90,22 @@ export async function fetchConfig() {
     const headers = getDeviceHeaders();
     // Add cache-busting query parameter
     const url = `/get-config?_t=${Date.now()}`;
-    const response = await fetch(url, {
-        cache: 'no-store',
-        headers,
-    });
-    if (!response.ok) {
-        throw new Error(`Config fetch failed: ${response.status}`);
+    // The display starts after this check, so do not wait for a server that hangs
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(), 10000);
+    try {
+        const response = await fetch(url, {
+            cache: 'no-store',
+            headers,
+            signal: control.signal,
+        });
+        if (!response.ok) {
+            throw new Error(`Config fetch failed: ${response.status}`);
+        }
+        return await response.json();
+    } finally {
+        clearTimeout(timer);
     }
-    return response.json();
 }
 
 /**
@@ -281,6 +289,7 @@ export async function loadPromoOverlayIfEnabled() {
             window.PosterramaCore.loadPromoOverlay(cfg);
         }
     } catch (e) {
-        // Silently ignore promo overlay errors
+        // No answer: look again later
+        setTimeout(loadPromoOverlayIfEnabled, 30000);
     }
 }

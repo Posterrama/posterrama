@@ -46,8 +46,12 @@ function createPage(mode, html, responses) {
     };
     win.fetch = jest.fn(async url => {
         const key = Object.keys(responses).find(k => String(url).includes(k));
-        const { status = 200, body = {} } = key ? responses[key]() : { status: 404 };
+        const answer = key ? responses[key](String(url)) : { status: 404 };
+        const { status = 200, body = {}, wait = 0 } = answer;
+        if (wait) await new Promise(resolve => global.setTimeout(resolve, wait));
         return {
+            url: answer.url || String(url),
+            blob: async () => ({}),
             ok: status >= 200 && status < 300,
             status,
             headers: { get: () => null },
@@ -68,6 +72,17 @@ afterEach(() => {
     if (dom) dom.window.close();
 });
 
+// What the image address of the server answers: the image, late, or its replacement
+let images;
+const image = url => {
+    const [, name] = url.match(/path=\/(\w+)/) || [];
+    if (images.broken.some(start => name.startsWith(start))) return { url: '/fallback-poster.png' };
+    return { wait: images.wait };
+};
+beforeEach(() => {
+    images = { broken: [], wait: 0 };
+});
+
 describe('cinema', () => {
     const cinema = {
         orientation: 'auto',
@@ -79,15 +94,17 @@ describe('cinema', () => {
     let sessions;
     let qr;
 
-    async function startCinema(overrides = {}) {
+    async function startCinema(overrides = {}, prepare = () => {}) {
         const config = { cinemaMode: true, cinema: { ...cinema, ...overrides } };
         createPage('cinema', '<div id="poster-wrapper"><div id="poster"></div></div>', {
             '/get-config': () => ({ body: config }),
             '/get-media': () => media,
             sessions: () => sessions,
             '/api/qr': () => qr,
+            '/image?': image,
         });
         win.appConfig = config;
+        prepare();
         win.eval(read('cinema/cinema-display.js'));
         win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
         await jest.advanceTimersByTimeAsync(1000);
@@ -172,6 +189,74 @@ describe('cinema', () => {
         expect(poster()).toContain('server=Living%20Room');
     });
 
+    describe('while sessions cannot be read', () => {
+        const playing = {
+            body: { sessions: [{ ratingKey: '1', title: 'A', type: 'movie', thumb: '/on-now' }] },
+        };
+        const isPlaying = () => decodeURIComponent(poster()).includes('/on-now');
+        beforeEach(async () => {
+            sessions = playing;
+            await startCinema({ nowPlaying: { enabled: true, updateIntervalSeconds: 15 } });
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(isPlaying()).toBe(true);
+        });
+
+        test('one or two failures do not end Now Playing', async () => {
+            sessions = { status: 500 };
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(isPlaying()).toBe(true);
+            sessions = playing;
+            await jest.advanceTimersByTimeAsync(15000);
+            sessions = { status: 502 };
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(isPlaying()).toBe(true);
+        });
+
+        test('three failures in a row do', async () => {
+            sessions = { status: 500 };
+            await jest.advanceTimersByTimeAsync(50000);
+            expect(isPlaying()).toBe(false);
+        });
+
+        test('an answer without sessions ends it at once', async () => {
+            sessions = { body: { sessions: [] } };
+            await jest.advanceTimersByTimeAsync(17000);
+            expect(isPlaying()).toBe(false);
+        });
+    });
+
+    describe('changing the poster', () => {
+        test('the old one stays until the new one has loaded', async () => {
+            await startCinema();
+            const before = poster();
+            images.wait = 8000;
+            win.__posterramaPlayback.next();
+            await jest.advanceTimersByTimeAsync(7000);
+            expect(poster()).toBe(before);
+            await jest.advanceTimersByTimeAsync(2000);
+            expect(poster()).not.toBe(before);
+            expect(poster()).not.toContain('quality=30');
+        });
+
+        test('posters that cannot be loaded are skipped', async () => {
+            await startCinema();
+            const number = () => Number(poster().match(/\/p(\d)/)[1]);
+            const left = (number() + 1) % 5;
+            images.broken = [0, 1, 2, 3, 4].filter(n => n !== left).map(n => `p${n}`);
+            win.__posterramaPlayback.next();
+            await jest.advanceTimersByTimeAsync(10000);
+            expect(number()).toBe(left);
+        });
+
+        test('is asked for no larger than the screen needs', async () => {
+            await startCinema({}, () => {
+                Object.defineProperty(win, 'innerWidth', { value: 1920 });
+                Object.defineProperty(win, 'innerHeight', { value: 1080 });
+            });
+            expect(poster()).toMatch(/&width=720"?\)$/);
+        });
+    });
+
     test('the timeline border shows the first session once its script has loaded', async () => {
         sessions = {
             body: {
@@ -196,6 +281,154 @@ describe('cinema', () => {
         sessions = { body: { sessions: [] } };
         await jest.advanceTimersByTimeAsync(60000);
         expect(header().textContent).not.toContain('On now');
+    });
+
+    describe('details of a film, as the server gives them', () => {
+        const film = {
+            ...movies(1)[0],
+            runtimeMs: 7560000,
+            audienceRating: 7,
+            rottenTomatoes: { score: 93, icon: 'certified-fresh', originalScore: 9.3 },
+        };
+        const show = async (item, overrides) => {
+            media = { body: [{ ...film, ...item }] };
+            await startCinema(overrides);
+        };
+        const text = selector => win.document.querySelector(selector)?.textContent.trim();
+        const specs = () =>
+            [...win.document.querySelectorAll('.cinema-spec-item')].map(el => el.textContent);
+        const contextHeaders = { enabled: true, certifiedFresh: 'Certified Fresh' };
+
+        test('length in hours and minutes', async () => {
+            await show();
+            expect(text('.runtime')).toBe('2h 6m');
+        });
+
+        test.each([
+            [{ score: 93 }, 7, '93%', true],
+            [{ score: 59 }, 9.6, '59%', false],
+            [null, 95, undefined, false],
+        ])('Rotten Tomatoes %j with audience rating %p', async (rt, audience, badge, acclaimed) => {
+            await show(
+                { rottenTomatoes: rt, audienceRating: audience },
+                {
+                    promotional: { showRating: true, showAwardsBadge: true },
+                    header: { ...cinema.header, contextHeaders },
+                }
+            );
+            expect(text('.cinema-rating-badge .rating-value')).toBe(badge);
+            expect(!!text('.cinema-awards-badge')).toBe(acclaimed);
+            expect(header().textContent.includes('Certified Fresh')).toBe(acclaimed);
+        });
+
+        test.each([
+            [{ aspectRatio: '2.39:1' }, '2.39:1'],
+            [{ aspectRatio: '1.85' }, '1.85:1'],
+            [{ mediaStreams: [{ aspectRatio: 2.35 }] }, '2.35:1'],
+            [{ videoStreams: [{ aspectRatio: 1.78 }] }, '1.78:1'],
+        ])('picture shape of %j', async (item, shown) => {
+            await show(item, { metadata: { specs: { showAspectRatio: true } } });
+            expect(specs()).toContain(shown);
+        });
+
+        test.each([
+            [{ codec: 'truehd', title: 'Dolby TrueHD Atmos 7.1' }, 'Dolby Atmos'],
+            [{ codec: 'truehd', title: 'English' }, 'Dolby TrueHD'],
+            [{ codec: 'eac3', title: 'Dolby Digital Plus Atmos' }, 'Dolby Atmos'],
+            [{ codec: 'dca', codecProfile: 'ma' }, 'DTS-HD MA'],
+            [{ codec: 'dca' }, 'DTS'],
+        ])('sound of %j', async (track, shown) => {
+            await show({ audioTracks: [track] });
+            expect(specs()).toEqual([shown]);
+        });
+    });
+
+    // jsdom has no layout: every line of the footer is 1.5 units high here, as on a real screen
+    describe.each([
+        [1920, 1080],
+        [965, 1137],
+        [1024, 768],
+    ])('footer on %ix%i', (width, height) => {
+        const root = () => win.document.documentElement;
+        const px = name => parseFloat(root().style.getPropertyValue(name));
+        const plot = () => win.document.querySelector('.cinema-movie-plot');
+        let bottom;
+        const start = async (lines, plotLines) => {
+            media = { body: [{ ...movies(1)[0], overview: 'A story.', year: 2008 }] };
+            const layout = () => {
+                Object.defineProperty(win, 'innerWidth', { value: width });
+                Object.defineProperty(win, 'innerHeight', { value: height });
+                win.Element.prototype.getBoundingClientRect = function () {
+                    if (this.className.includes('cinema-footer '))
+                        return {
+                            top: height - px('--poster-bottom'),
+                            bottom: height,
+                            height: px('--poster-bottom'),
+                            left: 0,
+                            right: width,
+                        };
+                    const unit = parseFloat(
+                        this.closest('.cinema-footer').style.getPropertyValue('--footer-unit')
+                    );
+                    const shown = plot().style.getPropertyValue('--plot-lines') || plotLines;
+                    const high = unit * 1.5 * (lines + Number(shown));
+                    const middle = height - px('--poster-bottom') / 2;
+                    bottom = middle + high / 2;
+                    return { top: middle - high / 2, bottom, left: 0, right: width };
+                };
+            };
+            await startCinema({ metadata: { showPlot: true } }, layout);
+        };
+
+        test('keeps the usual bar as long as the text fits', async () => {
+            await start(2, 3);
+            const usual = Math.round(Math.min(width, height) * 0.11);
+            expect(px('--poster-bottom')).toBe(usual);
+            expect(plot().className).toBe('cinema-movie-plot');
+        });
+
+        test.each([
+            [4, 8],
+            [6, 30],
+        ])('keeps %i lines and a plot of %i lines inside the screen', async (lines, plotLines) => {
+            await start(lines, plotLines);
+            expect(bottom).toBeLessThanOrEqual(height);
+            expect(px('--poster-top') + px('--poster-height') + px('--poster-bottom')).toBe(height);
+        });
+    });
+
+    test('the starfield has no more pixels at 4K than at 1080p', async () => {
+        const size = async (width, height) => {
+            await startCinema({ background: { mode: 'starfield' } }, () => {
+                win.innerWidth = width;
+                win.innerHeight = height;
+            });
+            const { width: w, height: h } = win.document.getElementById('cinema-starfield');
+            return [w, h];
+        };
+        expect(await size(1920, 1080)).toEqual([1920, 1080]);
+        expect(await size(1366, 768)).toEqual([1366, 768]);
+        expect(await size(3840, 2160)).toEqual([1920, 1080]);
+        expect(await size(2160, 3840)).toEqual([1080, 1920]);
+    });
+
+    test('a Material icon is only shown once its font works', async () => {
+        const specs = { iconSet: 'material', style: 'icons-text' };
+        media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
+        const shown = () =>
+            [...win.document.querySelectorAll('.cinema-spec-item > *')]
+                .filter(el => win.getComputedStyle(el).display !== 'none')
+                .map(el => el.textContent || el.className);
+
+        await startCinema({ metadata: { specs } });
+        const style = win.document.createElement('style');
+        style.textContent = read('cinema/cinema-display.css')
+            .match(/[^{}]*has-material-icons[^{}]*\{[^}]*\}/g)
+            .join('');
+        win.document.head.appendChild(style);
+        expect(shown()).toEqual(['until-font ti ti-device-tv', '1080p']);
+        win.document.documentElement.classList.add('has-material-icons');
+        expect(shown()).toEqual(['videocam', '1080p']);
     });
 
     describe('QR code', () => {
@@ -245,6 +478,42 @@ describe('screensaver', () => {
         expect(win.mediaQueue).toHaveLength(8);
         expect(win.__posterramaCurrentMediaId).toBe(current);
         expect(win.document.body.innerHTML).toBe(layers);
+    });
+
+    test('the small poster changes once it has loaded, and broken ones are skipped', async () => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div>' +
+                '<div id="poster-wrapper"><div id="poster"></div></div>',
+            { '/image?': image }
+        );
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(5000);
+        const poster = () => win.document.getElementById('poster').style.backgroundImage;
+        const before = poster();
+        expect(before).toContain('/p');
+
+        images.wait = 4000;
+        win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(poster()).toBe(before);
+        await jest.advanceTimersByTimeAsync(3000);
+        const second = poster();
+        expect(second).not.toBe(before);
+        expect(second).not.toContain('quality=30');
+
+        // Only the first poster is left
+        images.wait = 0;
+        const name = before.match(/p\d/)[0];
+        images.broken = ['p0', 'p1', 'p2', 'p3', 'p4'].filter(p => p !== name);
+        for (let i = 0; i < 4 && poster() !== before; i++) {
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+            await jest.advanceTimersByTimeAsync(3000);
+        }
+        expect(poster().match(/p\d/)[0]).toBe(name);
     });
 
     describe('item details', () => {
@@ -394,12 +663,86 @@ describe('screensaver', () => {
             expect(scale('--clearlogo-scale')).toBe('2');
         });
 
+        test.each([
+            [1366, 768, 1],
+            [1920, 1080, 1],
+            [2560, 1080, 1],
+            [3840, 2160, 2],
+            [2160, 3840, 2],
+        ])('on a screen of %ix%i everything is %i times as large', async (width, height, times) => {
+            await startScreen({ uiScaling: { content: 150 } });
+            win.innerWidth = width;
+            win.innerHeight = height;
+            win.dispatchEvent(new win.Event('resize'));
+            const scale = name => Number(win.document.documentElement.style.getPropertyValue(name));
+            expect(scale('--screen-scale')).toBe(times);
+            expect(scale('--content-scale')).toBe(1.5 * times);
+            expect(scale('--clock-scale')).toBe(times);
+        });
+
         test('the 12-hour clock says AM or PM', async () => {
             await startScreen({ clockFormat: '12h' });
             expect(el('time-ampm').textContent).toMatch(/^[AP]M$/);
             await startScreen({ clockFormat: '24h' });
             expect(el('time-ampm').textContent).toBe('');
         });
+    });
+
+    describe('keeping the screen on', () => {
+        const open = async (mode, request) => {
+            createPage(mode, '', {});
+            Object.defineProperty(win.document, 'visibilityState', {
+                configurable: true,
+                value: 'visible',
+            });
+            if (request) win.navigator.wakeLock = { request };
+            // The browser itself says that the page is ready
+            await jest.advanceTimersByTimeAsync(10);
+        };
+        const visibility = value => {
+            Object.defineProperty(win.document, 'visibilityState', { configurable: true, value });
+            win.document.dispatchEvent(new win.Event('visibilitychange'));
+        };
+
+        test.each(['cinema', 'screensaver', 'wallart'])(
+            '%s asks for it again when it is back',
+            async mode => {
+                const request = jest.fn(async () => ({}));
+                await open(mode, request);
+                expect(request).toHaveBeenCalledTimes(1);
+                visibility('hidden');
+                expect(request).toHaveBeenCalledTimes(1);
+                visibility('visible');
+                expect(request).toHaveBeenCalledTimes(2);
+            }
+        );
+
+        test('other pages do not, and a refusal or old browser is no problem', async () => {
+            const request = jest.fn(async () => {
+                throw new Error('NotAllowedError');
+            });
+            await open('admin', request);
+            expect(request).not.toHaveBeenCalled();
+            await open('cinema', request);
+            expect(request).toHaveBeenCalledTimes(1);
+            await open('cinema');
+        });
+    });
+
+    test('images are asked for in a few sizes only', () => {
+        createPage('screensaver', '', {});
+        const { sizedImage } = win.PosterramaCore;
+        const url = '/image?server=Plex&path=/p1';
+        expect(sizedImage(url, 194)).toBe(`${url}&width=240`);
+        expect(sizedImage(url, 200)).toBe(sizedImage(url, 239));
+        expect(sizedImage(url, 1920, 1080)).toBe(`${url}&width=1920&height=1080`);
+        win.devicePixelRatio = 2;
+        expect(sizedImage(url, 194)).toBe(`${url}&width=480`);
+        // Too large, unknown, or not from a media server: as it is
+        expect(sizedImage(url, 3000)).toBe(url);
+        expect(sizedImage(url, 0)).toBe(url);
+        expect(sizedImage('/image?url=https://a.test/x.jpg', 194)).not.toContain('width');
+        expect(sizedImage('/local-posterpack?entry=1', 194)).toBe('/local-posterpack?entry=1');
     });
 
     test('the page is only marked as in use after mouse movement or touch', () => {

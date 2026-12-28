@@ -654,6 +654,13 @@ body[data-orientation='portrait-flipped'] #poster {
     line-height: 1.35;
 }
 
+.cinema-movie-plot.clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--plot-lines);
+    overflow: hidden;
+}
+
 /* Specs Footer - HORIZONTAL */
 .cinema-footer-specs {
     position: relative;
@@ -841,7 +848,15 @@ body[data-orientation='portrait-flipped'] #poster {
     font-size: calc(0.9 * var(--fu));
 }
 
-/* Material Symbols (Google Icons) */
+/* Material Symbols (Google Icons), or the own icons as long as that font is not there */
+html:not(.has-material-icons)
+    .cinema-footer-specs.icon-material
+    .cinema-spec-item
+    .material-symbols-rounded,
+.has-material-icons .cinema-footer-specs.icon-material .cinema-spec-item .until-font {
+    display: none;
+}
+
 .cinema-footer-specs.icon-material .cinema-spec-item .material-symbols-rounded {
     font-family: 'Material Symbols Rounded';
     font-weight: normal;

@@ -1,24 +1,22 @@
 // Posterrama PWA Service Worker
-// Version 3.0.0 - Only cache display pages
+// Version 3.1.0 - Only cache display pages
 
-const CACHE_NAME = 'posterrama-pwa-v3.0.0';
+const CACHE_NAME = 'posterrama-pwa-v3.1.0';
 const MEDIA_CACHE_NAME = 'posterrama-media-v1.1.1';
 
 // Cache limits to avoid QuotaExceededError
 const MEDIA_CACHE_MAX_ITEMS = 800; // cap media entries
 const APP_CACHE_MAX_ITEMS = 200; // cap app/static entries
 
+// Pages a display shows. They are stored with every script and stylesheet they name, so that a
+// display that starts while the server is down can wait for it.
+const DISPLAY_PAGES = ['/cinema', '/wallart', '/screensaver', '/no-media.html'];
+
 const STATIC_ASSETS = [
-    '/',
     '/index.html',
-    // Mode pages: ensure offline fallback never shows landing promo
-    '/cinema',
-    '/cinema.html',
-    '/wallart',
-    '/wallart.html',
-    '/screensaver',
-    '/screensaver.html',
-    // Note: CSS/JS are versioned via query params; we'll cache them at runtime (SWR)
+    // Loaded by other scripts, so not named in a page
+    '/ui/auto-loader.js',
+    '/display-mode-init.js',
     '/manifest.json',
     '/favicon.ico',
     '/icons/icon-192x192.png',
@@ -31,9 +29,13 @@ self.addEventListener('install', event => {
     event.waitUntil(
         caches
             .open(CACHE_NAME)
-            .then(cache => {
-                return cache.addAll(STATIC_ASSETS);
-            })
+            .then(cache =>
+                Promise.all([
+                    ...DISPLAY_PAGES.map(page => storePage(cache, page)),
+                    ...STATIC_ASSETS.map(asset => store(cache, asset)),
+                    rememberStart(cache),
+                ])
+            )
             .then(() => {
                 return self.skipWaiting();
             })
@@ -133,14 +135,14 @@ self.addEventListener('fetch', event => {
         url.pathname.startsWith('/admin-ui/') ||
         /^\/(app|entry)\.css$|^\/(entry|theme|welcome|no-media)\.js$/.test(url.pathname)
     ) {
-        event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match(request)));
+        event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => lastStored(request)));
         return;
     }
 
     // Always fetch latest critical boot modules from network (no SW cache). Fallback to cache only if offline.
     // These scripts are loaded on many pages and can cause broad breakage if a buggy cached version persists.
     if (url.pathname === '/error-handler.js' || url.pathname === '/ui/auto-loader.js') {
-        event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match(request)));
+        event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => lastStored(request)));
         return;
     }
 
@@ -161,8 +163,8 @@ self.addEventListener('fetch', event => {
 
                     return fetch(request)
                         .then(networkResponse => {
-                            // Only cache successful responses
-                            if (networkResponse.ok) {
+                            // Only cache successful responses, not the replacement for a missing image
+                            if (networkResponse.ok && !networkResponse.redirected) {
                                 const responseClone = networkResponse.clone();
                                 return safeCachePut(
                                     cache,
@@ -192,49 +194,7 @@ self.addEventListener('fetch', event => {
     // HTML/navigation requests: network-first with cache fallback
     const acceptsHTML = request.headers.get('accept')?.includes('text/html');
     if (request.mode === 'navigate' || acceptsHTML || url.pathname.endsWith('.html')) {
-        event.respondWith(
-            fetch(request)
-                .then(networkResponse => {
-                    // Keep error pages, login redirects and admin pages out of the cache
-                    if (
-                        networkResponse.ok &&
-                        !networkResponse.redirected &&
-                        isDisplayPage(url.pathname)
-                    ) {
-                        const copy = networkResponse.clone();
-                        caches.open(CACHE_NAME).then(cache => {
-                            safeCachePut(cache, request, copy, APP_CACHE_MAX_ITEMS).catch(
-                                () => undefined
-                            );
-                        });
-                    }
-                    return networkResponse;
-                })
-                .catch(() => {
-                    // Fallback to correct cached shell based on path
-                    return caches.match(request).then(resp => {
-                        if (resp) return resp;
-                        // Path-based fallback to avoid showing landing promo on mode pages
-                        const p = url.pathname;
-                        if (p.startsWith('/cinema')) {
-                            return caches
-                                .match('/cinema.html')
-                                .then(r => r || caches.match('/cinema'));
-                        }
-                        if (p.startsWith('/wallart')) {
-                            return caches
-                                .match('/wallart.html')
-                                .then(r => r || caches.match('/wallart'));
-                        }
-                        if (p.startsWith('/screensaver')) {
-                            return caches
-                                .match('/screensaver.html')
-                                .then(r => r || caches.match('/screensaver'));
-                        }
-                        return caches.match('/index.html');
-                    });
-                })
-        );
+        event.respondWith(answerPage(request, url));
         return;
     }
 
@@ -260,7 +220,10 @@ self.addEventListener('fetch', event => {
                 return (
                     cached ||
                     fetchPromise.then(
-                        response => response || new Response('Offline', { status: 503 })
+                        async response =>
+                            response ||
+                            (await lastStored(request)) ||
+                            new Response('Offline', { status: 503 })
                     )
                 );
             })
@@ -275,6 +238,102 @@ self.addEventListener('fetch', event => {
             .catch(() => caches.match(request))
     );
 });
+
+// ---- Pages, also while the server is down ----
+const PAGE_WAIT_MS = 10000; // Longer than this and a stored page is better
+const START_KEY = '/__start'; // Holds the display that the address without a path leads to
+
+async function answerPage(request, url) {
+    const stored = isDisplayPage(url.pathname) ? await storedPage(request, url.pathname) : null;
+    let timer;
+    try {
+        const response = await Promise.race([
+            fetch(request),
+            new Promise((_, reject) => {
+                if (stored) timer = setTimeout(() => reject(new Error('timeout')), PAGE_WAIT_MS);
+            }),
+        ]);
+        // A proxy in front of a server that is down
+        if (stored && [502, 503, 504].includes(response.status)) return stored;
+
+        if (url.pathname === '/') caches.open(CACHE_NAME).then(rememberStart);
+        // Keep error pages, login redirects and admin pages out of the cache
+        if (response.ok && !response.redirected && isDisplayPage(url.pathname)) {
+            const copy = response.clone();
+            caches
+                .open(CACHE_NAME)
+                .then(cache => safeCachePut(cache, request, copy, APP_CACHE_MAX_ITEMS))
+                .catch(() => undefined);
+        }
+        return response;
+    } catch (error) {
+        if (stored) return stored;
+        const start = await caches.match('/index.html');
+        if (start) return start;
+        throw error;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// The page itself, or the same page from an address with another query or ending
+async function storedPage(request, pathname) {
+    if (pathname === '/' || pathname === '/index.html') {
+        const start = await caches.match(START_KEY);
+        const display = start && (await start.text());
+        if (display && !new URL(request.url).searchParams.has('landing'))
+            return Response.redirect(display, 302);
+        return caches.match('/index.html');
+    }
+    const page = pathname.replace(/\.html$/, '');
+    return (await lastStored(page)) || (await lastStored(`${page}.html`)) || caches.match(request);
+}
+
+// The newest stored copy, whatever its version number
+async function lastStored(request) {
+    const cache = await caches.open(CACHE_NAME);
+    const copies = await cache.matchAll(request, { ignoreSearch: true, ignoreVary: true });
+    return copies[copies.length - 1];
+}
+
+async function store(cache, url) {
+    try {
+        const response = await fetch(url, { cache: 'no-cache' });
+        if (!response.ok || response.redirected) return null;
+        await cache.put(url, response.clone());
+        return response;
+    } catch (_) {
+        return null; // One missing file does not keep the others out
+    }
+}
+
+async function storePage(cache, page) {
+    const response = await store(cache, page);
+    if (!response) return;
+    const base = new URL(page, location.origin);
+    const named = (await response.text()).matchAll(
+        /(?:src|href)="([^"]+\.(?:js|css|woff2)(?:\?[^"]*)?)"|from '([^']+\.js(?:\?[^']*)?)'/g
+    );
+    const urls = new Set();
+    for (const [, attribute, module] of named) {
+        const url = new URL(attribute || module, base);
+        if (url.origin === location.origin) urls.add(url.href);
+    }
+    await Promise.all([...urls].map(url => store(cache, url)));
+}
+
+// Whether the address without a path shows a display, and which one
+async function rememberStart(cache) {
+    try {
+        const response = await fetch('/', { cache: 'no-store' });
+        const { pathname } = new URL(response.url);
+        if (response.redirected && /^\/(cinema|wallart|screensaver)$/.test(pathname))
+            await cache.put(START_KEY, new Response(pathname));
+        else await cache.delete(START_KEY);
+    } catch (_) {
+        // Keep what was known
+    }
+}
 
 // Helper function to check if a path is one of the pages a display shows
 function isDisplayPage(pathname) {

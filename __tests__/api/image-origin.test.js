@@ -63,6 +63,30 @@ describe('image requests by server name', () => {
     });
 });
 
+describe('image sizes', () => {
+    const query = (server, imagePath, size) =>
+        Object.fromEntries(
+            new URL(buildServerImageRequest(server, imagePath, size).url).searchParams
+        );
+
+    test('Plex covers a 2:3 poster unless a height is given', () => {
+        const image = '/library/metadata/1/thumb/2';
+        expect(query(plex, image, { width: 240 })).toMatchObject({ width: '240', height: '360' });
+        expect(query(plex, image, { width: 240, height: 240 })).toMatchObject({
+            width: '240',
+            height: '240',
+        });
+    });
+
+    test('Jellyfin gets a width that covers the height of a 16:9 background', () => {
+        const width = size => query(jellyfin, '/Items/abc/Images/Backdrop', size).maxWidth;
+        expect(width({ width: 240 })).toBe('240');
+        expect(width({ width: 240, height: 240 })).toBe('240');
+        expect(width({ width: 1920, height: 1080 })).toBe('1920');
+        expect(width({ width: 1080, height: 1920 })).toBe('3413');
+    });
+});
+
 describe('direct image URLs', () => {
     test.each([
         'https://image.tmdb.org/t/p/original/a.jpg',
