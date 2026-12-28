@@ -89,7 +89,8 @@ describe('settings', () => {
     test('every field is a real setting, with values the server accepts', () => {
         const wrong = [];
         for (const field of all().filter(one => one.key)) {
-            const rule = known.get(field.key);
+            // One field can also be about a whole group, such as the on and off times
+            const rule = known.get(field.key) || schema.properties[field.key];
             if (!rule) {
                 wrong.push(`${field.key} does not exist`);
                 continue;
