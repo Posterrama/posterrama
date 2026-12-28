@@ -28,7 +28,7 @@
             const params = new URLSearchParams(window.location.search || '');
             return (
                 params.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 window.PosterramaCore?.isPreviewMode?.()
             );
@@ -1771,7 +1771,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const isPreview =
                 urlParams.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 false;
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
@@ -3899,7 +3899,7 @@
     function updateTimelineBorderPreview(config) {
         // Check if we're in preview mode
         const isPreview =
-            window.self !== window.top ||
+            (window.self !== window.top && !window.PosterramaTurn?.inside) ||
             window.location.search.includes('preview=') ||
             window.Core?.isPreviewMode?.();
 

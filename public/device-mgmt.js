@@ -12,7 +12,9 @@
     // Skip device management entirely in preview mode (iframe embed in admin)
     try {
         const params = new URLSearchParams(window.location.search);
-        const isPreview = params.get('preview') === '1' || window.self !== window.top;
+        const isPreview =
+            params.get('preview') === '1' ||
+            (window.self !== window.top && !window.PosterramaTurn?.inside);
         if (isPreview) {
             // console.info('[DeviceMgmt] Preview mode detected – skipping initialization.');
             return; // abort IIFE
@@ -455,11 +457,14 @@
 
     function collectClientInfo() {
         try {
+            const size = [window.screen?.width || 0, window.screen?.height || 0];
+            // As people see it, so that the admin draws this screen upright
+            if (window.PosterramaTurn?.inside && window.PosterramaTurn.now !== 180) size.reverse();
             return {
                 userAgent: navigator.userAgent,
                 screen: {
-                    w: window.screen?.width || 0,
-                    h: window.screen?.height || 0,
+                    w: size[0],
+                    h: size[1],
                     dpr: window.devicePixelRatio || 1,
                 },
             };

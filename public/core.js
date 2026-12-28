@@ -28,6 +28,11 @@
                 const stored = localStorage?.getItem?.('posterrama.installId');
                 if (stored) headers['X-Install-Id'] = stored;
             }
+            // Before device management has started: the answer is about this screen from the start
+            if (!headers['X-Device-Id']) {
+                const stored = localStorage?.getItem?.('posterrama.device.id');
+                if (stored) headers['X-Device-Id'] = stored;
+            }
         } catch (_) {
             // Ignore device header injection failures
         }
@@ -38,7 +43,10 @@
             ...extra,
         });
         if (!resp.ok) throw new Error('config fetch failed');
-        return resp.json();
+        const config = await resp.json();
+        // Turned another way: the page starts again, so nothing may go on with this answer
+        if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        return config;
     };
 
     // ----- Waiting for the server -----
@@ -406,7 +414,7 @@
 
             // Also check if running in iframe (secondary check)
             try {
-                if (window.self !== window.top) {
+                if (window.self !== window.top && !window.PosterramaTurn?.inside) {
                     return true;
                 }
             } catch (e) {
@@ -878,6 +886,17 @@
     try {
         window.addEventListener('settingsUpdated', () => {
             if (!Core.isPreviewMode()) Core.initBurnInPrevention(window.appConfig || {});
+        });
+    } catch (_) {
+        // ignore missing event support
+    }
+
+    // Settings that arrive while running can be those for all screens: ask what holds for this one
+    try {
+        window.addEventListener('settingsUpdated', event => {
+            const turn = event.detail?.settings?.displayRotation;
+            if (turn === undefined || Core.isPreviewMode() || !window.PosterramaTurn) return;
+            if (turn !== window.PosterramaTurn.now) Core.fetchConfig().catch(() => {});
         });
     } catch (_) {
         // ignore missing event support

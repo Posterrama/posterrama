@@ -814,6 +814,12 @@ function generateSwaggerSpec(req = null) {
                                 type: 'boolean',
                                 description: 'Whether the clock widget is enabled.',
                             },
+                            displayRotation: {
+                                type: 'integer',
+                                enum: [0, 90, 180, 270],
+                                description:
+                                    'How many degrees this screen turns the whole picture clockwise.',
+                            },
                             transitionIntervalSeconds: {
                                 type: 'integer',
                                 description: 'Time in seconds between media transitions.',

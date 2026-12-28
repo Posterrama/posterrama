@@ -20,6 +20,7 @@ function allowed(settingPath) {
 const VALID = {
     displayStyle: allowed('wallartMode.musicMode.displayStyle'),
     cinemaOrientation: allowed('cinemaOrientation'),
+    displayRotation: allowed('displayRotation'),
     // Cinema
     orientation: allowed('cinema.orientation'),
     colorFilter: allowed('cinema.globalEffects.colorFilter'),
@@ -117,6 +118,7 @@ function migrateConfig(cfg, options = {}) {
     // === TOP-LEVEL ORIENTATION ===
     modified =
         fixEnum(cfg, 'cinemaOrientation', VALID.cinemaOrientation, 'auto', 'config') || modified;
+    modified = fixEnum(cfg, 'displayRotation', VALID.displayRotation, 0, 'config') || modified;
 
     // === WALLART MODE ===
     // Handle deprecated/invalid values so config continues to validate after upgrades.

@@ -53,6 +53,7 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 <tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
+<tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
 <tr><td><b>OLED care</b></td><td>Optional burn-in protection shifts the picture by a few pixels.</td></tr>
 <tr><td><b>Under the hood</b></td><td>Backups of your settings, a cache in memory and on disk, logs and metrics, and a documented API. Works behind a reverse proxy.</td></tr>
 </table>
