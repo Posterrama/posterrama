@@ -100,7 +100,7 @@ jobs:
             fail-fast: false
             matrix:
                 # amd64 and arm64
-                runner: [ubuntu-latest, ubuntu-24.04-arm]
+                runner: [ubuntu-latest, ubuntu-26.04-arm]
         steps:
             - uses: actions/checkout@v7
             # Nothing is published here: image.yml does that for a release, after the same checks

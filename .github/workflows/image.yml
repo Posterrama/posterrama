@@ -68,7 +68,7 @@ jobs:
                     - arch: amd64
                       runner: ubuntu-latest
                     - arch: arm64
-                      runner: ubuntu-24.04-arm
+                      runner: ubuntu-26.04-arm
         env:
             ARCH: ${{ matrix.arch }}
             VERSION: ${{ needs.version.outputs.version }}
@@ -84,7 +84,9 @@ jobs:
                   persist-credentials: false
             - name: Build
               run: |
+                  # In the OCI format, or the two images cannot be joined with a description
                   docker build --pull --provenance=false --tag "posterrama:$ARCH" \
+                      --output type=image,oci-mediatypes=true,compression=gzip \
                       --label org.opencontainers.image.title=Posterrama \
                       --label "org.opencontainers.image.description=Turn any screen into a movie poster" \
                       --label org.opencontainers.image.url=https://posterrama.app \
@@ -96,6 +98,14 @@ jobs:
                       source
             - name: Check
               run: bash __tests__/docker/check-image.sh "posterrama:$ARCH" "$VERSION"
+            # Docker before version 29 keeps everything uncompressed: almost three times as much to download
+            - name: Compressed
+              run: |
+                  docker save --output image.tar "posterrama:$ARCH"
+                  manifest=$(tar -xOf image.tar index.json | jq -r '.manifests[0].digest')
+                  tar -xOf image.tar "blobs/${manifest/://}" > manifest.json
+                  jq -r '.layers[] | "\(.size) \(.mediaType)"' manifest.json
+                  jq -e '.layers | length > 0 and all(.mediaType == "application/vnd.oci.image.layer.v1.tar+gzip")' manifest.json
             # What was checked is what gets published: nothing is built again
             - name: Save
               if: needs.version.outputs.publish == 'true'
