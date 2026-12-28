@@ -34,11 +34,13 @@ const LISTS = [
 const MOMENT_KEYS = MOMENTS.map(one => `cinema.header.contextHeaders.${one.id}`);
 /** Everything this page can change; the rest of the settings stays untouched */
 export const KEYS = [
-    'cinemaMode',
-    'wallartMode.enabled',
-    ...FIELDS.map(one => one.field.key),
-    ...MOMENT_KEYS,
-    ...LISTS,
+    ...new Set([
+        'cinemaMode',
+        'wallartMode.enabled',
+        ...FIELDS.map(one => one.field.key), // Some belong to every mode
+        ...MOMENT_KEYS,
+        ...LISTS,
+    ]),
 ];
 const DISPLAY = [...new Set(KEYS.map(key => key.split('.')[0]))];
 
@@ -185,9 +187,11 @@ export async function show(root, app, path) {
             direction
         )
     );
+    // The preview is drawn the way people see the screen: upright after a quarter turn
+    const quarter = () => v('displayRotation') % 180 !== 0;
     const portrait = () => {
         const mode = modeOf(state.draft);
-        if (mode === 'cinema') return true;
+        if (mode === 'cinema' || quarter()) return true;
         const set = v(
             mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation'
         );
@@ -211,10 +215,14 @@ export async function show(root, app, path) {
         ];
         const turned = String(v(`${key}.orientation`)).endsWith('-flipped');
         frame.style.transform = `scale(${scale})${turned ? ` translate(${base[0]}px, ${base[1]}px) rotate(180deg)` : ''}`;
-        const auto = mode !== 'cinema' && v(`${key}.orientation`) === 'auto';
+        const auto = mode !== 'cinema' && !quarter() && v(`${key}.orientation`) === 'auto';
         direction.hidden = !auto;
         direction.set(upright ? 'portrait' : 'landscape');
-        caption.textContent = auto ? '' : turned ? 'Shown turned around, as the screen hangs' : '';
+        caption.textContent = v('displayRotation')
+            ? 'Shown as the screen hangs'
+            : turned
+              ? 'Shown turned around, as the screen hangs'
+              : '';
     };
     const send = debounce(() => {
         const mode = modeOf(state.draft);

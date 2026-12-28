@@ -16,6 +16,22 @@ const ORIENTATION = [
     ['landscape-flipped', 'Lying down, turned around'],
     ['portrait-flipped', 'Upright, turned around'],
 ];
+export const TURNS = [
+    [0, 'Not'],
+    [90, 'Quarter turn right'],
+    [180, 'Upside down'],
+    [270, 'Quarter turn left'],
+];
+export const TURN_HELP =
+    'For a TV that hangs on its side but cannot turn the picture itself. Is the picture upside down? Then take the other quarter turn.';
+const TURN = {
+    key: 'displayRotation',
+    label: 'Turn the picture',
+    help: TURN_HELP,
+    type: 'select',
+    options: TURNS,
+    def: 0,
+};
 const LEVELS = [
     ['low', 'Few'],
     ['medium', 'Normal'],
@@ -306,6 +322,7 @@ export const TOPICS = {
                     options: ORIENTATION,
                     def: 'auto',
                 },
+                TURN,
             ],
         },
     ],
@@ -682,6 +699,7 @@ export const TOPICS = {
                     options: ORIENTATION,
                     def: 'auto',
                 },
+                TURN,
             ],
         },
     ],
@@ -1554,6 +1572,7 @@ export const TOPICS = {
                     ],
                     def: 'auto',
                 },
+                TURN,
             ],
         },
     ],

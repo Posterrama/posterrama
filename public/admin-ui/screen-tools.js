@@ -19,6 +19,7 @@ import {
 } from './ui.js';
 import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
+import { TURNS, TURN_HELP } from './look-settings.js';
 
 const api = id => `/api/devices/${encodeURIComponent(id)}`;
 export const nameOf = screen => screen.name || 'Screen without a name';
@@ -131,7 +132,8 @@ export function ownSettings(screen) {
     if (own.mode) list.push(`always ${MODE_NAMES[own.mode]?.toLowerCase() || own.mode}`);
     if (own.cinema?.pinnedMediaKey) list.push('one fixed film');
     if (screen.plexUsername || own.cinema?.nowPlaying?.filterUser) list.push('one viewer');
-    const known = ['mode', 'cinemaMode', 'wallartMode', 'cinema'];
+    if (own.displayRotation !== undefined) list.push('turned its own way');
+    const known = ['displayRotation', 'mode', 'cinemaMode', 'wallartMode', 'cinema'];
     const wall = Object.keys(own.wallartMode || {}).filter(key => key !== 'enabled');
     if (Object.keys(own).some(key => !known.includes(key)) || wall.length)
         list.push('other settings');
@@ -548,6 +550,8 @@ export async function own(screens) {
     let person = viewer;
     let priority = now.nowPlaying?.priority || '';
     let source = now.nowPlaying?.sourcePreference || 'auto';
+    const turnOf = one => one.settingsOverride?.displayRotation ?? '';
+    let turn = screens.every(one => turnOf(one) === turnOf(first)) ? turnOf(first) : 'mixed';
     const same = [['', 'As under Look']];
     return formDialog({
         title:
@@ -572,6 +576,15 @@ export async function own(screens) {
                     mode,
                     value => (mode = value)
                 )
+            ),
+            field(
+                'Turn the picture',
+                select(
+                    [...(turn === 'mixed' ? [['mixed', 'Different now']] : []), ...same, ...TURNS],
+                    turn,
+                    value => (turn = value)
+                ),
+                TURN_HELP
             ),
             h('h3', {}, 'In cinema'),
             field(
@@ -655,6 +668,8 @@ export async function own(screens) {
                         next.cinemaMode = mode === 'cinema';
                         next.wallartMode = { ...next.wallartMode, enabled: mode === 'wallart' };
                     }
+                    if (turn === '') delete next.displayRotation;
+                    else if (turn !== 'mixed') next.displayRotation = turn;
                     const cinema = (next.cinema ||= {});
                     const playing = (cinema.nowPlaying ||= {});
                     const put = (object, key, value) =>

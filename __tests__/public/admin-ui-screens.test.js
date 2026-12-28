@@ -76,3 +76,34 @@ test('without offline screens it says so and leaves what was chosen', async () =
     expect(root().querySelector('.control h2').textContent).toBe(before);
     expect(document.querySelector('.toasts').textContent).toContain('No screen is offline');
 });
+
+test('the picture of one screen can be turned, and follow Look again', async () => {
+    await open([]);
+    const asked = serve({
+        '/api/admin/config': { body: { config: {}, env: {} } },
+        '/api/plex/users': { body: { users: [] } },
+        '/api/devices': { body: {} },
+    });
+    const { own, ownSettings } = require('../../public/admin-ui/screen-tools.js');
+    const choose = async (one, text) => {
+        own([one]);
+        await flush();
+        const dialog = document.querySelector('dialog');
+        const list = [...dialog.querySelectorAll('.select')][1];
+        list.click();
+        await flush();
+        [...document.querySelectorAll('[role=option]')]
+            .find(option => option.textContent === text)
+            .click();
+        dialog.querySelector('button.go').click();
+        await flush();
+        document.querySelectorAll('dialog').forEach(node => node.remove());
+        return asked.filter(([method]) => method === 'PATCH').at(-1)[2].settingsOverride;
+    };
+    expect(await choose(screen('Hall'), 'Quarter turn left')).toEqual({ displayRotation: 270 });
+
+    const turned = screen('Hall', { settingsOverride: { displayRotation: 270 } });
+    expect(ownSettings(turned)).toEqual(['turned its own way']);
+    expect(await choose(turned, 'Not')).toEqual({ displayRotation: 0 });
+    expect(await choose(turned, 'As under Look')).toEqual({});
+});
