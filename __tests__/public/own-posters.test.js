@@ -58,6 +58,7 @@ function createPage(mode, html, config) {
         headers: { get: () => null },
         json: async () => (/get-media/.test(url) ? movies(8) : config),
         text: async () => '',
+        blob: async () => ({}),
     }));
     win.appConfig = config;
     win.mediaQueue = movies(8);
