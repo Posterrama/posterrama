@@ -25,13 +25,15 @@ const backups = () => fs.readdirSync(dir).filter(name => name.startsWith('poster
 function run(script) {
     const result = spawnSync(
         'bash',
-        ['-c', `source "${root}/install.sh"; SUDO=""; POSTERRAMA_DIR="${app}"; ${script}`],
+        ['-c', `source "$SCRIPT_ROOT/install.sh"; SUDO=""; POSTERRAMA_DIR="$TEST_APP"; ${script}`],
         {
             encoding: 'utf8',
             env: {
                 PATH: `${bin}:/usr/bin:/bin`,
                 HOME: dir,
                 TEST_DIR: dir,
+                TEST_APP: app,
+                SCRIPT_ROOT: root,
                 POSTERRAMA_INSTALL_FUNCTIONS_ONLY: 'true',
             },
         }

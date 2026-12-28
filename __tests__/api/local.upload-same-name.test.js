@@ -8,6 +8,7 @@ const {
     handleUploadComplete,
     handleUploadError,
 } = require('../../middleware/fileUpload');
+const { requestLimiter } = require('../../middleware/rateLimiter');
 
 describe('uploading a file with a name that is already there', () => {
     let root;
@@ -24,7 +25,12 @@ describe('uploading a file with a name that is already there', () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'posterrama-same-name-'));
         const config = { localDirectory: { enabled: true, rootPath: root } };
         app = express();
-        app.post('/upload', createUploadMiddleware(config).any(), handleUploadComplete);
+        app.post(
+            '/upload',
+            requestLimiter,
+            createUploadMiddleware(config).any(),
+            handleUploadComplete
+        );
         app.use(handleUploadError);
         expect((await upload('first')).status).toBe(200);
     });

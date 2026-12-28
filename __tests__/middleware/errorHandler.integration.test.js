@@ -1,6 +1,7 @@
 const request = require('supertest');
 const express = require('express');
 const { errorHandler, notFoundHandler } = require('../../middleware/errorHandler');
+const { requestLimiter } = require('../../middleware/rateLimiter');
 const { ApiError } = require('../../utils/errors');
 
 describe('Error Handler Middleware', () => {
@@ -9,6 +10,7 @@ describe('Error Handler Middleware', () => {
     beforeEach(() => {
         app = express();
         app.use(express.json());
+        app.use(requestLimiter);
     });
 
     describe('errorHandler', () => {

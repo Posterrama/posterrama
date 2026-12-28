@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
+const pageWithout = require('../../test-support/pageWithout');
 const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
 const URL_OF = '/cinema?a=1';
 
@@ -151,7 +152,7 @@ describe('inside the frame', () => {
 });
 
 test('the page without posters follows the settings of its own screen', async () => {
-    const { window } = new JSDOM(read('no-media.html').replace(/<script[^>]*><\/script>/g, ''), {
+    const { window } = new JSDOM(pageWithout(read('no-media.html'), 'script[src]'), {
         runScripts: 'outside-only',
         url: 'https://example.test/no-media.html',
         virtualConsole: new VirtualConsole(),

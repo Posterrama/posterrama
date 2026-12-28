@@ -6,16 +6,17 @@
  *
  * https://radarr.video/docs/api and https://sonarr.tv/docs/api
  */
-const https = require('https');
 const nodeFetch = require('node-fetch');
 const { executeWithRetry } = require('../utils/source-error-handler');
-const { resolveServerBase, isArtworkUrl } = require('../routes/helpers/image-origin');
+const {
+    resolveServerBase,
+    isArtworkUrl,
+    insecureAgent,
+} = require('../routes/helpers/image-origin');
 
 const REQUEST_TIMEOUT_MS = 15000;
 const MAX_REDIRECTS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const insecureAgent = new https.Agent({ rejectUnauthorized: false });
 
 /** An error with the status of the answer, for the retries and for the words on the admin page */
 const failed = (message, status) =>

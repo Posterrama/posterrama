@@ -64,13 +64,13 @@ module.exports = function createOwnPostersRouter({
      *         description: There is no such picture
      */
     router.get('/own-posters/:name', mediaFileLimiter, async (req, res, next) => {
-        const { name } = req.params;
         const root = folderOf(config);
+        const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch(() => []);
         // Not a link: that could lead to any file
-        const stat = isPictureName(name)
-            ? await fs.promises.lstat(path.join(root, name)).catch(() => null)
-            : null;
-        if (!stat?.isFile()) {
+        const name = entries.find(
+            entry => entry.name === req.params.name && entry.isFile() && isPictureName(entry.name)
+        )?.name;
+        if (!name) {
             return res.status(404).type('text/plain').send('Picture not found');
         }
         res.setHeader('Content-Type', TYPES[path.extname(name).toLowerCase()]);

@@ -336,6 +336,7 @@ function imageExtension(contentType, buffer) {
     return sniffExtension(buffer) || EXTENSION_BY_TYPE[declared] || null;
 }
 
+// Only for a server on which the admin allowed a certificate of its own making
 const insecureAgent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
 
 async function readBody(body, expectedLength) {
@@ -423,6 +424,7 @@ async function fetchImage(request, { servers, timeoutMs, fetch = nodeFetch }) {
 
 module.exports = {
     ImageProxyError,
+    insecureAgent,
     TYPE_BY_EXTENSION,
     resolveServerBase,
     buildServerImageRequest,

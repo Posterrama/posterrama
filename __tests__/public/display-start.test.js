@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
+const pageWithout = require('../../test-support/pageWithout');
 const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
 const inline = file => {
     const { document } = new JSDOM(read(file)).window;
@@ -165,7 +166,7 @@ test('the screensaver waits for its own scripts when the server is quicker', asy
 
 describe('the page without media', () => {
     const show = async (config, media) => {
-        const html = read('no-media.html').replace(/<(script|link)[^>]*>(<\/script>)?/g, '');
+        const html = pageWithout(read('no-media.html'), 'script[src], link');
         win = new JSDOM(html, {
             runScripts: 'outside-only',
             url: 'https://example.test/',

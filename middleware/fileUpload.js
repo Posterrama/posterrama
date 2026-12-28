@@ -333,7 +333,8 @@ function createUploadMiddleware(config, only) {
  */
 async function handleUploadComplete(req, res, _next) {
     try {
-        if (!req.files || req.files.length === 0) {
+        const files = Array.isArray(req.files) ? req.files : [];
+        if (files.length === 0) {
             return res.status(400).json({
                 success: false,
                 error: 'No files uploaded',
@@ -344,8 +345,8 @@ async function handleUploadComplete(req, res, _next) {
         const errors = [];
 
         // Process each uploaded file
-        for (let i = 0; i < req.files.length; i++) {
-            const file = req.files[i];
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
             const originalName = req.originalFilenames[i];
             const ext = path.extname(originalName).toLowerCase().slice(1);
             const targetDir = req.uploadTargetDirectory;
@@ -659,7 +660,7 @@ async function handleUploadComplete(req, res, _next) {
                 size: f.size,
                 path: f.path,
             })),
-            totalFiles: req.files.length,
+            totalFiles: files.length,
             targetDirectory: req.uploadTargetDirectory,
             targetPath: req.uploadTargetPath,
             completeSubdir: req.uploadCompleteSubdir,
@@ -667,7 +668,7 @@ async function handleUploadComplete(req, res, _next) {
 
         if (errors.length > 0) {
             response.errors = errors;
-            response.message = `${uploadResults.length} of ${req.files.length} files uploaded successfully`;
+            response.message = `${uploadResults.length} of ${files.length} files uploaded successfully`;
         }
 
         // Allow parent route to decide whether to trigger cache refresh.

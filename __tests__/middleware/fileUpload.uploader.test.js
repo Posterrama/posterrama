@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const request = require('supertest');
 const { createUploadMiddleware, handleUploadComplete } = require('../../middleware/fileUpload');
+const { requestLimiter } = require('../../middleware/rateLimiter');
 
 let root;
 beforeEach(async () => {
@@ -20,7 +21,7 @@ test.each([
     const app = express();
     app.use((req, res, next) => next(void Object.assign(req, who)));
     const config = { localDirectory: { enabled: true, rootPath: root } };
-    app.post('/upload', createUploadMiddleware(config).any(), handleUploadComplete);
+    app.post('/upload', requestLimiter, createUploadMiddleware(config).any(), handleUploadComplete);
 
     const answer = await request(app)
         .post('/upload')

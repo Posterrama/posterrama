@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const acorn = require('acorn');
 const { JSDOM } = require('jsdom');
+const pageWithout = require('../../test-support/pageWithout');
 
 const publicDir = path.join(__dirname, '../../public');
 const read = file => fs.readFileSync(path.join(publicDir, file), 'utf8');
@@ -40,8 +41,11 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
 
     test('an older browser says what it needs', async () => {
         // Such a browser skips every script it cannot read
-        const old = html.replace(/<script([^>]*)>([\s\S]*?)<\/script>/g, (all, attributes, code) =>
-            code.trim() && !/src=|module/.test(attributes) && canRead(code, 2019) ? all : ''
+        const old = pageWithout(
+            html,
+            'script',
+            ({ src, type, textContent }) =>
+                src || type === 'module' || !textContent.trim() || !canRead(textContent, 2019)
         );
         const { window } = new JSDOM(old, { runScripts: 'dangerously' });
         await new Promise(resolve => window.addEventListener('load', resolve));
