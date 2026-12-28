@@ -67,13 +67,14 @@ async function startBrowser(profileDir) {
 
 /**
  * @param {import('puppeteer').Browser} browser
- * @param {{name: string, mode: string, url: string, device: {id: string, secret: string},
+ * @param {{name: string, mode: string, url: string, deviceId: string, newCode: () => Promise<string>,
  *   isGone: (item: any) => boolean, onProblem: (text: string) => void}} options
  */
-async function openDisplay(browser, { name, mode, url, device, isGone, onProblem }) {
+async function openDisplay(browser, { name, mode, url, deviceId, newCode, isGone, onProblem }) {
     const checks = createChecks(['heartbeat', 'titles', 'poster', 'changing']);
     let context = await browser.createBrowserContext();
     let page, session;
+    let isConnected = false;
     let loads = 0;
     let errors = 0;
     let replacements = 0;
@@ -97,21 +98,26 @@ async function openDisplay(browser, { name, mode, url, device, isGone, onProblem
             if (/fallback-poster/.test(response.url())) replacements++;
         });
         page.on('error', error => onProblem(`${name}: the page crashed: ${error.message}`));
-        // This screen is known already, so it does not ask to be connected
-        await page.evaluateOnNewDocument(
-            (id, secret, own) => {
-                if (!location.protocol.startsWith('http')) return;
-                localStorage.setItem('posterrama.device.id', id);
-                localStorage.setItem('posterrama.device.secret', secret);
-                localStorage.setItem('posterrama.installId', `install-${own}`);
-                localStorage.setItem('posterrama.hardwareId', `hardware-${own}`);
-            },
-            device.id,
-            device.secret,
-            name
-        );
         shownSince = Date.now();
-        await page.goto(`${url}/${mode}`, { waitUntil: 'domcontentloaded' });
+        const opened = loads;
+        const code = isConnected ? '' : `?pair=${await newCode()}`;
+        await page.goto(`${url}/${mode}${code}`, { waitUntil: 'domcontentloaded' });
+        if (isConnected) return;
+        // Like a new screen: it connects with the code, and then loads itself again
+        const deadline = Date.now() + 30000;
+        while (!isConnected) {
+            if (Date.now() > deadline) throw new Error(`${name} did not connect with its code`);
+            await new Promise(resolve => setTimeout(resolve, 200));
+            isConnected = await page
+                .evaluate(
+                    id =>
+                        !location.search.includes('pair=') &&
+                        localStorage.getItem('posterrama.device.id') === id,
+                    deviceId
+                )
+                .catch(() => false);
+        }
+        loads = opened + 1;
     }
 
     /**
@@ -176,7 +182,7 @@ async function openDisplay(browser, { name, mode, url, device, isGone, onProblem
         look,
         measure,
         isOn: () => true,
-        deviceId: () => device.id,
+        deviceId: () => deviceId,
         setNetwork: on => page.setOfflineMode(!on),
         /**
          * After a crash: like somebody who starts the screen again
@@ -184,7 +190,10 @@ async function openDisplay(browser, { name, mode, url, device, isGone, onProblem
          */
         async reopen(current) {
             await page.close().catch(() => {});
-            if (current !== browser) context = await current.createBrowserContext();
+            if (current !== browser) {
+                context = await current.createBrowserContext();
+                isConnected = false;
+            }
             browser = current;
             await open();
         },

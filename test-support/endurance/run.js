@@ -409,14 +409,21 @@ async function startEndurance({
                     method: 'POST',
                     body: { installId: `install-${name}`, hardwareId: `hardware-${name}` },
                 });
-                const { deviceId, secret } = JSON.parse(answer.text);
+                const { deviceId } = JSON.parse(answer.text);
                 if (profiles[mode]) await useProfile(deviceId, mode);
                 pages.push(
                     await openDisplay(chrome, {
                         name,
                         mode,
                         url: server.url,
-                        device: { id: deviceId, secret },
+                        deviceId,
+                        newCode: async () => {
+                            const made = await admin(`/api/devices/${deviceId}/pairing-code`, {
+                                method: 'POST',
+                                body: {},
+                            });
+                            return (await made.json()).code;
+                        },
                         isGone,
                         onProblem: text => write({ type: 'page-problem', text }),
                     })
