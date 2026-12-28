@@ -51,6 +51,16 @@ npm test -- devices
 npm test -- mqtt
 ```
 
+### Real browser
+
+Opens the login, the admin home and the three displays in Chrome, against a started server and a made-up Plex, and looks for a visible poster and errors in the console:
+
+```bash
+npm run test:browser
+```
+
+It is not part of `npm test`. It uses the Chrome on your machine; set `CHROME_PATH` when that is somewhere else. With `BROWSER_TEST_PICTURES=/some/folder` it saves a picture of every page.
+
 ### Regression suites
 
 - Full regression folder:

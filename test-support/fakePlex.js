@@ -46,6 +46,9 @@ const SECTIONS = [
     { key: '2', type: 'artist', title: 'Music', items: ALBUMS },
 ];
 
+/** The plain colour of a poster, to recognise it in a picture of a page */
+const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
+
 /** Returns { server, env, url, asked, stop }: server is its entry for mediaServers, env its token */
 async function startFakePlex() {
     const posters = {};
@@ -54,7 +57,7 @@ async function startFakePlex() {
             width: wide ? 1280 : 400,
             height: wide ? 720 : 600,
             channels: /** @type {3} */ (3),
-            background: { r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 },
+            background: posterColor(id),
         };
         return (posters[`${id}${wide}`] ||= await sharp({ create }).jpeg().toBuffer());
     };
@@ -126,4 +129,4 @@ async function startFakePlex() {
     };
 }
 
-module.exports = { ALBUMS, FILMS, startFakePlex };
+module.exports = { ALBUMS, FILMS, posterColor, startFakePlex };
