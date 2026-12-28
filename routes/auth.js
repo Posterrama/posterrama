@@ -486,8 +486,6 @@ module.exports = function createAuthRouter({
                             username,
                             ip: req.ip || req.connection.remoteAddress,
                             userAgent: req.get('user-agent'),
-                            sessionId: req.sessionID,
-                            timestamp: new Date().toISOString(),
                         });
 
                         // Check for saved auto-register parameters
@@ -648,8 +646,6 @@ module.exports = function createAuthRouter({
                     username,
                     ip: req.ip || req.connection.remoteAddress,
                     userAgent: req.get('user-agent'),
-                    sessionId: req.sessionID,
-                    timestamp: new Date().toISOString(),
                 });
 
                 // Check for pending auto-register parameters
@@ -697,8 +693,6 @@ module.exports = function createAuthRouter({
             logger.info('👋 Admin logout', {
                 username: user.username,
                 ip: req.ip || req.connection.remoteAddress,
-                sessionId: req.sessionID,
-                timestamp: new Date().toISOString(),
             });
         }
 
@@ -907,7 +901,6 @@ module.exports = function createAuthRouter({
 
             logger.info('[Admin 2FA] 2FA disabled successfully', {
                 user: req.session?.user?.username || 'api_user',
-                timestamp: new Date().toISOString(),
             });
 
             // Send response before PM2 restart (restart may terminate current process)

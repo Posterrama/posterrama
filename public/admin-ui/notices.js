@@ -112,7 +112,10 @@ export async function notices() {
         });
     // What went wrong today is one notice; a page that asked for something wrong is not worth one
     const wrong = (log?.logs || [])
-        .map(line => ({ at: Date.parse(line.timestamp), text: String(line.message || '').trim() }))
+        .map(line => ({
+            at: Date.parse(String(line.timestamp).replace(' ', 'T')),
+            text: String(line.message || '').trim(),
+        }))
         .filter(
             ({ at, text }) =>
                 text &&

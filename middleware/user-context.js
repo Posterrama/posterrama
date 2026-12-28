@@ -9,9 +9,7 @@ const userContextMiddleware = (req, res, next) => {
     const userContext = {
         ip: req.ip || req.connection.remoteAddress,
         userAgent: req.get('user-agent'),
-        sessionId: req.session?.id || req.sessionID,
         isAdmin: Boolean(req.session?.user),
-        timestamp: new Date().toISOString(),
         method: req.method,
         path: req.path,
         referer: req.get('referer'),
@@ -91,8 +89,6 @@ const loginSuccessMiddleware = (req, res, next) => {
             username: req.session.user.username,
             ip: req.userContext?.ip || req.ip,
             userAgent: req.get('user-agent'),
-            sessionId: req.sessionID,
-            timestamp: new Date().toISOString(),
         });
     }
     next();
@@ -106,11 +102,9 @@ const logoutMiddleware = (req, res, next) => {
         logger.info('👋 Admin logout', {
             username: req.session.user.username,
             ip: req.userContext?.ip || req.ip,
-            sessionId: req.sessionID,
             sessionDuration: req.session.cookie?.maxAge
                 ? `${Math.round((Date.now() - req.session.cookie.originalMaxAge + req.session.cookie.maxAge) / 1000 / 60)}m`
                 : 'unknown',
-            timestamp: new Date().toISOString(),
         });
     }
     next();
