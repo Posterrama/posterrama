@@ -174,3 +174,22 @@ test('prints an update command that also works after an update from the admin pa
     expect(output).toMatch(/Update:\s+curl -fsSL https:\/\/\S+\/install\.sh \| bash/);
     expect(output).not.toContain('git pull');
 });
+
+test('an update starts from ecosystem.config.js again, so new memory limits count', () => {
+    write(path.join(app, 'package.json'), '{"name": "posterrama-app"}');
+    write(path.join(app, 'config.json'), '{"mine":true}');
+    for (const name of ['git', 'npm', 'hostname']) stub(name, 'exit 0');
+    stub('systemctl', 'echo pm2-posterrama.service');
+    stub('pm2', 'echo "pm2 $*" >> "$TEST_DIR/calls"');
+
+    const { status, output } = run('update_posterrama');
+
+    expect(output).toContain('Application restarted successfully');
+    expect(status).toBe(0);
+    expect(read(dir, 'calls').trim().split('\n')).toEqual([
+        'pm2 delete posterrama',
+        'pm2 start ecosystem.config.js',
+        'pm2 save',
+    ]);
+    expect(read(app, 'config.json')).toBe('{"mine":true}');
+});
