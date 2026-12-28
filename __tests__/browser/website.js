@@ -195,6 +195,25 @@ test('full screen fills the display, and leaves again', async () => {
     await page.close();
 });
 
+test('the letters are there at once, so that the menu does not jump', async () => {
+    const { page } = await openSite(1440, 900);
+    const fonts = await page.evaluate(() =>
+        [...document.styleSheets]
+            .flatMap(sheet => [...sheet.cssRules])
+            .filter(rule => rule instanceof CSSFontFaceRule)
+            .map(rule => ({
+                display: rule.style.getPropertyValue('font-display'),
+                file: /** @type {RegExpExecArray} */ (/fonts\/[\w-]+\.woff2/.exec(rule.cssText))[0],
+            }))
+    );
+    assert.ok(fonts.length > 0);
+    for (const { display, file } of fonts) {
+        assert.equal(display, 'block', file);
+        assert.ok(await page.$(`link[rel="preload"][href="${file}"]`), file);
+    }
+    await page.close();
+});
+
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
