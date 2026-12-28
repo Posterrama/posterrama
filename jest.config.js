@@ -14,13 +14,7 @@ module.exports = {
     roots: ['<rootDir>/__tests__'],
 
     // Only match actual test files (not route definitions or utilities)
-    testMatch: [
-        '**/__tests__/**/*.test.js',
-        '**/__tests__/**/*.spec.js',
-        '**/__tests__/**/test-*.js',
-        '!**/__tests__/routes/**', // Exclude route definitions
-        '!**/__tests__/frontend/**', // Exclude frontend tests (browser JS, not Node.js compatible)
-    ],
+    testMatch: ['**/__tests__/**/*.test.js', '**/__tests__/**/*.spec.js'],
 
     // Add timeout and force exit to prevent hanging
     // Use longer timeout in CI environment due to resource constraints
