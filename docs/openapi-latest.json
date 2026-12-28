@@ -2929,7 +2929,7 @@
         "/api/v1/admin/config/validate": {
             "post": {
                 "summary": "Validate configuration data",
-                "description": "Validates configuration object against schema and returns sanitized data",
+                "description": "Checks a configuration the way saving and starting do, and returns sanitized data",
                 "tags": ["Validation"],
                 "requestBody": {
                     "required": true,
@@ -2937,7 +2937,13 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "description": "Configuration object to validate"
+                                "required": ["config"],
+                                "properties": {
+                                    "config": {
+                                        "type": "object",
+                                        "description": "Configuration object to validate"
+                                    }
+                                }
                             }
                         }
                     }
@@ -12319,7 +12325,7 @@
         "/api/local/upload": {
             "post": {
                 "summary": "Upload media files to local directory",
-                "description": "Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).",
+                "description": "Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is never overwritten. When the name is taken, the new file is saved as \"Name (2).jpg\" (see uploadedFiles[].filename); the same file again is not saved twice.",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -12354,7 +12360,7 @@
                         "description": "Upload successful"
                     },
                     "400": {
-                        "description": "Invalid request or files"
+                        "description": "Invalid request or files. The content has to be a picture, video or zip, as the name says."
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",

@@ -1200,6 +1200,7 @@ app.use(userContextMiddleware);
 // Input Validation Middleware and Endpoints
 const {
     createValidationMiddleware,
+    validateConfigBody,
     validateGetConfigQuery,
     validateGetMediaQuery,
     validateImageQuery,
@@ -1933,7 +1934,7 @@ app.post(
  * /api/v1/admin/config/validate:
  *   post:
  *     summary: Validate configuration data
- *     description: Validates configuration object against schema and returns sanitized data
+ *     description: Checks a configuration the way saving and starting do, and returns sanitized data
  *     tags: ['Validation']
  *     requestBody:
  *       required: true
@@ -1941,7 +1942,11 @@ app.post(
  *         application/json:
  *           schema:
  *             type: object
- *             description: Configuration object to validate
+ *             required: [config]
+ *             properties:
+ *               config:
+ *                 type: object
+ *                 description: Configuration object to validate
  *     responses:
  *       200:
  *         description: Configuration is valid
@@ -1966,18 +1971,13 @@ app.post(
  *             schema:
  *               $ref: '#/components/schemas/StandardErrorResponse'
  */
-app.post(
-    '/api/v1/admin/config/validate',
-    express.json(),
-    createValidationMiddleware(schemas.config, 'body'),
-    (req, res) => {
-        res.json({
-            success: true,
-            message: 'Configuration is valid',
-            sanitized: req.body,
-        });
-    }
-);
+app.post('/api/v1/admin/config/validate', express.json(), validateConfigBody, (req, res) => {
+    res.json({
+        success: true,
+        message: 'Configuration is valid',
+        sanitized: req.body,
+    });
+});
 
 /**
  * @swagger

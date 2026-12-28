@@ -166,8 +166,8 @@ async function createProfile({ id = '', name = '', description = '', settings = 
 
         const profile = {
             id: pid,
-            name: name.toString().slice(0, 256),
-            description: description.toString().slice(0, 1024),
+            name: String(name ?? '').slice(0, 256),
+            description: String(description ?? '').slice(0, 1024),
             settings: settings && typeof settings === 'object' ? settings : {},
             createdAt: now,
             updatedAt: now,
@@ -198,6 +198,7 @@ async function patchProfile(id, patch = {}) {
         for (const k of allowed) {
             if (k in patch) update[k] = patch[k];
         }
+        for (const k of ['name', 'description']) if (update[k] === null) update[k] = '';
 
         // Sanitize settings if provided
         if ('settings' in update) {
