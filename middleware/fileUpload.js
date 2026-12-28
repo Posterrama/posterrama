@@ -56,6 +56,48 @@ function validateFilePath(filePath) {
 }
 
 /**
+ * Take a name that is not in use yet, so an upload never replaces a file: "Name (2).jpg" when there
+ * is a "Name.jpg". The empty file keeps the name for this upload.
+ * @param {string} folder
+ * @param {string} name
+ * @returns {Promise<string>}
+ */
+async function reserveName(folder, name) {
+    for (let number = 1; ; number++) {
+        const candidate = numberedName(name, number);
+        try {
+            await fs.close(await fs.open(path.join(folder, candidate), 'wx'));
+            return candidate;
+        } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+        }
+    }
+}
+
+const numberedName = (name, number) => {
+    const { name: base, ext } = path.parse(name);
+    return number === 1 ? name : `${base} (${number})${ext}`;
+};
+
+/**
+ * The same file that was uploaded before under this name
+ * @param {any} file - Multer file object
+ * @param {string} name - Name it would have had
+ * @returns {Promise<string|null>} Its name
+ */
+async function findSameFile(file, name) {
+    for (let number = 1; ; number++) {
+        const candidate = numberedName(name, number);
+        if (candidate === file.filename) return null;
+        const other = path.join(path.dirname(file.path), candidate);
+        const stat = await fs.stat(other).catch(() => null);
+        if (stat?.size !== file.size) continue;
+        const [one, two] = await Promise.all([fs.readFile(file.path), fs.readFile(other)]);
+        if (one.equals(two)) return candidate;
+    }
+}
+
+/**
  * Create multer storage configuration
  * @param {Object} config - Application configuration
  * @returns {Object} Multer storage configuration
@@ -133,7 +175,7 @@ function createStorage(config) {
             }
         },
 
-        filename: (req, file, cb) => {
+        filename: async (req, file, cb) => {
             try {
                 // Store original filename for metadata
                 req.originalFilenames = req.originalFilenames || [];
@@ -147,8 +189,9 @@ function createStorage(config) {
                     return cb(new Error(`Invalid filename: ${file.originalname}`));
                 }
 
-                logger.debug(`FileUpload: ${file.originalname} → ${cleanName}`);
-                cb(null, cleanName);
+                const freeName = await reserveName(req.uploadTargetPath, cleanName);
+                logger.debug(`FileUpload: ${file.originalname} → ${freeName}`);
+                cb(null, freeName);
             } catch (error) {
                 logger.error('FileUpload: Filename generation error:', error);
                 cb(error);
@@ -509,16 +552,24 @@ async function handleUploadComplete(req, res, _next) {
                 }
 
                 // Validate uploaded file
-                const isValid = await validateUploadedFile(file.path, req.app.locals.config);
+                const isValid = await validateUploadedFile(file.path);
 
                 if (!isValid) {
                     // Remove invalid file
                     await fs.remove(file.path);
                     errors.push({
                         originalName: originalName,
-                        error: 'File validation failed',
+                        error: 'This is not a picture, video or zip, whatever its name says',
                     });
                     continue;
+                }
+
+                // Uploading it once more does not show it twice
+                const same = await findSameFile(file, generateCleanFilename(originalName));
+                if (same) {
+                    await fs.remove(file.path);
+                    file.filename = same;
+                    file.path = path.join(path.dirname(file.path), same);
                 }
 
                 // Generate metadata for non-ZIP media only. ZIPs (posterpack uploads) do not get sidecar metadata.
@@ -603,76 +654,33 @@ async function handleUploadComplete(req, res, _next) {
     }
 }
 
+const PICTURES = ['jpg', 'png', 'gif', 'webp', 'bmp', 'avif'];
+const VIDEOS = ['mp4', 'mov', 'mkv', 'webm', 'avi'];
+const VIDEO_NAMES = [...VIDEOS, 'm4v'];
+
 /**
- * Validate uploaded file
+ * Judge an uploaded file by its content: a text file with a picture's name would end up on the
+ * displays as a broken poster.
  * @param {string} filePath - Path to uploaded file
- * @param {Object} config - Application configuration
- * @returns {Promise<boolean>} True if file is valid
+ * @returns {Promise<boolean>} True if the content fits the name
  */
-async function validateUploadedFile(filePath, config) {
+async function validateUploadedFile(filePath) {
     try {
-        // Check if file exists and has content
-        const stats = await fs.stat(filePath);
-        if (stats.size === 0) {
-            logger.warn(`FileUpload: Empty file: ${filePath}`);
-            return false;
-        }
-
-        // File type validation if enabled
-        if (config?.localDirectory?.security?.fileTypeValidation) {
-            return await validateFileTypeFromHeader(filePath);
-        }
-
-        return true;
+        const start = Buffer.alloc(512);
+        const fd = await fs.open(filePath, 'r');
+        const { bytesRead } = await fs
+            .read(fd, start, 0, start.length, 0)
+            .finally(() => fs.close(fd));
+        const content = start.subarray(0, bytesRead);
+        const type = detectExtension(content);
+        const ext = path.extname(filePath).toLowerCase().slice(1);
+        if (ext === 'zip') return type === 'zip';
+        if (!VIDEO_NAMES.includes(ext)) return PICTURES.includes(type || '');
+        // Not every old video is recognised, but none of them is text
+        const isBinary = content.some(byte => byte < 9 || (byte > 13 && byte < 32));
+        return type ? VIDEOS.includes(type) : isBinary;
     } catch (error) {
         logger.error(`FileUpload: File validation error for ${filePath}:`, error);
-        return false;
-    }
-}
-
-/**
- * Validate file type by reading file header
- * @param {string} filePath - Path to file
- * @returns {Promise<boolean>} True if file type is valid
- */
-async function validateFileTypeFromHeader(filePath) {
-    try {
-        // Read first 4KB to detect file type
-        const buffer = Buffer.alloc(4096);
-        const fd = await fs.open(filePath, 'r');
-        const { bytesRead } = await fs.read(fd, buffer, 0, 4096, 0);
-        await fs.close(fd);
-
-        if (bytesRead === 0) {
-            return false;
-        }
-
-        // Detect file type
-        const extension = detectExtension(buffer.subarray(0, bytesRead));
-
-        if (!extension) {
-            // Fallback to MIME type detection
-            const mimeType = mimeTypes.lookup(filePath);
-            return mimeType && (mimeType.startsWith('image/') || mimeType.startsWith('video/'));
-        }
-
-        // Check against valid types
-        const validTypes = [
-            'jpg',
-            'png',
-            'gif',
-            'webp',
-            'bmp',
-            'mp4',
-            'mov',
-            'mkv',
-            'webm',
-            'avi',
-            'zip',
-        ];
-        return validTypes.includes(extension);
-    } catch (error) {
-        logger.error(`FileUpload: File type validation failed for ${filePath}:`, error);
         return false;
     }
 }
