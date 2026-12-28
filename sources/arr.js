@@ -1,0 +1,244 @@
+/**
+ * Radarr and Sonarr: films and series that are on their way.
+ *
+ * Only reads, and only two addresses: the calendar, and the status for testing the connection.
+ * The API key travels in a header, never in an address.
+ *
+ * https://radarr.video/docs/api and https://sonarr.tv/docs/api
+ */
+const https = require('https');
+const nodeFetch = require('node-fetch');
+const { executeWithRetry } = require('../utils/source-error-handler');
+const { resolveServerBase, isArtworkUrl } = require('../routes/helpers/image-origin');
+
+const REQUEST_TIMEOUT_MS = 15000;
+const MAX_REDIRECTS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const insecureAgent = new https.Agent({ rejectUnauthorized: false });
+
+/** An error with the status of the answer, for the retries and for the words on the admin page */
+const failed = (message, status) =>
+    Object.assign(new Error(message), status ? { response: { status } } : {});
+
+/** A day as 2027-01-15, where the server is */
+const dayOf = date =>
+    [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map(part => String(part).padStart(2, '0'))
+        .join('-');
+
+class ArrSource {
+    /**
+     * @param {{type: string, name?: string, url: string, apiKey: string, insecureHttps?: boolean}} server
+     * @param {{daysAhead?: number, now?: () => Date}} [options]
+     */
+    constructor(server, { daysAhead = 60, now = () => new Date() } = {}) {
+        this.server = server;
+        this.daysAhead = daysAhead;
+        this.now = now;
+    }
+
+    /**
+     * @param {string} path - Below /api/v3
+     * @param {Record<string, string>} [query]
+     * @returns {Promise<any>}
+     */
+    async request(path, query = {}) {
+        const base = resolveServerBase(this.server);
+        if (!base) throw Object.assign(new Error('Invalid URL'), { code: 'ERR_INVALID_URL' });
+        const start = new URL(`${base.basePath}/api/v3${path}`, base.origin);
+        start.search = new URLSearchParams(query).toString();
+
+        const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+        let url = start;
+        for (let hop = 0; ; hop++) {
+            let response;
+            try {
+                response = await nodeFetch(url.href, {
+                    headers: { 'X-Api-Key': this.server.apiKey, Accept: 'application/json' },
+                    redirect: 'manual',
+                    signal,
+                    ...(url.protocol === 'https:' && base.insecure ? { agent: insecureAgent } : {}),
+                });
+            } catch (error) {
+                if (!signal.aborted) throw error;
+                throw Object.assign(new Error('Request timed out'), { code: 'ETIMEDOUT' });
+            }
+            if (response.status >= 300 && response.status < 400) {
+                response.body?.destroy?.();
+                const next = new URL(response.headers.get('location') || '', url);
+                // The key stays with the server that it belongs to
+                const sameServer =
+                    next.origin === url.origin ||
+                    (next.hostname === url.hostname && next.protocol === 'https:');
+                if (hop >= MAX_REDIRECTS || !sameServer) throw failed('Sent elsewhere', 404);
+                url = next;
+                continue;
+            }
+            if (!response.ok) {
+                response.body?.destroy?.();
+                throw failed(`The server answered with status ${response.status}`, response.status);
+            }
+            try {
+                return await response.json();
+            } catch (error) {
+                if (signal.aborted)
+                    throw Object.assign(new Error('Request timed out'), { code: 'ETIMEDOUT' });
+                throw failed('Not an answer of the API', 404);
+            }
+        }
+    }
+
+    /**
+     * @returns {Promise<{name: string, version: string}>}
+     */
+    async testConnection() {
+        const status = await this.request('/system/status');
+        const name = String(status?.appName || '');
+        if (name.toLowerCase() !== this.server.type) {
+            throw Object.assign(failed('Another program answers', 404), { appName: name });
+        }
+        return { name, version: String(status.version || '') };
+    }
+
+    /**
+     * What comes in the next days and is not there yet, the first date first.
+     * @returns {Promise<any[]>} Titles in the shape of the playlist
+     */
+    async fetchComing() {
+        const now = this.now();
+        const query = {
+            // Films have a day, episodes a time
+            start: `${dayOf(now)}T00:00:00Z`,
+            end: `${dayOf(new Date(now.getTime() + this.daysAhead * DAY_MS))}T23:59:59Z`,
+            unmonitored: 'false',
+        };
+        if (this.server.type === 'sonarr') {
+            query.start = now.toISOString();
+            query.includeSeries = 'true';
+        }
+        const entries = await executeWithRetry(
+            async () => {
+                const answer = await this.request('/calendar', query);
+                if (!Array.isArray(answer)) throw failed('Not a calendar', 404);
+                return answer;
+            },
+            { source: this.server.type, operation: 'fetchCalendar', params: {} }
+        );
+        const items =
+            this.server.type === 'sonarr'
+                ? this.series(entries, now)
+                : entries.map(movie => this.film(movie, query)).filter(Boolean);
+        return items.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate));
+    }
+
+    /** @private */
+    film(movie, { start, end }) {
+        if (!movie?.title || movie.hasFile || movie.monitored === false) return null;
+        const [first, last] = [start, end].map(date => date.slice(0, 10));
+        // A film that has been in the cinema can still be on its way to the shops
+        const next = [
+            ['cinema', movie.inCinemas],
+            ['digital', movie.digitalRelease],
+            ['physical', movie.physicalRelease],
+        ]
+            .map(([kind, date]) => ({ kind, day: String(date || '').slice(0, 10) }))
+            .filter(({ day }) => /^\d{4}-\d\d-\d\d$/.test(day) && day >= first && day <= last)
+            .sort((a, b) => a.day.localeCompare(b.day))[0];
+        if (!next) return null;
+        return this.item(movie, {
+            key: `radarr_${movie.tmdbId || movie.id}`,
+            type: 'movie',
+            releaseDate: next.day,
+            releaseKind: next.kind,
+        });
+    }
+
+    /**
+     * One title per series: its first episode that is still to come.
+     * @private
+     */
+    series(episodes, now) {
+        const first = new Map();
+        for (const episode of episodes) {
+            const date = new Date(episode?.airDateUtc || '');
+            if (!episode?.series?.title || episode.hasFile || episode.monitored === false) continue;
+            if (Number.isNaN(date.getTime()) || date < now) continue;
+            const id = episode.seriesId ?? episode.series.id;
+            const known = first.get(id);
+            if (!known || date < known.date) first.set(id, { episode, date });
+        }
+        return [...first.values()]
+            .map(({ episode, date }) =>
+                this.item(episode.series, {
+                    key: `sonarr_${episode.series.tvdbId || episode.series.id}`,
+                    type: 'show',
+                    releaseDate: date.toISOString(),
+                    releaseKind: 'episode',
+                    releaseSeason: episode.seasonNumber,
+                    releaseEpisode: episode.episodeNumber,
+                })
+            )
+            .filter(Boolean);
+    }
+
+    /**
+     * @param {any} title - A film of Radarr or a series of Sonarr
+     * @param {any} about - What is different for each kind
+     * @private
+     */
+    item(title, about) {
+        const posterUrl = this.cover(title, 'poster');
+        // Without a poster there is nothing to show
+        if (!posterUrl) return null;
+        const ids = { imdb: title.imdbId, tmdb: title.tmdbId, tvdb: title.tvdbId };
+        const { ratings } = title;
+        const rating = Number(ratings?.imdb?.value || ratings?.tmdb?.value || ratings?.value) || 0;
+        return {
+            ...about,
+            comingSoon: true,
+            title: title.title,
+            posterUrl,
+            thumbnailUrl: posterUrl,
+            backgroundUrl: this.cover(title, 'fanart'),
+            clearLogoUrl: this.cover(title, 'clearlogo'),
+            tagline: '',
+            summary: title.overview || '',
+            year: title.year || null,
+            rating: rating ? Math.round(rating * 10) / 10 : null,
+            contentRating: title.certification || null,
+            runtime: title.runtime || null,
+            genres: Array.isArray(title.genres) ? title.genres : [],
+            studio: title.studio || title.network || null,
+            imdbUrl: /^tt\d+$/.test(title.imdbId || '')
+                ? `https://www.imdb.com/title/${title.imdbId}/`
+                : null,
+            guids: Object.entries(ids)
+                .filter(([, id]) => id)
+                .map(([source, id]) => ({ source, id: String(id) })),
+            rottenTomatoes: null,
+            source: this.server.type,
+        };
+    }
+
+    /**
+     * An image through our own /image route: from TMDB or TheTVDB when it is there, otherwise the
+     * copy that Radarr or Sonarr keeps.
+     * @private
+     */
+    cover(title, kind) {
+        const image = (title.images || []).find(one => one?.coverType?.toLowerCase() === kind);
+        if (!image) return null;
+        if (image.remoteUrl && isArtworkUrl(image.remoteUrl)) {
+            return `/image?url=${encodeURIComponent(image.remoteUrl)}`;
+        }
+        const own = /\/MediaCover\/(\d+\/[\w-]+\.(?:jpg|png|gif))(\?lastWrite=\d+)?/i.exec(
+            image.url || ''
+        );
+        if (!own) return null;
+        const path = `/api/v3/mediacover/${own[1]}${own[2] || ''}`;
+        return `/image?server=${encodeURIComponent(this.server.name || '')}&path=${encodeURIComponent(path)}`;
+    }
+}
+
+module.exports = ArrSource;

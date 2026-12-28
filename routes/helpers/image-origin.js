@@ -7,6 +7,7 @@
 
 const https = require('https');
 const nodeFetch = require('node-fetch');
+const { comingSoonSources } = require('../../lib/coming-soon');
 
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -34,12 +35,19 @@ const HTTPS_PORTS = {
     romm: ['443', '8443'],
 };
 
+// Radarr and Sonarr: covers of a title, nothing else
+const ARR_COVERS = /^\/api\/v3\/mediacover\/\d+\/[\w-]+\.(jpg|png|gif)$/i;
+// These have one address, such as http://192.168.1.10:7878; the others a hostname and a port
+const HAS_URL = ['romm', 'radarr', 'sonarr'];
+
 // Only image endpoints: the request carries the server's token, and media servers also act on
 // plain GET requests (library scans, watched state, ...).
 const IMAGE_PATHS = {
     plex: /^\/(library\/(metadata|collections|parts|media|people)\/|library\/sections\/[^/]+\/(composite|thumb|art)\b|playlists\/[^/]+\/composite\b|composite\/|photo\/|:\/resources\/)/i,
     jellyfin: /\/(Images|UserImage)(\/|$)/i,
     romm: /^\/(assets|api\/raw\/assets)\//i,
+    radarr: ARR_COVERS,
+    sonarr: ARR_COVERS,
 };
 const PLEX_ACTIONS =
     /\/(refresh|analyze|match|unmatch|merge|split|rate|scrobble|unscrobble|progress|timeline)(\/|$)/i;
@@ -67,7 +75,8 @@ function normalizeBasePath(pathname) {
  */
 function resolveServerBase(server) {
     if (!server) return null;
-    let raw = String((server.type === 'romm' ? server.url : server.hostname) || '').trim();
+    const hasUrl = HAS_URL.includes(server.type);
+    let raw = String((hasUrl ? server.url : server.hostname) || '').trim();
     if (!raw) return null;
 
     const hasProtocol = /^https?:\/\//i.test(raw);
@@ -86,9 +95,9 @@ function resolveServerBase(server) {
     } catch (_) {
         return null;
     }
-    if (server.type === 'romm') {
+    if (hasUrl) {
         port = url.port;
-        if (port && HTTPS_PORTS.romm.includes(port)) url.protocol = 'https:';
+        if (port && HTTPS_PORTS[server.type]?.includes(port)) url.protocol = 'https:';
     } else {
         if (port) url.port = port;
         // The API clients talk https on these ports, whatever the hostname says
@@ -114,6 +123,7 @@ function secretFor(server) {
             ? process.env[server.passwordEnvVar]
             : server.password;
     }
+    if (HAS_URL.includes(server.type)) return server.apiKey;
     return server.token || process.env[server.tokenEnvVar];
 }
 
@@ -124,6 +134,7 @@ function authHeaders(server) {
         // Jellyfin 12 only accepts the first, Emby only the second
         return { Authorization: `MediaBrowser Token="${secret}"`, 'X-Emby-Token': secret };
     }
+    if (server.type !== 'romm') return { 'X-Api-Key': secret };
     const basic = Buffer.from(`${server.username}:${secret}`).toString('base64');
     return { Authorization: `Basic ${basic}` };
 }
@@ -144,7 +155,7 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0 }
         });
     }
     const base = resolveServerBase(server);
-    const portKnown = server.type === 'romm' || server.port;
+    const portKnown = HAS_URL.includes(server.type) || server.port;
     if (!base || !portKnown || !secretFor(server)) {
         throw new ImageProxyError(
             incomplete[server.type] || 'unsupportedServer',
@@ -172,7 +183,7 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0 }
     }
 
     // The credential travels in a header only
-    for (const key of ['api_key', 'ApiKey', 'X-Plex-Token', 'X-Emby-Token']) {
+    for (const key of ['api_key', 'ApiKey', 'apikey', 'X-Plex-Token', 'X-Emby-Token']) {
         url.searchParams.delete(key);
     }
 
@@ -223,6 +234,25 @@ function isArtworkHost(url) {
         .map(h => h.trim().toLowerCase())
         .filter(Boolean);
     return [...ARTWORK_HOSTS, ...extra].some(h => hostname === h || hostname.endsWith(`.${h}`));
+}
+
+/** Whether the proxy fetches this address without knowing a server for it */
+function isArtworkUrl(rawUrl) {
+    try {
+        return Boolean(buildDirectImageRequest(rawUrl, []));
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
+ * Every server that images may come from: the media servers, and Radarr and Sonarr.
+ * @param {any} config
+ * @returns {Array<any>}
+ */
+function imageServers(config) {
+    const servers = Array.isArray(config?.mediaServers) ? config.mediaServers : [];
+    return [...servers, ...comingSoonSources(config)];
 }
 
 /**
@@ -391,5 +421,7 @@ module.exports = {
     resolveServerBase,
     buildServerImageRequest,
     buildDirectImageRequest,
+    imageServers,
+    isArtworkUrl,
     fetchImage,
 };
