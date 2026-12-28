@@ -274,6 +274,34 @@
         }
     }
 
+    // Material icons are only shown once their font works
+    function loadMaterialIcons() {
+        const root = document.documentElement;
+        if (!document.fonts || root.classList.contains('has-material-icons')) return;
+        document.fonts
+            .load('24px "Material Symbols Rounded"')
+            .then(faces => {
+                if (faces.length === 0) return; // The stylesheet is not there yet
+                root.classList.add('has-material-icons');
+                fitFooter();
+            })
+            .catch(() => {
+                /* keep the own icons */
+            });
+    }
+
+    // Web fonts can arrive long after the text was measured
+    if (document.fonts && document.fonts.addEventListener) {
+        document.fonts.addEventListener('loadingdone', () => {
+            fitHeader();
+            fitFooter();
+        });
+        document.getElementById('material-icons')?.addEventListener('load', () => {
+            if (document.querySelector('.cinema-footer .material-symbols-rounded'))
+                loadMaterialIcons();
+        });
+    }
+
     // "Poster only" leaves the space of the header and footer to the poster
     function posterOnly() {
         return cinemaConfig.globalEffects?.hideAllUI === true;
@@ -922,7 +950,7 @@
             const isIconsOnly = specsStyle === 'icons-only';
 
             // Icon helper function - returns specific or generic icons based on style
-            const getIcon = (type, value) => {
+            const iconFrom = (iconSet, type, value) => {
                 // For icons-only mode, we need specific icons that represent the value
                 if (isIconsOnly && iconSet === 'material') {
                     // Resolution-specific icons
@@ -1057,6 +1085,17 @@
                 }
 
                 return '';
+            };
+
+            // Without its font a Material icon is a word such as "videocam". Until the font is there,
+            // and always when it cannot be loaded, the own icon takes its place.
+            const getIcon = (type, value) => {
+                const icon = iconFrom(iconSet, type, value);
+                if (iconSet !== 'material') return icon;
+                loadMaterialIcons();
+                return (
+                    iconFrom('tabler', type, value).replace('class="', 'class="until-font ') + icon
+                );
             };
 
             // Resolution

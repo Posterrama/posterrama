@@ -198,6 +198,23 @@ describe('cinema', () => {
         expect(header().textContent).not.toContain('On now');
     });
 
+    test('a Material icon is only shown once its font works', async () => {
+        const specs = { iconSet: 'material', style: 'icons-text' };
+        media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
+        const shown = () =>
+            [...win.document.querySelectorAll('.cinema-spec-item > *')]
+                .filter(el => win.getComputedStyle(el).display !== 'none')
+                .map(el => el.textContent || el.className);
+
+        await startCinema({ metadata: { specs } });
+        const style = win.document.createElement('style');
+        style.textContent = read('cinema/cinema-display.css');
+        win.document.head.appendChild(style);
+        expect(shown()).toEqual(['until-font ti ti-device-tv', '1080p']);
+        win.document.documentElement.classList.add('has-material-icons');
+        expect(shown()).toEqual(['videocam', '1080p']);
+    });
+
     describe('QR code', () => {
         const promotional = {
             qrCode: { enabled: true, urlType: 'custom', url: 'https://example.test/x?a=1&b=2' },
