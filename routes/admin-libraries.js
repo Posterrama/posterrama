@@ -58,6 +58,11 @@ module.exports = function createAdminLibrariesRouter({
      *             schema:
      *               type: object
      *               properties:
+     *                 others:
+     *                   type: array
+     *                   description: Names of libraries that cannot be chosen, such as mixed ones
+     *                   items:
+     *                     type: string
      *                 libraries:
      *                   type: array
      *                   items:
@@ -71,11 +76,6 @@ module.exports = function createAdminLibrariesRouter({
      *                         type: number
      *                       type:
      *                         type: string
-     *                 others:
-     *                   type: array
-     *                   description: Names of libraries that cannot be chosen, such as mixed ones
-     *                   items:
-     *                     type: string
      *       400:
      *         description: Could not fetch libraries (e.g., incorrect credentials).
      */
@@ -194,11 +194,11 @@ module.exports = function createAdminLibrariesRouter({
                 );
 
                 const responsePayload = {
-                    libraries: formattedLibraries.filter(lib => lib.type !== 'unknown'),
                     // Mixed libraries cannot be chosen, but one that was chosen before does exist
                     others: formattedLibraries
                         .filter(lib => lib.type === 'unknown')
                         .map(lib => lib.name),
+                    libraries: formattedLibraries.filter(lib => lib.type !== 'unknown'),
                 };
 
                 if (isDebug) {

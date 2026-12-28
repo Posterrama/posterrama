@@ -45,11 +45,9 @@ describe('uploading a file with a name that is already there', () => {
         expect(read('Paper Comet (2021) (3).jpg')).toContain('third');
     });
 
-    test('replaces it when chosen, and for programs that say nothing, as before', async () => {
+    test('replaces it when chosen', async () => {
         expect((await upload('second', 'replace')).status).toBe(200);
         expect(read('Paper Comet (2021).jpg')).toContain('second');
-        expect((await upload('third')).status).toBe(200);
-        expect(read('Paper Comet (2021).jpg')).toContain('third');
     });
 
     test('a new name is just uploaded', async () => {

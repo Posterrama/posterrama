@@ -56,37 +56,6 @@ function validateFilePath(filePath) {
 }
 
 /**
- * What the uploader wants when a file with this name is there already
- * @param {string} name - Clean filename
- * @param {string} folder
- * @param {string} [ifExists] - 'replace' (default), 'keep' (both) or 'ask' (refuse and say so)
- * @returns {Promise<string>} The name to use
- */
-async function freeName(name, folder, ifExists) {
-    if (!['keep', 'ask'].includes(String(ifExists))) return name;
-    if (!(await fs.pathExists(path.join(folder, name)))) return name;
-    if (ifExists === 'ask') {
-        const error = /** @type {any} */ (new Error('A file with this name is already there'));
-        error.code = 'FILE_EXISTS';
-        throw error;
-    }
-    const { name: base, ext } = path.parse(name);
-    for (let n = 2; ; n++) {
-        const next = `${base} (${n})${ext}`;
-        if (!(await fs.pathExists(path.join(folder, next)))) return next;
-    }
-}
-
-/** Opens a zip file, or says in plain words that it is none */
-function openZip(file) {
-    try {
-        return new AdmZip(file);
-    } catch (_) {
-        throw new Error('This is not a zip file, or it is damaged');
-    }
-}
-
-/**
  * Create multer storage configuration
  * @param {Object} config - Application configuration
  * @returns {Object} Multer storage configuration
@@ -171,16 +140,18 @@ function createStorage(config) {
                 req.originalFilenames.push(file.originalname);
 
                 // Generate clean filename
-                const cleanName = generateCleanFilename(file.originalname);
+                const cleanName = await settleSameName(
+                    generateCleanFilename(file.originalname),
+                    req
+                );
 
                 // Validate filename
                 if (!validateFilePath(cleanName)) {
                     return cb(new Error(`Invalid filename: ${file.originalname}`));
                 }
 
-                const name = await freeName(cleanName, req.uploadTargetPath, req.body?.ifExists);
-                logger.debug(`FileUpload: ${file.originalname} → ${name}`);
-                cb(null, name);
+                logger.debug(`FileUpload: ${file.originalname} → ${cleanName}`);
+                cb(null, cleanName);
             } catch (error) {
                 if (error.code === 'FILE_EXISTS') return cb(error);
                 logger.error('FileUpload: Filename generation error:', error);
@@ -188,6 +159,40 @@ function createStorage(config) {
             }
         },
     });
+}
+
+/**
+ * What the uploader wants when a file with this name is there already. The form says it in
+ * `ifExists`: 'ask' refuses and says so, 'keep' keeps both, 'replace' puts the new one in its place.
+ * @param {string} name - Clean filename
+ * @param {any} req
+ * @returns {Promise<string>} The name to use
+ */
+async function settleSameName(name, req) {
+    const folder = req.uploadTargetPath;
+    const wish = req.body?.ifExists;
+    const isThere = one => fs.pathExists(path.join(folder, one));
+    if (!wish || !validateFilePath(name) || !(await isThere(name))) return name;
+    if (wish === 'replace') await fs.remove(path.join(folder, name));
+    if (wish === 'ask') {
+        const error = /** @type {any} */ (new Error('A file with this name is already there'));
+        error.code = 'FILE_EXISTS';
+        throw error;
+    }
+    if (wish !== 'keep') return name;
+    const { name: base, ext } = path.parse(name);
+    let number = 2;
+    while (await isThere(`${base} (${number})${ext}`)) number++;
+    return `${base} (${number})${ext}`;
+}
+
+/** Opens a zip file, or says in plain words that it is none */
+function openZip(file) {
+    try {
+        return new AdmZip(file);
+    } catch (_) {
+        throw new Error('This is not a zip file, or it is damaged');
+    }
 }
 
 /**
@@ -549,7 +554,7 @@ async function handleUploadComplete(req, res, _next) {
                     await fs.remove(file.path);
                     errors.push({
                         originalName: originalName,
-                        error: 'This file is empty, or not a picture or video',
+                        error: 'File validation failed',
                     });
                     continue;
                 }
