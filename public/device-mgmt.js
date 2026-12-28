@@ -1897,6 +1897,9 @@
                     } else if (msg.kind === 'media-updated') {
                         // The server has a new playlist, e.g. after other libraries were chosen
                         window.PosterramaCore?.refreshMediaSoon?.();
+                    } else if (msg.kind === 'config-updated') {
+                        // This screen has other settings now, e.g. in another step of film night
+                        window.PosterramaCore?.checkSettings?.();
                     } else if (msg.kind === 'apply-settings' && msg.payload) {
                         // Apply partial settings live if a global applySettings is exposed
                         try {

@@ -4,6 +4,7 @@
 
 const express = require('express');
 const { requestLimiter } = require('../middleware/rateLimiter');
+const { filmNight } = require('../lib/film-night-runner');
 const { getDisplayAccess, toPublicSession } = require('./helpers/public-sessions');
 
 /** Whether the request carries admin credentials (which still have to be checked) */
@@ -74,7 +75,9 @@ module.exports = function createSessionsRouter({
                 profilesStore.getAll().catch(() => []),
                 deviceStore.getAll().catch(() => []),
             ]);
-            const { enabled, usernames } = getDisplayAccess({ config, profiles, devices });
+            const access = getDisplayAccess({ config, profiles, devices });
+            const enabled = access.enabled || !!filmNight()?.needsSessions();
+            const { usernames } = access;
             res.json({
                 sessions: enabled
                     ? (data.sessions || []).map(s => toPublicSession(s, source, usernames))

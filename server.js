@@ -2851,6 +2851,9 @@ app.use('/', require('./routes/health'));
 const createProfilesRouter = require('./routes/profiles');
 app.use('/api/profiles', createProfilesRouter({ adminAuth, cacheManager }));
 
+// An evening at the cinema on the chosen screens
+app.use(require('./routes/film-night')({ config, isAuthenticated, asyncHandler, cacheManager }));
+
 // Public configuration route (modularized)
 const createConfigPublicRouter = require('./routes/config-public');
 const profilesStore = require('./utils/profilesStore');

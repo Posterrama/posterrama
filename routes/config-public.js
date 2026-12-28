@@ -9,6 +9,7 @@ const deepMerge = require('../utils/deep-merge');
 const { replaceDays } = require('../utils/display-schedule');
 const { getBrowserIds } = require('../lib/device-operations');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
+const { filmNight } = require('../lib/film-night-runner');
 const { ownPostersForScreen } = require('../utils/own-posters');
 
 /**
@@ -281,6 +282,7 @@ module.exports = function createConfigPublicRouter({
 
             // Try to identify device and merge settings from profile (Global < Profile)
             let merged = baseConfig;
+            let askedBy = null; // The device, when it is a known one
             try {
                 const { deviceId, installIds, hardwareId } = identify(req);
                 const installId = installIds[0];
@@ -324,6 +326,8 @@ module.exports = function createConfigPublicRouter({
                 if (!device && hardwareId && deviceStore.findByHardwareId) {
                     device = await deviceStore.findByHardwareId(hardwareId, req.ip);
                 }
+
+                askedBy = device;
 
                 if (!device && hasAnyId) {
                     // Normal for a screen that is not connected, or a preview
@@ -685,6 +689,9 @@ module.exports = function createConfigPublicRouter({
                     logger.debug('[get-config] Override merge failed', { error: e?.message });
                 }
             }
+
+            // An evening of film night goes over everything, and only for as long as it takes
+            merged = filmNight()?.settingsFor(askedBy, merged) || merged;
 
             // Backward-compatible: migrate deprecated cinematic transition names in the outgoing payload
             try {

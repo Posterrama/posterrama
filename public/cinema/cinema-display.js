@@ -3191,6 +3191,9 @@
         if (config.pinnedMediaKey !== undefined) {
             cinemaConfig.pinnedMediaKey = config.pinnedMediaKey || null;
         }
+        if (config.titles !== undefined) {
+            cinemaConfig.titles = config.titles;
+        }
         CONFIG_SECTIONS.forEach(section => {
             if (isPlainObject(config[section])) {
                 cinemaConfig[section] = mergeDeep(cinemaConfig[section] || {}, config[section]);
@@ -3794,7 +3797,15 @@
             startNowPlaying();
             return;
         }
-        if (showPosterNow || !currentMedia) showNextPoster();
+        if (mediaQueue.length === 0) {
+            const { titles } = cinemaConfig;
+            ensureMediaQueue().then(() => {
+                // Something else can have been chosen while waiting
+                const { pinnedMediaKey, nowPlaying } = cinemaConfig;
+                if (!pinnedMediaKey && !nowPlaying?.enabled && titles === cinemaConfig.titles)
+                    showNextPoster();
+            });
+        } else if (showPosterNow || !currentMedia) showNextPoster();
         startRotation();
     }
 
@@ -3806,7 +3817,12 @@
             orientation: cinemaConfig.orientation,
             rotation: cinemaConfig.rotationIntervalMinutes,
             pinned: cinemaConfig.pinnedMediaKey || null,
-            nowPlayingPolling: [!!nowPlaying.enabled, nowPlaying.updateIntervalSeconds],
+            titles: cinemaConfig.titles,
+            nowPlayingPolling: [
+                !!nowPlaying.enabled,
+                nowPlaying.updateIntervalSeconds,
+                nowPlaying.only,
+            ],
             timelineBorder: [!!nowPlaying.enabled, nowPlaying.timelineBorder],
             header: cinemaConfig.header,
             footer: cinemaConfig.footer,
@@ -3844,6 +3860,13 @@
             changed: Object.keys(changed).filter(key => changed[key]),
         });
 
+        // Other titles: those from before do not come by any more
+        if (changed.titles) {
+            mediaQueue = [];
+            isFirstPoster = true;
+            ensureMediaQueue();
+        }
+
         // What is shown: pinned poster, Now Playing or rotation
         if (changed.pinned) {
             if (cinemaConfig.pinnedMediaKey) {
@@ -3857,8 +3880,8 @@
                 restartDisplayMode(true);
             }
         } else if (!cinemaConfig.pinnedMediaKey) {
-            if (changed.nowPlayingPolling) {
-                restartDisplayMode(wasNowPlaying);
+            if (changed.nowPlayingPolling || changed.titles) {
+                restartDisplayMode(wasNowPlaying || changed.titles);
             } else if (changed.rotation) {
                 if (nowPlayingRotationTimer) startNowPlayingRotation();
                 else if (currentMedia) startRotation();
@@ -4033,7 +4056,8 @@
     }
 
     function showPinIndicator() {
-        if (!pinnedByConfig) return;
+        // In film night the film is there for everybody to see, not fixed by somebody
+        if (!pinnedByConfig || window.appConfig?.filmNight) return;
         if (!pinIndicatorEl) createPinIndicator();
         pinIndicatorEl.classList.add('visible');
     }
@@ -4347,6 +4371,7 @@
                 cfg = window.appConfig || window.__serverConfig || {};
             }
             const type = (cfg && cfg.type) || 'movies';
+            const { titles } = cinemaConfig;
 
             // Check if games mode is active
             const wallartMode = cfg?.wallartMode || {};
@@ -4359,6 +4384,8 @@
             } else {
                 url += '&excludeGames=1';
             }
+
+            if (titles) url += `&titles=${encodeURIComponent(titles)}`;
 
             // Preview must be “fresh” to avoid showing stale selections from cached responses.
             if (IS_PREVIEW_MODE) {
@@ -4378,6 +4405,8 @@
                 return [];
             }
             const data = await res.json();
+            // Asked for before the choice changed
+            if (titles !== cinemaConfig.titles) return await fetchMediaQueue();
             const items = Array.isArray(data)
                 ? data
                 : Array.isArray(data?.results)
@@ -4962,6 +4991,11 @@
         // The user only counts for "Specific User"; admin hides the field for the other priorities
         const filterUser = nowPlayingConfig.priority === 'user' ? nowPlayingConfig.filterUser : '';
         const deviceUsername = getDevicePlexUsername();
+
+        // The server knows which film it is about, such as in film night
+        if (nowPlayingConfig.only) {
+            return sessions.filter(s => String(s.ratingKey || s.key) === nowPlayingConfig.only);
+        }
 
         // Priority 1: Use filterUser if set
         if (filterUser) {

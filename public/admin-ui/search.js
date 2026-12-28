@@ -29,12 +29,15 @@ const ALSO = {
         'announcement own poster custom picture house rules cinema night message between titles every order random upload',
     screens: 'devices displays tv pair register pairing code power remote reload mode override',
     'screens/profiles': 'profiles groups rooms',
+    'screens/film-night':
+        'cinema movie night evening trailer intermission pause coming soon now showing schedule start time',
 };
 
 const PAGES = [
     ['screens', 'Your screens', 'Screens', 'screens'],
     ['screens/add', 'Add a screen', 'Screens', 'plus'],
     ['screens/profiles', 'Profiles: another look for some screens', 'Screens', 'look'],
+    ['screens/film-night', 'Film night: an evening at the cinema', 'Screens', 'film'],
     ['library/plex', 'Plex', 'Library', 'library'],
     ['library/jellyfin', 'Jellyfin', 'Library', 'library'],
     ['library/romm', 'RomM (games)', 'Library', 'library'],
