@@ -148,9 +148,9 @@ async function startFakePlex({ sections = SECTIONS, picture: ownPicture, keepAsk
         },
         env: { PLEX_TOKEN: 'made-up-plex-token' },
         setTrouble: (/** @type {typeof trouble} */ next) => {
+            // What is waiting for an answer that never comes
+            if (trouble?.silent) listener.closeAllConnections();
             trouble = next;
-            // What was waiting for an answer that never came
-            if (!next) listener.closeAllConnections();
         },
         disconnect: stop,
         connect: () => connect(port),
