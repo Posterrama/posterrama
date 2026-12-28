@@ -10,7 +10,12 @@ const fs = require('fs');
 const path = require('path');
 
 // The documentation starts with these, in this order; the other files in routes/ follow by name
-const FIRST = ['./routes/api-v1.js', './routes/prometheus.js', './server.js'];
+const FIRST = [
+    './routes/api-v1.js',
+    './routes/prometheus.js',
+    './server.js',
+    './lib/site-server.js',
+];
 
 function documentedFiles() {
     const routes = fs
