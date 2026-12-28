@@ -49,6 +49,7 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby, RomM and TMDB. Choose the libraries, and filter by genre, rating or quality.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
+<tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
 <tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>

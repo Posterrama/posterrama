@@ -5,6 +5,7 @@ import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
 import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
+import { ownPosters, ownPostersLine } from './own-posters.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -18,6 +19,12 @@ const SOURCES = [
     },
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
+// Not a source: these are no titles, and they do not count as such
+const BETWEEN = {
+    id: 'announcements',
+    title: 'Announcements',
+    help: 'Your own poster once every so many titles',
+};
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
@@ -137,7 +144,8 @@ export async function show(root, app, path) {
                 );
                 link.classList.toggle('off', !active);
                 return link;
-            })
+            }),
+            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell')
         );
     }
 
@@ -157,7 +165,7 @@ export async function show(root, app, path) {
     }
 
     async function open(next, force) {
-        const id = SOURCES.some(one => one.id === next[0]) ? next[0] : 'titles';
+        const id = [...SOURCES, BETWEEN].some(one => one.id === next[0]) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -171,7 +179,7 @@ export async function show(root, app, path) {
         for (const link of list.querySelectorAll('a'))
             if (link.dataset.id === id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
-        const source = SOURCES.find(one => one.id === id);
+        const source = [...SOURCES, BETWEEN].find(one => one.id === id);
         app.title('library', source?.title);
         const box = h('div', { class: id === 'titles' ? '' : 'side-content' });
         fill(content, loading());
@@ -179,7 +187,7 @@ export async function show(root, app, path) {
             app,
             sub: next[1],
             // A server shows other choices after saving; your files stay as you were looking at them
-            changed: id === 'local' ? read : refresh,
+            changed: ['local', BETWEEN.id].includes(id) ? read : refresh,
             counted: recount,
         };
         const made = await PAGES[id](box, options);
@@ -207,6 +215,7 @@ export async function show(root, app, path) {
         romm,
         tmdb,
         local,
+        [BETWEEN.id]: ownPosters,
     };
 
     /** The wall with everything that may be shown */

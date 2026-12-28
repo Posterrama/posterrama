@@ -367,3 +367,63 @@ describe('the switches in the list', () => {
         expect(at('yearFilter').querySelector('input').value).toBe('1999');
     });
 });
+
+describe('announcements', () => {
+    const picture = name => ({
+        name: `${name}.jpg`,
+        title: name,
+        url: `/own-posters/${name}.jpg?v=1`,
+        size: 2048,
+    });
+    const page = () => document.querySelector('.side-body').textContent;
+    const line = () => document.querySelector('.side-list [data-id=announcements]').textContent;
+
+    test('without pictures it says that nothing changes, and it is saved', async () => {
+        await open(
+            'announcements',
+            { ownPosters: { enabled: false, every: 10 } },
+            {
+                '/api/own-posters': { body: { pictures: [] } },
+            }
+        );
+        expect(page()).not.toContain('There are no pictures yet');
+        expect(at('ownPosters.every').hidden).toBe(true);
+        at('ownPosters.enabled').querySelector('[role=switch]').click();
+        await flush();
+        expect(page()).toContain('There are no pictures yet, so nothing changes on your screens');
+        type('ownPosters.every', '25');
+        await save();
+        expect(saved().config || saved()).toMatchObject({
+            ownPosters: { enabled: true, every: 25, order: 'in-turn' },
+        });
+    });
+
+    test('shows the pictures, and deletes one after asking', async () => {
+        let pictures = [picture('House rules'), picture('Cinema night')];
+        await open(
+            'announcements',
+            { ownPosters: { enabled: true, every: 12 } },
+            {
+                '/api/own-posters': (_, method) => {
+                    if (method === 'DELETE') pictures = pictures.slice(1);
+                    return { pictures };
+                },
+            }
+        );
+        expect(line()).toContain('one after every 12 titles');
+        expect(at('ownPosters.order').hidden).toBe(false);
+        const thumbs = () =>
+            [...document.querySelectorAll('.files img')].map(one => one.getAttribute('src'));
+        expect(thumbs()).toEqual(pictures.map(one => one.url));
+
+        document.querySelector('[aria-label="Delete House rules.jpg"]').click();
+        await flush();
+        expect(asked.some(([method]) => method === 'DELETE')).toBe(false);
+        await press('Delete', dialogs()[0]);
+        await flush();
+        expect(asked).toContainEqual(['DELETE', '/api/own-posters/House%20rules.jpg', undefined]);
+        expect(thumbs()).toEqual([picture('Cinema night').url]);
+        // Only a question with more than one
+        expect(at('ownPosters.order').hidden).toBe(true);
+    });
+});
