@@ -82,6 +82,7 @@ function open({ storage = {}, search = '' } = {}) {
         const replies = {
             '/get-config': config,
             '/get-media': movies,
+            '/image': {},
             sessions: { sessions },
             '/api/devices/check': { isRegistered: true, deviceId: 'd1' },
             '/api/devices/heartbeat': { commandsQueued: [] },
@@ -93,6 +94,7 @@ function open({ storage = {}, search = '' } = {}) {
             headers: { get: () => null },
             json: async () => JSON.parse(JSON.stringify(replies[key] || {})),
             text: async () => '',
+            blob: async () => ({}),
         };
     });
     win.eval(read('display-schedule.js'));
