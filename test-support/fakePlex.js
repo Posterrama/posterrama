@@ -49,10 +49,18 @@ const SECTIONS = [
 /** The plain colour of a poster, to recognise it in a picture of a page */
 const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
 
-/** Returns { server, env, url, asked, stop }: server is its entry for mediaServers, env its token */
-async function startFakePlex() {
+/**
+ * Returns { server, env, url, asked, play, stop }: server is its entry for mediaServers, env its
+ * token, and play(film, more) puts a film on; play() stops it.
+ * `picture(id, wide)` can give other pictures than plain colours.
+ */
+async function startFakePlex({ films = FILMS, picture: other } = {}) {
     const posters = {};
+    let playing = [];
+    const sections = SECTIONS.map(one => (one.key === '1' ? { ...one, items: films } : one));
     const poster = async (id, wide) => {
+        const own = other?.(id, wide);
+        if (own) return (posters[`${id}${wide}`] ||= await sharp(own).jpeg().toBuffer());
         const create = {
             width: wide ? 1280 : 400,
             height: wide ? 720 : 600,
@@ -77,7 +85,7 @@ async function startFakePlex() {
             return res.end(await poster(picture[1], picture[2] === 'art'));
         }
         const [, sectionKey, what] = /^\/library\/sections\/(\d+)\/(\w+)/.exec(pathname) || [];
-        const section = SECTIONS.find(one => one.key === sectionKey);
+        const section = sections.find(one => one.key === sectionKey);
         if (section && what === 'genre') {
             const tags = [...new Set(section.items.map(item => item.Genre[0].tag))];
             return container({
@@ -94,15 +102,16 @@ async function startFakePlex() {
         }
         if (pathname.startsWith('/library/sections'))
             return container({
-                size: SECTIONS.length,
-                Directory: SECTIONS.map(({ items: _items, ...directory }) => directory),
+                size: sections.length,
+                Directory: sections.map(({ items: _items, ...directory }) => directory),
             });
         if (pathname.startsWith('/library/metadata/')) {
             const ids = pathname.split('/')[3].split(',');
-            const Metadata = [...FILMS, ...ALBUMS].filter(item => ids.includes(item.ratingKey));
+            const Metadata = [...films, ...ALBUMS].filter(item => ids.includes(item.ratingKey));
             return container({ size: Metadata.length, Metadata });
         }
-        if (pathname === '/status/sessions') return container({ size: 0 });
+        if (pathname === '/status/sessions')
+            return container({ size: playing.length, Metadata: playing });
         return container({ friendlyName: 'Made-up Plex', ownerFeatures: '', version: '1.40.0' });
     });
     await new Promise(resolve => listener.listen(0, '127.0.0.1', () => resolve(undefined)));
@@ -122,6 +131,20 @@ async function startFakePlex() {
             musicLibraryNames: ['Music'],
         },
         env: { PLEX_TOKEN: 'made-up-plex-token' },
+        play: (film, { state = 'playing', at = 0, user = 'ada' } = {}) => {
+            playing = film
+                ? [
+                      {
+                          ...film,
+                          sessionKey: '1',
+                          viewOffset: at,
+                          User: { id: '1', title: user },
+                          Player: { state, title: 'Projector', machineIdentifier: 'made-up' },
+                          Session: { id: 'made-up' },
+                      },
+                  ]
+                : [];
+        },
         stop: () => {
             listener.closeAllConnections();
             return new Promise(resolve => listener.close(resolve));

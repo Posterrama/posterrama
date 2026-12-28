@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const puppeteer = require('puppeteer');
 const sharp = require('sharp');
+const { startFakeRadarr } = require('../../test-support/fakeRadarr');
 const { startFakePlex, FILMS, posterColor } = require('../../test-support/fakePlex');
 const { createAppFolder, startServer, ADMIN } = require('../../test-support/runningServer');
 
@@ -21,10 +22,11 @@ const CHROME = [
 ].find(file => file && fs.existsSync(file));
 const PICTURES = process.env.BROWSER_TEST_PICTURES; // A folder, to look at the pages yourself
 
-let plex, server, browser, appDir, dataDir;
+let plex, radarr, server, browser, appDir, dataDir;
 
 before(async () => {
     plex = await startFakePlex();
+    radarr = await startFakeRadarr();
     appDir = createAppFolder({ env: plex.env, config: { mediaServers: [plex.server] } });
     // Like the Docker image: the settings are not beside the code
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-browser-'));
@@ -46,6 +48,7 @@ after(async () => {
     await browser?.close();
     await server?.stop('SIGKILL');
     await plex?.stop();
+    await radarr?.stop();
     for (const dir of [appDir, dataDir]) if (dir) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -167,4 +170,101 @@ test('an admin logs in and sees the home page with a poster', async () => {
     await page.waitForSelector('#nav a');
     await seesPoster(page, 'admin', 0.01);
     assert.deepStrictEqual(problems, []);
+});
+
+test('a screen goes through an evening of film night and back', { timeout: 150000 }, async () => {
+    const admin = async (route, method, body) => {
+        const answer = await server.admin(route, { method, body });
+        const said = await answer.json();
+        assert.ok(answer.ok, JSON.stringify(said));
+        return said;
+    };
+    const file = path.join(dataDir, 'config.json');
+    const stored = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    const before = {
+        ...stored(),
+        cinemaMode: false,
+        displayRotation: 0,
+        wallartMode: { ...stored().wallartMode, enabled: true },
+        comingSoon: radarr.settings,
+        // This computer is a screen like any other
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: [] } },
+        // Off now, by its own times: film night turns it on
+        displaySchedule: { enabled: true, on: '08:00', off: '08:01', days: {} },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(file, JSON.stringify(before));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+
+    // A screen that somebody added in the admin
+    const ids = { 'x-install-id': 'made-up-install', 'x-hardware-id': 'made-up-hardware' };
+    const made = await fetch(`${server.url}/api/devices/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...ids },
+        body: JSON.stringify({ name: 'Hall' }),
+    });
+    const { deviceId } = await made.json();
+    const { code } = await admin(`/api/devices/${deviceId}/pairing-code`, 'POST', {});
+
+    const context = await browser.createBrowserContext();
+    const { page, problems } = await openPage(context);
+    await page.goto(`${server.url}/wallart?pair=${code}`);
+    const look = () =>
+        page
+            .evaluate(() => ({
+                page: window.location.pathname,
+                dark: document.documentElement.classList.contains('is-dark'),
+                header: document.querySelector('.cinema-header')?.textContent.trim() || '',
+                poster: document.getElementById('poster')?.style.backgroundImage || '',
+                step: window.appConfig?.filmNight?.step,
+            }))
+            // Between two pages
+            .catch(() => ({}));
+    const sees = async (what, wanted) => {
+        const deadline = Date.now() + 40000;
+        let now;
+        while (Date.now() < deadline) {
+            now = await look();
+            if (wanted(now)) {
+                if (PICTURES) await page.screenshot({ path: path.join(PICTURES, `${what}.png`) });
+                return;
+            }
+            await new Promise(resolve => setTimeout(resolve, 300));
+        }
+        assert.fail(`${what}: ${JSON.stringify(now)}`);
+    };
+    const shows = (header, film) => now =>
+        now.page === '/cinema' &&
+        !now.dark &&
+        now.header.toLowerCase().includes(header) &&
+        (!film || decodeURIComponent(now.poster).includes(`/metadata/${film.ratingKey}/`));
+    const [film] = FILMS;
+
+    await sees('dark by its own times', now => now.page === '/wallart' && now.dark);
+    await admin('/api/film-night', 'PUT', { screens: [deviceId], before: false });
+    await admin('/api/film-night/start', 'POST', {
+        now: true,
+        film: { key: `plex-Home-${film.ratingKey}`, title: film.title, year: film.year },
+    });
+    await sees('coming soon', shows('coming soon'));
+    await admin('/api/film-night', 'PUT', { before: true });
+    await sees('just before', shows('tonight', film));
+    plex.play(film, { at: 60000 });
+    await sees('the film', shows('now showing', film));
+    plex.play(film, { at: 3000000, state: 'paused' });
+    await sees('intermission', shows('intermission', film));
+    plex.play(film, { at: 3000000 });
+    await sees('the film again', shows('now showing', film));
+    plex.play();
+    await sees('afterwards', shows('from our collection'));
+    await admin('/api/film-night/stop', 'POST', {});
+    await sees('as before', now => now.page === '/wallart' && now.dark && !now.step);
+
+    const { filmNight, ...after } = stored();
+    assert.strictEqual(filmNight.evening, undefined);
+    for (const key of ['cinemaMode', 'wallartMode', 'cinema', 'displaySchedule'])
+        assert.deepStrictEqual(after[key], before[key], key);
+    assert.deepStrictEqual(problems, []);
+    await context.close();
 });

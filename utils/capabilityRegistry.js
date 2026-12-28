@@ -169,6 +169,7 @@ class CapabilityRegistry {
 
         this.registerPlaybackCapabilities();
         this.registerPowerCapabilities();
+        this.registerFilmNightCapabilities();
         this.registerNavigationCapabilities();
         this.registerManagementCapabilities();
         this.registerModeCapabilities();
@@ -395,6 +396,25 @@ class CapabilityRegistry {
             commandHandler: deviceId => {
                 return setPower(deviceId, false);
             },
+        });
+    }
+
+    /**
+     * Film night, on the screens that are chosen for it in the admin. It is one evening for all of
+     * them together, so on any of these screens the switch starts or ends it.
+     */
+    registerFilmNightCapabilities() {
+        const { filmNight } = require('../lib/film-night-runner');
+
+        this.register('filmNight.toggle', {
+            name: 'Film Night',
+            category: 'filmNight',
+            entityType: 'switch',
+            icon: 'mdi:popcorn',
+            availableWhen: device => !!filmNight()?.isChosen(device),
+            commandHandler: (_deviceId, value) =>
+                value === 'OFF' ? filmNight()?.stop() : filmNight()?.start({ now: true }),
+            stateGetter: () => !!filmNight()?.isOn(),
         });
     }
 

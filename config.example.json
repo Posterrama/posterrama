@@ -310,6 +310,26 @@
         "every": 10,
         "order": "in-turn"
     },
+    "filmNight": {
+        "screens": [],
+        "time": "20:30",
+        "coming": true,
+        "comingMinutes": 30,
+        "before": true,
+        "beforeMinutes": 10,
+        "paused": true,
+        "after": true,
+        "night": "off",
+        "nightAt": "00:30",
+        "until": "08:00",
+        "viewer": "",
+        "texts": {
+            "before": "Tonight",
+            "film": "Now Showing",
+            "paused": "Intermission",
+            "after": "From Our Collection"
+        }
+    },
     "clientDebugViewer": {
         "enabled": false
     },

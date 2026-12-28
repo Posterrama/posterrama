@@ -1342,6 +1342,44 @@ a.file {
     overflow: hidden;
 }
 
+/* ---- Film night: the evening in order ---- */
+
+.evening-now {
+    padding: 0 var(--side) 20px;
+}
+
+.going {
+    display: grid;
+    gap: 16px;
+}
+
+.evening {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.evening > :first-child {
+    border-top: 0;
+}
+
+.evening .at {
+    flex: 0 0 52px;
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+}
+
+.evening .now .at,
+.evening .now b {
+    color: var(--glow);
+}
+
+.evening .over .what,
+.evening .over .at,
+.evening .skipped b {
+    opacity: 0.65;
+}
+
 /* Three buttons leave no room for the words next to them */
 @media (width <= 720px) {
     .row:has(> .btn ~ .btn ~ .btn) {
@@ -1351,5 +1389,14 @@ a.file {
 
     .row:has(> .btn ~ .btn ~ .btn) > .what {
         flex: 1 1 100%;
+    }
+
+    /* Three choices do not fit next to the words */
+    .evening .row:has(> .seg) {
+        flex-wrap: wrap;
+    }
+
+    .evening .row > .seg {
+        margin-left: 66px;
     }
 }

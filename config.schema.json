@@ -2104,6 +2104,118 @@
                 "order": "in-turn"
             }
         },
+        "filmNight": {
+            "description": "Film night: an evening at the cinema on the chosen screens. Nothing happens until an evening is planned or started, and the settings of the screens stay as they are.",
+            "type": "object",
+            "properties": {
+                "screens": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "default": [],
+                    "description": "The ids of the screens that take part"
+                },
+                "time": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "20:30",
+                    "description": "When the film starts (HH:MM), as it was chosen the last time"
+                },
+                "coming": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show what is on its way first. Needs Radarr or Sonarr (comingSoon)"
+                },
+                "comingMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 180,
+                    "default": 30,
+                    "description": "This many minutes before the start"
+                },
+                "before": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show the trailer or the poster of the chosen film just before the start"
+                },
+                "beforeMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60,
+                    "default": 10,
+                    "description": "This many minutes before the start"
+                },
+                "paused": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Say that it is an intermission while the film is paused"
+                },
+                "after": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show other films from the library after the film"
+                },
+                "night": {
+                    "type": "string",
+                    "enum": ["off", "dim", "own"],
+                    "default": "off",
+                    "description": "What the screens do at night. own: the evening is over then"
+                },
+                "nightAt": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "00:30",
+                    "description": "When the night begins (HH:MM), but not while a film is playing"
+                },
+                "until": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "08:00",
+                    "description": "When the evening is over and the screens have their own settings again (HH:MM)"
+                },
+                "viewer": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Only what this person plays counts. Empty is everybody"
+                },
+                "texts": {
+                    "type": "object",
+                    "description": "What is above the poster in each step",
+                    "properties": {
+                        "before": { "type": "string", "maxLength": 60, "default": "Tonight" },
+                        "film": { "type": "string", "maxLength": 60, "default": "Now Showing" },
+                        "paused": { "type": "string", "maxLength": 60, "default": "Intermission" },
+                        "after": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "default": "From Our Collection"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "evening": {
+                    "type": "object",
+                    "description": "The evening that is planned. Kept by Posterrama itself",
+                    "properties": {
+                        "id": { "type": "string" },
+                        "madeAt": {
+                            "type": "integer",
+                            "description": "When it was planned"
+                        },
+                        "startsAt": {
+                            "type": "integer",
+                            "description": "When the film starts, in milliseconds since 1970"
+                        },
+                        "zone": { "type": "string" },
+                        "film": { "type": ["object", "null"] },
+                        "begun": {
+                            "type": "boolean",
+                            "description": "Then it is over after a restart"
+                        }
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
         "clientDebugViewer": {
             "description": "Client-side debug viewer for live troubleshooting on display devices",
             "type": "object",

@@ -11,6 +11,7 @@ import {
     image,
     poster as posterOf,
     ago,
+    note,
     toast,
     warn,
     dialog,
@@ -20,6 +21,7 @@ import { get, on } from './api.js';
 import { dismiss, watchNotices } from './notices.js';
 import { newProfile, removeProfile } from './look.js';
 import * as tools from './screen-tools.js';
+import { filmNight, inWords } from './film-night.js';
 import { offInWords } from './times.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
@@ -123,8 +125,23 @@ export async function show(root, app, path) {
     ]);
 
     const chosen = () => keep.screens.filter(one => keep.chosen.includes(one.id));
+    const evening = h('div', { class: 'evening-now', hidden: true });
+    let eveningText = '';
+    const loadEvening = async () => {
+        const text = inWords(await get('/api/film-night').catch(() => ({})));
+        if (text === eveningText) return;
+        eveningText = text;
+        evening.hidden = !text;
+        fill(
+            evening,
+            text &&
+                note(`${text}.`, {
+                    action: button('Show', { onClick: () => app.go('screens/film-night') }),
+                })
+        );
+    };
     const refresh = async () => {
-        await load();
+        await Promise.all([load(), loadEvening()]);
         draw();
     };
     /** Do something with the chosen screens and show the result soon after */
@@ -223,6 +240,7 @@ export async function show(root, app, path) {
                 ),
         })),
         'line',
+        { label: 'Film night', icon: 'film', run: () => app.go('screens/film-night') },
         { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
         {
             label: 'Load all screens again',
@@ -704,41 +722,69 @@ export async function show(root, app, path) {
             library
         )
     );
-    const main = h('div', { class: 'contents' }, head, wall, panel, body);
+    const main = h('div', { class: 'contents' }, head, evening, wall, panel, body);
     const other = h('div', { class: 'contents' });
     fill(root, main, other);
+
+    /** The head of a page about something of all screens */
+    const headOf = (text, ...actions) =>
+        h(
+            'header',
+            { class: 'head' },
+            h(
+                'div',
+                { class: 'group' },
+                button('All screens', {
+                    square: true,
+                    plain: true,
+                    icon: 'back',
+                    onClick: () => app.go('screens'),
+                }),
+                h('h1', {}, text)
+            ),
+            h('div', { class: 'actions' }, actions)
+        );
+
+    /* ---- Film night ---- */
+    let stopFilmNight;
+    async function drawFilmNight() {
+        await load();
+        const page = h('div');
+        fill(
+            other,
+            headOf('Film night'),
+            h(
+                'div',
+                { class: 'body' },
+                h(
+                    'p',
+                    { class: 'soft lead' },
+                    'An evening at the cinema on your screens. What you choose under Look stays as it is, and comes back by itself.'
+                ),
+                page
+            )
+        );
+        const stop = await filmNight(page, { app, screens: keep.screens });
+        // Somebody can have gone on to another page while this one was loading
+        if (page.isConnected) stopFilmNight = stop;
+        else stop();
+    }
 
     /* ---- Profiles ---- */
     async function drawProfiles() {
         await Promise.all([load(), loadProfiles()]);
         fill(
             other,
-            h(
-                'header',
-                { class: 'head' },
-                h(
-                    'div',
-                    { class: 'group' },
-                    button('All screens', {
-                        square: true,
-                        plain: true,
-                        icon: 'back',
-                        onClick: () => app.go('screens'),
-                    }),
-                    h('h1', {}, 'Profiles')
-                ),
-                h(
-                    'div',
-                    { class: 'actions' },
-                    button('New profile', {
-                        go: true,
-                        icon: 'plus',
-                        onClick: async () => {
-                            const id = await newProfile();
-                            if (id) app.go(`look/profile/${id}`);
-                        },
-                    })
-                )
+            headOf(
+                'Profiles',
+                button('New profile', {
+                    go: true,
+                    icon: 'plus',
+                    onClick: async () => {
+                        const id = await newProfile();
+                        if (id) app.go(`look/profile/${id}`);
+                    },
+                })
             ),
             h(
                 'div',
@@ -830,11 +876,15 @@ export async function show(root, app, path) {
     };
 
     async function open(next) {
-        const list = next[0] === 'profiles';
-        main.hidden = list;
-        app.title('screens', list && 'Profiles');
-        other.hidden = !list;
-        if (list) return drawProfiles();
+        const page = { profiles: 'Profiles', 'film-night': 'Film night' }[next[0]];
+        main.hidden = !!page;
+        app.title('screens', page);
+        other.hidden = !page;
+        stopFilmNight?.();
+        stopFilmNight = null;
+        // Not still there for a moment the next time
+        fill(other);
+        if (page) return next[0] === 'profiles' ? drawProfiles() : drawFilmNight();
         if (next[0] === 'add') {
             history.replaceState(null, '', '#screens');
             draw();
@@ -849,6 +899,7 @@ export async function show(root, app, path) {
     }
 
     draw();
+    loadEvening();
     get('/get-media').then(
         films => {
             keep.library = Array.isArray(films) ? films : [];
@@ -878,6 +929,7 @@ export async function show(root, app, path) {
         open,
         leave() {
             clearInterval(timer);
+            stopFilmNight?.();
             stopNotices();
             for (const stop of stops) stop();
         },

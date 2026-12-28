@@ -116,7 +116,7 @@
     const clockText = (ms, zone) => new Date(wallTime(ms, zone)).toISOString().slice(0, 16);
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { scheduleAt, nextOn, clockText };
+        module.exports = { scheduleAt, nextOn, clockText, wallTime, momentOf };
     }
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 

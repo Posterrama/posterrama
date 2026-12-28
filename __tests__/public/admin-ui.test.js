@@ -122,6 +122,8 @@ describe('settings', () => {
             'burnInPrevention.elementCycling.fadeMs',
             'burnInPrevention.screenRefresh.intervalMs',
             'burnInPrevention.screenRefresh.durationMs',
+            'filmNight.evening.madeAt',
+            'filmNight.evening.begun',
             'mqtt.broker.tls',
             'mqtt.broker.passwordEnvVar',
             'mqtt.discovery.prefix',

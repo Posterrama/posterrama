@@ -538,7 +538,7 @@ export const remote = screen =>
 /* ---- Settings of one screen ---- */
 
 /** Search for a film; calls back with { key, title } */
-function filmPicker(chosen, onPick) {
+export function filmPicker(chosen, onPick) {
     const now = h('div');
     const results = h('div', { class: 'posters pick' });
     let turn = 0;
