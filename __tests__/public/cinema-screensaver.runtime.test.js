@@ -126,6 +126,25 @@ describe('cinema', () => {
         expect(header().querySelector('b')).toBeNull();
     });
 
+    test.each([
+        ['emptied on purpose', { header: { text: '' }, footer: { marqueeText: '' } }, '', ''],
+        [
+            'emptied, with texts for the moment',
+            { header: { text: 'A', contextHeaders: { enabled: true, default: '' } } },
+            '',
+            'Feature Presentation',
+        ],
+        ['not in the settings', {}, 'Now Playing', 'Feature Presentation'],
+    ])('texts %s', async (_name, texts, above, below) => {
+        await startCinema({
+            header: { enabled: true, ...texts.header },
+            footer: { enabled: true, type: 'marquee', ...texts.footer },
+        });
+        expect(header().textContent).toBe(above);
+        const marquee = win.document.querySelector('.cinema-footer-marquee-content');
+        expect(marquee.textContent).toBe(below);
+    });
+
     test('waits while the server is still building its playlist', async () => {
         media = { status: 202, body: { status: 'building' } };
         await startCinema();

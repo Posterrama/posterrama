@@ -456,10 +456,11 @@
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
-            return cinemaConfig.header?.text || 'Now Playing';
+            // Emptied on purpose: no text
+            return cinemaConfig.header?.text ?? 'Now Playing';
         }
 
-        const defaultText = ctx.default || cinemaConfig.header?.text || 'Now Playing';
+        const defaultText = ctx.default ?? cinemaConfig.header?.text ?? 'Now Playing';
         const media = currentMedia;
         const now = new Date();
         const hour = now.getHours();
@@ -854,7 +855,7 @@
 
             const marqueeText = document.createElement('div');
             marqueeText.className = 'cinema-footer-marquee-content';
-            marqueeText.textContent = cinemaConfig.footer.marqueeText || 'Feature Presentation';
+            marqueeText.textContent = cinemaConfig.footer.marqueeText ?? 'Feature Presentation';
 
             marqueeDiv.appendChild(marqueeText);
             footerEl.appendChild(marqueeDiv);
