@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 
 function usage() {
     console.log(
-        `Usage: node scripts/generate-secrets.js [options]\n\nOptions:\n  --hex [length]        Generate hex secret (default length 64 chars)\n  --base64 [bytes]      Generate base64 secret from N random bytes (default 32)\n  --session             Convenience: 64-char hex for SESSION_SECRET\n  --all                 Generate common secrets set (session only)\n  -h, --help            Show this help\n\nExamples:\n  npm run secrets:generate -- --session\n  npm run secrets:generate -- --hex 48\n  npm run secrets:generate -- --all\n`
+        `Usage: node scripts/generate-secrets.js [options]\n\nOptions:\n  --hex [length]        Generate hex secret (default length 64 chars)\n  --base64 [bytes]      Generate base64 secret from N random bytes (default 32)\n  --session             Convenience: 64-char hex for SESSION_SECRET\n  --all                 Generate common secrets set (session only)\n  -h, --help            Show this help\n\nExamples:\n  node scripts/generate-secrets.js --session\n  node scripts/generate-secrets.js --hex 48\n  node scripts/generate-secrets.js --all\n`
     );
 }
 

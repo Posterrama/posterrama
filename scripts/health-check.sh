@@ -131,8 +131,3 @@ echo "  • Check security: npm run deps:security-audit"
 echo "  • Full release check: npm run release:ready"
 echo "  • Commit changes: git add . && git commit"
 echo ""
-# Documentation references disabled - guides not required for this project
-# echo "For more information, see:"
-# echo "  • docs/DEPENDENCY-MANAGEMENT.md"
-# echo "  • docs/CODE-REVIEW-PROCESS.md"
-echo ""

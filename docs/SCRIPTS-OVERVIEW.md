@@ -109,7 +109,7 @@ Complete guide to all scripts in the `scripts/` directory, what they do, and how
 #### `validate-runtime.js`
 
 **Purpose:** Validates runtime environment (Node version, memory, etc.)
-**npm command:** `npm run validate:runtime`
+**Command:** `node scripts/validate-runtime.js`
 **Standalone:** Yes
 **Used by:** Startup checks, CI workflows
 
@@ -277,7 +277,7 @@ Complete guide to all scripts in the `scripts/` directory, what they do, and how
 
 #### `generate-coverage-table.js`
 
-**Purpose:** Generate per-file coverage table in `docs/COVERAGE.md`
+**Purpose:** Generate per-file coverage table in `coverage/COVERAGE.md`
 **npm command:** `npm run coverage:table`
 **Standalone:** Yes
 **Used by:** Git pre-push hook, manual updates
@@ -542,7 +542,7 @@ Not meant to be run directly:
 npm run release:ready # Master test (all 9 phases)
 # Review output for blockers/failures/warnings
 # Fix any issues
-npm run release:patch # Release and push
+npm run release:patch # Release and push (needs the maintainer's private/release-push.sh)
 ```
 
 ### Quick Development Check

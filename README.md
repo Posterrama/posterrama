@@ -9,7 +9,7 @@ Free, open source and hosted by you.</p>
 
 ## Install
 
-On a Linux machine:
+On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux or AlmaLinux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
@@ -67,6 +67,12 @@ Turn on MQTT in Posterrama and point it at your broker. Home Assistant then find
 
 The [MQTT guide](docs/MQTT-SETUP-GUIDE.md) has the setup and examples.
 
+## Updating
+
+Open **System → Updates** on the admin page and press **Install**. Your settings, screens and posters stay, and the version you use now is kept so that you can go back.
+
+You can also run the install command again. It updates Posterrama and keeps your own files. More ways are in the [deployment guide](docs/DEPLOYMENT-GUIDE.md#scenario-4-updating-by-hand).
+
 ## Android TV
 
 Install the "Dashboard" screensaver from Google Play, choose it in the Android TV settings and give it the address `http://your-posterrama-ip:4000`.
@@ -79,7 +85,7 @@ Install the "Dashboard" screensaver from Google Play, choose it in the Android T
 
 ## Manual install
 
-On Debian, Ubuntu or Raspberry Pi OS:
+On Debian, Ubuntu or Raspberry Pi OS (64-bit):
 
 ```bash
 sudo apt-get update
@@ -90,11 +96,13 @@ sudo apt-get install -y nodejs
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
 npm install
-npm install -g pm2
+sudo npm install -g pm2
 pm2 start ecosystem.config.js
-pm2 startup
 pm2 save
+pm2 startup
 ```
+
+The last command prints one more command. Run that too, so that Posterrama starts with the machine.
 
 ## Good to know
 

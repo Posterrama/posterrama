@@ -18,7 +18,6 @@ This folder contains Posterrama’s developer documentation.
 
 ## Reference
 
-- **Coverage report:** `COVERAGE.md`
 - **Performance baseline:** `PERFORMANCE-BASELINE.md`
 - **Dependency graph:** `DEPENDENCY-GRAPH.md`
 - **OpenAPI snapshot:** `openapi-latest.json`

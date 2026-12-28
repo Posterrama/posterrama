@@ -65,7 +65,6 @@ npm run test:regression
 npm run test:regression:contracts
 npm run test:regression:config
 npm run test:regression:external
-npm run test:regression:e2e
 ```
 
 ---
@@ -126,21 +125,11 @@ Some phases may depend on local-only files (for example `private/test-credential
 npm run coverage:table
 ```
 
-This updates `docs/COVERAGE.md`.
-
----
-
-## Mutation Testing (Optional)
-
-```bash
-npm run test:mutation
-npm run test:mutation:quick
-```
+This writes `coverage/COVERAGE.md`. It is not kept in Git.
 
 ---
 
 ## Related Docs
 
 - `SCRIPTS-OVERVIEW.md`
-- `COVERAGE.md`
 - `PERFORMANCE-BASELINE.md`
