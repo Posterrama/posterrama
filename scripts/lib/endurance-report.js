@@ -5,6 +5,8 @@
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
+// Three times as much work as the processors can do
+const OVERLOADED = 3;
 
 const isNumber = value => typeof value === 'number' && Number.isFinite(value);
 
@@ -180,7 +182,9 @@ function summarize(rows, { now = Date.now() } = {}) {
           )
         : [];
 
-    const quiet = samples.filter(s => !s.fault && !s.afterSleep);
+    // When the whole computer has far too much to do, slow answers say nothing about Posterrama
+    const overloaded = samples.filter(s => s.computerLoad > OVERLOADED);
+    const quiet = samples.filter(s => !s.fault && !s.afterSleep && !(s.computerLoad > OVERLOADED));
     const speed = list => ({
         median: median(list.map(s => s.requests?.median).filter(isNumber)),
         slow: median(list.map(s => s.requests?.p95).filter(isNumber)),
@@ -266,6 +270,7 @@ function summarize(rows, { now = Date.now() } = {}) {
         answers: speed(quiet),
         faults,
         quiet: quiet.length,
+        overloaded: overloaded.length,
         wrong: wrong.length,
         wrongScreens,
         errors,
@@ -324,6 +329,11 @@ function format(summary) {
         say(
             `The computer slept ${summary.gaps.length} times, ${duration(summary.asleepMs)} in all. ` +
                 'That does not count.'
+        );
+    if (summary.overloaded)
+        say(
+            `The computer had far too much other work in ${summary.overloaded} samples. ` +
+                'Errors and slow answers in those do not count.'
         );
     if (summary.life) {
         say();

@@ -4,6 +4,7 @@
  */
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { startFakePlex } = require('../fakePlex');
@@ -345,7 +346,12 @@ async function startEndurance({
     try {
         cleanUp.unshift(() => server && stopApp('SIGTERM'));
         await startApp();
-        if (!server.ready) throw new Error('The server did not start, see server-output.log');
+        // On a very busy computer that takes long
+        const healthy = async () => (await ask(`${server.url}/health`)).status === 200;
+        for (let i = 0; !(await healthy()); i++) {
+            if (i > 180) throw new Error('The server did not start, see server-output.log');
+            await wait(SECOND);
+        }
 
         // Every kind of display has a profile, so that all of them can be there at the same time
         const profiles = {
@@ -566,6 +572,8 @@ async function startEndurance({
                 chrome: tree && before.chrome ? share(tree.cpuSeconds - before.chrome) : null,
             },
             chromeMb: tree?.rssMb,
+            // Work that waits for a processor, by core: above 1 the whole computer is busy
+            computerLoad: round(os.loadavg()[0] / os.cpus().length),
             testMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
         });
         serverErrors = {};

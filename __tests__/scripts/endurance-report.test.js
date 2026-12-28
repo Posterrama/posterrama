@@ -176,16 +176,25 @@ describe('verdict of the endurance test', () => {
     });
 
     test('screens without a poster and failed requests count, but not during a fault', () => {
-        const failing = fault =>
+        const failing = (fault, computerLoad = 0.5) =>
             summarize(
                 makeDay({
                     change: (sample, minute) =>
                         minute % 20
                             ? sample
-                            : { ...sample, fault, wrong: ['wall: poster'], errors: { poster: 9 } },
+                            : {
+                                  ...sample,
+                                  fault,
+                                  computerLoad,
+                                  wrong: ['wall: poster'],
+                                  errors: { poster: 9 },
+                              },
                 })
             );
         expect(failing('media server gone').problems).toEqual([]);
+        // Nor when the computer is busy with something else
+        expect(failing(null, 15).problems).toEqual([]);
+        expect(failing(null, 15).overloaded).toBe(72);
         expect(failing(null).problems).toEqual([
             expect.stringMatching(/requests failed without a fault/),
             expect.stringMatching(/^A screen was not right in 72 of 1440/),
