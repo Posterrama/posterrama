@@ -146,6 +146,6 @@ test('the picture of one screen can be turned, and follow Look again', async () 
 
     const turned = screen('Hall', { settingsOverride: { displayRotation: 270 } });
     expect(ownSettings(turned)).toEqual(['turned its own way']);
-    expect(await choose(turned, 'Not')).toEqual({ displayRotation: 0 });
+    expect(await choose(turned, 'Not turned')).toEqual({ displayRotation: 0 });
     expect(await choose(turned, 'As under Look')).toEqual({});
 });
