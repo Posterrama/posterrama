@@ -38,6 +38,27 @@ export const modeOf = screen =>
     screen.settingsOverride?.mode ||
     'screensaver';
 
+const COUNT = 'No One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve'.split(' ');
+const say = n => COUNT[n] || String(n);
+
+/** All screens in one line: "Two screens on, one off, one offline" */
+export function summary(screens) {
+    if (!screens.length) return 'Screens';
+    const is = state => screens.filter(one => stateOf(one) === state).length;
+    const reach = screens.filter(isOn);
+    const off = reach.filter(isDark).length;
+    const lit = reach.length - off;
+    if (lit === screens.length) return lit === 1 ? 'Your screen is on' : 'All screens are on';
+    const others = [
+        [off, 'off'],
+        [is('offline'), 'offline'],
+        [is('new'), 'to connect'],
+    ]
+        .filter(([n]) => n)
+        .map(([n, text]) => `${say(n).toLowerCase()} ${text}`);
+    return `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.join(', ')}`;
+}
+
 /** The same browser on the same screen that registered twice */
 export function twins(screen, all) {
     const print = one =>

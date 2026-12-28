@@ -1,5 +1,18 @@
 // Screens: every screen as it hangs on the wall, with what it shows now.
-import { h, fill, icon, button, seg, menu, plural, ago, warn, dialog, formDialog } from './ui.js';
+import {
+    h,
+    fill,
+    icon,
+    button,
+    seg,
+    menu,
+    plural,
+    ago,
+    toast,
+    warn,
+    dialog,
+    formDialog,
+} from './ui.js';
 import { get, on } from './api.js';
 import { dismiss, watchNotices } from './notices.js';
 import { newProfile, removeProfile } from './look.js';
@@ -72,7 +85,8 @@ function picture(screen, library, defaults) {
 const words = screen => {
     const state = stateOf(screen);
     if (state === 'new') return ['Not connected yet', 'warn'];
-    if (state === 'offline') return [`Offline, ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
+    if (state === 'offline')
+        return [`Offline, last seen ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
     if (isDark(screen)) return ['Off', ''];
     if (screen.currentState?.paused) return ['Paused', 'warn'];
     return ['On', 'on'];
@@ -161,9 +175,12 @@ export async function show(root, app, path) {
             button('Add a screen', { go: true, icon: 'plus', onClick: addOne })
         )
     );
-    const pick = test => {
+    const pick = (test, none) => {
+        const found = keep.screens.filter(test).map(one => one.id);
+        // Nothing to choose: say so, and leave what is chosen
+        if (!found.length) return void toast(none);
         keep.several = true;
-        keep.chosen = keep.screens.filter(test).map(one => one.id);
+        keep.chosen = found;
         draw();
     };
     const headMenu = () => [
@@ -173,21 +190,29 @@ export async function show(root, app, path) {
             icon: 'copy',
             run: () => several.click(),
         },
-        { label: 'All screens', icon: 'check', run: () => pick(() => true) },
+        {
+            label: 'All screens',
+            icon: 'check',
+            run: () => pick(() => true, 'There are no screens yet'),
+        },
         {
             label: 'All that are on',
             icon: 'play',
-            run: () => pick(one => isOn(one) && !isDark(one)),
+            run: () => pick(one => isOn(one) && !isDark(one), 'No screen is on'),
         },
         {
             label: 'All that are offline',
             icon: 'power',
-            run: () => pick(one => stateOf(one) === 'offline'),
+            run: () => pick(one => stateOf(one) === 'offline', 'No screen is offline'),
         },
         ...Object.entries(MODE_NAMES).map(([mode, label]) => ({
             label: `All with ${label.toLowerCase()}`,
             icon: 'film',
-            run: () => pick(one => isOn(one) && modeOf(one) === mode),
+            run: () =>
+                pick(
+                    one => isOn(one) && modeOf(one) === mode,
+                    `No screen shows ${label.toLowerCase()} now`
+                ),
         })),
         'line',
         { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
@@ -293,7 +318,7 @@ export async function show(root, app, path) {
         const about = one
             ? [
                   stateOf(one) === 'offline'
-                      ? `Not seen since ${ago(one.lastSeenAt).toLowerCase()}`
+                      ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
                       : isDark(one)
                         ? 'The screen is off'
                         : one.currentState?.title && modeOf(one) !== 'wallart'
@@ -595,23 +620,6 @@ export async function show(root, app, path) {
             );
     };
 
-    const count = [
-        'No',
-        'One',
-        'Two',
-        'Three',
-        'Four',
-        'Five',
-        'Six',
-        'Seven',
-        'Eight',
-        'Nine',
-        'Ten',
-        'Eleven',
-        'Twelve',
-    ];
-    const say = (n, lower) =>
-        lower ? (count[n] || String(n)).toLowerCase() : count[n] || String(n);
     function draw() {
         const all = [...keep.screens].sort((a, b) =>
             nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true })
@@ -624,20 +632,7 @@ export async function show(root, app, path) {
                     .toLowerCase()
                     .includes(query)
         );
-        const lit = all.filter(one => isOn(one) && !isDark(one)).length;
-        const fresh = all.filter(one => stateOf(one) === 'new').length;
-        const rest = all.length - lit;
-        const others = [
-            rest > fresh && `${say(rest - fresh, true)} off`,
-            fresh && `${say(fresh, true)} to connect`,
-        ];
-        title.textContent = !all.length
-            ? 'Screens'
-            : !rest
-              ? all.length === 1
-                  ? 'Your screen is on'
-                  : 'All screens are on'
-              : `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.filter(Boolean).join(', ')}`;
+        title.textContent = tools.summary(all);
         search.hidden = all.length < 9 && !keep.query;
         several.hidden = all.length < 2;
         several.setLabel(keep.several ? 'Choose one' : 'Choose several');
@@ -822,6 +817,7 @@ export async function show(root, app, path) {
     async function open(next) {
         const list = next[0] === 'profiles';
         main.hidden = list;
+        app.title('screens', list && 'Profiles');
         other.hidden = !list;
         if (list) return drawProfiles();
         if (next[0] === 'add') {
