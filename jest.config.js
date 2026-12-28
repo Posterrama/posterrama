@@ -53,7 +53,6 @@ module.exports = {
         '!config/index.js',
         '!utils/healthCheck.js',
         '!utils/updater.js',
-        '!utils/fixOwnership.js',
     ],
 
     // Coverage thresholds - realistic targets after removing artificial tests
