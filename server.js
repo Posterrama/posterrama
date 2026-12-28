@@ -1,6 +1,6 @@
 // First: explains an unsupported Node.js version before a dependency fails on it
 require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
-const { DATA_DIR, CONFIG_FILE, useDataDir } = require('./config/paths');
+const { DATA_DIR, CONFIG_FILE, IN_CONTAINER, useDataDir } = require('./config/paths');
 useDataDir();
 
 const logger = require('./utils/logger');
@@ -4142,6 +4142,10 @@ app.get(
  *                 releaseName:
  *                   type: string
  *                   example: "Version 3.0.0"
+ *                 container:
+ *                   type: boolean
+ *                   description: Posterrama runs in a container, where an update is a new image
+ *                   example: false
  */
 app.get(
     '/api/admin/update-check',
@@ -4172,7 +4176,7 @@ app.get(
                 });
             }
 
-            res.json(updateInfo);
+            res.json({ ...updateInfo, container: IN_CONTAINER });
         } catch (error) {
             logger.error('Failed to check for updates', { error: error.message });
 
@@ -4192,6 +4196,7 @@ app.get(
                     releaseNotes: null,
                     publishedAt: null,
                     releaseName: null,
+                    container: IN_CONTAINER,
                     error: 'Could not connect to GitHub to check for updates',
                 });
             } catch (fallbackError) {
