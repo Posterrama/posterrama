@@ -111,7 +111,7 @@ about to show another title: `nextOwnPoster()`, or `ownPosterForWall()` for a ti
 
 Film night (`filmNight`, under Screens in the admin) is an evening on the chosen screens. `lib/film-night.js` calculates which
 step it is and what a screen shows in it, and `lib/film-night-runner.js` keeps the time. `/get-config` puts that over the
-settings of those screens in its answer; nothing of it is stored with them. The screens hear `config-updated` when a step
+settings of those screens in its answer; nothing of it is stored with them. After a restart the evening goes on in the same step. The screens hear `config-updated` when a step
 begins, and load their page again when an evening begins or ends (`followFilmNight()` in `core.js`).
 
 A screen that nobody connected yet shows a window with a code. Someone who is logged in scans it and the screen is added.
