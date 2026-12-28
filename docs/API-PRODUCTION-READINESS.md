@@ -181,7 +181,7 @@ If/when frontend migration is desired:
 
 **Related Files:**
 
-- `server.js` - v1 endpoint definitions
+- `routes/api-v1.js` - v1 endpoint definitions
 - `routes/media.js` - Media endpoints
 - `routes/config-public.js` - Config endpoint
 - `routes/devices.js` - Device endpoints

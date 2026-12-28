@@ -56,7 +56,7 @@ describe('the TMDB source', () => {
 
 test('nothing asks TMDB without it', () => {
     const root = path.join(__dirname, '../..');
-    const files = ['server.js', 'routes/media.js', 'lib/local-directory-init.js'];
+    const files = ['routes/admin-tmdb.js', 'routes/media.js', 'lib/local-directory-init.js'];
     for (const file of [...files, 'utils/healthCheck.js', 'sources/tmdb.js']) {
         const code = fs.readFileSync(path.join(root, file), 'utf8');
         const requests = code.match(/api\.themoviedb\.org\/3\//g) || [];

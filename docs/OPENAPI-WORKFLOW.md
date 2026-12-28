@@ -5,7 +5,7 @@
 **`swagger.js`** is the single source of truth for API documentation.
 
 - Contains the main description, tags, and schema definitions
-- Dynamically generates spec from JSDoc comments in `server.js`
+- Dynamically generates spec from JSDoc comments in `routes/` and `server.js`
 - Served live at `/api-docs/swagger.json`
 
 ## Synchronization
