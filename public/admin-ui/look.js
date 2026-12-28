@@ -282,9 +282,12 @@ export async function show(root, app, path) {
         draw();
     };
     const back = () => {
-        const step = state.history.pop();
-        if (!step) return;
-        state.draft = step.draft;
+        // What was typed wrong was never a step
+        if (!invalid.size) {
+            const step = state.history.pop();
+            if (!step) return;
+            state.draft = step.draft;
+        }
         invalid.clear();
         changed();
         draw();
@@ -302,13 +305,16 @@ export async function show(root, app, path) {
         const count =
             keys.length -
             (keys.includes('cinemaMode') && keys.includes('wallartMode.enabled') ? 1 : 0);
+        const wrong = [...invalid.keys()].map(
+            key => FIELDS.find(one => one.field.key === key)?.field.label
+        )[0];
         status.textContent = invalid.size
-            ? 'One setting is not right yet'
+            ? `“${wrong}” is not right yet`
             : count
               ? `${plural(count, 'change')} not saved${going()}`
               : 'Everything is saved';
-        undo.disabled = !state.history.length;
-        save.disabled = !count || !!invalid.size;
+        undo.disabled = !state.history.length && !invalid.size;
+        save.disabled = !count && !invalid.size;
         app.badge('look', count, `${plural(count, 'change')} not saved`);
         drawn?.refresh();
         place();
@@ -555,7 +561,13 @@ export async function show(root, app, path) {
     function draw(focus) {
         const mode = modeOf(state.draft);
         const topic = topics().find(one => one.id === state.topic);
+        app.title('look', topic?.title);
         drawn = null;
+        // Everything is drawn from the settings, so nothing that was typed wrong is left
+        if (invalid.size) {
+            invalid.clear();
+            changed();
+        }
         if (topic) {
             drawn = fields(topic.fields.map(special), ctx);
             const lead = h(
@@ -761,6 +773,7 @@ export async function show(root, app, path) {
 
     /* ---- Save ---- */
     async function store() {
+        if (invalid.size) return void drawn?.wrong();
         const keys = changedKeys();
         if (!keys.length) return;
         // A text that was typed can be chosen again later
