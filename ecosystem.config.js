@@ -5,6 +5,7 @@
 const pkg = require('./package.json');
 const fs = require('fs');
 const path = require('path');
+const { heapMb, restartMb } = require('./config/memory-limits').memoryLimits();
 
 // Load environment variables from .env file
 function loadEnvFile() {
@@ -47,8 +48,12 @@ module.exports = {
     apps: [
         {
             name: 'posterrama',
-            script: 'npm',
+            // Not "npm start": PM2 would then watch the memory of npm instead of the server.
+            // An older installation keeps starting npm until PM2 forgets it (pm2 delete), and npm
+            // still needs this argument. The server ignores it.
+            script: 'server.js',
             args: 'start',
+            cwd: __dirname,
             version: pkg.version,
             watch: false, // Disabled auto-restart to prevent conflicts during config saves
             ignore_watch: ['node_modules', 'public', 'README.md', 'sessions', '.env', 'logs'],
@@ -56,12 +61,12 @@ module.exports = {
                 // Default to production if not set in .env
                 NODE_ENV: 'production',
                 APP_VERSION: pkg.version,
-                NODE_OPTIONS: '--max-old-space-size=8192', // 8GB heap limit
+                NODE_OPTIONS: `--max-old-space-size=${heapMb}`,
                 ...loadEnvFile(), // Load .env (overrides defaults including NODE_ENV)
             },
             // Force environment update on restart
             restart_delay: 1000,
-            max_memory_restart: '8192M', // Restart if memory exceeds 8GB
+            max_memory_restart: `${restartMb}M`,
             kill_timeout: 7000, // Time to finish requests and save data (server.js needs up to 5s)
         },
     ],

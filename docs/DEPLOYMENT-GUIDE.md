@@ -160,7 +160,7 @@ This script:
 4. Installs dependencies as the owner of the installation
 5. Restarts Posterrama in the PM2 of the user that runs it
 
-Versions of this script before 4.6 restarted the PM2 of root, which could start a second Posterrama.
+Versions of this script up to 4.5 restarted the PM2 of root, which could start a second Posterrama.
 When `sudo pm2 list` shows one and `sudo -u posterrama pm2 list` does too, remove the first:
 `sudo pm2 delete posterrama && sudo pm2 save`.
 
@@ -235,7 +235,7 @@ pm2 start ecosystem.config.js
 | 8 GB and above |      4096 MB |            6144 MB |
 
 For another heap size, set `NODE_OPTIONS=--max-old-space-size=3000` in `.env`. An installation from
-before 4.6 keeps its old limits until you run the installer again, or
+4.5 or older keeps its old limits until you run the installer again, or
 `pm2 delete posterrama && pm2 start ecosystem.config.js && pm2 save` as the user that runs it.
 
 ---
@@ -244,7 +244,7 @@ before 4.6 keeps its old limits until you run the installer again, or
 
 ### Repair sudo, su and passwd
 
-Until version 4.5 the installer could change the permissions of every program in `/usr/bin` when it ran
+Up to version 4.5 the installer could change the permissions of every program in `/usr/bin` when it ran
 as root. Commands such as `sudo`, `su`, `passwd` and `mount` then stop working for normal users
 (`sudo: /usr/bin/sudo must be owned by uid 0 and have the setuid bit set`). Posterrama itself keeps
 running. Newer versions no longer do this, but do not repair it either: that is a change to your system,
@@ -289,7 +289,7 @@ programs with a special permission, which you installed yourself, need the same 
 
 ### Core dumps are off for the whole machine
 
-Until version 4.5 the installer also switched off core dumps for every program. To undo that, remove the
+Up to version 4.5 the installer also switched off core dumps for every program. To undo that, remove the
 lines `* soft core 0` and `* hard core 0` from `/etc/security/limits.conf` and
 `kernel.core_pattern=|/bin/false` from `/etc/sysctl.conf`, and restart the machine.
 
