@@ -9,6 +9,9 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
 const URL_OF = '/cinema?a=1';
 
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const ALWAYS_OFF = Object.fromEntries(DAYS.map(day => [day, { allDayOff: true }]));
+
 let left; // How often a page started again; jsdom cannot, and says so
 function open({ remembered, url = URL_OF, storage = true } = {}) {
     left = 0;
@@ -131,6 +134,13 @@ describe('inside the frame', () => {
         const { inside } = openInside(90);
         inside.eval(read('core.js'));
         expect(inside.PosterramaCore.isPreviewMode()).toBe(false);
+        // So it follows its on and off times
+        inside.localStorage.setItem(
+            'posterrama.displaySchedule',
+            JSON.stringify({ schedule: { enabled: true, days: ALWAYS_OFF }, zone: 'UTC' })
+        );
+        inside.eval(read('display-schedule.js'));
+        expect(inside.__posterramaPoweredOff).toBe(true);
         // Any other frame still is one
         const other = open();
         const frame = other.document.createElement('iframe');
@@ -138,6 +148,23 @@ describe('inside the frame', () => {
         frame.contentWindow.eval(read('turn.js') + read('core.js'));
         expect(frame.contentWindow.PosterramaCore.isPreviewMode()).toBe(true);
     });
+});
+
+test('the page without posters follows the settings of its own screen', async () => {
+    const { window } = new JSDOM(read('no-media.html').replace(/<script[^>]*><\/script>/g, ''), {
+        runScripts: 'outside-only',
+        url: 'https://example.test/no-media.html',
+        virtualConsole: new VirtualConsole(),
+    });
+    window.localStorage.setItem('posterrama.device.id', 'hall');
+    window.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ displayRotation: 90 }) }));
+    window.eval(read('turn.js'));
+    window.eval(read('no-media.js'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(window.fetch.mock.calls).toHaveLength(1);
+    expect(window.fetch.mock.calls[0][1].headers['X-Device-Id']).toBe('hall');
+    expect(window.localStorage.getItem('posterrama-turn')).toBe('90');
+    window.close();
 });
 
 test('settings for all screens only turn this one when its own answer says so', async () => {

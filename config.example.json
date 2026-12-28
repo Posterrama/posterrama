@@ -213,8 +213,7 @@
             "tonSurTonIntensity": 45,
             "textEffect": "subtle",
             "hideAllUI": false
-        },
-        "selectedPreset": ""
+        }
     },
     "transitionEffect": "slide",
     "effectPauseTime": 3,
@@ -287,6 +286,12 @@
         "genreFilter": ""
     },
     "streamingSources": [],
+    "comingSoon": {
+        "enabled": false,
+        "daysAhead": 60,
+        "maxItems": 20,
+        "sources": []
+    },
     "siteServer": {
         "enabled": false,
         "port": 4001
@@ -300,8 +305,19 @@
     "pauseIndicator": {
         "enabled": true
     },
+    "ownPosters": {
+        "enabled": false,
+        "every": 10,
+        "order": "in-turn"
+    },
     "clientDebugViewer": {
         "enabled": false
+    },
+    "displaySchedule": {
+        "enabled": false,
+        "on": "08:00",
+        "off": "23:00",
+        "days": {}
     },
     "burnInPrevention": {
         "enabled": false,
@@ -332,15 +348,12 @@
     "syncEnabled": true,
     "syncAlignMaxDelayMs": 1200,
     "serverPort": 4000,
-    "plexClientOptions": {},
     "backups": {
         "enabled": true,
         "time": "03:30",
         "retention": 5,
         "retentionDays": 0
     },
-    "testKeyConfig": "fromConfig",
-    "someInt": 42,
     "localDirectory": {
         "enabled": false,
         "rootPath": "media",

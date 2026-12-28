@@ -3,13 +3,13 @@
  * These routes are only available when EXPOSE_INTERNAL_ENDPOINTS=true
  * Used for testing and debugging purposes
  *
- * Location: __tests__/routes/test-endpoints.js
+ * Location: test-support/test-endpoints.js
  * Mounted in server.js when EXPOSE_INTERNAL_ENDPOINTS=true
  */
 
 const express = require('express');
 const router = express.Router();
-const logger = require('../../utils/logger');
+const logger = require('../utils/logger');
 
 /**
  * @swagger

@@ -22,8 +22,11 @@ const ALSO = {
     'library/romm': 'romm games roms platforms console box art',
     'library/tmdb':
         'tmdb streaming netflix disney prime hbo hulu apple paramount crunchyroll popular trailer key',
+    'library/coming': 'radarr sonarr upcoming calendar release premiere expected new',
     'library/local':
         'own files local directory upload posterpack folder motion video backup export download',
+    'library/announcements':
+        'announcement own poster custom picture house rules cinema night message between titles every order random upload',
     screens: 'devices displays tv pair register pairing code power remote reload mode override',
     'screens/profiles': 'profiles groups rooms',
 };
@@ -36,7 +39,14 @@ const PAGES = [
     ['library/jellyfin', 'Jellyfin', 'Library', 'library'],
     ['library/romm', 'RomM (games)', 'Library', 'library'],
     ['library/tmdb', 'TMDB and streaming services', 'Library', 'library'],
+    ['library/coming', 'Coming soon, from Radarr and Sonarr', 'Library', 'library'],
     ['library/local', 'Your own files', 'Library', 'library'],
+    [
+        'library/announcements',
+        'Announcements: your own poster between the titles',
+        'Library',
+        'library',
+    ],
 ];
 
 const ACTIONS = [

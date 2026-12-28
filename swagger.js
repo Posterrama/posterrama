@@ -570,6 +570,13 @@ function generateSwaggerSpec(req = null) {
                                     pinned: { type: 'boolean', nullable: true },
                                     pinMediaId: { type: 'string', nullable: true },
                                     poweredOff: { type: 'boolean', nullable: true },
+                                    offUntil: {
+                                        type: 'string',
+                                        nullable: true,
+                                        example: '2026-12-29T08:00',
+                                        description:
+                                            'When a screen that is off goes on by itself, by its own clock. Null when it does not.',
+                                    },
                                 },
                             },
                             wsConnected: {
@@ -632,6 +639,13 @@ function generateSwaggerSpec(req = null) {
                             pinned: { type: 'boolean' },
                             pinMediaId: { type: 'string' },
                             poweredOff: { type: 'boolean' },
+                            offUntil: {
+                                type: 'string',
+                                nullable: true,
+                                example: '2026-12-29T08:00',
+                                description:
+                                    'When a screen that is off goes on by itself, by its own clock. Null when it does not.',
+                            },
                             installId: { type: 'string' },
                             hardwareId: { type: 'string' },
                         },
@@ -857,6 +871,29 @@ function generateSwaggerSpec(req = null) {
                                 properties: {
                                     enabled: { type: 'boolean' },
                                     durationSeconds: { type: 'integer' },
+                                },
+                            },
+                            displaySchedule: {
+                                type: 'object',
+                                description:
+                                    'Times at which the display goes on and off, in the time zone of clockTimezone. Off earlier than on is the next day; the same time is day and night on.',
+                                properties: {
+                                    enabled: { type: 'boolean' },
+                                    on: { type: 'string', example: '08:00' },
+                                    off: { type: 'string', example: '23:00' },
+                                    days: {
+                                        type: 'object',
+                                        description:
+                                            'Days that differ (mon, tue, wed, thu, fri, sat, sun). In a profile or for one device this replaces all days.',
+                                        additionalProperties: {
+                                            type: 'object',
+                                            properties: {
+                                                on: { type: 'string', example: '10:00' },
+                                                off: { type: 'string', example: '01:00' },
+                                                allDayOff: { type: 'boolean' },
+                                            },
+                                        },
+                                    },
                                 },
                             },
                             isPublicSite: {
@@ -1969,7 +2006,7 @@ function generateSwaggerSpec(req = null) {
         },
         // Listed in a fixed order: a pattern gives the files in the order of the file system, and
         // the generated documentation would differ per computer
-        apis: ['./server.js', ...routeFiles(), './__tests__/routes/test-endpoints.js'],
+        apis: ['./server.js', ...routeFiles(), './test-support/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);

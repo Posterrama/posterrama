@@ -3,7 +3,7 @@
  * Tests the install.sh script functionality in isolated environments
  */
 
-const { execSync } = require('child_process');
+const { execSync, spawnSync } = require('child_process');
 const fs = require('fs').promises;
 const path = require('path');
 const os = require('os');
@@ -48,19 +48,11 @@ describe('Install Script Integration Tests', () => {
         });
 
         test('install.sh passes shellcheck validation', () => {
-            try {
-                // shellcheck should already be installed in CI
-                execSync(`shellcheck ${installScriptPath}`, { encoding: 'utf8' });
-                expect(true).toBe(true); // shellcheck passed
-            } catch (err) {
-                if (err.message.includes('not found')) {
-                    console.log('⚠️  shellcheck not available, skipping validation');
-                    return;
-                }
-                // shellcheck found issues
-                expect(true).toBe(false); // Force test to fail
-                console.error(`shellcheck validation failed:\n${err.stdout}`);
-            }
+            const result = spawnSync('shellcheck', [installScriptPath], { encoding: 'utf8' });
+            // GitHub has it; on another machine it may be missing
+            if (result.error?.code === 'ENOENT' && !process.env.CI) return;
+            expect(result.stdout).toBe('');
+            expect(result.status).toBe(0);
         });
 
         test('install.sh has proper error handling (set -e)', async () => {

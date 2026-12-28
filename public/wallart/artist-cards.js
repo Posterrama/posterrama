@@ -139,7 +139,8 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             const startArtistRotation = () => {
                 clearInterval(this._artistRotationIntervalId);
                 this._artistRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused) showNextArtist();
+                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+                        showNextArtist();
                 }, rotationSeconds * 1000);
             };
             startArtistRotation();
@@ -658,7 +659,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     clearInterval(rotationInterval);
                     return;
                 }
-                if (window.__posterramaPaused) return;
+                if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
                 const albumCovers = albumGrid.querySelectorAll('img');
                 if (albumCovers.length === 0) return;

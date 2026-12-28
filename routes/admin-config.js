@@ -7,11 +7,13 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
+const { replaceDays } = require('../utils/display-schedule');
 const fileLocks = require('../utils/fileLocks');
 const { findPortProblem } = require('../utils/portCheck');
 const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
+const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
     assertEnvValues,
@@ -108,6 +110,17 @@ function restoreStoredSecrets(nextConfig, existingConfig) {
     if (tmdb && tmdb.apiKey !== '' && tmdb.apiKey != null && isSecretPlaceholder(tmdb.apiKey)) {
         tmdb.apiKey = existingConfig.tmdbSource?.apiKey ?? '';
     }
+    const storedArrs = existingConfig.comingSoon?.sources || [];
+    const arrs = nextConfig.comingSoon?.sources;
+    (Array.isArray(arrs) ? arrs : []).forEach((source, index) => {
+        if (!source || source.apiKey === '' || !isSecretPlaceholder(source.apiKey)) return;
+        const sameType = storedArrs.filter(s => s?.type === source.type);
+        const stored =
+            (sameType.length === 1 && sameType[0]) ||
+            sameType.find(s => s.url === source.url) ||
+            (storedArrs[index]?.type === source.type && storedArrs[index]);
+        source.apiKey = (stored && stored.apiKey) || '';
+    });
     const broker = nextConfig.mqtt?.broker;
     if (broker && broker.password !== '' && isSecretPlaceholder(broker.password)) {
         const stored = existingConfig.mqtt?.broker?.password;
@@ -122,6 +135,7 @@ const MEDIA_CONFIG_KEYS = [
     'libraryLimits',
     'tmdbSource',
     'streamingSources',
+    'comingSoon',
     'localDirectory',
     'rottenTomatoesMinimumScore',
 ];
@@ -262,6 +276,9 @@ module.exports = function createAdminConfigRouter({
                     }
                 });
             }
+            for (const source of configForResponse.comingSoon?.sources || []) {
+                if (source?.apiKey) source.apiKey = true;
+            }
             const broker = configForResponse.mqtt?.broker;
             if (broker?.password) broker.password = true;
             // The admin UI expects text here; this marker is recognized when it comes back
@@ -387,7 +404,7 @@ module.exports = function createAdminConfigRouter({
 
             // Read existing config for merging and mode change detection
             const existingConfig = await readConfig();
-            const mergedConfig = deepMerge({}, existingConfig, newConfig);
+            const mergedConfig = replaceDays(deepMerge({}, existingConfig, newConfig), newConfig);
 
             restoreStoredSecrets(mergedConfig, existingConfig);
 
@@ -1515,6 +1532,98 @@ module.exports = function createAdminConfigRouter({
                 });
 
                 throw new ApiError(400, rommProblem(error, url));
+            }
+        })
+    );
+
+    /**
+     * @swagger
+     * /api/admin/test-arr:
+     *   post:
+     *     summary: Test the connection with Radarr or Sonarr
+     *     description: >
+     *       Asks Radarr or Sonarr for its status. What is left out is taken from the stored
+     *       settings, so a stored API key does not have to be sent again. Nothing is changed.
+     *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required:
+     *               - type
+     *             properties:
+     *               type:
+     *                 type: string
+     *                 enum: [radarr, sonarr]
+     *               url:
+     *                 type: string
+     *                 example: http://192.168.1.10:7878
+     *               apiKey:
+     *                 type: string
+     *               insecureHttps:
+     *                 type: boolean
+     *     responses:
+     *       200:
+     *         description: It answers
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                 message:
+     *                   type: string
+     *                   example: Radarr 5.1.0 answers
+     *                 version:
+     *                   type: string
+     *       400:
+     *         description: Something is missing or the connection failed; the message says what
+     *       401:
+     *         description: Unauthorized
+     */
+    router.post(
+        '/api/admin/test-arr',
+        isAuthenticated,
+        express.json(),
+        asyncHandler(async (req, res) => {
+            const { type } = req.body || {};
+            const name = type === 'radarr' ? 'Radarr' : type === 'sonarr' ? 'Sonarr' : '';
+            if (!name) throw new ApiError(400, 'Choose Radarr or Sonarr');
+
+            const config = await readConfig();
+            const stored = (config.comingSoon?.sources || []).find(s => s?.type === type);
+            const url = String(req.body.url || stored?.url || '').trim();
+            const apiKey = resolveSecret(req.body.apiKey, stored?.apiKey);
+            const insecureHttps = req.body.insecureHttps ?? stored?.insecureHttps;
+            if (!url) throw new ApiError(400, 'Type the address first');
+            if (!apiKey) throw new ApiError(400, 'Type the API key first');
+
+            const server = { type, url, apiKey, insecureHttps: insecureHttps === true };
+            try {
+                const { version } = await new ArrSource(server).testConnection();
+                res.json({
+                    success: true,
+                    message: `${[name, version].filter(Boolean).join(' ')} answers`,
+                    version,
+                });
+            } catch (error) {
+                logger.warn(`[${name} Test] Failed: ${error.message}`);
+                throw new ApiError(
+                    400,
+                    error.appName
+                        ? `This is ${error.appName}, not ${name}. Is the port right?`
+                        : connectionProblem(error, {
+                              name,
+                              secret: 'API key',
+                              address: url.replace(/^https?:\/\//i, ''),
+                              canTrust: true,
+                          })
+                );
             }
         })
     );

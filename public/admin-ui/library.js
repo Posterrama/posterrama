@@ -5,6 +5,8 @@ import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
 import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
+import { ownPosters, ownPostersLine } from './own-posters.js';
+import { coming } from './coming.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -16,8 +18,20 @@ const SOURCES = [
         help: 'Popular, new, or on Netflix and others',
         from: ['tmdb', 'streaming'],
     },
+    {
+        id: 'coming',
+        title: 'Coming soon',
+        help: 'On its way, from Radarr and Sonarr',
+        from: ['radarr', 'sonarr'],
+    },
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
+// Not a source: these are no titles, and they do not count as such
+const BETWEEN = {
+    id: 'announcements',
+    title: 'Announcements',
+    help: 'Your own poster once every so many titles',
+};
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
@@ -31,6 +45,7 @@ const sourceOf = item => {
 };
 const isOn = (config, id) => {
     if (id === 'tmdb') return !!(config.tmdbSource?.enabled || config.streamingSources?.enabled);
+    if (id === 'coming') return !!config.comingSoon?.enabled;
     if (id === 'local') return !!config.localDirectory?.enabled;
     return !!(config.mediaServers || []).find(one => one.type === id)?.enabled;
 };
@@ -137,7 +152,8 @@ export async function show(root, app, path) {
                 );
                 link.classList.toggle('off', !active);
                 return link;
-            })
+            }),
+            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell')
         );
     }
 
@@ -157,7 +173,7 @@ export async function show(root, app, path) {
     }
 
     async function open(next, force) {
-        const id = SOURCES.some(one => one.id === next[0]) ? next[0] : 'titles';
+        const id = [...SOURCES, BETWEEN].some(one => one.id === next[0]) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -171,7 +187,7 @@ export async function show(root, app, path) {
         for (const link of list.querySelectorAll('a'))
             if (link.dataset.id === id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
-        const source = SOURCES.find(one => one.id === id);
+        const source = [...SOURCES, BETWEEN].find(one => one.id === id);
         app.title('library', source?.title);
         const box = h('div', { class: id === 'titles' ? '' : 'side-content' });
         fill(content, loading());
@@ -179,7 +195,7 @@ export async function show(root, app, path) {
             app,
             sub: next[1],
             // A server shows other choices after saving; your files stay as you were looking at them
-            changed: id === 'local' ? read : refresh,
+            changed: ['local', BETWEEN.id].includes(id) ? read : refresh,
             counted: recount,
         };
         const made = await PAGES[id](box, options);
@@ -206,7 +222,9 @@ export async function show(root, app, path) {
         jellyfin: (box, options) => mediaServer(box, 'jellyfin', options),
         romm,
         tmdb,
+        coming,
         local,
+        [BETWEEN.id]: ownPosters,
     };
 
     /** The wall with everything that may be shown */
@@ -440,6 +458,13 @@ const picture = item => {
     return image;
 };
 
+/** A film has a day, which is the same everywhere; an episode has a moment */
+const dateOf = date =>
+    new Date(date).toLocaleDateString(undefined, {
+        dateStyle: 'long',
+        ...(date.length === 10 && { timeZone: 'UTC' }),
+    });
+
 /** What is known about one title */
 function about(item) {
     const names = list =>
@@ -464,7 +489,13 @@ function about(item) {
                     h(
                         'dl',
                         { class: 'pairs' },
-                        line('From', source?.title),
+                        line(
+                            'From',
+                            item.comingSoon && source
+                                ? { radarr: 'Radarr', sonarr: 'Sonarr' }[item.source]
+                                : source?.title
+                        ),
+                        line('Coming on', item.comingSoon && dateOf(item.releaseDate)),
                         line('Genres', names(item.genres)),
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),

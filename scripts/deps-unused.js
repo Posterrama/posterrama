@@ -17,10 +17,7 @@ const ALLOW_UNUSED = new Set([
 ]);
 
 // Packages whose missing usage we want to suppress (dynamic / optional / vendor)
-const IGNORE_MISSING = new Set([
-    'chart.js', // Loaded via CDN or vendor files in public/vendor/
-    'winston-transport', // Transient dependency of winston, not directly required
-]);
+const IGNORE_MISSING = new Set([]);
 
 const options = {
     ignorePatterns: ['coverage', 'logs', 'cache', 'image_cache', 'sessions', 'backups'],

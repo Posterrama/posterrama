@@ -6,6 +6,8 @@
         <!-- First, before anything starts: turns the picture on a screen that hangs on its side -->
         <script src="/turn.js?v={{ASSET_VERSION}}"></script>
         <title>Posterrama - Wallart</title>
+        <!-- On and off times: before anything is drawn, so that a dark screen stays dark on a reload -->
+        <script src="/display-schedule.js?v={{ASSET_VERSION}}"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
         <!-- PWA Meta Tags -->
@@ -468,6 +470,9 @@
                     ).catch(e => {
                         window.debugLog && window.debugLog('WALLART_DEVICE_MGMT_ERROR', { error: e.message });
                     });
+                    await window.PosterramaPower?.whenOn();
+                    // The settings can have been changed while the screen was dark
+                    if (window.appConfig?.wallartMode) window.wallartConfig = window.appConfig.wallartMode;
                     const hasMedia = await waitForServer(() => ensureMediaQueue(false));
                     if (!hasMedia) {
                         await deviceReady;

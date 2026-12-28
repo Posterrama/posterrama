@@ -122,6 +122,7 @@
             ).catch(e => {
                 console.warn('[Cinema Bootstrap] Failed to init device management:', e);
             });
+            await window.PosterramaPower?.whenOn();
             const mediaArray = await window.PosterramaCore.waitForServer(fetchFirstMedia);
             // Now Playing also works without a library; cinema-display keeps retrying the queue
             if (!mediaArray.length && window.appConfig?.cinema?.nowPlaying?.enabled) return;

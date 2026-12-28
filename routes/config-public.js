@@ -6,8 +6,10 @@
 const express = require('express');
 const logger = require('../utils/logger');
 const deepMerge = require('../utils/deep-merge');
+const { replaceDays } = require('../utils/display-schedule');
 const { getBrowserIds } = require('../lib/device-operations');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
+const { ownPostersForScreen } = require('../utils/own-posters');
 
 /**
  * @typedef {Object} ConfigRequestExtensions
@@ -273,6 +275,8 @@ module.exports = function createConfigPublicRouter({
                     : null,
                 pauseIndicator: config.pauseIndicator || { enabled: true },
                 burnInPrevention: config.burnInPrevention || null,
+                ownPosters: config.ownPosters || null,
+                displaySchedule: config.displaySchedule || { enabled: false },
             };
 
             // Try to identify device and merge settings from profile (Global < Profile)
@@ -382,7 +386,7 @@ module.exports = function createConfigPublicRouter({
                 }
 
                 // Merge order: Global < Profile (profile settings override global)
-                merged = deepMerge({}, baseConfig, fromProfile || {});
+                merged = replaceDays(deepMerge({}, baseConfig, fromProfile || {}), fromProfile);
                 if (isDebug) {
                     const pKeys = Object.keys(fromProfile || {});
                     if (pKeys.length) {
@@ -662,7 +666,7 @@ module.exports = function createConfigPublicRouter({
                             ? device.settingsOverride
                             : null;
                     if (deviceOverride) {
-                        merged = deepMerge({}, merged, deviceOverride);
+                        merged = replaceDays(deepMerge({}, merged, deviceOverride), deviceOverride);
                         if (isDebug) {
                             logger.debug('[get-config] Applied device settingsOverride', {
                                 deviceId: device?.id || null,
@@ -688,6 +692,8 @@ module.exports = function createConfigPublicRouter({
             } catch (_) {
                 // best-effort; never block /get-config
             }
+
+            merged.ownPosters = await ownPostersForScreen(config, merged.ownPosters);
 
             // Build final payload and ensure it's safe to stringify
             const finalPayload = {

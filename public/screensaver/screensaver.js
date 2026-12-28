@@ -260,7 +260,10 @@
                 const posterVisible = window.appConfig?.showPoster !== false;
                 // Title and tagline
                 setText('title', item?.title || '');
-                setText('tagline', item?.tagline || '');
+                setText(
+                    'tagline',
+                    window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
+                );
                 setText('year', item?.year ? String(item.year) : '');
                 setText('rating', formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');
@@ -798,7 +801,8 @@
                     const intervalMs = getIntervalMs();
                     _state.cycleTimer = setInterval(() => {
                         try {
-                            if (_state.paused || _state.isPinned) return;
+                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff)
+                                return;
                             api.showNextBackground();
                         } catch (_) {
                             /* noop */
@@ -851,9 +855,10 @@
                 if (slot === _state.syncedSlot) return;
                 const position = syncedPosition(slot);
                 if (position === -1) return;
+                const own = window.PosterramaCore.ownPosterAt?.(slot);
 
                 // Load the image now, so it is there on time
-                const item = window.mediaQueue[_state.order[position]];
+                const item = own || window.mediaQueue[_state.order[position]];
                 const url = [item.backgroundUrl, item.posterUrl].find(isUsableUrl);
                 if (url) new Image().src = screenImage(url);
 
@@ -865,6 +870,7 @@
                     if (!_state.started) return;
                     api.startCycler();
                     if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
+                    if (own) return showOwn(own, () => api.showNextBackground({ forceNext: true }));
                     // The list can have been replaced in the meantime
                     const target = syncedPosition(slot);
                     if (target === -1) return;
@@ -917,13 +923,24 @@
                     const total = items.length;
                     if (total === 0) return; // nothing to do
 
+                    // Once every so many titles a picture of the owner. When it cannot be loaded
+                    // the next title comes instead.
+                    const forward = !opts.keepIndex && !opts.retry && (opts.step || 1) > 0;
+                    const own = forward && window.PosterramaCore.nextOwnPoster?.();
+                    if (own) {
+                        showOwn(own, () => api.showNextBackground(opts));
+                        return;
+                    }
+
                     // Pick the item to show, skipping items without a background image
                     const step = opts.step || (opts.keepIndex ? 0 : 1);
                     const itemAt = i =>
                         items[_state.order && _state.order.length === total ? _state.order[i] : i];
                     const wrap = i => ((i % total) + total) % total;
+                    // The title before an own poster is still the current one
+                    const back = step < 0 && window.PosterramaCore.isOwnPosterShown?.();
                     const startIdx = step
-                        ? wrap(_state.idx + step)
+                        ? wrap(_state.idx + (back ? 0 : step))
                         : Math.max(0, Math.min(_state.idx, total - 1));
                     let nextUrl = null;
                     for (const field of ['backgroundUrl', 'posterUrl']) {
@@ -1059,6 +1076,7 @@
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
+                        window.PosterramaCore.hideOwnPoster?.();
                         const transitionToken = ++_state.transitionToken;
                         const isCurrent = () => transitionToken === _state.transitionToken;
                         // Choose inactive/active layers from globals if present
@@ -1602,6 +1620,21 @@
                 _state.idx = merged.index;
             },
         };
+
+        // A picture of the owner between the titles; what is behind it stays as it was
+        async function showOwn(item, otherwise) {
+            const token = ++_state.loadToken;
+            const wanted = () => token === _state.loadToken;
+            _state.loadingSince = Date.now();
+            const shown = await window.PosterramaCore.showOwnPoster(item, wanted);
+            if (!wanted()) return;
+            _state.loadingSince = 0;
+            if (!shown) return otherwise?.();
+            window.__posterramaCurrentMedia = item;
+            window.__posterramaCurrentMediaId = item.id;
+            window.__posterramaPaused = !!_state.paused;
+            triggerLiveBeat();
+        }
 
         function getIntervalMs() {
             return Math.max(

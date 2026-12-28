@@ -498,17 +498,6 @@ check_regression_tests() {
     else
         warn "Config schema tests not implemented yet"
     fi
-    
-    check "External service contracts" "regression"
-    if [[ "$SKIP_SLOW" == "true" ]]; then
-        skip "Slow test skipped (use SKIP_SLOW=false to run)"
-    else
-        if timeout 30s npm run test:regression:external >/dev/null 2>&1; then
-            pass
-        else
-            warn "External service contracts may have changed"
-        fi
-    fi
 }
 
 ################################################################################

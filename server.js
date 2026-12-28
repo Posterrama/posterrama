@@ -1242,6 +1242,9 @@ app.use(
     })
 );
 
+// Pictures of the owner that come by once every so many titles
+app.use(require('./routes/own-posters')({ config, isAuthenticated, asyncHandler, cacheManager }));
+
 /**
  * Stream assets from a folder-based local "pack" (used for motion posterpacks).
  *
@@ -6711,6 +6714,8 @@ if (require.main === module) {
                         ),
                         // Force promo box to be visible
                         promoBoxEnabled: true,
+                        // The times are for the screens at home, not for visitors
+                        displaySchedule: { enabled: false },
                         // Preserve original mode settings - promo box shows on top
                         wallartMode: originalConfig.wallartMode,
                         // Preserve original cinema mode setting
@@ -6759,6 +6764,7 @@ if (require.main === module) {
         siteApp.get('/image', proxyApiRequest);
         siteApp.get('/local-posterpack', proxyApiRequest);
         siteApp.get('/local-media/*', proxyApiRequest);
+        siteApp.get('/own-posters/:name', proxyApiRequest);
 
         // Compatibility endpoint (always public/)
         siteApp.get('/api/frontend/static-dir', proxyApiRequest);
@@ -6933,7 +6939,7 @@ try {
 if (env.server.exposeInternalEndpoints) {
     try {
         // Lazy require only when needed
-        testRoutes = require('./__tests__/routes/test-endpoints');
+        testRoutes = require('./test-support/test-endpoints');
         app.use(testRoutes);
         logger.debug?.('[init] internal test routes mounted (EXPOSE_INTERNAL_ENDPOINTS)');
     } catch (e) {

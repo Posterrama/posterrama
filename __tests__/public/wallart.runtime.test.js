@@ -413,3 +413,37 @@ describe('film and artist cards', () => {
         expect(jest.getTimerCount()).toBe(0);
     });
 });
+
+describe('a screen that is turned off', () => {
+    const cards = { groupBy: 'genre', cardRotationSeconds: 60 };
+    const music = films(30).map((f, i) => ({ ...f, type: 'music', artist: `Artist ${i % 5}` }));
+    const genres = films(30).map((f, i) => ({ ...f, genres: [`Genre ${i % 5}`] }));
+
+    test.each([
+        ['classic', films(60), { layoutVariant: 'classic' }],
+        ['heroGrid', films(60), { layoutVariant: 'heroGrid' }],
+        ['filmCards', genres, { layoutVariant: 'filmCards', layoutSettings: { filmCards: cards } }],
+        ['artist cards', music, { musicMode: { enabled: true, displayStyle: 'artist-cards' } }],
+        ['parallax', films(60), { animationType: 'parallaxDepth' }],
+    ])('%s: no new posters until it is on again', (_name, media, wallartMode) => {
+        createPage({ media, wallartMode });
+        start();
+        const run = () => {
+            for (let i = 0; i < 60; i++) {
+                jest.advanceTimersByTime(20000);
+                for (let j = 0; j < 20; j++) frame();
+            }
+        };
+        run();
+        win.__posterramaPoweredOff = true;
+        const html = win.document.body.innerHTML;
+        const loaded = images.length;
+        run();
+        expect(win.document.body.innerHTML).toBe(html);
+        expect(images).toHaveLength(loaded);
+
+        win.__posterramaPoweredOff = false;
+        run();
+        expect(win.document.body.innerHTML).not.toBe(html);
+    });
+});

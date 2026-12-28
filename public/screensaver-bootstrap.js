@@ -245,6 +245,7 @@ export async function startScreensaver() {
             // Device init is optional
         });
 
+        await window.PosterramaPower?.whenOn();
         const hasMedia = await ensureMediaQueue();
         if (!hasMedia) {
             await deviceReady;

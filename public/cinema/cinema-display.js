@@ -437,6 +437,11 @@
         log(`Applied cinema orientation: ${orientation} (resolved: ${resolvedOrientation})`);
     }
 
+    // For a title of Radarr or Sonarr: "Coming soon" and the date
+    function comingSoonText(media) {
+        return window.PosterramaCore?.comingSoonText?.(media) || '';
+    }
+
     // ===== Context-Aware Header Text Selection =====
     /**
      * Determines the appropriate header text based on current context.
@@ -453,6 +458,11 @@
      */
     function getContextAwareHeaderText() {
         const ctx = cinemaConfig.header?.contextHeaders;
+
+        const coming = comingSoonText(currentMedia);
+        // The owner can have own words for it
+        const words = (ctx?.enabled && ctx.comingSoon) || 'Coming soon';
+        if (coming) return coming.replace('Coming soon', () => words);
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
@@ -848,6 +858,9 @@
             });
         };
 
+        // The header says it, unless there is none
+        const coming = headerShown() ? '' : comingSoonText(currentMedia);
+
         if (cinemaConfig.footer.type === 'marquee') {
             // Marquee footer
             const marqueeDiv = document.createElement('div');
@@ -855,7 +868,8 @@
 
             const marqueeText = document.createElement('div');
             marqueeText.className = 'cinema-footer-marquee-content';
-            marqueeText.textContent = cinemaConfig.footer.marqueeText ?? 'Feature Presentation';
+            marqueeText.textContent =
+                coming || (cinemaConfig.footer.marqueeText ?? 'Feature Presentation');
 
             marqueeDiv.appendChild(marqueeText);
             footerEl.appendChild(marqueeDiv);
@@ -881,8 +895,15 @@
             const detailsRow = document.createElement('div');
             detailsRow.className = 'cinema-movie-details';
 
+            if (coming) {
+                const comingEl = document.createElement('span');
+                comingEl.className = 'cinema-detail-item coming-soon';
+                comingEl.textContent = coming;
+                detailsRow.appendChild(comingEl);
+            }
+
             // Year
-            if (meta.showYear !== false && currentMedia.year) {
+            if (!coming && meta.showYear !== false && currentMedia.year) {
                 const yearEl = document.createElement('span');
                 yearEl.className = 'cinema-detail-item year';
                 yearEl.textContent = currentMedia.year;
@@ -1209,7 +1230,8 @@
             });
         } else if (cinemaConfig.footer.type === 'tagline' && currentMedia) {
             // Tagline footer - displays the movie/series tagline
-            const taglineText = currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
+            const taglineText =
+                coming || currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
             const displayText = taglineText || currentMedia.title || '';
 
             if (cinemaConfig.footer.taglineMarquee) {
@@ -1490,7 +1512,7 @@
         trailerHidden = false;
 
         // Remove existing trailer if disabled or no media
-        if (!trailerConfig.enabled || !media) {
+        if (!trailerConfig.enabled || !media || window.__posterramaPoweredOff) {
             removeTrailerOverlay();
             return;
         }
@@ -2697,6 +2719,10 @@
 
     function animateStarfield() {
         if (!starfieldCtx || !starfieldCanvas) return;
+        if (window.__posterramaPoweredOff) {
+            starfieldAnimationId = requestAnimationFrame(animateStarfield);
+            return;
+        }
 
         starfieldCtx.fillStyle = '#000';
         starfieldCtx.fillRect(0, 0, starfieldCanvas.width, starfieldCanvas.height);
@@ -3342,7 +3368,20 @@
 
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
+    /** A picture of the owner between the titles; what is behind it stays as it was */
+    async function showOwnPoster(item) {
+        const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
+        if (!shown || pendingUpdate) return shown;
+        createTrailerOverlay(null);
+        window.__posterramaCurrentMediaId = item.id;
+        window.__posterramaCurrentMedia = { ...item, mediaId: item.id };
+        triggerLiveBeat();
+        return true;
+    }
+
     async function performCinemaDisplayUpdate(media, updateId = 0) {
+        if (media?.ownPoster) return showOwnPoster(media);
+
         debug(`Cinema Update #${updateId} PERFORMING UPDATE`, {
             title: media?.title,
             key: media?.key,
@@ -3371,6 +3410,7 @@
 
         // Store current media for live config updates
         currentMedia = media;
+        window.PosterramaCore?.hideOwnPoster?.();
 
         // Expose current media globally for device heartbeat system
         if (typeof window !== 'undefined' && media) {
@@ -3709,6 +3749,7 @@
                 }
                 data = await response.json();
             }
+            window.PosterramaPower?.update(data);
             return data.cinema || {};
         } catch (err) {
             error('Failed to load cinema configuration', err);
@@ -4235,7 +4276,12 @@
             log('Starting poster rotation', { intervalMinutes, intervalMs });
 
             rotationTimer = setInterval(() => {
-                if (!isPinned && !nowPlayingActive && !window.__posterramaPaused) {
+                if (
+                    !isPinned &&
+                    !nowPlayingActive &&
+                    !window.__posterramaPaused &&
+                    !window.__posterramaPoweredOff
+                ) {
                     debug('ROTATION TIMER TICK', {
                         intervalMs,
                         timestamp: new Date().toISOString(),
@@ -4376,6 +4422,13 @@
                 return;
             }
 
+            const own = window.PosterramaCore?.nextOwnPoster?.();
+            if (own) {
+                log('Showing an own poster', { title: own.title });
+                updateCinemaDisplay(own);
+                return;
+            }
+
             // Randomize starting position on first poster
             if (isFirstPoster) {
                 currentMediaIndex = Math.floor(Math.random() * mediaQueue.length);
@@ -4418,7 +4471,9 @@
                 return;
             }
 
-            currentMediaIndex = (currentMediaIndex - 1 + mediaQueue.length) % mediaQueue.length;
+            // The title before an own poster is still the current one
+            const back = window.PosterramaCore?.isOwnPosterShown?.() ? 0 : 1;
+            currentMediaIndex = (currentMediaIndex - back + mediaQueue.length) % mediaQueue.length;
             const prevMedia = mediaQueue[currentMediaIndex];
             stepPoster = showPreviousPoster;
 
@@ -4761,6 +4816,8 @@
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
+            // Turned off: stays dark, whatever starts to play
+            if (window.__posterramaPoweredOff) return;
             // Paused: leave the display as it is, the next check after resuming catches up
             if (window.__posterramaPaused && initialNowPlayingCheckDone) return;
 
@@ -4949,7 +5006,7 @@
                 stopNowPlayingRotation();
                 return;
             }
-            if (window.__posterramaPaused) return;
+            if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
             // Cycle to next session
             currentSessionIndex = (currentSessionIndex + 1) % nowPlayingSessions.length;
@@ -5198,7 +5255,12 @@
                 return;
             }
 
-            const config = await loadCinemaConfig();
+            let config = await loadCinemaConfig();
+            if (window.__posterramaPoweredOff) {
+                await window.PosterramaPower.whenOn();
+                // The settings can have been changed in the meantime
+                config = window.appConfig?.cinema || config;
+            }
             await initWithCinemaConfig(config);
         } catch (e) {
             error('Auto-init failed', {
@@ -5242,6 +5304,9 @@
             // Check if cinema mode is enabled
             if (settings.cinemaMode === false) return;
 
+            // Still dark since the page was opened: starts with the latest settings later
+            if (window.__posterramaPoweredOff && !cinemaModeInitialized) return;
+
             // Check if cinema config object exists with settings
             if (settings.cinema && typeof settings.cinema === 'object') {
                 if (IS_PREVIEW_MODE && !cinemaModeInitialized) {
@@ -5260,6 +5325,11 @@
                 stack: e?.stack,
             });
         }
+    });
+
+    // A screen that is turned off plays no trailer; it starts again with the poster
+    window.addEventListener('posterrama:power', () => {
+        if (cinemaInitialized) createTrailerOverlay(currentMedia);
     });
 
     // Recompute on resize to keep layout correct

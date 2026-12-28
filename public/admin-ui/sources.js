@@ -4,6 +4,7 @@ import { get, post, loadSettings, saveSettings, restart } from './api.js';
 import { finish, howMany, limitsOf, limitsButton } from './reading.js';
 import { multi } from './fields.js';
 import { settingsForm } from './form.js';
+import { turnedComing } from './coming.js';
 
 const EXAMPLE_HOST = 'your-server-address'; // from the example settings: means nothing is filled in
 const csv = text =>
@@ -29,7 +30,7 @@ export const tidyYears = text =>
         .join(', ');
 
 /** Something is wrong with one field: said next to it */
-const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
+export const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
 
 const gone = name => `not found in ${name} any more`;
 
@@ -183,7 +184,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
  * A first connection is made to be used, but the switch for that is easy to miss. So when it works,
  * ask. Returns whether to use it, and why not when it does not work.
  */
-async function useNow(name, test) {
+export async function useNow(name, test, { text } = {}) {
     try {
         const answer = await test();
         if (answer?.success === false) throw new Error(answer.message || answer.error);
@@ -193,7 +194,9 @@ async function useNow(name, test) {
     return {
         yes: await confirm({
             title: `${name} answers. Use it now?`,
-            text: `Then posters from ${name} come on your screens. Posterrama restarts for this.`,
+            text:
+                text ||
+                `Then posters from ${name} come on your screens. Posterrama restarts for this.`,
             yes: 'Use it',
             no: 'Not yet',
         }),
@@ -1131,6 +1134,16 @@ export async function turn(type, on, app, counted) {
             }),
         });
         await finish(answer, undefined, counted);
+        return true;
+    }
+    if (type === 'coming') {
+        const comingSoon = turnedComing(config.comingSoon, on);
+        if (!comingSoon) {
+            app.go('library/coming');
+            warn('Fill in the connection first');
+            return false;
+        }
+        await finish(await saveSettings({ comingSoon }), undefined, counted);
         return true;
     }
     const servers = [...(config.mediaServers || [])];

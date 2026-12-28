@@ -20,6 +20,7 @@ import {
 import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
 import { TURNS, TURN_HELP } from './look-settings.js';
+import { timesInput } from './times.js';
 
 const api = id => `/api/devices/${encodeURIComponent(id)}`;
 export const nameOf = screen => screen.name || 'Screen without a name';
@@ -133,7 +134,15 @@ export function ownSettings(screen) {
     if (own.cinema?.pinnedMediaKey) list.push('one fixed film');
     if (screen.plexUsername || own.cinema?.nowPlaying?.filterUser) list.push('one viewer');
     if (own.displayRotation !== undefined) list.push('turned its own way');
-    const known = ['displayRotation', 'mode', 'cinemaMode', 'wallartMode', 'cinema'];
+    if (own.displaySchedule) list.push('own on and off times');
+    const known = [
+        'displayRotation',
+        'displaySchedule',
+        'mode',
+        'cinemaMode',
+        'wallartMode',
+        'cinema',
+    ];
     const wall = Object.keys(own.wallartMode || {}).filter(key => key !== 'enabled');
     if (Object.keys(own).some(key => !known.includes(key)) || wall.length)
         list.push('other settings');
@@ -152,6 +161,75 @@ export async function clearOwn(screens) {
     if (!sure) return;
     await Promise.all(screens.map(one => patch(api(one.id), { settingsOverride: {} })));
     await command(screens, 'core.mgmt.reload', { done: 'Looks like the others again' });
+}
+
+/* ---- On and off times ---- */
+
+async function askTimes({ title, text, value, like, usual, save }) {
+    let next = value ?? null;
+    return formDialog({
+        title,
+        content: () => [
+            h('p', { class: 'soft' }, text),
+            timesInput(next, chosen => (next = chosen), { like, usual }),
+        ],
+        submit: async () => {
+            await save(next);
+            toast('Saved');
+        },
+    });
+}
+
+/** For the chosen screens alone */
+export async function times(screens, profiles) {
+    const { config } = await loadSettings(true);
+    const [first] = screens;
+    const profile = profiles.find(one => one.id === first.profileId);
+    const together = screens.every(one => one.profileId === first.profileId);
+    const theirs = together && profile?.settings?.displaySchedule;
+    return askTimes({
+        title:
+            screens.length > 1
+                ? `On and off times of ${screens.length} screens`
+                : `On and off times of ${nameOf(first)}`,
+        text:
+            screens.length > 1
+                ? 'What you choose here goes to all of these screens.'
+                : 'Turning the screen on or off by hand counts until the next time.',
+        value: first.settingsOverride?.displaySchedule,
+        like: theirs ? `As in “${profile.name}”` : 'As all screens',
+        usual: theirs || config.displaySchedule,
+        save: async value => {
+            await Promise.all(
+                screens.map(screen => {
+                    const settingsOverride = { ...screen.settingsOverride };
+                    if (value) settingsOverride.displaySchedule = value;
+                    else delete settingsOverride.displaySchedule;
+                    return patch(api(screen.id), { settingsOverride });
+                })
+            );
+            const reach = screens.filter(isOn);
+            if (reach.length) await command(reach, 'core.mgmt.reload');
+        },
+    });
+}
+
+/** For every screen with this profile */
+export async function profileTimes(profile) {
+    const { config } = await loadSettings(true);
+    return askTimes({
+        title: `On and off times of “${profile.name}”`,
+        text: 'For every screen that uses this profile.',
+        value: profile.settings?.displaySchedule,
+        like: 'As all screens',
+        usual: config.displaySchedule,
+        save: async value => {
+            const settings = { ...profile.settings };
+            if (value) settings.displaySchedule = value;
+            else delete settings.displaySchedule;
+            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+        },
+    });
 }
 
 export const setProfile = async (screens, profileId) => {

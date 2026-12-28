@@ -825,7 +825,7 @@
                                     isPinned: !!_state.isPinned,
                                 });
                             // Respect paused state or pinned state (used by remote controls)
-                            if (_state.paused || _state.isPinned) {
+                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) {
                                 _state.refreshTimeout = setTimeout(refreshTick, 2000);
                                 return;
                             }
@@ -1680,7 +1680,12 @@
                                     if (heroRotationMinutes > 0) {
                                         const ms = heroRotationMinutes * 60 * 1000;
                                         window.wallartHeroTimer = setInterval(() => {
-                                            if (_state.paused || _state.isPinned) return;
+                                            if (
+                                                _state.paused ||
+                                                _state.isPinned ||
+                                                window.__posterramaPoweredOff
+                                            )
+                                                return;
                                             const currentHero = currentPosters[0];
                                             const excludeId = currentHero
                                                 ? currentHero.id ||
@@ -2122,6 +2127,8 @@
                 ) {
                     try {
                         if (!Array.isArray(mediaQueue) || mediaQueue.length === 0) return null;
+                        const own = window.PosterramaCore?.ownPosterForWall?.(currentPosters || []);
+                        if (own) return own;
 
                         const visibleIds = new Set();
                         try {

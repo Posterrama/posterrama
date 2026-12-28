@@ -89,7 +89,8 @@ describe('settings', () => {
     test('every field is a real setting, with values the server accepts', () => {
         const wrong = [];
         for (const field of all().filter(one => one.key)) {
-            const rule = known.get(field.key);
+            // One field can also be about a whole group, such as the on and off times
+            const rule = known.get(field.key) || schema.properties[field.key];
             if (!rule) {
                 wrong.push(`${field.key} does not exist`);
                 continue;
@@ -113,8 +114,6 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
-            // Which look the old admin had pressed; the new one recognises it by its settings
-            'cinema.selectedPreset',
             'wallartMode.parallaxDepth.smoothScroll',
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
@@ -129,10 +128,6 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
-            'plexClientOptions',
-            'testKeyConfig',
-            'someInt',
-            'dashboardCards',
         ];
         const have = new Set(all().map(field => field.key));
         const missing = [...known.keys()].filter(key => {

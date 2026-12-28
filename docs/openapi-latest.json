@@ -629,6 +629,12 @@
                             "poweredOff": {
                                 "type": "boolean",
                                 "nullable": true
+                            },
+                            "offUntil": {
+                                "type": "string",
+                                "nullable": true,
+                                "example": "2026-12-29T08:00",
+                                "description": "When a screen that is off goes on by itself, by its own clock. Null when it does not."
                             }
                         }
                     },
@@ -735,6 +741,12 @@
                     },
                     "poweredOff": {
                         "type": "boolean"
+                    },
+                    "offUntil": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "2026-12-29T08:00",
+                        "description": "When a screen that is off goes on by itself, by its own clock. Null when it does not."
                     },
                     "installId": {
                         "type": "string"
@@ -1047,6 +1059,43 @@
                             },
                             "durationSeconds": {
                                 "type": "integer"
+                            }
+                        }
+                    },
+                    "displaySchedule": {
+                        "type": "object",
+                        "description": "Times at which the display goes on and off, in the time zone of clockTimezone. Off earlier than on is the next day; the same time is day and night on.",
+                        "properties": {
+                            "enabled": {
+                                "type": "boolean"
+                            },
+                            "on": {
+                                "type": "string",
+                                "example": "08:00"
+                            },
+                            "off": {
+                                "type": "string",
+                                "example": "23:00"
+                            },
+                            "days": {
+                                "type": "object",
+                                "description": "Days that differ (mon, tue, wed, thu, fri, sat, sun). In a profile or for one device this replaces all days.",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "on": {
+                                            "type": "string",
+                                            "example": "10:00"
+                                        },
+                                        "off": {
+                                            "type": "string",
+                                            "example": "01:00"
+                                        },
+                                        "allDayOff": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
@@ -7670,6 +7719,93 @@
                                 }
                             }
                         }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/test-arr": {
+            "post": {
+                "summary": "Test the connection with Radarr or Sonarr",
+                "description": "Asks Radarr or Sonarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["type"],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": ["radarr", "sonarr"]
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "example": "http://192.168.1.10:7878"
+                                    },
+                                    "apiKey": {
+                                        "type": "string"
+                                    },
+                                    "insecureHttps": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "It answers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Radarr 5.1.0 answers"
+                                        },
+                                        "version": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Something is missing or the connection failed; the message says what"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -15018,6 +15154,237 @@
                     },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/own-posters/{name}": {
+            "get": {
+                "summary": "Get the picture of an own poster",
+                "description": "Serves a picture from the folder \"own\" of the media folder. It also works when the local directory is not used as a source.",
+                "tags": ["Local Media"],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "File name"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture",
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "There is no such picture"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/own-posters": {
+            "get": {
+                "summary": "List the own posters",
+                "description": "The pictures that are shown once every so many titles (see ownPosters in the configuration), in the order of their names.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The pictures",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "pictures": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "House rules.jpg"
+                                                    },
+                                                    "title": {
+                                                        "type": "string",
+                                                        "example": "House rules"
+                                                    },
+                                                    "url": {
+                                                        "type": "string",
+                                                        "example": "/own-posters/House%20rules.jpg?v=1767225600000"
+                                                    },
+                                                    "size": {
+                                                        "type": "integer",
+                                                        "description": "In bytes"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Upload own posters",
+                "description": "Adds pictures (jpg, png, webp, gif or bmp). It also works when the local directory is not used as a source.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ifExists": {
+                                        "type": "string",
+                                        "enum": ["replace", "keep", "ask"],
+                                        "description": "What to do when a file with this name is there already, see /api/local/upload. Send it before the files."
+                                    },
+                                    "files": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "binary"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Uploaded"
+                    },
+                    "400": {
+                        "description": "Not a picture"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "409": {
+                        "description": "A file with this name is already there (only with ifExists=ask)"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/own-posters/{name}": {
+            "delete": {
+                "summary": "Delete an own poster",
+                "description": "Removes the picture from the disk. There is no copy.",
+                "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "File name"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "There is no such picture"
                     },
                     "500": {
                         "description": "Internal server error",

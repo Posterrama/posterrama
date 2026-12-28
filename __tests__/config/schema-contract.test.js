@@ -12,14 +12,6 @@ describe('config.schema.json covers example config keys', () => {
 
         const missing = exampleKeys.filter(k => !schemaProps.has(k));
 
-        // Allowlist keys that are intentionally not part of schema (none currently)
-        const allowlist = new Set([]);
-        const missingNotAllowed = missing.filter(k => !allowlist.has(k));
-
-        if (missingNotAllowed.length) {
-            throw new Error(
-                'Schema missing keys found in config.example.json: ' + missingNotAllowed.join(', ')
-            );
-        }
+        expect(missing).toEqual([]);
     });
 });
