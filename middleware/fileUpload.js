@@ -100,9 +100,10 @@ async function findSameFile(file, name) {
 /**
  * Create multer storage configuration
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Object} Multer storage configuration
  */
-function createStorage(config) {
+function createStorage(config, only) {
     // Accept either full app config or the localDirectory sub-config
     const ld = (config && config.localDirectory) || config || {};
     return multer.diskStorage({
@@ -110,13 +111,14 @@ function createStorage(config) {
             try {
                 // Get target directory from request
                 const targetDirectory =
+                    only ||
                     (req.body && req.body.targetDirectory) ||
                     (req.query && req.query.targetDirectory) ||
                     'posters';
 
                 // Validate directory name
                 const allowedDirectories = ['posters', 'backgrounds', 'motion', 'complete'];
-                if (!allowedDirectories.includes(targetDirectory)) {
+                if (!only && !allowedDirectories.includes(targetDirectory)) {
                     return cb(new Error(`Invalid target directory: ${targetDirectory}`));
                 }
 
@@ -225,15 +227,17 @@ function openZip(file) {
 /**
  * Create file filter function
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Function} File filter function
  */
-function createFileFilter(config) {
+function createFileFilter(config, only) {
     // Accept either full app config or the localDirectory sub-config
     const ld = (config && config.localDirectory) || config || {};
     return (req, file, cb) => {
         try {
             // Determine target directory early; support both body and query (order-safe)
             const targetDirectory =
+                only ||
                 (req.body && req.body.targetDirectory) ||
                 (req.query && req.query.targetDirectory) ||
                 req.uploadTargetDirectory ||
@@ -243,6 +247,7 @@ function createFileFilter(config) {
             const allow = {
                 posters: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 backgrounds: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
+                own: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 // Motion supports raw video uploads AND motion posterpack ZIPs
                 motion: ['gif', 'mp4', 'webm', 'avi', 'mov', 'mkv', 'zip'],
                 complete: ['zip'],
@@ -295,11 +300,12 @@ function createFileFilter(config) {
 /**
  * Create multer upload instance
  * @param {Object} config - Application configuration
+ * @param {string} [only] - The one folder it is for, whatever the request asks
  * @returns {Object} Configured multer instance
  */
-function createUploadMiddleware(config) {
-    const storage = createStorage(config);
-    const fileFilter = createFileFilter(config);
+function createUploadMiddleware(config, only) {
+    const storage = createStorage(config, only);
+    const fileFilter = createFileFilter(config, only);
 
     // Get limits from config
     const ld = (config && config.localDirectory) || config || {};
@@ -604,8 +610,9 @@ async function handleUploadComplete(req, res, _next) {
                 }
 
                 // Generate metadata for non-ZIP media only. ZIPs (posterpack uploads) do not get sidecar metadata.
+                // Nor do own posters: they are only a picture.
                 let metadata = null;
-                if (!(targetDir === 'complete' || ext === 'zip')) {
+                if (!(['complete', 'own'].includes(targetDir) || ext === 'zip')) {
                     metadata = await generateFileMetadata(file, originalName, req);
                     const metadataPath = getMetadataPath(file.path);
                     await fs.outputJson(metadataPath, metadata, { spaces: 2 });

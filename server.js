@@ -1242,6 +1242,9 @@ app.use(
     })
 );
 
+// Pictures of the owner that come by once every so many titles
+app.use(require('./routes/own-posters')({ config, isAuthenticated, asyncHandler, cacheManager }));
+
 /**
  * Stream assets from a folder-based local "pack" (used for motion posterpacks).
  *
@@ -6759,6 +6762,7 @@ if (require.main === module) {
         siteApp.get('/image', proxyApiRequest);
         siteApp.get('/local-posterpack', proxyApiRequest);
         siteApp.get('/local-media/*', proxyApiRequest);
+        siteApp.get('/own-posters/:name', proxyApiRequest);
 
         // Compatibility endpoint (always public/)
         siteApp.get('/api/frontend/static-dir', proxyApiRequest);

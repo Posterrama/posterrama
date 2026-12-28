@@ -8,6 +8,7 @@ const logger = require('../utils/logger');
 const deepMerge = require('../utils/deep-merge');
 const { getBrowserIds } = require('../lib/device-operations');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
+const { ownPostersForScreen } = require('../utils/own-posters');
 
 /**
  * @typedef {Object} ConfigRequestExtensions
@@ -272,6 +273,7 @@ module.exports = function createConfigPublicRouter({
                     : null,
                 pauseIndicator: config.pauseIndicator || { enabled: true },
                 burnInPrevention: config.burnInPrevention || null,
+                ownPosters: config.ownPosters || null,
             };
 
             // Try to identify device and merge settings from profile (Global < Profile)
@@ -687,6 +689,8 @@ module.exports = function createConfigPublicRouter({
             } catch (_) {
                 // best-effort; never block /get-config
             }
+
+            merged.ownPosters = await ownPostersForScreen(config, merged.ownPosters);
 
             // Build final payload and ensure it's safe to stringify
             const finalPayload = {
