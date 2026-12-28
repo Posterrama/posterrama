@@ -24,8 +24,8 @@
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=6" />
-        <script type="module" src="main.js?v=4"></script>
+        <link rel="stylesheet" href="style.css?v=7" />
+        <script type="module" src="main.js?v=5"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -36,9 +36,10 @@
             <nav aria-label="Main">
                 <a href="#modes">Modes</a>
                 <a href="#wall">On your wall</a>
-                <a href="#desk">Admin</a>
+                <a href="#film-night">Film night</a>
                 <a href="#questions">Questions</a>
                 <a href="https://github.com/Posterrama/posterrama">GitHub</a>
+                <a class="live" href="demo/">Live demo</a>
                 <a class="button small" href="#install">Install</a>
             </nav>
         </header>
@@ -116,6 +117,10 @@
                         Give each screen its own profile and run them all from one page. With Home
                         Assistant, the hallway can switch to Cinema the moment you dim the lights.
                     </p>
+                    <ul>
+                        <li>Dark at night, back in the morning, with other times for the weekend</li>
+                        <li>Turns the picture for a TV that hangs upright but cannot do that itself</li>
+                    </ul>
                 </div>
             </section>
 
@@ -123,7 +128,7 @@
                 <section class="wall-section" id="wall" aria-labelledby="wall-title">
                     <div class="wall-intro">
                         <h2 id="wall-title">See it on your wall</h2>
-                        <p>Hang up a screen and choose what is on. Then turn off the lights.</p>
+                        <p>Hang up a screen and pick one of twelve ready-made looks. Then turn off the lights.</p>
                     </div>
                     <div class="wall" id="preview">
                         <div class="wall-light"></div>
@@ -233,6 +238,36 @@
                     </p>
                 </section>
 
+                <section class="evening" id="film-night" data-step="day" aria-labelledby="evening-title">
+                    <div class="evening-copy">
+                        <h2 id="evening-title">Make tonight a film night</h2>
+                        <p>
+                            Pick a film and a time. Your screens do the rest, and follow what is really
+                            playing: start late or pause for popcorn, and they wait for you.
+                        </p>
+                        <ol>
+                            <li><button type="button" value="day"><time>19:00</time><b>As always</b><span>Your screens show what they always show.</span></button></li>
+                            <li><button type="button" value="coming"><time>20:00</time><b>Coming soon</b><span>First what you are waiting for, from Radarr and Sonarr.</span></button></li>
+                            <li><button type="button" value="before"><time>20:20</time><b>Tonight</b><span>The trailer of your film, or its poster.</span></button></li>
+                            <li><button type="button" value="film"><time>20:30</time><b>Now showing</b><span>Press play on Plex or Jellyfin, and the screens know.</span></button></li>
+                            <li><button type="button" value="paused"><time>21:25</time><b>Intermission</b><span>You pause the film. Time for popcorn.</span></button></li>
+                            <li><button type="button" value="after"><time>22:35</time><b>From our collection</b><span>Something for next time, from your own library.</span></button></li>
+                            <li><button type="button" value="night"><time>00:30</time><b>Lights out</b><span>Dark until the morning. Then everything is as it was.</span></button></li>
+                        </ol>
+                    </div>
+                    <div class="foyer">
+                        <div class="foyer-screen" role="img" aria-label="A portrait screen on a wall">
+                            <img src="img/night/day.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="day" />
+                            <img src="img/night/coming.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="coming" />
+                            <img src="img/night/before.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="before" />
+                            <img src="img/night/film.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="film" />
+                            <img src="img/night/paused.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="paused" />
+                            <img src="img/night/after.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="after" />
+                        </div>
+                        <svg class="seats" viewBox="0 0 1240 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M-60 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM92 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM244 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM396 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM548 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM700 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM852 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM1004 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM1156 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150z" /></svg>
+                    </div>
+                </section>
+
                 <section class="billing" aria-labelledby="billing-title">
                     <h2 id="billing-title">Starring the library you already have</h2>
                     <dl>
@@ -244,53 +279,6 @@
                         <div><dt>Your own posters</dt><dd>Uploads and posterpacks</dd></div>
                         <div><dt>House lights</dt><dd>Home Assistant</dd></div>
                     </dl>
-                </section>
-
-                <section class="booth" id="looks" aria-labelledby="booth-title">
-                    <div class="booth-intro">
-                        <h2 id="booth-title">You run the projection booth</h2>
-                        <p>
-                            Twelve looks are ready to go. Press one on the admin page, save, and your
-                            screens change with it. Fine-tune the rest whenever you like.
-                        </p>
-                    </div>
-                    <div class="line-up" role="img" aria-label="A row of portrait screens, each showing a film poster in a different look">
-                        <img src="img/looks/classic.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#6fc4c9" />
-                        <img src="img/looks/noir.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f0c987" />
-                        <img src="img/looks/neon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#c65cf0" />
-                        <img src="img/looks/vintage.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f29a55" />
-                        <img src="img/looks/minimal.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#5fc79a" />
-                        <img src="img/looks/projector.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#e9dfb8" />
-                        <img src="img/looks/blockbuster.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#ff5a2c" />
-                        <img src="img/looks/artdeco.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#d8a92f" />
-                        <img src="img/looks/drivein.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f0468a" />
-                        <img src="img/looks/premium.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#8f6cf5" />
-                        <img src="img/looks/indie.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#e8674c" />
-                        <img src="img/looks/home.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#5aa9e8" />
-                    </div>
-                    <div class="panel">
-                        <div class="panel-bar">
-                            <strong>Look</strong>
-                            <span>Cinema</span>
-                        </div>
-                        <fieldset>
-                            <legend>Ready-made looks</legend>
-                            <div>
-                                <label><input type="radio" name="look" value="0" checked /><span>Classic cinema</span></label>
-                                <label><input type="radio" name="look" value="1" /><span>Noir</span></label>
-                                <label><input type="radio" name="look" value="2" /><span>Neon nights</span></label>
-                                <label><input type="radio" name="look" value="3" /><span>Old theatre</span></label>
-                                <label><input type="radio" name="look" value="4" /><span>Minimal</span></label>
-                                <label><input type="radio" name="look" value="5" /><span>Projector</span></label>
-                                <label><input type="radio" name="look" value="6" /><span>Blockbuster</span></label>
-                                <label><input type="radio" name="look" value="7" /><span>Art deco</span></label>
-                                <label><input type="radio" name="look" value="8" /><span>Drive-in</span></label>
-                                <label><input type="radio" name="look" value="9" /><span>Premium</span></label>
-                                <label><input type="radio" name="look" value="10" /><span>Indie</span></label>
-                                <label><input type="radio" name="look" value="11" /><span>Home cinema</span></label>
-                            </div>
-                        </fieldset>
-                    </div>
                 </section>
 
                 <section class="desk" id="desk" aria-labelledby="desk-title">
@@ -310,77 +298,24 @@
                     </div>
 
                     <p class="try-admin">
-                        <a class="button" href="demo/">Try the admin page</a>
-                        <span>With made-up films, and nothing to install.</span>
+                        <a class="button" href="demo/">Open the live demo</a>
+                        <span>The real admin page with made-up films. Nothing to install.</span>
                     </p>
-
-                    <div class="shots">
-                        <figure class="shot wide">
-                            <img src="img/admin/look-dark.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Look page: a portrait screen with a lit poster, and beside it the settings with an open colour picker" />
-                            <figcaption>
-                                <h3>See it before you save it</h3>
-                                <p>The preview is a real screen. It follows every slider and every colour while you drag, and your wall waits until you press Save.</p>
-                            </figcaption>
-                        </figure>
-                        <figure class="shot wide turned">
-                            <img src="img/admin/library-light.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Library page: the connected servers with a strip of posters from each of them" />
-                            <figcaption>
-                                <h3>Your collection, sorted</h3>
-                                <p>Connect Plex, Jellyfin, Emby or RomM and choose what may hang on the wall. Add pictures of your own, such as the house rules or your next cinema night, and they come by once every so many titles.</p>
-                            </figcaption>
-                        </figure>
-                        <figure class="shot phones">
-                            <div>
-                                <img src="img/admin/phone-look.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Look page on a phone, with the preview above the settings" />
-                                <img src="img/admin/phone-screens.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Screens page on a phone" />
-                                <img src="img/admin/phone-library.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The Library page on a phone" />
-                            </div>
-                            <figcaption>
-                                <h3>And from the sofa</h3>
-                                <p>Everything on the admin page works on your phone too, in light and in dark.</p>
-                            </figcaption>
-                        </figure>
-                    </div>
-                </section>
-
-                <section class="upkeep" aria-labelledby="upkeep-title">
-                    <h2 id="upkeep-title">Then it looks after itself</h2>
-                    <ul>
+                    <ul class="notes">
                         <li>
-                            <div class="scene turning" aria-hidden="true">
-                                <div><img src="posters/moth.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="" /></div>
-                            </div>
-                            <h3>Screens on their side</h3>
-                            <p>
-                                Your TV hangs upright, but cannot turn the picture? Posterrama turns it: a
-                                quarter to the left or right, or upside down. For all screens or only for one.
-                            </p>
+                            <h3>See it before you save it</h3>
+                            <p>The preview is a real screen. It follows while you drag, and your wall waits until you press Save.</p>
                         </li>
                         <li>
-                            <div class="scene sleeping" aria-hidden="true">
-                                <div><img src="posters/orbit-nine-wide.webp" width="2560" height="1440" loading="lazy" decoding="async" alt="" /></div>
-                                <p><b>08:00</b><i></i><b>23:00</b></p>
-                            </div>
-                            <h3>On and off times</h3>
-                            <p>
-                                Screens go dark at night and come back in the morning, by themselves. With
-                                other times for the weekend, or for the bedroom.
-                            </p>
+                            <h3>Your collection, sorted</h3>
+                            <p>Choose what may hang on the wall, and add pictures of your own, such as the house rules.</p>
                         </li>
                         <li>
-                            <div class="scene updating" aria-hidden="true">
-                                <div class="panel">
-                                    <div class="panel-bar"><strong>Updates</strong><span>Install</span></div>
-                                    <p>Earlier versions <em>Go back to the last one</em></p>
-                                </div>
-                            </div>
-                            <h3>A new version, and a way back</h3>
-                            <p>
-                                Update from the admin page with one press. The version you use now is kept,
-                                so if you do not like the new one, you go back the same way.
-                            </p>
+                            <h3>And from the sofa</h3>
+                            <p>Everything works on your phone too, in light and in dark.</p>
                         </li>
                     </ul>
+
                 </section>
 
                 <section class="faq" id="questions" aria-labelledby="faq-title">
