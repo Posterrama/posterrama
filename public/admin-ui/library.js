@@ -1,5 +1,5 @@
 // Library: where the posters come from.
-import { h, fill, icon, button, toggle, loading, plural, dialog, poster } from './ui.js';
+import { h, fill, icon, button, toggle, loading, note, plural, dialog, poster } from './ui.js';
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
@@ -60,6 +60,17 @@ export async function show(root, app, path) {
         class: 'only-phone',
         onClick: () => app.go('library'),
     });
+    const next = h(
+        'div',
+        { class: 'next', hidden: true },
+        note('Your posters are here. Now hang up your first screen.', {
+            action: button('Add a screen', {
+                go: true,
+                icon: 'plus',
+                onClick: () => app.go('screens/add'),
+            }),
+        })
+    );
     fill(
         root,
         h(
@@ -72,8 +83,19 @@ export async function show(root, app, path) {
                 button('Search', { icon: 'search', onClick: () => openSearch(app) })
             )
         ),
+        next,
         h('div', { class: 'sided' }, list, content)
     );
+    /** There are posters, but nothing to show them on: say what comes next */
+    let hasScreens = false;
+    async function sayNext() {
+        if (hasScreens) return;
+        if (items.length) {
+            const screens = await get('/api/devices').catch(() => null);
+            hasScreens = !Array.isArray(screens) || !!screens.length;
+        }
+        next.hidden = hasScreens || !items.length;
+    }
     let form;
     let at;
     let items = [];
@@ -99,6 +121,7 @@ export async function show(root, app, path) {
         counts = {};
         for (const item of items) counts[sourceOf(item)] = (counts[sourceOf(item)] || 0) + 1;
         side(config);
+        sayNext();
         return config;
     }
 

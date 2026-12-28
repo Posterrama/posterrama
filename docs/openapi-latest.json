@@ -9428,7 +9428,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Admin setup completed, or the QR code for the authenticator app"
+                        "description": "Admin setup completed and logged in, or the QR code for the authenticator app"
                     },
                     "400": {
                         "description": "Missing username or password, or a wrong or expired code"

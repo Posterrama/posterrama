@@ -5,12 +5,12 @@ const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admi
 
 const root = () => document.getElementById('main');
 let view;
-const open = async devices => {
+const open = async (devices, media = []) => {
     const load = openAdmin();
     serve({
         '/api/devices': { body: devices },
         '/api/profiles': { body: [] },
-        '/get-media': { body: [] },
+        '/get-media': { body: media },
         '/api/': { body: {} },
         '/get-config': { body: {} },
     });
@@ -75,6 +75,35 @@ test('without offline screens it says so and leaves what was chosen', async () =
     expect(root().querySelector('.control').hidden).toBe(false);
     expect(root().querySelector('.control h2').textContent).toBe(before);
     expect(document.querySelector('.toasts').textContent).toContain('No screen is offline');
+});
+
+describe('a new installation', () => {
+    const wall = () => root().querySelector('.wall').textContent;
+    const film = { title: 'Orbit Nine', posterUrl: '/image?path=1' };
+
+    test('starts with the posters, as a screen has nothing to show yet', async () => {
+        await open([]);
+        expect(wall()).toContain('First, your posters');
+        expect(root().textContent).not.toContain('Everything is fine');
+    });
+
+    test('then comes the first screen, also while the library is being read', async () => {
+        await open([], [film]);
+        expect(wall()).toContain('Hang up your first screen');
+        view.leave();
+        closeAdmin();
+        jest.resetModules();
+        await open([], { status: 'building' });
+        expect(wall()).toContain('Hang up your first screen');
+        expect(root().textContent).toContain('Reading your library');
+        expect(root().textContent).not.toContain('still empty');
+    });
+
+    test('screens without posters are not fine', async () => {
+        await open([screen('Hall')]);
+        expect(root().textContent).toContain('There are no posters to show yet');
+        expect(root().textContent).not.toContain('Everything is fine');
+    });
 });
 
 describe('screens by place', () => {

@@ -67,6 +67,8 @@
     const STORAGE_KEYS = {
         id: 'posterrama.device.id',
         secret: 'posterrama.device.secret',
+        // Connected with a code from an address that needs no registration
+        chosen: 'posterrama.device.chosen',
     };
 
     const state = {
@@ -276,6 +278,7 @@
             try {
                 store.removeItem(STORAGE_KEYS.id);
                 store.removeItem(STORAGE_KEYS.secret);
+                store.removeItem(STORAGE_KEYS.chosen);
             } catch (_) {
                 // ignore localStorage remove errors
             }
@@ -2579,7 +2582,18 @@
             bypassProbe = askBypass();
             bypass = await bypassProbe;
         }
-        if (bypass) {
+        // Such as a screen on the computer of Posterrama itself. Who types a code there, or opens the
+        // address with one, wants it in the list of screens all the same.
+        const isChosen = () => {
+            const asked = new URLSearchParams(window.location.search);
+            if (asked.get('pair') || asked.get('pairCode')) return true;
+            try {
+                return !!(id && secret && getStorage()?.getItem(STORAGE_KEYS.chosen));
+            } catch (_) {
+                return false;
+            }
+        };
+        if (bypass && !isChosen()) {
             console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
             state.enabled = false;
             window.PosterramaDevice = { init: () => {}, getState: () => null, bypass: true };
@@ -2614,6 +2628,11 @@
                         const data = await res.json();
                         // Save new identity and reload
                         await saveIdentity(data.deviceId, data.secret);
+                        try {
+                            if (bypass) getStorage()?.setItem(STORAGE_KEYS.chosen, 'yes');
+                        } catch (_) {
+                            // no storage: then the identity is not kept either
+                        }
                         state.deviceId = data.deviceId;
                         state.deviceSecret = data.secret;
                         // Clean the URL to avoid repeating

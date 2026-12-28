@@ -26,7 +26,14 @@ import { offInWords } from './times.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
 /* Kept while you visit another page */
-const keep = { screens: null, chosen: [], several: false, query: '', library: null };
+const keep = {
+    screens: null,
+    chosen: [],
+    several: false,
+    query: '',
+    library: null,
+    reading: false,
+};
 
 const sizeOf = screen => {
     const { w, h: high } = screen.clientInfo?.screen || {};
@@ -655,7 +662,12 @@ export async function show(root, app, path) {
 
     /* ---- Below ---- */
     const good = h('div', { class: 'rows' });
-    const drawNotices = list =>
+    let notices = [];
+    // Whether the server told what is in the library, or that it could not
+    let isAsked = !!keep.library;
+    const isEmpty = () => isAsked && !keep.library?.length && !keep.reading;
+    const drawNotices = (list = notices) => {
+        notices = list;
         fill(
             good,
             list.map(one =>
@@ -688,8 +700,15 @@ export async function show(root, app, path) {
                 )
             ),
             !list.length &&
-                h('p', { class: 'soft' }, 'Everything is fine. There is nothing you have to do.')
+                h(
+                    'p',
+                    { class: 'soft' },
+                    isEmpty()
+                        ? 'There are no posters to show yet.'
+                        : 'Everything is fine. There is nothing you have to do.'
+                )
         );
+    };
     const fresh = h('div', { class: 'posters' });
     const library = h(
         'section',
@@ -717,7 +736,16 @@ export async function show(root, app, path) {
                 })
             )
         );
-        if (!newest.length)
+        if (keep.reading)
+            fill(
+                fresh,
+                h(
+                    'p',
+                    { class: 'soft', role: 'status', style: { 'grid-column': '1 / -1' } },
+                    'Reading your library. The posters come here by themselves.'
+                )
+            );
+        else if (!newest.length)
             fill(
                 fresh,
                 h(
@@ -761,7 +789,35 @@ export async function show(root, app, path) {
         wall.classList.toggle('lots', shown.length > 12);
         const isGrouped = !!shown.length && isByPlace(all);
         wall.classList.toggle('by-place', isGrouped);
-        if (!all.length)
+        // A new installation: first posters, then a screen to show them on
+        const start = all.length ? '' : !isAsked ? 'wait' : isEmpty() ? 'library' : 'screen';
+        body.hidden = !all.length && (start === 'wait' || (isEmpty() && !notices.length));
+        // Drawn once, or a button would lose the focus while somebody is about to press it
+        const isDrawn = !!start && wall.start === start;
+        wall.start = start;
+        if (isDrawn) {
+            /* it is there already */
+        } else if (start === 'wait') fill(wall);
+        else if (start === 'library')
+            fill(
+                wall,
+                h(
+                    'div',
+                    { class: 'empty' },
+                    h('h2', {}, 'First, your posters'),
+                    h(
+                        'p',
+                        {},
+                        'Choose where they come from: Plex, Jellyfin, Emby or RomM, a streaming service, or files of your own. After that you hang up your first screen.'
+                    ),
+                    button('Choose where posters come from', {
+                        go: true,
+                        icon: 'library',
+                        onClick: () => app.go('library'),
+                    })
+                )
+            );
+        else if (start === 'screen')
             fill(
                 wall,
                 h(
@@ -980,14 +1036,18 @@ export async function show(root, app, path) {
 
     draw();
     loadEvening();
-    get('/get-media').then(
-        films => {
-            keep.library = Array.isArray(films) ? films : [];
-            drawLibrary();
-            draw();
-        },
-        () => drawLibrary()
-    );
+    let again;
+    const loadLibrary = async () => {
+        const films = await get('/get-media').catch(() => null);
+        keep.reading = films?.status === 'building';
+        if (films) keep.library = Array.isArray(films) ? films : [];
+        isAsked = true;
+        drawLibrary();
+        drawNotices();
+        draw();
+        if (keep.reading) again = setTimeout(() => root.isConnected && loadLibrary(), 2500);
+    };
+    loadLibrary();
     const stopNotices = watchNotices(drawNotices);
     let waiting = false;
     const soon = () => {
@@ -1009,6 +1069,7 @@ export async function show(root, app, path) {
         open,
         leave() {
             clearInterval(timer);
+            clearTimeout(again);
             stopFilmNight?.();
             stopNotices();
             for (const stop of stops) stop();

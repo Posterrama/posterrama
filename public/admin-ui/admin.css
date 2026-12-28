@@ -504,6 +504,11 @@
     gap: 30px 34px;
 }
 
+/* What comes next, above the parts of the library */
+.next {
+    padding: 0 var(--side) 22px;
+}
+
 /* By place: a heading for each, with its screens in a row underneath */
 .screens.by-place {
     display: grid;
@@ -521,7 +526,8 @@
 }
 
 .place > header .btn {
-    margin-left: auto;
+    margin: -8px -14px -8px auto;
+    padding-inline: 14px;
 }
 
 .place > .row {

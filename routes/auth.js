@@ -150,7 +150,7 @@ module.exports = function createAuthRouter({
      *                   the QR code to scan; nothing is saved until the code is correct.
      *     responses:
      *       200:
-     *         description: Admin setup completed, or the QR code for the authenticator app
+     *         description: Admin setup completed and logged in, or the QR code for the authenticator app
      *       400:
      *         description: Missing username or password, or a wrong or expired code
      *       403:
@@ -263,12 +263,31 @@ module.exports = function createAuthRouter({
                     `[Admin Setup] Successfully created admin user "${username}". 2FA enabled: ${wants2FA}`
                 );
 
+            // Who just made the account does not have to type it again
+            let loggedIn = false;
+            try {
+                await new Promise((resolve, reject) =>
+                    req.session.regenerate(error => (error ? reject(error) : resolve(undefined)))
+                );
+                req.session.user = createSessionUser(username);
+                await saveSession(req);
+                loggedIn = true;
+            } catch (error) {
+                logger.warn(
+                    '[Admin Setup] The account is made, but logging in has to be done by hand',
+                    {
+                        error: error?.message,
+                    }
+                );
+            }
+
             const wantsJson = String(req.headers.accept || '').includes('application/json');
             // If the client prefers JSON (fetch from setup wizard), avoid redirects to prevent fetch confusion
             if (wantsJson) {
                 return res.json({
                     success: true,
                     twoFactorEnabled: wants2FA,
+                    loggedIn,
                     message: 'Admin user created successfully.',
                 });
             }
