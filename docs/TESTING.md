@@ -64,7 +64,6 @@ npm run test:regression
 ```bash
 npm run test:regression:contracts
 npm run test:regression:config
-npm run test:regression:external
 ```
 
 ---
