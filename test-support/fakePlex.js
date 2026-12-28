@@ -49,10 +49,21 @@ const SECTIONS = [
 /** The plain colour of a poster, to recognise it in a picture of a page */
 const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
 
-/** Returns { server, env, url, asked, stop }: server is its entry for mediaServers, env its token */
-async function startFakePlex() {
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Returns { server, env, url, asked, stop }: server is its entry for mediaServers, env its token.
+ *
+ * For a test that takes long: other `sections`, a `picture` function (id, wide) for the posters, and
+ * `keepAsked: false` to not remember every request. With `trouble` the server gets problems:
+ * `{ slowMs }` answers late, `{ status }` answers with an error, `{ silent: true }` never answers.
+ * disconnect() and connect() make it disappear and return at the same address.
+ * @param {{sections?: any[], picture?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean}} [options]
+ */
+async function startFakePlex({ sections = SECTIONS, picture: ownPicture, keepAsked = true } = {}) {
     const posters = {};
     const poster = async (id, wide) => {
+        if (ownPicture) return ownPicture(id, wide);
         const create = {
             width: wide ? 1280 : 400,
             height: wide ? 720 : 600,
@@ -62,9 +73,14 @@ async function startFakePlex() {
         return (posters[`${id}${wide}`] ||= await sharp({ create }).jpeg().toBuffer());
     };
     const asked = [];
+    /** @type {{ slowMs?: number, status?: number, silent?: boolean } | null} */
+    let trouble = null;
     const listener = http.createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(String(req.url), 'http://plex');
-        asked.push(req.url);
+        if (keepAsked) asked.push(req.url);
+        if (trouble?.silent) return;
+        if (trouble?.slowMs) await wait(trouble.slowMs);
+        if (trouble?.status) return res.writeHead(trouble.status).end('Made-up problem');
         const container = more => {
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ MediaContainer: { machineIdentifier: 'made-up', ...more } }));
@@ -77,7 +93,7 @@ async function startFakePlex() {
             return res.end(await poster(picture[1], picture[2] === 'art'));
         }
         const [, sectionKey, what] = /^\/library\/sections\/(\d+)\/(\w+)/.exec(pathname) || [];
-        const section = SECTIONS.find(one => one.key === sectionKey);
+        const section = sections.find(one => one.key === sectionKey);
         if (section && what === 'genre') {
             const tags = [...new Set(section.items.map(item => item.Genre[0].tag))];
             return container({
@@ -94,19 +110,28 @@ async function startFakePlex() {
         }
         if (pathname.startsWith('/library/sections'))
             return container({
-                size: SECTIONS.length,
-                Directory: SECTIONS.map(({ items: _items, ...directory }) => directory),
+                size: sections.length,
+                Directory: sections.map(({ items: _items, ...directory }) => directory),
             });
         if (pathname.startsWith('/library/metadata/')) {
             const ids = pathname.split('/')[3].split(',');
-            const Metadata = [...FILMS, ...ALBUMS].filter(item => ids.includes(item.ratingKey));
+            const Metadata = sections
+                .flatMap(one => one.items)
+                .filter(item => ids.includes(item.ratingKey));
             return container({ size: Metadata.length, Metadata });
         }
         if (pathname === '/status/sessions') return container({ size: 0 });
         return container({ friendlyName: 'Made-up Plex', ownerFeatures: '', version: '1.40.0' });
     });
-    await new Promise(resolve => listener.listen(0, '127.0.0.1', () => resolve(undefined)));
+    const connect = (port = 0) =>
+        new Promise(resolve => listener.listen(port, '127.0.0.1', () => resolve(undefined)));
+    await connect();
     const { port } = /** @type {import('net').AddressInfo} */ (listener.address());
+    const stop = () => {
+        const closed = new Promise(resolve => listener.close(resolve));
+        listener.closeAllConnections();
+        return closed;
+    };
     return {
         url: `http://127.0.0.1:${port}`,
         asked,
@@ -122,10 +147,14 @@ async function startFakePlex() {
             musicLibraryNames: ['Music'],
         },
         env: { PLEX_TOKEN: 'made-up-plex-token' },
-        stop: () => {
-            listener.closeAllConnections();
-            return new Promise(resolve => listener.close(resolve));
+        setTrouble: (/** @type {typeof trouble} */ next) => {
+            trouble = next;
+            // What was waiting for an answer that never came
+            if (!next) listener.closeAllConnections();
         },
+        disconnect: stop,
+        connect: () => connect(port),
+        stop,
     };
 }
 
