@@ -526,28 +526,13 @@ app.use(require('./routes/api-v1')({ app }));
 
 if (isDebug) logger.debug('--- DEBUG MODE IS ACTIVE ---');
 
-// --- Static Asset Cache Busting Middleware ---
-// Allows appending ?v=<pkg.version> to static asset URLs and strips it so the real file is served.
-// Also sets long-term caching headers with immutable if version param present.
-app.use((req, res, next) => {
-    if (req.method === 'GET' && req.url.includes('?')) {
-        // Separate path and query
-        const [pathname, queryString] = req.url.split('?');
-        if (queryString) {
-            const params = new URLSearchParams(queryString);
-            const v = params.get('v');
-            if (v) {
-                // Remove v param for static handler
-                params.delete('v');
-                const remaining = params.toString();
-                req.url = remaining ? `${pathname}?${remaining}` : pathname;
-                // Strong caching only when version param supplied (asset fingerprinting)
-                res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-            }
-        }
-    }
-    next();
-});
+const {
+    assetVersionQuery,
+    freshAdminFiles,
+    publicFiles,
+    blockNextJs,
+} = require('./middleware/static-files');
+app.use(assetVersionQuery());
 
 // === FRONTEND PAGES ===
 // All HTML serving routes extracted to routes/frontend-pages.js
@@ -696,20 +681,7 @@ global.apiCacheInstance = apiCache;
 // logs.html redirect extracted to routes/frontend-pages.js
 
 // Disable ALL caching for admin files - they must ALWAYS be fresh
-app.use((req, res, next) => {
-    // The admin with its modules, the pages around it (login, setup) and the script of the displays
-    const isAdminFile = /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt)\.(html|js|css)/.test(
-        req.url
-    );
-
-    if (isAdminFile) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-        res.setHeader('Surrogate-Control', 'no-store');
-    }
-    next();
-});
+app.use(freshAdminFiles());
 
 // Serve static files from public/
 // Some pages or browsers may request /favicon.png; redirect to the canonical favicon.ico
@@ -721,33 +693,9 @@ app.get('/favicon.png', (req, res) => {
 app.get(['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'], (req, res) => {
     res.redirect(302, '/icons/icon-192x192.png?v=2');
 });
-app.use(
-    express.static(publicDir, {
-        setHeaders: (res, _path) => {
-            try {
-                const url = res.req?.url || '';
-                if (/[?&](v|cb)=/.test(url)) {
-                    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-                    res.setHeader('Pragma', 'no-cache');
-                    res.setHeader('Expires', '0');
-                }
-            } catch {
-                // ignore
-            }
-        },
-    })
-);
+app.use(publicFiles(publicDir));
 
-// Block Next.js routes early to prevent MIME type errors from JSON 404 responses
-// These routes are injected by browser extensions, service workers, or stale caches
-app.use((req, res, next) => {
-    if (req.path.startsWith('/_next')) {
-        logger.debug(`[Security] Blocked Next.js route attempt: ${req.path}`);
-        res.status(404).type('text/plain').send('Not Found');
-        return;
-    }
-    next();
-});
+app.use(blockNextJs());
 
 // NOTE: cache-busted static assets are handled via express.static setHeaders above.
 app.use(express.urlencoded({ extended: true })); // For parsing form data
