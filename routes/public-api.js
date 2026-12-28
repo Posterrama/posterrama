@@ -10,6 +10,7 @@
 const express = require('express');
 const path = require('path');
 const fsp = require('fs').promises;
+const { isAdminRequest } = require('../lib/auth-helpers');
 
 /**
  * Create public API router
@@ -447,7 +448,7 @@ module.exports = function createPublicApiRouter({
      * /api/config:
      *   get:
      *     summary: Get public configuration
-     *     description: Public endpoint that returns non-sensitive configuration data.
+     *     description: Public endpoint that returns non-sensitive configuration data. The address of the Plex server is only filled in for an admin (login or API key), and null for others.
      *     tags: ['Public API']
      */
     router.get(
@@ -475,7 +476,8 @@ module.exports = function createPublicApiRouter({
 
                 const publicConfig = {
                     plex: {
-                        server: plexServerAddress,
+                        // Not for everybody: it tells where to find a server in the network
+                        server: isAdminRequest(req) ? plexServerAddress : null,
                         token: plexTokenConfigured, // Boolean only, not the actual token
                     },
                     tmdb: {

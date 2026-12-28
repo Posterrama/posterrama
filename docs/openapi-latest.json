@@ -2929,7 +2929,7 @@
         "/api/v1/admin/config/validate": {
             "post": {
                 "summary": "Validate configuration data",
-                "description": "Validates configuration object against schema and returns sanitized data",
+                "description": "Checks a configuration the way saving and starting do, and returns sanitized data",
                 "tags": ["Validation"],
                 "requestBody": {
                     "required": true,
@@ -2937,7 +2937,13 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "description": "Configuration object to validate"
+                                "required": ["config"],
+                                "properties": {
+                                    "config": {
+                                        "type": "object",
+                                        "description": "Configuration object to validate"
+                                    }
+                                }
                             }
                         }
                     }
@@ -4342,6 +4348,29 @@
                                         "uptimeSeconds": {
                                             "type": "integer",
                                             "example": 183600
+                                        },
+                                        "configRecovery": {
+                                            "type": "object",
+                                            "description": "Only present when config.json was damaged at startup and the settings were restored from a backup",
+                                            "properties": {
+                                                "recoveredAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "restoredFrom": {
+                                                    "type": "string",
+                                                    "example": "config.json.backup"
+                                                },
+                                                "backupDate": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "damagedFile": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "example": "config.json.damaged-20260101-020000"
+                                                }
+                                            }
                                         }
                                     }
                                 },
@@ -6821,7 +6850,7 @@
                         "description": "Configuration saved successfully"
                     },
                     "400": {
-                        "description": "Invalid request body"
+                        "description": "Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved."
                     },
                     "401": {
                         "description": "Unauthorized"
@@ -10377,7 +10406,7 @@
         "/api/devices/pair": {
             "post": {
                 "summary": "Pair device with pairing code",
-                "description": "Exchange a pairing code for device credentials. Used for simplified onboarding flow.",
+                "description": "Exchange a pairing code for device credentials. Used for simplified onboarding flow. The same browser gets the same answer when it sends the code again before it expires.",
                 "tags": ["Devices"],
                 "x-codeSamples": [
                     {
@@ -10407,6 +10436,18 @@
                                     "code": {
                                         "type": "string",
                                         "description": "6-digit pairing code"
+                                    },
+                                    "token": {
+                                        "type": "string",
+                                        "description": "Needed when the code was made with requireToken"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "New name for the device (optional)"
+                                    },
+                                    "location": {
+                                        "type": "string",
+                                        "description": "New location for the device (optional)"
                                     }
                                 }
                             }
@@ -10595,6 +10636,10 @@
                                         },
                                         "expiresInMs": {
                                             "type": "number"
+                                        },
+                                        "token": {
+                                            "type": "string",
+                                            "description": "Only with requireToken. Has to be sent along with the code, and is not shown again."
                                         }
                                     }
                                 },
@@ -10606,18 +10651,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
+                        "description": "ttlMs is not a number of milliseconds between 1000 and 604800000 (a week)"
                     },
                     "401": {
                         "description": "Unauthorized"
@@ -12297,7 +12331,7 @@
         "/api/local/upload": {
             "post": {
                 "summary": "Upload media files to local directory",
-                "description": "Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).",
+                "description": "Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is never overwritten. When the name is taken, the new file is saved as \"Name (2).jpg\" (see uploadedFiles[].filename); the same file again is not saved twice.",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -12332,7 +12366,7 @@
                         "description": "Upload successful"
                     },
                     "400": {
-                        "description": "Invalid request or files"
+                        "description": "Invalid request or files. The content has to be a picture, video or zip, as the name says."
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",
@@ -14250,7 +14284,11 @@
                 "summary": "Get image fallback metrics",
                 "description": "Returns metrics about image proxy fallbacks (used for monitoring image availability/health).",
                 "tags": ["Metrics"],
-                "security": [],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Fallback metrics",
@@ -14274,6 +14312,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -14296,9 +14337,17 @@
                 "summary": "Get performance metrics",
                 "description": "Returns server performance metrics including CPU and memory usage",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Performance metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14314,8 +14363,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/endpoints": {
@@ -14323,9 +14371,17 @@
                 "summary": "Get endpoint metrics",
                 "description": "Returns metrics for individual API endpoints including request counts and response times",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Endpoint metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14341,8 +14397,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/errors": {
@@ -14350,9 +14405,17 @@
                 "summary": "Get error metrics",
                 "description": "Returns error statistics including error rates, error types, and recent errors",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Error metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14368,8 +14431,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/cache": {
@@ -14377,9 +14439,17 @@
                 "summary": "Get cache metrics",
                 "description": "Returns cache performance metrics including hit rates, miss rates, and cache sizes",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Cache metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14395,8 +14465,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/system": {
@@ -14404,9 +14473,17 @@
                 "summary": "Get system metrics",
                 "description": "Returns system-level metrics including uptime, memory, CPU, and disk usage",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "System metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14422,8 +14499,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/realtime": {
@@ -14431,9 +14507,17 @@
                 "summary": "Get real-time metrics",
                 "description": "Returns current real-time metrics snapshot",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Real-time metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14449,8 +14533,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/history": {
@@ -14458,6 +14541,11 @@
                 "summary": "Get metrics history",
                 "description": "Returns historical metrics data over a time period",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -14487,6 +14575,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -14501,8 +14592,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/dashboard": {
@@ -14510,9 +14600,17 @@
                 "summary": "Get dashboard metrics",
                 "description": "Returns comprehensive metrics for dashboard display",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Dashboard metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14528,8 +14626,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/dashboard-kpi": {
@@ -14537,9 +14634,17 @@
                 "summary": "Get extended dashboard KPI metrics",
                 "description": "Returns comprehensive KPI metrics for dashboard cards including poster health, source freshness, error rates, etc.",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Dashboard KPI metrics retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -14555,15 +14660,15 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/track-display": {
             "post": {
                 "summary": "Track poster display",
-                "description": "Called by frontend when a poster is displayed to track most-shown content",
+                "description": "Called by displays, without a login, when a poster is displayed to track most-shown content",
                 "tags": ["Metrics"],
+                "security": [],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -14613,8 +14718,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/v1/metrics/export": {
@@ -14622,6 +14726,11 @@
                 "summary": "Export metrics",
                 "description": "Exports metrics in various formats (JSON, Prometheus)",
                 "tags": ["Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -14651,6 +14760,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -14665,8 +14777,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/admin/profile/photo": {
@@ -15610,7 +15721,7 @@
         "/api/config": {
             "get": {
                 "summary": "Get public configuration",
-                "description": "Public endpoint that returns non-sensitive configuration data.",
+                "description": "Public endpoint that returns non-sensitive configuration data. The address of the Plex server is only filled in for an admin (login or API key), and null for others.",
                 "tags": ["Public API"],
                 "responses": {
                     "200": {
@@ -15953,6 +16064,11 @@
                 "summary": "Get error metrics for all media sources",
                 "description": "Returns comprehensive error metrics from the unified error handling system.\nIncludes retry attempts, failure rates, and error categorization for all sources.\n\nRaw format shows per-operation metrics: {source: {operation: {total, errors, retries}}}\n",
                 "tags": ["Source Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Source error metrics retrieved successfully",
@@ -16009,6 +16125,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
                     "500": {
                         "description": "Internal server error",
                         "content": {
@@ -16023,8 +16142,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/metrics/source-errors/{source}": {
@@ -16032,6 +16150,11 @@
                 "summary": "Get error metrics for a specific media source",
                 "description": "Returns error metrics for a single media source (plex, jellyfin, tmdb, romm).\nUseful for targeted monitoring and debugging of specific integrations.\n",
                 "tags": ["Source Metrics"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -16091,6 +16214,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
                     "404": {
                         "description": "Source not found or no metrics available"
                     },
@@ -16108,8 +16234,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             },
             "delete": {
                 "summary": "Reset error metrics for a specific media source",

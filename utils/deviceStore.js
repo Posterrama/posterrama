@@ -21,6 +21,7 @@ const EventEmitter = require('events');
 const logger = require('./logger');
 const SafeFileStore = require('./safeFileStore');
 const { createMutex } = require('./asyncMutex');
+const { deviceStatus, lastSeenMs } = require('./deviceStatus');
 
 // Event emitter for device changes
 const deviceEvents = new EventEmitter();
@@ -47,6 +48,28 @@ const mutex = createMutex();
 let cache = null; // in-memory cache of devices
 let loadPromise = null; // shared by concurrent first reads
 let replacing = null; // pending while replaceFile() swaps the file on disk
+
+// Displays report every 20 seconds. What they report is kept in memory and only written now and
+// then: after a crash just "last seen" and what was on screen are a little older.
+const REPORTS_WRITE_MS = 5 * 60 * 1000;
+let reportsTimer = null; // set while there are reports that were not written yet
+
+function writeReportsLater() {
+    if (reportsTimer) return;
+    reportsTimer = setTimeout(() => void writeReports().catch(() => {}), REPORTS_WRITE_MS);
+    reportsTimer.unref?.();
+}
+
+function reportsWritten() {
+    clearTimeout(reportsTimer);
+    reportsTimer = null;
+}
+
+function writeReports() {
+    return mutate(async all => {
+        if (reportsTimer) await writeAll(all);
+    });
+}
 
 /**
  * Load the store from disk. Rejects when the file exists but cannot be read (permissions, I/O),
@@ -116,6 +139,7 @@ async function writeAll(devices) {
     try {
         // SafeFileStore handles atomic writes, backup, and directory creation
         await fileStore.write(devices);
+        reportsWritten();
     } catch (error) {
         logger.error(`[Devices] Failed to write store:`, error);
         throw error;
@@ -134,8 +158,9 @@ function mutate(fn) {
  * Resolves when all pending changes have been written (or have failed). Use before shutdown.
  * @returns {Promise<void>}
  */
-function flush() {
-    return mutex.idle();
+async function flush() {
+    if (reportsTimer) await writeReports().catch(() => {});
+    await mutex.idle();
 }
 
 /**
@@ -153,6 +178,7 @@ function replaceFile(replace) {
             await loadCache().catch(() => {});
             const result = await replace();
             cache = null;
+            reportsWritten();
             return result;
         })();
         replacing = replacement.then(
@@ -171,13 +197,16 @@ function hashSecret(secret) {
     return 'sha256:' + crypto.createHash('sha256').update(secret).digest('hex');
 }
 
+/** A device as others see it: a copy, with the status it has right now */
+const describe = device => ({ ...device, status: deviceStatus(device) });
+
 /**
  * Get all registered devices
  * @returns {Promise<Array>} Array of all device objects
  */
 async function getAll() {
     const all = await readAll();
-    return all;
+    return all.map(describe);
 }
 
 /**
@@ -186,8 +215,8 @@ async function getAll() {
  * @returns {Promise<Object|null>} Device object or null if not found
  */
 async function getById(id) {
-    const all = await readAll();
-    return all.find(d => d.id === id) || null;
+    const found = (await readAll()).find(d => d.id === id);
+    return found ? describe(found) : null;
 }
 
 /**
@@ -225,7 +254,7 @@ async function registerDevice({
 }
 
 /** Displays report every 20 seconds */
-const isInUse = device => Date.now() - Date.parse(device.lastSeenAt || 0) < 60 * 1000;
+const isInUse = device => Date.now() - lastSeenMs(device) < 60 * 1000;
 
 /** IPv4 addresses also arrive in their IPv6 notation */
 const plainAddress = address => String(address || '').replace(/^::ffff:/i, '') || null;
@@ -325,7 +354,7 @@ async function patchDevice(id, patch) {
         const next = { ...all[idx], ...patch, updatedAt: new Date().toISOString() };
         all[idx] = next;
         await writeAll(all);
-        return next;
+        return describe(next);
     });
 
     // Emit device patched event for MQTT
@@ -373,16 +402,59 @@ async function generatePairingCodeLocked(all, id, { ttlMs, requireToken }) {
     return { code, token, expiresAt };
 }
 
-async function claimByPairingCode({ code, token, name, location } = /** @type {any} */ ({})) {
+/**
+ * Give a device to the browser that knows its pairing code.
+ * @param {Object} params
+ * @param {string} params.code
+ * @param {string} [params.token] - Needed when the code was made with one
+ * @param {string} [params.name] - New name for the device
+ * @param {string} [params.location] - New location for the device
+ * @param {Array<string>} [params.browserIds] - Ids of the claiming browser, the lasting one first
+ * @param {string} [params.hardwareId] - Hardware id of the claiming browser
+ * @param {string} [params.address] - Network address of the request
+ * @returns {Promise<{device: any, secret: string}|null>} null when the code (or token) is not right
+ */
+async function claimByPairingCode({ code, browserIds = [], ...claim } = /** @type {any} */ ({})) {
     if (!code) return null;
-    return mutate(all => claimLocked(all, { code, token, name, location }));
+    return mutate(all =>
+        claimLocked(all, {
+            ...claim,
+            ids: browserIds.filter(Boolean),
+            code: String(code).trim(),
+            address: plainAddress(claim.address),
+        })
+    );
 }
 
-async function claimLocked(all, { code, token, name, location }) {
+/**
+ * Codes that were used, until they expire. A screen that misses the answer (a reload, two tabs)
+ * asks again with the same code and must get the same device with the same secret.
+ */
+const claimed = new Map(); // code -> { deviceId, secret, expiresAt, tokenHash, ids, ... }
+
+function claimAgain(all, { code, token, ids, hardwareId, address }) {
+    for (const [key, one] of claimed) if (one.expiresAt < Date.now()) claimed.delete(key);
+    const earlier = claimed.get(code);
+    if (!earlier) return null;
+    if (earlier.tokenHash && (!token || hashSecret(String(token)) !== earlier.tokenHash)) {
+        return null;
+    }
+    // The hardware id is easy to guess, so it only counts from the same address
+    const sameBrowser =
+        ids.length && earlier.ids.length
+            ? ids.some(id => earlier.ids.includes(id))
+            : !!hardwareId && hardwareId === earlier.hardwareId && address === earlier.address;
+    const device = all.find(d => d.id === earlier.deviceId);
+    // Paired once more or registered since then: that one is newer
+    if (!sameBrowser || !device || device.secretHash !== hashSecret(earlier.secret)) return null;
+    return { device, secret: earlier.secret };
+}
+
+async function claimLocked(all, /** @type {any} */ claim) {
+    const { code, token, name, location, ids, hardwareId, address } = claim;
     const now = Date.now();
-    const codeStr = String(code).trim();
-    const idx = all.findIndex(d => d.pairing && String(d.pairing.code) === codeStr);
-    if (idx === -1) return null;
+    const idx = all.findIndex(d => d.pairing && String(d.pairing.code) === code);
+    if (idx === -1) return claimAgain(all, { code, token, ids, hardwareId, address });
     const exp = Date.parse(all[idx].pairing.expiresAt || 0) || 0;
     if (!exp || exp < now) return null;
     // If a tokenHash exists (newer codes), require matching token
@@ -400,11 +472,35 @@ async function claimLocked(all, { code, token, name, location }) {
         secretHash: hashSecret(newSecret),
         name: name || all[idx].name,
         location: location || all[idx].location,
+        // From now on the device is this browser, no longer the one that had it before
+        installId: ids[0] || null,
+        hardwareId: hardwareId || null,
+        lastAddress: address,
         pairing: { lastPairedAt: new Date(now).toISOString() },
         updatedAt: new Date(now).toISOString(),
     };
+    detachBrowser(all, all[idx]);
     await writeAll(all);
+    claimed.set(code, {
+        deviceId: all[idx].id,
+        secret: newSecret,
+        expiresAt: exp,
+        tokenHash: mustRequireToken ? storedTokenHash : null,
+        ids,
+        hardwareId,
+        address,
+    });
     return { device: all[idx], secret: newSecret };
+}
+
+/** One browser is one device: another one it was before keeps its settings, but not the browser */
+function detachBrowser(all, device) {
+    if (!device.installId) return;
+    all.forEach((other, i) => {
+        if (other !== device && other.installId === device.installId) {
+            all[i] = { ...other, installId: null };
+        }
+    });
 }
 
 async function revokePairingCode(id) {
@@ -454,18 +550,29 @@ async function getActivePairings() {
  * @param {Object} [params.clientInfo] - Client information (browser, screen resolution, etc.)
  * @param {Object} [params.currentState] - Current device state
  * @param {string} [params.installId] - Installation ID
+ * @param {Array<string>} [params.browserIds] - Ids of the reporting browser, the lasting one first
  * @param {string} [params.hardwareId] - Hardware ID
  * @param {string} [params.address] - Network address of the request
  * @returns {Promise<Object|null>} Updated device or null if not found
  */
 async function updateHeartbeat(
     id,
-    { clientInfo, currentState, installId, hardwareId, address } = {}
+    { clientInfo, currentState, installId, browserIds = [], hardwareId, address } = {}
 ) {
     const updated = await mutate(async all => {
         const device = all.find(d => d.id === id);
         if (!device) return null;
         const now = new Date().toISOString();
+        const lasting = () =>
+            JSON.stringify([
+                all.length,
+                device.installId,
+                device.hardwareId,
+                device.lastAddress,
+                device.clientInfo,
+            ]);
+        const before = lasting();
+        const firstReport = !device.lastSeenAt;
         device.lastSeenAt = now;
         device.status = 'online';
         if (address) device.lastAddress = plainAddress(address);
@@ -476,14 +583,22 @@ async function updateHeartbeat(
             const kept = all.filter(d => d === device || d.installId !== installId);
             if (kept.length !== all.length) all.splice(0, all.length, ...kept);
         }
+        // It has the secret, so this browser is the device. Earlier versions did not store that when
+        // a screen was connected with a code.
+        const ids = browserIds.filter(Boolean);
+        if (ids.length && !ids.includes(device.installId)) {
+            device.installId = ids[0];
+            detachBrowser(all, device);
+        }
         // Two displays of one model share this id, so it never removes another device
         if (hardwareId) device.hardwareId = hardwareId;
 
         if (clientInfo) device.clientInfo = { ...device.clientInfo, ...clientInfo };
         if (currentState) device.currentState = { ...device.currentState, ...currentState };
         device.updatedAt = now;
-        await writeAll(all);
-        return device;
+        if (firstReport || lasting() !== before) await writeAll(all);
+        else writeReportsLater();
+        return describe(device);
     });
 
     // Emit device update event for MQTT and other listeners
@@ -591,14 +706,27 @@ async function mergeLocked(all, targetId, sourceIds) {
 
 async function findByInstallId(installId) {
     if (!installId) return null;
-    const all = await readAll();
-    return all.find(d => d.installId === installId) || null;
+    const found = (await readAll()).find(d => d.installId === installId);
+    return found ? describe(found) : null;
 }
 
-async function findByHardwareId(hardwareId) {
+/**
+ * Find a device by its hardware id, for a browser that is not known (any more). Displays of one
+ * model share that id, so this only finds a device when it is the only one with that id, was last
+ * seen at the same address and is not in use by another browser.
+ * @param {string} hardwareId
+ * @param {string} [address] - Network address of the request
+ * @returns {Promise<Object|null>}
+ */
+async function findByHardwareId(hardwareId, address) {
     if (!hardwareId) return null;
-    const all = await readAll();
-    return all.find(d => d.hardwareId === hardwareId) || null;
+    const matches = (await readAll()).filter(d => d.hardwareId === hardwareId);
+    const [device] = matches;
+    if (matches.length !== 1 || !seenAt(device, address)) return null;
+    if (device.installId && (isInUse(device) || require('./wsHub').isConnected(device.id))) {
+        return null;
+    }
+    return describe(device);
 }
 
 function screensEqual(a, b) {

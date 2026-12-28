@@ -64,7 +64,7 @@
         "orientation": "auto",
         "header": {
             "enabled": true,
-            "text": "Super Cool",
+            "text": "Now Playing",
             "contextHeaders": {
                 "enabled": false,
                 "default": "Now Playing",
@@ -275,19 +275,19 @@
     "tmdbSource": {
         "enabled": false,
         "category": "popular",
-        "minRating": 8,
+        "minRating": 0,
         "apiKey": "your-api-key-here",
         "genreFilter": ""
     },
     "streamingSources": [],
     "siteServer": {
-        "enabled": true,
+        "enabled": false,
         "port": 4001
     },
     "deviceMgmt": {
         "enabled": true,
         "bypass": {
-            "ipAllowList": ["127.0.0.1", "10.255.0.0/16"]
+            "ipAllowList": ["127.0.0.1", "::1"]
         }
     },
     "pauseIndicator": {

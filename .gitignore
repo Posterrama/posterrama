@@ -8,6 +8,7 @@ profiles.json
 # Prevent sensitive data from being committed to Git
 .env
 config.json
+config.json.*
 .env.backup
 
 # Node dependencies

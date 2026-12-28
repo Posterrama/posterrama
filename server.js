@@ -113,9 +113,30 @@ try {
     logger.warn('[Config Migration] Could not save updated config:', e.message);
 }
 
+// Only we may read the settings, displays and sessions; a killed process can leave half a file behind
+const {
+    FOLDER_MODE,
+    protectPrivateFiles,
+    removeLeftovers,
+    restrictFile,
+} = require('./utils/privateFiles');
+const fileLocks = require('./utils/fileLocks');
+const { mainAppAddress } = require('./lib/site-proxy-path');
+if (!process.env.JEST_WORKER_ID) {
+    protectPrivateFiles(DATA_DIR, {
+        sessionsDir: process.env.SESSION_DIR || undefined,
+        files: [process.env.DEVICES_STORE_PATH, process.env.PROFILES_STORE_PATH]
+            .filter(Boolean)
+            .map(file => path.resolve(DATA_DIR, String(file))),
+    });
+    const leftovers = removeLeftovers(DATA_DIR);
+    if (leftovers.length) logger.info('[Startup] Removed half-written files', { files: leftovers });
+}
+
 // Import Config class instance (provides methods like getTimeout())
 const config = require('./config/');
 const configJson = require(CONFIG_FILE);
+const { getRecoveryNotice } = require('./config/config-recovery');
 
 // Validate configuration at startup (Issue #10: Config Validation Runs Too Late)
 // This ensures invalid configurations are caught before services initialize
@@ -388,6 +409,11 @@ const autoUpdater = require('./utils/updater');
 const __sessionsDir = process.env.SESSION_DIR
     ? path.resolve(String(process.env.SESSION_DIR))
     : path.join(DATA_DIR, env.server.nodeEnv === 'test' ? 'sessions-test' : 'sessions');
+try {
+    fs.mkdirSync(__sessionsDir, { recursive: true, mode: FOLDER_MODE });
+} catch (_) {
+    // The store reports it
+}
 const __fileStore = new FileStore({
     path: __sessionsDir, // Sessions will be stored in a stable, absolute directory
     logFn: isDebug ? logger.debug : () => {},
@@ -396,24 +422,24 @@ const __fileStore = new FileStore({
     retries: 3, // Retry file operations up to 3 times
 });
 
+// A session file that is gone or damaged means: not logged in. The browser then gets a new session
+// instead of an error page.
+const __isUnusableSession = err =>
+    !!err &&
+    (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)) || err.name === 'SyntaxError');
+
 if (typeof __fileStore.get === 'function') {
     const __origGet = __fileStore.get.bind(__fileStore);
     __fileStore.get = (sid, cb) => {
+        const done = (err, sess) => {
+            if (!__isUnusableSession(err)) return cb(err, sess);
+            logger.debug?.('[Session] Session file missing or damaged — treating as no session');
+            return cb(null, null);
+        };
         try {
-            __origGet(sid, (err, sess) => {
-                if (err && (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)))) {
-                    // Treat missing session file as no session instead of an error
-                    logger.debug?.(`[Session] ENOENT for sid ${sid} — treating as no session`);
-                    return cb(null, null);
-                }
-                return cb(err, sess);
-            });
+            __origGet(sid, done);
         } catch (e) {
-            if (e && (e.code === 'ENOENT' || /ENOENT/.test(String(e.message)))) {
-                logger.debug?.(`[Session] ENOENT (thrown) for sid ${sid} — treating as no session`);
-                return cb(null, null);
-            }
-            return cb(e);
+            done(e);
         }
     };
 }
@@ -424,23 +450,27 @@ if (typeof __fileStore.get === 'function') {
 if (typeof __fileStore.touch === 'function') {
     const __origTouch = __fileStore.touch.bind(__fileStore);
     __fileStore.touch = (sid, sess, cb) => {
-        const callback = typeof cb === 'function' ? cb : () => {};
+        const done = err => {
+            const callback = typeof cb === 'function' ? cb : () => {};
+            if (!__isUnusableSession(err)) return callback(err);
+            logger.debug?.('[Session] Session file missing or damaged on touch — ignoring');
+            return callback(null);
+        };
         try {
-            __origTouch(sid, sess, err => {
-                if (err && (err.code === 'ENOENT' || /ENOENT/.test(String(err.message)))) {
-                    logger.debug?.(`[Session] ENOENT on touch for sid ${sid} — ignoring`);
-                    return callback(null);
-                }
-                return callback(err);
-            });
+            __origTouch(sid, sess, done);
         } catch (e) {
-            if (e && (e.code === 'ENOENT' || /ENOENT/.test(String(e.message)))) {
-                logger.debug?.(`[Session] ENOENT (thrown) on touch for sid ${sid} — ignoring`);
-                return callback(null);
-            }
-            return callback(e);
+            done(e);
         }
     };
+}
+
+// Session files let whoever can read them in as admin
+if (typeof __fileStore.set === 'function') {
+    const __origSet = __fileStore.set.bind(__fileStore);
+    __fileStore.set = (sid, sess, cb) =>
+        __origSet(sid, sess, (err, saved) => {
+            void restrictFile(path.join(__sessionsDir, `${sid}.json`)).then(() => cb?.(err, saved));
+        });
 }
 
 // Validate session secret BEFORE initializing session middleware (Security Fix: Issue #2)
@@ -706,8 +736,9 @@ app.use('/api', (req, res, next) => {
  *               statusCode: 500
  */
 app.get('/api/v1/config', (req, res) => {
-    req.url = '/get-config';
-    req.originalUrl = '/get-config';
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/get-config${query}`;
+    req.originalUrl = req.url;
     app._router.handle(req, res);
 });
 
@@ -1171,6 +1202,7 @@ app.use(userContextMiddleware);
 // Input Validation Middleware and Endpoints
 const {
     createValidationMiddleware,
+    validateConfigBody,
     validateGetConfigQuery,
     validateGetMediaQuery,
     validateImageQuery,
@@ -1904,7 +1936,7 @@ app.post(
  * /api/v1/admin/config/validate:
  *   post:
  *     summary: Validate configuration data
- *     description: Validates configuration object against schema and returns sanitized data
+ *     description: Checks a configuration the way saving and starting do, and returns sanitized data
  *     tags: ['Validation']
  *     requestBody:
  *       required: true
@@ -1912,7 +1944,11 @@ app.post(
  *         application/json:
  *           schema:
  *             type: object
- *             description: Configuration object to validate
+ *             required: [config]
+ *             properties:
+ *               config:
+ *                 type: object
+ *                 description: Configuration object to validate
  *     responses:
  *       200:
  *         description: Configuration is valid
@@ -1937,18 +1973,13 @@ app.post(
  *             schema:
  *               $ref: '#/components/schemas/StandardErrorResponse'
  */
-app.post(
-    '/api/v1/admin/config/validate',
-    express.json(),
-    createValidationMiddleware(schemas.config, 'body'),
-    (req, res) => {
-        res.json({
-            success: true,
-            message: 'Configuration is valid',
-            sanitized: req.body,
-        });
-    }
-);
+app.post('/api/v1/admin/config/validate', express.json(), validateConfigBody, (req, res) => {
+    res.json({
+        success: true,
+        message: 'Configuration is valid',
+        sanitized: req.body,
+    });
+});
 
 /**
  * @swagger
@@ -2236,6 +2267,8 @@ const adminConfigRouter = createAdminConfigRouter({
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
+    getOwnPorts: () =>
+        runningServers.map(one => /** @type {any} */ (one.address())?.port).filter(Boolean),
     serverIPAddress,
     port,
 });
@@ -3866,6 +3899,23 @@ app.post(
  *                 uptimeSeconds:
  *                   type: integer
  *                   example: 183600
+ *                 configRecovery:
+ *                   type: object
+ *                   description: Only present when config.json was damaged at startup and the settings were restored from a backup
+ *                   properties:
+ *                     recoveredAt:
+ *                       type: string
+ *                       format: date-time
+ *                     restoredFrom:
+ *                       type: string
+ *                       example: "config.json.backup"
+ *                     backupDate:
+ *                       type: string
+ *                       format: date-time
+ *                     damagedFile:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "config.json.damaged-20260101-020000"
  */
 app.get(
     '/api/admin/status',
@@ -3957,6 +4007,8 @@ app.get(
                 },
                 uptime: uptimeString,
                 uptimeSeconds: uptimeSeconds,
+                // Only there when the settings had to come from a backup at this start
+                configRecovery: getRecoveryNotice() || undefined,
             };
 
             res.json(statusData);
@@ -6556,7 +6608,8 @@ if (require.main === module) {
         // A simple proxy for API requests to the main application.
         // This ensures that the public site can fetch data without exposing admin endpoints.
         const proxyApiRequest = async (req, res) => {
-            const targetUrl = `${mainAppUrl}${req.originalUrl}`;
+            const targetUrl = mainAppAddress(req.originalUrl, mainAppUrl);
+            if (!targetUrl) return res.status(400).json({ error: 'Invalid path' });
             try {
                 if (isDebug)
                     logger.debug(`[Site Server Proxy] Forwarding request to: ${targetUrl}`);
@@ -6814,7 +6867,12 @@ if (!__isJestRun && require.main === module) {
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
         ],
-        flush: [() => deviceStore.flush?.(), () => profilesStore.flush?.()],
+        flush: [
+            () => deviceStore.flush?.(),
+            () => profilesStore.flush?.(),
+            () => fileLocks.configFile.idle(),
+            () => fileLocks.envFile.idle(),
+        ],
         disconnect: [() => global.__stopMqttBridge?.('shutdown')],
         cleanup,
     });

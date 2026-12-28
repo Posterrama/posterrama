@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { logTime } = require('../utils/logTime');
 const { requestLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const fs = require('fs').promises;
@@ -418,24 +419,6 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                 const packageJson = require('../package.json');
                 const config = require('../config/');
 
-                // Helper function to format timestamps in locale time (matching logger format)
-                const formatLocaleTimestamp = date => {
-                    try {
-                        const timezone = config.config?.clockTimezone || 'auto';
-                        const baseOpts = {
-                            hour12: false,
-                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                        };
-                        if (timezone !== 'auto') baseOpts.timeZone = timezone;
-                        return date.toLocaleString('sv-SE', baseOpts);
-                    } catch (e) {
-                        return date.toLocaleString('sv-SE', {
-                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                            hour12: false,
-                        });
-                    }
-                };
-
                 // Build comprehensive diagnostic report
                 const lines = [];
                 const separator = '='.repeat(80);
@@ -445,7 +428,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                 lines.push(separator);
                 lines.push('                    POSTERRAMA - DIAGNOSTIC LOG EXPORT');
                 lines.push(separator);
-                lines.push(`Exported: ${formatLocaleTimestamp(new Date())}`);
+                lines.push(`Exported: ${logTime(new Date())}`);
                 lines.push('');
 
                 // System Information
@@ -468,7 +451,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                         : uptime < 3600
                           ? `${Math.floor(uptime / 60)}m ${Math.floor(uptime % 60)}s`
                           : `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m`;
-                const startTime = formatLocaleTimestamp(new Date(Date.now() - uptime * 1000));
+                const startTime = logTime(new Date(Date.now() - uptime * 1000));
                 lines.push(`Server Uptime:         ${uptimeStr} (${startTime})`);
                 lines.push(`Process ID:            ${process.pid}`);
                 lines.push(`Working Directory:     ${process.cwd()}`);
@@ -583,7 +566,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                         if (fetchInfo && fetchInfo.timestamp) {
                             const fetchDate = new Date(fetchInfo.timestamp);
                             const formattedDate = !isNaN(fetchDate.getTime())
-                                ? formatLocaleTimestamp(fetchDate)
+                                ? logTime(fetchDate)
                                 : fetchInfo.timestamp;
                             lines.push(`    Last check: ${formattedDate}`);
                         } else {

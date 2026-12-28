@@ -1594,7 +1594,7 @@
                 "orientation": "auto",
                 "header": {
                     "enabled": true,
-                    "text": "Super Cool",
+                    "text": "Now Playing",
                     "style": "classic"
                 },
                 "footer": {
@@ -1969,7 +1969,7 @@
             "properties": {
                 "enabled": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable promotional site server on separate port"
                 },
                 "port": {
@@ -2001,12 +2001,12 @@
                             "items": {
                                 "type": "string"
                             },
-                            "default": ["127.0.0.1", "10.255.0.0/16"]
+                            "default": ["127.0.0.1", "::1"]
                         }
                     },
                     "additionalProperties": false,
                     "default": {
-                        "ipAllowList": ["127.0.0.1", "10.255.0.0/16"]
+                        "ipAllowList": ["127.0.0.1", "::1"]
                     }
                 }
             }
@@ -2326,7 +2326,7 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 10,
-                    "default": 8,
+                    "default": 0,
                     "description": "Minimum TMDB rating to include (0-10)"
                 },
                 "apiKey": {

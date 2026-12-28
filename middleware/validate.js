@@ -2,6 +2,7 @@
 const Joi = require('joi');
 const DOMPurify = require('dompurify');
 const validator = require('validator');
+const { checkConfigRanges } = require('../config/range-validation');
 
 // Its newer versions cannot load on the Node.js versions before 20.19. Those are not supported
 // anymore, but a server that an old updater brought here still has to start.
@@ -29,38 +30,14 @@ try {
 }
 
 // Schemas
-const configSchema = Joi.object({
-    config: Joi.object({
-        clockWidget: Joi.boolean().required(),
-        clockTimezone: Joi.string().default('auto').optional(),
-        clockFormat: Joi.string().valid('12h', '24h').default('24h').optional(),
-        transitionIntervalSeconds: Joi.number().integer().min(5).max(3600).required(),
-        backgroundRefreshMinutes: Joi.number().integer().min(5).max(1440).required(),
-        showClearLogo: Joi.boolean().required(),
-        showPoster: Joi.boolean().required(),
-        showMetadata: Joi.boolean().required(),
-        showRottenTomatoes: Joi.boolean().required(),
-        rottenTomatoesMinimumScore: Joi.number().min(0).max(100).required(),
-        kenBurnsEffect: Joi.object({
-            enabled: Joi.boolean().required(),
-            durationSeconds: Joi.number().integer().min(5).max(60).required(),
-        }).optional(),
-        mediaServers: Joi.object({
-            plex: Joi.object({
-                hostname: Joi.string().required(),
-                port: Joi.number().integer().min(1).max(65535).required(),
-                token: Joi.string().required(),
-                ssl: Joi.boolean().optional(),
-            }).optional(),
-        }).optional(),
-        customMessage: Joi.string().max(500).optional(),
-    }).required(),
-});
-
 const plexConnectionSchema = Joi.object({
     hostname: Joi.string()
         .custom((value, helpers) => {
-            if (!validator.isFQDN(value) && !validator.isIP(value)) {
+            // Also "localhost", or the name of a container or computer in the network
+            const isName =
+                validator.isFQDN(value, { require_tld: false, allow_underscores: true }) &&
+                !/^[\d.]+$/.test(value);
+            if (!isName && !validator.isIP(value)) {
                 return helpers.error('any.invalid');
             }
             return value;
@@ -206,6 +183,48 @@ const baseValidationOptions = {
 };
 
 function createValidationMiddleware(schema, property = 'body') {
+    return validationMiddleware(property, data => {
+        const { error, value } = schema.validate(data, baseValidationOptions);
+        const problems = error?.details.map(d => ({
+            field: d.path.join('.'),
+            message: d.message,
+        }));
+        return { value, problems };
+    });
+}
+
+/**
+ * Checks a config the way saving and starting do, so what the app itself uses is always valid.
+ * Expects { config } in the body.
+ */
+const validateConfigBody = validationMiddleware('body', data => {
+    const config = data?.config;
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        return { problems: [{ field: 'config', message: '"config" is required' }] };
+    }
+    // The admin gets and sends this one as an object; saving makes a list of it
+    const isAdminForm = config.streamingSources && !Array.isArray(config.streamingSources);
+    const { errors, startupErrors } = checkConfigRanges(
+        isAdminForm ? { ...config, streamingSources: [] } : config,
+        null
+    );
+    return {
+        value: data,
+        problems: [
+            ...errors.map(({ field, message }) => ({ field: `config.${field}`, message })),
+            ...startupErrors.map(text => {
+                const [field, ...message] = text.split(': ');
+                return { field: `config.${field}`, message: message.join(': ') };
+            }),
+        ],
+    };
+});
+
+/**
+ * @param {string} property - Part of the request to check
+ * @param {(data: any) => {value?: any, problems?: Array<{field: string, message: string}>}} check
+ */
+function validationMiddleware(property, check) {
     return (req, res, next) => {
         if (!Object.prototype.hasOwnProperty.call(req, property)) {
             return res.status(400).json({
@@ -221,12 +240,8 @@ function createValidationMiddleware(schema, property = 'body') {
         const data = req[property];
         const sanitized = sanitizeInput(data);
         req[property] = sanitized;
-        const { error, value } = schema.validate(sanitized, baseValidationOptions);
-        if (error) {
-            const details = error.details.map(d => ({
-                field: d.path.join('.'),
-                message: d.message,
-            }));
+        const { value, problems: details } = check(sanitized);
+        if (details?.length) {
             return res.status(400).json({
                 success: false,
                 error: 'Validation failed',
@@ -292,6 +307,10 @@ function validateGetConfigQuery(req, res, next) {
         installId: sanitized.installId,
         hardwareId: sanitized.hardwareId,
         debug: sanitized.debug,
+        // Asking for a fresh answer
+        nocache: sanitized.nocache,
+        _t: sanitized._t,
+        cb: sanitized.cb,
     };
     req.query = deviceParams;
     return next();
@@ -375,6 +394,7 @@ function validateRequest(schemaKey) {
 
 module.exports = {
     createValidationMiddleware,
+    validateConfigBody,
     validateQueryParams,
     validateGetConfigQuery,
     validateGetMediaQuery,
@@ -383,7 +403,6 @@ module.exports = {
     sanitizeInput,
     validateRequest,
     schemas: {
-        config: configSchema,
         plexConnection: plexConnectionSchema,
         queryParams: queryParamsSchema,
         getConfigQuery: getConfigQuerySchema,

@@ -3,9 +3,44 @@
  * check before a save uses them too, to know whether the server would still start.
  */
 
-const fs = require('fs');
 const { CONFIG_FILE: configPath } = require('./paths');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
+const { replaceFileSync } = require('../utils/privateFiles');
+
+const schema = require('../config.schema.json');
+
+/** The values config.schema.json allows for a setting, so a choice from the admin is never undone */
+function allowed(settingPath) {
+    const setting = settingPath
+        .split('.')
+        .reduce((node, key) => node.properties[key], /** @type {any} */ (schema));
+    return setting.enum;
+}
+
+const VALID = {
+    displayStyle: allowed('wallartMode.musicMode.displayStyle'),
+    cinemaOrientation: allowed('cinemaOrientation'),
+    // Cinema
+    orientation: allowed('cinema.orientation'),
+    colorFilter: allowed('cinema.globalEffects.colorFilter'),
+    globalFontFamily: allowed('cinema.globalEffects.fontFamily'),
+    textColorMode: allowed('cinema.globalEffects.textColorMode'),
+    textEffect: allowed('cinema.globalEffects.textEffect'),
+    headerFontFamily: allowed('cinema.header.typography.fontFamily'),
+    headerShadow: allowed('cinema.header.typography.shadow'),
+    headerDecoration: allowed('cinema.header.typography.decoration'),
+    footerType: allowed('cinema.footer.type'),
+    footerFontFamily: allowed('cinema.footer.typography.fontFamily'),
+    footerShadow: allowed('cinema.footer.typography.shadow'),
+    metadataLayout: allowed('cinema.metadata.layout'),
+    specsStyle: allowed('cinema.metadata.specs.style'),
+    specsIconSet: allowed('cinema.metadata.specs.iconSet'),
+    backgroundMode: allowed('cinema.background.mode'),
+    vignette: allowed('cinema.background.vignette'),
+    posterStyle: allowed('cinema.poster.style'),
+    posterOverlay: allowed('cinema.poster.overlay'),
+    qrPosition: allowed('cinema.promotional.qrCode.position'),
+};
 
 /**
  * Migrate and repair config to ensure it always validates against schema.
@@ -17,81 +52,6 @@ const { normalizeCinematicTransitions } = require('../utils/cinema-transition-co
 function migrateConfig(cfg, options = {}) {
     let modified = false;
     const report = options && options.report;
-
-    // === VALID ENUM VALUES (from schema) ===
-    const VALID = {
-        // Header typography
-        headerFontFamily: [
-            'system',
-            'cinematic',
-            'classic',
-            'modern',
-            'elegant',
-            'marquee',
-            'retro',
-            'neon',
-        ],
-        headerShadow: ['none', 'subtle', 'dramatic', 'neon', 'glow'],
-        headerAnimation: ['none', 'pulse', 'flicker', 'marquee'],
-        headerDecoration: ['none', 'frame', 'underline', 'backdrop'],
-        // Footer
-        footerType: ['marquee', 'metadata', 'tagline'],
-        footerFontFamily: ['system', 'cinematic', 'classic', 'modern', 'elegant'],
-        footerShadow: ['none', 'subtle', 'dramatic'],
-        // Metadata
-        metadataLayout: ['compact', 'comfortable', 'spacious'],
-        specsStyle: [
-            'dark-glass',
-            'glass',
-            'icons-only',
-            'icons-text',
-            'subtle',
-            'badges',
-            'icons',
-        ],
-        specsIconSet: ['tabler', 'material'],
-        // Background
-        backgroundMode: [
-            'solid',
-            'blurred',
-            'gradient',
-            'ambient',
-            'spotlight',
-            'starfield',
-            'curtain',
-        ],
-        vignette: ['none', 'subtle', 'dramatic'],
-        // Global Effects
-        colorFilter: ['none', 'sepia', 'cool', 'warm', 'tint'],
-        textColorMode: ['custom', 'tonSurTon'],
-        textEffect: ['none', 'subtle', 'dramatic', 'neon', 'glow'],
-        // Poster
-        posterStyle: [
-            'fullBleed',
-            'framed',
-            'floating',
-            'polaroid',
-            'shadowBox',
-            'neon',
-            'doubleBorder',
-            'ornate',
-        ],
-        posterOverlay: [
-            'none',
-            'grain',
-            'oldMovie',
-            'vhs',
-            'monochrome',
-            'scanlines',
-            'paper',
-            'vintage',
-        ],
-        posterAnimation: ['fade', 'slide', 'zoom', 'flip'],
-        // Promotional
-        qrPosition: ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'],
-        // Orientation
-        orientation: ['auto', 'portrait', 'portrait-flipped', 'landscape', 'landscape-flipped'],
-    };
 
     // Helper: validate and fix enum value
     const fixEnum = (obj, key, validValues, defaultValue, path) => {
@@ -155,7 +115,8 @@ function migrateConfig(cfg, options = {}) {
     }
 
     // === TOP-LEVEL ORIENTATION ===
-    modified = fixEnum(cfg, 'cinemaOrientation', VALID.orientation, 'auto', 'config') || modified;
+    modified =
+        fixEnum(cfg, 'cinemaOrientation', VALID.cinemaOrientation, 'auto', 'config') || modified;
 
     // === WALLART MODE ===
     // Handle deprecated/invalid values so config continues to validate after upgrades.
@@ -199,7 +160,7 @@ function migrateConfig(cfg, options = {}) {
                 fixEnum(
                     musicMode,
                     'displayStyle',
-                    ['covers-only', 'artist-cards'],
+                    VALID.displayStyle,
                     'covers-only',
                     'wallartMode.musicMode'
                 ) || modified;
@@ -258,7 +219,7 @@ function migrateConfig(cfg, options = {}) {
         fixEnum(
             globalEffects,
             'fontFamily',
-            VALID.headerFontFamily,
+            VALID.globalFontFamily,
             'cinematic',
             'globalEffects'
         ) || modified;
@@ -303,7 +264,8 @@ function migrateConfig(cfg, options = {}) {
         header.enabled = true;
         modified = true;
     }
-    if (!header.text) {
+    // An empty text is a choice: nothing above the poster
+    if (typeof header.text !== 'string') {
         header.text = 'Now Playing';
         modified = true;
     }
@@ -321,7 +283,6 @@ function migrateConfig(cfg, options = {}) {
             shadow: VALID.headerShadow.includes(oldTypo.titleShadow)
                 ? oldTypo.titleShadow
                 : 'subtle',
-            animation: 'none',
         };
         if (report)
             report.migration('[Config Migration] Migrated cinema.typography to header.typography');
@@ -338,8 +299,6 @@ function migrateConfig(cfg, options = {}) {
 
     modified =
         fixEnum(hTypo, 'shadow', VALID.headerShadow, 'subtle', 'header.typography') || modified;
-    modified =
-        fixEnum(hTypo, 'animation', VALID.headerAnimation, 'none', 'header.typography') || modified;
     modified =
         fixEnum(hTypo, 'decoration', VALID.headerDecoration, 'none', 'header.typography') ||
         modified;
@@ -371,7 +330,7 @@ function migrateConfig(cfg, options = {}) {
         footer.enabled = true;
         modified = true;
     }
-    if (!footer.marqueeText) {
+    if (typeof footer.marqueeText !== 'string') {
         footer.marqueeText = 'Feature Presentation';
         modified = true;
     }
@@ -549,9 +508,6 @@ function migrateConfig(cfg, options = {}) {
             fixEnum(cinema.poster, 'style', VALID.posterStyle, 'floating', 'poster') || modified;
         modified =
             fixEnum(cinema.poster, 'overlay', VALID.posterOverlay, 'none', 'poster') || modified;
-        modified =
-            fixEnum(cinema.poster, 'animation', VALID.posterAnimation, 'fade', 'poster') ||
-            modified;
 
         // Validate frameColor
         if (cinema.poster.frameColor && !/^#[0-9A-Fa-f]{6}$/.test(cinema.poster.frameColor)) {
@@ -645,7 +601,7 @@ function migrateConfig(cfg, options = {}) {
     // Don't write to disk during tests to avoid corrupting test data
     if (modified && options.persist !== false && process.env.NODE_ENV !== 'test') {
         try {
-            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf-8');
+            replaceFileSync(configPath, JSON.stringify(cfg, null, 2));
             if (report) report.saved('migration');
         } catch (err) {
             console.error('[Config Migration] Failed to save repaired config:', err.message);
@@ -719,7 +675,7 @@ function removeUnknownProperties(cfg, schema, options = {}) {
     // Save if we removed anything
     if (removed && options.persist !== false && process.env.NODE_ENV !== 'test') {
         try {
-            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf-8');
+            replaceFileSync(configPath, JSON.stringify(cfg, null, 2));
             if (report) report.saved('self-heal');
         } catch (err) {
             console.error('[Config Self-Heal] Failed to save cleaned config:', err.message);

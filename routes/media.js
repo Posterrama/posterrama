@@ -2835,7 +2835,8 @@ module.exports = function createMediaRouter({
      *     summary: Get image fallback metrics
      *     description: Returns metrics about image proxy fallbacks (used for monitoring image availability/health).
      *     tags: ['Metrics']
-     *     security: []
+     *     security:
+     *       - bearerAuth: []
      *     responses:
      *       200:
      *         description: Fallback metrics
@@ -2852,8 +2853,10 @@ module.exports = function createMediaRouter({
      *                   timeout: 7
      *                 recentEvents: []
      *               timestamp: "2025-01-01T00:00:00.000Z"
+     *       401:
+     *         description: Unauthorized
      */
-    router.get('/api/media/fallback-metrics', (req, res) => {
+    router.get('/api/media/fallback-metrics', isAuthenticated, (req, res) => {
         res.json({
             success: true,
             metrics: {

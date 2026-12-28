@@ -363,6 +363,12 @@
         }
     }
 
+    /** Tells the server which browser this is */
+    const idHeaders = () => ({
+        'X-Install-Id': state.installId || getInstallId() || '',
+        'X-Hardware-Id': state.hardwareId || getHardwareId() || '',
+    });
+
     async function registerIfNeeded() {
         if (state.deviceId && state.deviceSecret) return true;
 
@@ -764,7 +770,7 @@
                 try {
                     const res = await fetch('/api/devices/pair', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...idHeaders() },
                         body: JSON.stringify({ code }),
                     });
                     if (res.status === 429)
@@ -2643,7 +2649,7 @@
                 try {
                     const res = await fetch('/api/devices/pair', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...idHeaders() },
                         body: JSON.stringify({
                             code: pairCode.trim(),
                             token: pairToken || undefined,

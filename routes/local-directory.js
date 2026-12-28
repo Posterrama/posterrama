@@ -287,10 +287,11 @@ module.exports = function createLocalDirectoryRouter({
                 const contents = await localDirectorySource.browseDirectory(relativePath, type);
                 res.json(contents);
             } catch (error) {
-                logger.error('Local directory browse error:', error);
                 if (error.code === 'ENOENT') {
-                    res.status(404).json({ error: 'Directory not found' });
-                } else if (/^(Path outside|Invalid path)/.test(error.message)) {
+                    return res.status(404).json({ error: 'Directory not found' });
+                }
+                logger.error('Local directory browse error:', error);
+                if (/^(Path outside|Path is not|Invalid path)/.test(error.message)) {
                     res.status(400).json({ error: error.message });
                 } else {
                     res.status(500).json({ error: error.message });
@@ -1018,7 +1019,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/upload:
      *   post:
      *     summary: Upload media files to local directory
-     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual).
+     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is never overwritten. When the name is taken, the new file is saved as "Name (2).jpg" (see uploadedFiles[].filename); the same file again is not saved twice.
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -1041,7 +1042,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: Upload successful
      *       400:
-     *         description: Invalid request or files
+     *         description: Invalid request or files. The content has to be a picture, video or zip, as the name says.
      *       500:
      *         description: Upload failed
      */

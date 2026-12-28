@@ -34,7 +34,7 @@ const WRITES = [
 ];
 const kindOf = level =>
     /^(ERROR|FATAL)$/i.test(level) ? 'error' : /^WARN/i.test(level) ? 'warn' : 'info';
-// The server writes them without a zone, in its own time
+// In the time of the server, like the log on its disk
 const timeOf = line => String(line.timestamp || '').replace(/^.*[ T](\d\d:\d\d:\d\d).*$/, '$1');
 const MOST = 1000;
 
