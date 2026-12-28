@@ -272,7 +272,8 @@ install those again. Look at the list before you confirm:
 
 ```bash
 packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage expiry mount umount \
-    crontab ssh-agent pkexec fusermount3 newuidmap newgidmap at write wall; do
+    crontab ssh-agent pkexec fusermount fusermount3 newuidmap newgidmap at write wall \
+    dotlockfile locate plocate mlocate screen; do
     dpkg -S "/usr/bin/$name" "/bin/$name" 2>/dev/null
 done | grep -v '^diversion' | cut -d: -f1 | sort -u)
 echo $packages
@@ -283,12 +284,15 @@ apt-get install --reinstall $packages
 
 ```bash
 packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage mount umount \
-    crontab pkexec fusermount3 newuidmap newgidmap at write; do
+    crontab pkexec fusermount fusermount3 newuidmap newgidmap at write \
+    unix_chkpwd pam_timestamp_check locate screen; do
     test -e "/usr/bin/$name" && rpm -qf --qf '%{NAME}\n' "/usr/bin/$name"
 done | sort -u)
 echo $packages
 rpm --setperms $packages
 ```
+
+Messages about manuals that do not exist are harmless.
 
 Then run the `ls` command again, and try `sudo` as a normal user. Other programs with a special
 permission, which you installed yourself, need the same treatment.

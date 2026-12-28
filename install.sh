@@ -350,7 +350,8 @@ allow_everyone_to_run_node() {
 
 # Programs in /usr/bin that run with more rights than the user who starts them
 SPECIAL_PROGRAMS="sudo su passwd chsh chfn gpasswd newgrp chage expiry mount umount crontab
-    ssh-agent pkexec fusermount3 newuidmap newgidmap at write wall"
+    ssh-agent pkexec fusermount fusermount3 newuidmap newgidmap at write wall dotlockfile locate
+    plocate mlocate screen unix_chkpwd pam_timestamp_check"
 
 # Which of sudo, su and passwd miss the special permission they need
 programs_without_permission() {
@@ -373,7 +374,8 @@ restore_permissions() {
             fi
         done | sort -u) || true
         [[ ${#packages[@]} -gt 0 ]] || return 1
-        $SUDO rpm --setperms "${packages[@]}"
+        # Complains about manuals that were left out, as in containers; the caller looks at the result
+        $SUDO rpm --setperms "${packages[@]}" >/dev/null 2>&1 || true
     elif command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
         read -r -d '' -a packages < <(for name in $SPECIAL_PROGRAMS; do
             dpkg -S "$folder/$name" "/bin/$name" 2>/dev/null || true

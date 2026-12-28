@@ -12,7 +12,7 @@ if command -v apt-get >/dev/null; then
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo passwd cron openssh-client >/dev/null
 else
-    dnf install -y -q sudo passwd cronie util-linux findutils >/dev/null
+    dnf install -y -q sudo passwd cronie util-linux findutils diffutils >/dev/null
 fi
 useradd -m tester
 echo 'tester ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/tester
