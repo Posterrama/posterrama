@@ -286,6 +286,12 @@
         "genreFilter": ""
     },
     "streamingSources": [],
+    "comingSoon": {
+        "enabled": false,
+        "daysAhead": 60,
+        "maxItems": 20,
+        "sources": []
+    },
     "siteServer": {
         "enabled": false,
         "port": 4001
