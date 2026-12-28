@@ -101,28 +101,9 @@ jobs:
                 runner: [ubuntu-latest, ubuntu-24.04-arm]
         steps:
             - uses: actions/checkout@v7
-            # Only built to see that it works; nothing is published
+            # Nothing is published here: image.yml does that for a release, after the same checks
             - run: docker build -t posterrama:ci .
-            - name: Native packages load
-              run: docker run --rm posterrama:ci node -e "require('sharp'); require('bcrypt')"
-            - name: Starts, and keeps its data in a new container
-              run: |
-                  start() {
-                      docker run -d --name posterrama -p 4000:4000 -v posterrama-ci:/data posterrama:ci
-                      for i in $(seq 1 60); do
-                          curl -fsS http://localhost:4000/health && return 0
-                          sleep 2
-                      done
-                      docker logs posterrama
-                      return 1
-                  }
-                  secret() { docker exec posterrama grep '^SESSION_SECRET=.' /data/.env; }
-                  start
-                  test "$(docker exec posterrama id -u)" != 0
-                  before=$(secret)
-                  docker rm -f posterrama
-                  start
-                  test "$before" = "$(secret)"
+            - run: bash __tests__/docker/check-image.sh posterrama:ci
 
     installer-repair:
         name: Installer repairs sudo (${{ matrix.image }})
@@ -139,11 +120,31 @@ jobs:
                   docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }}
                   bash /src/__tests__/docker/repair-permissions.sh
 
+    installer-release:
+        name: Installer gives the latest release (${{ matrix.as }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # An older version first, and then the update to the latest release
+                    - as: root
+                      image: debian:13
+                      first: 4.6.0
+                    - as: sudo
+                      image: ubuntu:24.04
+        steps:
+            - uses: actions/checkout@v7
+            - run: >
+                  docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }}
+                  bash /src/__tests__/docker/install-release.sh ${{ matrix.as }} ${{ matrix.first }}
+
     # Single check for branch protection, so jobs can change without editing the rules
     ci-passed:
         name: CI passed
         if: always()
-        needs: [quality, test, browser, security, docker, installer-repair]
+        needs: [quality, test, browser, security, docker, installer-repair, installer-release]
         runs-on: ubuntu-latest
         steps:
             - name: Check that every job succeeded
