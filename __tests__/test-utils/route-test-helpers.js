@@ -239,7 +239,7 @@ function createMockDeviceStore() {
 
             return {
                 device,
-                commandsQueued: device.commandQueue || [],
+                queuedCommands: device.commandQueue || [],
             };
         },
     };

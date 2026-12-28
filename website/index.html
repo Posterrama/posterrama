@@ -23,8 +23,9 @@
         <link rel="icon" href="img/logo.png?v=2" type="image/png" sizes="112x112" />
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=3" />
-        <script type="module" src="main.js?v=3"></script>
+        <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="style.css?v=6" />
+        <script type="module" src="main.js?v=4"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -36,6 +37,7 @@
                 <a href="#modes">Modes</a>
                 <a href="#wall">On your wall</a>
                 <a href="#desk">Admin</a>
+                <a href="#questions">Questions</a>
                 <a href="https://github.com/Posterrama/posterrama">GitHub</a>
                 <a class="button small" href="#install">Install</a>
             </nav>
@@ -60,8 +62,8 @@
                         library and hangs it on the wall. Free, open source and hosted by you.
                     </p>
                     <div class="actions">
-                        <a class="button" href="#install">Install Posterrama</a>
-                        <a class="text-link" href="https://github.com/Posterrama/posterrama">View the code</a>
+                        <a class="button" href="#wall">Try it on your wall</a>
+                        <a class="text-link" href="#install">Install Posterrama</a>
                     </div>
                 </div>
             </section>
@@ -101,7 +103,8 @@
                     <h2>Something to look at when nothing is on</h2>
                     <p>
                         Screensaver mode drifts slowly through full-screen artwork with the title and
-                        the time in the corner. Burn-in protection looks after your OLED.
+                        the time in the corner. For an OLED, burn-in protection can shift the picture by a
+                        few pixels.
                     </p>
                 </div>
             </section>
@@ -120,12 +123,15 @@
                 <section class="wall-section" id="wall" aria-labelledby="wall-title">
                     <div class="wall-intro">
                         <h2 id="wall-title">See it on your wall</h2>
-                        <p>Pick a mode and a colour. Then turn off the lights.</p>
+                        <p>Hang up a screen and choose what is on. Then turn off the lights.</p>
                     </div>
                     <div class="wall" id="preview">
                         <div class="wall-light"></div>
                         <div class="screen-glow" aria-hidden="true"></div>
-                        <div class="screen" role="img" aria-label="Preview of a screen on a wall"></div>
+                        <div class="screen">
+                            <div class="picture" role="img" aria-label="Preview of a screen on a wall"></div>
+                            <button class="leave" type="button">Close</button>
+                        </div>
                         <svg class="furniture" viewBox="0 0 1200 260" aria-hidden="true">
                             <path d="M190 92h820v18H190z" fill="#7a5233" />
                             <path d="M206 110h788v92H206z" fill="#8d6240" />
@@ -149,6 +155,35 @@
                             <label><input type="radio" name="mode" value="wallart" /><span>Wallart</span></label>
                             <label><input type="radio" name="mode" value="screensaver" /><span>Screensaver</span></label>
                         </fieldset>
+                        <fieldset id="pick-programme">
+                            <legend>Programme</legend>
+                            <label><input type="radio" name="programme" value="now" checked /><span>Now showing</span></label>
+                            <label><input type="radio" name="programme" value="soon" /><span>Coming soon</span></label>
+                        </fieldset>
+                        <div class="row" id="pick-look">
+                            <label for="wall-look">Look</label>
+                            <button type="button" class="step" value="-1" aria-label="Previous look"></button>
+                            <select id="wall-look">
+                                <option value="classic">Classic cinema</option>
+                                <option value="noir">Noir</option>
+                                <option value="neon">Neon nights</option>
+                                <option value="vintage">Old theatre</option>
+                                <option value="minimal">Minimal</option>
+                                <option value="projector">Projector</option>
+                                <option value="blockbuster">Blockbuster</option>
+                                <option value="artdeco">Art deco</option>
+                                <option value="drivein">Drive-in</option>
+                                <option value="premium">Premium</option>
+                                <option value="indie">Indie</option>
+                                <option value="home">Home cinema</option>
+                            </select>
+                            <button type="button" class="step" value="1" aria-label="Next look"></button>
+                        </div>
+                        <fieldset id="pick-screen">
+                            <legend>Screen</legend>
+                            <label><input type="radio" name="screen" value="portrait" checked /><span><i></i>Portrait</span></label>
+                            <label><input type="radio" name="screen" value="landscape" /><span><i></i>Landscape</span></label>
+                        </fieldset>
                         <fieldset id="pick-wall">
                             <legend>Wall</legend>
                             <label><input type="radio" name="wall" value="#d9d2c5" checked /><i style="background: #d9d2c5"></i><span class="hidden">Plaster</span></label>
@@ -157,10 +192,44 @@
                             <label><input type="radio" name="wall" value="#3d5166" /><i style="background: #3d5166"></i><span class="hidden">Night blue</span></label>
                             <label><input type="radio" name="wall" value="#4b3a43" /><i style="background: #4b3a43"></i><span class="hidden">Aubergine</span></label>
                         </fieldset>
-                        <button class="button switch" id="lights" type="button" aria-pressed="false">Lights off</button>
+                        <div class="row last">
+                            <button class="button" id="lights" type="button">Lights off</button>
+                            <button class="quiet" id="full" type="button" hidden>Full screen</button>
+                        </div>
                     </div>
-                    <p class="wall-note">
-                        Any screen with a web browser will do: a TV, a tablet, or a monitor on its side.
+                </section>
+
+                <section class="programme" aria-labelledby="programme-title">
+                    <h2 id="programme-title">Three parts, like any good cinema</h2>
+                    <ol>
+                        <li>
+                            <img src="img/looks/blockbuster-2.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen that says Now showing, with the poster of Paper Tigers" />
+                            <h3>Now showing</h3>
+                            <p>
+                                Start a film on Plex or Jellyfin and its poster takes the screen. When it
+                                ends, your own posters come back.
+                            </p>
+                        </li>
+                        <li>
+                            <img src="img/looks/classic-soon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen that says Coming soon, 14 February, with the poster of Fathom" />
+                            <h3>Coming soon</h3>
+                            <p>
+                                Radarr and Sonarr know what you are waiting for. Those posters hang
+                                between the others, with the day it comes.
+                            </p>
+                        </li>
+                        <li>
+                            <img src="img/looks/collection.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen that says In your collection, with the poster of Glasshouse" />
+                            <h3>In your collection</h3>
+                            <p>
+                                Everything you already have, one title at a time or a whole wall at once.
+                                Choose the libraries, the genres and the ratings yourself.
+                            </p>
+                        </li>
+                    </ol>
+                    <p class="note">
+                        Any screen with a web browser from 2020 or newer will do: a TV, a tablet, or a
+                        monitor on its side.
                     </p>
                 </section>
 
@@ -170,8 +239,9 @@
                         <div><dt>Films and series</dt><dd>Plex, Jellyfin and Emby</dd></div>
                         <div><dt>Album covers</dt><dd>Plex Music</dd></div>
                         <div><dt>Game covers</dt><dd>RomM</dd></div>
+                        <div><dt>What you are waiting for</dt><dd>Radarr and Sonarr</dd></div>
                         <div><dt>What everyone is watching</dt><dd>TMDB</dd></div>
-                        <div><dt>Your own artwork</dt><dd>Uploads and posterpacks</dd></div>
+                        <div><dt>Your own posters</dt><dd>Uploads and posterpacks</dd></div>
                         <div><dt>House lights</dt><dd>Home Assistant</dd></div>
                     </dl>
                 </section>
@@ -194,7 +264,7 @@
                         <img src="img/looks/blockbuster.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#ff5a2c" />
                         <img src="img/looks/artdeco.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#d8a92f" />
                         <img src="img/looks/drivein.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#f0468a" />
-                        <img src="img/looks/imax.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#8f6cf5" />
+                        <img src="img/looks/premium.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#8f6cf5" />
                         <img src="img/looks/indie.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#e8674c" />
                         <img src="img/looks/home.webp" width="720" height="1280" loading="lazy" decoding="async" alt="" data-glow="#5aa9e8" />
                     </div>
@@ -206,18 +276,18 @@
                         <fieldset>
                             <legend>Ready-made looks</legend>
                             <div>
-                                <label><input type="radio" name="look" value="0" checked /><span>Classic</span></label>
+                                <label><input type="radio" name="look" value="0" checked /><span>Classic cinema</span></label>
                                 <label><input type="radio" name="look" value="1" /><span>Noir</span></label>
-                                <label><input type="radio" name="look" value="2" /><span>Neon</span></label>
-                                <label><input type="radio" name="look" value="3" /><span>Vintage</span></label>
+                                <label><input type="radio" name="look" value="2" /><span>Neon nights</span></label>
+                                <label><input type="radio" name="look" value="3" /><span>Old theatre</span></label>
                                 <label><input type="radio" name="look" value="4" /><span>Minimal</span></label>
                                 <label><input type="radio" name="look" value="5" /><span>Projector</span></label>
                                 <label><input type="radio" name="look" value="6" /><span>Blockbuster</span></label>
-                                <label><input type="radio" name="look" value="7" /><span>Art Deco</span></label>
-                                <label><input type="radio" name="look" value="8" /><span>Drive-In</span></label>
-                                <label><input type="radio" name="look" value="9" /><span>IMAX</span></label>
+                                <label><input type="radio" name="look" value="7" /><span>Art deco</span></label>
+                                <label><input type="radio" name="look" value="8" /><span>Drive-in</span></label>
+                                <label><input type="radio" name="look" value="9" /><span>Premium</span></label>
                                 <label><input type="radio" name="look" value="10" /><span>Indie</span></label>
-                                <label><input type="radio" name="look" value="11" /><span>Home</span></label>
+                                <label><input type="radio" name="look" value="11" /><span>Home cinema</span></label>
                             </div>
                         </fieldset>
                     </div>
@@ -239,6 +309,11 @@
                         <input id="day-night" type="range" min="0" max="100" step="0.1" value="50" aria-label="Move the line between the light and the dark admin page" />
                     </div>
 
+                    <p class="try-admin">
+                        <a class="button" href="demo/">Try the admin page</a>
+                        <span>With made-up films, and nothing to install.</span>
+                    </p>
+
                     <div class="shots">
                         <figure class="shot wide">
                             <img src="img/admin/look-dark.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Look page: a portrait screen with a lit poster, and beside it the settings with an open colour picker" />
@@ -251,7 +326,7 @@
                             <img src="img/admin/library-light.webp" width="2880" height="1800" loading="lazy" decoding="async" alt="The Library page: the connected servers with a strip of posters from each of them" />
                             <figcaption>
                                 <h3>Your collection, sorted</h3>
-                                <p>Connect Plex, Jellyfin, Emby or RomM, choose what may hang on the wall, and add posters of your own.</p>
+                                <p>Connect Plex, Jellyfin, Emby or RomM and choose what may hang on the wall. Add pictures of your own, such as the house rules or your next cinema night, and they come by once every so many titles.</p>
                             </figcaption>
                         </figure>
                         <figure class="shot phones">
@@ -267,21 +342,181 @@
                         </figure>
                     </div>
                 </section>
+
+                <section class="upkeep" aria-labelledby="upkeep-title">
+                    <h2 id="upkeep-title">Then it looks after itself</h2>
+                    <ul>
+                        <li>
+                            <div class="scene turning" aria-hidden="true">
+                                <div><img src="posters/moth.webp" width="1024" height="1536" loading="lazy" decoding="async" alt="" /></div>
+                            </div>
+                            <h3>Screens on their side</h3>
+                            <p>
+                                Your TV hangs upright, but cannot turn the picture? Posterrama turns it: a
+                                quarter to the left or right, or upside down. For all screens or only for one.
+                            </p>
+                        </li>
+                        <li>
+                            <div class="scene sleeping" aria-hidden="true">
+                                <div><img src="posters/orbit-nine-wide.webp" width="2560" height="1440" loading="lazy" decoding="async" alt="" /></div>
+                                <p><b>08:00</b><i></i><b>23:00</b></p>
+                            </div>
+                            <h3>On and off times</h3>
+                            <p>
+                                Screens go dark at night and come back in the morning, by themselves. With
+                                other times for the weekend, or for the bedroom.
+                            </p>
+                        </li>
+                        <li>
+                            <div class="scene updating" aria-hidden="true">
+                                <div class="panel">
+                                    <div class="panel-bar"><strong>Updates</strong><span>Install</span></div>
+                                    <p>Earlier versions <em>Go back to the last one</em></p>
+                                </div>
+                            </div>
+                            <h3>A new version, and a way back</h3>
+                            <p>
+                                Update from the admin page with one press. The version you use now is kept,
+                                so if you do not like the new one, you go back the same way.
+                            </p>
+                        </li>
+                    </ul>
+                </section>
+
+                <section class="faq" id="questions" aria-labelledby="faq-title">
+                    <h2 id="faq-title">Asked at the box office</h2>
+                    <div>
+                        <details name="faq" open>
+                            <summary>Do I need Plex?</summary>
+                            <p>
+                                No. Jellyfin, Emby, RomM and TMDB work too, on their own or together. Or use
+                                no server at all and upload your own posters. Only some extras ask for a
+                                certain one: showing what is playing right now works with Plex and
+                                Jellyfin, and album covers come from Plex.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Can I use an old TV?</summary>
+                            <p>
+                                If its web browser is from 2020 or newer, such as Chrome 80, Firefox 74 or
+                                Safari 13.1. An older one says that it is too old. Then connect something
+                                with a newer browser to it, such as a small computer or an Android TV stick.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Does it work without internet?</summary>
+                            <p>
+                                Mostly. Posterrama and your own library talk to each other at home, and
+                                posters that were shown before are kept on disk. TMDB, trailers and updates do need the
+                                internet. So do some letters and icons on the screens: without it, simpler
+                                ones take their place.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Can I have more than one screen?</summary>
+                            <p>
+                                Yes. Every screen that opens the address joins in. Give each a profile with
+                                its own mode and look, or let several of them share one. The on and off
+                                times can differ for each screen too.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Is it safe for an OLED?</summary>
+                            <p>
+                                There is optional burn-in protection that shifts the picture by a pixel or
+                                three, and posters change by themselves. On and off times turn the picture
+                                black at night. It lowers the risk, but nobody can promise that a still
+                                picture never leaves a trace.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Does it run on a Raspberry Pi?</summary>
+                            <p>
+                                The installer supports the 64-bit Raspberry Pi OS. Take one with at least
+                                2 GB of memory, or 4 GB for a library above 5,000 titles. Any screen in the
+                                house can then open it in its own browser.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Can I add my own posters?</summary>
+                            <p>
+                                Yes. Upload posters and backgrounds on the admin page and they hang between
+                                the rest. Announcements, such as the house rules or your next cinema night,
+                                come by once every so many titles.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>Is it free?</summary>
+                            <p>
+                                Yes, all of it. Posterrama is open source under the GPL 3.0. There is no paid
+                                version, and nothing to sign up for.
+                            </p>
+                        </details>
+                        <details name="faq">
+                            <summary>How do updates work?</summary>
+                            <p>
+                                The admin page says when there is a new version and what is new in it. Press
+                                Install and it does the rest; your settings, screens and posters stay. The
+                                version before is kept, so you can go back. With Docker you update the
+                                container instead, as it says <a href="#install">below</a>.
+                            </p>
+                        </details>
+                    </div>
+                </section>
             </div>
 
             <section class="act finale" id="install" data-stage="5">
                 <div class="copy">
                     <h2>Dim the lights</h2>
-                    <p>One command on a Linux machine, and the first poster is up in a few minutes.</p>
-                    <div class="command">
-                        <code id="command">curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash</code>
-                        <button type="button" id="copy">Copy</button>
+                    <fieldset id="pick-install">
+                        <legend class="hidden">Install on</legend>
+                        <label><input type="radio" name="install" value="linux" checked /><span>Linux</span></label>
+                        <label><input type="radio" name="install" value="docker" /><span>Docker</span></label>
+                        <label><input type="radio" name="install" value="manual" /><span>By hand</span></label>
+                    </fieldset>
+                    <div class="ways">
+                        <div class="way linux">
+                            <p>One command, and the first poster is up in a few minutes.</p>
+                            <div class="command">
+                                <code>curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash</code>
+                                <button type="button">Copy</button>
+                            </div>
+                            <p class="small-print">
+                                For Ubuntu, Debian, 64-bit Raspberry Pi OS, Fedora, CentOS, RHEL, Rocky Linux
+                                and AlmaLinux. It also installs Node.js when that is needed.
+                            </p>
+                        </div>
+                        <!-- Everything this site says about installing and updating with Docker is in this block -->
+                        <div class="way docker">
+                            <p>A ready-made image, for 64-bit Intel, AMD and ARM machines.</p>
+                            <div class="command">
+                                <code>mkdir posterrama &amp;&amp; cd posterrama
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Posterrama/posterrama/main/docker-compose.example.yml
+docker compose up -d</code>
+                                <button type="button">Copy</button>
+                            </div>
+                            <p class="small-print">
+                                Your settings and posters stay in one volume. Update with
+                                <kbd>docker compose pull</kbd> and then the last line again.
+                            </p>
+                        </div>
+                        <div class="way manual">
+                            <p>For any other machine with git and Node.js 22.13 or newer.</p>
+                            <div class="command">
+                                <code>git clone https://github.com/Posterrama/posterrama.git
+cd posterrama
+git checkout $(git describe --tags --abbrev=0 --match 'v*')
+npm install
+npm start</code>
+                                <button type="button">Copy</button>
+                            </div>
+                            <p class="small-print">
+                                The <a href="https://github.com/Posterrama/posterrama#manual-install">manual install</a>
+                                adds PM2, so that it starts with the machine and can update itself.
+                            </p>
+                        </div>
                     </div>
-                    <p class="small-print">
-                        Another system? Follow the
-                        <a href="https://github.com/Posterrama/posterrama#manual-install">manual install</a>
-                        with Node.js 22 or newer.
-                    </p>
+                    <p class="small-print">Then open port 4000 of that machine in a browser, with <kbd>/admin</kbd> behind it.</p>
                 </div>
             </section>
         </main>
@@ -290,14 +525,15 @@
             <p class="billing-block">
                 <span>a</span> self-hosted <span>production</span> posterrama
                 <span>with artwork from</span> plex <span>·</span> jellyfin <span>·</span> emby
-                <span>·</span> romm <span>·</span> tmdb <span>lighting by</span> home assistant
+                <span>·</span> romm <span>·</span> tmdb <span>coming soon by</span> radarr
+                <span>·</span> sonarr <span>lighting by</span> home assistant
                 <span>licensed under</span> gpl-3.0 <span>made in the open on</span>
                 <a href="https://github.com/Posterrama/posterrama">github</a>
             </p>
             <p class="legal">
                 The films on this page do not exist; their posters were made for this site. Posterrama
                 uses the TMDB API but is not endorsed or certified by TMDB, and it is not affiliated
-                with Plex, Jellyfin, Emby, RomM or Home Assistant.
+                with Plex, Jellyfin, Emby, RomM, Radarr, Sonarr or Home Assistant.
             </p>
         </footer>
     </body>

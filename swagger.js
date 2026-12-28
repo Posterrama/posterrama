@@ -9,12 +9,46 @@ const swaggerJSDoc = require('swagger-jsdoc');
 const fs = require('fs');
 const path = require('path');
 
-function routeFiles() {
-    return fs
+// The documentation starts with these, in this order; the other files in routes/ follow by name
+const FIRST = [
+    './routes/api-v1.js',
+    './routes/prometheus.js',
+    './server.js',
+    './routes/local-packs.js',
+    './routes/admin-filter-preview.js',
+    './routes/admin-validate.js',
+    './routes/admin-metrics-config.js',
+    './routes/plex-music.js',
+    './routes/csp-report.js',
+    './routes/admin-api-cache.js',
+    './routes/api-docs.js',
+    './routes/admin-redirects.js',
+    './routes/app-info.js',
+    './routes/admin-restart.js',
+    './routes/admin-tmdb.js',
+    './routes/admin-password.js',
+    './routes/admin-status.js',
+    './routes/admin-updates.js',
+    './routes/admin-system-load.js',
+    './routes/admin-refresh-media.js',
+    './routes/admin-mqtt.js',
+    './routes/admin-refresh-state.js',
+    './routes/admin-storage.js',
+    './routes/admin-api-key.js',
+    './routes/plex-users.js',
+    './routes/admin-debug.js',
+    './lib/site-server.js',
+];
+
+function documentedFiles() {
+    const routes = fs
         .readdirSync(path.join(__dirname, 'routes'), { recursive: true })
         .map(file => path.join(__dirname, 'routes', String(file)))
         .filter(file => file.endsWith('.js'))
         .sort((a, b) => a.localeCompare(b, 'en'));
+    // From here and not from the working folder: that is the data folder in a container
+    const first = FIRST.map(file => path.join(__dirname, file));
+    return [...first, ...routes.filter(file => !first.includes(file))];
 }
 
 // Function to generate swagger spec with current package.json version and optional dynamic server URL
@@ -654,14 +688,14 @@ function generateSwaggerSpec(req = null) {
                         type: 'object',
                         properties: {
                             serverTime: { type: 'integer', example: 1730000000000 },
-                            commandsQueued: {
+                            queuedCommands: {
                                 type: 'array',
                                 items: { $ref: '#/components/schemas/DeviceQueuedCommand' },
                             },
                         },
                         example: {
                             serverTime: 1730000000000,
-                            commandsQueued: [],
+                            queuedCommands: [],
                         },
                     },
                     PairingCodeRequest: {
@@ -2006,7 +2040,7 @@ function generateSwaggerSpec(req = null) {
         },
         // Listed in a fixed order: a pattern gives the files in the order of the file system, and
         // the generated documentation would differ per computer
-        apis: ['./server.js', ...routeFiles(), './test-support/test-endpoints.js'],
+        apis: [...documentedFiles(), './test-support/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);

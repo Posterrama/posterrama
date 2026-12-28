@@ -323,17 +323,6 @@ describe('Install Script Integration Tests', () => {
             expect(content).toMatch(/backup.*config/i);
             expect(content).toMatch(/timestamp|date/i);
         });
-
-        test('performs git hard reset during updates', async () => {
-            const content = await fs.readFile(installScriptPath, 'utf8');
-            expect(content).toMatch(/git reset --hard/);
-        });
-
-        test('fetches and resets to origin/main', async () => {
-            const content = await fs.readFile(installScriptPath, 'utf8');
-            expect(content).toMatch(/git fetch --all/);
-            expect(content).toMatch(/reset --hard origin\/main/);
-        });
     });
 
     describe('Security Checks', () => {

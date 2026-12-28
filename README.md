@@ -3,9 +3,9 @@
 <p align="center"><b>Hangs the artwork from your own film, series, music and game library on any TV, tablet or wall monitor.</b><br>
 Free, open source and hosted by you.</p>
 
-<p align="center"><a href="https://posterrama.app/"><b>See it on a wall</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#now-showing">Now showing</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#home-assistant">Home Assistant</a></p>
+<p align="center"><a href="https://posterrama.app/#wall"><b>Try it on your wall</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#now-showing">Now showing</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#home-assistant">Home Assistant</a> &nbsp;·&nbsp; <a href="https://posterrama.app/#questions">Questions</a></p>
 
-<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/badge/version-4.5.0-blue.svg"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
+<p align="center"><a href="https://github.com/Posterrama/posterrama/releases"><img alt="Version" src="https://img.shields.io/github/v/release/Posterrama/posterrama?label=version&color=blue"></a> <a href="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Posterrama/posterrama/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
 
 ## Install
 
@@ -15,7 +15,9 @@ On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux o
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
 ```
 
-Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install).
+Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install) or [Docker](#docker).
+
+The command installs the latest [release](https://github.com/Posterrama/posterrama/releases).
 
 ## Now showing
 
@@ -99,6 +101,7 @@ sudo apt-get install -y nodejs
 
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
+git checkout $(git describe --tags --abbrev=0 --match 'v*')   # the latest release
 npm install
 sudo npm install -g pm2
 pm2 start ecosystem.config.js
@@ -110,16 +113,33 @@ The last command prints one more command. Run that too, so that Posterrama start
 
 ## Docker
 
-```bash
-git clone https://github.com/Posterrama/posterrama.git
-cd posterrama
-cp docker-compose.example.yml docker-compose.yml
-docker compose up -d --build
+The image is `ghcr.io/posterrama/posterrama`, for 64-bit Intel, AMD and ARM machines. Make a folder with the name `posterrama`, and put a file `docker-compose.yml` in it:
+
+```yaml
+services:
+    posterrama:
+        image: ghcr.io/posterrama/posterrama:latest
+        container_name: posterrama
+        hostname: posterrama
+        restart: unless-stopped
+        ports:
+            - '4000:4000'
+        environment:
+            TZ: Etc/UTC
+        volumes:
+            - posterrama-data:/data
+
+volumes:
+    posterrama-data:
 ```
+
+Start it in that folder with `docker compose up -d`. The [example file](docker-compose.example.yml) also shows the public page and a data folder of your own.
 
 Your settings, screens, artwork and backups are in one volume, `/data` in the container, so a new container carries on where the old one stopped. Put your own artwork in `/data/media`, or upload it on the admin page.
 
-Update with `git pull` followed by `docker compose up -d --build`. The update button on the admin page is not for containers. **Restart** does work, because Docker starts the container again.
+Update with `docker compose pull` followed by `docker compose up -d`. The admin page tells you when there is a new version, but cannot install it in a container. **Restart** does work, because Docker starts the container again.
+
+Staying on one version, going back, and building the image yourself are in the [deployment guide](docs/DEPLOYMENT-GUIDE.md#docker).
 
 ## Good to know
 

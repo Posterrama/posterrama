@@ -171,6 +171,7 @@ module.exports = [
             'public/vendor/',
             'dist/',
             'build/',
+            'website/demo/',
             'coverage/lcov-report/*.js',
             'public/libs/',
             'docs/openapi-latest.json',

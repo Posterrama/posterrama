@@ -54,6 +54,9 @@ Thumbs.db
 .settings/
 
 /sessions
+# Left for a moment by tests that run
+/sessions-test
+.env.bak*
 /logs
 
 # Coverage reports
@@ -131,3 +134,6 @@ performance-baseline.json
 # Docker: your own version of docker-compose.example.yml, and its data
 /docker-compose.yml
 /posterrama-data/
+
+# The online demo, made by scripts/build-demo.js
+/website/demo/

@@ -30,7 +30,7 @@ const {
 const { publicItems } = require('./helpers/public-item');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
-const { tmdbRequest } = require('../utils/tmdb-request');
+const { tmdbRequest, findTmdbKey } = require('../utils/tmdb-request');
 
 const IMAGE_DOWNLOADS_PER_HOST = 8;
 const IMAGE_MAX_WAIT_MS = 60 * 1000;
@@ -1519,6 +1519,12 @@ module.exports = function createMediaRouter({
      *           maximum: 1000
      *         description: Number of items to return (used with musicMode and gamesOnly)
      *       - in: query
+     *         name: titles
+     *         schema:
+     *           type: string
+     *           enum: [coming, library]
+     *         description: 'coming returns only titles that are on their way (Radarr and Sonarr), library only what is there already. Without it both.'
+     *       - in: query
      *         name: includeExtras
      *         schema:
      *           type: boolean
@@ -2045,6 +2051,12 @@ module.exports = function createMediaRouter({
                     });
                 }
 
+                // What is on its way comes between the rest, unless one of the two is asked for
+                if (req.query?.titles) {
+                    const wantsComing = req.query.titles === 'coming';
+                    filtered = filtered.filter(item => !!item.comingSoon === wantsComing);
+                }
+
                 // Enrich items with extras if requested
                 if (req.query?.includeExtras === true) {
                     filtered = await enrichItemsWithExtras(filtered, config, logger, isDebug);
@@ -2553,13 +2565,7 @@ module.exports = function createMediaRouter({
     // The TMDB key from config or environment.
     // Most deployments keep secrets in .env, not config.json.
     function getTmdbApiKey() {
-        const envVar =
-            config.tmdbSource?.apiKeyEnvVar || config.tmdb?.apiKeyEnvVar || 'TMDB_API_KEY';
-        return (
-            [config.tmdbSource?.apiKey, config.tmdb?.apiKey, process.env[envVar]]
-                .map(key => (typeof key === 'string' ? key.trim() : ''))
-                .find(Boolean) || null
-        );
+        return findTmdbKey(config);
     }
 
     // ===== TRAILER ENDPOINT =====

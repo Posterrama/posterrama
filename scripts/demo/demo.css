@@ -1,0 +1,37 @@
+/* The line that says that this is a demo; everything else looks like the real admin */
+.demo-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 14px;
+    padding: 9px var(--side);
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--soft);
+    font-size: 14px;
+    text-align: center;
+}
+
+.demo-line b {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.demo-line a {
+    color: var(--glow);
+}
+
+/* That line takes some of the height that the preview counts on */
+@media (width > 720px) {
+    .look-preview {
+        height: calc(100dvh - 132px);
+    }
+}
+
+@media (width <= 720px) {
+    .demo-line {
+        gap: 2px 10px;
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+}

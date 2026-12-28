@@ -22,7 +22,7 @@ graph TB
  A3[External APIs]
  end
 
- subgraph "Application Layer - server.js (7,666 lines)"
+ subgraph "Application Layer - server.js"
  B1[Express Server]
  B2[WebSocket Hub]
  B3[Session Manager]
@@ -284,7 +284,7 @@ Layered view of the codebase structure:
 ```mermaid
 graph TB
  subgraph "Layer 0: Core Server"
- L0[server.js<br/>7,666 lines<br/>~25% of codebase]
+ L0[server.js]
  end
 
  subgraph "Layer 1: Routes (21 modules, ~13k lines, ~45%)"

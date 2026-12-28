@@ -122,6 +122,8 @@ describe('settings', () => {
             'burnInPrevention.elementCycling.fadeMs',
             'burnInPrevention.screenRefresh.intervalMs',
             'burnInPrevention.screenRefresh.durationMs',
+            'filmNight.evening.madeAt',
+            'filmNight.evening.begun',
             'mqtt.broker.tls',
             'mqtt.broker.passwordEnvVar',
             'mqtt.discovery.prefix',
@@ -430,6 +432,37 @@ describe('dialogs and text', () => {
         expect([...notes.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual([
             'https://example.test',
         ]);
+    });
+
+    test.each([
+        ['says which commands to run in a container', true],
+        ['has a button elsewhere', false],
+    ])('the page with updates %s', async (_, container) => {
+        const asked = server({
+            '/api/admin/update/status': { body: { phase: 'idle', isUpdating: false } },
+            '/api/admin/update-check': {
+                body: {
+                    currentVersion: '4.6.1',
+                    latestVersion: '4.7.0',
+                    hasUpdate: true,
+                    container,
+                },
+            },
+            '/api/admin/update/backups': { body: [] },
+        });
+        const root = document.createElement('main');
+        await page.show(root, { go() {}, title() {}, version: '4.6.1' }, ['updates']);
+        await flush();
+        const text = root.textContent;
+        expect(text).toContain('Version 4.7.0');
+        const install = [...root.querySelectorAll('button')].find(one =>
+            one.textContent.includes('Install')
+        );
+        expect(!!install).toBe(!container);
+        expect(text.includes('docker compose pull\ndocker compose up -d')).toBe(container);
+        // Going back to a copy is not possible in a container either
+        expect(text.includes('Earlier versions')).toBe(!container);
+        expect(asked.mock.calls.some(([url]) => url.includes('backups'))).toBe(!container);
     });
 
     test('copying works without the clipboard API', async () => {

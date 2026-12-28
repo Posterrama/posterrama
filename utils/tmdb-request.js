@@ -22,7 +22,17 @@ function tmdbRequest(address, options) {
     ];
 }
 
+/** The key for trailers and streaming services: from the settings or the environment, or null */
+function findTmdbKey(config) {
+    const envVar = config.tmdbSource?.apiKeyEnvVar || config.tmdb?.apiKeyEnvVar || 'TMDB_API_KEY';
+    return (
+        [config.tmdbSource?.apiKey, config.tmdb?.apiKey, process.env[envVar]]
+            .map(key => (typeof key === 'string' ? key.trim() : ''))
+            .find(Boolean) || null
+    );
+}
+
 const KEY_REFUSED =
     'TMDB does not accept this key. Copy the API Key or the API Read Access Token from themoviedb.org, under Settings > API. A key of IMDb or OMDb does not work here.';
 
-module.exports = { tmdbRequest, KEY_REFUSED };
+module.exports = { tmdbRequest, findTmdbKey, KEY_REFUSED };

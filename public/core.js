@@ -46,8 +46,22 @@
         const config = await resp.json();
         // Turned another way: the page starts again, so nothing may go on with this answer
         if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        if (followFilmNight(config)) await new Promise(() => {});
         return config;
     };
+
+    // An evening of film night begins or ends: the page starts again, so that nothing of the
+    // evening stays in the settings of this screen, or the other way around. True when it does.
+    let filmNight; // Its id, '' without one, undefined until the first answer
+    function followFilmNight(config) {
+        const now = config?.filmNight?.evening || '';
+        const before = filmNight;
+        filmNight = now;
+        if (before === undefined || before === now || Core.isPreviewMode()) return false;
+        if (!/\/(cinema|wallart|screensaver)\b/.test(window.location.pathname)) return false;
+        window.location.replace(Core.buildUrlForMode(Core.getActiveMode(config)));
+        return true;
+    }
 
     // ----- Waiting for the server -----
     const WAITING_TEXT = 'Waiting for Posterrama';
@@ -850,6 +864,8 @@
             // Delay first tick to allow page to stabilize after navigation
             window.debugLog && window.debugLog('AUTO_EXIT_FIRST_TICK', { delayMs: 3000 });
             setTimeout(tick, 3000);
+            // The server says that something changed: not wait for the next time
+            Core.checkSettings = tick;
             window.__autoExitTimer = setInterval(() => {
                 const jitter = Math.floor(Math.random() * 1500);
                 setTimeout(tick, jitter);

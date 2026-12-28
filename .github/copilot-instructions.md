@@ -6,7 +6,7 @@ Posterrama (v3.0.x) is a Node.js/Express media server aggregation app. It unifie
 
 ### Core Structure
 
-- **Entry Point**: `server.js` (~7k lines) is the main orchestrator. It initializes the environment, validates config, and mounts routes.
+- **Entry Point**: `server.js` starts, connects and stops the parts. It initializes the environment, validates config, and mounts routes; the routes themselves live in `routes/`.
 - **Route Factories**: Routes in `routes/` are typically exported as **factory functions** that accept dependencies (e.g., `createMediaRouter(config, logger)`).
     - _Pattern_: `const createXRouter = require('./routes/x'); app.use('/path', createXRouter(deps));`
 - **Business Logic**:
@@ -44,7 +44,7 @@ Posterrama (v3.0.x) is a Node.js/Express media server aggregation app. It unifie
 
 - **Logging**: Always use `utils/logger.js` (`logger.info`, `logger.error`). Do not use `console.log`.
 - **HTTP Clients**: Use dedicated clients in `utils/` (`plex-http-client.js`, `jellyfin-http-client.js`) which handle retries and headers.
-- **API Docs**: Swagger/OpenAPI definitions are in `server.js` (JSDoc comments) and `swagger.js`.
+- **API Docs**: Swagger/OpenAPI definitions are JSDoc comments beside each route in `routes/`, and `swagger.js`. `FIRST` in `swagger.js` sets the order.
 
 ## Policy Addendum (2025-11-13)
 

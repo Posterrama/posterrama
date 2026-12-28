@@ -816,13 +816,15 @@ async function pruneLikelyDuplicates(
 
 // In-memory command queue
 const commandQueue = new Map(); // id -> [{id,type,payload,ts}]
+// A screen can stay away for months while a schedule keeps sending: only the last ones wait
+const MAX_WAITING_COMMANDS = 50;
 
 function queueCommand(id, cmd) {
     const list = commandQueue.get(id) || [];
     const cmdId = crypto.randomUUID();
     const entry = { id: cmdId, ...cmd, ts: Date.now() };
     list.push(entry);
-    commandQueue.set(id, list);
+    commandQueue.set(id, list.slice(-MAX_WAITING_COMMANDS));
     return entry;
 }
 

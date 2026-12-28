@@ -9,6 +9,7 @@ image_cache/
 screenshots/
 temp/
 cache/
+website/demo/
 
 # Config files
 .env

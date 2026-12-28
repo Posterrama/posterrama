@@ -191,27 +191,19 @@ requestAnimationFrame(tick);
 
 const wall = $('#preview');
 const screen = $('.screen', wall);
-let mode = 'cinema';
+const picture = $('.picture', screen);
+const lookPicker = $('#wall-look');
+const chosenIn = id => $('input:checked', $(id)).value;
 let turn = 0;
 let timer = 0;
 
-const image = (slug, className = '') => {
+const image = (src, className = '') => {
     const img = new Image();
-    img.src = `posters/${slug}.webp`;
+    img.src = `${src}.webp`;
     img.alt = '';
     img.className = className;
     return img;
 };
-
-function layer(className) {
-    const el = document.createElement('div');
-    el.className = `layer ${className}`;
-    screen.append(el);
-    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
-    const old = $$('.layer', screen).slice(0, -1);
-    setTimeout(() => old.forEach(o => o.remove()), 1500);
-    return el;
-}
 
 const text = (tag, value) => {
     const el = document.createElement(tag);
@@ -219,42 +211,78 @@ const text = (tag, value) => {
     return el;
 };
 
-const HEADERS = ['Now showing', 'Coming soon', 'Late night feature', 'Certified classic'];
+/** Put a new picture over the old one, as soon as it has loaded */
+function layer(className, ...content) {
+    const el = document.createElement('div');
+    el.className = `layer ${className}`;
+    el.append(...content);
+    picture.append(el);
+    const loading = $$('img', el).map(img => img.decode().catch(() => {}));
+    Promise.all(loading).then(() => {
+        const layers = $$('.layer', picture);
+        if (!layers.includes(el)) return;
+        void el.offsetWidth;
+        el.classList.add('on');
+        const old = layers.slice(0, layers.indexOf(el));
+        setTimeout(() => old.forEach(one => one.remove()), 1500);
+    });
+    return el;
+}
+
+// The pictures in img/looks come out of the real app: for each look two titles that are showing
+// now and two that are coming, on a portrait and on a landscape screen
+const LOOKS = {
+    classic: ['the-last-lighthouse', 'cold-harvest', 'fathom', 'glasshouse'],
+    noir: ['moth', 'the-understudy', 'night-bus', 'static'],
+    neon: ['down-the-well', 'night-bus', 'static', 'orbit-nine'],
+    vintage: ['salt', 'the-understudy', 'two-minutes-to-dawn', 'red-kites'],
+    minimal: ['glasshouse', 'red-kites', 'paper-tigers', 'the-cartographer'],
+    projector: ['static', 'two-minutes-to-dawn', 'cold-harvest', 'moth'],
+    blockbuster: ['avalanche', 'paper-tigers', 'orbit-nine', 'two-minutes-to-dawn'],
+    artdeco: ['the-understudy', 'moth', 'salt', 'the-last-lighthouse'],
+    drivein: ['night-bus', 'orbit-nine', 'paper-tigers', 'down-the-well'],
+    premium: ['orbit-nine', 'fathom', 'the-last-lighthouse', 'glasshouse'],
+    indie: ['the-cartographer', 'glasshouse', 'red-kites', 'cold-harvest'],
+    home: ['red-kites', 'the-last-lighthouse', 'down-the-well', 'fathom'],
+};
+const SOON = { fathom: '14 February', 'red-kites': '2 April', 'orbit-nine': '21 May' };
+const bySlug = slug => POSTERS.find(poster => poster.slug === slug);
+
+// Each returns how long it stays, and the title when there is one
 const show = {
-    cinema() {
-        const poster = POSTERS[turn % POSTERS.length];
-        const el = layer('s-cinema');
-        el.style.setProperty('--c', poster.color);
-        el.append(
-            text('strong', HEADERS[turn % HEADERS.length]),
-            image(poster.slug),
-            text('span', `${poster.year}  ${poster.runtime}  ${poster.genre}`)
-        );
+    cinema({ soon, tall }) {
+        const second = turn % 2;
+        const poster = bySlug(LOOKS[lookPicker.value][(soon ? 2 : 0) + second]);
+        const name = [lookPicker.value, !tall && 'wide', soon && 'soon', second && '2'];
+        layer('s-cinema', image(`img/looks/${name.filter(Boolean).join('-')}`));
         glow(poster.color);
-        return 4800;
+        return [5200, poster];
     },
-    wallart() {
-        let grid = $('.s-wallart', screen);
-        if (!grid) {
-            grid = layer('s-wallart');
-            for (let i = 0; i < 24; i++) {
+    wallart({ tall }) {
+        const [columns, rows] = tall ? [4, 5] : [8, 3];
+        const count = columns * rows;
+        // The newest layer: an older one can still be fading out
+        const grid = $('.layer:last-child', picture);
+        if (!grid?.matches('.s-wallart') || grid.childElementCount !== count) {
+            const cells = Array.from({ length: count }, (_, i) => {
                 const cell = document.createElement('div');
-                cell.append(image(POSTERS[(i * 5 + (i >> 3) * 3) % POSTERS.length].slug));
-                grid.append(cell);
-            }
+                const at = (i % columns) * 5 + Math.floor(i / columns) * 9;
+                cell.append(image(`posters/${POSTERS[at % POSTERS.length].slug}`));
+                return cell;
+            });
+            layer(`s-wallart ${tall ? 'tall' : ''}`, ...cells);
             glow('#ffb27a');
-            return 900;
+            return [1600];
         }
-        const at = Math.floor(Math.random() * 24);
+        const at = Math.floor(Math.random() * count);
         const cell = grid.children[at];
         const front = cell.lastElementChild;
         // Never the same film twice in a row, a column or on a corner
-        const near = [-9, -8, -7, -2, -1, 0, 1, 2, 7, 8, 9].map(
-            d => grid.children[at + d]?.lastElementChild.src
-        );
-        const free = POSTERS.filter(p => !near.some(src => src?.endsWith(`/${p.slug}.webp`)));
+        const near = [-1, 0, 1].flatMap(row => [-2, -1, 0, 1, 2].map(d => at + row * columns + d));
+        const taken = near.map(one => grid.children[one]?.lastElementChild.src);
+        const free = POSTERS.filter(p => !taken.some(src => src?.endsWith(`/${p.slug}.webp`)));
         const poster = free[Math.floor(Math.random() * free.length)];
-        const back = image(poster.slug, 'back');
+        const back = image(`posters/${poster.slug}`, 'back');
         cell.append(back);
         back.decode()
             .catch(() => {})
@@ -265,43 +293,115 @@ const show = {
                 setTimeout(() => front.remove(), 1100);
             });
         if (turn % 4 === 0) glow(poster.color);
-        return 520;
+        return [520];
     },
-    screensaver() {
-        const wides = POSTERS.filter(p => p.wide);
+    screensaver({ soon, tall }) {
+        const wides = soon ? Object.keys(SOON).map(bySlug) : POSTERS.filter(p => p.wide);
         const poster = wides[turn % wides.length];
-        const el = layer('s-sleep');
+        const about = soon
+            ? `Coming soon · ${SOON[poster.slug]}`
+            : `${poster.year}, ${poster.genre.toLowerCase()}`;
         const title = document.createElement('p');
-        title.append(text('b', poster.title), `${poster.year}, ${poster.genre.toLowerCase()}`);
-        el.append(
-            image(`${poster.slug}-wide`, 'art'),
-            image(poster.slug, 'poster'),
+        title.append(text('b', poster.title), about);
+        layer(
+            `s-sleep ${tall ? 'tall' : ''}`,
+            image(`posters/${poster.slug}-wide`, 'art'),
+            image(`posters/${poster.slug}`, 'poster'),
             title,
             text('time', clock())
         );
         glow(poster.color);
-        return 6500;
+        return [6500, poster];
     },
 };
 
+const isFull = () => (document.fullscreenElement || document.webkitFullscreenElement) === screen;
+
 function play() {
     clearTimeout(timer);
-    const wait = show[mode]();
+    const mode = chosenIn('#pick-mode');
+    const soon = mode !== 'wallart' && chosenIn('#pick-programme') === 'soon';
+    // In full screen, this display is the screen on the wall
+    const tall = isFull()
+        ? window.innerHeight > window.innerWidth
+        : chosenIn('#pick-screen') === 'portrait';
+    picture.classList.toggle('tall', tall);
+    const [wait, poster] = show[mode]({ soon, tall });
     turn++;
+    const look = mode === 'cinema' ? `, look ${lookPicker.selectedOptions[0].text}` : '';
+    const title = poster ? `. ${soon ? 'Coming soon' : 'Now showing'}: ${poster.title}` : '';
+    picture.setAttribute(
+        'aria-label',
+        `A ${tall ? 'portrait' : 'landscape'} screen on a wall. Mode ${mode}${look}${title}`
+    );
     if (!still.matches) timer = setTimeout(play, wait);
 }
 
-$('#pick-mode').addEventListener('change', e => {
-    mode = e.target.value;
-    wall.classList.toggle('wide-screen', mode !== 'cinema');
+/** Only offer what does something in this mode */
+function offer() {
+    const mode = chosenIn('#pick-mode');
+    $('#pick-programme').hidden = mode === 'wallart';
+    $('#pick-look').hidden = mode !== 'cinema';
+}
+
+function choose() {
+    offer();
+    turn = 0;
     play();
-});
+}
+
+for (const id of ['#pick-mode', '#pick-programme', '#pick-look', '#pick-screen'])
+    $(id).addEventListener('change', choose);
+for (const step of $$('.step'))
+    step.addEventListener('click', () => {
+        const count = lookPicker.length;
+        lookPicker.selectedIndex = (lookPicker.selectedIndex + Number(step.value) + count) % count;
+        choose();
+    });
 $('#pick-wall').addEventListener('change', e => wall.style.setProperty('--wall', e.target.value));
 $('#lights').addEventListener('click', e => {
     const dark = wall.classList.toggle('dark');
     e.currentTarget.textContent = dark ? 'Lights on' : 'Lights off';
 });
-$('#lights').removeAttribute('aria-pressed');
+
+const askFull = screen.requestFullscreen || screen.webkitRequestFullscreen;
+const full = $('#full');
+let idle = 0;
+/** Hide the pointer and the button while nobody touches anything */
+function wake() {
+    clearTimeout(idle);
+    screen.classList.remove('idle');
+    if (isFull()) idle = setTimeout(() => screen.classList.add('idle'), 2500);
+}
+// An iPhone cannot do this
+full.hidden = !askFull || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+full.addEventListener('click', async () => {
+    try {
+        await askFull.call(screen);
+    } catch (_) {
+        full.hidden = true;
+    }
+});
+const leaveFull = () => (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+$('.leave', screen).addEventListener('click', leaveFull);
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && isFull()) leaveFull();
+});
+screen.addEventListener('pointermove', wake);
+screen.addEventListener('pointerdown', wake);
+for (const name of ['fullscreenchange', 'webkitfullscreenchange'])
+    document.addEventListener(name, () => {
+        wake();
+        play();
+        if (!isFull()) full.focus({ preventScroll: true });
+    });
+window.addEventListener('resize', () => {
+    // The display itself was turned
+    if (isFull() && picture.matches('.tall') !== window.innerHeight > window.innerWidth) play();
+});
+
+// A browser can remember what was chosen before
+offer();
 new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting) play();
     else clearTimeout(timer);
@@ -380,22 +480,23 @@ window.addEventListener('scroll', sweep, { passive: true });
 window.addEventListener('resize', sweep);
 sweep();
 
-/* Clock on the screensaver, and the copy button */
+/* Clock on the screensaver, and the copy buttons */
 
 const time = $('time', onSleep);
 const setTime = () => (time.textContent = clock());
 setTime();
 setInterval(setTime, 5000);
 
-$('#copy').addEventListener('click', async e => {
-    const button = e.currentTarget;
-    const code = $('#command');
-    try {
-        await navigator.clipboard.writeText(code.textContent);
-        button.textContent = 'Copied';
-    } catch (_) {
-        window.getSelection().selectAllChildren(code);
-        button.textContent = 'Selected';
-    }
-    setTimeout(() => (button.textContent = 'Copy'), 2200);
-});
+for (const command of $$('.command')) {
+    $('button', command).addEventListener('click', async ({ currentTarget: button }) => {
+        const code = $('code', command);
+        try {
+            await navigator.clipboard.writeText(code.textContent);
+            button.textContent = 'Copied';
+        } catch (_) {
+            window.getSelection().selectAllChildren(code);
+            button.textContent = 'Selected';
+        }
+        setTimeout(() => (button.textContent = 'Copy'), 2200);
+    });
+}

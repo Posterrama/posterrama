@@ -85,7 +85,7 @@ function open({ storage = {}, search = '' } = {}) {
             '/image': {},
             sessions: { sessions },
             '/api/devices/check': { isRegistered: true, deviceId: 'd1' },
-            '/api/devices/heartbeat': { commandsQueued: [] },
+            '/api/devices/heartbeat': { queuedCommands: [] },
         };
         const key = Object.keys(replies).find(k => String(url).includes(k));
         return {

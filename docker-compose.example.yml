@@ -1,8 +1,14 @@
-# Copy this file to docker-compose.yml and run: docker compose up -d --build
+# Save this file as docker-compose.yml in a folder named posterrama, and run in that folder:
+#   docker compose up -d
+# Update:
+#   docker compose pull && docker compose up -d
 services:
     posterrama:
-        build: .
-        image: posterrama
+        image: ghcr.io/posterrama/posterrama:latest
+        # To stay on one version, or go back to one, name it instead of "latest", such as 4.7.0.
+        # To build the image yourself, see "Docker" in the README. Put a # before the line with
+        # "image" and remove the one before this line:
+        # build: .
         container_name: posterrama
         # Fixed, so that Home Assistant keeps recognising this Posterrama after an update
         hostname: posterrama

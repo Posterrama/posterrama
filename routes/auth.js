@@ -19,6 +19,15 @@ const logger = require('../utils/logger');
 const { createSessionUser } = require('../middleware/password-session');
 
 /**
+ * Store a login before the browser gets its answer. Otherwise the answer leaves first, and a quick
+ * browser asks for the next page before the login exists.
+ */
+const saveSession = req =>
+    new Promise((resolve, reject) =>
+        req.session.save(err => (err ? reject(err) : resolve(undefined)))
+    );
+
+/**
  * @typedef {Object} SessionData
  * @property {{username: string}} [user] - Authenticated user object
  * @property {boolean} [twoFactorPassed] - Whether 2FA has been completed
@@ -454,6 +463,7 @@ module.exports = function createAuthRouter({
                     // Set a temporary flag in the session.
                     req.session.tfa_required = true;
                     req.session.tfa_user = { username: username }; // Store user info temporarily
+                    await saveSession(req);
                     if (isDebug)
                         logger.debug(
                             `[Admin Login] Credentials valid for "${username}". Requires 2FA verification.`
@@ -472,12 +482,18 @@ module.exports = function createAuthRouter({
                         `[Auto-Register] Saving auto-register data before session regeneration: ${JSON.stringify(pendingAutoRegister)}`
                     );
 
-                    return req.session.regenerate(err => {
+                    return req.session.regenerate(async err => {
                         if (err) {
                             logger.error('[Admin Login] Error regenerating session:', err);
                             return res.status(500).json({ error: 'Internal server error.' });
                         }
                         req.session.user = createSessionUser(username);
+                        try {
+                            await saveSession(req);
+                        } catch (error) {
+                            logger.error('[Admin Login] Could not save the login:', error);
+                            return res.status(500).json({ error: 'Internal server error.' });
+                        }
                         if (isDebug)
                             logger.debug(`[Admin Login] Login successful for user "${username}".`);
 
@@ -636,6 +652,7 @@ module.exports = function createAuthRouter({
                 // Clean up any 2FA flags on the fresh session
                 delete req.session.tfa_required;
                 delete req.session.tfa_user;
+                await saveSession(req);
                 if (isDebug)
                     logger.debug(
                         `[Admin 2FA Verify] 2FA verification successful for user "${username}".`

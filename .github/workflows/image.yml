@@ -1,0 +1,184 @@
+name: Docker image
+
+# Publishes ghcr.io/posterrama/posterrama for a release. Start it by hand for a release that has no image
+# yet, or as a dry run to see whether an image builds and passes its checks.
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Tag of a published release, such as v4.6.1'
+                required: true
+                type: string
+            dry_run:
+                description: 'Dry run: only build and check, publish nothing'
+                type: boolean
+                default: true
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        # Named, so that a failure halfway a pipe counts too
+        shell: bash
+
+env:
+    IMAGE: ghcr.io/posterrama/posterrama
+
+jobs:
+    version:
+        name: Version
+        if: github.repository == 'Posterrama/posterrama'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            tag: ${{ steps.version.outputs.tag }}
+            version: ${{ steps.version.outputs.version }}
+            publish: ${{ github.event_name == 'release' || !inputs.dry_run }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Look up the release
+              id: version
+              env:
+                  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                      echo "::error::The tag of a release looks like v4.6.1"
+                      exit 1
+                  fi
+                  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+                  tags=$(node .github/scripts/image-tags.js "$TAG" < releases.json)
+                  echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+                  echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+                  echo "Tags for $TAG:" $tags >> "$GITHUB_STEP_SUMMARY"
+
+    build:
+        name: Build and check (${{ matrix.arch }})
+        needs: version
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 30
+        strategy:
+            matrix:
+                include:
+                    - arch: amd64
+                      runner: ubuntu-latest
+                    - arch: arm64
+                      runner: ubuntu-24.04-arm
+        env:
+            ARCH: ${{ matrix.arch }}
+            VERSION: ${{ needs.version.outputs.version }}
+        steps:
+            # The checks as they are now, also for an older release
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/checkout@v7
+              with:
+                  ref: refs/tags/${{ needs.version.outputs.tag }}
+                  path: source
+                  persist-credentials: false
+            - name: Build
+              run: |
+                  docker build --pull --provenance=false --tag "posterrama:$ARCH" \
+                      --label org.opencontainers.image.title=Posterrama \
+                      --label "org.opencontainers.image.description=Turn any screen into a movie poster" \
+                      --label org.opencontainers.image.url=https://posterrama.app \
+                      --label org.opencontainers.image.source=https://github.com/Posterrama/posterrama \
+                      --label org.opencontainers.image.licenses=GPL-3.0-or-later \
+                      --label "org.opencontainers.image.version=$VERSION" \
+                      --label "org.opencontainers.image.revision=$(git -C source rev-parse HEAD)" \
+                      --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                      source
+            - name: Check
+              run: bash __tests__/docker/check-image.sh "posterrama:$ARCH" "$VERSION"
+            # What was checked is what gets published: nothing is built again
+            - name: Save
+              if: needs.version.outputs.publish == 'true'
+              run: docker save "posterrama:$ARCH" | gzip -1 > "image-$ARCH.tar.gz"
+            - uses: actions/upload-artifact@v7
+              if: needs.version.outputs.publish == 'true'
+              with:
+                  name: image-${{ matrix.arch }}
+                  path: image-${{ matrix.arch }}.tar.gz
+                  compression-level: 0
+                  retention-days: 1
+                  if-no-files-found: error
+
+    publish:
+        name: Publish
+        # Only after both images passed
+        needs: [version, build]
+        if: needs.version.outputs.publish == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        # Two releases shortly after each other must not move the tags at the same time
+        concurrency:
+            group: publish-image
+            cancel-in-progress: false
+        permissions:
+            contents: read
+            packages: write
+            # For the proof of where the image was built
+            id-token: write
+            attestations: write
+        env:
+            TAG: ${{ needs.version.outputs.tag }}
+            VERSION: ${{ needs.version.outputs.version }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@v8
+              with:
+                  pattern: image-*
+                  path: images
+                  merge-multiple: true
+            - name: Log in
+              env:
+                  TOKEN: ${{ github.token }}
+              run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+            - name: Upload both images under one version
+              id: image
+              run: |
+                  for arch in amd64 arm64; do
+                      docker load --input "images/image-$arch.tar.gz"
+                      docker tag "posterrama:$arch" "$IMAGE:$VERSION-$arch"
+                      docker push "$IMAGE:$VERSION-$arch"
+                  done
+                  docker buildx imagetools create --tag "$IMAGE:$VERSION" \
+                      --annotation "index:org.opencontainers.image.description=Turn any screen into a movie poster" \
+                      --annotation index:org.opencontainers.image.source=https://github.com/Posterrama/posterrama \
+                      --annotation index:org.opencontainers.image.licenses=GPL-3.0-or-later \
+                      "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+                  platforms=$(docker buildx imagetools inspect --raw "$IMAGE:$VERSION" |
+                      jq -r '[.manifests[].platform | .os + "/" + .architecture] | sort | join(" ")')
+                  test "$platforms" = "linux/amd64 linux/arm64"
+                  digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:$VERSION" | jq -r .digest)
+                  [[ "$digest" == sha256:* ]]
+                  echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            - name: Move the other tags
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  DIGEST: ${{ steps.image.outputs.digest }}
+              run: |
+                  # Asked again: another release may have come out while this one was built
+                  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+                  node .github/scripts/image-tags.js "$TAG" < releases.json > tags
+                  while read -r tag; do
+                      docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
+                      echo "- \`$IMAGE:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+                  done < tags
+            - name: Everybody can download it
+              run: |
+                  docker logout ghcr.io
+                  docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null ||
+                      echo "::warning::The package is still private. Make it public in its settings on GitHub."
+            - uses: actions/attest@v4
+              with:
+                  subject-name: ${{ env.IMAGE }}
+                  subject-digest: ${{ steps.image.outputs.digest }}
