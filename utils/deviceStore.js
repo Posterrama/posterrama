@@ -449,7 +449,8 @@ function claimAgain(all, { code, token, ids, hardwareId, address }) {
     return { device, secret: earlier.secret };
 }
 
-async function claimLocked(all, { code, token, name, location, ids, hardwareId, address }) {
+async function claimLocked(all, /** @type {any} */ claim) {
+    const { code, token, name, location, ids, hardwareId, address } = claim;
     const now = Date.now();
     const idx = all.findIndex(d => d.pairing && String(d.pairing.code) === code);
     if (idx === -1) return claimAgain(all, { code, token, ids, hardwareId, address });
