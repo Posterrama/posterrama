@@ -1033,191 +1033,129 @@ fieldset input:focus-visible + i {
     text-transform: uppercase;
 }
 
-/* Film night: the light in the room goes down with the evening */
+/* Film night: a ticket for your own cinema. The stub is almost torn off */
 
-.evening {
-    --room: #a8937c;
-    --lit: #ffd9a0;
-    --on: 1;
+.night-out {
+    --space: #1b0f45;
+    --hole: 1.1rem;
+    margin-top: clamp(4.5rem, 12vh, 7rem);
+    padding: 0 var(--edge);
+    scroll-margin-top: 22vh;
+}
+
+.ticket {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
-    align-items: center;
-    column-gap: clamp(2rem, 5vw, 6rem);
-    min-height: max(35rem, 90vh);
-    min-height: max(35rem, 90svh);
-    margin-top: clamp(5rem, 14vh, 9rem);
-    padding-right: var(--edge);
-    scroll-margin-top: 5vh;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    max-width: 72rem;
+    min-height: 21rem;
+    margin: auto;
+    transform: rotate(-1.6deg);
+    filter: drop-shadow(0 1.6rem 2.4rem rgb(91 69 200 / 0.38));
 }
 
-.evening[data-step='coming'] {
-    --room: #6b5b4a;
-    --lit: #6fc4c9;
+/* Half a round hole in each of the two corners at the fold */
+.ticket-main,
+.ticket-stub {
+    --cut: transparent var(--hole), #000 calc(var(--hole) + 0.5px);
+    -webkit-mask:
+        radial-gradient(circle at var(--fold) 0, var(--cut)) 0 0 / 100% 51% no-repeat,
+        radial-gradient(circle at var(--fold) 100%, var(--cut)) 0 100% / 100% 51% no-repeat;
+    mask:
+        radial-gradient(circle at var(--fold) 0, var(--cut)) 0 0 / 100% 51% no-repeat,
+        radial-gradient(circle at var(--fold) 100%, var(--cut)) 0 100% / 100% 51% no-repeat;
 }
 
-.evening[data-step='before'] {
-    --room: #2b2038;
-    --lit: #8a63e8;
+.ticket-main {
+    --fold: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 2rem 2.6rem 2rem clamp(20rem, 45%, 24rem);
+    border-radius: 0.8rem 0 0 0.8rem;
+    background:
+        linear-gradient(90deg, transparent 18rem, var(--space) 26rem),
+        var(--space) url('img/ticket.webp') -11rem 46% / auto 122% no-repeat;
 }
 
-.evening[data-step='film'] {
-    --room: #120c1e;
-    --lit: #5b45c8;
+.ticket h2 {
+    font-size: clamp(3.6rem, 5.1vw, 4.8rem);
 }
 
-/* The lights go up a little for the break */
-.evening[data-step='paused'] {
-    --room: #33203f;
-    --lit: #a65fd0;
-}
-
-.evening[data-step='after'] {
-    --room: #2a1a30;
-    --lit: #ff5c97;
-}
-
-.evening[data-step='night'] {
-    --room: #08080b;
-    --on: 0;
-}
-
-.foyer {
-    order: -1;
-    align-self: stretch;
-    container-type: size;
-    position: relative;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    border-radius: 0 0.75rem 0.75rem 0;
-    background: var(--room);
-    transition: background 1.6s;
-}
-
-.foyer-screen {
-    --h: min(74cqh, 150cqw);
-    position: relative;
-    margin-bottom: 13cqh;
-    height: var(--h);
-    aspect-ratio: 9 / 16;
-    border-radius: 0.35rem;
-    background: #020202;
-    box-shadow:
-        0 0 0 0.45rem #17161a,
-        0 0 0 calc(0.45rem + 1px) rgb(255 255 255 / 0.12),
-        0 1.4rem 2.6rem 0.4rem rgb(0 0 0 / 0.45);
-}
-
-.foyer::before {
-    content: '';
-    position: absolute;
-    inset: -20% -10% 0;
-    background: radial-gradient(closest-side, var(--lit), transparent);
-    opacity: calc(var(--on) * 0.42);
-    transition: opacity 1.6s;
-}
-
-/* The front row, against the light */
-.seats {
-    position: absolute;
-    inset: auto 0 0;
-    width: 100%;
-    height: 19cqh;
-    fill: #050406;
-}
-
-.foyer-screen img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    opacity: 0;
-    transition: opacity 1.2s;
-}
-
-.foyer-screen img.on {
-    opacity: 1;
-}
-
-.evening h2 {
-    font-size: clamp(3rem, min(5.4vw, 10.5vh), 6rem);
-}
-
-.evening-copy > p {
-    margin-top: 1.1rem;
-    color: var(--soft);
+.ticket-main p {
+    max-width: 25rem;
+    margin-top: 1rem;
+    color: #dcd3f0;
+    line-height: 1.45;
     text-wrap: pretty;
 }
 
-.evening ol {
-    position: relative;
-    margin-top: clamp(1rem, 3vh, 2rem);
-    padding: 0;
-    list-style: none;
+.ticket-stub {
+    --fold: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.6rem 1.7rem 1.5rem 2rem;
+    border-left: 3px dashed var(--space);
+    border-radius: 0 0.8rem 0.8rem 0;
+    background: #ffcf5a;
+    color: #241246;
+    transform-origin: 0 100%;
+    transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.5, 1);
 }
 
-.evening button {
-    display: grid;
-    grid-template-columns: 4.4rem minmax(0, 1fr);
-    grid-template-rows: auto 0fr;
-    align-items: baseline;
-    width: 100%;
-    padding: clamp(0.2rem, 0.75vh, 0.5rem) 0;
-    border: 0;
-    background: none;
-    color: var(--soft);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition:
-        grid-template-rows 0.5s cubic-bezier(0.16, 1, 0.3, 1),
-        color 0.4s;
+.ticket:hover .ticket-stub {
+    transform: translateX(0.3rem) rotate(2.6deg);
 }
 
-.evening button :is(time, b) {
-    font: 400 1.75rem/1.1 var(--display);
+/* Less room: the planet moves out of the way of the words */
+@media (max-width: 1180px) {
+    .ticket {
+        grid-template-columns: minmax(0, 1fr) 17rem;
+    }
+
+    .ticket-main {
+        padding: 2rem 1.4rem 2rem 15.4rem;
+        background:
+            linear-gradient(90deg, transparent 11.5rem, var(--space) 20rem),
+            var(--space) url('img/ticket.webp') -17.5rem 46% / auto 122% no-repeat;
+    }
+
+    .ticket h2 {
+        font-size: 3.6rem;
+    }
 }
 
-.evening button b {
+.ticket-stub h3 {
+    font: 400 2.6rem/1 var(--display);
     text-transform: uppercase;
 }
 
-.evening button time {
-    font-variant-numeric: tabular-nums;
-    opacity: 0.75;
+.ticket-stub dl {
+    display: grid;
+    gap: 0.35rem;
 }
 
-.evening button span {
-    grid-column: 2;
-    min-height: 0;
-    overflow: hidden;
+.ticket-stub dl div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid rgb(36 18 70 / 0.25);
+}
+
+.ticket-stub dt {
     font-size: 1rem;
-    line-height: 1.45;
-    opacity: 0;
-    transition: opacity 0.4s;
 }
 
-.evening button.over {
-    color: rgb(195 187 173 / 0.6);
+.ticket-stub dd {
+    margin: 0;
+    font: 400 1.55rem/1 var(--display);
 }
 
-.evening button:hover {
-    color: var(--ivory);
-}
-
-.evening button[aria-pressed='true'] {
-    grid-template-rows: auto 1fr;
-    color: var(--ivory);
-}
-
-.evening button[aria-pressed='true'] time {
-    color: #ffd23c;
-    opacity: 1;
-}
-
-.evening button[aria-pressed='true'] span {
-    opacity: 1;
+.ticket-stub p {
+    font: 400 1.3rem/1 var(--display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 /* The desk: the admin page, by day and by night */
@@ -1711,49 +1649,52 @@ footer {
         justify-self: start;
     }
 
-    .evening {
+    /* The ticket stands up, with the stub below */
+    .ticket {
         grid-template-columns: minmax(0, 1fr);
-        min-height: 0;
-        padding: 0;
-        row-gap: 1.6rem;
+        max-width: 23rem;
+        transform: rotate(-1deg);
     }
 
-    .evening-copy {
-        display: contents;
+    .ticket-main,
+    .ticket-stub {
+        -webkit-mask:
+            radial-gradient(circle at 0 var(--fold), var(--cut)) 0 0 / 51% 100% no-repeat,
+            radial-gradient(circle at 100% var(--fold), var(--cut)) 100% 0 / 51% 100% no-repeat;
+        mask:
+            radial-gradient(circle at 0 var(--fold), var(--cut)) 0 0 / 51% 100% no-repeat,
+            radial-gradient(circle at 100% var(--fold), var(--cut)) 100% 0 / 51% 100% no-repeat;
     }
 
-    .evening-copy > * {
-        margin-inline: var(--edge);
+    .ticket-main {
+        justify-content: flex-end;
+        min-height: 18.5rem;
+        padding: 1.4rem 1.5rem;
+        border-radius: 0.8rem 0.8rem 0 0;
+        background:
+            linear-gradient(transparent 5rem, var(--space) 11.5rem),
+            var(--space) url('img/ticket.webp') 50% -2.2rem / auto 15.5rem no-repeat;
     }
 
-    .evening-copy > p {
-        margin-top: -0.6rem;
+    .ticket h2 {
+        font-size: 3.4rem;
     }
 
-    /* The words first, then the screen, then the evening itself */
-    .foyer {
-        order: 1;
-        height: 46svh;
-        border-radius: 0;
+    .ticket-main p {
+        margin-top: 0.7rem;
     }
 
-    .foyer-screen {
-        --h: 78cqh;
-        margin-bottom: 14cqh;
+    .ticket-stub {
+        gap: 0.8rem;
+        padding: 1.2rem 1.5rem;
+        border-top: 3px dashed var(--space);
+        border-left: 0;
+        border-radius: 0 0 0.8rem 0.8rem;
+        transform-origin: 0 0;
     }
 
-    .seats {
-        height: 13cqh;
-    }
-
-    .evening ol {
-        order: 2;
-        margin-top: 0;
-    }
-
-    .evening button {
-        min-height: 2.75rem;
-        align-content: center;
+    .ticket:hover .ticket-stub {
+        transform: rotate(1.4deg);
     }
 
     .notes {

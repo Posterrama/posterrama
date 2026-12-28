@@ -407,55 +407,6 @@ new IntersectionObserver(([entry]) => {
     else clearTimeout(timer);
 }).observe(wall);
 
-/* Film night: the evening goes by in half a minute, until somebody chooses a moment */
-
-const evening = $('#film-night');
-const moments = $$('button', evening);
-const foyer = $('.foyer-screen', evening);
-let moment = 0;
-let eveningTimer = 0;
-let isHeld = still.matches;
-
-function showMoment(next) {
-    moment = next;
-    const button = moments[moment];
-    const step = button.value;
-    evening.dataset.step = step;
-    moments.forEach((one, i) => {
-        one.setAttribute('aria-pressed', String(i === moment));
-        one.classList.toggle('over', i < moment);
-    });
-    for (const img of $$('img', foyer)) img.classList.toggle('on', img.dataset.step === step);
-    const words = `${$('time', button).textContent}: ${$('b', button).textContent}`;
-    foyer.setAttribute('aria-label', `A portrait screen on a wall at ${words}`);
-}
-
-function goOn() {
-    clearTimeout(eveningTimer);
-    if (isHeld) return;
-    eveningTimer = setTimeout(() => {
-        showMoment((moment + 1) % moments.length);
-        goOn();
-    }, 4200);
-}
-
-moments.forEach((button, i) =>
-    button.addEventListener('click', () => {
-        isHeld = true;
-        clearTimeout(eveningTimer);
-        showMoment(i);
-    })
-);
-// Without movement: the moment that says most
-showMoment(still.matches ? 3 : 0);
-new IntersectionObserver(
-    ([entry]) => {
-        if (entry.isIntersecting) goOn();
-        else clearTimeout(eveningTimer);
-    },
-    { threshold: 0.35 }
-).observe(evening);
-
 /* The desk: a line between day and night, that follows the scroll until someone takes hold of it */
 
 const desk = $('.stage');

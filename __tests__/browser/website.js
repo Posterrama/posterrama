@@ -223,50 +223,38 @@ test('the admin page can be tried from here, also straight from the menu', async
     await page.close();
 });
 
-for (const [width, height] of SIZES) {
-    test(`an evening of film night in a window of ${width} by ${height}`, async () => {
+for (const [width, height] of [...SIZES, [1024, 768], [900, 700]]) {
+    test(`the ticket for film night fits in a window of ${width} by ${height}`, async () => {
         const { page, problems } = await openSite(width, height);
-        await page.$eval('#film-night', part => part.scrollIntoView({ behavior: 'instant' }));
-        const steps = await page.$$eval('#film-night button', all => all.map(one => one.value));
-        assert.equal(steps.length, 7);
-        for (const step of steps) {
-            await page.$eval(`#film-night [value="${step}"]`, one => one.click());
-            const seen = await page.evaluate(() => {
-                const all = selector => [...document.querySelectorAll(`#film-night ${selector}`)];
-                const box = all('.foyer-screen')[0].getBoundingClientRect();
-                return {
-                    pressed: all('[aria-pressed="true"]').map(one => one.value),
-                    pictures: all('img.on').map(one => one.dataset.step),
-                    shape: box.width / box.height,
-                    fits: box.height < window.innerHeight,
-                    sideways: document.documentElement.scrollWidth > window.innerWidth,
-                };
-            });
-            assert.deepEqual(seen.pressed, [step]);
-            // At night the screen is dark
-            assert.deepEqual(seen.pictures, step === 'night' ? [] : [step]);
-            assert.ok(Math.abs(seen.shape - 9 / 16) < 0.02, `a shape of ${seen.shape}`);
-            assert.ok(seen.fits && !seen.sideways, step);
-        }
+        await page.evaluate(() =>
+            /** @type {any} */ (document.querySelector('.bar [href="#film-night"]')).click()
+        );
+        await page.waitForFunction(() => {
+            const { top } = document.querySelector('.ticket').getBoundingClientRect();
+            return top >= 0 && top < window.innerHeight / 2;
+        });
+        const seen = await page.evaluate(() => {
+            const all = selector => [...document.querySelectorAll(`.ticket ${selector}`)];
+            const box = document.querySelector('.ticket').getBoundingClientRect();
+            const [main, stub] = all('.ticket-main, .ticket-stub');
+            return {
+                inside: box.left >= 0 && box.right <= window.innerWidth,
+                height: box.height,
+                cut: [main, stub].filter(one => one.scrollHeight > one.clientHeight + 1).length,
+                wide: [main, stub, ...all('dd')].filter(
+                    one => one.scrollWidth > one.clientWidth + 1
+                ).length,
+                sideways: document.documentElement.scrollWidth > window.innerWidth,
+            };
+        });
+        assert.ok(seen.inside && !seen.sideways);
+        assert.deepEqual([seen.cut, seen.wide], [0, 0]);
+        // Small on purpose: a part of the page, not a page of its own
+        assert.ok(seen.height < (width > 768 ? 460 : 640), `${seen.height} high`);
         assert.deepEqual(problems, []);
         await page.close();
     });
 }
-
-test('the evening goes by itself, until somebody chooses a moment', async () => {
-    const { page } = await openSite(1280, 720, { still: false });
-    await page.$eval('#film-night', part => part.scrollIntoView({ behavior: 'instant' }));
-    const now = () => page.$eval('#film-night', part => part.dataset.step);
-    assert.equal(await now(), 'day');
-    await page.waitForFunction(
-        () => /** @type {any} */ (document.querySelector('#film-night')).dataset.step === 'coming',
-        { timeout: 9000 }
-    );
-    await page.click('#film-night [value="film"]');
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    assert.equal(await now(), 'film');
-    await page.close();
-});
 
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
