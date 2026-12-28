@@ -86,7 +86,10 @@ async function createBackup(options = {}) {
     // Remove undefined fields for cleaner JSON
     if (meta.label === undefined) delete meta.label;
     if (meta.note === undefined) delete meta.note;
-    await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8');
+    await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2), {
+        encoding: 'utf8',
+        mode: FILE_MODE,
+    });
 
     // Audit log
     auditLog(
@@ -289,7 +292,10 @@ async function updateBackupMetadata(backupId, updates = {}) {
         }
     }
 
-    await fsp.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+    await fsp.writeFile(metaPath, JSON.stringify(meta, null, 2), {
+        encoding: 'utf8',
+        mode: FILE_MODE,
+    });
     return meta;
 }
 
