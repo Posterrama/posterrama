@@ -5,7 +5,7 @@
 services:
     posterrama:
         image: ghcr.io/posterrama/posterrama:latest
-        # To stay on one version, or go back to one, name it instead of "latest", such as 4.6.1.
+        # To stay on one version, or go back to one, name it instead of "latest", such as 4.7.0.
         # To build the image yourself, see "Docker" in the README. Put a # before the line with
         # "image" and remove the one before this line:
         # build: .
