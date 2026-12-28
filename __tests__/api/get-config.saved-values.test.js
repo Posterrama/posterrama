@@ -15,8 +15,6 @@ const NOT_PUBLIC = [
     'previewOrientation',
     'serverName',
     'serverPort',
-    'someInt',
-    'testKeyConfig',
 ];
 
 /** A valid value that differs from both the saved one and the default */

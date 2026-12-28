@@ -1582,11 +1582,6 @@
                     "enum": ["auto", "portrait", "portrait-flipped"],
                     "default": "auto",
                     "description": "Cinema mode orientation (auto = portrait, or force specific orientation)"
-                },
-                "selectedPreset": {
-                    "type": "string",
-                    "default": "",
-                    "description": "Last applied cinema preset (classicCinema, noir, neonNights, vintageTheater, modernMinimal, filmProjector, blockbuster, artDeco, driveIn, imaxPremium, indieFilm, homeTheater)"
                 }
             },
             "additionalProperties": false,
@@ -1662,8 +1657,7 @@
                     "textColor": "#ffffff",
                     "tonSurTonIntensity": 45,
                     "textEffect": "subtle"
-                },
-                "selectedPreset": ""
+                }
             }
         },
         "transitionEffect": {
@@ -2403,11 +2397,6 @@
             "minimum": 1,
             "maximum": 65535
         },
-        "plexClientOptions": {
-            "description": "Advanced options to pass to the plex-api client.",
-            "type": "object",
-            "default": {}
-        },
         "serverPort": {
             "description": "The port that the server listens on for HTTP connections.",
             "type": "integer",
@@ -2485,16 +2474,6 @@
                 "bypassParam": "landing"
             }
         },
-        "testKeyConfig": {
-            "type": "string",
-            "default": "fromConfig",
-            "description": "Test configuration key (for testing purposes only)"
-        },
-        "someInt": {
-            "type": "number",
-            "default": 42,
-            "description": "Test integer value (for testing purposes only)"
-        },
         "localDirectory": {
             "description": "Local directory support for managing poster collections and generating posterpacks. Accepts legacy configuration properties for backwards compatibility.",
             "type": "object",
@@ -2566,32 +2545,6 @@
             "type": "string",
             "default": "landscape",
             "description": "Default orientation for preview mode (landscape or portrait)"
-        },
-        "dashboardCards": {
-            "description": "Selected dashboard cards for the admin panel overview page",
-            "type": "array",
-            "items": {
-                "type": "string",
-                "enum": [
-                    "media-items",
-                    "active-devices",
-                    "now-playing",
-                    "system-health",
-                    "recent-activity",
-                    "library-stats",
-                    "active-mode",
-                    "offline-devices",
-                    "poster-health",
-                    "source-response",
-                    "fallback-rate",
-                    "library-freshness",
-                    "most-displayed",
-                    "error-rate"
-                ]
-            },
-            "minItems": 1,
-            "maxItems": 12,
-            "default": ["media-items", "active-devices", "now-playing", "system-health"]
         }
     },
     "required": [
