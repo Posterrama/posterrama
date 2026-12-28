@@ -71,10 +71,10 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                 releaseName:
      *                   type: string
      *                   example: "Version 3.0.0"
- *                 container:
- *                   type: boolean
- *                   description: Posterrama runs in a container, where an update is a new image
- *                   example: false
+     *                 container:
+     *                   type: boolean
+     *                   description: Posterrama runs in a container, where an update is a new image
+     *                   example: false
      */
     router.get(
         '/api/admin/update-check',
