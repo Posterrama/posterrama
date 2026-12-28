@@ -27,6 +27,7 @@ import { settingsForm } from './form.js';
 import { TOPICS } from './system-settings.js';
 import * as account from './account.js';
 import { openSearch } from './search.js';
+import { sayOutcome } from './reading.js';
 import { logs, performance, pictures } from './reports.js';
 
 const block = (title, ...rest) =>
@@ -91,6 +92,7 @@ export async function show(root, app, path) {
         stop = [];
         root.classList.toggle('sub', !!id);
         const topic = TOPICS.find(one => one.id === (id || 'overview'));
+        app.title('system', deeper ? 'Stored pictures' : id && topic.title);
         for (const link of list.children)
             if (link.dataset.id === topic.id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
@@ -682,12 +684,7 @@ export async function show(root, app, path) {
                         'Looks for new and removed titles in all sources',
                         button('Read again', {
                             onClick: async () => {
-                                const answer = await post('/api/admin/refresh-media');
-                                toast(
-                                    answer?.itemCount !== undefined
-                                        ? `Done: ${plural(answer.itemCount, 'title')}`
-                                        : answer?.message || 'The library is read again'
-                                );
+                                sayOutcome(await post('/api/admin/refresh-media'));
                             },
                         })
                     ),
