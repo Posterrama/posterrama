@@ -17,7 +17,7 @@ const ORIENTATION = [
     ['portrait-flipped', 'Upright, turned around'],
 ];
 export const TURNS = [
-    [0, 'Not'],
+    [0, 'Not turned'],
     [90, 'Quarter turn right'],
     [180, 'Upside down'],
     [270, 'Quarter turn left'],
