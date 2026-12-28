@@ -12,6 +12,10 @@ const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
 
+// The installer makes the app folder the home folder of the service user. What other programs keep
+// there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
+const HOME_FOLDERS = ['.pm2', '.npm', '.cache', '.config', '.local', '.node-gyp', '.ssh', '.gnupg'];
+
 class AutoUpdater {
     constructor() {
         this.updateInProgress = false;
@@ -452,9 +456,16 @@ class AutoUpdater {
             'sessions',
             'coverage',
             'screenshots',
+            ...HOME_FOLDERS,
         ];
 
-        await this.copyDirectory(this.appRoot, backupPath, excludePatterns);
+        try {
+            await this.copyDirectory(this.appRoot, backupPath, excludePatterns);
+        } catch (error) {
+            // Half a backup is never listed, so nothing else would clean it up
+            await fs.rm(backupPath, { recursive: true, force: true }).catch(() => {});
+            throw error;
+        }
 
         // Create backup manifest
         const manifest = {
@@ -869,6 +880,7 @@ class AutoUpdater {
             // Restore from backup
             await this.copyDirectory(this.updateStatus.backupPath, this.appRoot, [
                 'backup-manifest.json',
+                ...HOME_FOLDERS,
             ]);
 
             // Reinstall dependencies
@@ -907,12 +919,7 @@ class AutoUpdater {
                 .then(() => true)
                 .catch(() => false);
             if (tempExists) {
-                if (fs.rm) {
-                    await fs.rm(this.tempDir, { recursive: true, force: true });
-                } else {
-                    // Fallback for very old Node versions
-                    await fs.rmdir(this.tempDir, { recursive: true });
-                }
+                await fs.rm(this.tempDir, { recursive: true, force: true });
             }
 
             logger.info('Cleanup completed');
@@ -923,7 +930,8 @@ class AutoUpdater {
     }
 
     /**
-     * Utility: Copy directory with exclusions
+     * Utility: Copy directory with exclusions. Only files and folders: a socket, pipe or device
+     * cannot be copied, and a link to nothing has no content.
      */
     async copyDirectory(source, destination, exclude = []) {
         await fs.mkdir(destination, { recursive: true });
@@ -936,12 +944,21 @@ class AutoUpdater {
             const sourcePath = path.join(source, item);
             const destPath = path.join(destination, item);
 
-            const stats = await fs.stat(sourcePath);
+            let stats;
+            try {
+                stats = await fs.stat(sourcePath);
+            } catch (error) {
+                if (error.code !== 'ENOENT') throw error;
+                logger.warn('Skipped a file that is not there', { path: sourcePath });
+                continue;
+            }
 
             if (stats.isDirectory()) {
                 await this.copyDirectory(sourcePath, destPath, exclude);
-            } else {
+            } else if (stats.isFile()) {
                 await fs.copyFile(sourcePath, destPath);
+            } else {
+                logger.debug('Skipped a special file', { path: sourcePath });
             }
         }
     }
@@ -1051,7 +1068,7 @@ class AutoUpdater {
 
             for (const backup of toDelete) {
                 try {
-                    await fs.rmdir(backup.path, { recursive: true });
+                    await fs.rm(backup.path, { recursive: true, force: true });
                     deleted++;
                     logger.info(`Deleted old backup: ${backup.name}`);
                 } catch (error) {
