@@ -17,6 +17,7 @@ import { get, on } from './api.js';
 import { dismiss, watchNotices } from './notices.js';
 import { newProfile, removeProfile } from './look.js';
 import * as tools from './screen-tools.js';
+import { offInWords } from './times.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
 /* Kept while you visit another page */
@@ -87,7 +88,7 @@ const words = screen => {
     if (state === 'new') return ['Not connected yet', 'warn'];
     if (state === 'offline')
         return [`Offline, last seen ${ago(screen.lastSeenAt).toLowerCase()}`, 'bad'];
-    if (isDark(screen)) return ['Off', ''];
+    if (isDark(screen)) return [offInWords(screen), ''];
     if (screen.currentState?.paused) return ['Paused', 'warn'];
     return ['On', 'on'];
 };
@@ -320,7 +321,7 @@ export async function show(root, app, path) {
                   stateOf(one) === 'offline'
                       ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
                       : isDark(one)
-                        ? 'The screen is off'
+                        ? offInWords(one)
                         : one.currentState?.title && modeOf(one) !== 'wallart'
                           ? `Shows ${one.currentState.title}`
                           : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
@@ -427,6 +428,11 @@ export async function show(root, app, path) {
                 label: one ? 'Only for this screen' : 'Only for these screens',
                 icon: 'pin',
                 run: async () => (await tools.own(list)) && refresh(),
+            },
+            {
+                label: 'On and off times',
+                icon: 'power',
+                run: async () => (await tools.times(list, profiles.list)) && refresh(),
             },
             has && { label: 'Same as the other screens', icon: 'undo', run: run(tools.clearOwn) },
             'line',
@@ -759,6 +765,10 @@ export async function show(root, app, path) {
                             ),
                             button('Change look', {
                                 onClick: () => app.go(`look/profile/${one.id}`),
+                            }),
+                            button('On and off times', {
+                                onClick: async () =>
+                                    (await tools.profileTimes(one)) && drawProfiles(),
                             }),
                             button('Choose screens', { onClick: () => whoUses(one) }),
                             button(`Remove ${one.name}`, {

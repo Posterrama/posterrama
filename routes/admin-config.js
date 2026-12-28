@@ -7,6 +7,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
+const { replaceDays } = require('../utils/display-schedule');
 const fileLocks = require('../utils/fileLocks');
 const { findPortProblem } = require('../utils/portCheck');
 const { findMissingLibraries } = require('../lib/source-utils');
@@ -403,7 +404,7 @@ module.exports = function createAdminConfigRouter({
 
             // Read existing config for merging and mode change detection
             const existingConfig = await readConfig();
-            const mergedConfig = deepMerge({}, existingConfig, newConfig);
+            const mergedConfig = replaceDays(deepMerge({}, existingConfig, newConfig), newConfig);
 
             restoreStoredSecrets(mergedConfig, existingConfig);
 

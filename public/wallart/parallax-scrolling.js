@@ -339,7 +339,8 @@
             state.lastTime = currentTime;
 
             // Update each layer
-            if (!window.__posterramaPaused) updateLayers(deltaTime);
+            if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+                updateLayers(deltaTime);
 
             state.animationFrame = requestAnimationFrame(animate);
         }

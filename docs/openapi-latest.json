@@ -629,6 +629,12 @@
                             "poweredOff": {
                                 "type": "boolean",
                                 "nullable": true
+                            },
+                            "offUntil": {
+                                "type": "string",
+                                "nullable": true,
+                                "example": "2026-12-29T08:00",
+                                "description": "When a screen that is off goes on by itself, by its own clock. Null when it does not."
                             }
                         }
                     },
@@ -735,6 +741,12 @@
                     },
                     "poweredOff": {
                         "type": "boolean"
+                    },
+                    "offUntil": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "2026-12-29T08:00",
+                        "description": "When a screen that is off goes on by itself, by its own clock. Null when it does not."
                     },
                     "installId": {
                         "type": "string"
@@ -1042,6 +1054,43 @@
                             },
                             "durationSeconds": {
                                 "type": "integer"
+                            }
+                        }
+                    },
+                    "displaySchedule": {
+                        "type": "object",
+                        "description": "Times at which the display goes on and off, in the time zone of clockTimezone. Off earlier than on is the next day; the same time is day and night on.",
+                        "properties": {
+                            "enabled": {
+                                "type": "boolean"
+                            },
+                            "on": {
+                                "type": "string",
+                                "example": "08:00"
+                            },
+                            "off": {
+                                "type": "string",
+                                "example": "23:00"
+                            },
+                            "days": {
+                                "type": "object",
+                                "description": "Days that differ (mon, tue, wed, thu, fri, sat, sun). In a profile or for one device this replaces all days.",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "on": {
+                                            "type": "string",
+                                            "example": "10:00"
+                                        },
+                                        "off": {
+                                            "type": "string",
+                                            "example": "01:00"
+                                        },
+                                        "allDayOff": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
                             }
                         }
                     },

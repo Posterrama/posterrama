@@ -1,4 +1,5 @@
 // Every setting on the System page, once: the page, search and the tests use this list.
+import { timesInput, timesInWords } from './times.js';
 
 const on = key => v => !!v(key);
 
@@ -24,10 +25,19 @@ export const TOPICS = [
     {
         id: 'behaviour',
         title: 'Behaviour of screens',
-        help: 'Together or on their own, and protection against burn-in',
-        also: 'oled sync synchronous pause',
+        help: 'On and off times, together or on their own, and protection against burn-in',
+        also: 'oled sync synchronous pause schedule night sleep dark clock weekend',
         glyph: 'screens',
         fields: [
+            {
+                key: 'displaySchedule',
+                label: 'On and off times',
+                help: 'A screen that is off is black and loads nothing. It goes by its own clock, or by the time zone chosen for the clock under Look. Profiles and screens can have other times: choose them under Screens.',
+                type: 'custom',
+                draw: timesInput,
+                words: timesInWords,
+                def: { enabled: false, on: '08:00', off: '23:00', days: {} },
+            },
             {
                 key: 'syncEnabled',
                 label: 'All screens change together',

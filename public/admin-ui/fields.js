@@ -47,6 +47,7 @@ const optionLabel = (options, value) => {
 /** What a setting is now, in words: for the summaries */
 export function describe(field, value) {
     if (value === undefined || value === null) return '';
+    if (field.words) return field.words(value);
     if (field.type === 'switch') return value ? 'On' : 'Off';
     if (field.options && !Array.isArray(value))
         return optionLabel(field.options, value) ?? String(value);

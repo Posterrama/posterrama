@@ -51,6 +51,7 @@
             // Every time: the settings can change, and may not have been read yet
             config = await read('/get-config');
             window.__serverConfig = config;
+            window.PosterramaPower?.update(config);
             // Shows how to connect this screen, when it is not connected yet
             if (window.PosterramaDevice && !deviceReady)
                 deviceReady = Promise.resolve(window.PosterramaDevice.init(config));

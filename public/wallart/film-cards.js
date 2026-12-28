@@ -229,7 +229,8 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             const startGroupRotation = () => {
                 clearInterval(this._groupRotationIntervalId);
                 this._groupRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused) showNextGroup();
+                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+                        showNextGroup();
                 }, cardRotationSeconds * 1000);
             };
             const showNextGroup = () => {
@@ -1087,7 +1088,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     clearInterval(rotationInterval);
                     return;
                 }
-                if (window.__posterramaPaused) return;
+                if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
 
                 const posterImgs = posterGrid.querySelectorAll('img');
                 if (posterImgs.length === 0) return;

@@ -801,7 +801,8 @@
                     const intervalMs = getIntervalMs();
                     _state.cycleTimer = setInterval(() => {
                         try {
-                            if (_state.paused || _state.isPinned) return;
+                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff)
+                                return;
                             api.showNextBackground();
                         } catch (_) {
                             /* noop */

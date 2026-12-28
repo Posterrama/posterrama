@@ -312,6 +312,12 @@
     "clientDebugViewer": {
         "enabled": false
     },
+    "displaySchedule": {
+        "enabled": false,
+        "on": "08:00",
+        "off": "23:00",
+        "days": {}
+    },
     "burnInPrevention": {
         "enabled": false,
         "level": "subtle",
