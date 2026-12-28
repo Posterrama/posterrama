@@ -1480,6 +1480,21 @@ export const TOPICS = {
                     show: seconds,
                 },
                 {
+                    key: 'cinema.nowPlaying.intermission',
+                    label: 'Intermission while paused',
+                    help: 'The curtain closes, with a lit sign and how long the film still takes',
+                    type: 'switch',
+                    def: false,
+                },
+                {
+                    key: 'cinema.nowPlaying.intermissionText',
+                    label: 'What the sign says',
+                    type: 'text',
+                    maxlength: 60,
+                    def: 'Intermission',
+                    when: v => v('cinema.nowPlaying.intermission'),
+                },
+                {
                     key: 'cinema.nowPlaying.timelineBorder.enabled',
                     label: 'Line around the screen',
                     help: 'Fills up as the film goes on',

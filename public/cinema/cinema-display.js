@@ -3824,6 +3824,11 @@
                 nowPlaying.only,
             ],
             timelineBorder: [!!nowPlaying.enabled, nowPlaying.timelineBorder],
+            intermission: [
+                !!nowPlaying.enabled,
+                nowPlaying.intermission,
+                nowPlaying.intermissionText,
+            ],
             header: cinemaConfig.header,
             footer: cinemaConfig.footer,
             ambilight: cinemaConfig.ambilight,
@@ -3893,6 +3898,8 @@
             updatePosterLayout();
         }
 
+        if (IS_PREVIEW_MODE && changed.intermission) previewIntermission();
+        else if (changed.intermission || changed.header) updateIntermission();
         if (changed.globalEffects) applyGlobalEffects();
         // Everything that "poster only" shows or hides
         if (changed.posterOnly) changed.header = changed.footer = true;
@@ -4095,6 +4102,81 @@
         if (pauseIndicatorEl) {
             pauseIndicatorEl.classList.remove('visible');
         }
+    }
+
+    // ===== Intermission =====
+    let intermissionScript = null;
+
+    function loadIntermission() {
+        if (intermissionScript) return intermissionScript;
+        intermissionScript = new Promise(resolve => {
+            const own = document.querySelector('script[src*="cinema-display.js"]');
+            const script = document.createElement('script');
+            script.src = `/cinema/intermission.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
+            script.onload = resolve;
+            script.onerror = () => {
+                warn('Failed to load the intermission');
+                intermissionScript = null; // The next look at what is playing tries again
+            };
+            document.head.appendChild(script);
+        });
+        return intermissionScript;
+    }
+
+    /** The curtain closes while the film on the screen is paused, and opens when it goes on */
+    async function updateIntermission(session = timelineSession) {
+        const settings = cinemaConfig.nowPlaying || {};
+        const isPaused = () => {
+            const state = session?.playerState || session?.state || session?.Player?.state;
+            return (
+                nowPlayingActive &&
+                session === timelineSession &&
+                !!cinemaConfig.nowPlaying?.intermission &&
+                state === 'paused'
+            );
+        };
+        // Also while the film plays: then it is there when the server is not
+        if (settings.enabled && settings.intermission && session) await loadIntermission();
+        if (!isPaused()) {
+            if (session === timelineSession || !nowPlayingActive)
+                window.PosterramaIntermission?.hide();
+            return;
+        }
+        const media = convertSessionToMedia(session);
+        const poster = media?.posterUrl ? posterForScreen(media.posterUrl) : '';
+        const color = poster && (await extractDominantColor(poster).catch(() => ''));
+        if (!isPaused()) return;
+        window.PosterramaIntermission.show({
+            text: settings.intermissionText,
+            poster,
+            color,
+            font: cinemaConfig.header?.typography?.fontFamily,
+            length: Number(session.duration) || 0,
+            position: Number(session.viewOffset) || 0,
+        });
+    }
+
+    let intermissionPreview = 0;
+
+    /** The preview in the admin: who turns it on, or changes the words, sees it for a moment */
+    async function previewIntermission() {
+        const { enabled, intermission, intermissionText } = cinemaConfig.nowPlaying || {};
+        clearTimeout(intermissionPreview);
+        if (!enabled || !intermission) return window.PosterramaIntermission?.hide();
+        await loadIntermission();
+        const poster = currentMedia?.posterUrl ? posterForScreen(currentMedia.posterUrl) : '';
+        const color = poster && (await extractDominantColor(poster).catch(() => ''));
+        const minutes = Number(currentMedia?.runtime) || 100;
+        window.PosterramaIntermission?.show({
+            text: intermissionText,
+            poster,
+            color,
+            font: cinemaConfig.header?.typography?.fontFamily,
+            length: minutes * 60000,
+            position: minutes * 24000,
+        });
+        clearTimeout(intermissionPreview);
+        intermissionPreview = setTimeout(() => window.PosterramaIntermission?.hide(), 9000);
     }
 
     // ===== Playback Control API =====
@@ -4948,6 +5030,7 @@
                 lastSessionId = null;
                 nowPlayingActive = false;
                 nowPlayingSessions = [];
+                updateIntermission();
                 stopNowPlayingRotation();
 
                 // Hide timeline border when no active session
@@ -5174,6 +5257,7 @@
      */
     function updateTimelineBorderProgress(session) {
         timelineSession = session;
+        updateIntermission();
         if (!window.PosterramaTimelineBorder) return;
 
         // Use updateFromSession which handles paused state detection
@@ -5209,6 +5293,7 @@
         lastSessionId = null;
         nowPlayingActive = false;
         nowPlayingSessions = [];
+        updateIntermission();
         // Destroy timeline border when Now Playing is stopped
         if (window.PosterramaTimelineBorder) {
             window.PosterramaTimelineBorder.destroy();

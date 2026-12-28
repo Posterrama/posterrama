@@ -1006,6 +1006,17 @@
                             "default": 15,
                             "description": "How often to check for session updates (5-300 seconds)"
                         },
+                        "intermission": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "While the film is paused: the curtain closes, with a lit sign and how long the film still takes. Film night has its own switch for it"
+                        },
+                        "intermissionText": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "default": "Intermission",
+                            "description": "What that sign says"
+                        },
                         "timelineBorder": {
                             "type": "object",
                             "description": "Timeline progress border around screen edge showing playback progress",

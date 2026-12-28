@@ -302,6 +302,54 @@ describe('cinema', () => {
         expect(header().textContent).not.toContain('On now');
     });
 
+    describe('intermission', () => {
+        const plays = state => {
+            const film = { ratingKey: '1', title: 'A', type: 'movie', thumb: '/a', state };
+            sessions = {
+                body: { sessions: [{ ...film, duration: 6000000, viewOffset: 1500000 }] },
+            };
+        };
+        const script = () => win.document.querySelector('script[src*="intermission.js"]');
+        const later = () => jest.advanceTimersByTimeAsync(20000);
+        const start = async more => {
+            await startCinema({ nowPlaying: { enabled: true, ...more } });
+            await later();
+        };
+
+        test('stays away until somebody chooses it', async () => {
+            plays('paused');
+            await start();
+            expect(script()).toBeNull();
+        });
+
+        test('comes when the film is paused, and goes when it plays or ends', async () => {
+            plays('playing');
+            await start({ intermission: true, intermissionText: 'Popcorn' });
+            const stage = { show: jest.fn(), hide: jest.fn() };
+            win.PosterramaIntermission = stage;
+            script().onload();
+            await later();
+            expect(stage.show).not.toHaveBeenCalled();
+
+            plays('paused');
+            await later();
+            expect(stage.show).toHaveBeenLastCalledWith(
+                expect.objectContaining({ text: 'Popcorn', length: 6000000, position: 1500000 })
+            );
+            for (const next of [
+                () => plays('playing'),
+                () => (sessions = { body: { sessions: [] } }),
+            ]) {
+                plays('paused');
+                await later();
+                stage.hide.mockClear();
+                next();
+                await later();
+                expect(stage.hide).toHaveBeenCalled();
+            }
+        });
+    });
+
     describe('details of a film, as the server gives them', () => {
         const film = {
             ...movies(1)[0],
