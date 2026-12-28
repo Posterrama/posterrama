@@ -14,10 +14,31 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 | Wallart            | `wallart.html`, `wallart/`                                                                 | A wall of posters, music or games                           |
 | Cinema             | `cinema.html`, `cinema/`                                                                   | One poster, with what surrounds it                          |
 | Shared by displays | `core.js`, `device-mgmt.js`, `mode-redirect.js`, `burn-in-prevention.js`, `style.css`      | Settings, being operated from the admin, changing mode      |
+| On and off times   | `display-schedule.js`                                                                      | When a display is dark, by the clock or by hand             |
 | Presentation card  | `promo/`                                                                                   | The card over the posters on the public page (`siteServer`) |
 | Service worker     | `sw.js`                                                                                    | Lets a screen keep its last pages when the server is away   |
 
 `style.css` is for the screensaver and wallart; cinema only uses `cinema/cinema-display.css`. Neither is used by the admin.
+
+### On and off times
+
+`display-schedule.js` is the first script of every display page, before any style, so a screen that reloads at night never shows a poster. It keeps `displaySchedule` in the browser and goes by its own clock, also when the server is away. A new part of a display follows it with two rules:
+
+- Wait for `PosterramaPower.whenOn()` before the first poster is fetched.
+- Do nothing in a timer while `window.__posterramaPoweredOff` is true. The event `posterrama:power` tells when that changes.
+
+`displaySchedule` can be in `config.json`, in a profile and in the settings of one screen. The most specific one counts per value, but `days` is always replaced as a whole.
+
+```json
+"displaySchedule": {
+    "enabled": true,
+    "on": "08:00",
+    "off": "23:00",
+    "days": { "fri": { "off": "01:00" }, "sun": { "allDayOff": true } }
+}
+```
+
+An evening that ends after midnight belongs to the day on which it starts. The same time for on and off means day and night on. The times are in `clockTimezone`; with `auto` that is the time zone of the screen.
 
 ## The admin
 
@@ -34,6 +55,7 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 | `system-settings.js`                   | Every setting of the installation itself                                       |
 | `look.js`                              | The Look page with the live preview and profiles                               |
 | `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one                        |
+| `times.js`                             | On and off times: for all screens, a profile or one screen                     |
 | `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                               |
 | `system.js`, `reports.js`              | The System page; log, performance and stored pictures                          |
 | `search.js`, `notices.js`              | Search through settings and titles; what needs attention                       |
