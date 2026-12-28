@@ -243,6 +243,22 @@ describe('how many at a time', () => {
         expect(saved().config).toEqual({ libraryLimits: { movies: 500, shows: 20 } });
     });
 
+    test('is said with all titles', async () => {
+        const counts = { movies: { available: 925, used: 300 }, shows: { available: 0, used: 0 } };
+        await open(
+            '',
+            { mediaServers: [plex()] },
+            {
+                '/get-media': { body: titles(300) },
+                '/api/admin/refresh-media': { body: { libraryCounts: [counts] } },
+            }
+        );
+        await flush();
+        expect(document.querySelector('.side-body').textContent).toContain(
+            'These are 300 of 925 films, picked at random.'
+        );
+    });
+
     test('in words', () => {
         const { howMany } = reading;
         expect(howMany({ movies: 925, shows: 80 }, { movies: 300, shows: 80 })).toBe(
@@ -250,6 +266,15 @@ describe('how many at a time', () => {
         );
         expect(howMany({ movies: 1 }, { movies: 1 })).toBe('1 film');
         expect(howMany(undefined, undefined)).toBe('');
+        expect(
+            reading.outcome({
+                itemCount: 420,
+                libraryCounts: [
+                    { movies: { available: 900, used: 300 }, shows: { available: 0, used: 0 } },
+                    { movies: { available: 25, used: 25 }, shows: { available: 95, used: 95 } },
+                ],
+            }).text
+        ).toBe('There are now 420 titles: 325 of 925 films and 95 series.');
     });
 });
 

@@ -3,7 +3,7 @@ import { h, fill, icon, button, toggle, loading, plural, dialog } from './ui.js'
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
-import { howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
+import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
 
 const SOURCES = [
@@ -149,7 +149,7 @@ export async function show(root, app, path) {
 
     /** After reading the library again: only the numbers, or something typed meanwhile is lost */
     async function recount(answer) {
-        if (answer?.available) found = answer;
+        found = countsOf(answer);
         await read();
         if (at === 'titles')
             await open([root.classList.contains('sub') && at, form?.query?.()], true);
@@ -338,12 +338,24 @@ export async function show(root, app, path) {
                     limits[key]
             )
         );
-        if (full) {
+        const sayMost = () => {
             const many = howMany(found?.available, found?.used);
             most.textContent = many.includes(' of ')
                 ? `These are ${many}, picked at random. Each time your library is read others are picked.`
                 : `At most ${limits.movies.toLocaleString('en-US')} films and ${limits.shows.toLocaleString('en-US')} series of one server are used at a time. Each time your library is read others are picked.`;
+        };
+        if (full) {
             most.hidden = false;
+            sayMost();
+            // What the last reading found is known without reading again
+            if (!found?.available)
+                get('/api/admin/refresh-media').then(
+                    answer => {
+                        found = countsOf(answer);
+                        sayMost();
+                    },
+                    () => {}
+                );
         }
         const sources = SOURCES.filter(one => counts[one.id]).map(one => [
             one.id,

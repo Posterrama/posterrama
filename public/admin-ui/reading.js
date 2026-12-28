@@ -35,6 +35,20 @@ export function howMany(available = {}, used = {}) {
     );
 }
 
+/** The numbers of all servers together, from the answer of the server: { available, used } */
+export function countsOf(answer) {
+    const { libraryCounts, available, used } = answer || {};
+    if (!libraryCounts?.length) return { available, used };
+    const sum = what =>
+        Object.fromEntries(
+            Object.keys(LIMITS).map(key => [
+                key,
+                libraryCounts.reduce((total, one) => total + (one[key]?.[what] || 0), 0),
+            ])
+        );
+    return { available: sum('available'), used: sum('used') };
+}
+
 const SOURCES = {
     'Local Directory': 'your own files',
     'Streaming Sources': 'the streaming services',
@@ -44,7 +58,7 @@ const SERVERS = { plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' };
 /** What a reading of the library gave: { text, bad } */
 export function outcome(answer) {
     const total = Number(answer?.itemCount) || 0;
-    const parts = howMany(answer?.available, answer?.used);
+    const parts = howMany(...Object.values(countsOf(answer)));
     const now = total
         ? `There ${total === 1 ? 'is' : 'are'} now ${number(total)} ${total === 1 ? 'title' : 'titles'}${parts ? `: ${parts}` : ''}.`
         : 'There are no titles now.';
