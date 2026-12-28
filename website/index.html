@@ -228,7 +228,7 @@
                         </li>
                     </ol>
                     <p class="note">
-                        Any screen with a web browser from 2020 or newer will do: a TV, a tablet, or a
+                        Any screen with an up-to-date web browser will do: a TV, a tablet, or a
                         monitor on its side.
                     </p>
                 </section>
@@ -398,9 +398,9 @@
                         <details name="faq">
                             <summary>Can I use an old TV?</summary>
                             <p>
-                                If its web browser is from 2020 or newer, such as Chrome 80, Firefox 74 or
-                                Safari 13.1. An older one says that it is too old. Then connect something
-                                with a newer browser to it, such as a small computer or an Android TV stick.
+                                As a screen, yes. But the browser inside an old TV often gets no updates any
+                                more, and that is not safe. Connect something that does get them, such as a
+                                small computer or an Android TV stick, and let that show Posterrama.
                             </p>
                         </details>
                         <details name="faq">
@@ -505,7 +505,7 @@ docker compose up -d</code>
                             <div class="command">
                                 <code>git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
-git checkout $(git describe --tags --abbrev=0 --match 'v*')
+git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')
 npm install
 npm start</code>
                                 <button type="button">Copy</button>

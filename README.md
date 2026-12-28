@@ -15,7 +15,7 @@ On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux o
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
 ```
 
-Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install) or [Docker](#docker).
+Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; an up-to-date web browser is all it needs. Another system? See the [manual install](#manual-install) or [Docker](#docker).
 
 The command installs the latest [release](https://github.com/Posterrama/posterrama/releases).
 
@@ -67,7 +67,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 
 Turn on MQTT in Posterrama and point it at your broker. Home Assistant then finds every screen by itself, without any YAML. Each one gets a live poster preview, buttons and switches, and its own display settings.
 
-- **Film night.** Dim the lights and the hallway switches to Cinema.
+- **Film night.** Turn on its switch when you dim the lights, and the screens run your evening at the cinema.
 - **Nobody home.** The screens go off, and come back on when you do.
 - **All day long.** Wallart by day, Cinema in the evening, something dimmer at night.
 
@@ -101,7 +101,7 @@ sudo apt-get install -y nodejs
 
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
-git checkout $(git describe --tags --abbrev=0 --match 'v*')   # the latest release
+git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')   # the latest release
 npm install
 sudo npm install -g pm2
 pm2 start ecosystem.config.js
