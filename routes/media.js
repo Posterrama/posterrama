@@ -26,6 +26,11 @@ const {
     fetchImage,
 } = require('./helpers/image-origin');
 
+const { createLimiter } = require('../utils/limiter');
+
+const IMAGE_DOWNLOADS_PER_HOST = 8;
+const IMAGE_MAX_WAIT_MS = 60 * 1000;
+
 // Fallback image tracking for monitoring upstream health
 const fallbackMetrics = {
     total: 0,
@@ -2351,6 +2356,71 @@ module.exports = function createMediaRouter({
         })
     );
 
+    // Images that are being downloaded, by cache name
+    const imageDownloads = new Map();
+    // A wall of new posters must not make a media server resize hundreds of pictures at once.
+    // Counted per host, so that one slow server does not hold up the others.
+    const imageLimiters = new Map();
+    const limitImageDownloads = (host, job) => {
+        if (!imageLimiters.has(host)) {
+            // Redirects aside, hosts are the media servers and a few known artwork hosts
+            imageLimiters.set(host, createLimiter(IMAGE_DOWNLOADS_PER_HOST, IMAGE_MAX_WAIT_MS));
+        }
+        return imageLimiters.get(host)(job);
+    };
+
+    /** Put a downloaded image in the cache. Write-then-rename, so a cached file is complete. */
+    async function storeImage(imageCacheDir, name, image) {
+        const tempPath = path.join(
+            imageCacheDir,
+            `.${name}.${crypto.randomBytes(6).toString('hex')}.tmp`
+        );
+        try {
+            await fsp.writeFile(tempPath, image.buffer);
+            await fsp.rename(tempPath, path.join(imageCacheDir, `${name}${image.extension}`));
+        } catch (error) {
+            logger.warn('[Image Cache] Failed to write cache file', { error: error.message });
+            await fsp.unlink(tempPath).catch(() => {});
+            return;
+        }
+        cacheDiskManager?.noteWritten?.(image.buffer.length);
+        tidyImageCache();
+    }
+
+    // Keep the image cache within its limits: one check at a time, that also covers the images
+    // that are stored while it runs.
+    let tidying = false;
+    let tidyAgain = false;
+    async function tidyImageCache() {
+        tidyAgain = true;
+        if (tidying) return;
+        tidying = true;
+        try {
+            while (tidyAgain) {
+                tidyAgain = false;
+                const currentConfig = await readConfig();
+                if (currentConfig.cache?.autoCleanup === false) return;
+                // Ensure disk manager reflects the latest on-disk settings before cleanup
+                cacheDiskManager?.updateConfig?.(currentConfig.cache || {});
+                const cleanupResult = await cacheDiskManager.cleanupIfNeeded();
+                if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
+                    logger.info('Automatic cache cleanup performed', {
+                        trigger: 'image_cache_write',
+                        deletedFiles: cleanupResult.deletedFiles,
+                        freedSpaceMB: cleanupResult.freedSpaceMB,
+                    });
+                }
+            }
+        } catch (cleanupError) {
+            logger.warn('Automatic cache cleanup failed', {
+                error: cleanupError.message,
+                trigger: 'image_cache_write',
+            });
+        } finally {
+            tidying = false;
+        }
+    }
+
     /**
      * @swagger
      * /image:
@@ -2473,15 +2543,27 @@ module.exports = function createMediaRouter({
                 return res.sendFile(cachedFilePath);
             }
 
-            // 2. Fetch the complete image from its origin
+            // 2. Fetch the complete image from its origin. Requests for the same image share one
+            // download, until it is in the cache.
             let image;
             try {
-                image = await fetchImage(imageRequest, {
-                    servers,
-                    // Hard timeout so bad DNS / hung connections don't stall the server
-                    timeoutMs: Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 15000,
-                    fetch,
-                });
+                let download = imageDownloads.get(cacheHash);
+                if (!download) {
+                    download = limitImageDownloads(new URL(imageRequest.url).host, () =>
+                        fetchImage(imageRequest, {
+                            servers,
+                            // Hard timeout so bad DNS / hung connections don't stall the server
+                            timeoutMs: Number(process.env.IMAGE_PROXY_FETCH_TIMEOUT_MS) || 15000,
+                            fetch,
+                        })
+                    );
+                    imageDownloads.set(cacheHash, download);
+                    download
+                        .then(result => storeImage(imageCacheDir, cacheHash, result))
+                        .catch(() => {})
+                        .finally(() => imageDownloads.delete(cacheHash));
+                }
+                image = await download;
             } catch (error) {
                 const known = error instanceof ImageProxyError;
                 logger[known ? 'warn' : 'error']('[Image Proxy] Request failed', {
@@ -2501,41 +2583,6 @@ module.exports = function createMediaRouter({
 
             setImageHeaders(image.extension, 'MISS');
             res.send(image.buffer);
-
-            // 3. Store it. Write-then-rename, so a cached file is always complete.
-            const cachedFilePath = path.join(imageCacheDir, `${cacheHash}${image.extension}`);
-            const tempPath = path.join(
-                imageCacheDir,
-                `.${cacheHash}.${crypto.randomBytes(6).toString('hex')}.tmp`
-            );
-            try {
-                await fsp.writeFile(tempPath, image.buffer);
-                await fsp.rename(tempPath, cachedFilePath);
-            } catch (error) {
-                logger.warn('[Image Cache] Failed to write cache file', { error: error.message });
-                await fsp.unlink(tempPath).catch(() => {});
-                return;
-            }
-
-            try {
-                const currentConfig = await readConfig();
-                if (currentConfig.cache?.autoCleanup === false) return;
-                // Ensure disk manager reflects the latest on-disk settings before cleanup
-                cacheDiskManager?.updateConfig?.(currentConfig.cache || {});
-                const cleanupResult = await cacheDiskManager.cleanupCache();
-                if (cleanupResult.cleaned && cleanupResult.deletedFiles > 0) {
-                    logger.info('Automatic cache cleanup performed', {
-                        trigger: 'image_cache_write',
-                        deletedFiles: cleanupResult.deletedFiles,
-                        freedSpaceMB: cleanupResult.freedSpaceMB,
-                    });
-                }
-            } catch (cleanupError) {
-                logger.warn('Automatic cache cleanup failed', {
-                    error: cleanupError.message,
-                    trigger: 'image_cache_write',
-                });
-            }
         })
     );
 
