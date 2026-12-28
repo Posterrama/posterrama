@@ -2380,30 +2380,7 @@ function schedulePlaylistBackgroundRefresh() {
 
 // Note: Admin v2 is now served exclusively at /admin; legacy /admin2 routes removed
 
-/**
- * @swagger
- * /admin/logs:
- *   get:
- *     summary: Admin logs viewer
- *     description: Serves the live log viewer page for administrators
- *     tags: ['Admin']
- *     security:
- *       - sessionAuth: []
- *     responses:
- *       200:
- *         description: Logs viewer page served successfully
- *         content:
- *           text/html:
- *             schema:
- *               type: string
- *       401:
- *         description: Authentication required
- */
-// @ts-ignore - Express router overload with middleware
-app.get('/admin/logs', isAuthenticated, (req, res) => {
-    // The log is a part of the admin
-    res.redirect('/admin#system/logs');
-});
+app.use(require('./routes/admin-redirects')({ isAuthenticated }));
 
 // --- API Endpoints ---
 
