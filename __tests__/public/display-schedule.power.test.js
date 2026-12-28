@@ -362,7 +362,9 @@ test.each(['cinema.html', 'wallart.html', 'screensaver.html', 'no-media.html'])(
     '%s knows the times before it draws anything',
     page => {
         const { document } = new JSDOM(read(page)).window;
-        const [first] = document.querySelectorAll('script[src], style, link[rel=stylesheet]');
+        const [turn, first] = document.querySelectorAll('script[src], style, link[rel=stylesheet]');
+        // Only this comes earlier: it decides in which frame the page is
+        expect(turn.getAttribute('src')).toMatch(/^\/turn\.js/);
         expect(first.getAttribute('src')).toMatch(/^\/display-schedule\.js/);
         expect(first.matches('[defer], [async], [type=module]')).toBe(false);
     }

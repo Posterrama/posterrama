@@ -296,12 +296,13 @@ export async function startScreensaver() {
 }
 
 /**
- * Initialize screensaver when DOM is ready
+ * Start as soon as the other scripts have run. They are deferred, so a quick answer of the server
+ * can be here before them, while the document already says that it is no longer loading.
  */
 export function initScreensaver() {
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', startScreensaver);
-    } else {
+    if (window.PosterramaCore && window.PosterramaScreensaver) {
         startScreensaver();
+    } else {
+        document.addEventListener('DOMContentLoaded', startScreensaver, { once: true });
     }
 }

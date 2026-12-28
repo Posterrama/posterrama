@@ -28,6 +28,11 @@
                 const stored = localStorage?.getItem?.('posterrama.installId');
                 if (stored) headers['X-Install-Id'] = stored;
             }
+            // Before device management has started: the answer is about this screen from the start
+            if (!headers['X-Device-Id']) {
+                const stored = localStorage?.getItem?.('posterrama.device.id');
+                if (stored) headers['X-Device-Id'] = stored;
+            }
         } catch (_) {
             // Ignore device header injection failures
         }
@@ -38,7 +43,10 @@
             ...extra,
         });
         if (!resp.ok) throw new Error('config fetch failed');
-        return resp.json();
+        const config = await resp.json();
+        // Turned another way: the page starts again, so nothing may go on with this answer
+        if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        return config;
     };
 
     // ----- Waiting for the server -----
@@ -130,10 +138,25 @@
     // ----- Keep the screen on -----
     // Browsers only offer this on a secure address (https or localhost). They end it when the page
     // is hidden, and may refuse it, for instance to save the battery; then nothing changes.
+    // While the picture is off, by the clock or by hand, the TV itself may go to sleep too.
+    let wakeLock = null;
+    const wantsAwake = () =>
+        document.visibilityState === 'visible' &&
+        !window.__posterramaPoweredOff &&
+        !Core.isPreviewMode();
+    function letSleep() {
+        wakeLock?.release?.().catch(() => {});
+        wakeLock = null;
+    }
     async function keepScreenOn() {
-        if (document.visibilityState !== 'visible' || Core.isPreviewMode()) return;
+        if (!wantsAwake()) return letSleep();
+        if (wakeLock && !wakeLock.released) return;
         try {
-            await navigator.wakeLock?.request('screen');
+            const lock = await navigator.wakeLock?.request('screen');
+            if (wakeLock && wakeLock !== lock) letSleep();
+            wakeLock = lock || null;
+            // Turned off while the browser was still answering
+            if (!wantsAwake()) letSleep();
         } catch (_) {
             /* the screen follows the settings of the device */
         }
@@ -142,6 +165,8 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (!['cinema', 'screensaver', 'wallart'].includes(document.body.dataset.mode)) return;
             document.addEventListener('visibilitychange', keepScreenOn);
+            // Whether it is off is in window.__posterramaPoweredOff by then
+            window.addEventListener('posterrama:power', keepScreenOn);
             keepScreenOn();
         });
     }
@@ -427,7 +452,7 @@
 
             // Also check if running in iframe (secondary check)
             try {
-                if (window.self !== window.top) {
+                if (window.self !== window.top && !window.PosterramaTurn?.inside) {
                     return true;
                 }
             } catch (e) {
@@ -1040,6 +1065,17 @@
     try {
         window.addEventListener('settingsUpdated', () => {
             if (!Core.isPreviewMode()) Core.initBurnInPrevention(window.appConfig || {});
+        });
+    } catch (_) {
+        // ignore missing event support
+    }
+
+    // Settings that arrive while running can be those for all screens: ask what holds for this one
+    try {
+        window.addEventListener('settingsUpdated', event => {
+            const turn = event.detail?.settings?.displayRotation;
+            if (turn === undefined || Core.isPreviewMode() || !window.PosterramaTurn) return;
+            if (turn !== window.PosterramaTurn.now) Core.fetchConfig().catch(() => {});
         });
     } catch (_) {
         // ignore missing event support

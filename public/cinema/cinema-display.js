@@ -28,7 +28,7 @@
             const params = new URLSearchParams(window.location.search || '');
             return (
                 params.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 window.PosterramaCore?.isPreviewMode?.()
             );
@@ -466,10 +466,11 @@
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
-            return cinemaConfig.header?.text || 'Now Playing';
+            // Emptied on purpose: no text
+            return cinemaConfig.header?.text ?? 'Now Playing';
         }
 
-        const defaultText = ctx.default || cinemaConfig.header?.text || 'Now Playing';
+        const defaultText = ctx.default ?? cinemaConfig.header?.text ?? 'Now Playing';
         const media = currentMedia;
         const now = new Date();
         const hour = now.getHours();
@@ -868,7 +869,7 @@
             const marqueeText = document.createElement('div');
             marqueeText.className = 'cinema-footer-marquee-content';
             marqueeText.textContent =
-                coming || cinemaConfig.footer.marqueeText || 'Feature Presentation';
+                coming || (cinemaConfig.footer.marqueeText ?? 'Feature Presentation');
 
             marqueeDiv.appendChild(marqueeText);
             footerEl.appendChild(marqueeDiv);
@@ -1792,7 +1793,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const isPreview =
                 urlParams.get('preview') === '1' ||
-                window.self !== window.top ||
+                (window.self !== window.top && !window.PosterramaTurn?.inside) ||
                 window.Core?.isPreviewMode?.() ||
                 false;
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
@@ -3939,7 +3940,7 @@
     function updateTimelineBorderPreview(config) {
         // Check if we're in preview mode
         const isPreview =
-            window.self !== window.top ||
+            (window.self !== window.top && !window.PosterramaTurn?.inside) ||
             window.location.search.includes('preview=') ||
             window.Core?.isPreviewMode?.();
 

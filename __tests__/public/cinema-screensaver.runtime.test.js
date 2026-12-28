@@ -126,6 +126,25 @@ describe('cinema', () => {
         expect(header().querySelector('b')).toBeNull();
     });
 
+    test.each([
+        ['emptied on purpose', { header: { text: '' }, footer: { marqueeText: '' } }, '', ''],
+        [
+            'emptied, with texts for the moment',
+            { header: { text: 'A', contextHeaders: { enabled: true, default: '' } } },
+            '',
+            'Feature Presentation',
+        ],
+        ['not in the settings', {}, 'Now Playing', 'Feature Presentation'],
+    ])('texts %s', async (_name, texts, above, below) => {
+        await startCinema({
+            header: { enabled: true, ...texts.header },
+            footer: { enabled: true, type: 'marquee', ...texts.footer },
+        });
+        expect(header().textContent).toBe(above);
+        const marquee = win.document.querySelector('.cinema-footer-marquee-content');
+        expect(marquee.textContent).toBe(below);
+    });
+
     test('waits while the server is still building its playlist', async () => {
         media = { status: 202, body: { status: 'building' } };
         await startCinema();
@@ -822,6 +841,37 @@ describe('screensaver', () => {
                 expect(request).toHaveBeenCalledTimes(2);
             }
         );
+
+        test('a screen that is off lets the TV sleep, until it is on again', async () => {
+            const release = jest.fn(async () => {});
+            const request = jest.fn(async () => ({ released: false, release }));
+            const power = async on => {
+                win.__posterramaPoweredOff = !on;
+                win.dispatchEvent(new win.CustomEvent('posterrama:power', { detail: { on } }));
+                await jest.advanceTimersByTimeAsync(10);
+            };
+            await open('cinema', request);
+            await power(false);
+            expect(release).toHaveBeenCalledTimes(1);
+            // Coming back into view does not wake it
+            visibility('hidden');
+            visibility('visible');
+            expect(request).toHaveBeenCalledTimes(1);
+            await power(true);
+            expect(request).toHaveBeenCalledTimes(2);
+            expect(release).toHaveBeenCalledTimes(1);
+
+            // Off before the browser has answered
+            let answer;
+            request.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+            await power(false);
+            await power(true);
+            await power(false);
+            release.mockClear();
+            answer({ released: false, release });
+            await jest.advanceTimersByTimeAsync(10);
+            expect(release).toHaveBeenCalledTimes(1);
+        });
 
         test('other pages do not, and a refusal or old browser is no problem', async () => {
             const request = jest.fn(async () => {

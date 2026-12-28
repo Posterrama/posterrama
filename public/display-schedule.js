@@ -129,7 +129,7 @@
     // The preview in the admin shows how a screen looks, also at night
     const preview =
         new URLSearchParams(window.location.search).get('preview') === '1' ||
-        window.self !== window.top ||
+        (window.self !== window.top && !window.PosterramaTurn?.inside) ||
         window.IS_PREVIEW === true;
 
     function load(key) {

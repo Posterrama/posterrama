@@ -114,15 +114,17 @@ async function seesPoster(page, name, share) {
     assert.fail(`${name}: posters fill ${(seen * 100).toFixed(1)}% of the page`);
 }
 
-for (const [name, share] of /** @type {[string, number][]} */ ([
-    ['cinema', 0.1],
-    ['wallart', 0.3],
-    ['screensaver', 0.05],
+for (const [name, share, turn] of /** @type {[string, number, number][]} */ ([
+    ['cinema', 0.1, 0],
+    ['wallart', 0.3, 0],
+    ['screensaver', 0.05, 0],
+    ['cinema', 0.3, 90],
 ])) {
-    test(`${name} shows a poster`, async () => {
+    test(`${name}${turn ? ' on its side' : ''} shows a poster`, async () => {
         const settings = {
             ...JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8')),
             cinemaMode: name === 'cinema',
+            displayRotation: turn,
         };
         settings.wallartMode = { ...settings.wallartMode, enabled: name === 'wallart' };
         const saved = await server.admin('/api/admin/config', {
@@ -135,7 +137,18 @@ for (const [name, share] of /** @type {[string, number][]} */ ([
         const context = await browser.createBrowserContext();
         const { page, problems } = await openPage(context);
         await page.goto(`${server.url}/${name}`);
-        await seesPoster(page, name, share);
+        if (turn) await page.waitForSelector('#turned');
+        await seesPoster(page, `${name}${turn || ''}`, share);
+        if (turn) {
+            const [around, picture, ...others] = page.frames();
+            assert.deepStrictEqual(others, []);
+            const width = frame => frame.evaluate(() => window.innerWidth);
+            assert.strictEqual(await width(around), 1280);
+            assert.strictEqual(await width(picture), 720);
+            // The picture is the display: the page around it does nothing
+            const known = frame => frame.evaluate(() => !!window.PosterramaCore);
+            assert.deepStrictEqual([await known(around), await known(picture)], [false, true]);
+        }
         // A display goes to another page when the settings ask for that
         assert.strictEqual(new URL(page.url()).pathname, `/${name}`);
         assert.deepStrictEqual(problems, []);

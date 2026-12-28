@@ -99,6 +99,12 @@
             "enum": ["12h", "24h"],
             "default": "24h"
         },
+        "displayRotation": {
+            "description": "Turns the whole picture clockwise by this many degrees, in every mode. For a screen that hangs on its side and cannot turn the picture itself.",
+            "type": "integer",
+            "enum": [0, 90, 180, 270],
+            "default": 0
+        },
         "screensaverMode": {
             "description": "Screensaver mode settings - displays single poster with metadata and effects",
             "type": "object",

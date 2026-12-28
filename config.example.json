@@ -9,6 +9,7 @@
     "clockWidget": true,
     "clockTimezone": "auto",
     "clockFormat": "24h",
+    "displayRotation": 0,
     "wallartMode": {
         "enabled": false,
         "density": "high",

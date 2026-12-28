@@ -4,8 +4,18 @@
     var config = {};
     var deviceReady = null;
 
+    // The settings of this screen, not those for all screens
+    function identity() {
+        try {
+            var id = localStorage.getItem('posterrama.device.id');
+            return id ? { 'X-Device-Id': id } : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
     async function read(url) {
-        var response = await fetch(url, { cache: 'no-store' });
+        var response = await fetch(url, { cache: 'no-store', headers: identity() });
         // Also an answer: Posterrama works, but could not reach the library
         var data = await response.json();
         if (!response.ok && !(data && data.status === 'failed'))
@@ -51,6 +61,7 @@
             // Every time: the settings can change, and may not have been read yet
             config = await read('/get-config');
             window.__serverConfig = config;
+            if (window.PosterramaTurn?.follow(config)) return; // The page starts again
             window.PosterramaPower?.update(config);
             // Shows how to connect this screen, when it is not connected yet
             if (window.PosterramaDevice && !deviceReady)

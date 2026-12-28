@@ -11,7 +11,9 @@
 export function isPreviewMode() {
     const params = new URLSearchParams(window.location.search);
     return (
-        params.get('preview') === '1' || window.self !== window.top || window.IS_PREVIEW === true
+        params.get('preview') === '1' ||
+        (window.self !== window.top && !window.PosterramaTurn?.inside) ||
+        window.IS_PREVIEW === true
     );
 }
 
@@ -69,6 +71,16 @@ function getDeviceHeaders() {
         }
     }
 
+    // Fallback to localStorage for deviceId if not set
+    if (!headers['X-Device-Id']) {
+        try {
+            const stored = localStorage.getItem('posterrama.device.id');
+            if (stored) headers['X-Device-Id'] = stored;
+        } catch (_) {
+            // localStorage not available
+        }
+    }
+
     // Fallback to localStorage for hardwareId if not set
     if (!headers['X-Hardware-Id']) {
         try {
@@ -102,7 +114,10 @@ export async function fetchConfig() {
         if (!response.ok) {
             throw new Error(`Config fetch failed: ${response.status}`);
         }
-        return await response.json();
+        const config = await response.json();
+        // Turned another way: the page starts again, so nothing may go on with this answer
+        if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        return config;
     } finally {
         clearTimeout(timer);
     }
