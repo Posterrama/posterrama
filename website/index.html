@@ -482,17 +482,16 @@
                         </div>
                         <!-- Everything this site says about installing and updating with Docker is in this block -->
                         <div class="way docker">
-                            <p>Build it once with the example for Docker Compose.</p>
+                            <p>A ready-made image, for 64-bit Intel, AMD and ARM machines.</p>
                             <div class="command">
-                                <code>git clone https://github.com/Posterrama/posterrama.git
-cd posterrama
-cp docker-compose.example.yml docker-compose.yml
-docker compose up -d --build</code>
+                                <code>mkdir posterrama &amp;&amp; cd posterrama
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Posterrama/posterrama/main/docker-compose.example.yml
+docker compose up -d</code>
                                 <button type="button">Copy</button>
                             </div>
                             <p class="small-print">
                                 Your settings and posters stay in one volume. Update with
-                                <kbd>git pull</kbd> and then the last line again.
+                                <kbd>docker compose pull</kbd> and then the last line again.
                             </p>
                         </div>
                         <div class="way manual">
@@ -500,6 +499,7 @@ docker compose up -d --build</code>
                             <div class="command">
                                 <code>git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
+git checkout $(git describe --tags --abbrev=0 --match 'v*')
 npm install
 npm start</code>
                                 <button type="button">Copy</button>
