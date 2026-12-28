@@ -79,6 +79,16 @@ module.exports = function createFrontendPagesRouter({
         });
     };
 
+    /**
+     * Give every file of a display page an address that changes with the file itself. With only the
+     * version of Posterrama in it, a browser can go on using an old file in a new page.
+     */
+    const stampFiles = (html, versions) =>
+        html.replace(/([\w./-]+)\?v=\{\{ASSET_VERSION\}\}/g, (all, file) => {
+            const changed = versions[file.replace(/^\.?\//, '')];
+            return changed ? `${file}?v=${ASSET_VERSION}-${changed}` : all;
+        });
+
     // One version for all files of the operating pages; the files themselves are never cached
     const adminAssetVersion = () =>
         getAssetVersions(path.dirname(publicDir))['app.css'] || ASSET_VERSION;
@@ -511,7 +521,7 @@ module.exports = function createFrontendPagesRouter({
             if (err) return next(err);
 
             const versions = getAssetVersions(path.dirname(publicDir));
-            const stamped = contents
+            const stamped = stampFiles(contents, versions)
                 .replace(
                     /style\.css\?v=[^"&\s]+/g,
                     `style.css?v=${versions['style.css'] || ASSET_VERSION}`
@@ -575,7 +585,7 @@ module.exports = function createFrontendPagesRouter({
             if (err) return next(err);
 
             const versions = getAssetVersions(path.dirname(publicDir));
-            const stamped = contents
+            const stamped = stampFiles(contents, versions)
                 .replace(
                     /style\.css\?v=[^"&\s]+/g,
                     `style.css?v=${versions['style.css'] || ASSET_VERSION}`
@@ -651,7 +661,7 @@ module.exports = function createFrontendPagesRouter({
             if (err) return next(err);
 
             const versions = getAssetVersions(path.dirname(publicDir));
-            const stamped = contents
+            const stamped = stampFiles(contents, versions)
                 .replace(
                     /screensaver\.css\?v=[^"&\s]+/g,
                     `screensaver.css?v=${versions['screensaver/screensaver.css'] || ASSET_VERSION}`

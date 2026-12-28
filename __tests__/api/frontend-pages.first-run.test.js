@@ -3,14 +3,20 @@ const path = require('path');
 const request = require('supertest');
 const createFrontendPagesRouter = require('../../routes/frontend-pages');
 
-const open = ({ admin = false, media = false, rootRoute, ipAddress = '192.0.2.7' } = {}) => {
+const open = ({
+    admin = false,
+    media = false,
+    rootRoute,
+    ipAddress = '192.0.2.7',
+    versions = {},
+} = {}) => {
     const app = express();
     const logger = { debug() {}, info() {}, warn() {}, error() {} };
     app.use(
         createFrontendPagesRouter({
             isAdminSetup: () => admin,
             isAuthenticated: (req, res, next) => next(),
-            getAssetVersions: () => ({}),
+            getAssetVersions: () => versions,
             ASSET_VERSION: 'test',
             logger,
             publicDir: path.join(__dirname, '../../public'),
@@ -65,5 +71,25 @@ describe('after setup', () => {
         expect(root.status).toBe(200);
         for (const page of SCREENS)
             expect((await open({ admin: true }).get(page)).text).not.toContain('Finish setting up');
+    });
+});
+
+describe('the files of a display page', () => {
+    const { getAssetVersions, refreshAssetVersions } = require('../../lib/init');
+    const root = path.join(__dirname, '../..');
+
+    test.each(SCREENS)('%s asks for a changed file under another address', async page => {
+        await refreshAssetVersions(root);
+        const before = getAssetVersions(root);
+        const after = Object.fromEntries(Object.keys(before).map(file => [file, 'changed']));
+        const addresses = async versions =>
+            (await open({ admin: true, versions }).get(page)).text.match(
+                /[\w./-]+\.(?:js|css)\?v=[^"'\s>]+/g
+            );
+        const [old, now] = [await addresses({ ...before }), await addresses(after)];
+
+        expect(old.length).toBeGreaterThan(5);
+        // Else a browser goes on with the old file in a new page, and the screen stays black
+        expect(now.filter(address => old.includes(address))).toEqual([]);
     });
 });

@@ -61,7 +61,7 @@
     <body data-mode="cinema">
         <!-- Mode-based redirect: automatically redirect to mode-specific page -->
         <script type="module">
-            import { checkModeRedirect, loadPromoOverlayIfEnabled, startPeriodicModeCheck } from './mode-redirect.js?v=1765570858';
+            import { checkModeRedirect, loadPromoOverlayIfEnabled, startPeriodicModeCheck } from './mode-redirect.js?v={{ASSET_VERSION}}';
             
             checkModeRedirect('cinema', '__cinemaModeVerified').then(() => {
                 window.MODE_HINT = 'cinema';
