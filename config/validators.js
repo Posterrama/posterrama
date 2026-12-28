@@ -38,6 +38,11 @@ const schemas = {
             movies: Joi.number().integer().min(10).max(2000),
             shows: Joi.number().integer().min(10).max(1000),
         }),
+        comingSoon: Joi.object({
+            enabled: Joi.boolean(),
+            daysAhead: Joi.number().integer().min(1).max(365),
+            maxItems: Joi.number().integer().min(1).max(100),
+        }).unknown(),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean(),
             durationSeconds: Joi.number().integer().min(5).max(60),

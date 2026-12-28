@@ -2391,6 +2391,66 @@
                 }
             }
         },
+        "comingSoon": {
+            "description": "Posters of films and series that are on their way, from Radarr and Sonarr. Posterrama only reads their calendar.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show what is coming between the other posters."
+                },
+                "daysAhead": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365,
+                    "default": 60,
+                    "description": "How many days ahead to look."
+                },
+                "maxItems": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20,
+                    "description": "At most this many titles, all sources together."
+                },
+                "sources": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": ["radarr", "sonarr"],
+                                "description": "Radarr has films, Sonarr has series."
+                            },
+                            "enabled": {
+                                "type": "boolean",
+                                "description": "Use this one."
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "A name for messages; empty = Radarr or Sonarr."
+                            },
+                            "url": {
+                                "type": "string",
+                                "description": "Its address, such as http://192.168.1.10:7878, with its folder when it has one."
+                            },
+                            "apiKey": {
+                                "type": "string",
+                                "description": "Its API key, from Settings > General."
+                            },
+                            "insecureHttps": {
+                                "type": "boolean",
+                                "description": "Accept a certificate that you made yourself."
+                            }
+                        },
+                        "required": ["type"]
+                    }
+                }
+            }
+        },
         "streamingSources": {
             "description": "List of additional streaming sources (reserved for future use).",
             "type": "array",

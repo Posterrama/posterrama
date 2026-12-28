@@ -23,6 +23,7 @@ const {
     TYPE_BY_EXTENSION,
     buildServerImageRequest,
     buildDirectImageRequest,
+    imageServers,
     fetchImage,
 } = require('./helpers/image-origin');
 
@@ -2440,7 +2441,7 @@ module.exports = function createMediaRouter({
             const quality = parseInt(req.query.quality, 10) || 100;
             const width = parseInt(req.query.width, 10) || 0;
             const height = (width && parseInt(req.query.height, 10)) || 0;
-            const servers = Array.isArray(config.mediaServers) ? config.mediaServers : [];
+            const servers = imageServers(config);
             let imageRequest;
             try {
                 if (directUrl) {

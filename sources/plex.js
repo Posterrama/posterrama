@@ -9,6 +9,7 @@ const { executeWithRetry, DEFAULT_RETRY_CONFIG } = require('../utils/source-erro
 const { completeGenres, ALBUM } = require('../utils/plex-genres');
 const { ratingsOf, rottenTomatoesPercentage } = require('../utils/plex-ratings');
 const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
+const { rememberTitles } = require('../lib/coming-soon');
 const { listLibrary } = require('../utils/plex-listing');
 const { mapLimit } = require('../utils/map-limit');
 
@@ -64,6 +65,9 @@ class PlexSource {
         // Titles that pass the filters, per type: more than a refresh returns
         /** @type {Record<string, number>} */
         this.available = {};
+        // Set by who wants to know what is in the chosen libraries, also what the filters leave out
+        /** @type {Set<string>|null} */
+        this.listed = null;
 
         // Performance metrics
         this.metrics = {
@@ -237,6 +241,7 @@ class PlexSource {
         // Wait for all library queries to complete
         const libraryResults = await Promise.all(libraryPromises);
         allItems = libraryResults.flat();
+        rememberTitles(this.listed, allItems, type);
 
         if (this.isDebug) {
             logger.debug(

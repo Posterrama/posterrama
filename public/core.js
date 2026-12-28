@@ -395,6 +395,27 @@
         return false;
     };
 
+    // "Coming soon · 15 January" for a title that is on its way, or "New season · 15 January",
+    // otherwise an empty text
+    Core.comingSoonText = function comingSoonText(item) {
+        if (!item?.comingSoon || !item.releaseDate) return '';
+        // Films have a day, which is the same everywhere; episodes have a moment
+        const isDay = item.releaseDate.length === 10;
+        const date = new Date(item.releaseDate);
+        const now = new Date();
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        if (Number.isNaN(date.getTime()) || date < (isDay ? today : now)) return '';
+        const year = isDay ? date.getUTCFullYear() : date.getFullYear();
+        const words = date.toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            ...(year !== now.getFullYear() && { year: 'numeric' }),
+            ...(isDay && { timeZone: 'UTC' }),
+        });
+        const isNewSeason = item.releaseSeason > 1 && item.releaseEpisode === 1;
+        return `${isNewSeason ? 'New season' : 'Coming soon'} · ${words}`;
+    };
+
     // Detect if running in preview mode (iframe embed in admin)
     Core.isPreviewMode = function isPreviewMode() {
         try {

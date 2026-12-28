@@ -260,7 +260,10 @@
                 const posterVisible = window.appConfig?.showPoster !== false;
                 // Title and tagline
                 setText('title', item?.title || '');
-                setText('tagline', item?.tagline || '');
+                setText(
+                    'tagline',
+                    window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
+                );
                 setText('year', item?.year ? String(item.year) : '');
                 setText('rating', formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');

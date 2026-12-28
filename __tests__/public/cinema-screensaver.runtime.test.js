@@ -454,6 +454,111 @@ describe('cinema', () => {
     });
 });
 
+describe('a title that is on its way', () => {
+    const dayIn = days => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+    const words = (day, year) =>
+        new Date(day).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            ...(year && { year: 'numeric' }),
+            timeZone: 'UTC',
+        });
+    const film = {
+        ...movies(1)[0],
+        comingSoon: true,
+        releaseKind: 'cinema',
+        tagline: 'A film',
+        year: 2031,
+    };
+    const text = selector => win.document.querySelector(selector)?.textContent || '';
+
+    async function startCinema(cinema, item) {
+        const config = { cinemaMode: true, cinema };
+        createPage('cinema', '<div id="poster-wrapper"><div id="poster"></div></div>', {
+            '/get-config': () => ({ body: config }),
+            '/get-media': () => ({ body: [item] }),
+            sessions: () => ({ body: { sessions: [] } }),
+            '/api/qr': () => ({ status: 404 }),
+        });
+        win.appConfig = config;
+        win.eval(read('cinema/cinema-display.js'));
+        win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
+        await jest.advanceTimersByTimeAsync(1000);
+    }
+
+    test('says so with the day in words, wherever the screen is', () => {
+        jest.setSystemTime(new Date(2030, 5, 15, 12));
+        createPage('screensaver', '', {});
+        win.Date = Date; // The clock of the test
+        const say = item => win.PosterramaCore.comingSoonText({ ...film, ...item });
+        expect(say({ releaseDate: '2030-07-01' })).toBe(`Coming soon · ${words('2030-07-01')}`);
+        expect(say({ releaseDate: '2030-06-15' })).toBe(`Coming soon · ${words('2030-06-15')}`);
+        expect(say({ releaseDate: '2031-01-01' })).toBe(
+            `Coming soon · ${words('2031-01-01', true)}`
+        );
+        expect(say({ releaseDate: new Date(2030, 5, 16, 1).toISOString() })).toBe(
+            `Coming soon · ${words('2030-06-16')}`
+        );
+        // Past, unknown, or a title of the library that has a date too
+        expect(say({ releaseDate: '2030-06-14' })).toBe('');
+        expect(say({ releaseDate: new Date(2030, 5, 15, 11).toISOString() })).toBe('');
+        expect(say({ releaseDate: 'soon' })).toBe('');
+        expect(say({ releaseDate: '2030-07-01', comingSoon: undefined })).toBe('');
+        expect(win.PosterramaCore.comingSoonText(null)).toBe('');
+        expect(say({ releaseSeason: 2, releaseEpisode: 1 })).toMatch(/^New season · /);
+    });
+
+    test('cinema says it in the header, in the words of the owner when there are any', async () => {
+        const releaseDate = dayIn(20);
+        const header = { enabled: true, text: 'Now Playing' };
+        const footer = { enabled: true, type: 'tagline' };
+        await startCinema({ header, footer }, { ...film, releaseDate });
+        expect(text('.cinema-header')).toMatch(/^Coming soon · \d*/);
+        expect(text('.cinema-header')).not.toContain('Now Playing');
+        expect(text('.cinema-footer')).toBe('A film');
+
+        header.contextHeaders = { enabled: true, default: 'Now Playing', comingSoon: 'Soon here' };
+        await startCinema({ header, footer }, { ...film, releaseDate });
+        expect(text('.cinema-header')).toMatch(/^Soon here · /);
+
+        await startCinema({ header, footer }, movies(1)[0]);
+        expect(text('.cinema-header')).toBe('Now Playing');
+    });
+
+    test.each([
+        ['tagline', '.cinema-footer-tagline'],
+        ['marquee', '.cinema-footer-marquee-content'],
+        ['metadata', '.cinema-movie-details .coming-soon'],
+    ])('without a header it is in the footer: %s', async (type, place) => {
+        const footer = { enabled: true, type };
+        const header = { enabled: false };
+        await startCinema({ header, footer }, { ...film, releaseDate: dayIn(20) });
+        expect(text(place)).toMatch(/^Coming soon · /);
+        await startCinema({ header, footer }, movies(1)[0]);
+        expect(text('.cinema-footer')).not.toContain('Coming soon');
+    });
+
+    test('the screensaver says it in the place of the tagline', async () => {
+        const show = async item => {
+            createPage(
+                'screensaver',
+                '<div id="layer-a" class="screensaver-layer"></div>' +
+                    '<div id="layer-b" class="screensaver-layer"></div>' +
+                    '<div id="info-container"><p id="tagline"></p></div>',
+                {}
+            );
+            win.appConfig = { transitionIntervalSeconds: 60 };
+            win.mediaQueue = [item];
+            win.eval(read('screensaver/screensaver.js'));
+            win.PosterramaScreensaver.start();
+            await jest.advanceTimersByTimeAsync(5000);
+            return text('#tagline');
+        };
+        expect(await show({ ...film, releaseDate: dayIn(20) })).toMatch(/^Coming soon · /);
+        expect(await show({ ...film, comingSoon: false })).toBe('A film');
+    });
+});
+
 describe('screensaver', () => {
     test('a media refresh keeps the current item and an unchanged config does nothing', async () => {
         const config = { transitionIntervalSeconds: 10, transitionEffect: 'fade' };

@@ -7683,6 +7683,93 @@
                 }
             }
         },
+        "/api/admin/test-arr": {
+            "post": {
+                "summary": "Test the connection with Radarr or Sonarr",
+                "description": "Asks Radarr or Sonarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["type"],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": ["radarr", "sonarr"]
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "example": "http://192.168.1.10:7878"
+                                    },
+                                    "apiKey": {
+                                        "type": "string"
+                                    },
+                                    "insecureHttps": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "It answers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Radarr 5.1.0 answers"
+                                        },
+                                        "version": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Something is missing or the connection failed; the message says what"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/romm-platforms": {
             "post": {
                 "summary": "Fetch available platforms from RomM",

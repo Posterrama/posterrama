@@ -437,6 +437,11 @@
         log(`Applied cinema orientation: ${orientation} (resolved: ${resolvedOrientation})`);
     }
 
+    // For a title of Radarr or Sonarr: "Coming soon" and the date
+    function comingSoonText(media) {
+        return window.PosterramaCore?.comingSoonText?.(media) || '';
+    }
+
     // ===== Context-Aware Header Text Selection =====
     /**
      * Determines the appropriate header text based on current context.
@@ -453,6 +458,11 @@
      */
     function getContextAwareHeaderText() {
         const ctx = cinemaConfig.header?.contextHeaders;
+
+        const coming = comingSoonText(currentMedia);
+        // The owner can have own words for it
+        const words = (ctx?.enabled && ctx.comingSoon) || 'Coming soon';
+        if (coming) return coming.replace('Coming soon', () => words);
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
@@ -847,6 +857,9 @@
             });
         };
 
+        // The header says it, unless there is none
+        const coming = headerShown() ? '' : comingSoonText(currentMedia);
+
         if (cinemaConfig.footer.type === 'marquee') {
             // Marquee footer
             const marqueeDiv = document.createElement('div');
@@ -854,7 +867,8 @@
 
             const marqueeText = document.createElement('div');
             marqueeText.className = 'cinema-footer-marquee-content';
-            marqueeText.textContent = cinemaConfig.footer.marqueeText || 'Feature Presentation';
+            marqueeText.textContent =
+                coming || cinemaConfig.footer.marqueeText || 'Feature Presentation';
 
             marqueeDiv.appendChild(marqueeText);
             footerEl.appendChild(marqueeDiv);
@@ -880,8 +894,15 @@
             const detailsRow = document.createElement('div');
             detailsRow.className = 'cinema-movie-details';
 
+            if (coming) {
+                const comingEl = document.createElement('span');
+                comingEl.className = 'cinema-detail-item coming-soon';
+                comingEl.textContent = coming;
+                detailsRow.appendChild(comingEl);
+            }
+
             // Year
-            if (meta.showYear !== false && currentMedia.year) {
+            if (!coming && meta.showYear !== false && currentMedia.year) {
                 const yearEl = document.createElement('span');
                 yearEl.className = 'cinema-detail-item year';
                 yearEl.textContent = currentMedia.year;
@@ -1208,7 +1229,8 @@
             });
         } else if (cinemaConfig.footer.type === 'tagline' && currentMedia) {
             // Tagline footer - displays the movie/series tagline
-            const taglineText = currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
+            const taglineText =
+                coming || currentMedia.tagline || currentMedia.summary?.split('.')[0] || '';
             const displayText = taglineText || currentMedia.title || '';
 
             if (cinemaConfig.footer.taglineMarquee) {
