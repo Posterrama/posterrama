@@ -1052,28 +1052,28 @@ fieldset input:focus-visible + i {
 
 .evening[data-step='coming'] {
     --room: #6b5b4a;
-    --lit: #7cc0ea;
+    --lit: #6fc4c9;
 }
 
 .evening[data-step='before'] {
-    --room: #2f2836;
-    --lit: #7a5ce0;
+    --room: #2b2038;
+    --lit: #8a63e8;
 }
 
 .evening[data-step='film'] {
-    --room: #0f0c18;
+    --room: #120c1e;
     --lit: #5b45c8;
 }
 
 /* The lights go up a little for the break */
 .evening[data-step='paused'] {
-    --room: #4d4133;
-    --lit: #b98a5c;
+    --room: #33203f;
+    --lit: #a65fd0;
 }
 
 .evening[data-step='after'] {
-    --room: #2f2519;
-    --lit: #f0c987;
+    --room: #2a1a30;
+    --lit: #ff5c97;
 }
 
 .evening[data-step='night'] {
@@ -1738,8 +1738,12 @@ footer {
     }
 
     .foyer-screen {
-        --h: 80cqh;
-        margin-bottom: 11cqh;
+        --h: 78cqh;
+        margin-bottom: 14cqh;
+    }
+
+    .seats {
+        height: 13cqh;
     }
 
     .evening ol {

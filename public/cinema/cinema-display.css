@@ -3746,6 +3746,340 @@ body.cinema-tint-active::after {
 }
 
 /* =================================================================
+   INTERMISSION (the film that is playing is paused), see intermission.js
+   ================================================================= */
+.cinema-intermission {
+    /* A hundredth of the width of a portrait screen, or of the height of a landscape one */
+    --u: min(1vw, 0.5625vh);
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    overflow: hidden;
+    color: #ffe9b8;
+    font-synthesis: none;
+    text-align: center;
+    pointer-events: none;
+}
+
+.cinema-intermission.is-wide {
+    --u: min(1vh, 0.5625vw);
+}
+
+.cinema-intermission [hidden] {
+    display: none;
+}
+
+.intermission-curtain,
+.intermission-valance {
+    position: absolute;
+    top: 0;
+    will-change: transform;
+}
+
+.intermission-curtain {
+    width: 50.2%;
+    height: calc(100% - 7 * var(--u));
+    animation: intermission-close 2.6s cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+
+.intermission-curtain.is-left {
+    left: 0;
+    transform-origin: left;
+}
+
+.intermission-curtain.is-right {
+    right: 0;
+    transform-origin: right;
+}
+
+.intermission-valance {
+    left: 0;
+    width: 100%;
+    height: calc(21 * var(--u));
+    filter: drop-shadow(0 calc(1.2 * var(--u)) calc(1.2 * var(--u)) rgba(0, 0, 0, 0.75));
+    animation: intermission-lower 1.6s ease-out both;
+}
+
+.is-wide .intermission-valance {
+    height: calc(17 * var(--u));
+}
+
+/* The edge of the stage, with the light of the sign on it */
+.intermission-floor {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(7.4 * var(--u));
+    background:
+        linear-gradient(#000 0, transparent 35%),
+        radial-gradient(ellipse 46% 100% at 50% 0, rgba(255, 205, 120, 0.42), transparent),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 1px, transparent 1px 9%),
+        linear-gradient(#4a2d1a, #140a05);
+    animation: intermission-light 1.2s ease both;
+}
+
+.intermission-scene {
+    position: absolute;
+    inset: calc(23 * var(--u)) 0 calc(9 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    /* Nothing stays in one place for hours */
+    animation:
+        intermission-light 1.4s 2.1s ease both,
+        intermission-drift 150s 4s ease-in-out infinite alternate;
+}
+
+.is-wide .intermission-scene {
+    inset: calc(17 * var(--u)) 0 calc(8 * var(--u));
+    display: grid;
+    grid-template: 1.15fr 1fr / auto auto;
+    justify-content: center;
+    align-items: center;
+    gap: 0 calc(9 * var(--u));
+}
+
+.intermission-sign {
+    --s: calc(0.088 * var(--u));
+    position: relative;
+    flex: none;
+    width: calc(1000 * var(--s));
+    height: calc((var(--sign-height, 300) + 110) * var(--s));
+}
+
+.is-wide .intermission-sign {
+    --s: calc(0.094 * var(--u));
+    align-self: end;
+}
+
+.intermission-sign svg {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 calc(1 * var(--u)) calc(1.4 * var(--u)) rgba(0, 0, 0, 0.7));
+}
+
+.intermission-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--sign-height, 300) * var(--s) / 2);
+    width: max-content;
+    max-width: 82%;
+    margin: 0 auto;
+    transform: translateY(50%);
+    text-wrap: balance;
+    color: #fff4d6;
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: 0.03em;
+    text-shadow:
+        0 0 0.06em #ffd98a,
+        0 0 0.28em rgba(255, 170, 60, 0.85),
+        0 0 0.8em rgba(255, 140, 40, 0.5);
+}
+
+.intermission-bulb {
+    animation: intermission-bulb 2.4s linear infinite;
+}
+
+.intermission-bulb.is-1 {
+    animation-delay: -1.6s;
+}
+
+.intermission-bulb.is-2 {
+    animation-delay: -0.8s;
+}
+
+.intermission-pause {
+    animation: intermission-pause 3s ease-in-out infinite;
+}
+
+/* The film, in a gold frame */
+.intermission-frame {
+    flex: none;
+    padding: calc(1 * var(--u));
+    border: calc(0.35 * var(--u)) solid #f0cd80;
+    outline: calc(0.9 * var(--u)) solid #a87a33;
+    background: #170d08;
+    box-shadow:
+        0 0 0 calc(1.2 * var(--u)) #5a3b13,
+        0 calc(3 * var(--u)) calc(6 * var(--u)) calc(1 * var(--u)) rgba(0, 0, 0, 0.75),
+        0 0 calc(14 * var(--u)) calc(3 * var(--u)) rgba(255, 205, 130, 0.22);
+}
+
+.is-wide .intermission-frame {
+    grid-area: 1 / 2 / 3 / 3;
+}
+
+.intermission-poster {
+    display: block;
+    width: calc(42 * var(--u));
+    height: calc(63 * var(--u));
+    object-fit: cover;
+}
+
+.is-wide .intermission-poster {
+    width: calc(41 * var(--u));
+    height: calc(61.5 * var(--u));
+}
+
+.intermission-about {
+    flex: none;
+    max-width: calc(90 * var(--u));
+    text-shadow: 0 calc(0.2 * var(--u)) calc(0.9 * var(--u)) #000;
+}
+
+.is-wide .intermission-about {
+    grid-area: 2 / 1;
+    align-self: center;
+}
+
+.intermission-rest {
+    color: #fff4d6;
+    font-size: calc(7 * var(--u));
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.intermission-line {
+    position: relative;
+    width: calc(54 * var(--u));
+    height: calc(0.7 * var(--u));
+    margin: calc(2.2 * var(--u)) auto;
+    background: rgba(255, 233, 184, 0.28);
+}
+
+.intermission-line::before,
+.intermission-line::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--done, 0) * 100%);
+    height: 100%;
+    background: #e9bd62;
+}
+
+.intermission-line::after {
+    top: 50%;
+    left: calc(var(--done, 0) * 100%);
+    width: calc(1.9 * var(--u));
+    height: calc(1.9 * var(--u));
+    background: #fff0c4;
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.intermission-ends {
+    font-size: calc(3.7 * var(--u));
+    line-height: 1.3;
+}
+
+/* These letters are much wider than all others */
+.font-retro .intermission-rest {
+    font-size: calc(4.2 * var(--u));
+}
+
+.font-retro .intermission-ends {
+    font-size: calc(2.2 * var(--u));
+}
+
+.cinema-intermission.is-leaving .intermission-scene {
+    animation: intermission-dark 0.7s ease both;
+}
+
+.cinema-intermission.is-leaving .intermission-floor {
+    animation: intermission-dark 1.6s 0.6s ease both;
+}
+
+.cinema-intermission.is-leaving .intermission-curtain {
+    animation: intermission-open 2.4s 0.5s cubic-bezier(0.6, 0, 0.35, 1) both;
+}
+
+.cinema-intermission.is-leaving .intermission-valance {
+    animation: intermission-raise 1.4s 1.6s ease-in both;
+}
+
+@keyframes intermission-close {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+@keyframes intermission-open {
+    to {
+        transform: scaleX(0);
+    }
+}
+
+@keyframes intermission-lower {
+    from {
+        transform: translateY(-115%);
+    }
+}
+
+@keyframes intermission-raise {
+    to {
+        transform: translateY(-115%);
+    }
+}
+
+@keyframes intermission-light {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes intermission-dark {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes intermission-drift {
+    0% {
+        transform: translate(0, 0);
+    }
+    35% {
+        transform: translate(calc(-1.1 * var(--u)), calc(0.9 * var(--u)));
+    }
+    70% {
+        transform: translate(calc(1.1 * var(--u)), calc(0.3 * var(--u)));
+    }
+    100% {
+        transform: translate(calc(-0.4 * var(--u)), calc(-1 * var(--u)));
+    }
+}
+
+@keyframes intermission-bulb {
+    0%,
+    30% {
+        opacity: 1;
+    }
+    45%,
+    85% {
+        opacity: 0.5;
+    }
+}
+
+@keyframes intermission-pause {
+    50% {
+        opacity: 0.55;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cinema-intermission,
+    .cinema-intermission * {
+        animation: none !important;
+    }
+}
+
+/* =================================================================
    PIN INDICATOR (config-driven pinned poster)
    ================================================================= */
 .cinema-pin-indicator {

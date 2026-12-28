@@ -340,7 +340,7 @@ describe('what the screens show', () => {
         expect(shown().cinema).toMatchObject({
             pinnedMediaKey: null,
             header: { text: 'Now Showing' },
-            nowPlaying: { enabled: true, only: '7' },
+            nowPlaying: { enabled: true, only: '7', intermission: true },
         });
         expect(night.needsSessions()).toBe(true);
         playing = [];

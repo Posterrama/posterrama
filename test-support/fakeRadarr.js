@@ -6,8 +6,12 @@ const sharp = require('sharp');
 
 const COMING = ['The Clockmaker of Orrery', 'Nine Umbrellas'];
 
-/** Returns { settings, stop }: settings is comingSoon in the configuration */
-async function startFakeRadarr({ titles = COMING, picture } = {}) {
+/**
+ * Returns { settings, stop }: settings is comingSoon in the configuration. `about` has more of what
+ * Radarr tells, for each title: { runtime, genres }.
+ * @param {{titles?: string[], picture?: Function, about?: any[]}} [options]
+ */
+async function startFakeRadarr({ titles = COMING, picture, about = [] } = {}) {
     const listener = http.createServer(async (req, res) => {
         const { pathname } = new URL(String(req.url), 'http://radarr');
         const cover = /mediacover\/(\d+)\//i.exec(pathname);
@@ -40,6 +44,7 @@ async function startFakeRadarr({ titles = COMING, picture } = {}) {
                     year: new Date().getFullYear(),
                     monitored: true,
                     hasFile: false,
+                    ...about[at],
                     inCinemas: new Date(Date.now() + (at + 5) * 24 * 60 * 60 * 1000).toISOString(),
                     images: [{ coverType: 'poster', url: `/MediaCover/${at + 1}/poster.jpg` }],
                 }))

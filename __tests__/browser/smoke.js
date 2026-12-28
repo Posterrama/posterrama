@@ -254,8 +254,31 @@ test('a screen goes through an evening of film night and back', { timeout: 15000
     await sees('the film', shows('now showing', film));
     plex.play(film, { at: 3000000, state: 'paused' });
     await sees('intermission', shows('intermission', film));
+    // The curtain closes, with a sign and how long the film still takes
+    await page.waitForSelector('.cinema-intermission', { timeout: 20000 });
+    const stage = await page.evaluate(() => {
+        const at = name => document.querySelector(`.intermission-${name}`);
+        const [text, sign] = [at('text'), at('sign')].map(el => el.getBoundingClientRect());
+        return {
+            words: at('text').textContent,
+            fits: text.width > 0 && text.left >= sign.left && text.right <= sign.right,
+            bulbs: document.querySelectorAll('.intermission-bulb').length > 20,
+            rest: at('rest').textContent,
+            ends: at('ends').textContent,
+            poster: decodeURIComponent(at('poster').src).includes('/thumb/'),
+        };
+    });
+    assert.match(stage.rest, /^(\d+ h ?)?(\d+ min )?to go$/);
+    assert.match(stage.ends, /^Play now and it ends at \d{1,2}:\d{2}$/);
+    assert.deepStrictEqual(
+        [stage.words, stage.fits, stage.bulbs, stage.poster],
+        ['Intermission', true, true, true]
+    );
     plex.play(film, { at: 3000000 });
     await sees('the film again', shows('now showing', film));
+    await page.waitForFunction(() => !document.querySelector('.cinema-intermission'), {
+        timeout: 20000,
+    });
     plex.play();
     await sees('afterwards', shows('from our collection'));
     await admin('/api/film-night/stop', 'POST', {});
