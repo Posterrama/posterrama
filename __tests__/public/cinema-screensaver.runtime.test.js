@@ -505,7 +505,8 @@ describe('a title that is on its way', () => {
         expect(say({ releaseDate: 'soon' })).toBe('');
         expect(say({ releaseDate: '2030-07-01', comingSoon: undefined })).toBe('');
         expect(win.PosterramaCore.comingSoonText(null)).toBe('');
-        expect(say({ releaseSeason: 2, releaseEpisode: 1 })).toMatch(/^New season · /);
+        const season = { releaseDate: '2030-07-01', releaseSeason: 2, releaseEpisode: 1 };
+        expect(say(season)).toBe(`New season · ${words('2030-07-01')}`);
     });
 
     test('cinema says it in the header, in the words of the owner when there are any', async () => {
