@@ -10,7 +10,6 @@ describe('Error Handler Middleware', () => {
     beforeEach(() => {
         app = express();
         app.use(express.json());
-        app.use(requestLimiter);
     });
 
     describe('errorHandler', () => {
@@ -42,7 +41,7 @@ describe('Error Handler Middleware', () => {
 
     describe('notFoundHandler', () => {
         it('should return 404 for unknown routes', done => {
-            app.use(notFoundHandler);
+            app.use(requestLimiter, notFoundHandler);
 
             request(app).get('/unknown-route').expect(404, done);
         });
