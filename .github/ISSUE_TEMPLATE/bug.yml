@@ -9,7 +9,7 @@ body:
       id: version
       attributes:
           label: Posterrama version
-          placeholder: 4.8.0
+          placeholder: 4.9.0
       validations:
           required: true
     - type: dropdown
