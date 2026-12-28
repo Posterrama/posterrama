@@ -136,6 +136,10 @@ const Ajv = require('ajv');
 // Use example env during tests, real .env otherwise
 const envFileToUse = process.env.NODE_ENV === 'test' ? exampleEnvPath : envPath;
 require('dotenv').config({ path: envFileToUse });
+// Loading this module may come before lib/init.js, which does the same
+if (process.env.NODE_ENV !== 'test') {
+    require('./session-secret').ensureSessionSecret(envPath);
+}
 
 // --- Schema Validation ---
 // @ts-ignore - Ajv constructor is valid but TypeScript doesn't recognize it from require()
