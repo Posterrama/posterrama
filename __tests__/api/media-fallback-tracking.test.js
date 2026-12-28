@@ -45,14 +45,18 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
 
     describe('Metrics endpoint', () => {
         test('should expose metrics at /api/media/fallback-metrics', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.status).toBe(200);
             expect(response.body.success).toBe(true);
         });
 
         test('should include all metric categories', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.body.metrics).toHaveProperty('total');
             expect(response.body.metrics).toHaveProperty('byReason');
@@ -60,14 +64,18 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('should include timestamp', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.body).toHaveProperty('timestamp');
             expect(response.body.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
         });
 
         test('should have all reason categories initialized', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             const reasons = response.body.metrics.byReason;
             expect(reasons).toHaveProperty('serverNotFound');
@@ -86,14 +94,18 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('should return valid JSON', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.headers['content-type']).toMatch(/application\/json/);
             expect(response.body).toBeInstanceOf(Object);
         });
 
         test('total count should be a number', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(typeof response.body.metrics.total).toBe('number');
             expect(response.body.metrics.total).toBeGreaterThanOrEqual(0);
@@ -102,19 +114,25 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
 
     describe('Recent events tracking', () => {
         test('should have recentEvents as an array', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.body.metrics.recentEvents).toBeInstanceOf(Array);
         });
 
         test('should limit recent events to last 10 in API response', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             expect(response.body.metrics.recentEvents.length).toBeLessThanOrEqual(10);
         });
 
         test('should include timestamp in events if any exist', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             if (response.body.metrics.recentEvents.length > 0) {
                 const event = response.body.metrics.recentEvents[0];
@@ -161,8 +179,12 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
 
     describe('Metrics structure validation', () => {
         test('should have consistent structure across requests', async () => {
-            const response1 = await request(app).get('/api/media/fallback-metrics');
-            const response2 = await request(app).get('/api/media/fallback-metrics');
+            const response1 = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
+            const response2 = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             // Both responses should have the same structure
             expect(Object.keys(response1.body.metrics)).toEqual(
@@ -174,7 +196,9 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('should include all 9 tracked fallback reasons', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             const reasons = Object.keys(response.body.metrics.byReason);
             expect(reasons).toHaveLength(9);
@@ -188,18 +212,24 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('metrics should persist across requests (in-memory)', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
             const initialTotal = response.body.metrics.total;
 
             // Make another request - should return same or greater count
-            const response2 = await request(app).get('/api/media/fallback-metrics');
+            const response2 = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
             expect(response2.body.metrics.total).toBeGreaterThanOrEqual(initialTotal);
         });
     });
 
     describe('Integration with monitoring', () => {
         test('should provide data structure suitable for monitoring dashboards', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             // Monitoring system needs these fields
             expect(response.body).toMatchObject({
@@ -214,7 +244,9 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('should enable alerting on specific error types', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             // Alert thresholds can be set on any reason
             const reasons = response.body.metrics.byReason;
@@ -226,7 +258,9 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
         });
 
         test('should allow calculating fallback rate percentage', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             // Monitoring system can calculate: (fallbacks / total_requests) * 100
             expect(typeof response.body.metrics.total).toBe('number');
@@ -236,7 +270,9 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
 
     describe('Error context verification', () => {
         test('event structure should support debugging', async () => {
-            const response = await request(app).get('/api/media/fallback-metrics');
+            const response = await request(app)
+                .get('/api/media/fallback-metrics')
+                .set('X-API-Key', 'any');
 
             // If there are events, they should have useful context
             if (response.body.metrics.recentEvents.length > 0) {

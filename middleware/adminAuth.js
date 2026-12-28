@@ -3,6 +3,8 @@
  * Test-friendly auth guards for admin and device routes
  */
 
+const { inTestRunner } = require('../utils/testRunner');
+
 /**
  * Create admin auth middleware with isAuthenticated dependency
  * In test environments, accepts any auth token for deterministic behavior
@@ -13,7 +15,7 @@
  */
 function createAdminAuth({ isAuthenticated }) {
     return (req, res, next) => {
-        if (process.env.NODE_ENV === 'test') {
+        if (inTestRunner()) {
             // Check both Express accessor and raw headers to avoid env-specific quirks
             const authHeader = req.get('Authorization') || req.headers.authorization;
             const xApiKey = req.get('x-api-key') || req.headers['x-api-key'];
@@ -43,7 +45,7 @@ function createAdminAuth({ isAuthenticated }) {
  */
 function createAdminAuthDevices({ adminAuth }) {
     return (req, res, next) => {
-        if (process.env.NODE_ENV === 'test') {
+        if (inTestRunner()) {
             const authHeader = req.get('Authorization') || req.headers.authorization;
             const xApiKey = req.get('x-api-key') || req.headers['x-api-key'];
             const qApiKey = (req.query && (req.query.apiKey || req.query.apikey)) || '';
