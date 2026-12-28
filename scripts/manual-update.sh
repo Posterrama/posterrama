@@ -106,7 +106,7 @@ else
     VERSION=$(latest_version)
     [ -n "$VERSION" ] || fail "Could not ask GitHub for the latest version. Nothing was changed.
 Try again later, or give the version yourself (see $REPOSITORY/releases):
-  sudo bash scripts/manual-update.sh 4.7.0"
+  sudo bash scripts/manual-update.sh 4.8.0"
     echo -e "${GREEN}Latest version: $VERSION${NC}"
 fi
 
