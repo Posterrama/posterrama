@@ -1,9 +1,17 @@
 // A page with settings: what changed, undo and save always work the same.
-import { h, fill, button, plural, secretInput, confirm, icon } from './ui.js';
+import { h, fill, button, plural, secretInput, confirm, icon, uid } from './ui.js';
 import { fields, getPath, setPath } from './fields.js';
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The field that an answer of the server is about: { field: 'serverPort' } or { serverPort: … } */
+const aboutField = (body, keys) =>
+    body && typeof body === 'object'
+        ? keys.find(
+              key => key === body.field || (key in body && !['error', 'message'].includes(key))
+          )
+        : undefined;
 
 /**
  * settingsForm({ list, stored, save, secrets, onChange }) → { node, bar, dirty(), value(key), keep(stored) }
@@ -49,6 +57,7 @@ export function settingsForm({
         onClick: () => {
             draft = clone(base);
             problems.clear();
+            node.undo();
             node.refresh();
             told();
         },
@@ -56,21 +65,39 @@ export function settingsForm({
     const send = button(yes, { go: true, onClick: () => store() });
     const bar = h('div', { class: 'savebar', hidden: true }, status, undo, send);
 
+    // What is wrong in a field that does not matter now is not in the way
+    const wrong = () =>
+        list.filter(
+            field =>
+                problems.has(field.key) && (!field.when || field.when(key => getPath(draft, key)))
+        );
+    const unsaved = () => new Set([...changed(), ...wrong().map(field => field.key)]).size;
     const told = () => {
         const count = changed().length;
-        const problem = [...problems.values()][0];
-        bar.hidden = !count && !problem;
-        status.textContent = problem
-            ? 'One field is not right yet'
+        const [first, ...more] = wrong();
+        bar.hidden = !count && !first;
+        status.textContent = first
+            ? more.length
+                ? `${plural(more.length + 1, 'field')} are not right yet`
+                : `“${first.label}” is not right yet`
             : `${plural(count, 'change')} not saved`;
-        send.disabled = !!problem || !count;
         send.lastChild.textContent = changed().some(key => restarts.includes(key))
             ? 'Save and restart'
             : yes;
         onChange?.(count);
     };
     const store = async () => {
-        await save(clone(draft), changed());
+        if (wrong().length) return void node.wrong();
+        try {
+            await save(clone(draft), changed());
+        } catch (error) {
+            // The server can say which field it is about, such as a port that is taken
+            const field = list.find(one => one.key && one.key === aboutField(error.body, keys));
+            if (!field || !node.problem(field.key, error.message)) throw error;
+            problems.set(field.key, error.message);
+            told();
+            return void node.wrong();
+        }
         // What was typed as a secret is stored now, and not shown again
         for (const field of list)
             if (field.type === 'secret') {
@@ -159,8 +186,14 @@ export function settingsForm({
                   parts.map(part => part.node)
               )
             : parts[0].node;
-    node.refresh =
-        parts.length > 1 ? () => parts.forEach(part => part.inner.refresh()) : node.refresh;
+    const inner = parts.map(part => part.inner);
+    if (node !== inner[0])
+        Object.assign(node, {
+            refresh: () => inner.forEach(part => part.refresh()),
+            undo: () => inner.forEach(part => part.undo()),
+            problem: (key, message) => inner.some(part => part.problem(key, message)),
+            wrong: () => inner.some(part => part.wrong()),
+        });
     return {
         node,
         bar,
@@ -174,10 +207,10 @@ export function settingsForm({
             node.refresh();
             told();
         },
-        dirty: () => changed().length > 0,
+        dirty: () => unsaved() > 0,
         /** Show newly loaded settings, unless something here is not saved yet */
         keep: next => {
-            if (changed().length) return false;
+            if (unsaved()) return false;
             base = complete(next);
             draft = clone(base);
             node.refresh();
@@ -185,10 +218,10 @@ export function settingsForm({
             return true;
         },
         mayLeave: async () =>
-            !changed().length ||
+            !unsaved() ||
             confirm({
                 title: 'Leave without saving?',
-                text: `${plural(changed().length, 'change')} will be lost.`,
+                text: `${plural(unsaved(), 'change')} will be lost.`,
                 yes: 'Leave them',
                 no: 'Go back',
                 danger: true,
@@ -200,11 +233,17 @@ export function settingsForm({
 function entries(field, value, onChange) {
     let list = [...(value || [])];
     const chips = h('div', { class: 'chips' });
-    const problem = h('p', { class: 'error small', role: 'alert', hidden: true });
+    const problem = h('p', {
+        class: 'error small',
+        id: uid('error'),
+        role: 'alert',
+        hidden: true,
+    });
     const input = h('input', {
         class: 'input',
         placeholder: field.placeholder || '192.168.1.25',
         'aria-label': `Add to: ${field.label}`,
+        'aria-describedby': problem.id,
         spellcheck: 'false',
         onKeydown: event => {
             if (event.key !== 'Enter') return;
@@ -218,6 +257,7 @@ function entries(field, value, onChange) {
         const wrong = field.validate?.(text);
         problem.hidden = !wrong;
         problem.textContent = wrong || '';
+        input.setAttribute('aria-invalid', String(!!wrong));
         if (wrong) return input.focus();
         input.value = '';
         if (!list.includes(text)) onChange((list = [...list, text].sort()));

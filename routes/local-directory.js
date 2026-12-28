@@ -1019,7 +1019,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/upload:
      *   post:
      *     summary: Upload media files to local directory
-     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is never overwritten. When the name is taken, the new file is saved as "Name (2).jpg" (see uploadedFiles[].filename); the same file again is not saved twice.
+     *     description: Upload one or more media files with automatic organization. For posterpack ZIPs, use targetDirectory=complete (stored under complete/manual). A file is only overwritten with ifExists=replace. Without it, when the name is taken, the new file is saved as "Name (2).jpg" (see uploadedFiles[].filename); the same file again is not saved twice.
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -1038,6 +1038,12 @@ module.exports = function createLocalDirectoryRouter({
      *               targetPath:
      *                 type: string
      *                 description: Target directory path
+     *               ifExists:
+     *                 type: string
+     *                 enum: [replace, keep, ask]
+     *                 description: >
+     *                   What to do when a file with this name is there already: replace it, keep
+     *                   both, or refuse with 409. Send it before the files.
      *     responses:
      *       200:
      *         description: Upload successful
@@ -1045,6 +1051,8 @@ module.exports = function createLocalDirectoryRouter({
      *         description: Invalid request or files. The content has to be a picture, video or zip, as the name says.
      *       500:
      *         description: Upload failed
+     *       409:
+     *         description: A file with this name is already there (only with ifExists=ask)
      */
     router.post('/api/local/upload', isAuthenticated, (req, res) => {
         // Permit uploading even if Local source is disabled for playlist purposes.

@@ -5,6 +5,7 @@ import { allSystemFields, TOPICS as SYSTEM } from './system-settings.js';
 import { getPath, describe } from './fields.js';
 import { get, loadSettings } from './api.js';
 import * as account from './account.js';
+import { askLimits } from './reading.js';
 
 const words = text =>
     String(text || '')
@@ -43,6 +44,13 @@ const ACTIONS = [
     ['Two-step login', '2fa totp authenticator code security', account.twoStep, 'lock'],
     ['Change photo', 'avatar picture profile', account.changePhoto, 'user'],
     ['Light or dark', 'theme night day appearance', account.theme, 'look'],
+    [
+        'How many films and series at a time',
+        'maximum limit library titles count random number',
+        () => askLimits(),
+        'library',
+        'Library',
+    ],
     ['Report a problem', 'bug issue support help', account.report, 'help'],
 ];
 
@@ -66,10 +74,10 @@ function all(config) {
             path: `system/${topic.id}`,
             main: true,
         });
-    for (const [label, also, run, glyph] of ACTIONS)
+    for (const [label, also, run, glyph, where = 'Account'] of ACTIONS)
         list.push({
             label,
-            where: 'Account',
+            where,
             glyph,
             text: words(`${label} ${also}`),
             run,
@@ -132,7 +140,10 @@ export function reveal(key) {
     line.scrollIntoView({ block: 'center' });
     line.classList.add('found');
     setTimeout(() => line.classList.remove('found'), 2500);
-    line.querySelector('button, input, select')?.focus({ preventScroll: true });
+    // Not the plus and minus around a number: those are only for the mouse
+    line.querySelector(
+        ':is(button, input, textarea, [tabindex="0"]):not([tabindex="-1"], :disabled)'
+    )?.focus({ preventScroll: true });
     return true;
 }
 

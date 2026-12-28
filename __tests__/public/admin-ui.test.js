@@ -541,6 +541,21 @@ describe('small rules', () => {
         expect(tools.isOn({ lastSeenAt, status: 'offline' })).toBe(false);
     });
 
+    test('says how many screens are on, off, offline and still to connect', () => {
+        const now = new Date().toISOString();
+        const on = { status: 'online', lastSeenAt: now };
+        const off = { ...on, currentState: { poweredOff: true } };
+        const gone = { ...off, status: 'offline' };
+        expect(tools.summary([on, on, off, gone, {}])).toBe(
+            'Two screens on, one off, one offline, one to connect'
+        );
+        expect(tools.summary([on, gone])).toBe('One screen on, one offline');
+        expect(tools.summary([on, on])).toBe('All screens are on');
+        expect(tools.summary([on])).toBe('Your screen is on');
+        expect(tools.summary([gone])).toBe('No screens on, one offline');
+        expect(tools.summary([])).toBe('Screens');
+    });
+
     test('search puts a name that starts with the word first', () => {
         const list = [
             { label: 'Show the clock', text: 'show the clock' },

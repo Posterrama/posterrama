@@ -1,6 +1,7 @@
 // The pages of the sources: Plex, Jellyfin, RomM and TMDB with the streaming services.
 import { h, fill, button, note, toast, warn, plural, debounce, confirm } from './ui.js';
 import { get, post, loadSettings, saveSettings, restart } from './api.js';
+import { finish, howMany, limitsOf, limitsButton } from './reading.js';
 import { multi } from './fields.js';
 import { settingsForm } from './form.js';
 
@@ -27,8 +28,17 @@ export const tidyYears = text =>
         .map(part => part.replace(/\s*-\s*/, '-'))
         .join(', ');
 
-/** Choices that come from the server; while they load, or when that fails, the chosen ones stay */
-function live({ load, empty, ...field }) {
+/** Something is wrong with one field: said next to it */
+const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
+
+const gone = name => `not found in ${name} any more`;
+
+/**
+ * Choices that come from the server; while they load, or when that fails, the chosen ones stay.
+ * load() returns the choices, or { options, sure } when it knows that there are no others: then a
+ * chosen one that is not among them is marked with the text in `gone`.
+ */
+function live({ load, empty, gone: lost, ...field }) {
     return {
         ...field,
         type: 'custom',
@@ -36,32 +46,38 @@ function live({ load, empty, ...field }) {
             const box = h('div', { style: { display: 'grid', gap: '10px' } });
             let chosen = value || [];
             let inner;
-            const draw = (options, problem) => {
+            let fit;
+            const draw = ({ options, sure }, problem) => {
+                // The sources do not look at capitals either
+                const small = new Map(options.map(([id]) => [String(id).toLowerCase(), id]));
+                const exact = new Set(options.map(([id]) => id));
+                fit = list =>
+                    list.map(id =>
+                        exact.has(id) ? id : (small.get(String(id).toLowerCase()) ?? id)
+                    );
                 inner = multi(
                     options,
-                    chosen,
+                    fit(chosen),
                     next => {
                         chosen = next;
                         set(next);
                     },
-                    { label: field.label, empty }
+                    { label: field.label, empty, gone: sure && lost }
                 );
                 fill(box, problem && h('p', { class: 'soft small' }, problem), inner);
             };
             box.set = next => {
                 if (JSON.stringify(next || []) === JSON.stringify(chosen)) return;
                 chosen = next || [];
-                inner?.set(chosen);
+                inner?.set(fit(chosen));
             };
             box.reload = async () => {
                 if (!inner) fill(box, h('span', { class: 'soft' }, 'Loading'));
                 try {
-                    draw(await load());
+                    const answer = await load();
+                    draw(Array.isArray(answer) ? { options: answer } : answer);
                 } catch (error) {
-                    draw(
-                        chosen.map(id => [id, id]),
-                        error.message
-                    );
+                    draw({ options: chosen.map(id => [id, id]) }, error.message);
                 }
             };
             box.reload();
@@ -70,46 +86,71 @@ function live({ load, empty, ...field }) {
     };
 }
 
-/** The genres of the libraries in use, with how many titles have them */
-export const genresOf = async type =>
-    (type === 'jellyfin'
-        ? await post('/api/admin/jellyfin-genres-with-counts')
-        : await get('/api/admin/plex-genres-with-counts')
-    ).genres || [];
+/** Filters: an empty list, or one from only a part of the library, does not tell what is gone */
+const known = (options, partial) => ({ options, sure: options.length > 0 && !partial });
 
-const FILTER_FIELDS = ({ type, has }) =>
+/** The genres of the libraries in use, with how many titles have them */
+const askGenres = type =>
+    type === 'jellyfin'
+        ? post('/api/admin/jellyfin-genres-with-counts')
+        : get('/api/admin/plex-genres-with-counts');
+export const genresOf = async type => (await askGenres(type)).genres || [];
+
+const FILTER_FIELDS = ({ type, has, name }) =>
     [
         { type: 'note', text: 'Choose nothing to show everything.' },
         live({
             key: 'genres',
             label: 'Genres',
             empty: has ? 'No genres found' : 'Connect first',
-            load: async () =>
-                has ? (await genresOf(type)).map(one => [one.genre, one.genre, one.count]) : [],
+            gone: gone(name),
+            load: async () => {
+                if (!has) return [];
+                const { genres = [], partial } = await askGenres(type);
+                return known(
+                    genres.map(one => [one.genre, one.genre, one.count]),
+                    partial
+                );
+            },
         }),
         live({
             key: 'ratings',
             label: 'Age ratings',
             empty: has ? 'No age ratings found' : 'Connect first',
-            load: async () =>
-                has
-                    ? ((await get(`/api/sources/${type}/ratings-with-counts`)).data || []).map(
-                          one => [one.rating, one.rating, one.count]
-                      )
-                    : [],
+            gone: gone(name),
+            load: async () => {
+                if (!has) return [];
+                const { data, partial } = await get(`/api/sources/${type}/ratings-with-counts`);
+                return known(
+                    (data || []).map(one => [one.rating, one.rating, one.count]),
+                    partial
+                );
+            },
         }),
+        {
+            key: 'includeUnrated',
+            label: 'Also titles without an age rating',
+            help: 'Turn this off to show only titles with one of the ratings above',
+            type: 'switch',
+            def: true,
+            when: v => v('ratings').length > 0,
+        },
         type === 'plex' &&
             live({
                 key: 'qualities',
                 label: 'Picture quality',
                 empty: has ? 'No qualities found' : 'Connect first',
-                load: async () =>
-                    has
-                        ? (
-                              (await get(`/api/admin/${type}-qualities-with-counts`)).qualities ||
-                              []
-                          ).map(one => [one.quality, one.quality, one.count])
-                        : [],
+                gone: gone(name),
+                load: async () => {
+                    if (!has) return [];
+                    const { qualities, partial } = await get(
+                        `/api/admin/${type}-qualities-with-counts`
+                    );
+                    return known(
+                        (qualities || []).map(one => [one.quality, one.quality, one.count]),
+                        partial
+                    );
+                },
             }),
         {
             key: 'yearFilter',
@@ -138,10 +179,25 @@ const FILTER_FIELDS = ({ type, has }) =>
         },
     ].filter(Boolean);
 
-/** After saving: some changes only work after a restart, and the server says which */
-export async function finish(answer, text) {
-    if (answer?.restartRequired) return restart({ text });
-    toast('Saved');
+/**
+ * A first connection is made to be used, but the switch for that is easy to miss. So when it works,
+ * ask. Returns whether to use it, and why not when it does not work.
+ */
+async function useNow(name, test) {
+    try {
+        const answer = await test();
+        if (answer?.success === false) throw new Error(answer.message || answer.error);
+    } catch (error) {
+        return { problem: `Saved, but not in use yet. ${error.message}` };
+    }
+    return {
+        yes: await confirm({
+            title: `${name} answers. Use it now?`,
+            text: `Then posters from ${name} come on your screens. Posterrama restarts for this.`,
+            yes: 'Use it',
+            no: 'Not yet',
+        }),
+    };
 }
 
 /* ---- Plex and Jellyfin ---- */
@@ -174,9 +230,10 @@ const SERVERS = {
     },
 };
 
-export async function mediaServer(box, type, { changed }) {
+export async function mediaServer(box, type, { changed, counted }) {
     const about = SERVERS[type];
     const { config, env } = await loadSettings(true);
+    let limits = limitsOf(config);
     const find = settings => (settings.mediaServers || []).find(one => one.type === type);
     const source = find(config) || {};
     const secretKey = source.tokenEnvVar || about.secret;
@@ -195,15 +252,24 @@ export async function mediaServer(box, type, { changed }) {
         musicArtists: csv(source.musicFilters?.artists),
         genres: csv(source.genreFilter),
         ratings: csv(source.ratingFilter),
+        includeUnrated: source.includeUnrated !== false,
         qualities: csv(source.qualityFilter),
         yearFilter: source.yearFilter ? String(source.yearFilter) : '',
         recentlyAddedOnly: !!source.recentlyAddedOnly,
         recentlyAddedDays: source.recentlyAddedDays || 30,
     };
     const ready = !!host && has;
+    // Whether to use it was already asked here
+    let decided = false;
+    const isNew = () =>
+        !decided &&
+        (!!form.value('secret') ||
+            ['hostname', 'port', 'insecure'].some(key => form.value(key) !== stored[key]));
 
     /* What is typed now goes along, so that connecting works before saving */
     let libraries;
+    // Names of libraries that are there but cannot be chosen
+    let others = [];
     // Filled below: the choices ask for it while the form is being made
     let form = null;
     const typed = () => {
@@ -220,30 +286,49 @@ export async function mediaServer(box, type, { changed }) {
         };
     };
     const askLibraries = () => {
-        if (!typed().hostname || !(has || form?.value('secret'))) return Promise.resolve([]);
+        if (!canAsk()) return Promise.resolve([]);
         return (libraries ||= post(`/api/admin/${type}-libraries`, typed()).then(
-            answer => answer.libraries || [],
+            answer => {
+                others = answer.others || [];
+                return answer.libraries || [];
+            },
             error => {
                 libraries = undefined;
                 throw error;
             }
         ));
     };
+    const canAsk = () => !!typed().hostname && !!(has || form?.value('secret'));
     const libraryField = (key, label, kind, help) =>
         live({
             key,
             label,
             help,
             empty: 'None found',
-            load: async () =>
-                (await askLibraries())
-                    .filter(one => one.type === kind)
-                    .map(one => [one.name, one.name, one.itemCount]),
+            gone: gone(about.name),
+            load: async () => {
+                const list = await askLibraries();
+                const chosen = (form ? form.value(key) : stored[key]) || [];
+                return {
+                    sure: canAsk(),
+                    options: [
+                        ...list
+                            .filter(one => one.type === kind)
+                            .map(one => [one.name, one.name, one.itemCount]),
+                        ...others.filter(one => chosen.includes(one)).map(one => [one, one]),
+                    ],
+                };
+            },
         });
     const state = h('span');
     const match = h('span');
     const told = note(h('span', {}, state, ' ', match));
     told.hidden = !source.enabled;
+    const lost = note(
+        `None of the libraries you chose is in ${about.name} any more, so nothing is shown from it. Choose others below.`,
+        { kind: 'warn' }
+    );
+    lost.hidden = true;
 
     const connection = [
         {
@@ -336,7 +421,7 @@ export async function mediaServer(box, type, { changed }) {
                   }),
               ]
             : [];
-    const filters = FILTER_FIELDS({ type, has: ready && source.enabled });
+    const filters = FILTER_FIELDS({ type, has: ready && source.enabled, name: about.name });
 
     form = settingsForm({
         sections: [
@@ -348,12 +433,21 @@ export async function mediaServer(box, type, { changed }) {
         stored,
         secrets: { secret: has },
         restarts: ['enabled'],
-        onChange: debounce(() => count(), 700),
+        onChange: () => {
+            look();
+            countSoon();
+        },
         save: async (draft, keys) => {
             if (draft.enabled && !draft.hostname)
-                throw new Error(`Type the address of ${about.name} first`);
+                throw wrong('hostname', `Type the address of ${about.name} first`);
             if (draft.enabled && !has && !draft.secret)
-                throw new Error(`Type the ${about.secretName.toLowerCase()} first`);
+                throw wrong('secret', `Type the ${about.secretName.toLowerCase()} first`);
+            const first =
+                isNew() && !draft.enabled && !keys.includes('enabled') && canAsk()
+                    ? await useNow(about.name, () => post(`/api/admin/test-${type}`, typed()))
+                    : {};
+            if (first.yes) draft.enabled = true;
+            decided ||= first.yes !== undefined;
             // Only the libraries that are named are read, so nothing chosen becomes all of them
             const all = kind => found.filter(one => one.type === kind).map(one => one.name);
             const nothing = !draft.movies.length && !draft.shows.length;
@@ -373,6 +467,7 @@ export async function mediaServer(box, type, { changed }) {
                 showLibraryNames: draft.shows,
                 genreFilter: draft.genres.join(','),
                 ratingFilter: draft.ratings,
+                includeUnrated: draft.includeUnrated,
                 qualityFilter: type === 'plex' ? draft.qualities.join(',') : '',
                 recentlyAddedOnly: draft.recentlyAddedOnly,
                 recentlyAddedDays: draft.recentlyAddedDays,
@@ -396,13 +491,15 @@ export async function mediaServer(box, type, { changed }) {
             if (keys.includes('insecure')) change.JELLYFIN_INSECURE_HTTPS = String(draft.insecure);
             const answer = await saveSettings({ mediaServers: servers }, change);
             has ||= !!draft.secret;
-            if (answer) answer.restartRequired ||= keys.includes('enabled');
+            if (answer) answer.restartRequired ||= keys.includes('enabled') || !!first.yes;
             await finish(
                 answer,
                 draft.enabled
                     ? `It continues with ${about.name}.`
-                    : `It continues without ${about.name}.`
+                    : `It continues without ${about.name}.`,
+                counted
             );
+            if (first.problem) warn(first.problem);
             changed();
         },
     });
@@ -415,47 +512,92 @@ export async function mediaServer(box, type, { changed }) {
             if (answer?.success === false) throw new Error(answer.message || answer.error);
             libraries = undefined;
             await form.reload();
-            toast(answer?.message || `${about.name} answers`);
+            look();
+            if (form.value('enabled'))
+                return void toast(answer?.message || `${about.name} answers`);
+            if (!isNew())
+                return void toast(`${about.name} answers. Turn on “Use ${about.name}” to show it.`);
+            decided = true;
+            form.change('enabled', true);
+            toast(`${about.name} answers, and is turned on. Choose what to show, then save.`, {
+                time: 7000,
+            });
         },
     });
     form.section(0).append(h('div', { class: 'group' }, connect));
 
+    /* Whether anything that was chosen is still there */
+    async function look() {
+        const list = canAsk() ? await askLibraries().catch(() => null) : null;
+        const chosen = [...form.value('movies'), ...form.value('shows')];
+        const there = new Set([...(list || []).map(one => one.name), ...others]);
+        lost.hidden = !list || !chosen.length || chosen.some(one => there.has(one));
+    }
+
     /* How many titles are left with these choices */
+    const countSoon = debounce(() => count(), 700);
+    let counting;
     async function count() {
         if (!ready || !source.enabled) return (match.textContent = '');
+        const mine = (counting = {});
         const list = await askLibraries().catch(() => null);
-        if (!list) return;
+        if (!list || mine !== counting) return;
         const v = form.value;
         const every = !v('movies').length && !v('shows').length;
         const pick = (key, kind) =>
-            every ? list.filter(one => one.type === kind).map(one => one.name) : v(key);
-        const chosen = { movies: pick('movies', 'movie'), shows: pick('shows', 'show') };
-        const all = list
-            .filter(one => chosen.movies.includes(one.name) || chosen.shows.includes(one.name))
-            .reduce((sum, one) => sum + (one.itemCount || 0), 0);
+            list.filter(one => one.type === kind && (every || v(key).includes(one.name)));
+        const picked = { movies: pick('movies', 'movie'), shows: pick('shows', 'show') };
+        const all = {};
+        for (const key in picked)
+            all[key] = picked[key].reduce((sum, one) => sum + (one.itemCount || 0), 0);
         const rules = {
             years: yearProblem(v('yearFilter')) ? '' : v('yearFilter'),
             genres: v('genres').join(','),
             ratings: v('ratings').join(','),
+            includeUnrated: v('includeUnrated'),
             qualities: v('qualities').join(','),
             recentOnly: v('recentlyAddedOnly'),
             recentDays: v('recentlyAddedDays'),
         };
-        let left = all;
-        if (rules.years || rules.genres || rules.ratings || rules.qualities || rules.recentOnly) {
-            const answer = await post('/api/admin/filter-preview', {
-                plex: type === 'plex' ? chosen : { movies: [], shows: [] },
-                jellyfin: type === 'jellyfin' ? chosen : { movies: [], shows: [] },
-                [type === 'plex' ? 'filtersPlex' : 'filtersJellyfin']: rules,
-            }).catch(() => null);
-            if (!Number.isFinite(answer?.counts?.[type])) return (match.textContent = '');
-            left = answer.counts[type];
-        }
-        told.classList.toggle('warn', !left);
-        match.textContent =
-            left === all
-                ? `${plural(all, 'title')} to choose from.`
-                : `${plural(left, 'title')} of ${all.toLocaleString('en-US')} left with these choices.`;
+        const some =
+            rules.years || rules.genres || rules.ratings || rules.qualities || rules.recentOnly;
+        // Films and series apart, because each has its own maximum
+        const left = some
+            ? Object.fromEntries(
+                  await Promise.all(
+                      Object.keys(all).map(async key => {
+                          if (!picked[key].length) return [key, 0];
+                          const chosen = {
+                              movies: [],
+                              shows: [],
+                              [key]: picked[key].map(one => one.name),
+                          };
+                          const answer = await post('/api/admin/filter-preview', {
+                              plex: type === 'plex' ? chosen : { movies: [], shows: [] },
+                              jellyfin: type === 'jellyfin' ? chosen : { movies: [], shows: [] },
+                              [type === 'plex' ? 'filtersPlex' : 'filtersJellyfin']: rules,
+                          }).catch(() => null);
+                          return [key, answer?.counts?.[type]];
+                      })
+                  )
+              )
+            : all;
+        if (mine !== counting) return;
+        const numbers = Object.values(left);
+        if (!numbers.every(Number.isFinite)) return (match.textContent = '');
+        const total = one => one.movies + one.shows;
+        const used = {};
+        for (const key in left) used[key] = Math.min(left[key], limits[key]);
+        told.classList.toggle('warn', !total(left));
+        match.textContent = [
+            total(left) === total(all)
+                ? `${plural(total(all), 'title')} to choose from.`
+                : `${plural(total(left), 'title')} of ${total(all).toLocaleString('en-US')} left with these choices.`,
+            total(used) < total(left) &&
+                `At a time ${howMany(left, used)} are used, picked at random each time your library is read.`,
+        ]
+            .filter(Boolean)
+            .join(' ');
     }
     if (source.enabled)
         get(`/api/admin/${type}-server-status`).then(
@@ -468,14 +610,22 @@ export async function mediaServer(box, type, { changed }) {
             },
             error => (state.textContent = error.message)
         );
-    fill(box, told, form.node, form.bar);
+    fill(box, told, lost, form.node, form.bar);
+    form.section(1).append(h('div', { class: 'group' }, limitsButton(counted)));
+    look();
     count();
+    /** After reading the library again: the numbers can be different */
+    form.counted = async () => {
+        limits = limitsOf((await loadSettings()).config);
+        libraries = undefined;
+        await count();
+    };
     return form;
 }
 
 /* ---- RomM ---- */
 
-export async function romm(box, { app, changed }) {
+export async function romm(box, { app, changed, counted }) {
     const { config } = await loadSettings(true);
     const source = (config.mediaServers || []).find(one => one.type === 'romm') || {};
     const has = !!source.password;
@@ -486,6 +636,12 @@ export async function romm(box, { app, changed }) {
         insecureHttps: !!source.insecureHttps,
         platforms: source.selectedPlatforms || [],
     };
+    // Whether to use it was already asked here
+    let decided = false;
+    const isNew = () =>
+        !decided &&
+        (!!form.value('password') ||
+            ['url', 'username', 'insecureHttps'].some(key => form.value(key) !== stored[key]));
     // Filled below: the choices ask for it while the form is being made
     let form = null;
     const typed = () => {
@@ -545,13 +701,17 @@ export async function romm(box, { app, changed }) {
                         label: 'Consoles and computers',
                         help: 'Choose nothing to use all of them.',
                         empty: 'Connect first',
-                        load: async () =>
-                            typed().url && (has || form?.value('password'))
-                                ? (
-                                      (await post('/api/admin/romm-platforms', typed()))
-                                          .platforms || []
-                                  ).map(one => [one.value, one.label || one.slug, one.count])
-                                : [],
+                        gone: gone('RomM'),
+                        load: async () => {
+                            if (!typed().url || !(has || form?.value('password'))) return [];
+                            const { platforms = [] } = await post(
+                                '/api/admin/romm-platforms',
+                                typed()
+                            );
+                            return known(
+                                platforms.map(one => [one.value, one.label || one.slug, one.count])
+                            );
+                        },
                     }),
                 ],
             },
@@ -560,11 +720,20 @@ export async function romm(box, { app, changed }) {
         secrets: { password: has },
         restarts: ['enabled', 'url', 'username', 'password', 'insecureHttps'],
         save: async (draft, keys) => {
-            if (draft.enabled && !draft.url) throw new Error('Type the address of RomM first');
+            if (draft.enabled && !draft.url) throw wrong('url', 'Type the address of RomM first');
             if (draft.url && !/^https?:\/\//i.test(draft.url))
-                throw new Error('The address starts with http:// or https://');
-            if (draft.enabled && (!draft.username || (!has && !draft.password)))
-                throw new Error('Type the username and the password first');
+                throw wrong('url', 'The address starts with http:// or https://');
+            if (draft.enabled && !draft.username)
+                throw wrong('username', 'Type the username first');
+            if (draft.enabled && !has && !draft.password)
+                throw wrong('password', 'Type the password first');
+            const complete = draft.url && draft.username && (has || draft.password);
+            const first =
+                isNew() && !draft.enabled && !keys.includes('enabled') && complete
+                    ? await useNow('RomM', () => post('/api/admin/test-romm', typed()))
+                    : {};
+            if (first.yes) draft.enabled = true;
+            decided ||= first.yes !== undefined;
             const fresh = (await loadSettings(true)).config;
             const servers = [...(fresh.mediaServers || [])];
             const at = servers.findIndex(one => one.type === 'romm');
@@ -585,12 +754,16 @@ export async function romm(box, { app, changed }) {
                 change.wallartMode = { gamesOnly: false };
             const answer = await saveSettings(change);
             const again = keys.some(key => key !== 'platforms');
-            if (answer) answer.restartRequired ||= again;
+            if (answer) {
+                answer.restartRequired ||= again;
+                answer.mediaRefreshing ||= draft.enabled;
+            }
             await finish(
                 answer,
-                draft.enabled ? 'It continues with RomM.' : 'It continues without RomM.'
+                draft.enabled ? 'It continues with RomM.' : 'It continues without RomM.',
+                counted
             );
-            if (!again) await post('/api/admin/refresh-media').catch(() => {});
+            if (first.problem) warn(first.problem);
             changed();
         },
     });
@@ -605,7 +778,11 @@ export async function romm(box, { app, changed }) {
                     const answer = await post('/api/admin/test-romm', typed());
                     if (answer?.success === false) throw new Error(answer.message || answer.error);
                     await form.reload();
-                    toast(answer?.message || 'RomM answers');
+                    if (form.value('enabled')) return void toast(answer?.message || 'RomM answers');
+                    if (!isNew()) return void toast('RomM answers. Turn on “Use RomM” to show it.');
+                    decided = true;
+                    form.change('enabled', true);
+                    toast('RomM answers, and is turned on. Save to use it.', { time: 7000 });
                 },
             })
         )
@@ -676,7 +853,7 @@ const CATEGORIES = [
     },
 ];
 
-export async function tmdb(box, { changed }) {
+export async function tmdb(box, { changed, counted }) {
     const { config, env } = await loadSettings(true);
     const source = config.tmdbSource || {};
     const streaming = config.streamingSources || {};
@@ -751,10 +928,16 @@ export async function tmdb(box, { changed }) {
                         label: 'Genres',
                         help: 'Choose nothing for all genres.',
                         empty: 'Save a key first',
+                        gone: gone('TMDB'),
                         load: async () =>
                             has
-                                ? ((await get('/api/admin/tmdb-genres')).genres || []).map(one =>
-                                      typeof one === 'string' ? [one, one] : [one.name, one.name]
+                                ? known(
+                                      ((await get('/api/admin/tmdb-genres')).genres || []).map(
+                                          one =>
+                                              typeof one === 'string'
+                                                  ? [one, one]
+                                                  : [one.name, one.name]
+                                      )
                                   )
                                 : [],
                     }),
@@ -820,13 +1003,29 @@ export async function tmdb(box, { changed }) {
         secrets: { secret: has },
         save: async draft => {
             const on = draft.enabled || draft.streaming.enabled;
-            if (on && !has && !draft.secret) throw new Error('Type the key of TMDB first');
+            if (on && !has && !draft.secret) throw wrong('secret', 'Type the key of TMDB first');
             if (
                 draft.streaming.enabled &&
                 !draft.streaming.services.length &&
                 !draft.streaming.newReleases
             )
-                throw new Error('Choose at least one streaming service');
+                throw wrong('streaming.services', 'Choose at least one streaming service');
+            let problem;
+            if (!on && !has && draft.secret) {
+                // A first key: it can be only for trailers, or also for posters
+                const answer = await post('/api/admin/test-tmdb', {
+                    apiKey: draft.secret,
+                    category: draft.category,
+                }).catch(error => ({ error: error.message }));
+                if (answer?.success)
+                    draft.enabled = await confirm({
+                        title: 'The key works. Show posters from TMDB?',
+                        text: 'Also of films and series you do not have yourself. Without this the key is only used for trailers and where to watch.',
+                        yes: 'Show them',
+                        no: 'Only use the key',
+                    });
+                else problem = `Saved, but TMDB does not work yet. ${answer?.error || ''}`.trim();
+            }
             const fresh = (await loadSettings(true)).config;
             const { services, ...rest } = draft.streaming;
             const answer = await saveSettings({
@@ -847,7 +1046,8 @@ export async function tmdb(box, { changed }) {
                 },
             });
             has ||= !!draft.secret;
-            await finish(answer, 'It continues with the new choices.');
+            await finish(answer, 'It continues with the new choices.', counted);
+            if (problem) warn(problem);
             await form.reload();
             changed();
         },
@@ -890,38 +1090,60 @@ export async function tmdb(box, { changed }) {
     return form;
 }
 
+/* What was on when TMDB was turned off as a whole, so that the same comes back */
+const TMDB_PARTS = 'posterrama-tmdb-parts';
+const rememberParts = parts => {
+    try {
+        localStorage.setItem(TMDB_PARTS, JSON.stringify(parts));
+    } catch (_) {
+        /* without it the posters of TMDB itself come back */
+    }
+};
+const storedParts = () => {
+    try {
+        const parts = JSON.parse(localStorage.getItem(TMDB_PARTS)) || {};
+        if (parts.tmdb || parts.streaming) return parts;
+    } catch (_) {
+        /* as if there was nothing */
+    }
+    return { tmdb: true };
+};
+
 /** The switch in the list of sources: on only works when it is set up */
-export async function turn(type, on, app) {
+export async function turn(type, on, app, counted) {
     const { config, env } = await loadSettings(true);
     if (type === 'tmdb') {
         if (on && !(config.tmdbSource?.apiKey || env.TMDB_API_KEY)) {
-            warn('TMDB needs a key first');
             app.go('library/tmdb');
+            warn('TMDB needs a key first');
             return false;
         }
+        const was = {
+            tmdb: !!config.tmdbSource?.enabled,
+            streaming: !!config.streamingSources?.enabled,
+        };
+        if (!on) rememberParts(was);
+        const parts = on ? storedParts() : {};
         const answer = await saveSettings({
-            tmdbSource: { ...config.tmdbSource, enabled: on, apiKey: null },
+            tmdbSource: { ...config.tmdbSource, enabled: !!parts.tmdb, apiKey: null },
+            ...((was.streaming || parts.streaming) && {
+                streamingSources: { enabled: !!parts.streaming },
+            }),
         });
-        await finish(answer);
-        return true;
-    }
-    if (type === 'local') {
-        const answer = await saveSettings({ localDirectory: { enabled: on } });
-        await finish(
-            answer,
-            on ? 'It continues with your own files.' : 'It continues without your own files.'
-        );
+        await finish(answer, undefined, counted);
         return true;
     }
     const servers = [...(config.mediaServers || [])];
     const at = servers.findIndex(one => one.type === type);
     const one = servers[at] || {};
     const set =
-        type === 'romm'
-            ? one.url && one.username && one.password
-            : one.hostname &&
-              one.hostname !== EXAMPLE_HOST &&
-              env[one.tokenEnvVar || SERVERS[type].secret];
+        type === 'local'
+            ? true
+            : type === 'romm'
+              ? one.url && one.username && one.password
+              : one.hostname &&
+                one.hostname !== EXAMPLE_HOST &&
+                env[one.tokenEnvVar || SERVERS[type].secret];
     if (on && !set) {
         app.go(`library/${type}`);
         warn('Fill in the connection first');
@@ -933,11 +1155,14 @@ export async function turn(type, on, app) {
         yes: 'Continue',
     });
     if (!sure) return false;
-    servers[at] = { ...one, enabled: on };
-    const change = { mediaServers: servers };
-    if (type === 'romm' && !on && config.wallartMode?.gamesOnly)
-        change.wallartMode = { gamesOnly: false };
-    await saveSettings(change);
+    if (type === 'local') await saveSettings({ localDirectory: { enabled: on } });
+    else {
+        servers[at] = { ...one, enabled: on };
+        const change = { mediaServers: servers };
+        if (type === 'romm' && !on && config.wallartMode?.gamesOnly)
+            change.wallartMode = { gamesOnly: false };
+        await saveSettings(change);
+    }
     await restart();
     return true;
 }

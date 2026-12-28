@@ -1,0 +1,369 @@
+/**
+ * Library: saving a source is followed until the titles are there, and nothing about it is silent.
+ */
+const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admin-page');
+
+let library, reading, leave, app, asked;
+const plex = more => ({
+    type: 'plex',
+    name: 'Plex Server',
+    enabled: true,
+    hostname: 'attic',
+    port: 32400,
+    tokenEnvVar: 'PLEX_TOKEN',
+    movieLibraryNames: ['Films'],
+    showLibraryNames: ['Series'],
+    ...more,
+});
+const LIBRARIES = [
+    { name: 'Films', type: 'movie', itemCount: 925 },
+    { name: 'Series', type: 'show', itemCount: 40 },
+];
+const titles = n =>
+    Array.from({ length: n }, (_, i) => ({ title: `Paper ${i}`, type: 'movie', source: 'plex' }));
+
+/** Opens a part of Library with these settings; `answers` changes what the server says */
+const open = async (part, config, answers = {}, env = { PLEX_TOKEN: true }) => {
+    asked = serve({
+        '/get-media': { body: titles(3) },
+        '/health': { body: { uptime: 0 } },
+        '/api/admin/config': (sent, method) => (method === 'POST' ? {} : { config, env }),
+        '/api/admin/plex-libraries': { body: { libraries: LIBRARIES } },
+        '/api/admin/plex-server-status': { body: { connected: true, serverName: 'Attic' } },
+        '/api/admin/test-': { body: { success: true } },
+        '/api/admin/filter-preview': { body: { counts: { plex: 12, jellyfin: 12 } } },
+        '/api/': { body: {} },
+        ...answers,
+    });
+    app = { go: jest.fn(), title: jest.fn(), badge() {} };
+    const root = document.getElementById('main');
+    const view = await library.show(root, app, part ? [part] : []);
+    leave = view.leave;
+    await flush();
+    return view;
+};
+const at = key => document.querySelector(`#main [data-key="${key}"]`);
+const find = (text, from = document) =>
+    [...from.querySelectorAll('button')].find(one => one.textContent.trim() === text);
+const dialogs = () => [...document.querySelectorAll('dialog[open]')];
+const press = async (text, from) => {
+    find(text, from).click();
+    await flush();
+};
+const type = (key, text) => {
+    const input = at(key).querySelector('input');
+    input.value = text;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+};
+const save = () => press('Save', document.querySelector('.savebar'));
+const messages = () => [...document.querySelectorAll('.toast .what')].map(one => one.textContent);
+const notes = () => [...document.querySelectorAll('.note:not([hidden])')].map(n => n.textContent);
+const saved = () =>
+    asked
+        .filter(([method, url]) => method === 'POST' && url === '/api/admin/config')
+        .map(([, , sent]) => sent)
+        .pop();
+
+beforeEach(() => {
+    jest.resetModules();
+    const load = openAdmin();
+    library = load('library');
+    reading = load('reading');
+});
+afterEach(() => {
+    for (const one of dialogs()) one.close();
+    leave?.();
+    closeAdmin();
+});
+
+const withRefresh = (config, refresh) => ({
+    '/api/admin/config': (sent, method) =>
+        method === 'POST' ? { mediaRefreshing: true } : { config, env: { PLEX_TOKEN: true } },
+    '/api/admin/refresh-media': refresh,
+});
+
+describe('after saving a source', () => {
+    test('says it is reading, and then how many titles there are, also in the list', async () => {
+        const config = { mediaServers: [plex()] };
+        let ready;
+        await open('plex', config, {
+            ...withRefresh(config, () => new Promise(done => (ready = done))),
+            '/get-media': () => titles(ready === undefined || ready === true ? 3 : 250),
+        });
+        expect(app.title).toHaveBeenCalledWith('library', 'Plex');
+        type('yearFilter', '1999');
+        await save();
+        expect(messages()).toEqual(['Saved. Now reading your library…']);
+        // Something typed in the meantime is not lost
+        type('yearFilter', '2001');
+        ready({ itemCount: 250, available: { movies: 925 }, used: { movies: 250 } });
+        await flush(40);
+        expect(messages()).toEqual(['There are now 250 titles: 250 of 925 films.']);
+        expect(document.querySelector('.side-list').textContent).toContain('250 titles');
+        expect(at('yearFilter').querySelector('input').value).toBe('2001');
+    });
+
+    test('says what could not be reached or found', async () => {
+        const config = { mediaServers: [plex()] };
+        await open(
+            'plex',
+            config,
+            withRefresh(config, () => ({
+                itemCount: 3,
+                failedSources: ['Jellyfin', 'Local Directory'],
+                missingLibraries: [{ server: 'Plex Server', type: 'plex', name: 'Old films' }],
+            }))
+        );
+        type('yearFilter', '1999');
+        await save();
+        await flush(30);
+        expect(messages()).toEqual([
+            'Could not reach Jellyfin and your own files. “Old films” is not found in Plex any more. There are now 3 titles.',
+        ]);
+    });
+
+    test('says when reading failed', async () => {
+        const config = { mediaServers: [plex()] };
+        await open('plex', config, {
+            ...withRefresh(config),
+            '/api/admin/refresh-media': { status: 500, body: { message: 'The disk is full' } },
+        });
+        type('yearFilter', '1999');
+        await save();
+        await flush(30);
+        expect(messages()).toEqual(['Saved, but your library could not be read: The disk is full']);
+    });
+
+    test('an older server that says nothing gives the old message', async () => {
+        await open('plex', { mediaServers: [plex()] });
+        type('yearFilter', '1999');
+        await save();
+        expect(messages()).toEqual(['Saved']);
+        expect(asked.some(([, url]) => url.includes('refresh-media'))).toBe(false);
+    });
+});
+
+test('after a start the titles come by themselves', async () => {
+    let calls = 0;
+    await open(
+        '',
+        { mediaServers: [plex()] },
+        {
+            '/get-media': () => (++calls > 1 ? titles(7) : { status: 'building' }),
+        }
+    );
+    expect(document.querySelector('.side-body').textContent).toContain('Reading your library');
+    await flush(2600);
+    expect(document.querySelector('.side-list').textContent).toContain('7 titles');
+});
+
+describe('libraries and filters that are gone', () => {
+    test('are marked, one press removes them, and it warns when nothing is left', async () => {
+        const gone = plex({ movieLibraryNames: ['Old films'], showLibraryNames: [] });
+        await open('plex', { mediaServers: [gone] });
+        const chip = at('movies').querySelector('.chip.gone');
+        expect(chip.textContent).toContain('not found in Plex any more');
+        expect(notes().join()).toContain('None of the libraries you chose is in Plex any more');
+        chip.click();
+        await flush();
+        expect(at('movies').querySelector('.chip.gone')).toBeNull();
+        expect(notes().join()).not.toContain('None of the libraries');
+        await press('Films925', at('movies'));
+        await save();
+        expect(saved().config.mediaServers[0].movieLibraryNames).toEqual(['Films']);
+    });
+
+    test('nothing is called gone when Plex does not answer', async () => {
+        await open(
+            'plex',
+            { mediaServers: [plex()] },
+            {
+                '/api/admin/plex-libraries': { status: 400, body: { message: 'No answer' } },
+            }
+        );
+        expect(document.querySelector('.chip.gone')).toBeNull();
+        expect(at('movies').querySelector('.chip').textContent).toBe('Films');
+        expect(notes().join()).not.toContain('None of the libraries');
+    });
+
+    test('a genre is only gone when the whole library was looked at', async () => {
+        const config = { mediaServers: [plex({ genreFilter: 'Western,drama' })] };
+        const genres = [{ genre: 'Drama', count: 4 }];
+        await open('plex', config, {
+            '/api/admin/plex-genres-with-counts': { body: { genres, partial: true } },
+        });
+        expect(at('genres').querySelector('.gone')).toBeNull();
+        leave();
+        await open('plex', config, {
+            '/api/admin/plex-genres-with-counts': { body: { genres } },
+        });
+        const gone = [...at('genres').querySelectorAll('.gone')];
+        expect(gone).toHaveLength(1);
+        expect(gone[0].textContent).toContain('Western');
+    });
+});
+
+test('titles without an age rating: asked once a rating is chosen, and saved', async () => {
+    await open(
+        'plex',
+        { mediaServers: [plex()] },
+        {
+            '/api/sources/plex/ratings-with-counts': {
+                body: { data: [{ rating: 'PG', count: 9 }] },
+            },
+        }
+    );
+    expect(at('includeUnrated').hidden).toBe(true);
+    await press('PG9', at('ratings'));
+    expect(at('includeUnrated').hidden).toBe(false);
+    const control = at('includeUnrated').querySelector('[role=switch]');
+    expect(control.getAttribute('aria-checked')).toBe('true');
+    control.click();
+    await flush();
+    await save();
+    expect(saved().config.mediaServers[0]).toMatchObject({
+        ratingFilter: ['PG'],
+        includeUnrated: false,
+    });
+});
+
+describe('how many at a time', () => {
+    test('is said with the numbers of this library, and can be changed', async () => {
+        await open('plex', { mediaServers: [plex()], libraryLimits: { shows: 20 } });
+        expect(notes().join()).toContain('965 titles to choose from.');
+        expect(notes().join()).toContain('300 of 925 films and 20 of 40 series');
+        await press('How many at a time');
+        const [films, series] = dialogs()[0].querySelectorAll('input');
+        expect([films.value, series.value]).toEqual(['300', '20']);
+        films.value = '5';
+        await press('Save', dialogs()[0]);
+        expect(dialogs()[0].querySelector('.error').textContent).toBe('Films: At least 10');
+        films.value = '500';
+        await press('Save', dialogs()[0]);
+        expect(saved().config).toEqual({ libraryLimits: { movies: 500, shows: 20 } });
+    });
+
+    test('is said with all titles', async () => {
+        const counts = { movies: { available: 925, used: 300 }, shows: { available: 0, used: 0 } };
+        await open(
+            '',
+            { mediaServers: [plex()] },
+            {
+                '/get-media': { body: titles(300) },
+                '/api/admin/refresh-media': { body: { libraryCounts: [counts] } },
+            }
+        );
+        await flush();
+        expect(document.querySelector('.side-body').textContent).toContain(
+            'These are 300 of 925 films, picked at random.'
+        );
+    });
+
+    test('in words', () => {
+        const { howMany } = reading;
+        expect(howMany({ movies: 925, shows: 80 }, { movies: 300, shows: 80 })).toBe(
+            '300 of 925 films and 80 series'
+        );
+        expect(howMany({ movies: 1 }, { movies: 1 })).toBe('1 film');
+        expect(howMany(undefined, undefined)).toBe('');
+        expect(
+            reading.outcome({
+                itemCount: 420,
+                libraryCounts: [
+                    { movies: { available: 900, used: 300 }, shows: { available: 0, used: 0 } },
+                    { movies: { available: 25, used: 25 }, shows: { available: 95, used: 95 } },
+                ],
+            }).text
+        ).toBe('There are now 420 titles: 325 of 925 films and 95 series.');
+    });
+});
+
+describe('a first connection', () => {
+    const fresh = { mediaServers: [plex({ enabled: false, hostname: 'your-server-address' })] };
+    const fill = () => {
+        type('hostname', 'attic');
+        type('secret', 'typed-in');
+    };
+
+    test('is turned on by a Connect that works', async () => {
+        await open('plex', fresh, {}, {});
+        fill();
+        await press('Connect');
+        expect(at('enabled').querySelector('[role=switch]').getAttribute('aria-checked')).toBe(
+            'true'
+        );
+        expect(messages().join()).toContain('Plex answers, and is turned on');
+    });
+
+    test('saved without Connect asks whether to use it', async () => {
+        await open('plex', fresh, {}, {});
+        fill();
+        await save();
+        expect(dialogs()[0].textContent).toContain('Plex answers. Use it now?');
+        await press('Use it', dialogs()[0]);
+        expect(saved().config.mediaServers[0]).toMatchObject({ enabled: true, hostname: 'attic' });
+    });
+
+    test('that does not work is saved, not used, and says why', async () => {
+        const answers = { '/api/admin/test-': { status: 400, body: { message: 'Wrong token' } } };
+        await open('plex', fresh, answers, {});
+        fill();
+        await save();
+        expect(dialogs()).toHaveLength(0);
+        expect(saved().config.mediaServers[0].enabled).toBe(false);
+        expect(messages().join()).toContain('Saved, but not in use yet. Wrong token');
+    });
+
+    test('of TMDB asks whether it is for posters too', async () => {
+        await open('tmdb', {}, {}, {});
+        type('secret', 'typed-in');
+        await save();
+        expect(dialogs()[0].textContent).toContain('Show posters from TMDB?');
+        await press('Show them', dialogs()[0]);
+        expect(saved().config.tmdbSource).toMatchObject({ enabled: true, apiKey: 'typed-in' });
+    });
+});
+
+describe('the switches in the list', () => {
+    const turn = async name => {
+        document.querySelector(`[aria-label="Use ${name}"]`).click();
+        await flush();
+    };
+    const TMDB = 'TMDB and streaming';
+
+    test('TMDB off turns both parts off, and on brings back what was on', async () => {
+        const config = {
+            tmdbSource: { enabled: false, apiKey: 'EXISTING_TOKEN' },
+            streamingSources: { enabled: true, netflix: true },
+        };
+        await open('', config);
+        await turn(TMDB);
+        expect(saved().config.streamingSources).toEqual({ enabled: false });
+        expect(saved().config.tmdbSource.enabled).toBe(false);
+        config.streamingSources.enabled = false;
+        leave();
+        await open('', config);
+        await turn(TMDB);
+        expect(saved().config.streamingSources).toEqual({ enabled: true });
+        expect(saved().config.tmdbSource.enabled).toBe(false);
+    });
+
+    test.each(['Plex', 'Your own files'])('%s asks before it restarts', async name => {
+        await open('', { mediaServers: [plex()], localDirectory: { enabled: true } });
+        await turn(name);
+        expect(dialogs()[0].textContent).toContain('Turn off and restart?');
+        await press('Cancel', dialogs()[0]);
+        expect(saved()).toBeUndefined();
+    });
+
+    test('ask before something typed in the open form is lost', async () => {
+        await open('plex', { mediaServers: [plex()], localDirectory: { enabled: true } });
+        type('yearFilter', '1999');
+        await turn('Your own files');
+        expect(dialogs()[0].textContent).toContain('Leave without saving?');
+        await press('Go back', dialogs()[0]);
+        expect(dialogs()).toHaveLength(0);
+        expect(saved()).toBeUndefined();
+        expect(at('yearFilter').querySelector('input').value).toBe('1999');
+    });
+});

@@ -2,6 +2,10 @@ const request = require('supertest');
 const path = require('path');
 const fs = require('fs');
 
+// Without an admin account every page leads to setup
+process.env.ADMIN_USERNAME ||= 'tester';
+process.env.ADMIN_PASSWORD_HASH ||= 'not-a-real-hash';
+
 // Lazy-require server to avoid side effects before tests start
 let app;
 let originalConfig;

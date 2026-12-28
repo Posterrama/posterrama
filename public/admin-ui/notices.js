@@ -1,5 +1,5 @@
 // "Good to know": what deserves attention, newest state first. Nothing here is a surprise popup.
-import { get, on } from './api.js';
+import { get, on, plain } from './api.js';
 import { ago, plural } from './ui.js';
 
 const KEY = 'posterrama:seen-notices';
@@ -73,7 +73,7 @@ export async function notices() {
                 id: `source-${type}-${one.lastErrorMs || one.lastError || one.error}`,
                 kind: 'bad',
                 title: `${NAMES[type]} does not answer`,
-                text: String(one.lastError?.message || one.lastError || one.error),
+                text: plain(String(one.lastError?.message || one.lastError || one.error)),
                 open: `library/${type}`,
                 label: `Check ${NAMES[type]}`,
             });

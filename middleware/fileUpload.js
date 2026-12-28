@@ -189,6 +189,19 @@ function createStorage(config) {
                     return cb(new Error(`Invalid filename: ${file.originalname}`));
                 }
 
+                // What to do when the name is taken: 'ask' refuses and says so, 'replace' puts the
+                // new file in its place once it proves to be good, anything else keeps both
+                if (
+                    req.body?.ifExists === 'ask' &&
+                    (await fs.pathExists(path.join(req.uploadTargetPath, cleanName)))
+                ) {
+                    const error = /** @type {any} */ (
+                        new Error('A file with this name is already there')
+                    );
+                    error.code = 'FILE_EXISTS';
+                    return cb(error);
+                }
+
                 const freeName = await reserveName(req.uploadTargetPath, cleanName);
                 logger.debug(`FileUpload: ${file.originalname} → ${freeName}`);
                 cb(null, freeName);
@@ -198,6 +211,15 @@ function createStorage(config) {
             }
         },
     });
+}
+
+/** Opens a zip file, or says in plain words that it is none */
+function openZip(file) {
+    try {
+        return new AdmZip(file);
+    } catch (_) {
+        throw new Error('This is not a zip file, or it is damaged');
+    }
 }
 
 /**
@@ -366,7 +388,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -453,7 +475,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -564,8 +586,17 @@ async function handleUploadComplete(req, res, _next) {
                     continue;
                 }
 
+                const wantedName = generateCleanFilename(originalName);
+                const replaces = req.body?.ifExists === 'replace' && file.filename !== wantedName;
+                if (replaces) {
+                    const target = path.join(path.dirname(file.path), wantedName);
+                    await fs.rename(file.path, target);
+                    file.filename = wantedName;
+                    file.path = target;
+                }
+
                 // Uploading it once more does not show it twice
-                const same = await findSameFile(file, generateCleanFilename(originalName));
+                const same = await findSameFile(file, wantedName);
                 if (same) {
                     await fs.remove(file.path);
                     file.filename = same;
@@ -751,9 +782,13 @@ function getMetadataPath(filePath) {
  * @param {Function} _next - Express next function (unused)
  */
 function handleUploadError(error, req, res, _next) {
+    const err = /** @type {any} */ (error);
+    if (err.code === 'FILE_EXISTS') {
+        return res.status(409).json({ success: false, error: error.message, code: 'exists' });
+    }
+
     logger.error('FileUpload: Upload error:', error);
 
-    const err = /** @type {any} */ (error);
     // Handle specific error types
     if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(413).json({

@@ -35,6 +35,8 @@ const path = require('path');
  * @param {Object} deps.logger - Logger instance
  * @param {string} deps.publicDir - Public directory path
  * @param {Function} deps.getConfig - Get current server config
+ * @param {() => boolean} [deps.hasMedia] - Whether there are titles to show
+ * @param {string} [deps.ipAddress] - Address of this computer in the home network
  * @returns {express.Router} Configured router
  */
 module.exports = function createFrontendPagesRouter({
@@ -45,9 +47,38 @@ module.exports = function createFrontendPagesRouter({
     logger,
     publicDir,
     getConfig,
+    hasMedia = () => false,
+    ipAddress,
 }) {
     const router = express.Router();
     const appVersion = require('../package.json').version;
+
+    /** The folder a reverse proxy puts before every address, or nothing */
+    const prefixOf = req => {
+        const prefix = String(req.headers['x-forwarded-prefix'] || '');
+        // Local paths only: '//host' or '/\\host' would lead to another site
+        return /^(\/[\w.~-]+)+\/?$/.test(prefix) ? prefix.replace(/\/$/, '') : '';
+    };
+
+    /**
+     * Before there is an admin account a screen would load forever. Say where to go instead,
+     * unless somebody wrote the settings by hand and there are posters already.
+     */
+    const finishFirst = (req, res, next) => {
+        if (isAdminSetup() || hasMedia()) return next();
+        const [, name = '', port = ''] =
+            /^([\w.-]+|\[[\da-f:]+\])(:\d+)?$/i.exec(req.get('host') || '') || [];
+        const own = !name || /^(localhost|127\.|\[::1\])/i.test(name);
+        // Opened on this computer itself: from elsewhere it has another address
+        const host = own && ipAddress && ipAddress !== '127.0.0.1' ? ipAddress : name;
+        const address = `${req.protocol === 'https' ? 'https://' : ''}${host}${port}${prefixOf(req)}/admin`;
+        fs.readFile(path.join(publicDir, 'unfinished.html'), 'utf8', (err, contents) => {
+            if (err) return next(err);
+            res.setHeader('Cache-Control', 'no-store');
+            res.send(contents.replace('{{ADDRESS}}', () => address));
+        });
+    };
+
     // One version for all files of the operating pages; the files themselves are never cached
     const adminAssetVersion = () =>
         getAssetVersions(path.dirname(publicDir))['app.css'] || ASSET_VERSION;
@@ -353,7 +384,7 @@ module.exports = function createFrontendPagesRouter({
      *       200:
      *         description: Landing page HTML
      *       302:
-     *         description: Redirect to display mode (if configured)
+     *         description: Redirect to display mode (if configured), or to setup without an admin account
      */
     router.get(
         ['/', '/index.html'],
@@ -384,6 +415,12 @@ module.exports = function createFrontendPagesRouter({
 
                 stay = behavior === 'redirect' || wantsBypass;
 
+                // Nothing works before there is an admin account, so start there
+                if (!isAdminSetup() && !(behavior === 'redirect' && hasMedia())) {
+                    res.setHeader('Cache-Control', 'no-store');
+                    return res.redirect(302, `${prefixOf(req)}/admin/setup`);
+                }
+
                 if (behavior === 'redirect' && !wantsBypass) {
                     let mode = rr.defaultMode;
                     if (!mode) {
@@ -398,14 +435,9 @@ module.exports = function createFrontendPagesRouter({
                     if (mode === 'wallart') targetPath = '/wallart';
                     else if (mode === 'cinema') targetPath = '/cinema';
 
-                    const xfPrefix = req.headers['x-forwarded-prefix'] || '';
-                    // Local paths only: '//host' or '/\\host' would lead to another site
-                    const basePath = /^(\/[\w.~-]+)+\/?$/.test(String(xfPrefix))
-                        ? String(xfPrefix).replace(/\/$/, '')
-                        : '';
                     // Keep the query: it can hold a pairing code
                     const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
-                    const location = `${basePath}${targetPath}${query}`;
+                    const location = `${prefixOf(req)}${targetPath}${query}`;
                     const status = Number(rr.statusCode) === 307 ? 307 : 302;
                     res.setHeader('Cache-Control', 'no-store');
                     res.setHeader('Pragma', 'no-cache');
@@ -473,7 +505,7 @@ module.exports = function createFrontendPagesRouter({
      *       200:
      *         description: Cinema display HTML
      */
-    router.get(['/cinema', '/cinema.html'], (req, res, next) => {
+    router.get(['/cinema', '/cinema.html'], finishFirst, (req, res, next) => {
         const filePath = path.join(publicDir, 'cinema.html');
         fs.readFile(filePath, 'utf8', (err, contents) => {
             if (err) return next(err);
@@ -537,7 +569,7 @@ module.exports = function createFrontendPagesRouter({
      *       200:
      *         description: Wallart display HTML
      */
-    router.get(['/wallart', '/wallart.html'], (req, res, next) => {
+    router.get(['/wallart', '/wallart.html'], finishFirst, (req, res, next) => {
         const filePath = path.join(publicDir, 'wallart.html');
         fs.readFile(filePath, 'utf8', (err, contents) => {
             if (err) return next(err);
@@ -613,7 +645,7 @@ module.exports = function createFrontendPagesRouter({
      *       200:
      *         description: Screensaver display HTML
      */
-    router.get(['/screensaver', '/screensaver.html'], (req, res, next) => {
+    router.get(['/screensaver', '/screensaver.html'], finishFirst, (req, res, next) => {
         const filePath = path.join(publicDir, 'screensaver.html');
         fs.readFile(filePath, 'utf8', (err, contents) => {
             if (err) return next(err);
