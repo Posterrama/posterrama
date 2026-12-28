@@ -8,6 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
+const { connectionProblem } = require('../lib/connection-problem');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
     assertEnvValues,
@@ -68,6 +69,14 @@ function streamingArrayToObject(entries, maxItems) {
         ),
     };
 }
+
+const rommProblem = (error, url) =>
+    connectionProblem(error, {
+        name: 'RomM',
+        secret: 'username or the password',
+        address: String(url || '').replace(/^https?:\/\//i, ''),
+        canTrust: true,
+    });
 
 /**
  * Put stored secrets back where the client sent a mask, marker or boolean instead of one.
@@ -780,7 +789,7 @@ module.exports = function createAdminConfigRouter({
             const { port: portValue } = req.body;
 
             if (!hostname || !portValue) {
-                throw new ApiError(400, 'Hostname and port are required for the test.');
+                throw new ApiError(400, 'Type the address and the port first');
             }
 
             // Sanitize hostname to remove http(s):// prefix
@@ -794,10 +803,7 @@ module.exports = function createAdminConfigRouter({
                 getStoredSecret(config.mediaServers.find(s => s.type === 'plex'))
             );
             if (!token) {
-                throw new ApiError(
-                    400,
-                    'Connection test failed: No new token was provided, and no token is configured on the server.'
-                );
+                throw new ApiError(400, 'Type the token first');
             }
 
             try {
@@ -830,18 +836,15 @@ module.exports = function createAdminConfigRouter({
                         hostname,
                         port: portValue,
                     });
-                let userMessage = 'Connection failed. Please check the hostname, port, and token.';
-                if (error.code === 'ECONNREFUSED' || error.message.includes('ECONNREFUSED')) {
-                    userMessage = `Connection refused to ${hostname}:${portValue}. Is Plex running on this address? Check if the hostname and port are correct.`;
-                } else if (error.message.includes('401 Unauthorized')) {
-                    userMessage =
-                        'Connection failed: Unauthorized. The Plex token is incorrect or has expired.';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = `Connection timed out to ${hostname}:${portValue}. Is the server reachable? Check firewall settings.`;
-                } else if (error.code === 'ENOTFOUND' || error.message.includes('ENOTFOUND')) {
-                    userMessage = `Hostname "${hostname}" not found. Please check if the hostname is correct.`;
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port: portValue,
+                    })
+                );
             }
         })
     );
@@ -929,7 +932,12 @@ module.exports = function createAdminConfigRouter({
                     enabled: true,
                     configured: true,
                     connected: false,
-                    error: error.message,
+                    error: connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port: port || 32400,
+                    }),
                 });
             }
         })
@@ -1070,23 +1078,15 @@ module.exports = function createAdminConfigRouter({
                 res.json({ success: true, libraries, cached: false });
             } catch (error) {
                 if (isDebug) console.error('[Plex Lib Fetch] Failed:', error.message);
-                let userMessage = 'Could not fetch libraries. Please check the connection details.';
-                if (error.message.includes('401 Unauthorized')) {
-                    userMessage = 'Unauthorized. Is the Plex token correct?';
-                } else if (
-                    error.code === 'ECONNREFUSED' ||
-                    error.message.includes('ECONNREFUSED')
-                ) {
-                    userMessage = 'Connection refused. Is the hostname and port correct?';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('The string did not match the expected pattern')
-                ) {
-                    userMessage =
-                        'Invalid hostname format. Use an IP address or hostname without http:// or https://.';
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port,
+                    })
+                );
             }
         })
     );
@@ -1137,7 +1137,7 @@ module.exports = function createAdminConfigRouter({
             const { port: portValue, insecureHttps } = req.body;
 
             if (!hostname || !portValue) {
-                throw new ApiError(400, 'Hostname and port are required for the test.');
+                throw new ApiError(400, 'Type the address and the port first');
             }
 
             // Sanitize hostname to remove http(s):// prefix
@@ -1160,10 +1160,7 @@ module.exports = function createAdminConfigRouter({
             }
             const apiKey = resolveSecret(req.body.apiKey, storedKey);
             if (!apiKey) {
-                throw new ApiError(
-                    400,
-                    'Connection test failed: No new API key was provided, and no API key is configured on the server.'
-                );
+                throw new ApiError(400, 'Type the API key first');
             }
 
             const port = parseInt(portValue, 10);
@@ -1198,35 +1195,16 @@ module.exports = function createAdminConfigRouter({
                 });
             } catch (error) {
                 if (isDebug) console.error('[Jellyfin Test] Failed:', error.message);
-                let userMessage =
-                    'Could not connect to Jellyfin. Please check the connection details.';
-                if (error.isCloudflare || error.message?.includes('Cloudflare')) {
-                    userMessage = `⚠️ Cloudflare Proxy Error: ${error.message}. Check your Cloudflare Tunnel status.`;
-                } else if (
-                    error.message.includes('401') ||
-                    error.message.includes('Unauthorized')
-                ) {
-                    userMessage = 'Unauthorized. Is the API key correct?';
-                } else if (error.code === 'EJELLYFIN_NOT_FOUND' || /404/.test(error.message)) {
-                    userMessage =
-                        'Not found. If Jellyfin is behind a base path (e.g. /jellyfin), include it in the hostname field.';
-                } else if (error.code === 'EJELLYFIN_CERT') {
-                    userMessage =
-                        'TLS certificate error. If using a self-signed cert, enable Insecure HTTPS for the test.';
-                } else if (
-                    error.code === 'ECONNREFUSED' ||
-                    error.message.includes('ECONNREFUSED')
-                ) {
-                    userMessage = 'Connection refused. Is the hostname and port correct?';
-                } else if (error.code === 'ETIMEDOUT' || error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('The string did not match the expected pattern')
-                ) {
-                    userMessage =
-                        'Invalid hostname format. Use an IP address or hostname without http:// or https://.';
-                }
-                throw new ApiError(400, userMessage);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port,
+                        canTrust: true,
+                    })
+                );
             }
         })
     );
@@ -1362,7 +1340,13 @@ module.exports = function createAdminConfigRouter({
                     configured: true,
                     connected: false,
                     hasPendingRestart: false,
-                    error: error.message,
+                    error: connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port: port || 443,
+                        canTrust: true,
+                    }),
                 });
             }
         })
@@ -1398,7 +1382,7 @@ module.exports = function createAdminConfigRouter({
 
             if (!url || !username || !password) {
                 logger.warn('[RomM Test] Missing required fields even after config fallback');
-                throw new ApiError(400, 'URL, username, and password are required');
+                throw new ApiError(400, 'Type the address, the username and the password first');
             }
 
             try {
@@ -1449,25 +1433,7 @@ module.exports = function createAdminConfigRouter({
                     code: error.code,
                 });
 
-                let userMessage = 'Could not connect to RomM. Please check the connection details.';
-                if (error.message.includes('401') || error.message.includes('Unauthorized')) {
-                    userMessage = 'Authentication failed. Check username and password.';
-                } else if (error.message.includes('ECONNREFUSED')) {
-                    userMessage = 'Connection refused. Is the URL correct?';
-                } else if (error.message.includes('timeout')) {
-                    userMessage = 'Connection timeout. Is the server reachable?';
-                } else if (
-                    error.message.includes('certificate') ||
-                    error.message.includes('CERT')
-                ) {
-                    userMessage =
-                        'TLS certificate error. Enable "Allow self-signed certificates" if using HTTPS with a self-signed cert.';
-                } else {
-                    // Include actual error message for debugging
-                    userMessage = `Connection failed: ${error.message}`;
-                }
-
-                throw new ApiError(400, userMessage);
+                throw new ApiError(400, rommProblem(error, url));
             }
         })
     );
@@ -1536,7 +1502,7 @@ module.exports = function createAdminConfigRouter({
 
             if (!url || !username || !password) {
                 logger.warn('[RomM Platforms] Missing required fields even after config fallback');
-                throw new ApiError(400, 'URL, username, and password are required');
+                throw new ApiError(400, 'Type the address, the username and the password first');
             }
 
             try {
@@ -1656,7 +1622,7 @@ module.exports = function createAdminConfigRouter({
                     stack: error.stack,
                     code: error.code,
                 });
-                throw new ApiError(400, `Failed to fetch platforms: ${error.message}`);
+                throw new ApiError(400, rommProblem(error, url));
             }
         })
     );

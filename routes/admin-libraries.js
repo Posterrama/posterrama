@@ -19,6 +19,7 @@ module.exports = function createAdminLibrariesRouter({
 }) {
     const express = require('express');
     const config = require('../config/');
+    const { connectionProblem } = require('../lib/connection-problem');
     const router = express.Router();
 
     /**
@@ -70,6 +71,11 @@ module.exports = function createAdminLibrariesRouter({
      *                         type: number
      *                       type:
      *                         type: string
+     *                 others:
+     *                   type: array
+     *                   description: Names of libraries that cannot be chosen, such as mixed ones
+     *                   items:
+     *                     type: string
      *       400:
      *         description: Could not fetch libraries (e.g., incorrect credentials).
      */
@@ -189,6 +195,10 @@ module.exports = function createAdminLibrariesRouter({
 
                 const responsePayload = {
                     libraries: formattedLibraries.filter(lib => lib.type !== 'unknown'),
+                    // Mixed libraries cannot be chosen, but one that was chosen before does exist
+                    others: formattedLibraries
+                        .filter(lib => lib.type === 'unknown')
+                        .map(lib => lib.name),
                 };
 
                 if (isDebug) {
@@ -200,7 +210,16 @@ module.exports = function createAdminLibrariesRouter({
                 return res.json(responsePayload);
             } catch (error) {
                 logger.error('[Admin API] Failed to fetch Jellyfin libraries:', error?.message);
-                throw new ApiError(400, error?.message || 'Could not fetch libraries. Check logs.');
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port,
+                        canTrust: true,
+                    })
+                );
             }
         })
     );

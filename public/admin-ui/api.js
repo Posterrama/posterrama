@@ -22,17 +22,33 @@ const CODES = {
 
 // What the network says when a server cannot be reached
 const NETWORK = [
-    [/ENOTFOUND (\S+)|EAI_AGAIN (\S+)/, name => `The address ${name} does not exist`],
+    [
+        /(?:ENOTFOUND|EAI_AGAIN) (\S+)/,
+        name => `The address ${name} does not exist. Is it spelled right?`,
+    ],
     [/ECONNREFUSED (\S+)/, name => `Nothing answers at ${name}. Is it running?`],
     [
         /E(?:HOSTUNREACH|NETUNREACH|TIMEDOUT) (\S+)/,
         name => `${name} cannot be reached from this computer`,
     ],
+    // What the libraries for Plex and for zip files say
+    [
+        /^\[\w+\] "https?:\/\/([^/"]+)[^"]*": (?:<no response> .*|50[234]\b.*)/,
+        name => `Nothing answers at ${name}. Is it running?`,
+    ],
+    [/^\[\w+\] "https?:\/\/([^/"]+)[^"]*": 40[13]\b/, name => `${name} does not let us in`],
+    [/timeout of \d+ ?ms exceeded|ETIMEDOUT/, () => 'It takes too long to answer'],
+    [
+        /self[- ]signed certificate|unable to verify the first|CERT_[A-Z]/,
+        () => 'Its certificate is not trusted',
+    ],
+    [/fetch failed|socket hang up|ECONNRESET/, () => 'It does not answer. Is it running?'],
+    [/ADM-ZIP|END header found/, () => 'This is not a zip file, or it is damaged'],
 ];
 export function plain(said) {
     for (const [pattern, text] of NETWORK) {
         const found = pattern.exec(said);
-        if (found) return text(found[1] || found[2]);
+        if (found) return text(found[1]);
     }
     return CODES[said] || said;
 }

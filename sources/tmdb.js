@@ -288,10 +288,10 @@ class TMDBSource {
                         await new Promise(resolve => setTimeout(resolve, delay));
                         return this.cachedApiRequest(url, retryCount + 1);
                     } else {
-                        throw new Error('TMDB API rate limit exceeded. Please try again later.');
+                        throw new Error('TMDB is asked too much at the moment. Try again in a minute.');
                     }
                 } else if (response.status === 401) {
-                    throw new Error('Invalid TMDB API key. Please check your configuration.');
+                    throw new Error('TMDB does not accept the key. Is it right, and still valid?');
                 } else if (response.status === 404) {
                     throw new Error('TMDB API endpoint not found.');
                 } else if (response.status >= 500) {
