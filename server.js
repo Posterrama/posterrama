@@ -6711,6 +6711,8 @@ if (require.main === module) {
                         ),
                         // Force promo box to be visible
                         promoBoxEnabled: true,
+                        // The times are for the screens at home, not for visitors
+                        displaySchedule: { enabled: false },
                         // Preserve original mode settings - promo box shows on top
                         wallartMode: originalConfig.wallartMode,
                         // Preserve original cinema mode setting

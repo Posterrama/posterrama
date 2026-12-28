@@ -17,7 +17,7 @@
 (function () {
     const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const DAY_MS = 24 * 60 * 60 * 1000;
-    const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+    const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
     // ----- Time calculation: no page needed -----
 

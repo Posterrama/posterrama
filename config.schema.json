@@ -3,6 +3,28 @@
     "title": "Posterrama Configuration",
     "description": "Schema for the Posterrama config.json file.",
     "type": "object",
+    "definitions": {
+        "displayScheduleDay": {
+            "type": "object",
+            "properties": {
+                "on": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Goes on at this time, instead of the usual one"
+                },
+                "off": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "description": "Goes off at this time, instead of the usual one"
+                },
+                "allDayOff": {
+                    "type": "boolean",
+                    "description": "Does not go on on this day"
+                }
+            },
+            "additionalProperties": false
+        }
+    },
     "properties": {
         "syncEnabled": {
             "description": "Enable synchronized transitions across devices. When false, each device advances independently.",
@@ -2060,6 +2082,48 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Enable semi-transparent debug log viewer overlay on screensaver, wallart, and cinema modes"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": false
+            }
+        },
+        "displaySchedule": {
+            "description": "Turns the displays off and on by the clock. Outside these hours a display is black and loads nothing. In the time zone of clockTimezone; with 'auto' that is the time zone of the display itself.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Without it the displays are always on"
+                },
+                "on": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "08:00",
+                    "description": "Goes on at this time (HH:MM)"
+                },
+                "off": {
+                    "type": "string",
+                    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+                    "default": "23:00",
+                    "description": "Goes off at this time (HH:MM). Earlier than on: the next day. The same as on: day and night on."
+                },
+                "days": {
+                    "type": "object",
+                    "description": "Days that differ, by the day on which they start. A day has other times or is off all day.",
+                    "properties": {
+                        "mon": { "$ref": "#/definitions/displayScheduleDay" },
+                        "tue": { "$ref": "#/definitions/displayScheduleDay" },
+                        "wed": { "$ref": "#/definitions/displayScheduleDay" },
+                        "thu": { "$ref": "#/definitions/displayScheduleDay" },
+                        "fri": { "$ref": "#/definitions/displayScheduleDay" },
+                        "sat": { "$ref": "#/definitions/displayScheduleDay" },
+                        "sun": { "$ref": "#/definitions/displayScheduleDay" }
+                    },
+                    "additionalProperties": false,
+                    "default": {}
                 }
             },
             "additionalProperties": false,
