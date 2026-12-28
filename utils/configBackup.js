@@ -3,6 +3,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const { auditLog } = require('./auditLogger');
 const { FILE_MODE, restrictFile } = require('./privateFiles');
+const fileLocks = require('./fileLocks');
 
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
@@ -210,6 +211,12 @@ async function assertUsableConfig(file) {
 }
 
 async function restoreFile(backupId, fileName, auditContext) {
+    const lock = { 'config.json': fileLocks.configFile, '.env': fileLocks.envFile }[fileName];
+    const restore = () => restoreFileNow(backupId, fileName, auditContext);
+    return lock ? lock.run(restore) : restore();
+}
+
+async function restoreFileNow(backupId, fileName, auditContext) {
     if (!FILE_WHITELIST.includes(fileName)) {
         throw new Error('File not allowed');
     }
@@ -303,6 +310,10 @@ async function readScheduleConfig() {
 }
 
 async function writeScheduleConfig(cfg) {
+    return fileLocks.configFile.run(() => writeScheduleConfigNow(cfg));
+}
+
+async function writeScheduleConfigNow(cfg) {
     if (cfg?.time && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cfg.time)) {
         throw new Error('time must be between 00:00 and 23:59');
     }

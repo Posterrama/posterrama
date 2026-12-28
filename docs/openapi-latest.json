@@ -6838,7 +6838,7 @@
                         "description": "Configuration saved successfully"
                     },
                     "400": {
-                        "description": "Invalid request body"
+                        "description": "Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved."
                     },
                     "401": {
                         "description": "Unauthorized"

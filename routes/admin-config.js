@@ -7,6 +7,8 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
+const fileLocks = require('../utils/fileLocks');
+const { findPortProblem } = require('../utils/portCheck');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -137,6 +139,7 @@ module.exports = function createAdminConfigRouter({
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
+    getOwnPorts,
     serverIPAddress,
 }) {
     const router = express.Router();
@@ -303,15 +306,18 @@ module.exports = function createAdminConfigRouter({
      *       200:
      *         description: Configuration saved successfully
      *       400:
-     *         description: Invalid request body
+     *         description: Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved.
      *       401:
      *         description: Unauthorized
      */
+    // A save starts from the stored settings, so the next one waits until this one is done
+    const oneAtATime = handler =>
+        asyncHandler((req, res) => fileLocks.configFile.run(() => handler(req, res)));
     router.post(
         '/api/admin/config',
         isAuthenticated,
         express.json(),
-        asyncHandler(async (req, res) => {
+        oneAtATime(async (req, res) => {
             const { config: newConfig, env: newEnv } = req.body || {};
 
             if (!newConfig || !newEnv) {
@@ -529,6 +535,19 @@ module.exports = function createAdminConfigRouter({
 
             // Refuse now: after config.json is written, half of the change would be saved
             assertEnvValues(sanitizedEnv);
+
+            // A port that is taken would keep the server from starting, also to correct it
+            const portProblem = await findPortProblem({
+                before: existingConfig,
+                after: mergedConfig,
+                envPort: sanitizedEnv.SERVER_PORT,
+                ownPorts: getOwnPorts?.(),
+            });
+            if (portProblem) {
+                const { field, message } = portProblem;
+                res.status(400).json({ error: message, code: 'port_unusable', field });
+                return;
+            }
 
             const restartReasons = RESTART_CONFIG_KEYS.filter(
                 key => JSON.stringify(existingConfig[key]) !== JSON.stringify(mergedConfig[key])

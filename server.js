@@ -118,6 +118,7 @@ const {
     removeLeftovers,
     restrictFile,
 } = require('./utils/privateFiles');
+const fileLocks = require('./utils/fileLocks');
 if (!process.env.JEST_WORKER_ID) {
     protectPrivateFiles(__dirname, {
         sessionsDir: process.env.SESSION_DIR || undefined,
@@ -2263,6 +2264,8 @@ const adminConfigRouter = createAdminConfigRouter({
     isAuthenticated,
     createPlexClient,
     createJellyfinClient,
+    getOwnPorts: () =>
+        runningServers.map(one => /** @type {any} */ (one.address())?.port).filter(Boolean),
     serverIPAddress,
     port,
 });
@@ -6852,7 +6855,12 @@ if (!__isJestRun && require.main === module) {
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
         ],
-        flush: [() => deviceStore.flush?.(), () => profilesStore.flush?.()],
+        flush: [
+            () => deviceStore.flush?.(),
+            () => profilesStore.flush?.(),
+            () => fileLocks.configFile.idle(),
+            () => fileLocks.envFile.idle(),
+        ],
         disconnect: [() => global.__stopMqttBridge?.('shutdown')],
         cleanup,
     });
