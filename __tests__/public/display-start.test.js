@@ -132,6 +132,37 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s', mode => {
     });
 });
 
+test('the screensaver waits for its own scripts when the server is quicker', async () => {
+    server = 'up';
+    const start = START.screensaver;
+    // The document says "interactive" and the deferred scripts have yet to run
+    START.screensaver = () => {
+        const core = win.PosterramaCore;
+        delete win.PosterramaCore;
+        Object.defineProperty(win.document, 'readyState', { value: 'interactive' });
+        win.eval(
+            read('screensaver-bootstrap.js')
+                .replace(/^export /gm, '')
+                .replace(/import\(/g, 'Promise.reject(')
+        );
+        win.eval('initScreensaver()');
+        win.PosterramaCore = core;
+        win.PosterramaScreensaver = {
+            applyOrientation() {},
+            start: () => (started = win.mediaQueue.length),
+        };
+    };
+    try {
+        open('screensaver');
+    } finally {
+        START.screensaver = start;
+    }
+    await wait(50);
+    win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
+    await wait(2000);
+    expect(started).toBeGreaterThan(0);
+});
+
 describe('the page without media', () => {
     const show = async (config, media) => {
         const html = read('no-media.html').replace(/<(script|link)[^>]*>(<\/script>)?/g, '');
