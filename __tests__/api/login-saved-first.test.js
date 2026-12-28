@@ -4,9 +4,17 @@
  */
 const http = require('http');
 const express = require('express');
-const session = require('express-session');
 const bcrypt = require('bcrypt');
 const speakeasy = require('speakeasy');
+
+// The logins as Posterrama keeps them, but on a slow disk
+jest.mock('session-file-store', () => session => {
+    return class SlowStore extends session.MemoryStore {
+        set(id, data, done) {
+            setTimeout(() => super.set(id, data, done), 150);
+        }
+    };
+});
 
 const PASSWORD = 'made-up-password';
 const SECRET = speakeasy.generateSecret().base32;
@@ -17,12 +25,13 @@ let server, store;
 beforeAll(async () => {
     process.env.ADMIN_USERNAME = 'admin';
     process.env.ADMIN_PASSWORD_HASH = await bcrypt.hash(PASSWORD, 4);
-    store = new session.MemoryStore();
-    const set = store.set.bind(store);
-    // A slow disk
-    store.set = (id, data, done) => void setTimeout(() => set(id, data, done), 150);
     const app = express();
-    app.use(session({ store, secret: 'made-up', resave: false, saveUninitialized: false }));
+    app.use(require('../../middleware/session')({ isDebug: false }));
+    app.use(require('../../middleware').crossSiteRequestGuard());
+    app.use((req, _res, next) => {
+        store = req.sessionStore;
+        next();
+    });
     app.use(
         '/admin',
         require('../../routes/auth')({

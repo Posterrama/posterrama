@@ -142,3 +142,43 @@ test('the public page shows the displays, and the admin only to who is logged in
     expect((await preview({ 'X-API-Key': ADMIN.token })).status).not.toBe(401);
     expect((await site('/api/admin/mqtt/status')).status).toBe(401);
 });
+
+describe('the login cookie of an admin', () => {
+    let cookie;
+    beforeAll(async () => {
+        const answer = await fetch(`${server.url}/admin/login`, {
+            method: 'POST',
+            body: new URLSearchParams({ username: ADMIN.username, password: ADMIN.password }),
+        });
+        expect(answer.status).toBe(200);
+        cookie = answer.headers.getSetCookie().find(one => one.startsWith('posterrama.sid='));
+        cookie = cookie.split(';')[0];
+    });
+
+    test.each([
+        ['Posterrama', '/api/admin/refresh-media', () => server.port],
+        ['the public page', '/api/admin/mqtt/reconnect', () => sitePort],
+    ])('cannot be used by another site at %s', async (_name, path, portOf) => {
+        const port = portOf();
+        const post = headers =>
+            ask(path, { port, method: 'POST', headers: { cookie, ...headers } });
+        for (const headers of [
+            { origin: 'http://evil.test', 'sec-fetch-site': 'cross-site' },
+            { origin: 'http://evil.test' },
+            { origin: 'http://127.0.0.1:9' },
+            { origin: 'null' },
+        ])
+            expect((await post(headers)).status).toBe(403);
+        expect((await post({ origin: `http://127.0.0.1:${port}` })).status).toBe(200);
+    });
+});
+
+test('the public page can be asked for often, but not without end', async () => {
+    const answers = await Promise.all(
+        Array.from({ length: 650 }, () => ask('/', { port: sitePort }))
+    );
+    const count = status => answers.filter(one => one.status === status).length;
+    expect(count(200)).toBeGreaterThan(300);
+    expect(count(429)).toBeGreaterThan(0);
+    expect(count(200) + count(429)).toBe(650);
+});
