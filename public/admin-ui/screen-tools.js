@@ -525,7 +525,10 @@ function filmPicker(chosen, onPick) {
                 const title = answer?.details?.title;
                 if (title && now.firstChild) draw({ ...chosen, title });
             },
-            () => {}
+            error => {
+                if (error.status === 404 && now.firstChild)
+                    draw({ ...chosen, title: 'A title that is not in your library any more' });
+            }
         );
     return h('div', { style: { display: 'grid', gap: '10px' } }, now, input, results);
 }
@@ -600,7 +603,14 @@ export async function own(screens) {
                 'Person',
                 names.length
                     ? select(
-                          [['', 'Everyone'], ...names.map(name => [name, name])],
+                          [
+                              ['', 'Everyone'],
+                              ...names.map(name => [name, name]),
+                              // Somebody who is not in Plex now stays chosen, but not in silence
+                              ...(viewer && !names.includes(viewer)
+                                  ? [[viewer, `${viewer} (not found in Plex any more)`]]
+                                  : []),
+                          ],
                           viewer,
                           value => {
                               person = value;

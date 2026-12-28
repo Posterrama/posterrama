@@ -48,6 +48,26 @@ test('an offline screen says since when, is counted apart and can be chosen', as
     expect(root().querySelector('.control p').textContent).toContain('Last seen 25 minutes ago');
 });
 
+test('a person and a film that are gone are said to be gone', async () => {
+    await open([]);
+    serve({
+        '/api/admin/config': { body: { config: {}, env: {} } },
+        '/api/plex/users': { body: { users: [{ username: 'ada' }] } },
+        '/api/admin/media/details': { status: 404 },
+    });
+    const { own } = require('../../public/admin-ui/screen-tools.js');
+    own([
+        screen('Hall', {
+            plexUsername: 'bo',
+            settingsOverride: { cinema: { pinnedMediaKey: 'plex-Den-7' } },
+        }),
+    ]);
+    await flush();
+    const text = document.querySelector('dialog').textContent;
+    expect(text).toContain('bo (not found in Plex any more)');
+    expect(text).toContain('A title that is not in your library any more');
+});
+
 test('without offline screens it says so and leaves what was chosen', async () => {
     await open([screen('Hall'), screen('Attic')]);
     const before = root().querySelector('.control h2').textContent;

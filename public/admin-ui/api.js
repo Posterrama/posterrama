@@ -42,6 +42,7 @@ const NETWORK = [
         /self[- ]signed certificate|unable to verify the first|CERT_[A-Z]/,
         () => 'Its certificate is not trusted',
     ],
+    [/connection details \(.*missing/, () => 'Fill in the connection first'],
     [/fetch failed|socket hang up|ECONNRESET/, () => 'It does not answer. Is it running?'],
     [/ADM-ZIP|END header found/, () => 'This is not a zip file, or it is damaged'],
 ];
