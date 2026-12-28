@@ -214,9 +214,57 @@ test('the letters are there at once, so that the menu does not jump', async () =
     await page.close();
 });
 
-test('the admin page can be tried from here', async () => {
-    const { page } = await openSite(1440, 900);
-    assert.equal(await page.$eval('.try-admin a', link => link.getAttribute('href')), 'demo/');
+test('the admin page can be tried from here, also straight from the menu', async () => {
+    const { page } = await openSite(390, 844);
+    for (const link of ['.bar .live', '.try-admin a']) {
+        assert.equal(await page.$eval(link, one => one.getAttribute('href')), 'demo/');
+        assert.ok(await page.$eval(link, one => one.checkVisibility()), link);
+    }
+    await page.close();
+});
+
+for (const [width, height] of SIZES) {
+    test(`an evening of film night in a window of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height);
+        await page.$eval('#film-night', part => part.scrollIntoView({ behavior: 'instant' }));
+        const steps = await page.$$eval('#film-night button', all => all.map(one => one.value));
+        assert.equal(steps.length, 7);
+        for (const step of steps) {
+            await page.$eval(`#film-night [value="${step}"]`, one => one.click());
+            const seen = await page.evaluate(() => {
+                const all = selector => [...document.querySelectorAll(`#film-night ${selector}`)];
+                const box = all('.foyer-screen')[0].getBoundingClientRect();
+                return {
+                    pressed: all('[aria-pressed="true"]').map(one => one.value),
+                    pictures: all('img.on').map(one => one.dataset.step),
+                    shape: box.width / box.height,
+                    fits: box.height < window.innerHeight,
+                    sideways: document.documentElement.scrollWidth > window.innerWidth,
+                };
+            });
+            assert.deepEqual(seen.pressed, [step]);
+            // At night the screen is dark
+            assert.deepEqual(seen.pictures, step === 'night' ? [] : [step]);
+            assert.ok(Math.abs(seen.shape - 9 / 16) < 0.02, `a shape of ${seen.shape}`);
+            assert.ok(seen.fits && !seen.sideways, step);
+        }
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
+test('the evening goes by itself, until somebody chooses a moment', async () => {
+    const { page } = await openSite(1280, 720, { still: false });
+    await page.$eval('#film-night', part => part.scrollIntoView({ behavior: 'instant' }));
+    const now = () => page.$eval('#film-night', part => part.dataset.step);
+    assert.equal(await now(), 'day');
+    await page.waitForFunction(
+        () => /** @type {any} */ (document.querySelector('#film-night')).dataset.step === 'coming',
+        { timeout: 9000 }
+    );
+    await page.click('#film-night [value="film"]');
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    assert.equal(await now(), 'film');
     await page.close();
 });
 

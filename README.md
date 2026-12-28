@@ -15,7 +15,7 @@ On Ubuntu, Debian, Raspberry Pi OS (64-bit), Fedora, CentOS, RHEL, Rocky Linux o
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
 ```
 
-Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; a web browser from 2020 or newer is all it needs. Another system? See the [manual install](#manual-install) or [Docker](#docker).
+Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick a mode. Every screen that opens `http://your-posterrama-ip:4000` joins in; an up-to-date web browser is all it needs. Another system? See the [manual install](#manual-install) or [Docker](#docker).
 
 The command installs the latest [release](https://github.com/Posterrama/posterrama/releases).
 
@@ -54,7 +54,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
-<tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
+<tr><td><b>Screens</b></td><td>Name them, give them a profile, and restart or pause them from one page. Many screens hang together by place, and you choose a whole floor at once.</td></tr>
 <tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
 <tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
@@ -67,7 +67,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 
 Turn on MQTT in Posterrama and point it at your broker. Home Assistant then finds every screen by itself, without any YAML. Each one gets a live poster preview, buttons and switches, and its own display settings.
 
-- **Film night.** Dim the lights and the hallway switches to Cinema.
+- **Film night.** Turn on its switch when you dim the lights, and the screens run your evening at the cinema.
 - **Nobody home.** The screens go off, and come back on when you do.
 - **All day long.** Wallart by day, Cinema in the evening, something dimmer at night.
 
@@ -101,7 +101,7 @@ sudo apt-get install -y nodejs
 
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
-git checkout $(git describe --tags --abbrev=0 --match 'v*')   # the latest release
+git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')   # the latest release
 npm install
 sudo npm install -g pm2
 pm2 start ecosystem.config.js

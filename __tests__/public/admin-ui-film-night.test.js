@@ -120,9 +120,9 @@ test('without a chosen screen it cannot start', async () => {
     expect(start.slice(0, 2).every(one => one.disabled)).toBe(true);
 });
 
-test('tells that a restart ended it', async () => {
-    await open({ ended: { reason: 'restart', at: 1 } });
-    expect(root().querySelector('.note').textContent).toContain('started again');
+test('tells that Posterrama was off during the evening', async () => {
+    await open({ ended: { reason: 'missed', at: 1 } });
+    expect(root().querySelector('.note').textContent).toContain('was off');
 });
 
 test('the page with all screens says that film night is on, and nothing without one', async () => {

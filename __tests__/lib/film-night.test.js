@@ -399,16 +399,83 @@ describe('what the screens show', () => {
 });
 
 describe('storage', () => {
-    test('a restart in the middle gives the screens their own settings back', async () => {
-        await plan();
-        stepAt('20:20');
-        expect(config.filmNight.evening.begun).toBe(true);
-        open();
-        expect(night.isOn()).toBe(false);
-        expect(shown()).toBe(own);
-        expect(night.status().ended.reason).toBe('restart');
-        expect(config.filmNight.evening).toBeUndefined();
-        expect(config.filmNight.screens).toEqual(['hall', 'attic']);
+    describe('a restart in the middle', () => {
+        const step = () => night.status().evening?.step ?? null;
+
+        test('goes on in the same step, without turning a screen on again', async () => {
+            await plan();
+            stepAt('20:20');
+            expect(config.filmNight.evening.begun).toBe(true);
+            commands = [];
+            told = [];
+            open();
+            expect(step()).toBe('before');
+            expect(shown()).not.toBe(own);
+            expect(commands).toEqual([]);
+            expect(told).toEqual([['hall', 'config-updated']]);
+        });
+
+        test('during the film: waits until the media server answers again', async () => {
+            await plan();
+            stepAt('20:20');
+            playing = plays();
+            stepAt('20:30');
+            clock = at('2026-01-16T21:30:00+01:00');
+            playing = [];
+            open();
+            expect(step()).toBe('film');
+            expect(shown().cinema.nowPlaying.only).toBe('7');
+            expect(stepAt('21:31')).toBe('film');
+            playing = plays({ viewOffset: 61 * MINUTE });
+            expect(stepAt('21:31')).toBe('film');
+            // Now it is known what plays, so an empty answer means that it is over
+            playing = [];
+            expect(stepAt('21:32')).toBe('after');
+        });
+
+        test('during the film, and it was over by then', async () => {
+            await plan();
+            stepAt('20:20');
+            playing = plays();
+            stepAt('20:30');
+            playing = [];
+            clock = at('2026-01-16T22:30:00+01:00');
+            open();
+            expect(step()).toBe('film');
+            expect(stepAt('22:33')).toBe('after');
+        });
+
+        test('after the film it does not wait for that film again', async () => {
+            await plan();
+            stepAt('20:20');
+            playing = plays();
+            stepAt('20:30');
+            playing = [];
+            expect(stepAt('22:30')).toBe('after');
+            open();
+            expect(step()).toBe('after');
+        });
+
+        test('in the morning it is over', async () => {
+            await plan();
+            stepAt('20:20');
+            clock = at('2026-01-17T09:00:00+01:00');
+            open();
+            expect(night.isOn()).toBe(false);
+            expect(night.status().ended.reason).toBe('over');
+            expect(config.filmNight.evening).toBeUndefined();
+            expect(config.filmNight.screens).toEqual(['hall', 'attic']);
+        });
+
+        test('one of version 4.7.0, or a damaged one, goes on by the clock', async () => {
+            for (const seen of [undefined, 'x', { film: { id: 7 }, since: 'x', watched: {} }]) {
+                await plan();
+                stepAt('20:20');
+                config.filmNight.evening.seen = seen;
+                open();
+                expect(step()).toBe('before');
+            }
+        });
     });
 
     test('a restart before it begins keeps the plan; one that was missed is dropped', async () => {

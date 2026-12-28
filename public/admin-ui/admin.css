@@ -504,6 +504,40 @@
     gap: 30px 34px;
 }
 
+/* What comes next, above the parts of the library */
+.next {
+    padding: 0 var(--side) 22px;
+}
+
+/* By place: a heading for each, with its screens in a row underneath */
+.screens.by-place {
+    display: grid;
+    gap: 34px;
+    justify-content: stretch;
+}
+
+.place > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.place > header .btn {
+    margin: -8px -14px -8px auto;
+    padding-inline: 14px;
+}
+
+.place > .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 30px 34px;
+    padding-top: 22px;
+}
+
 /* Lying screens are as wide as they need to feel as large as an upright one */
 .screen {
     display: grid;

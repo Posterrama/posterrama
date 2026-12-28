@@ -26,7 +26,14 @@ import { offInWords } from './times.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
 /* Kept while you visit another page */
-const keep = { screens: null, chosen: [], several: false, query: '', library: null };
+const keep = {
+    screens: null,
+    chosen: [],
+    several: false,
+    query: '',
+    library: null,
+    reading: false,
+};
 
 const sizeOf = screen => {
     const { w, h: high } = screen.clientInfo?.screen || {};
@@ -36,6 +43,25 @@ const sizeOf = screen => {
           ? [1080, 1920]
           : [1920, 1080];
 };
+
+/* Whether the screens hang together by place. Without a choice: only when there are many. */
+const BY_PLACE = 'posterrama-screens-by-place';
+const MANY = 9;
+const placeOf = screen => String(screen.location || '').trim();
+/** Places that differ only in capitals are the same place */
+const keyOf = screen => placeOf(screen).toLowerCase();
+const placesOf = screens => new Set(screens.map(keyOf).filter(Boolean));
+
+function isByPlace(screens) {
+    if (placesOf(screens).size < 2) return false;
+    let chosen = null;
+    try {
+        chosen = localStorage.getItem(BY_PLACE);
+    } catch (_) {
+        /* no storage: as without a choice */
+    }
+    return chosen ? chosen === 'yes' : screens.length >= MANY;
+}
 
 /** In the place of a picture: a dark screen that says why there is none */
 const empty = (sign, text) =>
@@ -240,6 +266,19 @@ export async function show(root, app, path) {
                 ),
         })),
         'line',
+        placesOf(keep.screens).size > 1 && {
+            label: isByPlace(keep.screens) ? 'Not by place' : 'Group by place',
+            icon: 'screens',
+            run: () => {
+                const next = isByPlace(keep.screens) ? 'no' : 'yes';
+                try {
+                    localStorage.setItem(BY_PLACE, next);
+                } catch (_) {
+                    throw new Error('This browser does not remember choices');
+                }
+                draw();
+            },
+        },
         { label: 'Film night', icon: 'film', run: () => app.go('screens/film-night') },
         { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
         {
@@ -306,6 +345,57 @@ export async function show(root, app, path) {
             fill(node.parts.frame, picture(screen, keep.library, defaults));
         }
         return node;
+    };
+
+    /** Put these in it, and leave everything alone when they are there already */
+    const hang = (parent, nodes) => {
+        if (
+            nodes.length !== parent.children.length ||
+            nodes.some((node, i) => node !== parent.children[i])
+        )
+            fill(parent, nodes);
+    };
+
+    /* ---- Places: a heading, and the screens that hang there ---- */
+    const places = new Map();
+    const place = (key, screens) => {
+        let node = places.get(key);
+        if (!node) {
+            const name = h('h2');
+            const state = h('span', { class: 'soft' });
+            const all = button('Choose all', { plain: true, onClick: () => node.choose() });
+            const row = h('div', { class: 'row' });
+            node = h('section', { class: 'place' }, h('header', {}, name, state, all), row);
+            node.parts = { name, state, all, row };
+            places.set(key, node);
+        }
+        const { name, state, all, row } = node.parts;
+        const text = placeOf(screens[0]) || 'Without a place';
+        name.textContent = text;
+        node.setAttribute('aria-label', text);
+        state.textContent = tools.summary(screens);
+        all.hidden = screens.length < 2;
+        all.setAttribute('aria-label', `Choose all screens: ${text}`);
+        node.choose = () => {
+            keep.several = true;
+            keep.chosen = screens.map(one => one.id);
+            draw();
+        };
+        hang(row, screens.map(tile));
+        return node;
+    };
+
+    /** The screens by place, in the order of the alphabet; those without one come last */
+    const byPlace = shown => {
+        const groups = new Map();
+        for (const screen of shown) {
+            const key = keyOf(screen);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(screen);
+        }
+        return [...groups]
+            .sort(([a], [b]) => !a - !b || a.localeCompare(b, 'en', { numeric: true }))
+            .map(([key, screens]) => place(key, screens));
     };
 
     /* ---- Operating the chosen ones ---- */
@@ -572,7 +662,12 @@ export async function show(root, app, path) {
 
     /* ---- Below ---- */
     const good = h('div', { class: 'rows' });
-    const drawNotices = list =>
+    let notices = [];
+    // Whether the server told what is in the library, or that it could not
+    let isAsked = !!keep.library;
+    const isEmpty = () => isAsked && !keep.library?.length && !keep.reading;
+    const drawNotices = (list = notices) => {
+        notices = list;
         fill(
             good,
             list.map(one =>
@@ -605,8 +700,15 @@ export async function show(root, app, path) {
                 )
             ),
             !list.length &&
-                h('p', { class: 'soft' }, 'Everything is fine. There is nothing you have to do.')
+                h(
+                    'p',
+                    { class: 'soft' },
+                    isEmpty()
+                        ? 'There are no posters to show yet.'
+                        : 'Everything is fine. There is nothing you have to do.'
+                )
         );
+    };
     const fresh = h('div', { class: 'posters' });
     const library = h(
         'section',
@@ -634,7 +736,16 @@ export async function show(root, app, path) {
                 })
             )
         );
-        if (!newest.length)
+        if (keep.reading)
+            fill(
+                fresh,
+                h(
+                    'p',
+                    { class: 'soft', role: 'status', style: { 'grid-column': '1 / -1' } },
+                    'Reading your library. The posters come here by themselves.'
+                )
+            );
+        else if (!newest.length)
             fill(
                 fresh,
                 h(
@@ -662,7 +773,7 @@ export async function show(root, app, path) {
                     .includes(query)
         );
         title.textContent = tools.summary(all);
-        search.hidden = all.length < 9 && !keep.query;
+        search.hidden = all.length < MANY && !keep.query;
         several.hidden = all.length < 2;
         several.setLabel(keep.several ? 'Choose one' : 'Choose several');
         more.hidden = !all.length;
@@ -676,8 +787,37 @@ export async function show(root, app, path) {
             }
         wall.classList.toggle('few', shown.length <= 3);
         wall.classList.toggle('lots', shown.length > 12);
-        const nodes = shown.map(tile);
-        if (!all.length)
+        const isGrouped = !!shown.length && isByPlace(all);
+        wall.classList.toggle('by-place', isGrouped);
+        // A new installation: first posters, then a screen to show them on
+        const start = all.length ? '' : !isAsked ? 'wait' : isEmpty() ? 'library' : 'screen';
+        body.hidden = !all.length && (start === 'wait' || (isEmpty() && !notices.length));
+        // Drawn once, or a button would lose the focus while somebody is about to press it
+        const isDrawn = !!start && wall.start === start;
+        wall.start = start;
+        if (isDrawn) {
+            /* it is there already */
+        } else if (start === 'wait') fill(wall);
+        else if (start === 'library')
+            fill(
+                wall,
+                h(
+                    'div',
+                    { class: 'empty' },
+                    h('h2', {}, 'First, your posters'),
+                    h(
+                        'p',
+                        {},
+                        'Choose where they come from: Plex, Jellyfin, Emby or RomM, a streaming service, or files of your own. After that you hang up your first screen.'
+                    ),
+                    button('Choose where posters come from', {
+                        go: true,
+                        icon: 'library',
+                        onClick: () => app.go('library'),
+                    })
+                )
+            );
+        else if (start === 'screen')
             fill(
                 wall,
                 h(
@@ -702,13 +842,9 @@ export async function show(root, app, path) {
                     )
                 )
             );
-        else if (!nodes.length)
+        else if (!shown.length)
             fill(wall, h('p', { class: 'soft' }, `No screen matches “${keep.query}”.`));
-        else if (
-            nodes.length !== wall.children.length ||
-            nodes.some((node, i) => node !== wall.children[i])
-        )
-            fill(wall, nodes);
+        else hang(wall, isGrouped ? byPlace(shown) : shown.map(tile));
         drawPanel();
     }
 
@@ -900,14 +1036,18 @@ export async function show(root, app, path) {
 
     draw();
     loadEvening();
-    get('/get-media').then(
-        films => {
-            keep.library = Array.isArray(films) ? films : [];
-            drawLibrary();
-            draw();
-        },
-        () => drawLibrary()
-    );
+    let again;
+    const loadLibrary = async () => {
+        const films = await get('/get-media').catch(() => null);
+        keep.reading = films?.status === 'building';
+        if (films) keep.library = Array.isArray(films) ? films : [];
+        isAsked = true;
+        drawLibrary();
+        drawNotices();
+        draw();
+        if (keep.reading) again = setTimeout(() => root.isConnected && loadLibrary(), 2500);
+    };
+    loadLibrary();
     const stopNotices = watchNotices(drawNotices);
     let waiting = false;
     const soon = () => {
@@ -929,6 +1069,7 @@ export async function show(root, app, path) {
         open,
         leave() {
             clearInterval(timer);
+            clearTimeout(again);
             stopFilmNight?.();
             stopNotices();
             for (const stop of stops) stop();

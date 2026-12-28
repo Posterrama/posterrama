@@ -49,16 +49,30 @@ const SECTIONS = [
 /** The plain colour of a poster, to recognise it in a picture of a page */
 const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 /**
  * Returns { server, env, url, asked, play, stop }: server is its entry for mediaServers, env its
  * token, and play(film, more) puts a film on; play() stops it.
  * `picture(id, wide)` can give other pictures than plain colours.
+ *
+ * For a test that takes long: other `sections`, `jpeg(id, wide)` for posters that are sent as they
+ * are, and `keepAsked: false` to not remember every request. With `setTrouble` the server gets
+ * problems: `{ slowMs }` answers late, `{ status }` answers with an error, `{ silent: true }` never
+ * answers. disconnect() and connect() make it disappear and return at the same address.
+ * @param {{films?: any[], sections?: any[], picture?: Function, jpeg?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean}} [options]
  */
-async function startFakePlex({ films = FILMS, picture: other } = {}) {
+async function startFakePlex({
+    films = FILMS,
+    sections = SECTIONS.map(one => (one.key === '1' ? { ...one, items: films } : one)),
+    picture: other,
+    jpeg,
+    keepAsked = true,
+} = {}) {
     const posters = {};
     let playing = [];
-    const sections = SECTIONS.map(one => (one.key === '1' ? { ...one, items: films } : one));
     const poster = async (id, wide) => {
+        if (jpeg) return jpeg(id, wide);
         const own = other?.(id, wide);
         if (own) return (posters[`${id}${wide}`] ||= await sharp(own).jpeg().toBuffer());
         const create = {
@@ -70,9 +84,14 @@ async function startFakePlex({ films = FILMS, picture: other } = {}) {
         return (posters[`${id}${wide}`] ||= await sharp({ create }).jpeg().toBuffer());
     };
     const asked = [];
+    /** @type {{ slowMs?: number, status?: number, silent?: boolean } | null} */
+    let trouble = null;
     const listener = http.createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(String(req.url), 'http://plex');
-        asked.push(req.url);
+        if (keepAsked) asked.push(req.url);
+        if (trouble?.silent) return;
+        if (trouble?.slowMs) await wait(trouble.slowMs);
+        if (trouble?.status) return res.writeHead(trouble.status).end('Made-up problem');
         const container = more => {
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ MediaContainer: { machineIdentifier: 'made-up', ...more } }));
@@ -107,15 +126,24 @@ async function startFakePlex({ films = FILMS, picture: other } = {}) {
             });
         if (pathname.startsWith('/library/metadata/')) {
             const ids = pathname.split('/')[3].split(',');
-            const Metadata = [...films, ...ALBUMS].filter(item => ids.includes(item.ratingKey));
+            const Metadata = sections
+                .flatMap(one => one.items)
+                .filter(item => ids.includes(item.ratingKey));
             return container({ size: Metadata.length, Metadata });
         }
         if (pathname === '/status/sessions')
             return container({ size: playing.length, Metadata: playing });
         return container({ friendlyName: 'Made-up Plex', ownerFeatures: '', version: '1.40.0' });
     });
-    await new Promise(resolve => listener.listen(0, '127.0.0.1', () => resolve(undefined)));
+    const connect = (port = 0) =>
+        new Promise(resolve => listener.listen(port, '127.0.0.1', () => resolve(undefined)));
+    await connect();
     const { port } = /** @type {import('net').AddressInfo} */ (listener.address());
+    const stop = () => {
+        const closed = new Promise(resolve => listener.close(resolve));
+        listener.closeAllConnections();
+        return closed;
+    };
     return {
         url: `http://127.0.0.1:${port}`,
         asked,
@@ -145,10 +173,14 @@ async function startFakePlex({ films = FILMS, picture: other } = {}) {
                   ]
                 : [];
         },
-        stop: () => {
-            listener.closeAllConnections();
-            return new Promise(resolve => listener.close(resolve));
+        setTrouble: (/** @type {typeof trouble} */ next) => {
+            // What is waiting for an answer that never comes
+            if (trouble?.silent) listener.closeAllConnections();
+            trouble = next;
         },
+        disconnect: stop,
+        connect: () => connect(port),
+        stop,
     };
 }
 

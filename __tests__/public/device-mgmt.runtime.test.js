@@ -151,6 +151,44 @@ describe('starting', () => {
         ]);
     });
 
+    describe('a screen on the bypass list that gets a pairing code', () => {
+        const bypass = { '/api/devices/bypass-check': () => ({ bypass: true }) };
+
+        test('is connected, and stays so', async () => {
+            const pair = jest.fn(() => ({ deviceId: 'd9', secret: 's9' }));
+            await load(answers({ ...bypass, '/api/devices/pair': pair }), {
+                url: 'https://example.test/cinema?pair=123456',
+            });
+            expect(pair).toHaveBeenCalledTimes(1);
+            expect(win.localStorage.getItem('posterrama.device.id')).toBe('d9');
+            const kept = { ...win.localStorage };
+            win.close();
+
+            win = createWindow();
+            for (const [key, value] of Object.entries(kept)) win.localStorage.setItem(key, value);
+            win.fetch = answers({
+                ...bypass,
+                '/api/devices/check': () => ({ isRegistered: true, deviceId: 'd9' }),
+            });
+            win.eval(source);
+            win.PosterramaDevice.init({});
+            await jest.advanceTimersByTimeAsync(7000);
+            expect(win.PosterramaDevice.bypass).toBeUndefined();
+            expect(bodies('/api/devices/heartbeat').length).toBeGreaterThan(0);
+        });
+
+        test('one that was in the list before its address was exempted is left alone', async () => {
+            win = createWindow();
+            win.localStorage.setItem('posterrama.device.id', 'd1');
+            win.localStorage.setItem('posterrama.device.secret', 's1');
+            win.fetch = answers(bypass);
+            win.eval(source);
+            win.PosterramaDevice.init({});
+            await jest.advanceTimersByTimeAsync(7000);
+            expect(win.PosterramaDevice.bypass).toBe(true);
+        });
+    });
+
     test('a new screen waits for the server before it shows the card', async () => {
         let up = false;
         const fetch = answers();

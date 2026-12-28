@@ -2209,7 +2209,11 @@
                         "film": { "type": ["object", "null"] },
                         "begun": {
                             "type": "boolean",
-                            "description": "Then it is over after a restart"
+                            "description": "It has started"
+                        },
+                        "seen": {
+                            "type": "object",
+                            "description": "What has been playing, so that the evening goes on after a restart"
                         }
                     }
                 }

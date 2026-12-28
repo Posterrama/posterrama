@@ -58,7 +58,8 @@ describe('Admin setup then login flow', () => {
         const initialSecret = process.env.SESSION_SECRET;
 
         // Perform setup
-        const setupRes = await request(app)
+        const newcomer = request.agent(app);
+        const setupRes = await newcomer
             .post('/admin/setup')
             .type('form')
             .send({ username: 'testadmin', password: 'supersecret123' })
@@ -76,6 +77,12 @@ describe('Admin setup then login flow', () => {
         }
 
         expect(setupRes.body || setupRes.text).toBeDefined();
+
+        // Who made the account is logged in with it, and nobody else is
+        expect((await newcomer.get('/admin').redirects(1)).text).toContain('Skip the menu');
+        const other = await request(app).get('/admin');
+        expect(other.status).toBe(302);
+        expect(other.headers.location).toContain('/admin/login');
 
         // SESSION_SECRET unchanged (or created if absent)
         if (initialSecret) {

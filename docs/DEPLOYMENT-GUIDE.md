@@ -82,7 +82,7 @@ grep NODE_ENV .env
 
 # 2. Get the latest release. "git pull" stops when an update from the admin panel has replaced files;
 #    this does not. It undoes changes to the code, and leaves settings and media alone.
-git fetch --tags origin && git checkout --force $(git describe --tags --abbrev=0 --match 'v*' origin/main)
+git fetch --tags origin && git checkout --force $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' origin/main)
 npm install
 
 # 3. Restart server
@@ -206,7 +206,7 @@ update. Your settings, screens and media are still there.
 ```bash
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
-git checkout $(git describe --tags --abbrev=0 --match 'v*')   # the latest release
+git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')   # the latest release
 cp docker-compose.example.yml docker-compose.yml
 ```
 
@@ -215,7 +215,7 @@ In `docker-compose.yml`, put a `#` before the line `image:` and remove the one b
 
 ```bash
 git fetch --tags origin
-git checkout $(git describe --tags --abbrev=0 --match 'v*' origin/main)
+git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' origin/main)
 docker compose up -d --build
 ```
 

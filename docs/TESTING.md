@@ -61,6 +61,21 @@ npm run test:browser
 
 It is not part of `npm test`. It uses the Chrome on your machine; set `CHROME_PATH` when that is somewhere else. With `BROWSER_TEST_PICTURES=/some/folder` it saves a picture of every page.
 
+### Endurance
+
+Shows whether Posterrama stays healthy for days: a real server with 1500 made-up titles, six imitated screens and two real display pages in Chrome, and faults that come and go (the media server away, slow or broken, screens without network, another library, restarts).
+
+```bash
+npm run test:endurance                                    # a minute or two: does the test itself work
+node scripts/endurance.js --hours 24 --background --folder /some/empty/folder
+node scripts/endurance.js report /some/empty/folder       # also while it runs
+node scripts/endurance.js stop /some/empty/folder
+```
+
+`.github/workflows/endurance.yml` runs it every week for five hours, with twenty screens and a library of 20,000 films. The report is on the page of the run, and GitHub mails when something is wrong.
+
+The report says whether memory, connections or files keep growing, and how long every fault took to recover from. Below about two hours it cannot say anything about memory. It has its own folder, port and settings, and uses a small part of one core. A computer that sleeps is no problem: the time that it slept does not count.
+
 ### Regression suites
 
 - Full regression folder:

@@ -50,7 +50,7 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
         const { window } = new JSDOM(old, { runScripts: 'dangerously' });
         await new Promise(resolve => window.addEventListener('load', resolve));
         expect(window.document.body.textContent).toContain('too old for Posterrama');
-        expect(window.document.body.textContent).toContain('2020');
+        expect(window.document.body.textContent).toContain('up-to-date browser');
         window.close();
     });
 

@@ -214,7 +214,7 @@ export const TOPICS = [
             {
                 key: 'deviceMgmt.bypass.ipAllowList',
                 label: 'Screens that need no registration',
-                help: 'Addresses in your network that show posters without being in your list of screens. One address, or a range such as 192.168.1.0/24.',
+                help: 'Addresses in your network that show posters without being in your list of screens, unless you connect one with a code. One address, or a range such as 192.168.1.0/24.',
                 type: 'addresses',
                 validate: text =>
                     isAddress(text) ? '' : 'Type an address such as 192.168.1.25 or 192.168.0.0/16',

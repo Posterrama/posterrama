@@ -47,8 +47,8 @@ const freePort = () =>
     });
 
 /** A folder with everything the server needs, and settings without any media server */
-function createAppFolder({ config = {}, env = {} } = {}) {
-    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-server-')));
+function createAppFolder({ config = {}, env = {}, parent = os.tmpdir() } = {}) {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(parent, 'posterrama-server-')));
     for (const name of CODE) {
         fs.cpSync(path.join(ROOT, name), path.join(dir, name), {
             recursive: true,
@@ -81,9 +81,10 @@ function createAppFolder({ config = {}, env = {} } = {}) {
 /**
  * Start the server in a folder and wait until it answers, or until it has stopped by itself.
  * @param {string} dir - From createAppFolder()
- * @param {{env?: Object<string, string>, port?: number}} [options]
+ * @param {{env?: Object<string, string>, port?: number, nodeArgs?: string[], outputFile?: string}} [options]
+ *   outputFile: for what the server prints, instead of keeping it in memory for output()
  */
-async function startServer(dir, { env = {}, port } = {}) {
+async function startServer(dir, { env = {}, port, nodeArgs = [], outputFile } = {}) {
     const usedPort = port || (await freePort());
     const {
         JEST_WORKER_ID: _worker,
@@ -92,14 +93,16 @@ async function startServer(dir, { env = {}, port } = {}) {
         QUIET_TEST_LOGS: _quiet,
         ...inherited
     } = process.env;
-    const child = spawn(process.execPath, ['server.js'], {
+    const printed = outputFile ? fs.openSync(outputFile, 'a') : 'pipe';
+    const child = spawn(process.execPath, [...nodeArgs, 'server.js'], {
         cwd: dir,
         env: { ...inherited, NODE_ENV: 'production', SERVER_PORT: String(usedPort), ...env },
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['ignore', printed, printed],
     });
+    if (typeof printed === 'number') fs.closeSync(printed);
     let output = '';
-    child.stdout.on('data', data => (output += data));
-    child.stderr.on('data', data => (output += data));
+    child.stdout?.on('data', data => (output += data));
+    child.stderr?.on('data', data => (output += data));
     const exited = new Promise(resolve => child.once('exit', code => resolve({ code })));
     const url = `http://127.0.0.1:${usedPort}`;
 
@@ -117,6 +120,7 @@ async function startServer(dir, { env = {}, port } = {}) {
 
     return {
         dir,
+        pid: child.pid,
         url,
         port: usedPort,
         ready,

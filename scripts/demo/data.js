@@ -347,11 +347,11 @@ const BROWSERS = {
 
 const screens = () =>
     [
-        ['living-room', 'Living room', 'Above the sofa', 'tv', 1920, 1080],
-        ['hall', 'Hall', 'Next to the door', 'pi', 1080, 1920, { profileId: 'cinema-poster' }],
-        ['kitchen', 'Kitchen', 'On the fridge', 'ipad', 1180, 820, { profileId: 'quiet' }],
-        ['home-cinema', 'Home cinema', 'Attic', 'tv', 1920, 1080, { isDark: true }],
-        ['study', 'Study', '', 'pi', 1920, 1080, { isAway: true, profileId: 'quiet' }],
+        ['living-room', 'Living room', 'Downstairs', 'tv', 1920, 1080],
+        ['hall', 'Hall', 'Downstairs', 'pi', 1080, 1920, { profileId: 'cinema-poster' }],
+        ['kitchen', 'Kitchen', 'Downstairs', 'ipad', 1180, 820, { profileId: 'quiet' }],
+        ['home-cinema', 'Home cinema', 'Upstairs', 'tv', 1920, 1080, { isDark: true }],
+        ['study', 'Study', 'Upstairs', 'pi', 1920, 1080, { isAway: true, profileId: 'quiet' }],
     ]
         .map(([id, name, location, browser, w, h, more], index) => ({
             id,

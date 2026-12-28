@@ -226,12 +226,8 @@ export async function filmNight(box, { app, screens }) {
             message,
             !evening &&
                 ended &&
-                ['restart', 'missed'].includes(ended.reason) &&
-                note(
-                    ended.reason === 'restart'
-                        ? 'The last film night ended because Posterrama started again. The screens show what they usually show.'
-                        : 'Posterrama was off during the film night that was planned.'
-                )
+                ended.reason === 'missed' &&
+                note('Posterrama was off during the film night that was planned.')
         );
 
         /* In order */
