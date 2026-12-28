@@ -48,6 +48,7 @@ Then open `http://your-posterrama-ip:4000/admin`, connect your library and pick 
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby, RomM and TMDB. Choose the libraries, and filter by genre, rating or quality.</td></tr>
+<tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters and with their date.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
 <tr><td><b>Screens</b></td><td>Name them, group them by location, give them a profile, and restart or pause them from one page.</td></tr>
@@ -121,7 +122,7 @@ Update with `git pull` followed by `docker compose up -d --build`. The update bu
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.
 
-Posterrama uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with Plex, Jellyfin, Emby, RomM or Home Assistant.
+Posterrama uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with Plex, Jellyfin, Emby, RomM, Radarr, Sonarr or Home Assistant.
 
 [Documentation](docs/INDEX.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Posterrama/posterrama/releases)
 
