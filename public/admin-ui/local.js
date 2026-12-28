@@ -15,6 +15,7 @@ import {
     menu,
     formDialog,
     loading,
+    poster,
 } from './ui.js';
 import { get, post, loadSettings, saveSettings } from './api.js';
 import { settingsForm } from './form.js';
@@ -873,10 +874,7 @@ function some(part, from, motion, jobs) {
                 results,
                 fits.map(item => {
                     const name = `${item.title}${item.year ? ` (${item.year})` : ''}`;
-                    const image = h('img', { src: item.posterUrl, alt: '', loading: 'lazy' });
-                    image.addEventListener('error', () =>
-                        image.replaceWith(h('span', { class: 'poster none' }, item.title))
-                    );
+                    const image = poster(item, 0, { alt: '' });
                     const one = h(
                         'button',
                         {

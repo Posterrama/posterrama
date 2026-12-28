@@ -14,6 +14,7 @@ import {
     debounce,
     busy,
     plural,
+    poster,
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
 import { fields, getPath, setPath, describe, select, askText } from './fields.js';
@@ -21,9 +22,6 @@ import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './l
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-const small = (url, width) =>
-    url.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
 
 const FIELDS = allLookFields();
 const LISTS = [
@@ -162,7 +160,7 @@ export async function show(root, app, path) {
                         'aria-label': film.title,
                         onClick: () => play('show', '', film.id),
                     },
-                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
+                    poster(film, 160, { alt: '' })
                 )
             )
         );

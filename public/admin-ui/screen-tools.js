@@ -16,6 +16,7 @@ import {
     debounce,
     icon,
     ago,
+    poster,
 } from './ui.js';
 import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
@@ -556,7 +557,7 @@ function filmPicker(chosen, onPick) {
                             fill(results);
                         },
                     },
-                    h('img', { src: film.posterUrl, alt: film.title, loading: 'lazy' })
+                    poster(film)
                 )
             ),
             !found.length &&

@@ -14477,6 +14477,15 @@
                             "maximum": 100
                         },
                         "description": "Image quality. Below 50 gives a small preview."
+                    },
+                    {
+                        "in": "query",
+                        "name": "fallback",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["none"]
+                        },
+                        "description": "With none, an image that cannot be fetched gives 404 instead of the fallback image."
                     }
                 ],
                 "responses": {
@@ -14493,6 +14502,9 @@
                     },
                     "400": {
                         "description": "Bad request, missing parameters."
+                    },
+                    "404": {
+                        "description": "The image is not available (only with fallback=none)."
                     }
                 },
                 "security": []

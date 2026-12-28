@@ -7,6 +7,9 @@ import {
     seg,
     menu,
     plural,
+    small,
+    image,
+    poster as posterOf,
     ago,
     toast,
     warn,
@@ -23,9 +26,6 @@ import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tool
 /* Kept while you visit another page */
 const keep = { screens: null, chosen: [], several: false, query: '', library: null };
 
-const small = (url, width) =>
-    url?.includes('/image?') && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
-
 const sizeOf = screen => {
     const { w, h: high } = screen.clientInfo?.screen || {};
     return w > 0 && high > 0
@@ -35,13 +35,16 @@ const sizeOf = screen => {
           : [1920, 1080];
 };
 
+/** In the place of a picture: a dark screen that says why there is none */
+const empty = (sign, text) =>
+    h('div', { class: 'pic off' }, icon(sign), text && h('span', {}, text));
+
 /** What a screen shows, drawn small: its real poster, in the way of its mode */
 function picture(screen, library, defaults) {
     const now = screen.currentState || {};
     const state = stateOf(screen);
-    if (state === 'new')
-        return h('div', { class: 'pic off' }, icon('link'), h('span', {}, 'Not connected yet'));
-    if (isDark(screen)) return h('div', { class: 'pic off' }, icon('power'));
+    if (state === 'new') return empty('link', 'Not connected yet');
+    if (isDark(screen)) return empty('power');
     const mode = modeOf(screen);
     const poster = now.posterUrl || now.thumbnailUrl;
     const [w, high] = sizeOf(screen);
@@ -66,21 +69,25 @@ function picture(screen, library, defaults) {
             return h(
                 'div',
                 { class: 'pic grid', style: { '--across': across, '--down': down } },
-                films.map(film =>
-                    h('img', { src: small(film.posterUrl, 160), alt: '', loading: 'lazy' })
-                )
+                films.map(film => posterOf(film, 160, { alt: '' }))
             );
     }
-    if (!poster && !now.backgroundUrl)
-        return h('div', { class: 'pic off' }, icon('film'), h('span', {}, 'Nothing to show yet'));
-    if (mode === 'cinema')
-        return h('div', { class: 'pic cinema' }, h('img', { src: small(poster, 400), alt: '' }));
-    return h(
-        'div',
-        { class: 'pic saver' },
-        h('img', { class: 'back', src: small(now.backgroundUrl || poster, 640), alt: '' }),
-        poster && h('img', { class: 'front', src: small(poster, 200), alt: '' })
-    );
+    if (!poster && !now.backgroundUrl) return empty('film', 'Nothing to show yet');
+
+    // The last poster of a screen that is away can be gone by now
+    const frame = h('div', { class: `pic ${mode === 'cinema' ? 'cinema' : 'saver'}` });
+    const gone = () => {
+        frame.replaceWith(state === 'offline' ? empty('screens', 'Offline') : empty('film'));
+    };
+    if (mode === 'cinema') {
+        frame.append(image({ src: small(poster || now.backgroundUrl, 400) }, gone));
+        return frame;
+    }
+    const back = (src, otherwise) => image({ class: 'back', src: small(src, 640) }, otherwise);
+    const ofPoster = poster && now.backgroundUrl ? () => back(poster, gone) : gone;
+    frame.append(back(now.backgroundUrl || poster, ofPoster));
+    if (poster) frame.append(image({ class: 'front', src: small(poster, 200) }));
+    return frame;
 }
 
 const words = screen => {
@@ -267,6 +274,7 @@ export async function show(root, app, path) {
         const now = screen.currentState || {};
         const mark = JSON.stringify([
             stateOf(screen) === 'new',
+            stateOf(screen) === 'offline',
             isDark(screen),
             modeOf(screen),
             now.posterUrl,
@@ -603,11 +611,8 @@ export async function show(root, app, path) {
         fill(
             fresh,
             newest.map(film =>
-                h('img', {
-                    src: small(film.posterUrl, 200),
-                    alt: film.title,
+                posterOf(film, 200, {
                     title: `${film.title}${film.year ? ` (${film.year})` : ''}`,
-                    loading: 'lazy',
                 })
             )
         );

@@ -87,6 +87,40 @@ export function icon(name) {
     return svg;
 }
 
+/** The address of a poster at about this width. Without the picture it fails, instead of giving another. */
+export const small = (url, width) => {
+    if (!url?.includes('/image?')) return url;
+    const sized = width && !/[?&]width=/.test(url) ? `${url}&width=${width}` : url;
+    return /[?&]fallback=/.test(sized) ? sized : `${sized}&fallback=none`;
+};
+
+/** A picture, or what comes in its place when it cannot be loaded (nothing when that gives null) */
+export function image(attributes, otherwise) {
+    const node = h('img', { alt: '', ...attributes });
+    node.addEventListener('error', () => node.replaceWith(...[otherwise?.()].filter(Boolean)), {
+        once: true,
+    });
+    return node;
+}
+
+/**
+ * The poster of a title. Without the picture its name is there, or a sign where that does not fit.
+ * @param {{title: string, posterUrl?: string, thumbnailUrl?: string}} item
+ * @param {number} [width] - About how wide it is shown
+ * @param {object} [attributes]
+ */
+export const poster = (item, width, attributes = {}) =>
+    image(
+        {
+            src: small(item.posterUrl || item.thumbnailUrl, width),
+            alt: item.title,
+            loading: 'lazy',
+            decoding: 'async',
+            ...attributes,
+        },
+        () => h('span', { class: 'poster none' }, width && width <= 160 ? icon('film') : item.title)
+    );
+
 let ids = 0;
 export const uid = (name = 'f') => `${name}-${++ids}`;
 

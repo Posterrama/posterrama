@@ -558,7 +558,7 @@
     font-weight: 600;
 }
 
-.screen.away .pic {
+.screen.away .pic:not(.off) {
     filter: grayscale(1) brightness(0.45);
 }
 
@@ -581,10 +581,18 @@
     align-content: center;
     justify-items: center;
     gap: 8px;
-    background: #0a0812;
+    background: radial-gradient(circle at 50% 40%, #1d1928, #0a0812 75%);
     color: #8c8298;
     font-size: 14px;
     text-align: center;
+}
+
+.pic.grid .poster.none {
+    height: 100%;
+    border-radius: 0;
+    aspect-ratio: auto;
+    background: #17131f;
+    color: #453d55;
 }
 
 .pic.grid {

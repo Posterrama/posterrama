@@ -2396,6 +2396,12 @@ module.exports = function createMediaRouter({
      *           minimum: 1
      *           maximum: 100
      *         description: Image quality. Below 50 gives a small preview.
+     *       - in: query
+     *         name: fallback
+     *         schema:
+     *           type: string
+     *           enum: [none]
+     *         description: With none, an image that cannot be fetched gives 404 instead of the fallback image.
      *     responses:
      *       200:
      *         description: The requested image.
@@ -2405,6 +2411,8 @@ module.exports = function createMediaRouter({
      *         description: Bad request, missing parameters.
      *       302:
      *         description: Redirects to a fallback image on error.
+     *       404:
+     *         description: The image is not available (only with fallback=none).
      */
     router.get(
         '/image',
@@ -2427,6 +2435,9 @@ module.exports = function createMediaRouter({
                     { serverName: serverName || 'direct', path: imagePath, ...context },
                     logger
                 );
+                if (req.query.fallback === 'none') {
+                    return res.status(404).type('text/plain').send('Image not available');
+                }
                 return res.redirect('/fallback-poster.png');
             };
             const setImageHeaders = (extension, cacheState) => {

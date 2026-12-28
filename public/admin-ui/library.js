@@ -1,5 +1,5 @@
 // Library: where the posters come from.
-import { h, fill, icon, button, toggle, loading, plural, dialog } from './ui.js';
+import { h, fill, icon, button, toggle, loading, plural, dialog, poster } from './ui.js';
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
 import { mediaServer, romm, tmdb, turn } from './sources.js';
@@ -267,7 +267,7 @@ export async function show(root, app, path) {
                             title: `${item.title}${item.year ? ` (${item.year})` : ''}`,
                             onClick: () => about(item),
                         },
-                        picture(item)
+                        poster(item)
                     )
                 )
             );
@@ -445,19 +445,6 @@ export async function show(root, app, path) {
     };
 }
 
-const picture = item => {
-    const image = h('img', {
-        src: item.posterUrl || item.thumbnailUrl,
-        alt: item.title,
-        loading: 'lazy',
-        decoding: 'async',
-    });
-    image.addEventListener('error', () =>
-        image.replaceWith(h('span', { class: 'poster none' }, item.title))
-    );
-    return image;
-};
-
 /** A film has a day, which is the same everywhere; an episode has a moment */
 const dateOf = date =>
     new Date(date).toLocaleDateString(undefined, {
@@ -481,7 +468,7 @@ function about(item) {
             h(
                 'div',
                 { class: 'about-title' },
-                picture(item),
+                poster(item),
                 h(
                     'div',
                     {},

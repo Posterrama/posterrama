@@ -123,6 +123,7 @@ const imageQuerySchema = Joi.object({
     width: Joi.number().integer().min(1).max(4000).optional(),
     height: Joi.number().integer().min(1).max(4000).optional(),
     quality: Joi.number().integer().min(1).max(100).optional(),
+    fallback: Joi.string().valid('none').optional(),
 })
     .or('url', 'server')
     .with('server', 'path')

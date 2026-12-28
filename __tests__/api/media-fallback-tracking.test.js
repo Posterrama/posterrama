@@ -63,6 +63,17 @@ describe('Image Proxy Fallback Tracking - Issue #6', () => {
             expect(response.body.metrics).toHaveProperty('recentEvents');
         });
 
+        test('an image that is not there gives another one, or 404 for who asks for that', async () => {
+            const query = { server: 'nobody-has-this-name', path: '/library/metadata/1/thumb/1' };
+            const other = await request(app).get('/image').query(query);
+            expect(other.status).toBe(302);
+            expect(other.headers.location).toBe('/fallback-poster.png');
+            const none = await request(app)
+                .get('/image')
+                .query({ ...query, fallback: 'none' });
+            expect(none.status).toBe(404);
+        });
+
         test('should include timestamp', async () => {
             const response = await request(app)
                 .get('/api/media/fallback-metrics')
