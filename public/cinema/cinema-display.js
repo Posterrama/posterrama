@@ -183,6 +183,8 @@
     let ambilightEl = null;
     let vignetteEl = null;
 
+    let footerGrowth = 1; // Higher than 1 when the text needs more room than the usual bar
+
     // Dynamically size poster area with perfectly symmetric top/bottom bars
     function updatePosterLayout() {
         try {
@@ -195,7 +197,7 @@
             // poster: make room for the header and footer
             const minBar = Math.round(Math.min(vw, vh) * 0.11);
             const minTop = headerShown() ? minBar : 0;
-            const minBottom = footerShown() ? minBar : 0;
+            const minBottom = footerShown() ? Math.round(minBar * footerGrowth) : 0;
             // Poster native aspect ratio is 2:3 (width:height)
             const posterHeightByWidth = Math.round(vw * 1.5);
             const posterHeight = Math.min(vh - minTop - minBottom, posterHeightByWidth);
@@ -268,10 +270,38 @@
                 content.every(el => el.scrollWidth <= el.clientWidth + 1)
             );
         };
-        for (let unit = target; unit >= target * 0.3; unit *= 0.94) {
-            footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
-            if (fits()) return;
+        const shrink = smallest => {
+            for (let unit = target; unit >= target * smallest; unit *= 0.94) {
+                footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
+                if (fits()) return true;
+            }
+            return false;
+        };
+        const growTo = growth => {
+            if (growth === footerGrowth) return;
+            footerGrowth = growth;
+            updatePosterLayout();
+            fitHeader();
+        };
+        const plot = footerEl.querySelector('.cinema-movie-plot');
+        const clampPlot = lines => {
+            if (plot) plot.style.cssText = lines ? `--plot-lines:${lines}` : '';
+            if (plot) plot.classList.toggle('clamped', lines > 0);
+        };
+
+        clampPlot(0);
+        growTo(1);
+        if (shrink(0.3)) return;
+        // Too much text for the bar. The poster gives some room, so that the text stays readable;
+        // after that the plot gets shorter.
+        for (const lines of plot ? [0, 2, 1] : [0]) {
+            clampPlot(lines);
+            for (const growth of [1.25, 1.5, 1.75, 2]) {
+                growTo(growth);
+                if (shrink(0.5)) return;
+            }
         }
+        shrink(0.2);
     }
 
     // Material icons are only shown once their font works

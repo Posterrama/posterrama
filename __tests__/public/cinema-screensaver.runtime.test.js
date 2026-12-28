@@ -79,7 +79,7 @@ describe('cinema', () => {
     let sessions;
     let qr;
 
-    async function startCinema(overrides = {}) {
+    async function startCinema(overrides = {}, prepare = () => {}) {
         const config = { cinemaMode: true, cinema: { ...cinema, ...overrides } };
         createPage('cinema', '<div id="poster-wrapper"><div id="poster"></div></div>', {
             '/get-config': () => ({ body: config }),
@@ -88,6 +88,7 @@ describe('cinema', () => {
             '/api/qr': () => qr,
         });
         win.appConfig = config;
+        prepare();
         win.eval(read('cinema/cinema-display.js'));
         win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
         await jest.advanceTimersByTimeAsync(1000);
@@ -258,6 +259,60 @@ describe('cinema', () => {
         });
     });
 
+    // jsdom has no layout: every line of the footer is 1.5 units high here, as on a real screen
+    describe.each([
+        [1920, 1080],
+        [965, 1137],
+        [1024, 768],
+    ])('footer on %ix%i', (width, height) => {
+        const root = () => win.document.documentElement;
+        const px = name => parseFloat(root().style.getPropertyValue(name));
+        const plot = () => win.document.querySelector('.cinema-movie-plot');
+        let bottom;
+        const start = async (lines, plotLines) => {
+            media = { body: [{ ...movies(1)[0], overview: 'A story.', year: 2008 }] };
+            const layout = () => {
+                Object.defineProperty(win, 'innerWidth', { value: width });
+                Object.defineProperty(win, 'innerHeight', { value: height });
+                win.Element.prototype.getBoundingClientRect = function () {
+                    if (this.className.includes('cinema-footer '))
+                        return {
+                            top: height - px('--poster-bottom'),
+                            bottom: height,
+                            height: px('--poster-bottom'),
+                            left: 0,
+                            right: width,
+                        };
+                    const unit = parseFloat(
+                        this.closest('.cinema-footer').style.getPropertyValue('--footer-unit')
+                    );
+                    const shown = plot().style.getPropertyValue('--plot-lines') || plotLines;
+                    const high = unit * 1.5 * (lines + Number(shown));
+                    const middle = height - px('--poster-bottom') / 2;
+                    bottom = middle + high / 2;
+                    return { top: middle - high / 2, bottom, left: 0, right: width };
+                };
+            };
+            await startCinema({ metadata: { showPlot: true } }, layout);
+        };
+
+        test('keeps the usual bar as long as the text fits', async () => {
+            await start(2, 3);
+            const usual = Math.round(Math.min(width, height) * 0.11);
+            expect(px('--poster-bottom')).toBe(usual);
+            expect(plot().className).toBe('cinema-movie-plot');
+        });
+
+        test.each([
+            [4, 8],
+            [6, 30],
+        ])('keeps %i lines and a plot of %i lines inside the screen', async (lines, plotLines) => {
+            await start(lines, plotLines);
+            expect(bottom).toBeLessThanOrEqual(height);
+            expect(px('--poster-top') + px('--poster-height') + px('--poster-bottom')).toBe(height);
+        });
+    });
+
     test('a Material icon is only shown once its font works', async () => {
         const specs = { iconSet: 'material', style: 'icons-text' };
         media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
@@ -268,7 +323,9 @@ describe('cinema', () => {
 
         await startCinema({ metadata: { specs } });
         const style = win.document.createElement('style');
-        style.textContent = read('cinema/cinema-display.css');
+        style.textContent = read('cinema/cinema-display.css')
+            .match(/[^{}]*has-material-icons[^{}]*\{[^}]*\}/g)
+            .join('');
         win.document.head.appendChild(style);
         expect(shown()).toEqual(['until-font ti ti-device-tv', '1080p']);
         win.document.documentElement.classList.add('has-material-icons');
