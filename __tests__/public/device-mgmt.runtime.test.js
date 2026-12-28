@@ -23,7 +23,7 @@ function createWindow(url = 'https://example.test/cinema') {
     return win;
 }
 
-async function startDevice({ identity = true, socket = class {} } = {}) {
+async function startDevice({ identity = true, socket = class {}, waiting = [] } = {}) {
     win = createWindow();
     if (identity) {
         win.localStorage.setItem('posterrama.device.id', 'd1');
@@ -32,7 +32,10 @@ async function startDevice({ identity = true, socket = class {} } = {}) {
     const replies = {
         '/api/devices/check': { isRegistered: true, deviceId: 'd1' },
         '/api/devices/register': { deviceId: 'd1', secret: 's2' },
-        '/api/devices/heartbeat': { commandsQueued: [] },
+        // Each command is handed out once
+        get '/api/devices/heartbeat'() {
+            return { queuedCommands: waiting.splice(0) };
+        },
     };
     win.fetch = jest.fn(async url => ({
         ok: true,
@@ -70,6 +73,23 @@ test('pin and unpin commands reach the display', async () => {
     expect(win.__posterramaPlayback.unpin).not.toHaveBeenCalled();
     await win.PosterramaDevice.debugHandle({ type: 'playback.unpin' });
     expect(win.__posterramaPlayback.unpin).toHaveBeenCalledTimes(1);
+});
+
+test('commands that waited while the screen was off are done, and loading the page comes last', async () => {
+    const done = [];
+    await startDevice({
+        waiting: [
+            { type: 'mode.navigate', payload: { mode: 'cinema' } },
+            { type: 'playback.pin' },
+            { type: 'mode.navigate', payload: { mode: 'wallart' } },
+            { type: 'core.mgmt.reload' },
+            { type: 'playback.pause' },
+        ],
+    });
+    win.__posterramaPlayback = { pin: () => done.push('pin'), pause: () => done.push('pause') };
+    win.PosterramaCore = { navigateToMode: mode => done.push(mode) };
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(done).toEqual(['pin', 'pause', 'wallart']);
 });
 
 test('recovery sends no name that could replace the one of the device', async () => {

@@ -200,7 +200,7 @@ test('the letters are there at once, so that the menu does not jump', async () =
     const fonts = await page.evaluate(() =>
         [...document.styleSheets]
             .flatMap(sheet => [...sheet.cssRules])
-            .filter(rule => rule instanceof CSSFontFaceRule)
+            .filter(rule => rule.constructor.name === 'CSSFontFaceRule')
             .map(rule => ({
                 display: rule.style.getPropertyValue('font-display'),
                 file: /** @type {RegExpExecArray} */ (/fonts\/[\w-]+\.woff2/.exec(rule.cssText))[0],

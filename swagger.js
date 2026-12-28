@@ -654,14 +654,14 @@ function generateSwaggerSpec(req = null) {
                         type: 'object',
                         properties: {
                             serverTime: { type: 'integer', example: 1730000000000 },
-                            commandsQueued: {
+                            queuedCommands: {
                                 type: 'array',
                                 items: { $ref: '#/components/schemas/DeviceQueuedCommand' },
                             },
                         },
                         example: {
                             serverTime: 1730000000000,
-                            commandsQueued: [],
+                            queuedCommands: [],
                         },
                     },
                     PairingCodeRequest: {
