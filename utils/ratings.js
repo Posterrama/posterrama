@@ -3,6 +3,14 @@
  * Handles fetching and caching of content ratings from Jellyfin and Plex
  */
 
+const { libraryInUse } = require('../lib/source-utils');
+
+/** Ids of the Jellyfin libraries in use: the chosen ones, or all when none are chosen */
+function libraryIdsInUse(serverConfig, allLibraries) {
+    const isInUse = libraryInUse(serverConfig);
+    return [...allLibraries].filter(([name]) => isInUse(name)).map(([, library]) => library.id);
+}
+
 /**
  * Fetch all available ratings from a Jellyfin server
  * @param {Object} params - Parameters
@@ -22,19 +30,7 @@ async function fetchAllJellyfinRatings({
         const client = await getJellyfinClient(serverConfig);
         const allLibraries = await getJellyfinLibraries(serverConfig);
 
-        // Get library IDs that are configured for this server
-        const configuredLibraries = [
-            ...(serverConfig.movieLibraryNames || []),
-            ...(serverConfig.showLibraryNames || []),
-        ];
-        const libraryIds = [];
-
-        for (const libraryName of configuredLibraries) {
-            const library = allLibraries.get(libraryName);
-            if (library) {
-                libraryIds.push(library.id);
-            }
-        }
+        const libraryIds = libraryIdsInUse(serverConfig, allLibraries);
 
         if (libraryIds.length === 0) {
             logger.warn(
@@ -214,19 +210,7 @@ async function getRatingsWithCounts({
                 const jellyfinClient = await getJellyfinClient(server);
                 const allLibraries = await getJellyfinLibraries(server);
 
-                // Get library IDs
-                const configuredLibraries = [
-                    ...(server.movieLibraryNames || []),
-                    ...(server.showLibraryNames || []),
-                ];
-                const libraryIds = [];
-
-                for (const libraryName of configuredLibraries) {
-                    const library = allLibraries.get(libraryName);
-                    if (library) {
-                        libraryIds.push(library.id);
-                    }
-                }
+                const libraryIds = libraryIdsInUse(server, allLibraries);
 
                 if (libraryIds.length === 0) {
                     logger.warn(
@@ -285,9 +269,13 @@ async function getJellyfinQualitiesWithCounts({
         const allLibrariesMap = await getJellyfinLibraries(serverConfig);
 
         // Filter for ONLY movie libraries - TV shows don't have quality info at series level
-        const selectedLibraries = Array.from(allLibrariesMap.values()).filter(library => {
-            return library.type === 'movies';
-        });
+        const isInUse = libraryInUse(serverConfig);
+        const selectedLibraries = Array.from(allLibrariesMap.values()).filter(
+            library =>
+                isInUse(library.name) &&
+                (library.type === 'movies' ||
+                    serverConfig.movieLibraryNames?.includes(library.name))
+        );
 
         const libraryIds = selectedLibraries.map(library => library.id);
 

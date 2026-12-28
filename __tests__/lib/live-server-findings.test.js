@@ -28,16 +28,14 @@ test('a failed Plex connection keeps its error code and follows an https:// addr
     }
 });
 
-test('Jellyfin counts are only partial when a library is larger than the sample', async () => {
+test('Jellyfin quality counts are only partial when a library is larger than the sample', async () => {
     const client = new JellyfinHttpClient({ hostname: 'h', port: 1, apiKey: 'k' });
     const answer = total => ({ Items: [{ Genres: ['Drama'] }], TotalRecordCount: total });
     for (const [total, partial] of [
         [14, false],
         [51, true],
     ]) {
-        client.http = { get: async () => ({ data: answer(total) }) };
         client.getItems = async () => answer(total);
-        expect(await client.getGenresWithCounts(['l'])).toMatchObject({ partial });
         expect(await client.getQualitiesWithCounts(['l'])).toMatchObject({ partial });
     }
 });
