@@ -3,7 +3,22 @@ name: Website
 on:
     push:
         branches: [main]
-        paths: ['website/**', '.github/workflows/website.yml']
+        paths:
+            - 'website/**'
+            - '.github/workflows/website.yml'
+            # The online demo is built from these
+            - 'public/**'
+            - 'scripts/build-demo.js'
+            - 'scripts/demo/**'
+            - 'config.example.json'
+            - 'package.json'
+            - 'lib/coming-soon.js'
+            - 'lib/film-night*.js'
+            - 'routes/config-public.js'
+            - 'routes/film-night.js'
+            - 'utils/cinema-transition-compat.js'
+            - 'utils/deep-merge.js'
+            - 'utils/display-schedule.js'
     workflow_dispatch:
 
 permissions:
@@ -25,6 +40,11 @@ jobs:
             url: ${{ steps.deploy.outputs.page_url }}
         steps:
             - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+            # The real admin with made-up data, at posterrama.app/demo/. Needs no packages.
+            - run: node scripts/build-demo.js website/demo
             - uses: actions/configure-pages@v6
             - uses: actions/upload-pages-artifact@v5
               with:
