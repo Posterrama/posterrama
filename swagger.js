@@ -14,6 +14,7 @@ const FIRST = [
     './routes/api-v1.js',
     './routes/prometheus.js',
     './server.js',
+    './routes/api-docs.js',
     './routes/admin-redirects.js',
     './routes/app-info.js',
     './routes/admin-restart.js',

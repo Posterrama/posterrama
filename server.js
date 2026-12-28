@@ -2249,40 +2249,7 @@ app.get(
     }
 );
 
-// Direct swagger spec endpoint for debugging
-/**
- * @swagger
- * /api-docs/swagger.json:
- *   get:
- *     summary: Get OpenAPI/Swagger specification
- *     description: Returns the complete OpenAPI specification for the API
- *     tags: ['Documentation']
- *     responses:
- *       200:
- *         description: OpenAPI specification
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               description: OpenAPI 3.0 specification
- */
-app.get('/api-docs/swagger.json', (req, res) => {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-
-    // Generate fresh swagger spec with dynamic server URL from request
-    delete require.cache[require.resolve('./swagger.js')];
-    const { generate } = require('./swagger.js');
-    const freshSwaggerSpecs = generate(req);
-
-    res.json(freshSwaggerSpecs);
-});
-
-// Scalar API documentation (modern interactive docs with Try It functionality)
-app.get('/api-docs', requestLimiter, (req, res) => {
-    res.sendFile(path.join(publicDir, 'api-docs-scalar.html'));
-});
+app.use(require('./routes/api-docs')({ publicDir }));
 
 // General request logger for debugging
 if (isDebug) {
