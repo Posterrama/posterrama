@@ -2735,7 +2735,7 @@
                         }
                     },
                     "302": {
-                        "description": "Redirect to display mode (if configured)"
+                        "description": "Redirect to display mode (if configured), or to setup without an admin account"
                     }
                 },
                 "security": []
@@ -3839,6 +3839,13 @@
                                                         "type": "number"
                                                     }
                                                 }
+                                            }
+                                        },
+                                        "others": {
+                                            "type": "array",
+                                            "description": "Names of libraries that cannot be chosen, such as mixed ones",
+                                            "items": {
+                                                "type": "string"
                                             }
                                         }
                                     }
@@ -12315,6 +12322,12 @@
                                     "targetPath": {
                                         "type": "string",
                                         "description": "Target directory path"
+                                    },
+                                    "ifExists": {
+                                        "type": "string",
+                                        "enum": ["replace", "keep", "ask"],
+                                        "default": "replace",
+                                        "description": "What to do when a file with this name is there already: replace it, keep both, or refuse with 409. Send it before the files.\n"
                                     }
                                 }
                             }
@@ -12342,6 +12355,9 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "description": "A file with this name is already there (only with ifExists=ask)"
                     },
                     "500": {
                         "description": "Upload failed"

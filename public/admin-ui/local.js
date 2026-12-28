@@ -12,14 +12,16 @@ import {
     bytes,
     debounce,
     confirm,
+    dialog,
     menu,
     formDialog,
     loading,
 } from './ui.js';
-import { get, post, loadSettings, saveSettings, restart } from './api.js';
+import { get, post, plain, loadSettings, saveSettings } from './api.js';
 import { settingsForm } from './form.js';
 import { multi, select } from './fields.js';
 import { yearProblem, tidyYears, genresOf } from './sources.js';
+import { finish } from './reading.js';
 
 const NAMES = {
     posters: 'Posters',
@@ -57,7 +59,7 @@ const TABS = [
 const url = path => path.split('/').map(encodeURIComponent).join('/');
 const nameOf = folder => NAMES[folder] || folder;
 
-export async function local(box, { app, sub, changed }) {
+export async function local(box, { app, sub, changed, counted }) {
     const { config } = await loadSettings();
     const active = !!config.localDirectory?.enabled;
     const area = h('div', { class: 'side-content wide' });
@@ -159,8 +161,7 @@ export async function local(box, { app, sub, changed }) {
                         posterpackGeneration: draft.speed,
                     },
                 });
-                if (answer?.restartRequired) return restart();
-                toast('Saved');
+                await finish(answer, undefined, counted);
                 changed();
             },
         });
@@ -211,6 +212,38 @@ export async function local(box, { app, sub, changed }) {
             upload([...(event.dataTransfer?.files || [])]);
         });
         const bar = h('div', { class: 'savebar', hidden: true });
+
+        /** Files with these names are there already: 'replace', 'keep' (both) or nothing */
+        const whenThere = files =>
+            dialog({
+                title:
+                    files.length === 1
+                        ? `“${files[0].name}” is already there`
+                        : `${plural(files.length, 'file')} are already there`,
+                question: true,
+                body: () => [
+                    files.length > 1 &&
+                        h(
+                            'p',
+                            { class: 'soft' },
+                            files
+                                .slice(0, 5)
+                                .map(one => one.name)
+                                .join(', '),
+                            files.length > 5 && ` and ${files.length - 5} more`
+                        ),
+                    h(
+                        'p',
+                        {},
+                        'Replace what is there, or keep both? With both, the new one gets a number behind its name.'
+                    ),
+                ],
+                foot: close => [
+                    button('Do not upload', { onClick: () => close() }),
+                    button('Replace', { onClick: () => close('replace') }),
+                    button('Keep both', { go: true, onClick: () => close('keep') }),
+                ],
+            });
 
         async function upload(all) {
             const good = all.filter(({ name }) =>
@@ -263,6 +296,7 @@ export async function local(box, { app, sub, changed }) {
                 if (!go) return;
             }
             const failed = [];
+            const there = [];
             const meter = h('i', { style: { width: '0' } });
             const said = h('span', {});
             const progress = h(
@@ -272,24 +306,43 @@ export async function local(box, { app, sub, changed }) {
                 h('div', { class: 'bar' }, meter)
             );
             drop.after(progress);
-            for (const [i, file] of good.entries()) {
-                said.textContent = `Uploading ${i + 1} of ${good.length}: ${file.name}`;
-                meter.style.width = `${(i / good.length) * 100}%`;
-                const data = new FormData();
-                // The server picks the folder while it reads the form, so this goes first
-                data.append(
-                    'targetDirectory',
-                    ZIP.test(file.name) ? where.zip : VIDEO.test(file.name) ? 'motion' : where.image
-                );
-                data.append('files', file);
-                try {
-                    await post('/api/local/upload', data);
-                } catch (error) {
-                    failed.push(`${file.name}: ${error.body?.errors?.[0]?.error || error.message}`);
+            const send = async (files, ifExists) => {
+                for (const [i, file] of files.entries()) {
+                    said.textContent = `Uploading ${i + 1} of ${files.length}: ${file.name}`;
+                    meter.style.width = `${(i / files.length) * 100}%`;
+                    const data = new FormData();
+                    // The server picks the folder while it reads the form, so this goes first
+                    data.append(
+                        'targetDirectory',
+                        ZIP.test(file.name)
+                            ? where.zip
+                            : VIDEO.test(file.name)
+                              ? 'motion'
+                              : where.image
+                    );
+                    data.append('ifExists', ifExists);
+                    data.append('files', file);
+                    try {
+                        await post('/api/local/upload', data);
+                    } catch (error) {
+                        if (error.body?.code === 'exists') there.push(file);
+                        else
+                            failed.push(
+                                `${file.name}: ${plain(error.body?.errors?.[0]?.error || '') || error.message}`
+                            );
+                    }
                 }
+            };
+            await send(good, 'ask');
+            let skipped = 0;
+            if (there.length) {
+                const twice = there.splice(0);
+                const what = await whenThere(twice);
+                if (what) await send(twice, what);
+                else skipped = twice.length;
             }
             progress.remove();
-            const done = good.length - failed.length;
+            const done = good.length - failed.length - skipped;
             if (done) toast(`${plural(done, 'file')} uploaded`);
             if (failed.length) {
                 const problem = note(

@@ -1037,11 +1037,20 @@ module.exports = function createLocalDirectoryRouter({
      *               targetPath:
      *                 type: string
      *                 description: Target directory path
+     *               ifExists:
+     *                 type: string
+     *                 enum: [replace, keep, ask]
+     *                 default: replace
+     *                 description: >
+     *                   What to do when a file with this name is there already: replace it, keep
+     *                   both, or refuse with 409. Send it before the files.
      *     responses:
      *       200:
      *         description: Upload successful
      *       400:
      *         description: Invalid request or files
+     *       409:
+     *         description: A file with this name is already there (only with ifExists=ask)
      *       500:
      *         description: Upload failed
      */

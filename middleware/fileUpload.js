@@ -56,6 +56,37 @@ function validateFilePath(filePath) {
 }
 
 /**
+ * What the uploader wants when a file with this name is there already
+ * @param {string} name - Clean filename
+ * @param {string} folder
+ * @param {string} [ifExists] - 'replace' (default), 'keep' (both) or 'ask' (refuse and say so)
+ * @returns {Promise<string>} The name to use
+ */
+async function freeName(name, folder, ifExists) {
+    if (!['keep', 'ask'].includes(String(ifExists))) return name;
+    if (!(await fs.pathExists(path.join(folder, name)))) return name;
+    if (ifExists === 'ask') {
+        const error = /** @type {any} */ (new Error('A file with this name is already there'));
+        error.code = 'FILE_EXISTS';
+        throw error;
+    }
+    const { name: base, ext } = path.parse(name);
+    for (let n = 2; ; n++) {
+        const next = `${base} (${n})${ext}`;
+        if (!(await fs.pathExists(path.join(folder, next)))) return next;
+    }
+}
+
+/** Opens a zip file, or says in plain words that it is none */
+function openZip(file) {
+    try {
+        return new AdmZip(file);
+    } catch (_) {
+        throw new Error('This is not a zip file, or it is damaged');
+    }
+}
+
+/**
  * Create multer storage configuration
  * @param {Object} config - Application configuration
  * @returns {Object} Multer storage configuration
@@ -133,7 +164,7 @@ function createStorage(config) {
             }
         },
 
-        filename: (req, file, cb) => {
+        filename: async (req, file, cb) => {
             try {
                 // Store original filename for metadata
                 req.originalFilenames = req.originalFilenames || [];
@@ -147,9 +178,11 @@ function createStorage(config) {
                     return cb(new Error(`Invalid filename: ${file.originalname}`));
                 }
 
-                logger.debug(`FileUpload: ${file.originalname} → ${cleanName}`);
-                cb(null, cleanName);
+                const name = await freeName(cleanName, req.uploadTargetPath, req.body?.ifExists);
+                logger.debug(`FileUpload: ${file.originalname} → ${name}`);
+                cb(null, name);
             } catch (error) {
+                if (error.code === 'FILE_EXISTS') return cb(error);
                 logger.error('FileUpload: Filename generation error:', error);
                 cb(error);
             }
@@ -323,7 +356,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -410,7 +443,7 @@ async function handleUploadComplete(req, res, _next) {
                         }
                     };
 
-                    const zip = new AdmZip(file.path);
+                    const zip = openZip(file.path);
                     const entries = zip.getEntries();
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
@@ -516,7 +549,7 @@ async function handleUploadComplete(req, res, _next) {
                     await fs.remove(file.path);
                     errors.push({
                         originalName: originalName,
-                        error: 'File validation failed',
+                        error: 'This file is empty, or not a picture or video',
                     });
                     continue;
                 }
@@ -743,9 +776,13 @@ function getMetadataPath(filePath) {
  * @param {Function} _next - Express next function (unused)
  */
 function handleUploadError(error, req, res, _next) {
+    const err = /** @type {any} */ (error);
+    if (err.code === 'FILE_EXISTS') {
+        return res.status(409).json({ success: false, error: error.message, code: 'exists' });
+    }
+
     logger.error('FileUpload: Upload error:', error);
 
-    const err = /** @type {any} */ (error);
     // Handle specific error types
     if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(413).json({
