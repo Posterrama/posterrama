@@ -2,6 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const request = require('supertest');
 
+// Without an admin account every page leads to setup
+process.env.ADMIN_USERNAME ||= 'tester';
+process.env.ADMIN_PASSWORD_HASH ||= 'not-a-real-hash';
+
 const cfgPath = path.join(__dirname, '..', '..', 'config.json');
 const originalConfig = fs.readFileSync(cfgPath, 'utf8');
 
