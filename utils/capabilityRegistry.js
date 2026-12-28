@@ -12,6 +12,7 @@
  */
 
 const logger = require('./logger');
+const { deviceStatus } = require('./deviceStatus');
 
 let _cachedCinemaCinematicTransitionOptions = null;
 let _cachedCinemaCinematicSelectionModeOptions = null;
@@ -2587,13 +2588,8 @@ class CapabilityRegistry {
             icon: 'mdi:information-outline',
             stateGetter: device => {
                 const wsHub = require('./wsHub');
-                const isConnected = wsHub.isConnected(device.id);
-                const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt) : null;
-                const now = new Date();
-
-                if (isConnected) return 'live';
-                if (lastSeen && (now.getTime() - lastSeen.getTime()) / 1000 < 60) return 'online';
-                return 'offline';
+                if (wsHub.isConnected(device.id)) return 'live';
+                return deviceStatus(device) === 'online' ? 'online' : 'offline';
             },
         });
 

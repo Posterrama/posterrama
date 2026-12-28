@@ -6,6 +6,7 @@
 const express = require('express');
 const logger = require('../utils/logger');
 const deepMerge = require('../utils/deep-merge');
+const { getBrowserIds } = require('../lib/device-operations');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 
 /**
@@ -113,6 +114,15 @@ module.exports = function createConfigPublicRouter({
         return hasNoCacheQuery || hasNoCacheHeader || hasCacheBuster;
     };
 
+    /** Which device is asking: by header, or in the address for whoever cannot send headers */
+    const identify = req => ({
+        deviceId: req.get('X-Device-Id') || req.query.deviceId,
+        installIds: [...new Set([...getBrowserIds(req.headers).reverse(), req.query.installId])]
+            .filter(Boolean)
+            .map(String),
+        hardwareId: req.get('X-Hardware-Id') || req.query.hardwareId,
+    });
+
     const serveCached = cacheMiddleware({
         ttl: 30000, // 30 seconds
         // Only the server may keep a copy; browsers and proxies always ask again
@@ -126,17 +136,18 @@ module.exports = function createConfigPublicRouter({
             'X-Install-Id',
             'X-Hardware-Id',
         ],
-        // Include a device discriminator in the cache key for correctness
+        // Everything that decides which device this is, or what it gets
         keyGenerator: req => {
-            const devPart = (
-                req.headers['x-device-id'] ||
-                req.headers['x-install-id'] ||
-                req.headers['x-hardware-id'] ||
-                ''
-            ).toString();
-            // The answer tells a device on the allow list that it is on there
-            const bypassPart = req.deviceBypass ? '#bypass' : '';
-            return `${req.method}:${req.originalUrl}${devPart ? `#${devPart}` : ''}${bypassPart}`;
+            const { deviceId, installIds, hardwareId } = identify(req);
+            return `GET:/get-config#${JSON.stringify([
+                deviceId || '',
+                installIds,
+                // This id only counts for the address of the device
+                hardwareId ? [hardwareId, req.ip] : '',
+                // The answer tells a device on the allow list that it is on there
+                !!req.deviceBypass,
+                isDebug ? req.get('user-agent') : '',
+            ])}`;
         },
     });
 
@@ -266,12 +277,16 @@ module.exports = function createConfigPublicRouter({
             // Try to identify device and merge settings from profile (Global < Profile)
             let merged = baseConfig;
             try {
-                // Support both headers and query parameters for device identification
-                const deviceId = req.get('X-Device-Id') || req.query.deviceId;
-                const installId = req.get('X-Install-Id') || req.query.installId;
-                const hardwareId = req.get('X-Hardware-Id') || req.query.hardwareId;
+                const { deviceId, installIds, hardwareId } = identify(req);
+                const installId = installIds[0];
 
-                const hasAnyId = !!(deviceId || installId || hardwareId);
+                // Every browser has an install id cookie, also one that is no display
+                const hasAnyId = !!(
+                    deviceId ||
+                    req.get('X-Install-Id') ||
+                    req.query.installId ||
+                    hardwareId
+                );
                 const deviceLogKey = [
                     req.ip || 'unknown-ip',
                     deviceId || '',
@@ -298,17 +313,17 @@ module.exports = function createConfigPublicRouter({
                 if (deviceId) {
                     device = await deviceStore.getById(deviceId);
                 }
-                if (!device && installId && deviceStore.findByInstallId) {
-                    device = await deviceStore.findByInstallId(installId);
+                for (const id of installIds) {
+                    device ||= await deviceStore.findByInstallId?.(id);
                 }
                 if (!device && hardwareId && deviceStore.findByHardwareId) {
-                    device = await deviceStore.findByHardwareId(hardwareId);
+                    device = await deviceStore.findByHardwareId(hardwareId, req.ip);
                 }
 
                 if (!device && hasAnyId) {
-                    // Unknown device is worth surfacing, but keep it throttled.
+                    // Normal for a screen that is not connected, or a preview
                     logThrottled(
-                        'warn',
+                        'debug',
                         `get-config:not-found:${deviceLogKey}`,
                         '[get-config] Device lookup result',
                         {

@@ -5,6 +5,9 @@
 
 const express = require('express');
 const deviceOps = require('../lib/device-operations');
+
+const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * @typedef {Object} DeviceRequestExtensions
  * @property {boolean} [deviceBypass] - Whether device bypass mode is enabled
@@ -379,7 +382,8 @@ module.exports = function createDevicesRouter({
             const result = await deviceOps.processDeviceHeartbeat(
                 deviceStore,
                 req.body || {},
-                req.ip
+                req.ip,
+                req.headers
             );
             res.json(result);
         } catch (e) {
@@ -430,7 +434,7 @@ module.exports = function createDevicesRouter({
      * /api/devices/pair:
      *   post:
      *     summary: Pair device with pairing code
-     *     description: Exchange a pairing code for device credentials. Used for simplified onboarding flow.
+     *     description: Exchange a pairing code for device credentials. Used for simplified onboarding flow. The same browser gets the same answer when it sends the code again before it expires.
      *     tags: ['Devices']
      *     x-codeSamples:
      *       - lang: 'curl'
@@ -475,6 +479,15 @@ module.exports = function createDevicesRouter({
      *               code:
      *                 type: string
      *                 description: 6-digit pairing code
+     *               token:
+     *                 type: string
+     *                 description: Needed when the code was made with requireToken
+     *               name:
+     *                 type: string
+     *                 description: New name for the device (optional)
+     *               location:
+     *                 type: string
+     *                 description: New location for the device (optional)
      *     responses:
      *       200:
      *         description: Pairing successful
@@ -553,23 +566,29 @@ module.exports = function createDevicesRouter({
                 return res.status(400).json({ error: 'invalid_code_format' });
             }
 
-            // Check if code exists in active pairings
-            const activePairings = await deviceStore.getActivePairings();
-            const pairingInfo = activePairings.find(p => p.code === code);
-            if (!pairingInfo) {
-                return res.status(400).json({ error: 'code_not_found_or_expired' });
-            }
-
-            // Claim the code (returns device and new secret)
+            const text = value => (typeof value === 'string' ? value.trim() : '');
+            // Returns the device and its new secret. The same browser asking again gets the same
+            // answer until the code expires.
             const result = await deviceStore.claimByPairingCode({
                 code,
-                token: req.body.token || null, // Optional token for enhanced security
-                name: req.body.name || pairingInfo.name,
-                location: req.body.location || pairingInfo.location,
+                token: req.body.token || null, // Only for codes made with requireToken
+                name: text(req.body.name),
+                location: text(req.body.location),
+                browserIds: [...deviceOps.getBrowserIds(req.headers), text(req.body.installId)],
+                hardwareId: (text(req.headers['x-hardware-id']) || text(req.body.hardwareId)).slice(
+                    0,
+                    256
+                ),
+                address: req.ip,
             });
 
             if (!result) {
-                return res.status(400).json({ error: 'claim_failed' });
+                const active = await deviceStore.getActivePairings();
+                return res.status(400).json({
+                    error: active.some(p => p.code === code)
+                        ? 'claim_failed'
+                        : 'code_not_found_or_expired',
+                });
             }
 
             // Return credentials
@@ -636,16 +655,29 @@ module.exports = function createDevicesRouter({
      *                   type: string
      *                 expiresInMs:
      *                   type: number
+     *                 token:
+     *                   type: string
+     *                   description: Only with requireToken. Has to be sent along with the code, and is not shown again.
+     *       400:
+     *         description: ttlMs is not a number of milliseconds between 1000 and 604800000 (a week)
      *       401:
      *         description: Unauthorized
      *       404:
      *         description: Device not found
      */
     // @ts-ignore - Express router overload issue with adminAuth
-    router.post('/:id/pairing-code', adminAuth, async (req, res) => {
+    router.post('/:id/pairing-code', adminAuth, express.json(), async (req, res) => {
         try {
             const { id } = req.params;
             const { ttlMs = 600000, requireToken = false } = req.body || {};
+            const lifetime = Number(ttlMs);
+            if (ttlMs === null || !(lifetime >= 1000 && lifetime <= MAX_PAIRING_TTL_MS)) {
+                return res.status(400).json({
+                    error: 'invalid_ttl',
+                    field: 'ttlMs',
+                    message: 'ttlMs must be a number of milliseconds between 1000 and 604800000',
+                });
+            }
 
             // Verify device exists
             const device = await deviceStore.getById(id);
@@ -655,8 +687,8 @@ module.exports = function createDevicesRouter({
 
             // Generate pairing code
             const result = await deviceStore.generatePairingCode(id, {
-                ttlMs: Number(ttlMs),
-                requireToken: Boolean(requireToken),
+                ttlMs: lifetime,
+                requireToken: requireToken === true || requireToken === 'true',
             });
 
             if (!result) {
@@ -664,13 +696,15 @@ module.exports = function createDevicesRouter({
             }
 
             const expiresAt = result.expiresAt;
-            const expiresInMs = Number(ttlMs);
+            const expiresInMs = lifetime;
 
             res.json({
                 code: result.code,
                 deviceId: id,
                 expiresAt,
                 expiresInMs,
+                // Only shown this once: the server keeps no more than its hash
+                ...(result.token && { token: result.token }),
             });
         } catch (e) {
             logger.error('[Device Pairing Code] Unexpected error', {
@@ -898,7 +932,7 @@ module.exports = function createDevicesRouter({
                 connected: isConnected,
                 // Safe to expose: used by Cinema Now Playing filter, not a secret.
                 plexUsername: device.plexUsername || null,
-                lastSeen: device.lastSeen || null,
+                lastSeen: device.lastSeenAt || null,
                 status: device.status || null,
             });
         } catch (e) {

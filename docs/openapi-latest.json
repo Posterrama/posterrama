@@ -4342,6 +4342,29 @@
                                         "uptimeSeconds": {
                                             "type": "integer",
                                             "example": 183600
+                                        },
+                                        "configRecovery": {
+                                            "type": "object",
+                                            "description": "Only present when config.json was damaged at startup and the settings were restored from a backup",
+                                            "properties": {
+                                                "recoveredAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "restoredFrom": {
+                                                    "type": "string",
+                                                    "example": "config.json.backup"
+                                                },
+                                                "backupDate": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "damagedFile": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "example": "config.json.damaged-20260101-020000"
+                                                }
+                                            }
                                         }
                                     }
                                 },
@@ -10371,7 +10394,7 @@
         "/api/devices/pair": {
             "post": {
                 "summary": "Pair device with pairing code",
-                "description": "Exchange a pairing code for device credentials. Used for simplified onboarding flow.",
+                "description": "Exchange a pairing code for device credentials. Used for simplified onboarding flow. The same browser gets the same answer when it sends the code again before it expires.",
                 "tags": ["Devices"],
                 "x-codeSamples": [
                     {
@@ -10401,6 +10424,18 @@
                                     "code": {
                                         "type": "string",
                                         "description": "6-digit pairing code"
+                                    },
+                                    "token": {
+                                        "type": "string",
+                                        "description": "Needed when the code was made with requireToken"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "New name for the device (optional)"
+                                    },
+                                    "location": {
+                                        "type": "string",
+                                        "description": "New location for the device (optional)"
                                     }
                                 }
                             }
@@ -10589,6 +10624,10 @@
                                         },
                                         "expiresInMs": {
                                             "type": "number"
+                                        },
+                                        "token": {
+                                            "type": "string",
+                                            "description": "Only with requireToken. Has to be sent along with the code, and is not shown again."
                                         }
                                     }
                                 },
@@ -10600,18 +10639,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
+                        "description": "ttlMs is not a number of milliseconds between 1000 and 604800000 (a week)"
                     },
                     "401": {
                         "description": "Unauthorized"

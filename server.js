@@ -732,8 +732,9 @@ app.use('/api', (req, res, next) => {
  *               statusCode: 500
  */
 app.get('/api/v1/config', (req, res) => {
-    req.url = '/get-config';
-    req.originalUrl = '/get-config';
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/get-config${query}`;
+    req.originalUrl = req.url;
     app._router.handle(req, res);
 });
 

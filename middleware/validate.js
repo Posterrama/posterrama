@@ -292,6 +292,10 @@ function validateGetConfigQuery(req, res, next) {
         installId: sanitized.installId,
         hardwareId: sanitized.hardwareId,
         debug: sanitized.debug,
+        // Asking for a fresh answer
+        nocache: sanitized.nocache,
+        _t: sanitized._t,
+        cb: sanitized.cb,
     };
     req.query = deviceParams;
     return next();

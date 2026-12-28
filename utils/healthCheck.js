@@ -5,6 +5,7 @@ const logger = require('./logger');
 const pkg = require('../package.json');
 const deviceStore = require('./deviceStore');
 const metricsManager = require('./metrics');
+const { lastSeenMs } = require('./deviceStatus');
 const { getRecoveryNotice } = require('../config/config-recovery');
 let GitHubService = null; // lazy-loaded for optional update check to avoid startup cost
 
@@ -177,7 +178,7 @@ async function checkDeviceSLA() {
         const staleError = [];
 
         for (const d of all) {
-            const ts = Date.parse(d?.lastSeenAt || 0) || 0;
+            const ts = lastSeenMs(d);
             if (!ts) continue; // never seen; ignore for SLA
             const age = now - ts;
             if (age >= errorMs) {
