@@ -108,7 +108,6 @@ try {
 // Only we may read the settings, displays and sessions; a killed process can leave half a file behind
 const { protectPrivateFiles, removeLeftovers } = require('./utils/privateFiles');
 const fileLocks = require('./utils/fileLocks');
-const { startSiteServer } = require('./lib/site-server');
 if (!process.env.JEST_WORKER_ID) {
     protectPrivateFiles(DATA_DIR, {
         sessionsDir: process.env.SESSION_DIR || undefined,
@@ -202,6 +201,7 @@ global.__restartMqttBridge = restartMqttBridge;
 global.__stopMqttBridge = stopMqttBridge;
 
 const { startSessionPollers } = require('./lib/session-pollers');
+const { startSiteServer } = require('./lib/site-server');
 const { startSyncTicker } = require('./lib/sync-ticker');
 const app = express();
 // Which proxies may tell us the client address and protocol (TRUST_PROXY). Everything that uses
