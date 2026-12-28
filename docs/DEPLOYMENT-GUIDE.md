@@ -112,29 +112,23 @@ This script:
 name: Deploy to Production
 
 on:
- push:
- branches: [main]
+    push:
+        branches: [main]
 
 jobs:
- deploy:
- runs-on: ubuntu-latest
- steps:
- - uses: actions/checkout@v3
-
- - name: Deploy to server
- run: |
- ssh user@server << 'EOF'
- cd /var/www/posterrama
- git fetch origin && git reset --hard origin/main
- npm install
-
- # Ensure production mode
- grep -q "NODE_ENV=production" .env || echo "NODE_ENV=production" >> .env
-
- pm2 delete posterrama
- pm2 start ecosystem.config.js
- pm2 save
- EOF
+    deploy:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Deploy to server
+              run: |
+                  ssh user@server << 'EOF'
+                  cd /var/www/posterrama
+                  git fetch origin && git reset --hard origin/main
+                  npm install
+                  pm2 delete posterrama
+                  pm2 start ecosystem.config.js
+                  pm2 save
+                  EOF
 ```
 
 ### Scenario 4: Updating by Hand
@@ -189,6 +183,10 @@ PLEX_TOKEN=your_token_here
 ```
 
 **Important:** `.env` is gitignored! Each environment has its own `.env`.
+
+**Another folder for your files:** settings, screens, media, backups, caches and logs are in the folder of
+the app. Start Posterrama with the environment variable `POSTERRAMA_DATA_DIR=/some/folder` to keep them
+elsewhere, as the Docker image does. It has no effect in `.env`, because that file is in the folder too.
 
 ### 2. Version Control Strategy
 

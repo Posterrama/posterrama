@@ -1,4 +1,8 @@
-const { checkNodeVersion, REQUIRED_MAJOR, REQUIRED_MINOR } = require('../../lib/check-node-version');
+const {
+    checkNodeVersion,
+    REQUIRED_MAJOR,
+    REQUIRED_MINOR,
+} = require('../../lib/check-node-version');
 const pkg = require('../../package.json');
 
 const check = version => {
