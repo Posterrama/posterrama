@@ -245,8 +245,21 @@ For another heap size, set `NODE_OPTIONS=--max-old-space-size=3000` in `.env`. A
 Up to version 4.5 the installer could change the permissions of every program in `/usr/bin` when it ran
 as root. Commands such as `sudo`, `su`, `passwd` and `mount` then stop working for normal users
 (`sudo: /usr/bin/sudo must be owned by uid 0 and have the setuid bit set`). Posterrama itself keeps
-running. Newer versions no longer do this, but do not repair it either: that is a change to your system,
-so it is up to you.
+running.
+
+**Run the installer again as root.** It sees that these permissions are gone, and puts them back as your
+distribution made them:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash
+```
+
+`sudo` does not work now, so log in as root on the machine itself or over SSH; on Proxmox,
+`pct enter <container id>` on the host does it. Without a root password, use the recovery mode of your
+distribution. When only one of these commands misses its permission, the installer leaves it alone: that
+can be a choice of yours.
+
+**By hand, without updating Posterrama:**
 
 Check first. Healthy lines start with `-rws`; `-rwx` means the permission is gone:
 
@@ -254,16 +267,13 @@ Check first. Healthy lines start with `-rws`; `-rwx` means the permission is gon
 ls -l /usr/bin/sudo /usr/bin/su /usr/bin/passwd
 ```
 
-The repair needs root, and `sudo` does not work now. Log in as root on the machine itself or over SSH; on
-Proxmox, `pct enter <container id>` on the host does it. Without a root password, use the recovery mode of
-your distribution.
-
 **Debian, Ubuntu and Raspberry Pi OS.** Look up which installed packages these programs belong to, and
 install those again. Look at the list before you confirm:
 
 ```bash
 packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage expiry mount umount \
-    crontab ssh-agent pkexec fusermount3 newuidmap newgidmap at write wall; do
+    crontab ssh-agent pkexec fusermount fusermount3 newuidmap newgidmap at write wall \
+    dotlockfile locate plocate mlocate screen; do
     dpkg -S "/usr/bin/$name" "/bin/$name" 2>/dev/null
 done | grep -v '^diversion' | cut -d: -f1 | sort -u)
 echo $packages
@@ -274,16 +284,18 @@ apt-get install --reinstall $packages
 
 ```bash
 packages=$(for name in sudo su passwd chsh chfn gpasswd newgrp chage mount umount \
-    crontab pkexec fusermount3 newuidmap newgidmap at write; do
+    crontab pkexec fusermount fusermount3 newuidmap newgidmap at write \
+    unix_chkpwd pam_timestamp_check locate screen; do
     test -e "/usr/bin/$name" && rpm -qf --qf '%{NAME}\n' "/usr/bin/$name"
 done | sort -u)
 echo $packages
 rpm --setperms $packages
 ```
 
-Then run the `ls` command again, and try `sudo` as a normal user. These commands follow the
-documentation of `dpkg`, `apt` and `rpm`, but were **not tested** on a machine with this problem. Other
-programs with a special permission, which you installed yourself, need the same treatment.
+Messages about manuals that do not exist are harmless.
+
+Then run the `ls` command again, and try `sudo` as a normal user. Other programs with a special
+permission, which you installed yourself, need the same treatment.
 
 ### Core dumps are off for the whole machine
 

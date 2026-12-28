@@ -30,6 +30,7 @@ const {
 const { publicItems } = require('./helpers/public-item');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
+const { tmdbRequest } = require('../utils/tmdb-request');
 
 const IMAGE_DOWNLOADS_PER_HOST = 8;
 const IMAGE_MAX_WAIT_MS = 60 * 1000;
@@ -672,7 +673,7 @@ module.exports = function createMediaRouter({
                             const url = `https://api.themoviedb.org/3/search/multi?api_key=${encodeURIComponent(
                                 apiKey
                             )}&query=${encodeURIComponent(q)}&include_adult=false&language=en-US&page=1`;
-                            const resp = await fetch(url);
+                            const resp = await fetch(...tmdbRequest(url));
                             const json = await resp.json().catch(() => null);
                             if (resp.ok && Array.isArray(json?.results)) {
                                 for (const r of json.results) {
@@ -1102,7 +1103,7 @@ module.exports = function createMediaRouter({
                     )}?api_key=${encodeURIComponent(
                         apiKey
                     )}&append_to_response=credits&language=en-US`;
-                    const resp = await fetch(url);
+                    const resp = await fetch(...tmdbRequest(url));
                     const json = await resp.json().catch(() => null);
                     if (!resp.ok || !json) return res.json({ details: null });
 
@@ -2657,7 +2658,7 @@ module.exports = function createMediaRouter({
                     tmdbApiKey
                 )}`;
 
-                const response = await fetch(url);
+                const response = await fetch(...tmdbRequest(url));
                 if (!response.ok) {
                     logger.warn(`[get-trailer] TMDB API error: ${response.status}`);
                     // Return 200 so clients can handle gracefully without console noise.
@@ -2799,8 +2800,10 @@ module.exports = function createMediaRouter({
 
             try {
                 const response = await fetch(
-                    `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/watch/providers?api_key=${encodeURIComponent(tmdbApiKey)}`,
-                    { signal: AbortSignal.timeout(10000) }
+                    ...tmdbRequest(
+                        `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/watch/providers?api_key=${encodeURIComponent(tmdbApiKey)}`,
+                        { signal: AbortSignal.timeout(10000) }
+                    )
                 );
                 if (!response.ok) {
                     logger.warn(`[get-watch-providers] TMDB API error: ${response.status}`);

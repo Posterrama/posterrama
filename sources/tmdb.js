@@ -6,6 +6,7 @@ const logger = require('../utils/logger');
 const { logSourceError } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
 const { genreMatcher } = require('../utils/content-filters');
+const { tmdbRequest, KEY_REFUSED } = require('../utils/tmdb-request');
 
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -115,7 +116,9 @@ class TMDBSource {
      */
     async request(url) {
         try {
-            return await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+            return await fetch(
+                ...tmdbRequest(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+            );
         } catch (error) {
             if (/api_key=/.test(error?.message)) error.message = redactApiKey(error.message);
             throw error;
@@ -298,7 +301,7 @@ class TMDBSource {
                         );
                     }
                 } else if (response.status === 401) {
-                    throw new Error('TMDB does not accept the key. Is it right, and still valid?');
+                    throw new Error(KEY_REFUSED);
                 } else if (response.status === 404) {
                     throw new Error('TMDB API endpoint not found.');
                 } else if (response.status >= 500) {

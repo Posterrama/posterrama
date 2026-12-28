@@ -348,19 +348,71 @@ allow_everyone_to_run_node() {
     done
 }
 
-# Older versions of this script took that permission away. Only tell: a repair is up to the owner.
-warn_about_lost_permissions() {
-    local folder="$1" name lost=""
+# Programs in /usr/bin that run with more rights than the user who starts them
+SPECIAL_PROGRAMS="sudo su passwd chsh chfn gpasswd newgrp chage expiry mount umount crontab
+    ssh-agent pkexec fusermount fusermount3 newuidmap newgidmap at write wall dotlockfile locate
+    plocate mlocate screen unix_chkpwd pam_timestamp_check"
+
+# Which of sudo, su and passwd miss the special permission they need
+programs_without_permission() {
+    local folder="$1" name
     for name in sudo su passwd; do
         if [[ -f "$folder/$name" && ! -u "$folder/$name" ]]; then
-            lost="$lost $name"
+            echo "$name"
         fi
     done
-    if [[ -n "$lost" ]]; then
-        print_warning "These commands lost a permission they need, so they do not work for normal users:$lost"
-        print_warning "An older version of this script could cause that. How to repair it:"
-        print_warning "https://github.com/Posterrama/posterrama/blob/main/docs/DEPLOYMENT-GUIDE.md#repair-sudo-su-and-passwd"
+}
+
+# Put the permissions back as the distribution made them, for the packages of these programs only
+restore_permissions() {
+    local folder="$1" name
+    local packages=()
+    if command -v rpm >/dev/null 2>&1 && rpm -qf "$folder/passwd" >/dev/null 2>&1; then
+        read -r -d '' -a packages < <(for name in $SPECIAL_PROGRAMS; do
+            if [[ -e "$folder/$name" ]]; then
+                rpm -qf --qf '%{NAME}\n' "$folder/$name" 2>/dev/null | grep -v ' ' || true
+            fi
+        done | sort -u) || true
+        [[ ${#packages[@]} -gt 0 ]] || return 1
+        # Complains about manuals that were left out, as in containers; the caller looks at the result
+        $SUDO rpm --setperms "${packages[@]}" >/dev/null 2>&1 || true
+    elif command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+        read -r -d '' -a packages < <(for name in $SPECIAL_PROGRAMS; do
+            dpkg -S "$folder/$name" "/bin/$name" 2>/dev/null || true
+        done | grep -v '^diversion' | cut -d: -f1 | sort -u) || true
+        [[ ${#packages[@]} -gt 0 ]] || return 1
+        # Only dpkg knows the permissions, so install the same packages again and keep all settings
+        $SUDO apt-get update </dev/null || return 1
+        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --no-remove \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+            "${packages[@]}" </dev/null
+    else
+        return 1
     fi
+}
+
+# Up to version 4.5 this script could take that permission away from every program in the folder.
+# Then all of them miss it. One on its own can be a choice of the owner, so that is only told.
+repair_lost_permissions() {
+    local folder="$1" name lost present=0
+    lost=$(programs_without_permission "$folder")
+    [[ -n "$lost" ]] || return 0
+    print_warning "These commands lost a permission they need, so they do not work for normal users: ${lost//$'\n'/ }"
+    for name in sudo su passwd; do
+        if [[ -f "$folder/$name" ]]; then
+            present=$((present + 1))
+        fi
+    done
+    if [[ $present -gt 1 && $(wc -l <<< "$lost") -eq $present ]]; then
+        print_status "An older version of this script did that. Putting the permissions back..."
+        if restore_permissions "$folder" && [[ -z "$(programs_without_permission "$folder")" ]]; then
+            print_success "The commands work again"
+            return 0
+        fi
+        print_warning "That did not work."
+    fi
+    print_warning "How to repair it by hand:"
+    print_warning "https://github.com/Posterrama/posterrama/blob/main/docs/DEPLOYMENT-GUIDE.md#repair-sudo-su-and-passwd"
 }
 
 # Function to install PM2
@@ -1170,7 +1222,7 @@ main() {
     echo ""
     
     check_root
-    warn_about_lost_permissions /usr/bin
+    repair_lost_permissions /usr/bin
     
     # Check for existing installation first
     if detect_existing_installation; then
