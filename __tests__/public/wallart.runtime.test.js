@@ -428,22 +428,24 @@ describe('a screen that is turned off', () => {
     ])('%s: no new posters until it is on again', (_name, media, wallartMode) => {
         createPage({ media, wallartMode });
         start();
+        // Everything that was on screen: by chance the last picture can be the first one again
         const run = () => {
+            const seen = new Set();
             for (let i = 0; i < 60; i++) {
                 jest.advanceTimersByTime(20000);
                 for (let j = 0; j < 20; j++) frame();
+                seen.add(win.document.body.innerHTML);
             }
+            return seen;
         };
         run();
         win.__posterramaPoweredOff = true;
         const html = win.document.body.innerHTML;
         const loaded = images.length;
-        run();
-        expect(win.document.body.innerHTML).toBe(html);
+        expect([...run()]).toEqual([html]);
         expect(images).toHaveLength(loaded);
 
         win.__posterramaPoweredOff = false;
-        run();
-        expect(win.document.body.innerHTML).not.toBe(html);
+        expect(run().size).toBeGreaterThan(1);
     });
 });

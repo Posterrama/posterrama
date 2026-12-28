@@ -185,7 +185,7 @@ test('full screen fills the display, and leaves again', async () => {
     await page.hover('.leave');
     await page.click('.leave');
     await page.waitForFunction(() => !document.fullscreenElement);
-    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'full');
+    await page.waitForFunction(() => document.activeElement?.id === 'full');
 
     await page.click('#full');
     await page.waitForFunction(() => document.fullscreenElement);
@@ -211,6 +211,12 @@ test('the letters are there at once, so that the menu does not jump', async () =
         assert.equal(display, 'block', file);
         assert.ok(await page.$(`link[rel="preload"][href="${file}"]`), file);
     }
+    await page.close();
+});
+
+test('the admin page can be tried from here', async () => {
+    const { page } = await openSite(1440, 900);
+    assert.equal(await page.$eval('.try-admin a', link => link.getAttribute('href')), 'demo/');
     await page.close();
 });
 

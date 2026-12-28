@@ -1495,6 +1495,15 @@ fieldset input:focus-visible + i {
     outline-offset: 4px;
 }
 
+.try-admin {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    margin: clamp(2.5rem, 7vh, 4rem) var(--edge) 0;
+    color: var(--soft);
+    text-align: center;
+}
+
 .shots {
     display: grid;
     gap: clamp(6rem, 17vh, 11rem);
