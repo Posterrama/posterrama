@@ -171,6 +171,27 @@ describe('with a pretended Docker', () => {
             expect(fs.readFileSync(path.join(dir, 'output'), 'utf8')).toBe('digest=sha256:abc\n');
         });
 
+        (hasJq ? test : test.skip).each([
+            ['compressed', ['tar+gzip', 'tar+gzip'], true],
+            ['partly not compressed', ['tar+gzip', 'tar'], false],
+            ['empty', [], false],
+        ])('an image that is %s', (_, kinds, good) => {
+            const layers = kinds.map(kind => ({
+                size: 1,
+                mediaType: `application/vnd.oci.image.layer.v1.${kind}`,
+            }));
+            fs.mkdirSync(path.join(dir, 'saved/blobs/sha256'), { recursive: true });
+            fs.writeFileSync(
+                path.join(dir, 'saved/index.json'),
+                JSON.stringify({ manifests: [{ digest: 'sha256:abc' }] })
+            );
+            fs.writeFileSync(path.join(dir, 'saved/blobs/sha256/abc'), JSON.stringify({ layers }));
+            stub('docker', 'tar -cf "$3" -C "$DIR/saved" index.json blobs');
+            const { run: script } = jobs.build.steps.find(one => one.name === 'Compressed');
+            const { status } = run(['-eo', 'pipefail', '-c', script], { ARCH: 'arm64' });
+            expect(status === 0).toBe(good);
+        });
+
         test('stops before the version when an upload fails', () => {
             const { status } = runStep('Upload both images under one version', {
                 BROKEN_PUSH: '4.6.1-arm64',
@@ -232,11 +253,12 @@ describe('the workflow', () => {
         expect(jobs.publish.if).toBe(PUBLISH);
         expect(jobs.build.strategy.matrix.include).toEqual([
             { arch: 'amd64', runner: 'ubuntu-latest' },
-            { arch: 'arm64', runner: 'ubuntu-24.04-arm' },
+            { arch: 'arm64', runner: 'ubuntu-26.04-arm' },
         ]);
 
         const steps = jobs.build.steps;
-        const check = steps.findIndex(one => one.run?.includes('__tests__/docker/check-image.sh'));
+        expect(steps.some(one => one.run?.includes('__tests__/docker/check-image.sh'))).toBe(true);
+        const check = steps.findIndex(one => one.name === 'Compressed');
         expect(check).toBeGreaterThan(-1);
         // Everything after the check only carries that same image to the last job
         for (const later of steps.slice(check + 1)) expect(later.if).toBe(PUBLISH);
