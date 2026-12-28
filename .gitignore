@@ -54,6 +54,9 @@ Thumbs.db
 .settings/
 
 /sessions
+# Left for a moment by tests that run
+/sessions-test
+.env.bak*
 /logs
 
 # Coverage reports

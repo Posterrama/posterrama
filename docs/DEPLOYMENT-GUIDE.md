@@ -186,8 +186,8 @@ docker compose up -d
 | -------------------------------------- | -------------------------- |
 | `ghcr.io/posterrama/posterrama:latest` | Every new release          |
 | `ghcr.io/posterrama/posterrama:4`      | Every release of version 4 |
-| `ghcr.io/posterrama/posterrama:4.6`    | Only small fixes for 4.6   |
-| `ghcr.io/posterrama/posterrama:4.6.1`  | Always this version        |
+| `ghcr.io/posterrama/posterrama:4.7`    | Only small fixes for 4.7   |
+| `ghcr.io/posterrama/posterrama:4.7.0`  | Always this version        |
 
 **Go back:** name the older version there, and run `docker compose up -d`. Your settings stay as they are.
 An older version may not know settings that came later, so keep a copy of the data first:
