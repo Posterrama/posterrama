@@ -1697,11 +1697,6 @@ const { cacheMiddleware: apiCacheMiddleware, apiCache } = require('./middleware/
 // Register apiCache globally for cleanup
 global.apiCacheInstance = apiCache;
 
-const {
-    validationRules,
-    createValidationMiddleware: newValidationMiddleware,
-} = require('./middleware/validation');
-
 // logs.html redirect extracted to routes/frontend-pages.js
 
 // Disable ALL caching for admin files - they must ALWAYS be fresh
@@ -2206,48 +2201,7 @@ app.post('/csp-report', cspReportJson, (req, res) => {
     res.status(204).end();
 });
 
-// API cache stats endpoint (admin only)
-/**
- * @swagger
- * /api/admin/cache/stats:
- *   get:
- *     summary: Get API cache statistics
- *     description: Retrieve detailed statistics about API cache performance and usage
- *     tags: ['Cache']
- *     security:
- *       - sessionAuth: []
- *     responses:
- *       200:
- *         description: Cache statistics
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                 data:
- *                   type: object
- *                   description: Cache statistics data
- *       401:
- *         description: Unauthorized
- *       403:
- *         description: Forbidden - Admin role required
- */
-app.get(
-    '/api/admin/cache/stats',
-    // @ts-ignore - Express router overload with middleware
-    isAuthenticated,
-    newValidationMiddleware(validationRules.adminRequest),
-    apiCacheMiddleware.short,
-    (req, res) => {
-        const stats = apiCache.getStats();
-        res.json({
-            success: true,
-            data: stats,
-        });
-    }
-);
+app.use(require('./routes/admin-api-cache')({ isAuthenticated }));
 
 app.use(require('./routes/api-docs')({ publicDir }));
 
