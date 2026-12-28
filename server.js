@@ -1074,6 +1074,8 @@ const frontendPagesRouter = createFrontendPagesRouter({
     logger,
     publicDir,
     getConfig: () => config,
+    hasMedia: () => (getPlaylistCache().cache || []).length > 0,
+    ipAddress: serverIPAddress,
 });
 app.use('/', frontendPagesRouter);
 
