@@ -288,7 +288,9 @@ class TMDBSource {
                         await new Promise(resolve => setTimeout(resolve, delay));
                         return this.cachedApiRequest(url, retryCount + 1);
                     } else {
-                        throw new Error('TMDB is asked too much at the moment. Try again in a minute.');
+                        throw new Error(
+                            'TMDB is asked too much at the moment. Try again in a minute.'
+                        );
                     }
                 } else if (response.status === 401) {
                     throw new Error('TMDB does not accept the key. Is it right, and still valid?');
