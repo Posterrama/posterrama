@@ -52,7 +52,7 @@ const GO_TO = [
     ["'/no-media.html'", "'no-media.html'"],
     ["location.href = '/' + mode()", "location.href = mode() + '/'"],
 ];
-const LINE = `<p class="demo-line"><b>This is a demo with made-up films.</b> <span>Try everything: nothing is saved, and loading the page again starts over.</span> <a href="https://posterrama.app/">About Posterrama</a></p>`;
+const LINE = `<p class="demo-line"><b>This is a demo with made-up films.</b> <span>Nothing you change is saved or sent.</span> <a href="https://posterrama.app/">About Posterrama</a></p>`;
 const NOT_FOR_SEARCH = '<meta name="robots" content="noindex" />';
 
 const used = new Set();

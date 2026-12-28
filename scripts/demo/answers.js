@@ -813,6 +813,7 @@ Object.assign(routes, {
         currentVersion: VERSION,
         latestVersion: VERSION,
         hasUpdate: false,
+        container: false,
         releaseUrl: null,
         releaseNotes: null,
     }),
