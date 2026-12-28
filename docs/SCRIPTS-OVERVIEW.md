@@ -56,7 +56,7 @@ Complete guide to all scripts in the `scripts/` directory, what they do, and how
 
 ## All Scripts (Alphabetical)
 
-### Testing & Validation (11 scripts)
+### Testing & Validation (12 scripts)
 
 #### `check-tests-clean.js`
 
@@ -65,6 +65,14 @@ Complete guide to all scripts in the `scripts/` directory, what they do, and how
 **Standalone:** Yes
 **Used by:** `test:hygiene` script, quality pipeline
 **Exit:** 1 if any focused/skipped tests found
+
+#### `check-versions.js`
+
+**Purpose:** Every place that names the current version or the oldest supported Node.js has to agree with `package.json`
+**npm command:** `npm run version:check`; `npm run version:set -- 4.7.0` changes the version everywhere, `npm run version:set` writes what is in `package.json`
+**Standalone:** Yes
+**Used by:** CI and `npm test`
+**Exit:** 1 if a place differs, or no longer names it
 
 #### `cleanup-test-artifacts.sh`
 
@@ -539,6 +547,7 @@ Not meant to be run directly:
 ### Pre-Release Checklist
 
 ```bash
+npm run version:set -- 4.7.0 # The new version, everywhere it is named
 npm run release:ready # Master test (all 9 phases)
 # Review output for blockers/failures/warnings
 # Fix any issues

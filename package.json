@@ -43,6 +43,8 @@
         "test:smoke:live": "./scripts/validation/smoke-test-live.sh",
         "coverage:table": "node scripts/generate-coverage-table.js",
         "badges:update": "node scripts/update-badges.js",
+        "version:check": "node scripts/check-versions.js",
+        "version:set": "node scripts/check-versions.js --write",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",
