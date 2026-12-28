@@ -15,7 +15,17 @@ test('the Jellyfin libraries can be listed again and again', async () => {
         createRouter({
             logger: { info() {}, warn() {}, error() {}, debug() {} },
             isDebug: false,
-            readConfig: async () => ({ mediaServers: [] }),
+            readConfig: async () => ({
+                mediaServers: [
+                    {
+                        type: 'jellyfin',
+                        name: 'JF',
+                        hostname: 'https://jf.lan',
+                        port: '8096',
+                        movieLibraryNames: ['Films', 'Old films'],
+                    },
+                ],
+            }),
             asyncHandler: fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next),
             isAuthenticated: (req, res, next) => next(),
             ApiError,
@@ -31,5 +41,8 @@ test('the Jellyfin libraries can be listed again and again', async () => {
             .send({ hostname: 'jf.lan', port: 8096, apiKey: 'k' })
             .expect(200);
         expect(body.libraries).toEqual([expect.objectContaining({ name: 'Films' })]);
+        expect(body.missingLibraries).toEqual([
+            { server: 'JF', type: 'jellyfin', name: 'Old films' },
+        ]);
     }
 });

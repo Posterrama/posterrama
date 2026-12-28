@@ -34,7 +34,12 @@ async function startDevice({ identity = true } = {}) {
         status: 200,
         json: async () => replies[url] || {},
     }));
-    win.WebSocket = class {};
+    win.WebSocket = class {
+        constructor() {
+            win.lastSocket = this;
+        }
+        send() {}
+    };
     win.eval(source);
     win.PosterramaDevice.init({});
     await jest.advanceTimersByTimeAsync(1000);
@@ -70,4 +75,12 @@ test('pin and unpin commands reach the display', async () => {
 test('recovery sends no name that could replace the one of the device', async () => {
     await startDevice({ identity: false });
     expect(bodies('/api/devices/register')).toEqual([{ hardwareId: 'hw-1' }]);
+});
+
+test('the news that there are other titles reaches the display', async () => {
+    await startDevice();
+    win.PosterramaCore = { refreshMediaSoon: jest.fn() };
+    win.lastSocket.onmessage({ data: JSON.stringify({ kind: 'media-updated', payload: {} }) });
+    await jest.advanceTimersByTimeAsync(10);
+    expect(win.PosterramaCore.refreshMediaSoon).toHaveBeenCalledTimes(1);
 });

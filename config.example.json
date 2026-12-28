@@ -223,6 +223,10 @@
         "clearlogo": 100,
         "clock": 100
     },
+    "libraryLimits": {
+        "movies": 300,
+        "shows": 100
+    },
     "mediaServers": [
         {
             "name": "Plex Server",
@@ -247,6 +251,7 @@
             "recentlyAddedOnly": false,
             "recentlyAddedDays": 30,
             "ratingFilter": [],
+            "includeUnrated": true,
             "genreFilter": "",
             "qualityFilter": "",
             "libraries": ["Certified Fresh"]
@@ -263,6 +268,7 @@
             "recentlyAddedOnly": false,
             "recentlyAddedDays": 30,
             "ratingFilter": [],
+            "includeUnrated": true,
             "genreFilter": "",
             "qualityFilter": "",
             "ratingFilters": {

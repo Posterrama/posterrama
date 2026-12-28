@@ -21,6 +21,7 @@ function withFilters(server, filters = {}) {
         qualityFilter: list(filters.qualities).join(','),
         recentlyAddedOnly: Boolean(filters.recentOnly),
         recentlyAddedDays: Number(filters.recentDays) || 0,
+        includeUnrated: (filters.includeUnrated ?? server.includeUnrated) !== false,
     };
 }
 
@@ -29,18 +30,23 @@ const names = value => (Array.isArray(value) ? value : []);
 /**
  * @param {object} server - Plex server from the configuration
  * @param {{movies?: string[], shows?: string[]}} libraries - Selected library names
- * @param {object} filters - years, genres, ratings, qualities, recentOnly, recentDays
- * @param {{getClient: Function, getLibraries: Function}} deps
+ * @param {object} filters - years, genres, ratings, qualities, recentOnly, recentDays, includeUnrated
+ * @param {{getClient: Function, getLibraries: Function, rtMinScore?: number}} deps
  * @returns {Promise<number>}
  */
-async function countPlexTitles(server, libraries, filters, { getClient, getLibraries }) {
+async function countPlexTitles(
+    server,
+    libraries,
+    filters,
+    { getClient, getLibraries, rtMinScore = 0 }
+) {
     const source = new PlexSource(
         withFilters(server, filters),
         getClient,
         item => item,
         getLibraries,
         items => items,
-        0,
+        rtMinScore,
         false
     );
     const movies = await source.fetchFilteredItems(names(libraries?.movies), 'movie');

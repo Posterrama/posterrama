@@ -49,9 +49,10 @@ async function countGenres(plex, sectionKey) {
  * @param {object[]} items - Items from a library listing
  * @param {(title: string) => boolean} matches - Whether the filter asks for this genre
  * @param {number} [type]
+ * @param {(error: Error) => void} [onError] - Called when the server does not answer
  * @returns {Promise<object[]>} The items; unchanged when the server does not answer
  */
-async function completeGenres(plex, sectionKey, items, matches, type) {
+async function completeGenres(plex, sectionKey, items, matches, type, onError) {
     try {
         const added = new Map();
         for (const genre of await listGenres(plex, sectionKey, type)) {
@@ -68,6 +69,7 @@ async function completeGenres(plex, sectionKey, items, matches, type) {
         });
     } catch (error) {
         logger.warn(`Could not look up genres of Plex library ${sectionKey}: ${error.message}`);
+        onError?.(error);
         return items;
     }
 }

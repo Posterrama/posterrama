@@ -34,6 +34,10 @@ const schemas = {
         showMetadata: Joi.boolean(),
         showRottenTomatoes: Joi.boolean(),
         rottenTomatoesMinimumScore: Joi.number().min(0).max(100),
+        libraryLimits: Joi.object({
+            movies: Joi.number().integer().min(10).max(2000),
+            shows: Joi.number().integer().min(10).max(1000),
+        }),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean(),
             durationSeconds: Joi.number().integer().min(5).max(60),

@@ -564,217 +564,98 @@ class JellyfinHttpClient extends BaseHttpClient {
     }
 
     /**
-     * Get genres from specified libraries
+     * Count the films and series of libraries by a small field, such as their genres. Reads every
+     * title: with a single field and without images even a large library is a small answer.
+     * @param {Array<string>} libraryIds
+     * @param {string} field - The item field to ask for
+     * @param {(item: any) => string[]} valuesOf - The values of an item
+     * @returns {Promise<Map<string, number>>} Number of titles per value
      */
-    async getGenres(libraryIds) {
-        try {
-            const genresSet = new Set();
-
-            // Get all movies and series from the selected libraries
-            for (const libraryId of libraryIds) {
+    async countTitlesBy(libraryIds, field, valuesOf) {
+        const pageSize = 2000;
+        const counts = new Map();
+        await Promise.all(
+            libraryIds.map(async libraryId => {
                 try {
-                    // Use a broader approach to get all items from the library
-                    const response = await this.http.get('/Items', {
-                        params: {
-                            ParentId: libraryId,
-                            IncludeItemTypes: 'Movie,Series',
-                            Fields: 'Genres',
-                            Recursive: true,
-                            Limit: 1000, // Increase limit to get more items
-                        },
-                    });
-
-                    if (response.data.Items) {
-                        response.data.Items.forEach(item => {
-                            if (item.Genres && Array.isArray(item.Genres)) {
-                                item.Genres.forEach(genre => {
-                                    if (genre && genre.trim()) {
-                                        genresSet.add(genre.trim());
-                                    }
-                                });
-                            }
+                    for (let start = 0, total = 1; start < total; start += pageSize) {
+                        const { data } = await this.http.get('/Items', {
+                            params: {
+                                ParentId: libraryId,
+                                IncludeItemTypes: 'Movie,Series',
+                                Fields: field,
+                                Recursive: true,
+                                EnableImages: false,
+                                EnableUserData: false,
+                                SortBy: 'SortName',
+                                StartIndex: start,
+                                Limit: pageSize,
+                            },
                         });
+                        const items = data?.Items || [];
+                        for (const item of items) {
+                            const values = valuesOf(item)
+                                .map(value => String(value || '').trim())
+                                .filter(Boolean);
+                            for (const value of new Set(values)) {
+                                counts.set(value, (counts.get(value) || 0) + 1);
+                            }
+                        }
+                        total = items.length > 0 ? Number(data.TotalRecordCount) || 0 : 0;
                     }
                 } catch (error) {
                     this.warnThrottled(
-                        `genres:${libraryId}`,
-                        `Failed to fetch genres from library ${libraryId}:`,
+                        `counts:${field}:${libraryId}`,
+                        `Failed to count ${field} of library ${libraryId}:`,
                         error.message
                     );
                 }
-            }
+            })
+        );
+        return counts;
+    }
 
-            return Array.from(genresSet).sort();
-        } catch (error) {
-            throw new Error(`Failed to fetch genres: ${error.message}`);
-        }
+    /**
+     * Get all unique genres from specified libraries
+     * @param {Array<string>} libraryIds
+     * @returns {Promise<string[]>}
+     */
+    async getGenres(libraryIds) {
+        return (await this.getGenresWithCounts(libraryIds)).genres.map(({ genre }) => genre);
     }
 
     /**
      * Get all unique genres with counts from specified libraries
      * @param {Array<string>} libraryIds - Array of library IDs to scan
-     * @param {boolean} [fullScan=false] - If true, scan all items; if false, use 50-item sample
-     * @returns {Promise<{genres: Array, partial: boolean}>} Genre counts with partial flag
+     * @returns {Promise<{genres: Array<{genre: string, count: number}>, partial: boolean}>}
+     *   Genre counts. `partial` is always false: every title is counted
      */
-    async getGenresWithCounts(libraryIds, fullScan = false) {
-        try {
-            const genreCounts = new Map();
-            const sampleSize = fullScan ? 10000 : 50;
-            let partial = false;
-
-            // Process all libraries in parallel for faster response
-            const libraryPromises = libraryIds.map(async libraryId => {
-                const libraryGenres = new Map();
-
-                try {
-                    // Reduced limit from 1000 to 50 for faster genre detection
-                    const response = await this.http.get('/Items', {
-                        params: {
-                            ParentId: libraryId,
-                            IncludeItemTypes: 'Movie,Series',
-                            Fields: 'Genres',
-                            Recursive: true,
-                            Limit: sampleSize,
-                        },
-                    });
-
-                    if (response.data.TotalRecordCount > sampleSize) partial = true;
-                    if (response.data.Items) {
-                        response.data.Items.forEach(item => {
-                            if (item.Genres && Array.isArray(item.Genres)) {
-                                item.Genres.forEach(genre => {
-                                    if (genre && genre.trim()) {
-                                        const cleanGenre = genre.trim();
-                                        libraryGenres.set(
-                                            cleanGenre,
-                                            (libraryGenres.get(cleanGenre) || 0) + 1
-                                        );
-                                    }
-                                });
-                            }
-                        });
-                    }
-
-                    return libraryGenres;
-                } catch (error) {
-                    this.warnThrottled(
-                        `genresCounts:${libraryId}`,
-                        `Failed to fetch genres from library ${libraryId}:`,
-                        error.message
-                    );
-                    return new Map();
-                }
-            });
-
-            // Wait for all library queries in parallel
-            const libraryResults = await Promise.all(libraryPromises);
-
-            // Merge all library genre counts
-            libraryResults.forEach(libraryGenres => {
-                libraryGenres.forEach((count, genre) => {
-                    genreCounts.set(genre, (genreCounts.get(genre) || 0) + count);
-                });
-            });
-
-            // Convert to array of objects and sort by genre name
-            const result = Array.from(genreCounts.entries())
-                .map(([genre, count]) => ({ genre, count }))
-                .sort((a, b) => a.genre.localeCompare(b.genre));
-
-            return { genres: result, partial };
-        } catch (error) {
-            throw new Error(`Failed to fetch genres with counts: ${error.message}`);
-        }
+    async getGenresWithCounts(libraryIds) {
+        const counts = await this.countTitlesBy(libraryIds, 'Genres', item =>
+            Array.isArray(item.Genres) ? item.Genres : []
+        );
+        const genres = Array.from(counts, ([genre, count]) => ({ genre, count })).sort((a, b) =>
+            a.genre.localeCompare(b.genre)
+        );
+        return { genres, partial: false };
     }
 
     /**
      * Get all unique official ratings from specified libraries
      */
     async getRatings(libraryIds) {
-        try {
-            const ratingsSet = new Set();
-
-            // Get all movies and series from the selected libraries
-            for (const libraryId of libraryIds) {
-                try {
-                    // Get all items from the library with OfficialRating field
-                    const response = await this.http.get('/Items', {
-                        params: {
-                            ParentId: libraryId,
-                            IncludeItemTypes: 'Movie,Series',
-                            Fields: 'OfficialRating',
-                            Recursive: true,
-                            Limit: 10000, // High limit to get all items
-                        },
-                    });
-
-                    if (response.data.Items) {
-                        response.data.Items.forEach(item => {
-                            if (item.OfficialRating && item.OfficialRating.trim()) {
-                                ratingsSet.add(item.OfficialRating.trim());
-                            }
-                        });
-                    }
-                } catch (error) {
-                    this.warnThrottled(
-                        `ratings:${libraryId}`,
-                        `Failed to fetch ratings from library ${libraryId}:`,
-                        error.message
-                    );
-                }
-            }
-
-            return Array.from(ratingsSet).sort();
-        } catch (error) {
-            throw new Error(`Failed to fetch ratings: ${error.message}`);
-        }
+        return (await this.getRatingsWithCounts(libraryIds)).map(({ rating }) => rating).sort();
     }
 
     /**
      * Get all unique official ratings with their counts from specified libraries
      */
     async getRatingsWithCounts(libraryIds) {
-        try {
-            const ratingsMap = new Map();
-
-            // Get all movies and series from the selected libraries
-            for (const libraryId of libraryIds) {
-                try {
-                    // Get all items from the library with OfficialRating field
-                    const response = await this.http.get('/Items', {
-                        params: {
-                            ParentId: libraryId,
-                            IncludeItemTypes: 'Movie,Series',
-                            Fields: 'OfficialRating',
-                            Recursive: true,
-                            Limit: 10000, // High limit to get all items
-                        },
-                    });
-
-                    if (response.data.Items) {
-                        response.data.Items.forEach(item => {
-                            if (item.OfficialRating && item.OfficialRating.trim()) {
-                                const rating = item.OfficialRating.trim();
-                                ratingsMap.set(rating, (ratingsMap.get(rating) || 0) + 1);
-                            }
-                        });
-                    }
-                } catch (error) {
-                    this.warnThrottled(
-                        `ratingsCounts:${libraryId}`,
-                        `Failed to fetch ratings from library ${libraryId}:`,
-                        error.message
-                    );
-                }
-            }
-
-            // Convert to array of objects and sort by rating
-            return Array.from(ratingsMap.entries())
-                .map(([rating, count]) => ({ rating, count }))
-                .sort((a, b) => a.rating.localeCompare(b.rating));
-        } catch (error) {
-            throw new Error(`Failed to fetch ratings with counts: ${error.message}`);
-        }
+        const counts = await this.countTitlesBy(libraryIds, 'OfficialRating', item => [
+            item.OfficialRating,
+        ]);
+        return Array.from(counts, ([rating, count]) => ({ rating, count })).sort((a, b) =>
+            a.rating.localeCompare(b.rating)
+        );
     }
 
     /**
@@ -858,18 +739,13 @@ class JellyfinHttpClient extends BaseHttpClient {
     /**
      * Get all unique quality/resolution values with counts from specified libraries
      * @param {Array<string>} libraryIds - Array of library IDs to scan
-     * @param {boolean} [fullScan=false] - If true, scan all items; if false, use 50-item sample
-     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts with partial flag
+     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts. `partial` is always
+     *   false: every film is counted
      */
-    async getQualitiesWithCounts(libraryIds, fullScan = false) {
+    async getQualitiesWithCounts(libraryIds) {
         try {
             const qualityCounts = new Map();
-            const sampleSize = fullScan ? 10000 : 50;
-            let partial = false;
-
-            this.debug(
-                `[JellyfinHttpClient] Starting ${fullScan ? 'FULL' : 'SAMPLE'} quality scan (limit: ${sampleSize})`
-            );
+            const pageSize = 500;
 
             // Process all libraries in parallel for faster response
             const libraryPromises = libraryIds.map(async libraryId => {
@@ -878,59 +754,61 @@ class JellyfinHttpClient extends BaseHttpClient {
                 try {
                     // Get items with media stream information
                     // Only scan Movies - Series don't have MediaStreams at series level
-                    const response = await this.getItems({
-                        parentId: libraryId,
-                        includeItemTypes: ['Movie'],
-                        fields: ['MediaStreams', 'MediaSources'],
-                        limit: sampleSize,
-                        recursive: true,
-                    });
+                    for (let start = 0, total = 1; start < total; start += pageSize) {
+                        const response = await this.getItems({
+                            parentId: libraryId,
+                            includeItemTypes: ['Movie'],
+                            fields: ['MediaStreams', 'MediaSources'],
+                            startIndex: start,
+                            limit: pageSize,
+                            recursive: true,
+                        });
+                        total = response.Items?.length ? Number(response.TotalRecordCount) || 0 : 0;
 
-                    this.debug(
-                        `[JellyfinHttpClient] Library ${libraryId}: Found ${response.Items ? response.Items.length : 0} items (includeItemTypes: ['Movie', 'Series']) - LIMIT: 50`
-                    );
+                        if (response.Items) {
+                            response.Items.forEach(item => {
+                                let videoStream = null;
 
-                    if (response.TotalRecordCount > sampleSize) partial = true;
-                    if (response.Items) {
-                        response.Items.forEach(item => {
-                            let videoStream = null;
+                                // First try direct MediaStreams on item level
+                                if (item.MediaStreams && Array.isArray(item.MediaStreams)) {
+                                    videoStream = item.MediaStreams.find(
+                                        stream => stream.Type === 'Video'
+                                    );
+                                }
 
-                            // First try direct MediaStreams on item level
-                            if (item.MediaStreams && Array.isArray(item.MediaStreams)) {
-                                videoStream = item.MediaStreams.find(
-                                    stream => stream.Type === 'Video'
-                                );
-                            }
-
-                            // If not found, try MediaSources > MediaStreams (nested)
-                            if (
-                                !videoStream &&
-                                item.MediaSources &&
-                                Array.isArray(item.MediaSources)
-                            ) {
-                                for (const source of item.MediaSources) {
-                                    if (source.MediaStreams && Array.isArray(source.MediaStreams)) {
-                                        videoStream = source.MediaStreams.find(
-                                            stream => stream.Type === 'Video'
-                                        );
-                                        if (videoStream) break; // Use first video stream found
+                                // If not found, try MediaSources > MediaStreams (nested)
+                                if (
+                                    !videoStream &&
+                                    item.MediaSources &&
+                                    Array.isArray(item.MediaSources)
+                                ) {
+                                    for (const source of item.MediaSources) {
+                                        if (
+                                            source.MediaStreams &&
+                                            Array.isArray(source.MediaStreams)
+                                        ) {
+                                            videoStream = source.MediaStreams.find(
+                                                stream => stream.Type === 'Video'
+                                            );
+                                            if (videoStream) break; // Use first video stream found
+                                        }
                                     }
                                 }
-                            }
 
-                            // Process the video stream if found
-                            if (videoStream && videoStream.Height) {
-                                const quality = qualityFromSize(
-                                    videoStream.Width,
-                                    videoStream.Height
-                                );
+                                // Process the video stream if found
+                                if (videoStream && videoStream.Height) {
+                                    const quality = qualityFromSize(
+                                        videoStream.Width,
+                                        videoStream.Height
+                                    );
 
-                                libraryQualities.set(
-                                    quality,
-                                    (libraryQualities.get(quality) || 0) + 1
-                                );
-                            }
-                        });
+                                    libraryQualities.set(
+                                        quality,
+                                        (libraryQualities.get(quality) || 0) + 1
+                                    );
+                                }
+                            });
+                        }
                     }
                 } catch (error) {
                     this.warnThrottled(
@@ -976,7 +854,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                     return a.quality.localeCompare(b.quality);
                 });
 
-            return { qualities: result, partial };
+            return { qualities: result, partial: false };
         } catch (error) {
             throw new Error(`Failed to fetch qualities with counts: ${error.message}`);
         }

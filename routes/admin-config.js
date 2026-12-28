@@ -9,6 +9,7 @@ const fs = require('fs');
 const deepMerge = require('../utils/deep-merge');
 const fileLocks = require('../utils/fileLocks');
 const { findPortProblem } = require('../utils/portCheck');
+const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -106,6 +107,25 @@ function restoreStoredSecrets(nextConfig, existingConfig) {
     }
 }
 
+// Settings that decide which titles are in the playlist
+const MEDIA_CONFIG_KEYS = [
+    'mediaServers',
+    'libraryLimits',
+    'tmdbSource',
+    'streamingSources',
+    'localDirectory',
+    'rottenTomatoesMinimumScore',
+];
+
+/** Whether a save changes which titles are shown, or how to reach the servers that have them */
+function changesMedia(before, after, env = {}) {
+    if (MEDIA_CONFIG_KEYS.some(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
+        return true;
+    }
+    const secrets = (after.mediaServers || []).flatMap(s => [s?.tokenEnvVar, s?.passwordEnvVar]);
+    return ['TMDB_API_KEY', ...secrets].some(key => key && key in env);
+}
+
 // Cache for RomM platform counts (30 minute TTL)
 const rommPlatformCache = new Map();
 const ROMM_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
@@ -131,6 +151,7 @@ module.exports = function createAdminConfigRouter({
     writeEnvFile,
     restartPM2ForEnvUpdate,
     schedulePlaylistBackgroundRefresh,
+    refreshMedia,
     wsHub,
     cacheManager,
     apiCache,
@@ -304,7 +325,31 @@ module.exports = function createAdminConfigRouter({
      *                 description: Environment variables to update
      *     responses:
      *       200:
-     *         description: Configuration saved successfully
+     *         description: >
+     *           Configuration saved successfully. `mediaRefreshing` is true when the change affects
+     *           which titles are shown: the playlist is then being refreshed. GET
+     *           /api/admin/refresh-media tells when it is ready; POST waits for it.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                 message:
+     *                   type: string
+     *                 modeChanged:
+     *                   type: boolean
+     *                 targetMode:
+     *                   type: string
+     *                 restartRequired:
+     *                   type: boolean
+     *                 restartReasons:
+     *                   type: array
+     *                   items:
+     *                     type: string
+     *                 mediaRefreshing:
+     *                   type: boolean
      *       400:
      *         description: Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved.
      *       401:
@@ -636,6 +681,12 @@ module.exports = function createAdminConfigRouter({
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
             }
 
+            // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has
+            // to wait for it; refreshes report their own failures.
+            const mediaRefreshing =
+                Boolean(refreshMedia) && changesMedia(existingConfig, mergedConfig, sanitizedEnv);
+            if (mediaRefreshing) Promise.resolve(refreshMedia()).catch(() => {});
+
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({
                 success: true,
@@ -644,6 +695,7 @@ module.exports = function createAdminConfigRouter({
                 targetMode: broadcastModeChange || undefined,
                 restartRequired: restartReasons.length > 0,
                 restartReasons,
+                mediaRefreshing,
             });
 
             // Restart PM2 after response if environment variables changed
@@ -992,6 +1044,16 @@ module.exports = function createAdminConfigRouter({
                 serverType: 'plex',
                 requestBody: req.body || {},
             });
+            const answer = (libraries, cached) => ({
+                success: true,
+                libraries,
+                cached,
+                missingLibraries: findMissingLibraries(
+                    config,
+                    { type: 'plex', hostname, port },
+                    libraries.map(library => library.name)
+                ),
+            });
 
             // Final validation: ensure we have all required connection details
             if (!hostname || !port || !token) {
@@ -1007,7 +1069,7 @@ module.exports = function createAdminConfigRouter({
             const cached = plexLibrariesCache.get(cacheKey);
             if (cached && Date.now() - cached.timestamp < PLEX_LIBRARIES_CACHE_TTL) {
                 if (isDebug) logger.debug('[Plex Libraries] Returning cached result');
-                return res.json({ success: true, libraries: cached.data, cached: true });
+                return res.json(answer(cached.data, true));
             }
 
             try {
@@ -1086,7 +1148,7 @@ module.exports = function createAdminConfigRouter({
                     timestamp: Date.now(),
                 });
 
-                res.json({ success: true, libraries, cached: false });
+                res.json(answer(libraries, false));
             } catch (error) {
                 if (isDebug) console.error('[Plex Lib Fetch] Failed:', error.message);
                 let userMessage = 'Could not fetch libraries. Please check the connection details.';
@@ -1679,6 +1741,9 @@ module.exports = function createAdminConfigRouter({
             }
         })
     );
+
+    // @ts-ignore - Custom method on router: forget the libraries of the servers
+    router.clearLibrariesCache = () => plexLibrariesCache.clear();
 
     return router;
 };

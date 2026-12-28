@@ -100,6 +100,10 @@ const getMediaQuerySchema = Joi.object({
         .optional(),
     // Optional count parameter for limiting results (used with music mode, games mode, and film cards mode)
     count: Joi.number().integer().min(1).max(1000).optional(),
+    // Every field of the items, also those that no page uses
+    full: Joi.alternatives()
+        .try(Joi.boolean(), Joi.string().valid('1', 'true', 'false', '0'), Joi.number().valid(0, 1))
+        .optional(),
     // Optional nocache flag to bypass cache
     nocache: Joi.alternatives()
         .try(Joi.boolean(), Joi.string().valid('1', 'true', 'false', '0'), Joi.number().valid(0, 1))
@@ -128,13 +132,13 @@ const imageQuerySchema = Joi.object({
 
 const mediaKeyParamSchema = Joi.object({
     key: Joi.string()
-        .pattern(/^[a-zA-Z0-9\-_ ]+$/)
-        .max(100)
+        // Server names are part of the key: any character but control characters
+        .pattern(/^[^\p{Cc}]+$/u)
+        .max(512)
         .required()
         .messages({
-            'string.pattern.base':
-                'Key must contain only alphanumeric characters, hyphens, underscores, and spaces',
-            'string.max': 'Key must not exceed 100 characters',
+            'string.pattern.base': 'Key must not contain control characters',
+            'string.max': 'Key must not exceed 512 characters',
             'any.required': 'Key parameter is required',
         }),
 });
@@ -359,8 +363,8 @@ function validateImageQuery(req, res, next) {
 }
 
 function validateMediaKeyParam(req, res, next) {
-    const sanitized = sanitizeInput(req.params || {});
-    const { error, value } = mediaKeyParamSchema.validate(sanitized, baseValidationOptions);
+    // Only compared with the keys of the playlist; cleaning would change a name such as Tom & Co
+    const { error, value } = mediaKeyParamSchema.validate(req.params || {}, baseValidationOptions);
 
     if (error) {
         return res.status(400).json({

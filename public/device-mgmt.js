@@ -1912,6 +1912,9 @@
                         } catch (_) {
                             /* ignore sync handler errors */
                         }
+                    } else if (msg.kind === 'media-updated') {
+                        // The server has a new playlist, e.g. after other libraries were chosen
+                        window.PosterramaCore?.refreshMediaSoon?.();
                     } else if (msg.kind === 'apply-settings' && msg.payload) {
                         // Apply partial settings live if a global applySettings is exposed
                         try {

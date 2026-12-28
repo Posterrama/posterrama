@@ -7,7 +7,7 @@ const { checkConfigRanges } = require('../../config/range-validation');
 const clone = value => JSON.parse(JSON.stringify(value));
 
 /** The real router with config.json and .env kept in memory */
-function setup(stored) {
+function setup(stored, deps = {}) {
     const state = { config: clone(stored), env: {} };
     class ApiError extends Error {
         constructor(statusCode, message) {
@@ -32,6 +32,7 @@ function setup(stored) {
             ApiError,
             asyncHandler: fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next),
             isAuthenticated: (req, res, next) => next(),
+            ...deps,
         })
     );
     app.use((error, req, res, _next) =>
@@ -123,4 +124,51 @@ test('deep merge does not reach the object prototype', () => {
         JSON.parse('{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":1}}}')
     );
     expect({}.polluted).toBeUndefined();
+});
+
+describe('a save that changes which titles are shown', () => {
+    const server = {
+        type: 'plex',
+        name: 'Home',
+        enabled: true,
+        hostname: 'plex.lan',
+        port: 32400,
+        tokenEnvVar: 'PLEX_TOKEN',
+        movieLibraryNames: ['Films'],
+    };
+    const stored = {
+        mediaServers: [server],
+        libraryLimits: { movies: 300, shows: 100 },
+        rottenTomatoesMinimumScore: 0,
+        clockWidget: true,
+    };
+    const save = async (change, env) => {
+        const refreshMedia = jest.fn(() => new Promise(() => {}));
+        const app = setup(stored, { refreshMedia });
+        const { body, status } = await app.save({ ...stored, ...change }, env);
+        expect(status).toBe(200);
+        expect(refreshMedia).toHaveBeenCalledTimes(body.mediaRefreshing ? 1 : 0);
+        return body.mediaRefreshing;
+    };
+
+    test.each([
+        ['another library', { mediaServers: [{ ...server, movieLibraryNames: ['Kids'] }] }],
+        ['a limit', { libraryLimits: { movies: 500, shows: 100 } }],
+        ['a minimum score', { rottenTomatoesMinimumScore: 60 }],
+        ['a source', { tmdbSource: { enabled: true, category: 'popular' } }],
+        ['streaming', { streamingSources: [{ enabled: true, category: 'streaming_hbo' }] }],
+        ['a folder', { localDirectory: { enabled: true } }],
+    ])('%s: refreshes at once, without waiting for it', async (_name, change) => {
+        expect(await save(change)).toBe(true);
+    });
+
+    test('so does a new token', async () => {
+        expect(await save({}, { PLEX_TOKEN: 'new' })).toBe(true);
+        expect(await save({}, { DEBUG: 'true' })).toBe(false);
+    });
+
+    test('looks do not', async () => {
+        expect(await save({})).toBe(false);
+        expect(await save({ clockWidget: false, wallartMode: { enabled: true } })).toBe(false);
+    });
 });

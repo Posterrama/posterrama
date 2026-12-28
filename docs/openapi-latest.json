@@ -1421,6 +1421,13 @@
                         "items": {
                             "$ref": "#/components/schemas/PlexLibrary"
                         }
+                    },
+                    "missingLibraries": {
+                        "type": "array",
+                        "description": "Chosen libraries that the server no longer has.",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingLibrary"
+                        }
                     }
                 },
                 "example": {
@@ -1629,23 +1636,123 @@
                     "message": "API key generated successfully. Store this securely - it will not be shown again."
                 }
             },
-            "RefreshMediaResponse": {
+            "MissingLibrary": {
+                "type": "object",
+                "description": "A library that is chosen in the settings but that was renamed or removed on the server.",
+                "properties": {
+                    "server": {
+                        "type": "string",
+                        "example": "Home"
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "plex"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Old films"
+                    }
+                }
+            },
+            "MediaPlaylistState": {
                 "type": "object",
                 "properties": {
-                    "success": {
+                    "refreshing": {
                         "type": "boolean",
-                        "example": true
-                    },
-                    "message": {
-                        "type": "string",
-                        "example": "Media playlist successfully refreshed. 150 items found."
+                        "description": "Whether the playlist is being refreshed right now."
                     },
                     "itemCount": {
                         "type": "integer",
-                        "example": 150,
-                        "description": "Number of media items found after refresh."
+                        "description": "Titles in the playlist.",
+                        "example": 350
+                    },
+                    "lastRefresh": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "When the playlist was last filled (epoch ms)."
+                    },
+                    "failedSources": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Sources that did not answer. Absent when all did."
+                    },
+                    "missingLibraries": {
+                        "type": "array",
+                        "description": "Chosen libraries that the server no longer has.",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingLibrary"
+                        }
+                    },
+                    "libraryCounts": {
+                        "type": "array",
+                        "description": "Per Plex or Jellyfin server: titles that pass the filters (available) and titles in the playlist (used).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "server": {
+                                    "type": "string",
+                                    "example": "Home"
+                                },
+                                "type": {
+                                    "type": "string",
+                                    "example": "plex"
+                                },
+                                "movies": {
+                                    "type": "object",
+                                    "properties": {
+                                        "available": {
+                                            "type": "integer",
+                                            "example": 925
+                                        },
+                                        "used": {
+                                            "type": "integer",
+                                            "example": 300
+                                        }
+                                    }
+                                },
+                                "shows": {
+                                    "type": "object",
+                                    "properties": {
+                                        "available": {
+                                            "type": "integer",
+                                            "example": 80
+                                        },
+                                        "used": {
+                                            "type": "integer",
+                                            "example": 80
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                },
+                }
+            },
+            "RefreshMediaResponse": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/MediaPlaylistState"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "success": {
+                                "type": "boolean",
+                                "example": true
+                            },
+                            "message": {
+                                "type": "string",
+                                "example": "Media playlist successfully refreshed. 150 items found."
+                            },
+                            "cacheCleared": {
+                                "type": "integer",
+                                "description": "Cached answers that were dropped."
+                            }
+                        }
+                    }
+                ],
                 "example": {
                     "success": true,
                     "message": "Media playlist successfully refreshed. 150 items found.",
@@ -3846,6 +3953,13 @@
                                                     }
                                                 }
                                             }
+                                        },
+                                        "missingLibraries": {
+                                            "type": "array",
+                                            "description": "Chosen libraries that the server no longer has",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MissingLibrary"
+                                            }
                                         }
                                     }
                                 },
@@ -5334,9 +5448,64 @@
             }
         },
         "/api/admin/refresh-media": {
+            "get": {
+                "summary": "State of the media playlist",
+                "description": "Tells whether the playlist is being refreshed and what the last refresh gave: failed sources, chosen libraries that no longer exist, and per server how many titles pass the filters (available) and how many of those are in the playlist (used).\n",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The state of the playlist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MediaPlaylistState"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "summary": "Force an immediate refresh of the media playlist",
-                "description": "Manually starts the process to fetch media from all configured servers. This is an asynchronous operation. The API responds when the refresh is complete. This endpoint is secured and requires an active admin session.\n",
+                "description": "Manually starts the process to fetch media from all configured servers, or joins the refresh that is already running. The API responds when the refresh is complete. This endpoint is secured and requires an active admin session.\n",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -6847,7 +7016,44 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Configuration saved successfully"
+                        "description": "Configuration saved successfully. `mediaRefreshing` is true when the change affects which titles are shown: the playlist is then being refreshed. GET /api/admin/refresh-media tells when it is ready; POST waits for it.\n",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "modeChanged": {
+                                            "type": "boolean"
+                                        },
+                                        "targetMode": {
+                                            "type": "string"
+                                        },
+                                        "restartRequired": {
+                                            "type": "boolean"
+                                        },
+                                        "restartReasons": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "mediaRefreshing": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "description": "Invalid request body, or a port that cannot be used (code port_unusable, with the setting in field). Nothing is saved."
@@ -14051,7 +14257,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of albums from random artists"
+                        "description": "Array of albums from random artists. Each has title, year, posterUrl, artist, artistPhoto and, when known, artistGenres and artistStyles. The same selection is returned for five minutes.\n"
                     }
                 },
                 "security": []

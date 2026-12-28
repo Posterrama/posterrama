@@ -93,17 +93,20 @@ describe('GET /api/media/lookup', () => {
         expect(res.body).toEqual({ result: null });
     });
 
-    it('returns a minimal media object when found', async () => {
+    it('returns the whole item when found, with its background', async () => {
         const app = createTestApp({
             playlistItems: [
                 {
                     key: 'plex-123',
-                    title: 'Inception',
+                    title: 'Paper Lantern',
                     year: 2010,
                     type: 'movie',
                     source: 'plex',
                     posterUrl: '/poster.jpg',
-                    backdropUrl: '/backdrop.jpg',
+                    backgroundUrl: '/background.jpg',
+                    overview: 'A dream',
+                    cast: [{ name: 'Ada Invented' }],
+                    subtitles: [{ language: 'nl' }],
                 },
             ],
         });
@@ -116,12 +119,16 @@ describe('GET /api/media/lookup', () => {
         expect(res.body).toEqual({
             result: {
                 key: 'plex-123',
-                title: 'Inception',
+                title: 'Paper Lantern',
                 year: 2010,
                 type: 'movie',
                 source: 'plex',
                 posterUrl: '/poster.jpg',
-                backdropUrl: '/backdrop.jpg',
+                backgroundUrl: '/background.jpg',
+                backdropUrl: '/background.jpg',
+                overview: 'A dream',
+                cast: [{ name: 'Ada Invented' }],
+                subtitles: [{ language: 'nl' }],
             },
         });
     });
