@@ -1289,3 +1289,49 @@
         grid-column: 1 / -1;
     }
 }
+
+/* Chosen, but the server does not have it any more */
+.chip.gone {
+    max-width: 100%;
+    padding-block: 4px;
+    border-style: dashed;
+    border-color: var(--warn);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.chip.gone .icon {
+    flex: none;
+}
+
+/* Only there for the keyboard: past the menu, to the page */
+.skip {
+    position: fixed;
+    z-index: 100;
+    top: 8px;
+    left: 8px;
+    padding: 12px 18px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--bg);
+}
+
+.skip:not(:focus) {
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+}
+
+/* Three buttons leave no room for the words next to them */
+@media (width <= 720px) {
+    .row:has(> .btn ~ .btn ~ .btn) {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .row:has(> .btn ~ .btn ~ .btn) > .what {
+        flex: 1 1 100%;
+    }
+}

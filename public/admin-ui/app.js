@@ -32,8 +32,9 @@ const OLD = {
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 const items = new Map();
-let current;
-let here = ''; // { page, view }
+let current; // { page, view }
+let here = '';
+let naming; // the page that is open or being opened
 let turn = 0;
 
 const app = {
@@ -41,6 +42,12 @@ const app = {
     go(path) {
         if (`#${path}` === location.hash) route();
         else location.hash = path;
+    },
+    /** The name of this tab in the browser: the part of the page first, as that tells tabs apart */
+    title(page, part) {
+        if (page !== naming) return;
+        const { label } = PAGES.find(one => one.id === page);
+        document.title = [part, label, 'Posterrama'].filter(Boolean).join(' · ');
     },
     /** A small number next to a page, such as changes that are not saved */
     badge(id, count, title = '') {
@@ -150,7 +157,8 @@ async function route() {
         else link.removeAttribute('aria-current');
     }
     const page = PAGES.find(one => one.id === id);
-    document.title = `${page.label} · Posterrama`;
+    naming = id;
+    app.title(id);
     const wait = setTimeout(() => fill(main, loading()), 200);
     try {
         const module = await page.load();
@@ -198,6 +206,13 @@ window.addEventListener('keydown', event => {
         event.preventDefault();
         openSearch(app);
     }
+});
+
+// Not a real jump: the part after # in the address is the page
+document.querySelector('.skip').addEventListener('click', event => {
+    event.preventDefault();
+    main.focus();
+    main.scrollIntoView();
 });
 
 buildNav();
