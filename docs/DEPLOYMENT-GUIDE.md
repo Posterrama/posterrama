@@ -80,9 +80,9 @@ git push origin main
 grep NODE_ENV .env
 # Should show: NODE_ENV=production
 
-# 2. Get the latest version. "git pull" stops when an update from the admin panel has replaced files;
+# 2. Get the latest release. "git pull" stops when an update from the admin panel has replaced files;
 #    this does not. It undoes changes to the code, and leaves settings and media alone.
-git fetch origin && git reset --hard origin/main
+git fetch --tags origin && git checkout --force $(git describe --tags --abbrev=0 --match 'v*' origin/main)
 npm install
 
 # 3. Restart server
@@ -123,7 +123,7 @@ jobs:
               run: |
                   ssh user@server << 'EOF'
                   cd /var/www/posterrama
-                  git fetch origin && git reset --hard origin/main
+                  git fetch origin && git checkout --force origin/main
                   npm install
                   pm2 delete posterrama
                   pm2 start ecosystem.config.js
@@ -133,12 +133,18 @@ jobs:
 
 ### Scenario 4: Updating by Hand
 
-**Run the installer again.** It keeps your settings and media, upgrades Node.js when that is needed, and
-works after an update from the admin panel, also a failed one:
+**Run the installer again.** It goes to the latest release, keeps your settings and media, upgrades
+Node.js when that is needed, and works after an update from the admin panel, also a failed one:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | sudo bash
 ```
+
+- When GitHub cannot be reached it stops, and Posterrama keeps running as it was.
+- Installers up to 4.6.1 took the newest code instead of the latest release. A machine with something newer
+  than the latest release keeps it, and joins in again at the next release.
+- Changes that you made in the program itself are replaced. The installer keeps them in a git branch and
+  tells you its name, such as `before-v4.6.1-20270101-120000`.
 
 **A specific version, or an installation without git:**
 
@@ -157,6 +163,61 @@ This script:
 Versions of this script up to 4.5 restarted the PM2 of root, which could start a second Posterrama.
 When `sudo pm2 list` shows one and `sudo -u posterrama pm2 list` does too, remove the first:
 `sudo pm2 delete posterrama && sudo pm2 save`.
+
+---
+
+## Docker
+
+The image is `ghcr.io/posterrama/posterrama`, for 64-bit Intel and AMD (`amd64`) and 64-bit ARM (`arm64`).
+That of a new release appears some minutes after the release itself, and all of them are
+[on GitHub](https://github.com/Posterrama/posterrama/pkgs/container/posterrama). The [README](../README.md#docker) has a
+`docker-compose.yml` to start with. Run these commands in the folder with that file.
+
+**Update:**
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+**Choose how far updates go**, with the last part of the line `image:`
+
+| Image                                  | Gets                       |
+| -------------------------------------- | -------------------------- |
+| `ghcr.io/posterrama/posterrama:latest` | Every new release          |
+| `ghcr.io/posterrama/posterrama:4`      | Every release of version 4 |
+| `ghcr.io/posterrama/posterrama:4.6`    | Only small fixes for 4.6   |
+| `ghcr.io/posterrama/posterrama:4.6.1`  | Always this version        |
+
+**Go back:** name the older version there, and run `docker compose up -d`. Your settings stay as they are.
+An older version may not know settings that came later, so keep a copy of the data first:
+
+```bash
+docker compose cp posterrama:/data ./posterrama-copy
+```
+
+**From an image that you built yourself:** stay in the same folder, because Docker names the volume with
+your data after it. In `docker-compose.yml`, replace `build: .` and `image: posterrama` by
+`image: ghcr.io/posterrama/posterrama:latest`, and leave the rest as it is. Then run the two commands for an
+update. Your settings, screens and media are still there.
+
+**Build it yourself:**
+
+```bash
+git clone https://github.com/Posterrama/posterrama.git
+cd posterrama
+git checkout $(git describe --tags --abbrev=0 --match 'v*')   # the latest release
+cp docker-compose.example.yml docker-compose.yml
+```
+
+In `docker-compose.yml`, put a `#` before the line `image:` and remove the one before `build: .`. Then run
+`docker compose up -d --build`. To update:
+
+```bash
+git fetch --tags origin
+git checkout $(git describe --tags --abbrev=0 --match 'v*' origin/main)
+docker compose up -d --build
+```
 
 ---
 
