@@ -24,8 +24,8 @@
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=9" />
-        <script type="module" src="main.js?v=5"></script>
+        <link rel="stylesheet" href="style.css?v=10" />
+        <script type="module" src="main.js?v=6"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -238,33 +238,25 @@
                     </p>
                 </section>
 
-                <section class="evening" id="film-night" data-step="day" aria-labelledby="evening-title">
-                    <div class="evening-copy">
-                        <h2 id="evening-title">Make tonight a film night</h2>
-                        <p>
-                            Pick a film and a time. Your screens do the rest, and follow what is really
-                            playing: start late or pause for popcorn, and they wait for you.
-                        </p>
-                        <ol>
-                            <li><button type="button" value="day"><time>19:00</time><b>As always</b><span>Your screens show what they always show.</span></button></li>
-                            <li><button type="button" value="coming"><time>20:00</time><b>Coming soon</b><span>First what you are waiting for, from Radarr and Sonarr.</span></button></li>
-                            <li><button type="button" value="before"><time>20:20</time><b>Tonight</b><span>The trailer of your film, or its poster.</span></button></li>
-                            <li><button type="button" value="film"><time>20:30</time><b>Now showing</b><span>Press play on Plex or Jellyfin, and the screens know.</span></button></li>
-                            <li><button type="button" value="paused"><time>21:25</time><b>Intermission</b><span>You pause, and the curtain closes. Time for popcorn.</span></button></li>
-                            <li><button type="button" value="after"><time>22:30</time><b>From our collection</b><span>Something for next time, from your own library.</span></button></li>
-                            <li><button type="button" value="night"><time>00:30</time><b>Lights out</b><span>Dark until the morning. Then everything is as it was.</span></button></li>
-                        </ol>
-                    </div>
-                    <div class="foyer">
-                        <div class="foyer-screen" role="img" aria-label="A portrait screen on a wall">
-                            <img src="img/night/day.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="day" />
-                            <img src="img/night/coming.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="coming" />
-                            <img src="img/night/before.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="before" />
-                            <img src="img/night/film.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="film" />
-                            <img src="img/night/paused.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="paused" />
-                            <img src="img/night/after.webp?v=3" width="720" height="1280" loading="lazy" decoding="async" alt="" data-step="after" />
+                <section class="night-out" id="film-night" aria-labelledby="ticket-title">
+                    <div class="ticket">
+                        <div class="ticket-main">
+                            <h2 id="ticket-title">Make tonight a&nbsp;film night</h2>
+                            <p>
+                                Pick a film and a time. Your screens build up to it, and wait for you
+                                when you pause for popcorn.
+                            </p>
                         </div>
-                        <svg class="seats" viewBox="0 0 1240 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M-60 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM92 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM244 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM396 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM548 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM700 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM852 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM1004 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150zM1156 150V62q0-46 44-50q30-4 60 0q44 4 44 50V150z" /></svg>
+                        <div class="ticket-stub">
+                            <h3>Orbit Nine</h3>
+                            <dl>
+                                <div><dt>Coming soon</dt><dd>20:00</dd></div>
+                                <div><dt>Film</dt><dd>20:30</dd></div>
+                                <div><dt>Intermission</dt><dd>When you pause</dd></div>
+                                <div><dt>Lights out</dt><dd>00:30</dd></div>
+                            </dl>
+                            <p>Row 1, your own sofa</p>
+                        </div>
                     </div>
                 </section>
 
