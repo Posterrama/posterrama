@@ -77,6 +77,78 @@ test('without offline screens it says so and leaves what was chosen', async () =
     expect(document.querySelector('.toasts').textContent).toContain('No screen is offline');
 });
 
+describe('screens by place', () => {
+    const house = [
+        screen('Hall', { location: 'Downstairs' }),
+        screen('Kitchen', { location: 'downstairs ' }),
+        screen('Bedroom', { location: 'Attic', status: 'offline' }),
+        screen('Tablet'),
+    ];
+    const places = () =>
+        [...root().querySelectorAll('.place')].map(one => [
+            one.querySelector('h2').textContent,
+            ...[...one.querySelectorAll('.screen b')].map(name => name.textContent),
+        ]);
+    afterEach(() => localStorage.clear());
+
+    test('a few screens hang beside each other, until somebody asks for it', async () => {
+        await open(house);
+        expect(places()).toEqual([]);
+        await menu('Group by place');
+        expect(places()).toEqual([
+            ['Attic', 'Bedroom'],
+            ['Downstairs', 'Hall', 'Kitchen'],
+            ['Without a place', 'Tablet'],
+        ]);
+        expect(root().querySelector('.place header').textContent).toContain('one offline');
+        await menu('Not by place');
+        expect(places()).toEqual([]);
+        expect(root().querySelectorAll('.wall > .screen')).toHaveLength(4);
+    });
+
+    test('many screens hang by place by themselves, and a choice is remembered', async () => {
+        const many = Array.from({ length: 9 }, (_, i) =>
+            screen(`Screen ${i + 1}`, { location: i % 2 ? 'Bar' : 'Hall' })
+        );
+        await open(many);
+        expect(places().map(([name, ...screens]) => [name, screens.length])).toEqual([
+            ['Bar', 4],
+            ['Hall', 5],
+        ]);
+        await menu('Not by place');
+        expect(places()).toEqual([]);
+        expect(localStorage.getItem('posterrama-screens-by-place')).toBe('no');
+    });
+
+    test('all screens of a place are chosen at once', async () => {
+        await open(house);
+        await menu('Group by place');
+        root().querySelector('[aria-label="Choose all screens: Downstairs"]').click();
+        await flush();
+        expect(root().querySelector('.control h2').textContent).toBe('2 screens');
+        expect(root().querySelector('.control p').textContent).toContain('Hall, Kitchen');
+        // Nothing to choose at once with a single screen
+        expect(root().querySelector('[aria-label="Choose all screens: Attic"]').hidden).toBe(true);
+    });
+
+    test('a search leaves out the places without a result', async () => {
+        await open(house);
+        await menu('Group by place');
+        const search = root().querySelector('[aria-label="Search a screen"]');
+        search.value = 'hall';
+        search.dispatchEvent(new Event('input'));
+        await flush();
+        expect(places()).toEqual([['Downstairs', 'Hall']]);
+    });
+
+    test('is not offered when all screens are in one place', async () => {
+        await open([screen('Hall', { location: 'Home' }), screen('Bar')]);
+        root().querySelector('.head [aria-label="More"]').click();
+        await flush();
+        expect(document.querySelector('.menu').textContent).not.toContain('by place');
+    });
+});
+
 describe('a screen whose last picture is gone', () => {
     const image = path => `/image?server=Den&path=${path}`;
     const frame = () => root().querySelector('.screen .pic');

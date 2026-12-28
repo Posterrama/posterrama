@@ -37,6 +37,25 @@ const sizeOf = screen => {
           : [1920, 1080];
 };
 
+/* Whether the screens hang together by place. Without a choice: only when there are many. */
+const BY_PLACE = 'posterrama-screens-by-place';
+const MANY = 9;
+const placeOf = screen => String(screen.location || '').trim();
+/** Places that differ only in capitals are the same place */
+const keyOf = screen => placeOf(screen).toLowerCase();
+const placesOf = screens => new Set(screens.map(keyOf).filter(Boolean));
+
+function isByPlace(screens) {
+    if (placesOf(screens).size < 2) return false;
+    let chosen = null;
+    try {
+        chosen = localStorage.getItem(BY_PLACE);
+    } catch (_) {
+        /* no storage: as without a choice */
+    }
+    return chosen ? chosen === 'yes' : screens.length >= MANY;
+}
+
 /** In the place of a picture: a dark screen that says why there is none */
 const empty = (sign, text) =>
     h('div', { class: 'pic off' }, icon(sign), text && h('span', {}, text));
@@ -240,6 +259,19 @@ export async function show(root, app, path) {
                 ),
         })),
         'line',
+        placesOf(keep.screens).size > 1 && {
+            label: isByPlace(keep.screens) ? 'Not by place' : 'Group by place',
+            icon: 'screens',
+            run: () => {
+                const next = isByPlace(keep.screens) ? 'no' : 'yes';
+                try {
+                    localStorage.setItem(BY_PLACE, next);
+                } catch (_) {
+                    throw new Error('This browser does not remember choices');
+                }
+                draw();
+            },
+        },
         { label: 'Film night', icon: 'film', run: () => app.go('screens/film-night') },
         { label: 'Profiles', icon: 'look', run: () => app.go('screens/profiles') },
         {
@@ -306,6 +338,57 @@ export async function show(root, app, path) {
             fill(node.parts.frame, picture(screen, keep.library, defaults));
         }
         return node;
+    };
+
+    /** Put these in it, and leave everything alone when they are there already */
+    const hang = (parent, nodes) => {
+        if (
+            nodes.length !== parent.children.length ||
+            nodes.some((node, i) => node !== parent.children[i])
+        )
+            fill(parent, nodes);
+    };
+
+    /* ---- Places: a heading, and the screens that hang there ---- */
+    const places = new Map();
+    const place = (key, screens) => {
+        let node = places.get(key);
+        if (!node) {
+            const name = h('h2');
+            const state = h('span', { class: 'soft' });
+            const all = button('Choose all', { plain: true, onClick: () => node.choose() });
+            const row = h('div', { class: 'row' });
+            node = h('section', { class: 'place' }, h('header', {}, name, state, all), row);
+            node.parts = { name, state, all, row };
+            places.set(key, node);
+        }
+        const { name, state, all, row } = node.parts;
+        const text = placeOf(screens[0]) || 'Without a place';
+        name.textContent = text;
+        node.setAttribute('aria-label', text);
+        state.textContent = tools.summary(screens);
+        all.hidden = screens.length < 2;
+        all.setAttribute('aria-label', `Choose all screens: ${text}`);
+        node.choose = () => {
+            keep.several = true;
+            keep.chosen = screens.map(one => one.id);
+            draw();
+        };
+        hang(row, screens.map(tile));
+        return node;
+    };
+
+    /** The screens by place, in the order of the alphabet; those without one come last */
+    const byPlace = shown => {
+        const groups = new Map();
+        for (const screen of shown) {
+            const key = keyOf(screen);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(screen);
+        }
+        return [...groups]
+            .sort(([a], [b]) => !a - !b || a.localeCompare(b, 'en', { numeric: true }))
+            .map(([key, screens]) => place(key, screens));
     };
 
     /* ---- Operating the chosen ones ---- */
@@ -662,7 +745,7 @@ export async function show(root, app, path) {
                     .includes(query)
         );
         title.textContent = tools.summary(all);
-        search.hidden = all.length < 9 && !keep.query;
+        search.hidden = all.length < MANY && !keep.query;
         several.hidden = all.length < 2;
         several.setLabel(keep.several ? 'Choose one' : 'Choose several');
         more.hidden = !all.length;
@@ -676,7 +759,8 @@ export async function show(root, app, path) {
             }
         wall.classList.toggle('few', shown.length <= 3);
         wall.classList.toggle('lots', shown.length > 12);
-        const nodes = shown.map(tile);
+        const isGrouped = !!shown.length && isByPlace(all);
+        wall.classList.toggle('by-place', isGrouped);
         if (!all.length)
             fill(
                 wall,
@@ -702,13 +786,9 @@ export async function show(root, app, path) {
                     )
                 )
             );
-        else if (!nodes.length)
+        else if (!shown.length)
             fill(wall, h('p', { class: 'soft' }, `No screen matches “${keep.query}”.`));
-        else if (
-            nodes.length !== wall.children.length ||
-            nodes.some((node, i) => node !== wall.children[i])
-        )
-            fill(wall, nodes);
+        else hang(wall, isGrouped ? byPlace(shown) : shown.map(tile));
         drawPanel();
     }
 

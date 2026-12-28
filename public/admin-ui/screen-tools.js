@@ -263,7 +263,7 @@ export const rename = screen =>
                     value: screen.location || '',
                     placeholder: 'Living room',
                 }),
-                'Only to recognise it.'
+                'Such as a room or a floor. Screens with the same place can hang together on this page.'
             ),
         ],
         submit: form =>
@@ -373,7 +373,7 @@ export async function add(scanned) {
                     maxlength: 60,
                     placeholder: 'Living room',
                 }),
-                'Only to recognise it. You can leave it empty.'
+                'Such as a room or a floor. You can leave it empty.'
             ),
         ],
         submit: async form => {
