@@ -9,12 +9,19 @@ const swaggerJSDoc = require('swagger-jsdoc');
 const fs = require('fs');
 const path = require('path');
 
-function routeFiles() {
-    return fs
+// The documentation starts with these, in this order; the other files in routes/ follow by name
+const FIRST = ['./routes/api-v1.js', './routes/prometheus.js', './server.js'];
+
+function documentedFiles() {
+    const routes = fs
         .readdirSync(path.join(__dirname, 'routes'), { recursive: true })
         .map(file => path.join(__dirname, 'routes', String(file)))
         .filter(file => file.endsWith('.js'))
         .sort((a, b) => a.localeCompare(b, 'en'));
+    const first = FIRST.map(file =>
+        file.startsWith('./routes/') ? path.join(__dirname, file) : file
+    );
+    return [...first, ...routes.filter(file => !first.includes(file))];
 }
 
 // Function to generate swagger spec with current package.json version and optional dynamic server URL
@@ -2006,7 +2013,7 @@ function generateSwaggerSpec(req = null) {
         },
         // Listed in a fixed order: a pattern gives the files in the order of the file system, and
         // the generated documentation would differ per computer
-        apis: ['./server.js', ...routeFiles(), './test-support/test-endpoints.js'],
+        apis: [...documentedFiles(), './test-support/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);
