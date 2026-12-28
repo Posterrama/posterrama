@@ -3572,10 +3572,11 @@
     async function loadCinemaConfig() {
         try {
             // Use Core.fetchConfig() to include device identity headers for profile settings
-            const useCore = !!(window.PosterramaCore && window.PosterramaCore.fetchConfig);
+            const core = window.PosterramaCore;
             let data;
-            if (useCore) {
-                data = await window.PosterramaCore.fetchConfig();
+            if (core && core.fetchConfig) {
+                // Starting with the default settings would show something else than was chosen
+                data = await core.waitForServer(() => core.fetchConfig());
             } else {
                 const response = await fetch(`/get-config?nocache=1&_t=${Date.now()}`, {
                     cache: 'no-store',

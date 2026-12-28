@@ -281,6 +281,7 @@ export async function loadPromoOverlayIfEnabled() {
             window.PosterramaCore.loadPromoOverlay(cfg);
         }
     } catch (e) {
-        // Silently ignore promo overlay errors
+        // No answer: look again later
+        setTimeout(loadPromoOverlayIfEnabled, 30000);
     }
 }

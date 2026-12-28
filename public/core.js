@@ -41,6 +41,92 @@
         return resp.json();
     };
 
+    // ----- Waiting for the server -----
+    const WAITING_TEXT = 'Waiting for Posterrama';
+    let waitingText = WAITING_TEXT;
+    let waiting = 0;
+
+    // One quiet line at the bottom of the screen, for as long as something is waiting
+    function showWaiting() {
+        document.body.classList.toggle('is-waiting', waiting > 0);
+        let line = document.getElementById('posterrama-waiting');
+        if (!waiting) return line && line.remove();
+        if (!line) {
+            line = document.createElement('div');
+            line.id = 'posterrama-waiting';
+            line.setAttribute('role', 'status');
+            line.style.cssText =
+                'position:fixed;left:0;right:0;bottom:6vh;z-index:9000;padding:0 5vw;' +
+                'text-align:center;pointer-events:none;color:rgba(255,255,255,.5);' +
+                'font:500 max(16px,2.2vmin)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+            document.body.appendChild(line);
+        }
+        if (line.textContent !== waitingText) line.textContent = waitingText;
+    }
+
+    // Resolves when the time is over, or earlier when the network returns
+    function pause(ms) {
+        return new Promise(resolve => {
+            const done = () => {
+                clearTimeout(timer);
+                window.removeEventListener('online', done);
+                resolve(null);
+            };
+            const timer = setTimeout(done, ms);
+            window.addEventListener('online', done);
+        });
+    }
+
+    /**
+     * Repeat `attempt` until the server gives an answer. A display has nobody to reload it, so
+     * this never gives up. Says that it is waiting after ten seconds.
+     * @param {() => Promise<any>} attempt - Resolves to null or fails when there is no answer yet
+     */
+    Core.waitForServer = async function waitForServer(attempt) {
+        let shown = false;
+        const show = () => {
+            if (!shown) waiting++;
+            shown = true;
+            showWaiting();
+        };
+        const timer = setTimeout(show, 10000);
+        try {
+            for (let i = 0; ; i++) {
+                waitingText = WAITING_TEXT;
+                // A connection to a server that was switched off can hang for minutes
+                const answer = await Promise.race([
+                    Promise.resolve()
+                        .then(attempt)
+                        .catch(() => null),
+                    pause(Math.min(30000 * Math.pow(2, i), 300000)),
+                ]);
+                if (answer !== null && answer !== undefined) return answer;
+                if (shown) showWaiting();
+                await pause(Math.min(1000 * Math.pow(2, i), 15000) * (0.8 + 0.4 * Math.random()));
+            }
+        } finally {
+            clearTimeout(timer);
+            if (shown) waiting--;
+            showWaiting();
+        }
+    };
+
+    /**
+     * The media in an answer of the server: a list, which can be empty. Or null when the answer
+     * says nothing about the library, as it is still being read or something else is wrong.
+     * @param {Response} res
+     */
+    Core.readMedia = async function readMedia(res) {
+        const data = await res.json().catch(() => null);
+        if (res.status === 202) waitingText = 'Your library is being read. This takes a moment.';
+        // The server itself is fine, but could not reach the library
+        if (data && data.status === 'failed') return [];
+        if ([202, 408, 429, 502, 503, 504].includes(res.status)) return null;
+        if (!res.ok) return [];
+        if (Array.isArray(data)) return data;
+        return data && Array.isArray(data.results) ? data.results : null;
+    };
+
     // Marks the body while somebody uses a mouse or touches the screen, so that buttons can stay
     // hidden on an unattended display
     Core.trackPointer = function trackPointer() {

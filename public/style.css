@@ -289,6 +289,11 @@ body {
     transform: translateY(0);
 }
 
+/* No empty frame while the display waits for the server */
+.is-waiting #info-container {
+    visibility: hidden;
+}
+
 #poster-wrapper {
     flex-shrink: 0;
     position: relative;

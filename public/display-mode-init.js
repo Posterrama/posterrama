@@ -12,7 +12,9 @@
 export async function initDevice() {
     try {
         if (window.PosterramaDevice && window.PosterramaDevice.init) {
-            const cfg = await window.PosterramaCore.fetchConfig();
+            const cfg = await window.PosterramaCore.waitForServer(() =>
+                window.PosterramaCore.fetchConfig()
+            );
             await window.PosterramaDevice.init(cfg || {}); // Await so setup overlay completes first
         }
     } catch (e) {
