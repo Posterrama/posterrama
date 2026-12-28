@@ -1,0 +1,132 @@
+/**
+ * A tiny Plex server with a made-up library: films, albums and a poster for each. Answers what
+ * Posterrama asks a real one, over HTTP.
+ */
+const http = require('http');
+const sharp = require('sharp');
+
+const FILMS = ['The Paper Moon Hotel', 'Seven Quiet Trains', 'A Lighthouse for Two'].map(
+    (title, index) => ({
+        ratingKey: String(101 + index),
+        key: `/library/metadata/${101 + index}`,
+        type: 'movie',
+        title,
+        year: 2001 + index,
+        summary: `${title} is a made-up film.`,
+        tagline: 'It never existed',
+        rating: 8.1,
+        duration: 6000000,
+        contentRating: 'PG',
+        thumb: `/library/metadata/${101 + index}/thumb/1`,
+        art: `/library/metadata/${101 + index}/art/1`,
+        addedAt: 1700000000 + index,
+        Genre: [{ tag: index ? 'Drama' : 'Comedy' }],
+        Media: [{ width: 3840, height: 2160, videoResolution: '4k', Part: [] }],
+    })
+);
+const ALBUMS = [
+    ['Songs for Empty Rooms', 'The Paper Boats', 'Rock'],
+    ['Slow Weather', 'Ada Quill Trio', 'Jazz'],
+    ['Copper Tides', 'The Paper Boats', 'Rock'],
+].map(([title, parentTitle, genre], index) => ({
+    ratingKey: String(201 + index),
+    key: `/library/metadata/${201 + index}/children`,
+    type: 'album',
+    title,
+    parentTitle,
+    parentKey: `/library/metadata/${301 + index}`,
+    parentRatingKey: String(301 + index),
+    year: 1990 + index,
+    userRating: 8,
+    thumb: `/library/metadata/${201 + index}/thumb/1`,
+    Genre: [{ tag: genre }],
+}));
+const SECTIONS = [
+    { key: '1', type: 'movie', title: 'Films', items: FILMS },
+    { key: '2', type: 'artist', title: 'Music', items: ALBUMS },
+];
+
+/** The plain colour of a poster, to recognise it in a picture of a page */
+const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
+
+/** Returns { server, env, url, asked, stop }: server is its entry for mediaServers, env its token */
+async function startFakePlex() {
+    const posters = {};
+    const poster = async (id, wide) => {
+        const create = {
+            width: wide ? 1280 : 400,
+            height: wide ? 720 : 600,
+            channels: /** @type {3} */ (3),
+            background: posterColor(id),
+        };
+        return (posters[`${id}${wide}`] ||= await sharp({ create }).jpeg().toBuffer());
+    };
+    const asked = [];
+    const listener = http.createServer(async (req, res) => {
+        const { pathname, searchParams } = new URL(String(req.url), 'http://plex');
+        asked.push(req.url);
+        const container = more => {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ MediaContainer: { machineIdentifier: 'made-up', ...more } }));
+        };
+        const picture = /(?:metadata\/(\d+)\/(thumb|art))/.exec(
+            searchParams.get('url') || pathname
+        );
+        if (picture) {
+            res.setHeader('content-type', 'image/jpeg');
+            return res.end(await poster(picture[1], picture[2] === 'art'));
+        }
+        const [, sectionKey, what] = /^\/library\/sections\/(\d+)\/(\w+)/.exec(pathname) || [];
+        const section = SECTIONS.find(one => one.key === sectionKey);
+        if (section && what === 'genre') {
+            const tags = [...new Set(section.items.map(item => item.Genre[0].tag))];
+            return container({
+                Directory: tags.map(tag => ({ key: tag, title: tag, type: 'genre' })),
+            });
+        }
+        if (section) {
+            const genre = searchParams.get('genre');
+            const all = section.items.filter(item => !genre || item.Genre[0].tag === genre);
+            const start = Number(searchParams.get('X-Plex-Container-Start')) || 0;
+            const size = Number(searchParams.get('X-Plex-Container-Size') || 1000);
+            const Metadata = all.slice(start, start + size);
+            return container({ size: Metadata.length, totalSize: all.length, Metadata });
+        }
+        if (pathname.startsWith('/library/sections'))
+            return container({
+                size: SECTIONS.length,
+                Directory: SECTIONS.map(({ items: _items, ...directory }) => directory),
+            });
+        if (pathname.startsWith('/library/metadata/')) {
+            const ids = pathname.split('/')[3].split(',');
+            const Metadata = [...FILMS, ...ALBUMS].filter(item => ids.includes(item.ratingKey));
+            return container({ size: Metadata.length, Metadata });
+        }
+        if (pathname === '/status/sessions') return container({ size: 0 });
+        return container({ friendlyName: 'Made-up Plex', ownerFeatures: '', version: '1.40.0' });
+    });
+    await new Promise(resolve => listener.listen(0, '127.0.0.1', () => resolve(undefined)));
+    const { port } = /** @type {import('net').AddressInfo} */ (listener.address());
+    return {
+        url: `http://127.0.0.1:${port}`,
+        asked,
+        server: {
+            name: 'Home',
+            type: 'plex',
+            enabled: true,
+            hostname: '127.0.0.1',
+            port,
+            tokenEnvVar: 'PLEX_TOKEN',
+            movieLibraryNames: ['Films'],
+            showLibraryNames: [],
+            musicLibraryNames: ['Music'],
+        },
+        env: { PLEX_TOKEN: 'made-up-plex-token' },
+        stop: () => {
+            listener.closeAllConnections();
+            return new Promise(resolve => listener.close(resolve));
+        },
+    };
+}
+
+module.exports = { ALBUMS, FILMS, posterColor, startFakePlex };

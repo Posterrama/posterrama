@@ -6933,7 +6933,7 @@ try {
 if (env.server.exposeInternalEndpoints) {
     try {
         // Lazy require only when needed
-        testRoutes = require('./__tests__/routes/test-endpoints');
+        testRoutes = require('./test-support/test-endpoints');
         app.use(testRoutes);
         logger.debug?.('[init] internal test routes mounted (EXPOSE_INTERNAL_ENDPOINTS)');
     } catch (e) {

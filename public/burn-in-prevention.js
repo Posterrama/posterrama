@@ -20,7 +20,7 @@
 
     const MODULE_NAME = 'BurnInPrevention';
 
-    // Default values for burn-in prevention (must match backend lib/burn-in-prevention.js)
+    // Default values for burn-in prevention
     const DEFAULTS = {
         pixelShift: {
             amount: 2, // pixels

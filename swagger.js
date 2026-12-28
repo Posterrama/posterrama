@@ -1963,7 +1963,7 @@ function generateSwaggerSpec(req = null) {
         },
         // Listed in a fixed order: a pattern gives the files in the order of the file system, and
         // the generated documentation would differ per computer
-        apis: ['./server.js', ...routeFiles(), './__tests__/routes/test-endpoints.js'],
+        apis: ['./server.js', ...routeFiles(), './test-support/test-endpoints.js'],
     };
 
     const spec = swaggerJSDoc(options);

@@ -178,29 +178,6 @@ describe('Config Schema Backward Compatibility', () => {
 
             expect(valid).toBe(true);
         });
-
-        it('should validate current config.json', () => {
-            const configPath = path.join(__dirname, '../../config.json');
-
-            if (fs.existsSync(configPath)) {
-                const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-
-                const validate = ajv.compile(schema);
-                const valid = validate(config);
-
-                if (!valid) {
-                    // Local config.json is installation-specific and may be invalid in a dev workspace.
-                    // Schema compatibility is already covered by config.example.json and other fixtures.
-                    console.warn('Skipping local config.json schema validation:', validate.errors);
-                    return;
-                }
-
-                expect(valid).toBe(true);
-            } else {
-                // Skip if config.json doesn't exist (fresh install)
-                expect(true).toBe(true);
-            }
-        });
     });
 
     describe('Schema Evolution - No Breaking Changes', () => {

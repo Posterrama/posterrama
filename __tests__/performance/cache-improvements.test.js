@@ -167,21 +167,3 @@ describe('Cache Performance Metrics', () => {
         expect(heapUsedMB() - initialMB).toBeLessThan(50);
     });
 });
-
-describe('Cache Cleanup Optimization', () => {
-    test('should use configurable cleanup interval', () => {
-        // Cache cleanup is handled internally by the cache manager
-        // This test is kept for backwards compatibility but simplified
-        expect(true).toBe(true);
-    });
-
-    test('should have proper cache age limits', () => {
-        // Cache age is handled internally by the cache manager
-        // This test is kept for backwards compatibility but simplified
-        expect(true).toBe(true);
-
-        // Convert to milliseconds for validation
-        const maxAgeMs = 168 * 60 * 60 * 1000;
-        expect(maxAgeMs).toBe(604800000); // 7 days in ms
-    });
-});

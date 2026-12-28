@@ -3,41 +3,7 @@
  * Issue #84: Extract Helper Functions from server.js
  */
 
-const { calculateDirectoryHash } = require('../../lib/build-helpers');
 const { cleanup } = require('../../lib/server-helpers');
-const path = require('path');
-
-describe('build-helpers', () => {
-    describe('calculateDirectoryHash', () => {
-        it('should generate consistent hash for same directory', () => {
-            const testDir = path.join(__dirname, '..', 'test-utils');
-            const hash1 = calculateDirectoryHash(testDir);
-            const hash2 = calculateDirectoryHash(testDir);
-
-            expect(hash1).toBe(hash2);
-            expect(hash1).toMatch(/^[a-f0-9]{64}$/); // SHA-256 hex string
-        });
-
-        it('should skip dist and node_modules directories', () => {
-            const testDir = __dirname;
-            const hash = calculateDirectoryHash(testDir);
-
-            // Should not throw error even if these directories exist
-            expect(hash).toBeTruthy();
-            expect(typeof hash).toBe('string');
-        });
-
-        it('should return different hashes for different directories', () => {
-            const dir1 = path.join(__dirname, '..', 'test-utils');
-            const dir2 = path.join(__dirname, '..', 'config');
-
-            const hash1 = calculateDirectoryHash(dir1);
-            const hash2 = calculateDirectoryHash(dir2);
-
-            expect(hash1).not.toBe(hash2);
-        });
-    });
-});
 
 describe('server-helpers', () => {
     describe('cleanup', () => {

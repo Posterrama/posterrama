@@ -113,8 +113,6 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
-            // Which look the old admin had pressed; the new one recognises it by its settings
-            'cinema.selectedPreset',
             'wallartMode.parallaxDepth.smoothScroll',
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
@@ -129,10 +127,6 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
-            'plexClientOptions',
-            'testKeyConfig',
-            'someInt',
-            'dashboardCards',
         ];
         const have = new Set(all().map(field => field.key));
         const missing = [...known.keys()].filter(key => {

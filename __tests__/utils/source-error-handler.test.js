@@ -292,11 +292,10 @@ describe('validateConfig', () => {
 
     it('should throw ConfigError with correct context', () => {
         const config = { hostname: 'localhost' };
+        expect.assertions(5);
 
         try {
             validateConfig('plex', config, ['hostname', 'port', 'token']);
-            // If we reach this line, the test should fail
-            expect(true).toBe(false);
         } catch (error) {
             expect(error).toBeInstanceOf(ConfigError);
             expect(error.source).toBe('plex');
