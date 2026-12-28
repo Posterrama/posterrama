@@ -7,10 +7,17 @@ const { qualityFromSize } = require('../utils/video-quality');
 const { RequestDeduplicator } = require('../utils/request-deduplicator');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
 const { executeWithRetry } = require('../utils/source-error-handler');
+const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
 
 // Initialize deduplicator for Jellyfin requests. The HTTP client enforces the timeout of each
 // attempt; this one spans all retries together, so it only guards against a request that hangs.
 const deduplicator = new RequestDeduplicator({ keyPrefix: 'jellyfin', timeout: 15 * 60 * 1000 });
+
+/** An answer that is no list (a proxy page, a cut-off answer) must not pass for an empty library */
+const checkedPage = page => {
+    if (!Array.isArray(page?.Items)) throw new Error('Unreadable answer from Jellyfin');
+    return page;
+};
 
 // Optional item fields to request; the same list for every page of a library
 const ITEM_FIELDS = [
@@ -70,8 +77,17 @@ class JellyfinSource {
         /** @type {Array|null} */
         this.cachedMedia = null;
         // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
-        /** @type {Array<{type: string, message: string}>} */
+        /** @type {Array<{type: string, message: string, minor?: boolean}>} */
         this.fetchErrors = [];
+        // Chosen libraries that the server does not have (any more)
+        /** @type {Array<{type: string, name: string}>} */
+        this.missingLibraries = [];
+        // Libraries that answered without a single title; the caller knows if they had any before
+        /** @type {Array<{type: string, name: string, scanning: boolean}>} */
+        this.emptyLibraries = [];
+        // Titles that pass the filters, per type: more than a refresh returns
+        /** @type {Record<string, number>} */
+        this.available = {};
 
         // Debug: log rating filters configuration
         if (this.isDebug) {
@@ -169,7 +185,10 @@ class JellyfinSource {
      * @returns {Promise<object[]>} A promise that resolves to an array of processed media items.
      */
     async fetchMedia(libraryNames, type, count) {
-        this.fetchErrors = this.fetchErrors.filter(e => e.type !== type);
+        for (const list of ['fetchErrors', 'missingLibraries', 'emptyLibraries']) {
+            this[list] = this[list].filter(entry => entry.type !== type);
+        }
+        this.available[type] = 0;
         if (!libraryNames || libraryNames.length === 0 || count === 0) {
             return [];
         }
@@ -202,8 +221,12 @@ class JellyfinSource {
                 }
             );
 
+            if (allLibraries.size === 0) throw new Error('The server lists no libraries');
+
             // Fetch ALL items for selected libraries (paginated), then filter across the full set
             let allItems = [];
+
+            const libraryOf = new Map();
 
             // Parallelize library fetching for better performance
             const libraryPromises = libraryNames.map(async name => {
@@ -212,6 +235,7 @@ class JellyfinSource {
                     logger.warn(
                         `[JellyfinSource:${this.server.name}] Library "${name}" not found.`
                     );
+                    this.missingLibraries.push({ type, name });
                     return [];
                 }
 
@@ -221,16 +245,18 @@ class JellyfinSource {
 
                     // Fetch first page to get total count
                     const firstPage = await executeWithRetry(
-                        () =>
-                            client.getItems({
-                                parentId: library.id,
-                                includeItemTypes: type === 'movie' ? ['Movie'] : ['Series'],
-                                recursive: true,
-                                fields: ITEM_FIELDS,
-                                sortBy: [],
-                                limit: pageSize,
-                                startIndex: 0,
-                            }),
+                        async () =>
+                            checkedPage(
+                                await client.getItems({
+                                    parentId: library.id,
+                                    includeItemTypes: type === 'movie' ? ['Movie'] : ['Series'],
+                                    recursive: true,
+                                    fields: ITEM_FIELDS,
+                                    sortBy: [],
+                                    limit: pageSize,
+                                    startIndex: 0,
+                                })
+                            ),
                         {
                             source: 'jellyfin',
                             operation: 'getItems',
@@ -238,8 +264,11 @@ class JellyfinSource {
                         }
                     );
 
-                    libraryItems.push(...(firstPage?.Items || []));
-                    const totalItems = firstPage?.TotalRecordCount || 0;
+                    libraryItems.push(...firstPage.Items);
+                    const totalItems = firstPage.TotalRecordCount || 0;
+                    if (libraryItems.length === 0) {
+                        this.emptyLibraries.push({ type, name, scanning: library.scanning });
+                    }
 
                     // If there are more pages, fetch them in parallel batches
                     if (totalItems > pageSize) {
@@ -253,17 +282,19 @@ class JellyfinSource {
                                 // Wrap pagination request with deduplication and retry
                                 const fetchPage = () =>
                                     executeWithRetry(
-                                        () =>
-                                            client.getItems({
-                                                parentId: library.id,
-                                                includeItemTypes:
-                                                    type === 'movie' ? ['Movie'] : ['Series'],
-                                                recursive: true,
-                                                fields: ITEM_FIELDS,
-                                                sortBy: [],
-                                                limit: pageSize,
-                                                startIndex,
-                                            }),
+                                        async () =>
+                                            checkedPage(
+                                                await client.getItems({
+                                                    parentId: library.id,
+                                                    includeItemTypes:
+                                                        type === 'movie' ? ['Movie'] : ['Series'],
+                                                    recursive: true,
+                                                    fields: ITEM_FIELDS,
+                                                    sortBy: [],
+                                                    limit: pageSize,
+                                                    startIndex,
+                                                })
+                                            ),
                                         {
                                             source: 'jellyfin',
                                             operation: 'getItems',
@@ -321,6 +352,7 @@ class JellyfinSource {
                         );
                     }
 
+                    libraryItems.forEach(item => libraryOf.set(item.Id, name));
                     return libraryItems;
                 } catch (libraryError) {
                     logger.error(
@@ -380,6 +412,12 @@ class JellyfinSource {
                 }
             }
 
+            const isWantedGenre = genreMatcher(this.server.genreFilter);
+            const isAllowedRating = ratingMatcher(
+                this.server.ratingFilter,
+                this.server.includeUnrated
+            );
+
             // First stage: Year and Genre filters (apply early for performance)
             let filteredItems = allItems.filter(item => {
                 // Release Years filter
@@ -430,11 +468,7 @@ class JellyfinSource {
                 }
 
                 // Genre filter if configured
-                if (this.server.genreFilter && this.server.genreFilter.trim() !== '') {
-                    const genreList = this.server.genreFilter
-                        .split(',')
-                        .map(g => g.trim().toLowerCase());
-
+                if (isWantedGenre) {
                     if (!item.Genres || !Array.isArray(item.Genres) || item.Genres.length === 0) {
                         if (this.isDebug) {
                             logger.debug(
@@ -444,11 +478,7 @@ class JellyfinSource {
                         return false;
                     }
 
-                    const hasMatchingGenre = item.Genres.some(genre =>
-                        genreList.some(filterGenre => genre.toLowerCase().includes(filterGenre))
-                    );
-
-                    if (!hasMatchingGenre) {
+                    if (!item.Genres.some(isWantedGenre)) {
                         if (this.isDebug) {
                             logger.debug(
                                 `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - Genres [${item.Genres.join(', ')}] don't match filter "${this.server.genreFilter}"`
@@ -518,34 +548,15 @@ class JellyfinSource {
 
                 // Apply server-specific rating filters if configured
                 // Support both new simple ratingFilter (string) and legacy ratingFilters (object)
-                const ratingFilter = this.server.ratingFilter;
                 const legacyFilters = this.server.ratingFilters;
 
-                // Handle simple string rating filter (new approach)
-                if (ratingFilter) {
-                    // Convert to normalized array for consistent handling
-                    const allowedRatings = (
-                        Array.isArray(ratingFilter) ? ratingFilter : [ratingFilter]
-                    )
-                        .filter(Boolean)
-                        .map(r => String(r).trim().toUpperCase());
-
-                    const itemRating = item.OfficialRating
-                        ? String(item.OfficialRating).trim().toUpperCase()
-                        : null;
-
-                    // If filter is present but empty after normalization, skip filtering
-                    if (allowedRatings.length > 0) {
-                        // If item has no rating, allow it unless the filter explicitly excludes unrated content
-                        if (itemRating && !allowedRatings.includes(itemRating)) {
-                            if (this.isDebug) {
-                                logger.debug(
-                                    `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - OfficialRating "${item.OfficialRating}" not in allowed list: ${allowedRatings.join(', ')}`
-                                );
-                            }
-                            return false;
-                        }
+                if (isAllowedRating && !isAllowedRating(item.OfficialRating)) {
+                    if (this.isDebug) {
+                        logger.debug(
+                            `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - OfficialRating "${item.OfficialRating || 'none'}" not in allowed list: ${this.server.ratingFilter}`
+                        );
                     }
+                    return false;
                 }
 
                 // Handle legacy rating filters object (backward compatibility)
@@ -571,8 +582,11 @@ class JellyfinSource {
                     }
 
                     // Official rating filter (MPAA ratings)
-                    if (filters.allowedOfficialRatings?.length && item.OfficialRating) {
-                        if (!filters.allowedOfficialRatings.includes(item.OfficialRating)) {
+                    if (filters.allowedOfficialRatings?.length) {
+                        const passes = item.OfficialRating
+                            ? filters.allowedOfficialRatings.includes(item.OfficialRating)
+                            : this.server.includeUnrated !== false;
+                        if (!passes) {
                             if (this.isDebug) {
                                 logger.debug(
                                     `[JellyfinSource:${this.server.name}] Filtered out "${item.Name}" - OfficialRating "${item.OfficialRating}" not in allowed list: ${filters.allowedOfficialRatings.join(', ')}`
@@ -675,16 +689,30 @@ class JellyfinSource {
                 );
             }
 
+            this.available[type] = filteredItems.length;
+
             // Shuffle and limit to requested count (apply cap AFTER filtering)
             const selectedItems = this.shuffleArray([...filteredItems]).slice(0, count);
 
             // Process items
             const processedItems = await Promise.all(
-                selectedItems.map(item => this.processJellyfinItem(item, this.server, client))
+                selectedItems.map(async item => {
+                    const processed = await this.processJellyfinItem(item, this.server, client);
+                    if (processed) processed.library = libraryOf.get(item.Id) || null;
+                    return processed;
+                })
             );
 
             // Filter out null results
             const validItems = processedItems.filter(item => item !== null);
+            const lost = processedItems.length - validItems.length;
+            if (lost > 0) {
+                this.fetchErrors.push({
+                    type,
+                    message: `${lost} of the titles were unreadable`,
+                    minor: lost * 10 <= processedItems.length,
+                });
+            }
 
             // Update metrics
             const [seconds, nanoseconds] = process.hrtime(startTime);

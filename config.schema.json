@@ -1714,6 +1714,27 @@
             },
             "required": ["content", "clearlogo", "clock", "global"]
         },
+        "libraryLimits": {
+            "type": "object",
+            "description": "How many titles each Plex or Jellyfin server may add to the playlist. More titles take more memory and a longer refresh.",
+            "properties": {
+                "movies": {
+                    "type": "integer",
+                    "description": "Films per server.",
+                    "minimum": 10,
+                    "maximum": 2000,
+                    "default": 300
+                },
+                "shows": {
+                    "type": "integer",
+                    "description": "Series per server.",
+                    "minimum": 10,
+                    "maximum": 1000,
+                    "default": 100
+                }
+            },
+            "additionalProperties": false
+        },
         "mediaServers": {
             "description": "An array of media server configurations.",
             "type": "array",
@@ -1871,6 +1892,11 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "includeUnrated": {
+                        "type": "boolean",
+                        "description": "Whether titles without an age rating are shown when ratingFilter is used.",
+                        "default": true
                     },
                     "yearFilter": {
                         "type": ["integer", "string", "null"],
