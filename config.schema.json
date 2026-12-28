@@ -2346,7 +2346,7 @@
                 "category": {
                     "type": "string",
                     "default": "popular",
-                    "description": "TMDB category to fetch (popular, top_rated, now_playing, upcoming)"
+                    "description": "TMDB list to fetch. Films: popular, top_rated, now_playing, upcoming, latest, discover_movie. Series: tv_popular, tv_top_rated, tv_on_the_air, tv_airing_today, tv_latest, discover_tv. Both: trending_all_day, trending_all_week."
                 },
                 "minRating": {
                     "type": "number",
@@ -2363,7 +2363,7 @@
                 "genreFilter": {
                     "type": "string",
                     "default": "",
-                    "description": "Comma-separated genre IDs to filter by"
+                    "description": "Comma-separated names of the genres to show; empty = all."
                 }
             }
         },
