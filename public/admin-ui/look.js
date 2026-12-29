@@ -61,7 +61,9 @@ function complete(stored) {
     for (const { field } of FIELDS)
         if (getPath(config, field.key) === undefined) setPath(config, field.key, clone(field.def));
     MOMENTS.forEach((one, i) => {
-        if (getPath(config, MOMENT_KEYS[i]) === undefined) setPath(config, MOMENT_KEYS[i], one.def);
+        const text = getPath(config, MOMENT_KEYS[i]);
+        if (text === undefined || (one.was && text === one.was))
+            setPath(config, MOMENT_KEYS[i], one.def);
     });
     const order = 'cinema.header.contextHeaders.priorityOrder';
     if (getPath(config, order)?.length !== MOMENTS.length)

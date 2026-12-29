@@ -404,6 +404,7 @@ describe('cinema', () => {
         const text = selector => win.document.querySelector(selector)?.textContent.trim();
         const specs = () =>
             [...win.document.querySelectorAll('.cinema-spec-item')].map(el => el.textContent);
+        // As older versions stored it
         const contextHeaders = { enabled: true, certifiedFresh: 'Certified Fresh' };
 
         test('length in hours and minutes', async () => {
@@ -438,7 +439,17 @@ describe('cinema', () => {
             );
             expect(text('.cinema-rating-badge .rating-value')).toBe(badge);
             expect(!!text('.cinema-awards-badge')).toBe(acclaimed);
-            expect(header().textContent.includes('Certified Fresh')).toBe(acclaimed);
+            expect(header().textContent.includes('Highly Rated')).toBe(acclaimed);
+            expect(header().textContent).not.toContain('Certified');
+        });
+
+        test('an own text for 90% or more stays', async () => {
+            const own = { enabled: true, certifiedFresh: 'A gem' };
+            await show(
+                { rottenTomatoes: { score: 93 } },
+                { header: { ...cinema.header, contextHeaders: own } }
+            );
+            expect(header().textContent).toBe('A gem');
         });
 
         test.each([

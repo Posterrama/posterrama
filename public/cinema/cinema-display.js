@@ -450,7 +450,7 @@
      * Default priority (highest to lowest):
      * 1. Now Playing (if currently playing media)
      * 2. 4K Ultra HD (if media is 4K)
-     * 3. Certified Fresh (if RT score > 90%)
+     * 3. Highly Rated (if RT score is 90% or more)
      * 4. Coming Soon (if unreleased)
      * 5. New Arrival (if added < 14 days ago)
      * 6. Late Night (23:00-06:00)
@@ -529,8 +529,10 @@
                 if (media && getText('certifiedFresh')) {
                     const rtScore = getRtScore(media);
                     if (rtScore >= 90) {
-                        log('Context header: Certified Fresh', { rtScore });
-                        return getText('certifiedFresh');
+                        log('Context header: Highly Rated', { rtScore });
+                        // The text of older versions, which only Rotten Tomatoes can say
+                        const text = getText('certifiedFresh');
+                        return text === 'Certified Fresh' ? 'Highly Rated' : text;
                     }
                 }
                 return null;

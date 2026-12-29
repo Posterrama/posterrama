@@ -85,6 +85,16 @@ test('a text for a moment can be typed to the end', async () => {
     expect(stored.cinema.header.contextHeaders.weekend).toBe('Saturday fun');
 });
 
+test('the text for 90% or more is the new one, unless it is an own text', async () => {
+    const field = () => document.querySelector('[aria-label="Text when: Rated 90% or more"]').value;
+    await open(moments({ certifiedFresh: 'Certified Fresh' }), ['top']);
+    expect(field()).toBe('Highly Rated');
+    expect(status()).toBe('Everything is saved');
+    view.leave();
+    await open(moments({ certifiedFresh: 'A gem' }), ['top']);
+    expect(field()).toBe('A gem');
+});
+
 test('a change while saving stays a change, and can be undone and saved', async () => {
     await open(cinema(), ['poster']);
     choose('cinema.poster.style', 'Polaroid');

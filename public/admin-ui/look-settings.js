@@ -91,7 +91,7 @@ export const TRANSITIONS = [
 export const TEXTS = [
     'Now Playing',
     'Coming Soon',
-    'Certified Fresh',
+    'Highly Rated',
     'Late Night Feature',
     'Weekend Matinee',
     'New Arrival',
@@ -112,7 +112,8 @@ export const MOMENTS = [
     {
         id: 'certifiedFresh',
         label: 'Rated 90% or more',
-        def: 'Certified Fresh',
+        def: 'Highly Rated',
+        was: 'Certified Fresh', // Only Rotten Tomatoes can say that
         help: 'By Rotten Tomatoes',
     },
     { id: 'comingSoon', label: 'Not released yet', def: 'Coming Soon' },
