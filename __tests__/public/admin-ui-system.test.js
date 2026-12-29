@@ -193,3 +193,35 @@ test('why there are many pictures ends well when there are none', async () => {
     await press('Why so many?', root);
     expect(root.textContent).toContain('These are now stored:');
 });
+
+test('screens on their own, the same or always different is one choice of three', async () => {
+    let stored = { syncEnabled: false };
+    const saved = [];
+    const answers = () => ({
+        '/api/admin/config': (sent, method) => {
+            if (method === 'GET') return { config: stored, env: {} };
+            saved.push(sent.config);
+            return {};
+        },
+    });
+    const line = () => root.querySelector('[data-key=syncEnabled]');
+    const chosen = () => line().querySelector('[aria-pressed=true]').textContent;
+    await open(['behaviour'], answers());
+    expect(chosen()).toBe('Each on its own');
+
+    await press('Always different', line());
+    expect(line().textContent).toContain('No two of your screens show the same poster');
+    await press('Save');
+    expect(saved.pop().syncEnabled).toBe('different');
+    await press('The same together', line());
+    expect(line().textContent).toContain('change at the same moment');
+    await press('Undo');
+    expect(chosen()).toBe('Always different');
+
+    view.leave();
+    root.remove();
+    // Without a choice it is as it always was
+    stored = {};
+    await open(['behaviour'], answers());
+    expect(chosen()).toBe('The same together');
+});

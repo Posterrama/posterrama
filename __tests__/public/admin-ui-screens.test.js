@@ -516,3 +516,36 @@ test('a screen that was just added is chosen, and scrolled to its buttons', asyn
     root().querySelector('.screen').click();
     expect(scrolled).toEqual([expect.stringContaining('control')]);
 });
+
+test('screens with a profile can show the same or different posters', async () => {
+    const load = openAdmin();
+    const profile = { id: 'p1', name: 'Hall', settings: { showPoster: true } };
+    let patched;
+    serve({
+        '/api/devices': { body: ['One', 'Two'].map(id => screen(id, { profileId: 'p1' })) },
+        '/api/profiles/p1': sent => (patched = sent),
+        '/api/profiles': { body: [profile, { id: 'p2', name: 'Attic', settings: {} }] },
+        '/api/admin/config': { body: { config: { syncEnabled: 'different' }, env: {} } },
+        '/api/': { body: {} },
+        '/get-config': { body: {} },
+    });
+    view = await load('screens').show(root(), { go() {}, title() {}, badge() {} }, ['profiles']);
+    await flush();
+    const press = async (name, where) => {
+        [...where.querySelectorAll('button')].find(one => one.textContent === name).click();
+        await flush();
+    };
+    const rows = [...root().querySelectorAll('.rows > .row')];
+    // Not for a profile without screens
+    expect(rows.map(one => one.textContent.includes('Same or different posters'))).toEqual([
+        true,
+        false,
+    ]);
+    await press('Same or different posters', rows[0]);
+    const dialog = document.querySelector('dialog[open]');
+    expect(dialog.textContent).toContain('Now: always different');
+    await press('The same together', dialog);
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await flush();
+    expect(patched).toEqual({ settings: { showPoster: true, syncEnabled: true } });
+});

@@ -642,6 +642,240 @@
         if (refreshMediaIn) refreshMediaIn(500 + Math.random() * 4500);
     };
 
+    // ===== Always another poster on every screen (syncEnabled: 'different') =====
+    // Every screen chooses for itself. All of them divide the titles in the same way, by the clock,
+    // so each has titles of its own and goes on without the server. With its heartbeat a screen
+    // tells what it shows and hears what the others show. That is for few titles, for a poster that
+    // stays (pinned, paused), and for screens that come and go.
+    const TITLE_MOVES_MS = 2 * 60 * 60 * 1000; // After this long a title goes to another screen
+    const JUST_LEFT_MS = 5000; // A poster can still be fading out, or waiting for the next
+    const IN_TOUCH_MS = 45000; // Two heartbeats
+    const SAME_MOMENT_MS = 500;
+    let otherScreens = null; // The last answer of the server
+    let showing = null; // Mark of what this screen shows, or is about to show
+    let shownBefore = null; // And what was there before that
+    let notBack = null; // Not that one again, when another screen had the next one first
+    let page = null; // How the page of this screen works, see apart.join()
+    let choices = []; // Marks of the titles this screen can show
+    let beatSoon = null;
+    let whenHeard = null;
+
+    const isApart = () => window.appConfig?.syncEnabled === 'different' && !Core.isPreviewMode();
+
+    // FNV-1a with a final mix, so that similar texts end up far apart
+    function hashOf(text) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) {
+            h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+        }
+        h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+        return (h ^ (h >>> 13)) >>> 0;
+    }
+
+    Core.hashOf = hashOf;
+
+    /** The same film from two libraries is the same poster */
+    const markOf = item =>
+        hashOf(
+            item.title && !item.ownPoster
+                ? `${item.title}|${item.year || ''}`.toLowerCase()
+                : mediaKey(item)
+        ).toString(36);
+
+    /** Which titles this screen can show, in a word for the others */
+    function takes() {
+        const { wallartMode = {}, cinema } = window.appConfig || {};
+        const mode = document.body.dataset.mode;
+        if (wallartMode.gamesOnly === true) return 'games';
+        if (mode === 'wallart' && wallartMode.musicMode?.enabled) return 'music';
+        return mode === 'cinema' ? `cinema:${cinema?.titles || ''}` : mode;
+    }
+
+    function canShow(other, item) {
+        const [kind, titles] = String(other.takes || '').split(':');
+        const type = String(item.type || '').toLowerCase();
+        const isGame = type === 'game' || (item.source || item.serverType) === 'romm';
+        if ((kind === 'games') !== isGame || (kind === 'music') !== (type === 'music'))
+            return false;
+        if (kind !== 'cinema' && (item.motionPosterUrl || item.isMotionPoster)) return false;
+        return !titles || !!item.comingSoon === (titles === 'coming');
+    }
+
+    /** Whether a title belongs to this screen at a moment (time of the server) */
+    function isMine(item, mark, at) {
+        // Not all titles move at the same time
+        const turn = Math.floor((at + (hashOf(mark) % TITLE_MOVES_MS)) / TITLE_MOVES_MS);
+        const rank = id => hashOf(`${turn}:${id}:${mark}`);
+        const mine = rank(otherScreens.me);
+        return !otherScreens.screens.some(other => {
+            const theirs = rank(other.id);
+            const isAhead = theirs > mine || (theirs === mine && other.id > otherScreens.me);
+            return isAhead && canShow(other, item);
+        });
+    }
+
+    function tellOthers() {
+        clearTimeout(beatSoon);
+        beatSoon = setTimeout(() => window.PosterramaDevice?.beat?.(), 30);
+    }
+
+    // Chosen while the screen is on: not only at the next heartbeat
+    window.addEventListener?.('settingsUpdated', () => {
+        if (!isApart()) otherScreens = null;
+        else if (!otherScreens && page) tellOthers();
+    });
+
+    Core.apart = {
+        /**
+         * A page that shows one title at a time, or one large one, takes part
+         * @param {Object|null} how - null when it does not any more
+         * @param {() => boolean} how.stays - Whether its poster has to stay: pinned, paused, playing
+         * @param {() => number} how.every - Milliseconds until the next one
+         * @param {() => void} how.next - Show another one now
+         */
+        join(how) {
+            page = how;
+            if (!how) showing = null;
+        },
+
+        /** Whether this screen knows what the others show, and keeps away from that */
+        isOn: () => isApart() && !!otherScreens,
+
+        /**
+         * Where in a list the next title is. Without this setting simply at `start`.
+         * @param {Array} items - In the order in which they are shown
+         * @param {number} start - The one whose turn it is
+         * @param {number} step - 1 forward, -1 back
+         * @param {(item: any) => boolean} [usable] - Which of them can be shown
+         */
+        pick(items, start, step = 1, usable = () => true) {
+            if (!Core.apart.isOn()) return start;
+            const marks = items.map(item => (item && usable(item) ? markOf(item) : null));
+            choices = marks.filter(Boolean);
+            const now = Date.now() + otherScreens.ahead;
+            // It has to be of this screen until the next one comes
+            const until = now + Math.min(Math.max(0, page?.every() || 0), TITLE_MOVES_MS);
+            const { taken, left, gone } = shownElsewhere(now);
+            // With only a few of its own, titles that no other screen shows now do as well
+            const enough = Date.now() - otherScreens.at < IN_TOUCH_MS ? 5 : 1;
+            let count = 0;
+            const first = {};
+            for (let i = 0; i < items.length; i++) {
+                const at = (((start + i * step) % items.length) + items.length) % items.length;
+                const mark = marks[at];
+                if (!mark || mark === showing) continue;
+                const kind = taken.has(mark)
+                    ? 'taken'
+                    : left.has(mark) || mark === notBack
+                      ? 'left'
+                      : gone.has(mark)
+                        ? 'gone'
+                        : 'free';
+                if (first[kind] === undefined) first[kind] = at;
+                if (kind !== 'free') continue;
+                if (!isMine(items[at], mark, now) || !isMine(items[at], mark, until)) continue;
+                if (!count++) first.mine = at;
+                if (count === enough) return first.mine;
+            }
+            // Fewer titles than screens: better the same poster than none
+            return first.free ?? first.gone ?? first.left ?? first.taken ?? start;
+        },
+
+        /** This title comes now. The others hear it before it is on the screen. */
+        claim(item) {
+            const mark = item ? markOf(item) : null;
+            if (mark === showing) return;
+            shownBefore = showing;
+            showing = mark;
+            if (isApart()) tellOthers();
+        },
+
+        /** Whether another screen shows this one now */
+        isTaken: item =>
+            Core.apart.isOn() &&
+            shownElsewhere(Date.now() + otherScreens.ahead).taken.has(markOf(item)),
+
+        /** What goes along with the heartbeat; null when this screen does not take part */
+        status: () =>
+            isApart() && (page || whenHeard)
+                ? { shows: showing, takes: takes(), stays: page?.stays() === true }
+                : null,
+
+        /** The server tells what the other screens show */
+        heard(answer) {
+            if (!isApart() || !answer?.me || !Array.isArray(answer.screens)) return;
+            otherScreens = { ...answer, ahead: answer.now - Date.now(), at: Date.now() };
+            whenHeard?.();
+            // Two screens chose the same one at the same moment: the last one takes another
+            if (!showing || answer.shows !== showing) return;
+            if (!page || page.stays() || window.__posterramaPoweredOff) return;
+            // At about the same moment it is a draw that both screens make in the same way, so that
+            // with few titles it is not the same one that waits every time
+            const draw = (id, since) => `${hashOf(`${id}:${showing}:${since}`)}:${id}`;
+            const isFirst = other =>
+                other.stays ||
+                (Math.abs(other.since - answer.since) < SAME_MOMENT_MS
+                    ? draw(other.id, Math.min(other.since, answer.since)) <
+                      draw(answer.me, Math.min(other.since, answer.since))
+                    : other.since < answer.since);
+            const present = answer.screens.filter(other => !other.gone);
+            if (!present.some(other => other.shows === showing && isFirst(other))) return;
+            // Unless there are too few titles for all screens
+            const { taken } = shownElsewhere(answer.now);
+            const all = new Set(choices);
+            const isFree = mark => mark !== showing && !taken.has(mark);
+            // Not known yet when this was chosen just now
+            if (all.size && (all.size <= present.length + 1 || ![...all].some(isFree))) return;
+            notBack = shownBefore;
+            page.next();
+            notBack = null;
+        },
+
+        /** The server does not answer: what the others show is old news, until it does */
+        lost() {
+            if (otherScreens) otherScreens.at = 0;
+        },
+
+        /** Before the first poster: wait for the others, but not for long */
+        ready() {
+            let isKnown = false; // A screen that is not connected goes its own way
+            try {
+                isKnown = !!localStorage.getItem('posterrama.device.id');
+            } catch (_) {
+                // localStorage not available
+            }
+            if (!isApart() || otherScreens || !isKnown) return Promise.resolve();
+            return new Promise(resolve => {
+                const ask = setInterval(() => {
+                    if (window.PosterramaDevice?.bypass) return done();
+                    if (!window.PosterramaDevice?.getState?.()?.deviceId) return;
+                    clearInterval(ask);
+                    window.PosterramaDevice.beat();
+                }, 50);
+                const done = () => {
+                    clearInterval(ask);
+                    clearTimeout(timer);
+                    whenHeard = null;
+                    resolve();
+                };
+                const timer = setTimeout(done, 1500);
+                whenHeard = done;
+            });
+        },
+    };
+
+    /** Marks of the posters on other screens: now, until just before, and on screens out of reach */
+    function shownElsewhere(now) {
+        const taken = new Set();
+        const left = new Set();
+        const gone = new Set();
+        for (const other of otherScreens.screens) {
+            (other.gone ? gone : taken).add(other.shows);
+            if (now - other.since < JUST_LEFT_MS) left.add(other.was);
+        }
+        return { taken, left, gone };
+    }
+
     // ===== Own posters: a picture of the owner once every so many titles =====
     // They come with /get-config and are never in the media list, which every page shuffles in its
     // own way. The pages ask here, each time they are about to show another title.
@@ -680,10 +914,14 @@
     Core.nextOwnPoster = function nextOwnPoster() {
         const settings = ownPosterSettings();
         if (settings && titlesShown >= settings.every) {
-            titlesShown = 0;
             // Not the same one twice in a row, when there are more
-            const last = settings.items.length > 1 ? [ownPosterLayer?.last] : [];
-            return pickOwnPoster(settings, settings.random ? last : []);
+            const last = settings.random && settings.items.length > 1 ? [ownPosterLayer?.last] : [];
+            const taken = settings.items.filter(Core.apart.isTaken).map(item => item.posterUrl);
+            const own = pickOwnPoster(settings, [...last, ...taken]);
+            // On another screen now: first another title
+            if (!own && taken.length) return null;
+            titlesShown = 0;
+            return own;
         }
         titlesShown = settings ? titlesShown + 1 : 0;
         return null;

@@ -1,5 +1,6 @@
 // Every setting on the System page, once: the page, search and the tests use this list.
 import { timesInput, timesInWords } from './times.js';
+import { togetherInput, TOGETHER } from './together.js';
 
 const on = key => v => !!v(key);
 
@@ -34,8 +35,8 @@ export const TOPICS = [
     {
         id: 'behaviour',
         title: 'Behaviour of screens',
-        help: 'On and off times, together or on their own, and protection against burn-in',
-        also: 'oled sync synchronous pause schedule night sleep dark clock weekend',
+        help: 'On and off times, the same or different posters, and protection against burn-in',
+        also: 'oled sync synchronous change unique double pause schedule night sleep dark clock weekend',
         glyph: 'screens',
         fields: [
             {
@@ -49,9 +50,10 @@ export const TOPICS = [
             },
             {
                 key: 'syncEnabled',
-                label: 'All screens change together',
-                help: 'They show the next poster at the same moment',
-                type: 'switch',
+                label: 'Posters on several screens',
+                type: 'custom',
+                draw: (value, change) => togetherInput(value, change),
+                options: TOGETHER,
                 def: true,
             },
             {

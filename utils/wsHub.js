@@ -304,6 +304,7 @@ function sendToDevice(deviceId, message) {
     }
 
     sendJson(ws, message);
+    if (message.kind === 'other-screens') return true; // Comes with every poster
     logger.info('📡 [sendToDevice] SUCCESS: message sent', {
         deviceId,
         messageType: message.type || message.kind,

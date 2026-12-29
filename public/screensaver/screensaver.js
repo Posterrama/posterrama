@@ -378,6 +378,14 @@
                     if (_state.started) return;
                     _state.started = true;
                     _state.appliedSettings = snapshotSettings(window.appConfig || {});
+                    window.PosterramaCore?.apart?.join({
+                        stays: () => _state.paused || _state.isPinned,
+                        every: getIntervalMs,
+                        next: () => {
+                            api.startCycler();
+                            api.showNextBackground({ forceNext: true });
+                        },
+                    });
 
                     // Add a mode class so shared CSS selectors can apply consistently.
                     try {
@@ -889,7 +897,7 @@
                 const periodMs = Number(tick?.periodMs);
                 const nextAt = Number(tick?.nextAt);
                 if (!_state.started || !(periodMs > 0) || !(nextAt > 0)) return;
-                if (config.syncEnabled === false) return;
+                if (config.syncEnabled === false || config.syncEnabled === 'different') return;
                 if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
                 // A screen with an interval of its own (device profile) keeps its own pace
                 if (periodMs !== getIntervalMs()) return;
@@ -983,10 +991,20 @@
                     const itemAt = i =>
                         items[_state.order && _state.order.length === total ? _state.order[i] : i];
                     const wrap = i => ((i % total) + total) % total;
+                    // This title, or the nearest one that no other screen shows
+                    const notElsewhere = (index, by) => {
+                        const { apart } = window.PosterramaCore;
+                        if (!apart) return index;
+                        const field = items.some(item => isUsableUrl(item?.backgroundUrl))
+                            ? 'backgroundUrl'
+                            : 'posterUrl';
+                        const all = items.map((_, i) => itemAt(i));
+                        return apart.pick(all, index, by, item => isUsableUrl(item[field]));
+                    };
                     // The title before an own poster is still the current one
                     const back = step < 0 && window.PosterramaCore.isOwnPosterShown?.();
                     const startIdx = step
-                        ? wrap(_state.idx + (back ? 0 : step))
+                        ? notElsewhere(wrap(_state.idx + (back ? 0 : step)), step)
                         : Math.max(0, Math.min(_state.idx, total - 1));
                     let nextUrl = null;
                     for (const field of ['backgroundUrl', 'posterUrl']) {
@@ -1001,6 +1019,7 @@
                     }
                     if (!nextUrl) return;
                     const nextItem = itemAt(_state.idx);
+                    window.PosterramaCore.apart?.claim(nextItem);
 
                     // Expose current media EARLY (before image load) for accurate initial heartbeat
                     try {
@@ -1695,6 +1714,7 @@
             const token = ++_state.loadToken;
             const wanted = () => token === _state.loadToken;
             _state.loadingSince = Date.now();
+            window.PosterramaCore.apart?.claim(item);
             const shown = await window.PosterramaCore.showOwnPoster(item, wanted);
             if (!wanted()) return;
             _state.loadingSince = 0;
@@ -1725,22 +1745,12 @@
                 _state.syncOrder = items
                     .map((item, i) => {
                         const key = String(item?.key || item?.id || item?.posterUrl || '');
-                        return { i, key, rank: hash(`${round}:${key}`) };
+                        return { i, key, rank: window.PosterramaCore.hashOf(`${round}:${key}`) };
                     })
                     .sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : 1))
                     .map(entry => entry.i);
             }
             return _state.order.indexOf(_state.syncOrder[slot % total]);
-        }
-
-        // FNV-1a with a final mix, so that similar keys end up far apart
-        function hash(text) {
-            let h = 0x811c9dc5;
-            for (let i = 0; i < text.length; i++) {
-                h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-            }
-            h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-            return (h ^ (h >>> 13)) >>> 0;
         }
 
         window.__posterramaOnSyncTick = tick => api.onSyncTick(tick);

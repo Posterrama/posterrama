@@ -1455,6 +1455,7 @@
                             posterCount: posterCountIn,
                         } = params || {};
                         if (!wallartGrid || !layoutInfo) return null;
+                        window.PosterramaCore?.apart?.join(null); // Only with one large poster
                         // Every cell gets a poster: a small library is repeated
                         const posterCount = Number(posterCountIn || layoutInfo.posterCount) || 0;
                         if (posterCount <= 0 || !mediaQueue.length)
@@ -1529,6 +1530,26 @@
                                 excludeId,
                                 getNeighbors(cell, cells, currentPosters)
                             );
+
+                        // The large poster: one that no other screen shows, when screens are to
+                        // be different
+                        const apart = window.PosterramaCore?.apart;
+                        const pickHero = (excludeId, cell) => {
+                            const poster = pickUnique(excludeId, cell);
+                            if (!poster || poster.ownPoster || !apart?.isOn()) return poster;
+                            const onWall = new Set(currentPosters.map(posterId));
+                            const isOnWall = item => onWall.has(posterId(item));
+                            const rest = mediaQueue
+                                .filter(item => item !== poster)
+                                .sort(() => Math.random() - 0.5);
+                            // A small library is all on the wall: then one that is a small tile too
+                            const all = [
+                                poster,
+                                ...rest.filter(item => !isOnWall(item)),
+                                ...rest.filter(isOnWall),
+                            ];
+                            return all[apart.pick(all, 0)];
+                        };
 
                         // Determine effective layout - Music mode overrides filmCards unless artist-cards is active
                         const isMusicModeEnabled =
@@ -1629,9 +1650,10 @@
                             );
 
                             // Place hero first
-                            const firstHero = pickUnique(null);
+                            const firstHero = pickHero(null);
                             if (firstHero) {
                                 currentPosters.push(firstHero);
+                                apart?.claim(firstHero);
                                 cells.push({
                                     r: portraitMode
                                         ? rows >= heroRowSpan + 2
@@ -1774,19 +1796,14 @@
                                     }
                                     if (heroRotationMinutes > 0) {
                                         const ms = heroRotationMinutes * 60 * 1000;
-                                        window.wallartHeroTimer = setInterval(() => {
-                                            if (
-                                                _state.paused ||
-                                                _state.isPinned ||
-                                                window.__posterramaPoweredOff
-                                            )
-                                                return;
+                                        const nextHero = () => {
                                             const currentHero = currentPosters[0];
                                             const excludeId = currentHero
                                                 ? posterId(currentHero)
                                                 : null;
-                                            const next = pickUnique(excludeId, cells[0]);
+                                            const next = pickHero(excludeId, cells[0]);
                                             if (!next) return;
+                                            apart?.claim(next);
                                             const heroElNow =
                                                 wallartGrid.querySelector('[data-hero="true"]');
                                             if (heroElNow) {
@@ -1801,6 +1818,7 @@
                                                     () => {
                                                         window.__posterramaCurrentMedia = media;
                                                         window.__posterramaCurrentMediaId = mediaId;
+                                                        apart?.claim(media);
                                                         safeBeat();
                                                     }
                                                 );
@@ -1823,6 +1841,12 @@
                                             } catch (_) {
                                                 /* noop */
                                             }
+                                        };
+                                        const stays = () => _state.paused || _state.isPinned;
+                                        apart?.join({ stays, every: () => ms, next: nextHero });
+                                        window.wallartHeroTimer = setInterval(() => {
+                                            if (stays() || window.__posterramaPoweredOff) return;
+                                            nextHero();
                                         }, ms);
                                     }
                                 } catch (_) {

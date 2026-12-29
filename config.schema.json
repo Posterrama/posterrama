@@ -27,8 +27,8 @@
     },
     "properties": {
         "syncEnabled": {
-            "description": "Enable synchronized transitions across devices. When false, each device advances independently.",
-            "type": "boolean",
+            "description": "What screens show at the same time. true: screensavers show the same poster and change at the same moment. false: every screen goes its own way. \"different\": no two screens show the same poster at the same time.",
+            "enum": [true, false, "different"],
             "default": true
         },
         "syncAlignMaxDelayMs": {

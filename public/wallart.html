@@ -488,6 +488,7 @@
                     }
                     try { window.logger && window.logger.debug && window.logger.debug('[WALLART] bootstrap: media ready', { count: (Array.isArray(window.mediaQueue) && window.mediaQueue.length) || 0 }); } catch(_) {}
                     window.debugLog && window.debugLog('WALLART_START_MODULE', { hasModule: !!(window.PosterramaWallart && typeof window.PosterramaWallart.start === 'function') });
+                    await window.PosterramaCore.apart?.ready();
                     if (window.PosterramaWallart && typeof window.PosterramaWallart.start === 'function') {
                         window.PosterramaWallart.start(window.wallartConfig || {});
                         try { window.logger && window.logger.debug && window.logger.debug('[WALLART] module start invoked'); } catch(_) {}

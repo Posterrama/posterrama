@@ -40,6 +40,18 @@ Pages get a version behind their own files (`?v=`), so a browser never mixes an 
 
 An evening that ends after midnight belongs to the day on which it starts. The same time for on and off means day and night on. The times are in `clockTimezone`; with `auto` that is the time zone of the screen.
 
+### The same or different posters
+
+`syncEnabled` is `false` (each screen on its own), `true` (screensavers change to the same poster at the same moment, on a sign of the server) or `"different"` (no two screens with the same poster). It can be in `config.json` and in a profile.
+
+With `"different"` every screen still chooses for itself, with `PosterramaCore.apart`. The titles are divided over the screens by the clock, so a screen without a connection goes on with its own. With the heartbeat a screen tells what it shows, and `lib/other-screens.js` tells the others at once. With too few titles the same poster is allowed: a screen never waits. A page that shows one title at a time takes part like this:
+
+- `await apart.ready()` before the first poster. It takes at most 1.5 seconds.
+- `apart.join({ stays, every, next })` once, so that the page can be asked for another title.
+- `apart.pick(items, start, step)` for the place of the next title, and `apart.claim(item)` as soon as it is chosen.
+
+A screen that is not in the list of screens goes its own way.
+
 ## The admin
 
 `admin-ui/` holds native ES modules, loaded by `app.js`.
@@ -56,6 +68,7 @@ An evening that ends after midnight belongs to the day on which it starts. The s
 | `look.js`                              | The Look page with the live preview and profiles                               |
 | `screens.js`, `screen-tools.js`        | The wall of screens, and everything you can do with one                        |
 | `times.js`                             | On and off times: for all screens, a profile or one screen                     |
+| `together.js`                          | The same or different posters: for all screens or a profile                    |
 | `library.js`, `sources.js`, `local.js` | All titles, the media servers and your own files                               |
 | `own-posters.js`, `uploads.js`         | Announcements between the titles; dropping and sending files                   |
 | `system.js`, `reports.js`              | The System page; log, performance and stored pictures                          |

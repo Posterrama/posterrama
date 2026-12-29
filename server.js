@@ -1210,7 +1210,7 @@ if (require.main === module) {
         });
 
         // Start sync-tick broadcaster even if initial fetch failed
-        startSyncTicker({ config });
+        startSyncTicker({ config, profilesStore });
     });
 
     // Note: The rest of the startup logic (intervals, cleanup) will be moved inside the app.listen callback
