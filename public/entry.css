@@ -163,13 +163,27 @@
     margin-top: 4px;
 }
 
-/* Read from the couch: the text grows with the screen */
+/* Read from the couch: the text grows with the screen, also with one that hangs upright */
 .on-screen main {
-    max-width: max(560px, 32vw);
+    max-width: max(560px, 32vmax);
 }
 
 .on-screen main p {
-    font-size: clamp(16px, 1.5vw, 34px);
+    font-size: clamp(16px, 1.5vmax, 34px);
+}
+
+/* Upright there is no room for the text next to the posters */
+@media (width > 860px) and (orientation: portrait) {
+    .on-screen {
+        grid-template-columns: 1fr;
+        grid-template-rows: 45dvh auto;
+        align-content: start;
+    }
+
+    .on-screen .posters-wall {
+        position: relative;
+        height: 45dvh;
+    }
 }
 
 @media (width <= 860px) {
