@@ -629,6 +629,8 @@
                 // to the density setting) and rows for which a cell comes closest to the shape of a
                 // poster; the images are cropped slightly to make up for the difference.
                 const wantedCols = Math.max(1, Math.round(1 / densityFactor));
+                // "Few" has only a few rows, so a poor fit cuts off much of every poster there
+                const otherCountCost = effectiveDensity === 'low' && !isMusicMode ? 0.01 : 0.04;
                 // Never end up with the number of columns of another density: the settings would
                 // look the same
                 const otherCols = Object.keys(densityFactors)
@@ -644,7 +646,8 @@
                     const stretch = availableHeight / candidateRows / idealHeight;
                     // Only leave the configured density for a clearly better fit
                     const score =
-                        Math.abs(Math.log(stretch)) + (candidate === wantedCols ? 0 : 0.04);
+                        Math.abs(Math.log(stretch)) +
+                        (candidate === wantedCols ? 0 : otherCountCost);
                     if (score < bestScore) {
                         bestScore = score;
                         cols = candidate;
@@ -1551,10 +1554,9 @@
                             let heroRowSpan;
 
                             if (portraitMode) {
-                                heroSpan = 4; // 4x4
-                                heroRowSpan = 4;
-                                heroSpan = Math.max(2, Math.min(heroSpan, cols - 1));
-                                heroRowSpan = Math.max(2, Math.min(heroRowSpan, rows - 1));
+                                // As many rows as columns, to keep the shape of a poster
+                                heroSpan = Math.max(2, Math.min(4, cols - 1, rows - 1));
+                                heroRowSpan = heroSpan;
                             } else {
                                 if (isMusicMode) {
                                     // For music mode: make hero PERFECTLY SQUARE (same rows as cols)
@@ -1842,11 +1844,11 @@
 
                             // More dynamic distribution based on available space
                             let targetLarge = Math.floor(areaCells / 50); // ~2-4 large tiles
-                            let targetMedium = Math.floor(areaCells / 15); // ~8-12 medium tiles
+                            // Every medium tile takes the place of three posters
+                            const targetMedium = Math.floor(areaCells / 15);
 
-                            // Ensure minimums for visual variety
+                            // Ensure a minimum for visual variety
                             if (targetLarge < 1 && areaCells > 40) targetLarge = 1;
-                            if (targetMedium < 5 && areaCells > 30) targetMedium = 5;
 
                             let counter = 0;
 

@@ -276,6 +276,52 @@ describe('wallart grid', () => {
         });
     });
 
+    const heroWall = (density, width, height) => {
+        createPage({
+            media: films(150),
+            wallartMode: { layoutVariant: 'heroGrid', density },
+        });
+        size(width, height);
+        start();
+        return tiles();
+    };
+
+    test.each([
+        [1920, 1080],
+        [1440, 900],
+        [1024, 768],
+        [3440, 1440],
+        [1080, 1920],
+        [390, 844],
+    ])('one large: every density has more posters than the one before at %ix%i', (w, h) => {
+        const counts = ['low', 'medium', 'high', 'ludicrous'].map(
+            density => heroWall(density, w, h).length
+        );
+        expect(counts).toEqual([...new Set(counts)].sort((a, b) => a - b));
+    });
+
+    test.each(['low', 'medium', 'high'])(
+        'one large: the large poster has the shape of a poster on an upright screen, %s',
+        density => {
+            [
+                [1080, 1920],
+                [390, 844],
+            ].forEach(([width, height]) => {
+                const [large] = heroWall(density, width, height);
+                const [from, to] = large.style.gridRow.split('/').map(Number);
+                expect(to - from).toBe(Number(large.style.gridColumn.split('span')[1]));
+            });
+        }
+    );
+
+    test('few posters: hardly anything is cut off at the bottom of a wide screen', () => {
+        createPage();
+        size(1920, 1080);
+        const { actualPosterWidth: w, actualPosterHeight: h } =
+            win.PosterramaWallart.calculateLayout('low');
+        expect(1 - h / (w * 1.5)).toBeLessThan(0.05);
+    });
+
     test('repeats a small library without equal neighbours, also after refreshes', () => {
         createPage({ media: films(16), wallartMode: { layoutVariant: 'classic' } });
         size(1920, 1080);
