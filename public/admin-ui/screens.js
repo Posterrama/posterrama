@@ -87,10 +87,12 @@ function picture(screen, library, defaults) {
             (sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973,
             7
         );
+        // Steps of 7 come by every title, unless their number can be divided by 7
+        const step = library?.length % 7 ? 7 : 1;
         const films = library?.length
             ? Array.from(
                   { length: across * down },
-                  (_, i) => library[(seed + i * 7) % library.length]
+                  (_, i) => library[(seed + i * step) % library.length]
               )
             : [];
         if (films.length)

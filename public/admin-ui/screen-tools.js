@@ -820,7 +820,12 @@ export async function own(screens) {
 export async function liveLog(screen) {
     let paused = false;
     let last = Date.now();
-    const lines = h('div', { class: 'log mono', role: 'log', tabindex: '0' });
+    const lines = h('div', {
+        class: 'log mono',
+        role: 'log',
+        tabindex: '0',
+        'aria-label': 'Live log',
+    });
     const wait = h('p', { class: 'soft' }, 'Waiting for the screen');
     lines.append(wait);
     const ask = enabled =>

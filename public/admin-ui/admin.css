@@ -485,10 +485,12 @@
     width: 220px;
 }
 
+/* The pictures of a row stand on one line, however long the names under them are: a picture without a
+   baseline of its own has it at its bottom */
 .screens {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     justify-content: center;
     gap: 40px clamp(28px, 4vw, 56px);
     padding-block: 48px 40px;
@@ -533,7 +535,7 @@
 .place > .row {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     gap: 30px 34px;
     padding-top: 22px;
 }
@@ -558,6 +560,7 @@
 }
 
 .screen .frame {
+    contain: layout;
     overflow: hidden;
     border: 5px solid #050409;
     border-radius: 7px;
