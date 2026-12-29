@@ -234,6 +234,7 @@ body[data-orientation='portrait-flipped'] #poster {
     line-height: 1;
 }
 /* Lower case letters: the line stays clear of the tails of g and y */
+.cinema-header.decoration-underline.font-system,
 .cinema-header.decoration-underline.font-classic,
 .cinema-header.decoration-underline.font-elegant,
 .cinema-header.decoration-underline.font-modern {
