@@ -286,6 +286,9 @@ module.exports = function createDevicesRouter({
      *                 deviceId:
      *                   type: string
      *                   description: Device ID (when device is found)
+     *                 name:
+     *                   type: string
+     *                   description: Name of the device (only with valid credentials)
      *                 reason:
      *                   type: string
      *                   description: Reason code (device_not_found, secret_required, etc.)
@@ -295,7 +298,7 @@ module.exports = function createDevicesRouter({
      *                 registered_no_secret:
      *                   value: {valid: false, isRegistered: true, deviceId: 'dev_abc123', reason: 'secret_required'}
      *                 valid_credentials:
-     *                   value: {valid: true, isRegistered: true, deviceId: 'dev_abc123'}
+     *                   value: {valid: true, isRegistered: true, deviceId: 'dev_abc123', name: 'Living room'}
      *       400:
      *         description: Missing device identifier (no deviceId, hardwareId, or installId)
      *       401:

@@ -9,6 +9,7 @@ This folder contains Posterrama’s developer documentation.
 - **Deployment:** `DEPLOYMENT-GUIDE.md`
 - **OpenAPI workflow:** `OPENAPI-WORKFLOW.md`
 - **Running it in production:** `PRODUCTION-BUILD.md`
+- **The app for TVs:** `ANDROID-TV.md`, with the code in `apps/android-tv/`
 - **Adding a new media source:** `ADDING-A-SOURCE.md`
 
 ## Where is what
