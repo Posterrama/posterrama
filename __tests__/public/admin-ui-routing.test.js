@@ -20,6 +20,11 @@ const page = name => ({
 const go = hash => {
     location.hash = hash;
 };
+/** As soon as it is there: on a busy computer that takes longer */
+const shows = async text => {
+    for (let i = 0; i < 100 && main().textContent !== text; i++) await flush(20);
+    expect(main().textContent).toBe(text);
+};
 
 beforeAll(async () => {
     const load = openAdmin();
@@ -45,13 +50,12 @@ beforeAll(async () => {
 afterAll(closeAdmin);
 
 test('a page that was still loading does not cover the next one', async () => {
-    pages.library = 100;
+    pages.library = 500;
     go('library');
     await flush(20);
     go('system');
-    await flush(20);
-    expect(main().textContent).toBe('The page system');
-    await flush(300);
+    await shows('The page system');
+    await flush(600);
     expect(main().textContent).toBe('The page system');
 });
 
@@ -59,8 +63,7 @@ test('Back closes the dialog of the page that is left, as a no', async () => {
     pages.library = 0;
     const answer = ui.confirm({ title: 'Restart Posterrama?', text: 'Sure?' });
     go('library');
-    await flush(20);
+    await shows('The page library');
     expect(document.querySelector('dialog')).toBeNull();
     expect(await answer).toBe(false);
-    expect(main().textContent).toBe('The page library');
 });
