@@ -2,6 +2,8 @@
 import * as ui from './ui.js';
 import * as api from './api.js';
 import { settingsForm } from './form.js';
+import { time } from './controls.js';
+import { filmPicker } from './screen-tools.js';
 
 const { h, fill, button, toast, note, field, confirm } = ui;
 const ADDRESS = '/api/admin/front-row';
@@ -169,7 +171,12 @@ export async function frontRow(box, app) {
         fill(box, place, about(now));
         try {
             const extras = await import(`/front-row/admin.js?v=${encodeURIComponent(now.version)}`);
-            part = await extras.draw(place, { ui, api, settingsForm, app });
+            part = await extras.draw(place, {
+                ui: { ...ui, time, filmPicker },
+                api,
+                settingsForm,
+                app,
+            });
         } catch (error) {
             console.error(error);
             fill(

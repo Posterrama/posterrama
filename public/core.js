@@ -94,7 +94,7 @@
         if (extras?.layer) dropExtras();
         const layer = document.createElement('div');
         layer.id = 'front-row';
-        layer.style.cssText = 'position:fixed;inset:0;z-index:8000;pointer-events:none';
+        layer.style.cssText = 'position:fixed;inset:0;z-index:20000;pointer-events:none';
         const mine = (extras = { version, layer });
         try {
             const { start } = await import(
