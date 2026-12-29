@@ -92,7 +92,9 @@ const settle = async () => {
     for (let same = 0, before = ''; same < 5;) {
         await new Promise(resolve => setTimeout(resolve, 20));
         const now = files().join();
-        same = now === before ? same + 1 : 0;
+        // On a busy computer one step can take longer than this looks
+        const isBusy = manager._cleanupInFlight || now.includes('.tmp');
+        same = now === before && !isBusy ? same + 1 : 0;
         before = now;
     }
 };
