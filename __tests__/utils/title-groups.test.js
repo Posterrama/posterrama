@@ -50,6 +50,27 @@ test('nothing is called gone when a part of the server cannot be read', async ()
     expect(await describeGroups(await list(['collection']))).toMatchObject({ partial: true });
 });
 
+test('capitals make no difference, unless there are two that only differ in that', async () => {
+    const group = (name, id) => ({ kind: 'collection', name, titles: async () => [id] });
+    const ask = (...groups) => titlesInChosen(christmas, async () => ({ groups, errors: [] }));
+    const other = await ask(group('CHRISTMAS', '1'), group('Easter', '2'));
+    expect(other).toMatchObject({ ids: new Set(['1']), missing: [] });
+    expect((await ask(group('christmas', '1'), group('Christmas', '2'))).ids).toEqual(
+        new Set(['2'])
+    );
+});
+
+test('numbers in names are in the order of counting', async () => {
+    const groups = ['Part 10', 'Part 2'].map(name => ({
+        kind: 'playlist',
+        name,
+        count: 1,
+        titles: async () => ['1'],
+    }));
+    const { playlists } = await describeGroups({ groups, errors: [] });
+    expect(playlists.map(one => one.name)).toEqual(['Part 2', 'Part 10']);
+});
+
 test('numbers that take too long are left out', async () => {
     const group = (name, titles) => ({ kind: 'playlist', name, titles });
     const groups = [

@@ -359,6 +359,13 @@ describe('collections and playlists', () => {
         expect(warned()[0]).toMatch(/^Nothing is shown from Plex, because/);
     });
 
+    test('one that is written with other capitals is there', async () => {
+        await open('plex', { mediaServers: [plex({ collectionNames: ['christmas'] })] }, lists());
+        const chosen = at('collections').querySelector('[aria-pressed="true"]');
+        expect(chosen.textContent).toBe('Christmas24');
+        expect(warned()).toEqual([]);
+    });
+
     test('a music playlist that is gone is told apart from the films', async () => {
         const server = plex({ musicFilters: { playlists: ['Old songs'] } });
         await open('plex', { mediaServers: [server] }, lists());

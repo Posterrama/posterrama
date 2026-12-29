@@ -672,6 +672,11 @@ class PlexSource {
             for (const error of chosen?.errors || []) {
                 logger.warn(`[PlexSource:${this.server.name}] Music playlists: ${error.message}`);
             }
+            for (const { name } of chosen?.missing || []) {
+                logger.warn(
+                    `[PlexSource:${this.server.name}] Chosen music playlist "${name}" not found.`
+                );
+            }
 
             // Apply music-specific filtering
             const filteredAlbums = this.applyMusicFiltering(

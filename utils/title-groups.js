@@ -48,7 +48,14 @@ async function titlesInChosen(chosen, list) {
     try {
         const { groups, errors: unread } = await list([...new Set(chosen.map(one => one.kind))]);
         const errors = [...unread];
-        const of = one => groups.filter(({ kind, name }) => kind === one.kind && name === one.name);
+        const of = one => {
+            const same = groups.filter(({ kind }) => kind === one.kind);
+            const exact = same.filter(({ name }) => name === one.name);
+            // As with libraries, capitals make no difference
+            return exact.length
+                ? exact
+                : same.filter(({ name }) => name.toLowerCase() === one.name.toLowerCase());
+        };
         await mapLimit(chosen.flatMap(of), AT_ONCE, async group => {
             try {
                 for (const id of await group.titles()) ids.add(id);
@@ -88,7 +95,9 @@ async function describeGroups({ groups, errors }, withinMs = 15000) {
             const count = counts.has(group) ? before + counts.get(group) : undefined;
             found.set(name, { name, count: Number.isFinite(count) ? count : undefined });
         }
-        return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+        return [...found.values()].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { numeric: true })
+        );
     };
     return {
         collections: choices('collection'),

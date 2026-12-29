@@ -454,7 +454,7 @@ export async function mediaServer(box, type, { changed, counted }) {
         groupField(
             'playlists',
             'Only these playlists',
-            'Added to the collections you chose. A series counts when one of its episodes is in it.'
+            'A series comes by when one of its episodes is in it. If you also choose collections, you get the titles of both.'
         ),
     ];
     // Genres and artists are asked per library, by its number
@@ -638,7 +638,9 @@ export async function mediaServer(box, type, { changed, counted }) {
         const all = await askGroups().catch(() => null);
         if (!all || all.partial) return false;
         const titlesIn = ([key, name]) => {
-            const one = all[key]?.find(one => one.name === name);
+            const like = text => text.toLowerCase() === name.toLowerCase();
+            const one =
+                all[key]?.find(one => one.name === name) || all[key]?.find(one => like(one.name));
             return one ? (one.count ?? 1) : 0;
         };
         return picked().length > 0 && !picked().some(titlesIn);
