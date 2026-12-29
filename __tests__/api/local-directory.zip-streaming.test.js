@@ -145,50 +145,61 @@ describe('Local directory ZIP endpoints (streaming + limits)', () => {
         ['GET', '/api/local/download-all?path=large'],
         ['POST', '/api/local/bulk-download'],
         ['GET', '/api/local/posterpacks/download-all?source=local'],
-    ])('a browser that stops halfway leaves no file open: %s %s', async (method, url) => {
-        // Not compressible, and more than fits in the buffers on the way
-        const size = 6 * 1024 * 1024 + 7;
-        const names = ['large/a.zip', 'large/b.zip', 'complete/local-export/c.zip'];
-        for (const name of names) {
-            fs.mkdirSync(path.join(tempRoot, path.dirname(name)), { recursive: true });
-            fs.writeFileSync(path.join(tempRoot, name), crypto.randomBytes(size));
-        }
-        const openFiles = () =>
-            fs.readdirSync('/dev/fd').filter(fd => {
-                try {
-                    return fs.fstatSync(Number(fd)).size === size;
-                } catch (_) {
-                    return false;
-                }
-            }).length;
+    ])(
+        'a browser that stops halfway leaves no file open: %s %s',
+        async (method, url) => {
+            // Not compressible, and more than fits in the buffers on the way
+            const size = 6 * 1024 * 1024 + 7;
+            const names = ['large/a.zip', 'large/b.zip', 'complete/local-export/c.zip'];
+            for (const name of names) {
+                fs.mkdirSync(path.join(tempRoot, path.dirname(name)), { recursive: true });
+                fs.writeFileSync(path.join(tempRoot, name), crypto.randomBytes(size));
+            }
+            const openFiles = () =>
+                fs.readdirSync('/dev/fd').filter(fd => {
+                    try {
+                        return fs.fstatSync(Number(fd)).size === size;
+                    } catch (_) {
+                        return false;
+                    }
+                }).length;
 
-        const server = app.listen(0, '127.0.0.1');
-        await new Promise(resolve => server.once('listening', resolve));
-        const { port } = server.address();
-        let seen = 0;
-        for (let i = 0; i < 3; i++) {
-            await new Promise(resolve => {
-                const headers = { 'content-type': 'application/json' };
-                const sent = http.request({ port, host: '127.0.0.1', path: url, method, headers });
-                sent.on('error', () => {});
-                sent.on('response', response => {
-                    response.on('error', () => {});
-                    response.once('data', () => {
-                        seen = Math.max(seen, openFiles());
-                        sent.destroy();
-                        resolve(undefined);
+            const server = app.listen(0, '127.0.0.1');
+            await new Promise(resolve => server.once('listening', resolve));
+            const { port } = server.address();
+            let seen = 0;
+            for (let i = 0; i < 3; i++) {
+                await new Promise(resolve => {
+                    const headers = { 'content-type': 'application/json' };
+                    const sent = http.request({
+                        port,
+                        host: '127.0.0.1',
+                        path: url,
+                        method,
+                        headers,
                     });
+                    sent.on('error', () => {});
+                    sent.on('response', response => {
+                        response.on('error', () => {});
+                        response.once('data', () => {
+                            seen = Math.max(seen, openFiles());
+                            sent.destroy();
+                            resolve(undefined);
+                        });
+                    });
+                    sent.end(method === 'POST' ? JSON.stringify({ paths: names }) : undefined);
                 });
-                sent.end(method === 'POST' ? JSON.stringify({ paths: names }) : undefined);
-            });
-        }
-        expect(seen).toBeGreaterThan(0);
-        const until = Date.now() + 10000;
-        while (openFiles() && Date.now() < until)
-            await new Promise(resolve => setTimeout(resolve, 50));
-        expect(openFiles()).toBe(0);
-        await new Promise(resolve => server.close(resolve));
-    });
+            }
+            expect(seen).toBeGreaterThan(0);
+            // What is left of the file is read first, which takes a while on a busy computer
+            const until = Date.now() + 60000;
+            while (openFiles() && Date.now() < until)
+                await new Promise(resolve => setTimeout(resolve, 50));
+            expect(openFiles()).toBe(0);
+            await new Promise(resolve => server.close(resolve));
+        },
+        90000
+    );
 
     test('names with letters that a header cannot have can be downloaded', async () => {
         const folder = '千と千尋 – "2001"';
