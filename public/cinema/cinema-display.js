@@ -178,6 +178,7 @@
 
     // ===== DOM Element References =====
     let headerEl = null;
+    let shownHeaderText = ''; // What the header says, also while it is still being typed
     let headerFitText = '';
     let footerEl = null;
     let ambilightEl = null;
@@ -694,6 +695,7 @@
 
         // Set header text - use context-aware text if enabled
         const headerText = getContextAwareHeaderText();
+        shownHeaderText = headerText;
 
         // The text gets its own element, so that text effects cover the text and not the whole bar
         const inner = document.createElement('span');
@@ -759,6 +761,13 @@
             typography: typo,
         });
     }
+
+    // Some texts depend on the time, such as late at night or how long a film still takes to come,
+    // and the same film can stay for hours
+    setInterval(() => {
+        if (headerEl && headerShown() && getContextAwareHeaderText() !== shownHeaderText)
+            createHeader({ restartEntranceAnimation: true });
+    }, 60000);
 
     // ===== Cinema Footer =====
     // The first actors. Sources give names, or objects with a name.
@@ -1315,6 +1324,15 @@
         return { id, type: media.type === 'show' || media.type === 'episode' ? 'tv' : 'movie' };
     }
 
+    // The badge in the same corner moves aside for the code. No position: there is no code.
+    function makeRoomForQRCode(position, sizeInRem) {
+        ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].forEach(corner =>
+            document.body.classList.toggle(`cinema-qr-at-${corner}`, corner === position)
+        );
+        if (position)
+            document.documentElement.style.setProperty('--cinema-qr-size', `${sizeInRem}rem`);
+    }
+
     async function createQRCode(currentMedia) {
         const token = ++qrToken;
         const promo = cinemaConfig.promotional || {};
@@ -1327,6 +1345,7 @@
         }
 
         if (!qrConfig.enabled) {
+            makeRoomForQRCode(null);
             return;
         }
 
@@ -1391,8 +1410,13 @@
 
         if (!targetUrl) {
             log('QR Code skipped - no URL available');
+            makeRoomForQRCode(null);
             return;
         }
+        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
+        const sizeInRem = (qrConfig.size || 100) / 16;
+        const position = qrConfig.position || 'bottomRight';
+        makeRoomForQRCode(position, sizeInRem);
 
         // Determine QR code colors - always use ton-sur-ton (never plain white/black)
         const footerTypo = cinemaConfig.footer?.typography || {};
@@ -1422,7 +1446,8 @@
             log('Failed to load QR code', { error: err.message });
         }
         // Another poster (or config) took over while waiting
-        if (token !== qrToken || !svg.includes('<svg')) return;
+        if (token !== qrToken) return;
+        if (!svg.includes('<svg')) return makeRoomForQRCode(null);
         svg = svg.replace(/#ffffff/gi, lightTon).replace(/#000000/g, darkTon);
 
         const img = new Image();
@@ -1432,15 +1457,15 @@
         });
         img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
         img.alt = 'QR Code';
-        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
-        const sizeInRem = (qrConfig.size || 100) / 16;
         img.style.width = `${sizeInRem}rem`;
         img.style.height = `${sizeInRem}rem`;
-        if (!(await loaded) || token !== qrToken) return;
+        const isLoaded = await loaded;
+        if (token !== qrToken) return;
+        if (!isLoaded) return makeRoomForQRCode(null);
 
         // Set background color on container to match QR background (light tone as border)
         qrCodeEl = document.createElement('div');
-        qrCodeEl.className = `cinema-qr-code position-${qrConfig.position || 'bottomRight'}`;
+        qrCodeEl.className = `cinema-qr-code position-${position}`;
         qrCodeEl.style.backgroundColor = lightTon;
         qrCodeEl.appendChild(img);
         document.body.appendChild(qrCodeEl);
@@ -2779,8 +2804,10 @@
         root.style.setProperty('--cinema-bg-blur', `${bg.blurAmount / 16}rem`);
 
         // Track effective background color for ton-sur-ton
-        // Start with solid color as default
-        effectiveBgColor = bg.solidColor || '#000000';
+        // Start with solid color as default. These backgrounds are dark, whatever color is stored
+        effectiveBgColor = ['spotlight', 'starfield', 'curtain'].includes(bg.mode)
+            ? '#000000'
+            : bg.solidColor || '#000000';
 
         // Check if ton-sur-ton frame color is enabled
         const needsTonSurTon =
@@ -2926,6 +2953,14 @@
         western: ['unfold', 'slideUp', 'cinematic', 'curtainReveal'],
         history: ['unfold', 'fade', 'cinematic', 'filmGate'],
     };
+
+    // Once the poster is there its transition is over, so that the poster gets its own look back,
+    // such as the pulse of the neon edge
+    document.addEventListener('animationend', event => {
+        if (event.target?.id !== 'poster' || event.pseudoElement) return;
+        if (!String(event.animationName).startsWith('cinema')) return;
+        ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
+    });
 
     /**
      * Select the next transition based on the configured selection mode.
@@ -3130,17 +3165,17 @@
             case 'tint':
                 // Tint is applied via a pseudo-element overlay, not filter
                 root.style.setProperty('--cinema-tint-color', effects.tintColor);
-                document.body.classList.add('cinema-tint-active');
+                root.classList.add('cinema-tint-active');
                 break;
             default:
                 // 'none' - remove tint class if present
-                document.body.classList.remove('cinema-tint-active');
+                root.classList.remove('cinema-tint-active');
                 break;
         }
 
         // Remove tint class if not using tint filter
         if (effects.colorFilter !== 'tint') {
-            document.body.classList.remove('cinema-tint-active');
+            root.classList.remove('cinema-tint-active');
         }
 
         document.body.classList.toggle('cinema-poster-only', posterOnly());
@@ -4252,6 +4287,7 @@
                     window.__posterramaPaused = false;
                     hidePauseIndicator();
                     showNextPoster();
+                    startRotation(); // This one gets its full time too
                 }
                 // Trigger heartbeat to update admin UI
                 try {
@@ -4279,6 +4315,7 @@
                     window.__posterramaPaused = false;
                     hidePauseIndicator();
                     showPreviousPoster();
+                    startRotation();
                 }
                 // Trigger heartbeat to update admin UI
                 try {
@@ -4524,6 +4561,24 @@
         }
     }
 
+    // With one title in the library its poster stays, instead of leaving and coming in again
+    function isAlreadyShown(media) {
+        return (
+            !isUpdateInProgress &&
+            !!media?.key &&
+            media.key === currentMedia?.key &&
+            !window.PosterramaCore?.isOwnPosterShown?.() &&
+            JSON.stringify(media) === JSON.stringify(currentMedia)
+        );
+    }
+
+    // A trailer that has gone comes back at every turn, unless it has a time of its own for that.
+    // One that still plays goes on.
+    function bringTrailerBack(media) {
+        if (trailerReshowTimer || (trailerEl && !trailerHidden)) return;
+        createTrailerOverlay(mapMediaToCinemaFormat(media));
+    }
+
     function showNextPoster() {
         try {
             if (pinnedByConfig) {
@@ -4566,6 +4621,11 @@
                 timestamp: new Date().toISOString(),
             });
 
+            if (isAlreadyShown(nextMedia)) {
+                bringTrailerBack(nextMedia);
+                return;
+            }
+
             log('Showing next poster', { index: currentMediaIndex, title: nextMedia?.title });
             updateCinemaDisplay(nextMedia);
             // Note: Don't dispatch mediaUpdated here - updateCinemaDisplay already handles the update
@@ -4602,6 +4662,11 @@
                 queueLength: mediaQueue.length,
                 timestamp: new Date().toISOString(),
             });
+
+            if (isAlreadyShown(prevMedia)) {
+                bringTrailerBack(prevMedia);
+                return;
+            }
 
             log('Showing previous poster', { index: currentMediaIndex, title: prevMedia?.title });
             updateCinemaDisplay(prevMedia);
@@ -4974,14 +5039,19 @@
 
                 // Multi-stream rotation: use rotationIntervalMinutes to cycle through sessions
                 const intervalMinutes = cinemaConfig.rotationIntervalMinutes || 0;
+                const takeTurns = nowPlayingConfig.takeTurns !== false;
+                const isShown = one => !!one && (one.ratingKey || one.key) === lastSessionId;
 
-                if (filteredSessions.length > 1 && intervalMinutes > 0) {
+                if (filteredSessions.length > 1 && intervalMinutes > 0 && takeTurns) {
                     // Multiple streams - rotation will be handled by startNowPlayingRotation
                     if (!nowPlayingRotationTimer) {
                         // Show first session immediately
                         const firstSession = selectSession(filteredSessions) || filteredSessions[0];
                         currentSessionIndex = filteredSessions.indexOf(firstSession);
-                        const media = convertSessionToMedia(firstSession);
+                        // One that is on screen already stays as it is
+                        const media = isShown(firstSession)
+                            ? null
+                            : convertSessionToMedia(firstSession);
                         if (media) {
                             log('NOW PLAYING: First multi-stream session', {
                                 source: 'checkNowPlaying (multi-stream first)',
@@ -4996,10 +5066,20 @@
                         updateTimelineBorderProgress(firstSession);
                         startNowPlayingRotation();
                     } else {
+                        // The place in the list first: two people can watch the same film
+                        if (!isShown(filteredSessions[currentSessionIndex])) {
+                            const index = filteredSessions.findIndex(isShown);
+                            if (index >= 0) {
+                                currentSessionIndex = index;
+                            } else {
+                                // The film on screen has ended: on to the next, for a full turn
+                                currentSessionIndex %= filteredSessions.length;
+                                showSession(filteredSessions[currentSessionIndex]);
+                                startNowPlayingRotation();
+                            }
+                        }
                         // Update timeline border with current session in rotation
-                        const currentSession =
-                            filteredSessions[currentSessionIndex] || filteredSessions[0];
-                        updateTimelineBorderProgress(currentSession);
+                        updateTimelineBorderProgress(filteredSessions[currentSessionIndex]);
                     }
                 } else {
                     // Single stream or no rotation - show first/selected session
@@ -5109,6 +5189,15 @@
     // Now Playing rotation timer for multiple streams
     let nowPlayingRotationTimer = null;
 
+    function showSession(session) {
+        const id = session.ratingKey || session.key;
+        if (id === lastSessionId) return; // The same film for another viewer
+        const media = convertSessionToMedia(session);
+        if (!media) return;
+        updateCinemaDisplay(media);
+        lastSessionId = id;
+    }
+
     function startNowPlayingRotation() {
         if (nowPlayingRotationTimer) {
             clearInterval(nowPlayingRotationTimer);
@@ -5146,11 +5235,7 @@
                 title: session.title,
             });
 
-            const media = convertSessionToMedia(session);
-            if (media) {
-                updateCinemaDisplay(media);
-                lastSessionId = session.ratingKey || session.key;
-            }
+            showSession(session);
             updateTimelineBorderProgress(session);
         }, intervalMs);
     }

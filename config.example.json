@@ -122,6 +122,7 @@
         "nowPlaying": {
             "enabled": false,
             "priority": "first",
+            "takeTurns": true,
             "filterUser": "",
             "updateIntervalSeconds": 15,
             "timelineBorder": {

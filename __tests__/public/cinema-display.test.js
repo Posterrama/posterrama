@@ -1,0 +1,434 @@
+/**
+ * Cinema on a screen that stays on: several viewers, one title, the time that passes, and the
+ * places where one setting used to get in the way of another
+ */
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
+const MINUTE = 60000;
+const movies = count =>
+    Array.from({ length: count }, (_, i) => ({
+        id: `m${i}`,
+        key: `plex-m${i}`,
+        title: `Movie ${i}`,
+        type: 'movie',
+        posterUrl: `/image?server=Plex&path=/p${i}`,
+    }));
+const session = (id, percent = 0, more = {}) => ({
+    ratingKey: String(id),
+    title: `Film ${id}`,
+    type: 'movie',
+    thumb: `/film${id}`,
+    duration: 100000,
+    viewOffset: percent * 1000,
+    username: `viewer${id}`,
+    ...more,
+});
+
+let win;
+let media;
+let sessions;
+let hasCode;
+
+async function start(cinema, more = {}) {
+    const config = { cinemaMode: true, cinema: { rotationIntervalMinutes: 5, ...cinema }, ...more };
+    win = new JSDOM(
+        '<!DOCTYPE html><body data-mode="cinema"><div id="poster-wrapper"><div id="poster"></div></div></body>',
+        { runScripts: 'outside-only', url: 'https://example.test/cinema' }
+    ).window;
+    ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'].forEach(name => {
+        win[name] = (...args) => global[name](...args);
+    });
+    win.Date = Date; // The clock of the test
+    win.requestAnimationFrame = fn => global.setTimeout(fn, 16);
+    win.cancelAnimationFrame = id => global.clearTimeout(id);
+    win.matchMedia = () => ({ matches: false, addEventListener() {} });
+    win.console = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
+    win.HTMLCanvasElement.prototype.getContext = () => null;
+    win.Image = function () {
+        const img = win.document.createElement('img');
+        Object.defineProperty(img, 'src', {
+            get: () => img.getAttribute('src') || '',
+            set: value => {
+                img.setAttribute('src', value);
+                global.setTimeout(() => img.dispatchEvent(new win.Event('load')), 5);
+            },
+        });
+        img.decode = async () => {};
+        return img;
+    };
+    win.fetch = jest.fn(async url => {
+        const address = String(url);
+        const code = address.includes('/api/qr');
+        let body = config;
+        if (address.includes('/get-media')) body = media;
+        else if (address.includes('plex/sessions')) body = { sessions };
+        else if (address.includes('/get-trailer')) body = { success: true, trailer: { key: 'a' } };
+        return {
+            ok: code ? hasCode : true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => JSON.parse(JSON.stringify(body)),
+            text: async () => '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            blob: async () => ({}),
+        };
+    });
+    win.appConfig = config;
+    win.eval(read('core.js'));
+    win.eval(read('cinema/cinema-display.js'));
+    win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
+    await later(3000);
+}
+const later = ms => jest.advanceTimersByTimeAsync(ms);
+const change = async cinema => {
+    win.cinemaDisplay.updateConfig({ cinema });
+    await later(1000);
+};
+/** The number of the poster on screen */
+const poster = () => {
+    const image = decodeURIComponent(win.document.getElementById('poster').style.backgroundImage);
+    return Number(image.match(/\/(?:p|film)(\d+)/)?.[1]);
+};
+const header = () => win.document.querySelector('.cinema-header');
+const body = () => win.document.body.classList;
+/** Counts how often a poster comes in, which starts with taking its effect away */
+const countEntrances = () => {
+    let count = 0;
+    const seen = new win.MutationObserver(changes => {
+        const isIn = name => /cinema-anim-/.test(name);
+        if (isIn(win.document.body.className) && changes.some(one => !isIn(one.oldValue))) count++;
+    });
+    seen.observe(win.document.body, { attributeFilter: ['class'], attributeOldValue: true });
+    return () => count;
+};
+
+beforeEach(() => {
+    jest.useFakeTimers();
+    media = movies(5);
+    sessions = [];
+    hasCode = true;
+});
+afterEach(() => {
+    jest.useRealTimers();
+    win.close();
+});
+
+describe('several viewers', () => {
+    const playing = { enabled: true, updateIntervalSeconds: 5, priority: 'first' };
+    let border;
+    const watch = () => {
+        border = [];
+        win.PosterramaTimelineBorder = {
+            updateFromSession: one => border.push(one.ratingKey),
+            ...{ init() {}, show() {}, hide() {}, destroy() {}, setAutoColor() {} },
+        };
+    };
+
+    test('a film that has ended makes room for the next, which gets its full turn', async () => {
+        sessions = [session(4), session(6), session(8)];
+        await start({ nowPlaying: playing });
+        watch();
+        expect(poster()).toBe(4);
+
+        await later(4 * MINUTE);
+        sessions = [session(6), session(8)];
+        await later(6000);
+        expect(poster()).toBe(6);
+        expect(border.at(-1)).toBe('6');
+
+        await later(4 * MINUTE);
+        expect(poster()).toBe(6);
+        await later(MINUTE);
+        expect(poster()).toBe(8);
+    });
+
+    test('the line belongs to the film on screen when another one ends', async () => {
+        sessions = [session(4), session(6), session(8)];
+        await start({ nowPlaying: playing });
+        watch();
+        await later(5 * MINUTE);
+        expect(poster()).toBe(6);
+        sessions = [session(6), session(8)];
+        await later(6000);
+        expect(poster()).toBe(6);
+        expect(border.at(-1)).toBe('6');
+    });
+
+    test('two people with the same film do not keep the others away', async () => {
+        sessions = [session(4), session(4, 50), session(6)];
+        await start({ nowPlaying: playing });
+        const seen = new Set();
+        for (let i = 0; i < 4; i++) {
+            await later(5 * MINUTE);
+            seen.add(poster());
+        }
+        expect([...seen].sort()).toEqual([4, 6]);
+    });
+
+    test('a second viewer does not bring the poster in again', async () => {
+        sessions = [session(4)];
+        await start({ nowPlaying: playing });
+        await later(6000);
+        win.document.body.className = win.document.body.className.replace(/cinema-anim-\w+/, '');
+        const entrances = countEntrances();
+        sessions = [session(4), session(6)];
+        await later(12000);
+        expect(poster()).toBe(4);
+        expect(entrances()).toBe(0);
+        await later(5 * MINUTE);
+        expect(poster()).toBe(6);
+        expect(entrances()).toBe(1);
+    });
+
+    test.each([
+        ['as always', {}, [4, 6]],
+        ['without taking turns', { takeTurns: false }, [4]],
+    ])('who started first, %s', async (_, choice, expected) => {
+        sessions = [session(4), session(6)];
+        await start({ nowPlaying: { ...playing, ...choice } });
+        const seen = new Set();
+        for (let i = 0; i < 4; i++) {
+            seen.add(poster());
+            await later(5 * MINUTE);
+        }
+        expect([...seen]).toEqual(expected);
+    });
+});
+
+describe('changing posters', () => {
+    test.each(['next', 'prev'])('after %s the new poster gets its full time', async button => {
+        await start({});
+        await later(4.5 * MINUTE);
+        win.__posterramaPlayback[button]();
+        await later(1000);
+        const chosen = poster();
+        await later(4.5 * MINUTE);
+        expect(poster()).toBe(chosen);
+        await later(MINUTE);
+        expect(poster()).not.toBe(chosen);
+    });
+
+    test('the only title stays, until something about it changes', async () => {
+        media = movies(1);
+        await start({});
+        win.document.body.className = win.document.body.className.replace(/cinema-anim-\w+/, '');
+        const entrances = countEntrances();
+        await later(16 * MINUTE);
+        win.__posterramaPlayback.prev();
+        await later(1000);
+        expect(entrances()).toBe(0);
+        expect(poster()).toBe(0);
+
+        media = [{ ...media[0], posterUrl: '/image?server=Plex&path=/p7' }];
+        await later(3 * 60 * MINUTE);
+        expect(poster()).toBe(7);
+        expect(entrances()).toBe(1);
+    });
+
+    test('the only title comes back after an own poster', async () => {
+        media = movies(1);
+        const pictures = [{ title: 'A', url: '/own-posters/A.jpg' }];
+        await start({}, { ownPosters: { enabled: true, every: 2, order: 'in-turn', pictures } });
+        const seen = [];
+        for (let i = 0; i < 6; i++) {
+            await later(5 * MINUTE);
+            seen.push(win.PosterramaCore.isOwnPosterShown());
+        }
+        expect(seen.filter(Boolean)).toHaveLength(2);
+    });
+
+    test.each([
+        // At 1 minute it is there, at 11 it has gone, at 16 a turn has passed
+        ['never', [true, false, true]],
+        ['30min', [true, false, false]],
+    ])('the trailer of the only title keeps its times, back: %s', async (reshow, expected) => {
+        media = [{ ...movies(1)[0], tmdbId: 7 }];
+        const trailer = { enabled: true, delay: 1, autohide: '10min', reshow };
+        const loading = start({ promotional: { trailer } });
+        win.YT = {
+            PlayerState: { ENDED: 0 },
+            Player: function (id, { events }) {
+                ['playVideo', 'pauseVideo', 'seekTo', 'destroy'].forEach(name => {
+                    this[name] = () => {};
+                });
+                global.setTimeout(() => events.onReady({ target: this }), 100);
+            },
+        };
+        await loading;
+        const seen = [];
+        for (const minutes of [1, 10, 5]) {
+            await later(minutes * MINUTE);
+            seen.push(win.document.querySelector('.cinema-trailer-overlay.visible') !== null);
+        }
+        expect(seen).toEqual(expected);
+    });
+
+    test('the effect goes away once the poster is there, for its own look', async () => {
+        await start({});
+        const ends = (animationName, more) => {
+            const event = Object.assign(new win.Event('animationend', { bubbles: true }), {
+                animationName,
+                ...more,
+            });
+            win.document.getElementById('poster').dispatchEvent(event);
+            return /cinema-anim-/.test(win.document.body.className);
+        };
+        expect(ends('lightFlareSweep', { pseudoElement: '::before' })).toBe(true);
+        expect(ends('neonPulse')).toBe(true);
+        expect(ends('cinemaFade')).toBe(false);
+    });
+});
+
+describe('a text for the moment', () => {
+    const contextHeaders = {
+        ...{ enabled: true, default: 'Now Playing' },
+        ...{ lateNight: 'Late Night Feature', weekend: 'Weekend Matinee' },
+    };
+    test('comes and goes at its time, also when the film stays', async () => {
+        jest.setSystemTime(new Date(2030, 5, 12, 22, 58));
+        await start({ rotationIntervalMinutes: 0, header: { enabled: true, contextHeaders } });
+        expect(header().textContent).toBe('Now Playing');
+        const before = header().firstChild;
+        await later(MINUTE);
+        expect(header().firstChild).toBe(before);
+        await later(2 * MINUTE);
+        expect(header().textContent).toBe('Late Night Feature');
+        await later(7 * 60 * MINUTE);
+        expect(header().textContent).toBe('Now Playing');
+    });
+
+    test('is typed only once', async () => {
+        jest.setSystemTime(new Date(2030, 5, 12, 12));
+        const typography = { entranceAnimation: 'typewriter' };
+        const text = 'A long text that takes its time '.repeat(40);
+        await start({ rotationIntervalMinutes: 0, header: { enabled: true, text, typography } });
+        await later(58000);
+        const { length } = header().textContent;
+        await later(5000);
+        expect(header().textContent.length).toBeGreaterThan(length);
+    });
+});
+
+describe('colours', () => {
+    const typography = { tonSurTon: true };
+    const color = async background => {
+        await change({ background });
+        return header().style.color;
+    };
+
+    test('a stored colour that is not in use does not decide the colour of the text', async () => {
+        await start({ header: { enabled: true, text: 'A', typography } });
+        for (const mode of ['spotlight', 'starfield', 'curtain'])
+            expect(await color({ mode, solidColor: '#ffffff' })).toBe(
+                await color({ mode, solidColor: '#000000' })
+            );
+        expect(await color({ mode: 'solid', solidColor: '#ffffff' })).not.toBe(
+            await color({ mode: 'solid', solidColor: '#000000' })
+        );
+    });
+
+    test('the tint has a layer of its own, whatever the background', async () => {
+        await start({ globalEffects: { colorFilter: 'tint', tintColor: '#00ff00' } });
+        const html = win.document.documentElement.classList;
+        expect(html.contains('cinema-tint-active')).toBe(true);
+        // The backgrounds use both pseudo-elements of body
+        const css = read('cinema/cinema-display.css');
+        expect(css).toContain('html.cinema-tint-active::after');
+        await change({ globalEffects: { colorFilter: 'sepia' } });
+        expect(html.contains('cinema-tint-active')).toBe(false);
+    });
+});
+
+test('a badge makes room for a code in the same corner, and only while there is one', async () => {
+    const code = { enabled: true, urlType: 'custom', url: 'https://example.test', size: 160 };
+    const qrCode = position => ({ promotional: { qrCode: { ...code, position } } });
+    await start(qrCode('topLeft'));
+    expect(win.document.querySelector('.cinema-qr-code.position-topLeft')).not.toBeNull();
+    expect(body().contains('cinema-qr-at-topLeft')).toBe(true);
+    const size = win.document.documentElement.style.getPropertyValue('--cinema-qr-size');
+    expect(size).toBe('10rem');
+
+    await change(qrCode('bottomLeft'));
+    expect(win.document.body.className.match(/cinema-qr-at-\w+/g)).toEqual([
+        'cinema-qr-at-bottomLeft',
+    ]);
+
+    hasCode = false;
+    await change(qrCode('topRight'));
+    expect(win.document.body.className).not.toMatch(/cinema-qr-at-/);
+
+    hasCode = true;
+    await change(qrCode('topLeft'));
+    await change(qrCode('topRight'));
+    expect(body().contains('cinema-qr-at-topRight')).toBe(true);
+    await change({ promotional: { qrCode: { enabled: false } } });
+    expect(win.document.body.className).not.toMatch(/cinema-qr-at-/);
+});
+
+test.each([
+    [0.1, 0.1],
+    [0.15, 0.15],
+    [0.6, 0.6],
+])('while paused a line of %s fades slowly, without flicker', async (opacity, highest) => {
+    await start({});
+    win.eval(read('cinema/timeline-border.js'));
+    const line = win.PosterramaTimelineBorder;
+    line.init({ enabled: true, opacity, pausedIndicator: true });
+    line.show();
+    line.updateFromSession(session(4, 40, { state: 'paused' }));
+    const seen = [];
+    for (let i = 0; i < 240; i++) {
+        await later(16);
+        const side = win.document.querySelector('.timeline-border-top');
+        seen.push(Number(side.style.opacity));
+    }
+    const pulse = seen.slice(20);
+    expect(Math.max(...pulse)).toBeCloseTo(highest);
+    expect(Math.min(...pulse)).toBeCloseTo(Math.min(0.15, highest / 2));
+    // Turns, one way or the other: a few in four seconds
+    const steps = pulse.slice(1).map((value, i) => Math.sign(value - pulse[i]));
+    const turns = steps.slice(1).filter((step, i) => step && steps[i] && step !== steps[i]);
+    expect(turns.length).toBeGreaterThan(0);
+    expect(turns.length).toBeLessThan(10);
+});
+
+test('a long text on the intermission sign is smaller from the third line on', async () => {
+    await start({});
+    // jsdom has no layout: every letter is half as wide as it is high
+    const { prototype } = win.HTMLElement;
+    const size = el => parseFloat(el.style.fontSize);
+    Object.defineProperty(prototype, 'clientWidth', {
+        get() {
+            return this.className === 'intermission-sign' ? 1000 : 1;
+        },
+    });
+    Object.defineProperty(prototype, 'offsetWidth', {
+        get() {
+            const words = this.textContent.split(' ').map(word => word.length);
+            return Math.max(...words) * size(this) * 0.5;
+        },
+    });
+    Object.defineProperty(prototype, 'offsetHeight', {
+        get() {
+            const room = 10 * (parseFloat(this.style.maxWidth) || 82);
+            const lines = Math.ceil((this.textContent.length * size(this) * 0.5) / room);
+            return lines * size(this) * 1.08;
+        },
+    });
+    win.SVGElement.prototype.getTotalLength = () => 0;
+    win.HTMLCanvasElement.prototype.getContext = () => ({
+        createImageData: () => ({ data: [] }),
+        putImageData() {},
+    });
+    win.eval(read('cinema/intermission.js'));
+    const sign = text => {
+        win.PosterramaIntermission.show({ text, length: 6000000, position: 3000000 });
+        return win.document.querySelector('.intermission-text').style;
+    };
+    expect(sign('Back in a minute, really').fontSize).toBe('92px');
+    const long = sign('Short break. The film goes on in about fifteen minutes. Bye');
+    expect(long.fontSize).toBe('78px');
+    expect(long.maxWidth).toBe('74%');
+});
