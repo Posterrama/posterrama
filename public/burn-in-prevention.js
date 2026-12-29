@@ -42,6 +42,7 @@
     const LEVEL_PRESETS = {
         subtle: {
             pixelShift: { amount: 1, intervalMs: 300000 }, // 5 min, 1px
+            elementCycling: { intervalMs: 1200000 }, // 20 min
         },
         moderate: {
             pixelShift: { amount: 2, intervalMs: 180000 }, // 3 min, 2px
@@ -67,6 +68,8 @@
     let _staticElements = [];
     let _elementPositions = [];
     let _refreshOverlay = null;
+    // Apart from transform, so that an element keeps following the size in the settings
+    const HAS_TRANSLATE = 'translate' in document.documentElement.style;
 
     /**
      * Resolve config with defaults based on level
@@ -168,7 +171,8 @@
 
         // Put cycled elements back in place
         _elementPositions.forEach(pos => {
-            pos.element.style.transform = pos.inlineTransform;
+            if (HAS_TRANSLATE) pos.element.style.translate = '';
+            else pos.element.style.transform = pos.inlineTransform;
         });
         _elementPositions = [];
         _staticElements = [];
@@ -222,8 +226,9 @@
         _currentShift.x = (Math.random() - 0.5) * 2 * amount;
         _currentShift.y = (Math.random() - 0.5) * 2 * amount;
 
-        // Apply transformation
-        const transform = `translate(${_currentShift.x.toFixed(2)}px, ${_currentShift.y.toFixed(2)}px)`;
+        // Apply transformation, a little larger so that no edge of the page comes into view
+        const scale = 1 + (2 * (amount + 1)) / Math.min(window.innerWidth, window.innerHeight);
+        const transform = `translate(${_currentShift.x.toFixed(2)}px, ${_currentShift.y.toFixed(2)}px) scale(${scale.toFixed(5)})`;
 
         if (_rootElement) {
             _rootElement.style.transform = transform;
@@ -264,6 +269,7 @@
             '#time-widget',
             '.clock-widget',
             '#clearlogo',
+            '#text-wrapper',
             '#logo',
             '.site-logo',
             '#header',
@@ -286,11 +292,6 @@
                     _elementPositions.push({
                         element: el,
                         inlineTransform: el.style.transform,
-                        // The offset is added to the transform the element already has
-                        baseTransform:
-                            computed.transform && computed.transform !== 'none'
-                                ? computed.transform
-                                : '',
                         originalTop: computed.top,
                         originalLeft: computed.left,
                         originalRight: computed.right,
@@ -303,6 +304,19 @@
         });
 
         log(`Found ${_staticElements.length} static elements to protect`);
+    }
+
+    /**
+     * The transform an element has of itself, for browsers that cannot translate apart from it
+     */
+    function ownTransform({ element, inlineTransform }) {
+        const { transform, transition } = element.style;
+        element.style.transition = 'none';
+        element.style.transform = inlineTransform;
+        const own = window.getComputedStyle(element).transform;
+        element.style.transform = transform;
+        element.style.transition = transition;
+        return own && own !== 'none' ? own : '';
     }
 
     /**
@@ -327,14 +341,16 @@
             // Apply with fade transition, and put the element's own styles back afterwards
             const { opacity, transition } = el.style;
             const isVisible = parseFloat(window.getComputedStyle(el).opacity) > 0;
-            el.style.transition = `transform ${fadeMs}ms ease-in-out, opacity ${fadeMs / 2}ms ease-in-out`;
+            const offset = `${offsetX}px, ${offsetY}px`;
+            const moved = HAS_TRANSLATE ? '' : `translate(${offset}) ${ownTransform(pos)}`.trim();
+            el.style.transition = `${HAS_TRANSLATE ? 'translate' : 'transform'} ${fadeMs}ms ease-in-out, opacity ${fadeMs / 2}ms ease-in-out`;
 
             // Fade out slightly, move, fade back
             if (isVisible) el.style.opacity = '0.7';
 
             setTimeout(() => {
-                el.style.transform =
-                    `translate(${offsetX}px, ${offsetY}px) ${pos.baseTransform}`.trim();
+                if (HAS_TRANSLATE) el.style.translate = offset.replace(',', '');
+                else el.style.transform = moved;
                 if (isVisible) el.style.opacity = opacity;
             }, fadeMs / 2);
             setTimeout(() => {

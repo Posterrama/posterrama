@@ -86,11 +86,50 @@ describe('burn-in prevention', () => {
         expect(win.document.documentElement.style.transform).toBe('');
     });
 
-    test('moves the clock but leaves a hidden logo hidden', () => {
+    test('a shifted page still covers the whole screen', () => {
+        for (const [width, height] of [
+            [1920, 1080],
+            [1080, 1920],
+            [390, 844],
+        ]) {
+            const win = page();
+            win.setInterval = () => 0;
+            Object.assign(win, { innerWidth: width, innerHeight: height });
+            win.Math.random = () => 1; // As far as it goes
+            win.eval(read('burn-in-prevention.js'));
+            win.PosterramaBurnInPrevention.init(delivered({ level: 'aggressive' }));
+            const { transform } = win.document.documentElement.style;
+            const [x, y, scale] = transform.match(/-?[\d.]+/g).map(Number);
+            expect([x, y]).toEqual([3, 3]);
+            expect((width * (scale - 1)) / 2).toBeGreaterThan(x);
+            expect((height * (scale - 1)) / 2).toBeGreaterThan(y);
+        }
+    });
+
+    test('the weaker the level, the less often clock and texts move', () => {
+        const every = ['subtle', 'moderate', 'aggressive'].map(level => {
+            const win = page();
+            const timers = {};
+            win.setInterval = (fn, ms) => (timers[fn.name] = ms);
+            win.eval(read('burn-in-prevention.js'));
+            win.PosterramaBurnInPrevention.init(delivered({ level }));
+            return timers.cycleElements;
+        });
+        expect(every).toEqual([1200000, 900000, 600000]);
+    });
+
+    test.each([
+        ['a browser of today', true],
+        ['a browser that cannot translate apart from transform', false],
+    ])('moves clock and texts, which keep their size: %s', (_name, isNew) => {
         jest.useFakeTimers();
         const win = page(
-            '<div id="time-widget"></div><img id="clearlogo" style="opacity: 0; transform: scale(2)">'
+            '<style>.big { transform: scale(2) }</style>' +
+                '<div id="time-widget"></div><div id="text-wrapper"></div>' +
+                '<img id="clearlogo" style="opacity: 0; transform: scale(2)">'
         );
+        if (!isNew) delete Object.getPrototypeOf(win.document.body.style).translate;
+        expect('translate' in win.document.body.style).toBe(isNew);
         ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'].forEach(name => {
             win[name] = (...args) => global[name](...args);
         });
@@ -101,29 +140,25 @@ describe('burn-in prevention', () => {
             elementCycling: { enabled: true, intervalMs: 60000, fadeMs: 500 },
         });
         jest.advanceTimersByTime(62000);
-        const logo = win.document.getElementById('clearlogo');
-        expect(win.document.getElementById('time-widget').style.transform).toMatch(/^translate\(/);
+        const [clock, texts, logo] = ['time-widget', 'text-wrapper', 'clearlogo'].map(id =>
+            win.document.getElementById(id)
+        );
+        for (const { style } of [clock, texts, logo])
+            expect(isNew ? style.translate : style.transform).toMatch(/-?\d+px,? -?\d+px/);
         expect(logo.style.opacity).toBe('0');
-        expect(logo.style.transform).toMatch(/^translate\(.*scale\(2\)$/);
+        expect(logo.style.transform).toMatch(/scale\(2\)$/);
+
+        // Somebody makes the clock larger while this runs
+        clock.className = 'big';
+        jest.advanceTimersByTime(60000);
+        expect(win.getComputedStyle(clock).transform).toMatch(/scale\(2\)$/);
+
         api.destroy();
+        expect([clock.style.transform, clock.style.translate || '']).toEqual(['', '']);
+        expect(logo.style.transform).toBe('scale(2)');
     });
 });
 
-describe('service worker', () => {
-    const source = read('sw.js');
-    const isDisplayPage = new Function(
-        `${/function isDisplayPage[\s\S]*?\n}/.exec(source)[0]}; return isDisplayPage;`
-    )();
-
-    test('only caches the pages a display shows', () => {
-        ['/', '/cinema', '/cinema.html', '/wallart', '/screensaver.html'].forEach(p =>
-            expect(isDisplayPage(p)).toBe(true)
-        );
-        ['/admin', '/admin.html', '/admin/login', '/login.html', '/logs.html'].forEach(p =>
-            expect(isDisplayPage(p)).toBe(false)
-        );
-    });
-});
 test('files that are loaded later have the same address every time', () => {
     const win = page('<script src="/wall/core.js?v=4.2-abc"></script>');
     win.eval(read('core.js'));
@@ -148,3 +183,18 @@ test('files that are loaded later have the same address every time', () => {
         });
 });
 
+describe('service worker', () => {
+    const source = read('sw.js');
+    const isDisplayPage = new Function(
+        `${/function isDisplayPage[\s\S]*?\n}/.exec(source)[0]}; return isDisplayPage;`
+    )();
+
+    test('only caches the pages a display shows', () => {
+        ['/', '/cinema', '/cinema.html', '/wallart', '/screensaver.html'].forEach(p =>
+            expect(isDisplayPage(p)).toBe(true)
+        );
+        ['/admin', '/admin.html', '/admin/login', '/login.html', '/logs.html'].forEach(p =>
+            expect(isDisplayPage(p)).toBe(false)
+        );
+    });
+});

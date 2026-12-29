@@ -2301,7 +2301,7 @@
                     "type": "string",
                     "enum": ["subtle", "moderate", "aggressive"],
                     "default": "subtle",
-                    "description": "Protection level preset: subtle (1px shift every 5min), moderate (2px shift every 3min + element cycling), aggressive (3px shift every 1min + element cycling + screen refresh)"
+                    "description": "Protection level preset: subtle (1px shift every 5min, element cycling every 20min), moderate (2px shift every 3min, element cycling every 15min), aggressive (3px shift every 1min, element cycling every 10min, screen refresh every hour when enabled)"
                 },
                 "pixelShift": {
                     "type": "object",
