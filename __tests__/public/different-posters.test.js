@@ -185,8 +185,9 @@ test('without this setting they do, now and then', async () => {
 test('with one title more than there are screens they still change, and never the same', async () => {
     const media = films(5);
     for (let i = 0; i < 4; i++) await open('screensaver', { media });
-    expect(await watch(600)).toBe(0);
-    for (const one of screens) expect(one.changes).toBeGreaterThan(30);
+    expect(await watch(1800)).toBe(0);
+    // Of 180: there is one to spare, so a screen waits a turn now and then, each as often
+    for (const one of screens) expect(one.changes).toBeGreaterThan(80);
 });
 
 test('with too few titles the same one is allowed, and nothing stands still', async () => {
@@ -229,7 +230,10 @@ test('nor in the first minute without the server, with a small library', async (
     const media = films(26);
     for (let i = 0; i < 4; i++) await open('screensaver', { media });
     await watch(60);
-    for (const one of screens) one.online = false;
+    for (const one of screens) {
+        one.online = false;
+        one.win.PosterramaCore.apart.lost(); // Its connection closes
+    }
     // The posters of the moment can be of any screen; from the next one on each has its own
     await watch(11);
     expect(await watch(120)).toBe(0);

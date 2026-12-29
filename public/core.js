@@ -650,6 +650,7 @@
     const TITLE_MOVES_MS = 2 * 60 * 60 * 1000; // After this long a title goes to another screen
     const JUST_LEFT_MS = 5000; // A poster can still be fading out, or waiting for the next
     const IN_TOUCH_MS = 45000; // Two heartbeats
+    const SAME_MOMENT_MS = 500;
     let otherScreens = null; // The last answer of the server
     let showing = null; // Mark of what this screen shows, or is about to show
     let shownBefore = null; // And what was there before that
@@ -745,7 +746,7 @@
             const until = now + Math.min(Math.max(0, page?.every() || 0), TITLE_MOVES_MS);
             const { taken, left, gone } = shownElsewhere(now);
             // With only a few of its own, titles that no other screen shows now do as well
-            const enough = Date.now() - otherScreens.at < IN_TOUCH_MS ? 5 : 2;
+            const enough = Date.now() - otherScreens.at < IN_TOUCH_MS ? 5 : 1;
             let count = 0;
             const first = {};
             for (let i = 0; i < items.length; i++) {
@@ -799,10 +800,15 @@
             // Two screens chose the same one at the same moment: the last one takes another
             if (!isApart() || !showing || answer.shows !== showing) return;
             if (!page || page.stays() || window.__posterramaPoweredOff) return;
+            // At about the same moment it is a draw that both screens make in the same way, so that
+            // with few titles it is not the same one that waits every time
+            const draw = (id, since) => `${hashOf(`${id}:${showing}:${since}`)}:${id}`;
             const isFirst = other =>
                 other.stays ||
-                other.since < answer.since ||
-                (other.since === answer.since && other.id < answer.me);
+                (Math.abs(other.since - answer.since) < SAME_MOMENT_MS
+                    ? draw(other.id, Math.min(other.since, answer.since)) <
+                      draw(answer.me, Math.min(other.since, answer.since))
+                    : other.since < answer.since);
             const present = answer.screens.filter(other => !other.gone);
             if (!present.some(other => other.shows === showing && isFirst(other))) return;
             // Unless there are too few titles for all screens
