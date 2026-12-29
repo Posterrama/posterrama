@@ -164,6 +164,8 @@ describe('image sizes', () => {
         expect(first.length).toBeGreaterThan(20);
         first.forEach(src => expect(src).toMatch(/&width=240$/));
 
+        // The wall itself must not change the same tile
+        win.__posterramaPlayback.pause();
         width = 700;
         const tile = win.document.querySelector('.wallart-poster-item');
         win.animatePosterChange(tile, film(77), 'fade');
