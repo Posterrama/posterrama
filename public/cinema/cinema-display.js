@@ -4279,6 +4279,7 @@
                     window.__posterramaPaused = false;
                     hidePauseIndicator();
                     showNextPoster();
+                    startRotation(); // This one gets its full time too
                 }
                 // Trigger heartbeat to update admin UI
                 try {
@@ -4306,6 +4307,7 @@
                     window.__posterramaPaused = false;
                     hidePauseIndicator();
                     showPreviousPoster();
+                    startRotation();
                 }
                 // Trigger heartbeat to update admin UI
                 try {
@@ -4551,6 +4553,17 @@
         }
     }
 
+    // With one title in the library its poster stays, instead of leaving and coming in again
+    function isAlreadyShown(media) {
+        return (
+            !isUpdateInProgress &&
+            !!media?.key &&
+            media.key === currentMedia?.key &&
+            !window.PosterramaCore?.isOwnPosterShown?.() &&
+            JSON.stringify(media) === JSON.stringify(currentMedia)
+        );
+    }
+
     function showNextPoster() {
         try {
             if (pinnedByConfig) {
@@ -4593,6 +4606,12 @@
                 timestamp: new Date().toISOString(),
             });
 
+            if (isAlreadyShown(nextMedia)) {
+                // A trailer that has gone comes back at every turn
+                createTrailerOverlay(mapMediaToCinemaFormat(nextMedia));
+                return;
+            }
+
             log('Showing next poster', { index: currentMediaIndex, title: nextMedia?.title });
             updateCinemaDisplay(nextMedia);
             // Note: Don't dispatch mediaUpdated here - updateCinemaDisplay already handles the update
@@ -4629,6 +4648,11 @@
                 queueLength: mediaQueue.length,
                 timestamp: new Date().toISOString(),
             });
+
+            if (isAlreadyShown(prevMedia)) {
+                createTrailerOverlay(mapMediaToCinemaFormat(prevMedia));
+                return;
+            }
 
             log('Showing previous poster', { index: currentMediaIndex, title: prevMedia?.title });
             updateCinemaDisplay(prevMedia);
