@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs-extra');
 const chokidar = require('chokidar');
@@ -47,6 +48,13 @@ class LocalDirectorySource {
         // In-memory cache for file metadata
         this.indexCache = new Map();
         this.lastScanTime = null;
+        // Folders that cannot be written to, which is told once
+        this.readOnlyFolders = new Set();
+        // Roots that had our folders in them, see getRootsAway()
+        this.knownRoots = new Set();
+        // See draw()
+        this.drawSeed = '';
+        this.drawnTypes = new Set();
 
         // Metrics tracking
         this.metrics = {
@@ -268,7 +276,7 @@ class LocalDirectorySource {
             }
 
             // Process files and create media items
-            const mediaItems = await this.processFiles(files, count);
+            const mediaItems = await this.processFiles(this.draw(files, type, count), count);
 
             // Update metrics
             this.updateMetrics();
@@ -281,6 +289,46 @@ class LocalDirectorySource {
             await this.handleError('fetchMedia', error);
             return [];
         }
+    }
+
+    /**
+     * With more files than are shown, choose other ones every time. A poster and a background with
+     * the same name have the same place in the draw, so that they stay together.
+     * @param {Array<{name: string}>} files
+     * @param {string} type - Media type
+     * @param {number} count - Number of files that are shown
+     */
+    draw(files, type, count) {
+        if (files.length <= count) return files;
+        if (!this.drawSeed || this.drawnTypes.has(type)) {
+            this.drawSeed = crypto.randomUUID();
+            this.drawnTypes.clear();
+        }
+        this.drawnTypes.add(type);
+        const places = new Map(
+            files.map(file => {
+                const name = path.parse(file.name).name.toLowerCase();
+                const hash = crypto.createHash('sha256').update(this.drawSeed + name);
+                return [file, hash.digest('hex')];
+            })
+        );
+        return [...files].sort((a, b) => (String(places.get(a)) < String(places.get(b)) ? -1 : 1));
+    }
+
+    /**
+     * Folders that were there before and are not now, such as those on a network drive that is
+     * away. What is left of them looks like an empty folder.
+     * @returns {Promise<string[]>}
+     */
+    async getRootsAway() {
+        const away = [];
+        for (const root of this.rootPaths) {
+            const names = await fs.readdir(root).catch(() => /** @type {string[]} */ ([]));
+            if (Object.values(this.directories).some(name => names.includes(name)))
+                this.knownRoots.add(root);
+            else if (this.knownRoots.has(root)) away.push(root);
+        }
+        return away;
     }
 
     /**
@@ -1383,7 +1431,7 @@ class LocalDirectorySource {
         // Generate new metadata from filename
         const metadata = this.parseFilename(file.name, file);
 
-        // Save metadata to file
+        // Save metadata to file. Files in a folder that can only be read are shown just as well.
         await this.saveMetadata(metadataPath, metadata);
 
         logger.debug(`LocalDirectorySource: Generated metadata for ${file.name}`);
@@ -1464,21 +1512,21 @@ class LocalDirectorySource {
      * @param {Object} metadata - Metadata object
      */
     async saveMetadata(metadataPath, metadata) {
+        // Keep metadata in cache for this session to prevent duplicate reload/log lines
+        this.indexCache.set(metadataPath, metadata);
         try {
             await fs.outputJson(metadataPath, metadata, { spaces: 2 });
-            try {
-                // Keep metadata in cache for this session to prevent duplicate reload/log lines
-                this.indexCache.set(metadataPath, metadata);
-            } catch (_) {
-                // Non-fatal: if caching fails we still proceed
-            }
             logger.debug(`LocalDirectorySource: Saved metadata to ${metadataPath}`);
+            return true;
         } catch (error) {
-            logger.error(
-                `LocalDirectorySource: Failed to save metadata to ${metadataPath}:`,
-                error
-            );
-            throw error;
+            const folder = path.dirname(metadataPath);
+            if (!this.readOnlyFolders.has(folder)) {
+                this.readOnlyFolders.add(folder);
+                logger.warn(`LocalDirectorySource: Cannot save metadata in ${folder}`, {
+                    error: error.message,
+                });
+            }
+            return false;
         }
     }
 
@@ -1662,10 +1710,32 @@ class LocalDirectorySource {
             ];
 
             for (const base of this.rootPaths) {
-                for (const dir of dirsToCreate) {
-                    const fullPath = path.join(base, dir);
-                    await fs.ensureDir(fullPath);
-                    logger.debug(`LocalDirectorySource: Created directory ${fullPath}`);
+                try {
+                    for (const dir of dirsToCreate) {
+                        const fullPath = path.join(base, dir);
+                        await fs.ensureDir(fullPath);
+                        logger.debug(`LocalDirectorySource: Created directory ${fullPath}`);
+                    }
+                    const systemConfigPath = path.join(
+                        base,
+                        this.directories.system,
+                        'config.json'
+                    );
+                    if (!(await fs.pathExists(systemConfigPath))) {
+                        const systemConfig = {
+                            version: '1.0.0',
+                            created: new Date().toISOString(),
+                            directories: this.directories,
+                        };
+                        await fs.writeJson(systemConfigPath, systemConfig, { spaces: 2 });
+                    }
+                } catch (error) {
+                    // Such as a folder on a NAS that can only be read, or that is away. The other
+                    // folders do not depend on it.
+                    if (base === this.rootPaths[0]) throw error;
+                    logger.warn(`LocalDirectorySource: Cannot write in ${base}`, {
+                        error: error.message,
+                    });
                 }
             }
 
@@ -1737,19 +1807,6 @@ class LocalDirectorySource {
                     logger.warn(
                         `LocalDirectorySource: Failed to migrate jellyfin-export folder: ${e?.message}`
                     );
-                }
-            }
-
-            // Create system config file
-            for (const base of this.rootPaths) {
-                const systemConfigPath = path.join(base, this.directories.system, 'config.json');
-                if (!(await fs.pathExists(systemConfigPath))) {
-                    const systemConfig = {
-                        version: '1.0.0',
-                        created: new Date().toISOString(),
-                        directories: this.directories,
-                    };
-                    await fs.writeJson(systemConfigPath, systemConfig, { spaces: 2 });
                 }
             }
 
@@ -2478,8 +2535,8 @@ class LocalDirectorySource {
                             const exists = await fs.pathExists(mdPath);
                             if (!exists) {
                                 const meta = this.parseFilename(f.name, f);
-                                await this.saveMetadata(mdPath, meta);
-                                summary.metadataCreated++;
+                                if (await this.saveMetadata(mdPath, meta))
+                                    summary.metadataCreated++;
                             }
                         } catch (err) {
                             summary.errors.push({ file: f.path, error: err.message });
