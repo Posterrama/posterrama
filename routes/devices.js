@@ -29,7 +29,7 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.testSessionShim - Test session shim middleware
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
- * @param {Function} deps.devicePairClaimLimiter - Rate limiter for pairing
+ * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
  * @param {Function} deps.ApiError - API error class constructor
  * @param {Object} deps.logger - Logger instance
