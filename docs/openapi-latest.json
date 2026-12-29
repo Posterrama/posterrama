@@ -14618,7 +14618,30 @@
                                     "properties": {
                                         "details": {
                                             "type": "object",
-                                            "nullable": true
+                                            "nullable": true,
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "cast": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "director": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "creator": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
                                         }
                                     }
                                 },

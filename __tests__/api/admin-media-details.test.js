@@ -30,6 +30,7 @@ function createTestApp({
     getPlexClientImpl,
     fetchImpl,
     jellyfinClientImpl,
+    playlist = [],
 }) {
     const app = express();
     app.use(express.json());
@@ -68,7 +69,7 @@ function createTestApp({
         processPlexItem: jest.fn(),
         getPlexLibraries: jest.fn(),
         shuffleArray: items => items,
-        getPlaylistCache: () => ({ cache: [] }),
+        getPlaylistCache: () => ({ cache: playlist }),
         isPlaylistRefreshing: () => false,
         readConfig: readConfigImpl,
         cacheDiskManager: {},
@@ -106,6 +107,7 @@ describe('Admin media details', () => {
                 ok: true,
                 status: 200,
                 json: async () => ({
+                    title: 'Paper Boats',
                     credits: {
                         cast: [{ name: 'Actor A' }, { name: 'Actor B' }, { name: 'Actor C' }],
                         crew: [{ job: 'Director', name: 'Director X' }],
@@ -130,6 +132,7 @@ describe('Admin media details', () => {
 
         expect(res.body.details).toMatchObject({
             key: 'tmdb_movie_123',
+            title: 'Paper Boats',
             cast: ['Actor A', 'Actor B', 'Actor C'],
             director: 'Director X',
         });
@@ -141,6 +144,7 @@ describe('Admin media details', () => {
             MediaContainer: {
                 Metadata: [
                     {
+                        title: 'Salt Harbor',
                         Role: [{ tag: 'Star 1' }, { tag: 'Star 2' }, { tag: 'Star 3' }],
                         Director: [{ tag: 'Boss Director' }],
                     },
@@ -163,6 +167,7 @@ describe('Admin media details', () => {
 
         expect(res.body.details).toMatchObject({
             key: 'plex-My Plex-222',
+            title: 'Salt Harbor',
             cast: ['Star 1', 'Star 2', 'Star 3'],
             director: 'Boss Director',
         });
@@ -175,6 +180,7 @@ describe('Admin media details', () => {
                     data: {
                         Items: [
                             {
+                                Name: 'Orbit Nine',
                                 People: [
                                     { Type: 'Actor', Name: 'Actor J1' },
                                     { Type: 'Actor', Name: 'Actor J2' },
@@ -202,10 +208,23 @@ describe('Admin media details', () => {
 
         expect(res.body.details).toMatchObject({
             key: 'jellyfin_JFSrv_abc123',
+            title: 'Orbit Nine',
             cast: ['Actor J1', 'Actor J2'],
             director: 'Director J',
         });
 
         expect(jellyfinClientImpl.http.get).toHaveBeenCalled();
+    });
+
+    it('knows the title of a file of your own from the playlist', async () => {
+        const app = createTestApp({
+            isAuthenticatedImpl: (req, res, next) => next(),
+            readConfigImpl: jest.fn().mockResolvedValue({ mediaServers: [] }),
+            playlist: [{ key: 'local-tin-orchard', title: 'Tin Orchard' }],
+        });
+        const details = async key =>
+            (await request(app).get('/api/admin/media/details').query({ key })).body.details;
+        expect(await details('local-tin-orchard')).toMatchObject({ title: 'Tin Orchard' });
+        expect(await details('local-gone')).toBeNull();
     });
 });
