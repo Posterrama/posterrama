@@ -255,7 +255,8 @@ test('the address in a code is an address', async () => {
 });
 
 test('what counts for every screen is not offered in the look of one profile', async () => {
-    const settings = { rottenTomatoesMinimumScore: 80 };
+    const off = { showPoster: false, showMetadata: false, showClearLogo: false };
+    const settings = { ...off, showRottenTomatoes: true, rottenTomatoesMinimumScore: 80 };
     const profiles = [{ id: 'kids', name: 'Kids', settings }];
     await open({ showRottenTomatoes: false }, ['details'], { profiles });
     expect(shows('rottenTomatoesMinimumScore')).toBe(true);
