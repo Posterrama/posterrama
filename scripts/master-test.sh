@@ -408,6 +408,10 @@ check_unit_tests() {
     fi
     
     check "Test coverage threshold" "tests"
+    if [[ "$SKIP_SLOW" == "true" ]]; then
+        skip "SKIP_SLOW is on"
+        return
+    fi
     COVERAGE_OUTPUT=$(npm run test:coverage 2>&1 || true)
     if echo "$COVERAGE_OUTPUT" | grep -q "All files"; then
         pass

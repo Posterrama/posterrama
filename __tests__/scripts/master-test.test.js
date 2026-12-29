@@ -13,7 +13,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 /** What a phase prints when every program it asks answers with this exit code */
-function phase(name, exitCode) {
+function phase(name, exitCode, settings = {}) {
     for (const program of ['npm', 'node'])
         fs.writeFileSync(path.join(dir, program), `#!/bin/bash\nexit ${exitCode}\n`, {
             mode: 0o755,
@@ -25,7 +25,7 @@ function phase(name, exitCode) {
     const result = spawnSync('bash', ['phase.sh'], {
         cwd: dir,
         encoding: 'utf8',
-        env: { PATH: `${dir}:/usr/bin:/bin` },
+        env: { PATH: `${dir}:/usr/bin:/bin`, ...settings },
     });
     return result.stdout + result.stderr;
 }
@@ -43,6 +43,11 @@ test('undocumented routes fail the release check', () => {
 
 test('no coverage is not reported as a pass', () => {
     expect(verdict(phase('check_unit_tests', 1), 'Test coverage threshold')).toMatch(/WARNING/);
+});
+
+test('the fast run leaves out the tests with coverage', () => {
+    const output = phase('check_unit_tests', 0, { SKIP_SLOW: 'true' });
+    expect(verdict(output, 'Test coverage threshold')).toMatch(/SKIP/);
 });
 
 test('a check never passes in both branches', () => {
