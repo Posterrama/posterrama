@@ -361,6 +361,10 @@
     overflow: auto;
 }
 
+.results > p {
+    padding: 10px;
+}
+
 .results button {
     display: flex;
     align-items: center;

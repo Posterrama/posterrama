@@ -1,5 +1,5 @@
 // Search through every setting, action and title, by what it is called and what it does.
-import { h, fill, icon, dialog } from './ui.js';
+import { h, fill, icon, dialog, toast } from './ui.js';
 import { allLookFields, MODES } from './look-settings.js';
 import { allSystemFields, TOPICS as SYSTEM } from './system-settings.js';
 import { getPath, describe } from './fields.js';
@@ -96,14 +96,16 @@ function all(config) {
             run,
             main: true,
         });
-    const add = (field, where, path, more) =>
+    const add = (field, where, path, topic) =>
         list.push({
+            field,
+            topic,
             label: field.label,
             where,
             path,
             glyph: path.split('/')[0],
             text: words(
-                `${field.label} ${field.help} ${more} ${choices(field)} ${field.key.replace(/([A-Z.])/g, ' $1')}`
+                `${field.label} ${field.help} ${topic.title} ${choices(field)} ${field.key.replace(/([A-Z.])/g, ' $1')}`
             ),
             key: field.key,
             value: describe(
@@ -116,10 +118,10 @@ function all(config) {
             field,
             `${MODES.find(one => one[0] === mode)[1]} › ${topic.title}`,
             `look/${topic.id}/${mode}`,
-            topic.title
+            topic
         );
     for (const { topic, field } of allSystemFields())
-        add(field, `System › ${topic.title}`, `system/${topic.id}`, topic.title);
+        add(field, `System › ${topic.title}`, `system/${topic.id}`, topic);
     return list;
 }
 
@@ -160,6 +162,65 @@ export function reveal(key) {
     return true;
 }
 
+/**
+ * A setting that does not matter now is not on its page. What decides that: { item, off }, where
+ * off says that it is a switch that has to be turned on (true) or off (false).
+ */
+export function blocker(list, item, config) {
+    let last;
+    const seen = new Set();
+    for (let now = item; now && !seen.has(now);) {
+        seen.add(now);
+        // The last setting that was looked at gave the answer
+        let key;
+        const value = asked => {
+            key = asked;
+            const field = list.find(one => one.key === asked)?.field;
+            const stored = getPath(config, asked) ?? field?.def;
+            return field?.read ? field.read(stored) : stored;
+        };
+        const shown = [now.topic, now.field].every(one => !one?.when || one.when(value));
+        if (shown) break;
+        const same = list.filter(one => one.key === key);
+        const next = same.find(one => one.path === now.path) || same[0];
+        if (!next) break;
+        last = {
+            item: next,
+            ...(next.field.type === 'switch' && { off: !value(key) }),
+        };
+        now = next;
+    }
+    return last;
+}
+
+/** Go to a setting, or to the one that hides it. The page may still have to load. */
+function goTo(app, item, list, config) {
+    app.go(item.path);
+    let tries = 0;
+    let hidden = 0;
+    const wait = setInterval(() => {
+        if (reveal(item.key)) return clearInterval(wait);
+        if (document.querySelector(`#main [data-key="${CSS.escape(item.key)}"]`)) hidden++;
+        const why = blocker(list, item, config);
+        if (hidden < 3 && ++tries < (why ? 12 : 30)) return;
+        clearInterval(wait);
+        const name = `“${item.label}”`;
+        if (!why) return void toast(`${name} belongs to another choice, so it is not shown now`);
+        const first = `“${why.item.label}”`;
+        toast(
+            why.off === undefined
+                ? `${name} belongs to another choice at ${first}`
+                : `Turn ${first} ${why.off ? 'on' : 'off'} first to see ${name}`,
+            { time: 9000 }
+        );
+        if (why.item.path !== item.path) app.go(why.item.path);
+        let more = 0;
+        const again = setInterval(() => {
+            if (reveal(why.item.key) || ++more > 30) clearInterval(again);
+        }, 100);
+    }, 100);
+}
+
 export async function openSearch(app) {
     const { config } = await loadSettings().catch(() => ({ config: {} }));
     const list = all(config);
@@ -191,7 +252,7 @@ export async function openSearch(app) {
             const input = h('input', {
                 class: 'input',
                 type: 'search',
-                placeholder: 'A setting or a film, such as clock or backup',
+                placeholder: 'A setting or a film, such as clock',
                 'aria-label': 'Search settings and titles',
                 'aria-controls': 'search-results',
                 autofocus: true,
@@ -203,13 +264,8 @@ export async function openSearch(app) {
             const pick = item => {
                 close();
                 if (item.run) return item.run(app);
+                if (item.key) return goTo(app, item, list, config);
                 app.go(item.path);
-                if (!item.key) return;
-                // The page may still have to load
-                let tries = 0;
-                const wait = setInterval(() => {
-                    if (reveal(item.key) || ++tries > 30) clearInterval(wait);
-                }, 100);
             };
             const draw = () => {
                 const query = input.value.trim();
