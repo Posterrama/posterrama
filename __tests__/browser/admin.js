@@ -1,0 +1,268 @@
+/**
+ * What only a real browser can tell about the admin and the pages around it: whether something can
+ * be reached, seen and pressed, on a desktop and on a phone. With a made-up Plex. Not part of the
+ * normal test run: npm run test:browser
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const puppeteer = require('puppeteer');
+const speakeasy = require('speakeasy');
+const { startFakePlex } = require('../../test-support/fakePlex');
+const { createAppFolder, startServer, ADMIN } = require('../../test-support/runningServer');
+
+const CHROME = [
+    process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+].find(file => file && fs.existsSync(file));
+const SECRET = speakeasy.generateSecret({ length: 20 }).base32;
+const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
+const DESKTOP = { width: 1440, height: 900 };
+
+let plex, server, browser, page;
+const dirs = [];
+const start = async options => {
+    const dir = createAppFolder(options);
+    dirs.push(dir);
+    const one = await startServer(dir);
+    assert.ok(one.ready, one.output());
+    return one;
+};
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** Every test has cookies and storage of its own */
+const open = async (url, viewport = DESKTOP) => {
+    const context = await browser.createBrowserContext();
+    const one = await context.newPage();
+    one.on('dialog', asked => asked.accept());
+    await one.setViewport(viewport);
+    await one.goto(url, { waitUntil: 'load' });
+    return one;
+};
+const button = (one, text, inside = '') =>
+    one.waitForFunction(
+        (text, inside) =>
+            /** @type {any[]} */ ([
+                ...(document.querySelector(inside || 'dialog[open]') || document).querySelectorAll(
+                    'button, a'
+                ),
+            ]).find(
+                found =>
+                    found.checkVisibility() &&
+                    (found.getAttribute('aria-label') || found.textContent).trim() === text
+            ),
+        { timeout: 15000 },
+        text,
+        inside
+    );
+const press = async (one, text, inside) => (await button(one, text, inside)).click();
+const go = (one, page, there) => {
+    return Promise.all([
+        one.waitForSelector(there, { timeout: 15000 }),
+        one.evaluate(page => {
+            location.hash = page;
+        }, page),
+    ]);
+};
+/** What lies on top in the middle of an element: itself, or the name of what covers it */
+const onTop = element =>
+    element.evaluate(node => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const found = document.elementFromPoint(left + width / 2, top + height / 2);
+        return node.contains(found) ? 'itself' : String(found?.className);
+    });
+const login = async (one, account = ADMIN) => {
+    await one.type('#username', account.username);
+    await one.type('#password', account.password);
+    await Promise.all([one.waitForNavigation(), one.click('button[type=submit]')]);
+};
+
+before(async () => {
+    plex = await startFakePlex();
+    server = await start({ env: plex.env, config: { mediaServers: [plex.server] } });
+    browser = await puppeteer.launch({
+        executablePath: CHROME,
+        args: process.env.CI ? ['--no-sandbox'] : [],
+        protocolTimeout: 20000,
+    });
+    const made = await server.admin('/api/devices/register', {
+        method: 'POST',
+        body: { name: 'Hall', installId: 'made-up', hardwareId: 'made-up' },
+    });
+    assert.ok(made.ok, await made.text());
+    page = await open(`${server.url}/admin`);
+    await login(page);
+    await page.waitForSelector('.screen');
+});
+
+after(async () => {
+    await browser?.close();
+    await server?.stop('SIGKILL');
+    await plex?.stop();
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('on a phone Save is above the menu at the bottom', async () => {
+    await page.setViewport(PHONE);
+    await go(page, 'system/behaviour', '#main [data-key=syncEnabled]');
+    await page.click('#main [data-key=syncEnabled] button');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await pause(200);
+    assert.equal(await onTop(await button(page, 'Save', '.savebar')), 'itself');
+    await press(page, 'Undo', '.savebar');
+    await page.setViewport(DESKTOP);
+});
+
+test('all of a menu is in view when the window has room for it', async () => {
+    const cut = () =>
+        page.evaluate(() => {
+            const menu = document.querySelector('.menu:popover-open');
+            const { top, bottom } = menu.getBoundingClientRect();
+            return {
+                hidden: menu.scrollHeight - menu.clientHeight,
+                inside: top >= 0 && bottom <= window.innerHeight,
+            };
+        });
+    await go(page, 'screens', '.screen');
+    await press(page, 'Account', '#nav');
+    await page.waitForSelector('.menu:popover-open');
+    assert.deepEqual(await cut(), { hidden: 0, inside: true });
+    await page.keyboard.press('Escape');
+
+    await page.click('.screen');
+    await page.waitForSelector('.control [data-key=more]');
+    await page.click('.control [data-key=more]');
+    await page.waitForSelector('.menu:popover-open');
+    assert.deepEqual(await cut(), { hidden: 0, inside: true });
+});
+
+test('a dialog starts at its first control, and says in view what is wrong', async () => {
+    await press(page, 'Only for this screen', '.menu:popover-open');
+    await page.waitForSelector('dialog[open]');
+    const at = await page.evaluate(() => [
+        document.activeElement === document.querySelector('.sheet-body [role=combobox]'),
+        document.activeElement.textContent,
+    ]);
+    assert.deepEqual(at, [true, 'As under Look']);
+
+    // Make it scroll, whatever is in it
+    await page.setViewport({ width: 1280, height: 600 });
+    const viewers = await page.evaluateHandle(() =>
+        [...document.querySelectorAll('dialog .field')]
+            .find(one => one.textContent.startsWith('With more than one viewer'))
+            .querySelector('button')
+    );
+    await viewers.asElement().click();
+    await (
+        await page.waitForFunction(() =>
+            /** @type {any[]} */ ([...document.querySelectorAll('[role=option]')]).find(one =>
+                one.textContent.includes('One particular person')
+            )
+        )
+    ).click();
+    await press(page, 'Save');
+    const error = await page.waitForSelector('dialog .error:not([hidden])');
+    assert.equal(await onTop(error), 'itself');
+    await page.keyboard.press('Escape');
+    await page.setViewport(DESKTOP);
+});
+
+test('Back closes a dialog', async () => {
+    await go(page, 'system/help', '.side-content');
+    await go(page, 'system/access', '.side-content');
+    await press(page, 'Account', '#nav');
+    await press(page, 'Log out', '.menu:popover-open');
+    await page.waitForSelector('dialog[open]');
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    assert.equal(new URL(page.url()).hash, '#system/help');
+});
+
+test('Look: messages leave the buttons free, and Large is in the middle', async () => {
+    await go(page, 'look', '.preview-screen iframe');
+    for (const viewport of [DESKTOP, PHONE]) {
+        await page.setViewport(viewport);
+        await page.evaluate(async () => {
+            const { toast } = await import(/** @type {any} */ ('/admin-ui/ui.js'));
+            toast('A made-up message');
+        });
+        await pause(400);
+        for (const name of ['Undo', 'Save'])
+            assert.equal(await onTop(await button(page, name, '.head')), 'itself', name);
+    }
+    await page.setViewport(DESKTOP);
+    await press(page, 'Cinema', '.look-panel');
+    await press(page, 'Large');
+    await page.waitForFunction(() => document.fullscreenElement);
+    await pause(500);
+    const { left, right } = await page.$eval('.preview-screen iframe', frame => {
+        const box = frame.getBoundingClientRect();
+        return { left: box.left, right: window.innerWidth - box.right };
+    });
+    assert.ok(left > 50 && Math.abs(left - right) < 2, `${left} left, ${right} right`);
+    await page.evaluate(() => document.exitFullscreen());
+});
+
+test('the start page tells once when the posters start', async () => {
+    const one = await open(server.url);
+    await one.waitForSelector('#soon:not([hidden])');
+    const told = await one.evaluate(async () => {
+        const said = [];
+        for (const node of document.querySelectorAll('[role=status]')) {
+            said.push(node.textContent);
+            new MutationObserver(() => said.push(node.textContent)).observe(node, {
+                childList: true,
+                subtree: true,
+                characterData: true,
+            });
+        }
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        return said;
+    });
+    assert.equal(told.length, 1);
+    assert.match(told[0], /^The posters start in \d seconds\.$/);
+});
+
+test('the page that was asked for stays, past the password and a wrong code', async () => {
+    const safe = await start({ env: { ADMIN_2FA_SECRET: SECRET } });
+    try {
+        const one = await open(`${safe.url}/admin#system/backups`);
+        await login(one);
+        const code = token => Promise.all([one.waitForNavigation(), one.type('#totp_code', token)]);
+        await code('000000');
+        await one.waitForSelector('.error:not([hidden])');
+        await code(speakeasy.totp({ secret: SECRET, encoding: 'base32' }));
+        await one.waitForSelector('#nav a');
+        assert.equal(new URL(one.url()).hash, '#system/backups');
+    } finally {
+        await safe.stop('SIGKILL');
+    }
+});
+
+test('who is second to set up is shown to the login', async () => {
+    const empty = await start({
+        env: {
+            ADMIN_USERNAME: '',
+            ADMIN_PASSWORD_HASH: '',
+            API_ACCESS_TOKEN: '',
+            SESSION_SECRET: '',
+        },
+    });
+    try {
+        const [first, second] = [await open(empty.url), await open(empty.url)];
+        for (const one of [first, second]) {
+            await one.type('#username', 'ada');
+            await one.type('#password', ADMIN.password);
+            await press(one, 'Continue', '#account');
+        }
+        await press(first, 'Not now', '#choice');
+        await first.waitForSelector('#ready:not([hidden])');
+        await press(second, 'Not now', '#choice');
+        await Promise.all([second.waitForNavigation(), press(second, 'Log in', '#choice')]);
+        assert.equal(new URL(second.url()).pathname, '/admin/login');
+    } finally {
+        await empty.stop('SIGKILL');
+    }
+});

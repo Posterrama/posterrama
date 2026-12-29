@@ -212,6 +212,11 @@ export async function show(root, app, path) {
         const scale = document.fullscreenElement
             ? Math.min(window.innerWidth / base[0], window.innerHeight / base[1])
             : Math.min((box.width - 14) / base[0], (box.height - 14) / base[1]);
+        // Full screen the browser stretches the box itself, so the picture goes to the middle of it
+        const middle = (room, size) =>
+            document.fullscreenElement ? `${(room - size * scale) / 2}px` : '';
+        frame.style.left = middle(window.innerWidth, base[0]);
+        frame.style.top = middle(window.innerHeight, base[1]);
         screen.style.width = `${base[0] * scale}px`;
         screen.style.height = `${base[1] * scale}px`;
         frame.style.width = `${base[0]}px`;
@@ -447,7 +452,7 @@ export async function show(root, app, path) {
                 drawList();
                 return list;
             },
-            foot: close => button('Done', { go: true, onClick: () => close() }),
+            foot: close => button('Done', { go: true, autofocus: true, onClick: () => close() }),
         });
     const special = field => {
         if (field.type === 'text-choice')

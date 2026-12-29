@@ -78,7 +78,6 @@ function generateSwaggerSpec(req = null) {
                     'Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.',
                 contact: {
                     name: 'Posterrama Project',
-                    url: 'https://github.com/Posterrama/posterrama',
                     email: 'support@posterrama.app',
                 },
                 'x-logo': {

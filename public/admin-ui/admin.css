@@ -300,14 +300,18 @@
     padding: 6px 0 16px;
 }
 
+.notes .text > * {
+    margin-block: 0;
+}
+
 .notes ul {
     display: grid;
     gap: 8px;
     padding-left: 20px;
 }
 
-.notes h4 {
-    margin-top: 8px;
+.notes .text > h4:not(:first-child) {
+    margin-top: 10px;
 }
 
 .pre {
@@ -359,6 +363,10 @@
     height: min(54dvh, 460px);
     margin: 0 -10px;
     overflow: auto;
+}
+
+.results > p {
+    padding: 10px;
 }
 
 .results button {
@@ -469,6 +477,13 @@
 
 .savebar .what {
     flex: 1;
+}
+
+/* Above the menu at the bottom of a phone */
+@media (width <= 720px) {
+    .savebar {
+        bottom: calc(80px + env(safe-area-inset-bottom));
+    }
 }
 
 /* ---- Screens ---- */
@@ -589,7 +604,9 @@
 }
 
 .screen b {
+    min-width: 0;
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .screen.away .pic:not(.off) {
@@ -1003,6 +1020,7 @@
 .crumbs {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin-bottom: 8px;
 }
@@ -1299,6 +1317,7 @@ a.file {
     border: 1px solid var(--line);
     border-radius: 5px;
     background: var(--panel);
+    color: var(--ink);
     font-size: 14px;
     white-space: nowrap;
     pointer-events: none;
@@ -1311,6 +1330,7 @@ a.file {
 }
 
 .sort {
+    min-height: 32px;
     padding: 0;
     border: 0;
     background: none;
@@ -1425,7 +1445,7 @@ a.file {
 }
 
 /* Three buttons leave no room for the words next to them */
-@media (width <= 720px) {
+@media (width <= 1100px) {
     .row:has(> .btn ~ .btn ~ .btn) {
         flex-wrap: wrap;
         gap: 10px;
@@ -1434,7 +1454,9 @@ a.file {
     .row:has(> .btn ~ .btn ~ .btn) > .what {
         flex: 1 1 100%;
     }
+}
 
+@media (width <= 720px) {
     /* Three choices do not fit next to the words */
     .evening .row:has(> .seg) {
         flex-wrap: wrap;

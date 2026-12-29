@@ -126,6 +126,8 @@ module.exports = function createFrontendPagesRouter({
                 debugViewerPresence.inFlight = null;
             });
     }
+    // Known before the first screen asks for its page
+    refreshDebugViewerPresence();
 
     /**
      * Helper: Inject debug viewer script if enabled in config

@@ -390,6 +390,10 @@ describe('controls of our own', () => {
             'At most 9',
             '',
         ]);
+        // Only somebody who types can make these, so not here
+        const wrong = (state, more) => ui.problemWith({ validity: state, ...more });
+        expect(wrong({ tooShort: true }, { minLength: 8 })).toBe('At least 8 characters');
+        expect(wrong({ patternMismatch: true }, { title: 'Six digits' })).toBe('Six digits');
     });
 });
 
@@ -402,6 +406,33 @@ describe('dialogs and text', () => {
         node.close();
         expect(await answer).toBe(false);
         expect(document.querySelector('dialog')).toBeNull();
+    });
+
+    test('a dialog starts at its first control, and with choices at the chosen one', () => {
+        const start = body => {
+            void ui.dialog({
+                title: 'Test',
+                body: () => body,
+                foot: () => ui.button('Done'),
+            });
+            const at = document.activeElement.textContent || document.activeElement.type;
+            document.querySelector('dialog').close();
+            return at;
+        };
+        const { h } = ui;
+        const choice = (label, on) => h('button', { 'aria-pressed': String(on) }, label);
+        expect(start([h('button', {}, 'A list'), h('input', { type: 'text' })])).toBe('A list');
+        expect(start(h('div', {}, choice('Dark', false), choice('Light', true)))).toBe('Light');
+        // Not a minus that is only for the mouse, and not what is hidden or for files
+        expect(
+            start([
+                h('button', { tabindex: '-1' }, 'Less'),
+                h('div', { hidden: true }, h('button', {}, 'Hidden')),
+                h('input', { type: 'file' }),
+                h('input', { type: 'number' }),
+            ])
+        ).toBe('number');
+        expect(start(h('p', {}, 'Only words'))).toBe('Done');
     });
 
     test('a form stays open with the reason when sending fails', async () => {
@@ -579,6 +610,19 @@ describe('notices', () => {
             ['source-radarr-Films on their way-1000', 'Radarr does not answer', 'library/coming'],
             ['source-undefined-the media sources-1000', 'The library cannot be read', 'library'],
         ]);
+    });
+
+    test('a full disk that was dismissed only comes back when it is worse, or full again', async () => {
+        const disk = async (status, available) => {
+            server({ '/api/admin/status': { body: { disk: { status, available } } } });
+            return (await notices.notices()).map(one => one.id);
+        };
+        const [id] = await disk('warning', '4.2 GB available');
+        notices.dismiss(id);
+        expect(await disk('warning', '4.1 GB available')).toEqual([]);
+        expect(await disk('error', '0.8 GB available')).toHaveLength(1);
+        await disk('success', '80 GB available');
+        expect(await disk('warning', '4.9 GB available')).toEqual([id]);
     });
 });
 

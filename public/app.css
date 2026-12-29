@@ -319,6 +319,12 @@ code,
     gap: 8px 16px;
 }
 
+.title > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+}
+
 /* ---- Buttons ---- */
 
 .btn {
@@ -977,6 +983,10 @@ input[type='checkbox']:disabled {
     flex: none;
 }
 
+.check .help {
+    display: block;
+}
+
 .order {
     display: grid;
     margin: 0;
@@ -1057,7 +1067,8 @@ input[type='checkbox']:disabled {
 
 .toasts {
     position: fixed;
-    inset: 20px 20px auto auto;
+    /* Below the head of a page, so that its buttons can still be used */
+    inset: 104px 20px auto auto;
     z-index: 50;
     display: grid;
     gap: 10px;
@@ -1080,6 +1091,16 @@ input[type='checkbox']:disabled {
     color: var(--bg);
     box-shadow: 0 12px 32px var(--shade);
     animation: rise 0.18s ease-out;
+}
+
+.toast:has(.link) {
+    align-items: baseline;
+}
+
+/* The cross has no letters to line up with, so it keeps its place next to the first line */
+.toast .link + button {
+    align-self: flex-start;
+    margin-top: 4px;
 }
 
 .toast.warn {
@@ -1116,7 +1137,8 @@ input[type='checkbox']:disabled {
 
 .loading {
     display: grid;
-    place-items: center;
+    place-content: center;
+    justify-items: center;
     gap: 14px;
     min-height: 220px;
     color: var(--soft);
@@ -1190,15 +1212,24 @@ dialog.sheet::backdrop {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 20px 12px 14px 24px;
+    padding: 20px 12px 12px 24px;
 }
 
 .sheet-body {
     display: grid;
     align-content: start;
     gap: 18px;
-    padding: 4px 24px 24px;
+    padding: 6px 24px 24px;
     overflow: auto;
+}
+
+/* What is wrong stays in view, also when the dialog scrolls */
+.sheet-body .form > .error {
+    position: sticky;
+    bottom: -24px;
+    margin: 0 0 -24px;
+    padding: 10px 0 24px;
+    background: var(--bg);
 }
 
 .sheet-foot {
@@ -1216,13 +1247,20 @@ dialog.sheet::backdrop {
     width: max-content;
     min-width: 200px;
     max-width: min(340px, calc(100vw - 16px));
-    max-height: min(480px, calc(100dvh - 16px));
+    max-height: calc(100dvh - 16px);
     margin: 0;
     padding: 6px;
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--panel);
+    /* A shadow at the edge where there is more; it scrolls away behind the panel's own colour */
+    background:
+        linear-gradient(var(--panel) 30%, transparent) top / 100% 48px local,
+        linear-gradient(transparent, var(--panel) 70%) bottom / 100% 48px local,
+        linear-gradient(var(--shade), transparent) top / 100% 16px,
+        linear-gradient(transparent, var(--shade)) bottom / 100% 16px,
+        var(--panel);
+    background-repeat: no-repeat;
     color: var(--ink);
     box-shadow: 0 18px 44px var(--shade);
 }
@@ -1407,8 +1445,15 @@ dialog.sheet::backdrop {
 
 /* ---- Data ---- */
 
+/* Shows a shadow at the side where there is more */
 .scroll-x {
     overflow-x: auto;
+    background:
+        linear-gradient(to right, var(--bg) 30%, transparent) left / 40px 100% local,
+        linear-gradient(to left, var(--bg) 30%, transparent) right / 40px 100% local,
+        linear-gradient(to right, var(--shade), transparent) left / 14px 100%,
+        linear-gradient(to left, var(--shade), transparent) right / 14px 100%;
+    background-repeat: no-repeat;
 }
 
 .table {
@@ -1436,6 +1481,11 @@ dialog.sheet::backdrop {
 
 .table .num {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.table .mono {
+    overflow-wrap: anywhere;
 }
 
 .posters {
@@ -1468,6 +1518,12 @@ dialog.sheet::backdrop {
 .facts dd {
     margin: 0;
     overflow-wrap: anywhere;
+}
+
+/* Every value below its own name, in columns of the same width */
+.facts.even {
+    grid-template-columns: repeat(auto-fill, minmax(min(190px, 45%), 1fr));
+    gap: 14px 24px;
 }
 
 /* ---- Narrow windows and phones ---- */
@@ -1607,7 +1663,7 @@ dialog.sheet::backdrop {
     }
 
     .toasts {
-        inset: calc(12px + env(safe-area-inset-top)) 16px auto auto;
+        inset: calc(148px + env(safe-area-inset-top)) 16px auto auto;
     }
 
     dialog.sheet,
