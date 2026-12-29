@@ -139,9 +139,20 @@ a {
     font-size: 1rem;
 }
 
+.bar nav a {
+    white-space: nowrap;
+}
+
 .bar nav a:not(.button) {
     text-decoration: none;
     padding: 0.5rem 0;
+}
+
+/* No room for all: what is on this page is found by scrolling too */
+@media (max-width: 1000px) {
+    .bar nav :is([href='#modes'], [href='#wall'], [href='#questions']) {
+        display: none;
+    }
 }
 
 .bar nav a:not(.button):hover,
