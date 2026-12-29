@@ -47,7 +47,7 @@ export async function logs(box) {
     let source;
     let again;
     let ended = false;
-    const status = h('span', { class: 'soft', role: 'status' });
+    const status = h('span', { class: 'soft', role: 'status', style: { 'align-self': 'center' } });
     const list = h('div', { class: 'loglist', role: 'log', 'aria-label': 'Log', tabindex: '0' });
     const fits = line => {
         const kind = kindOf(line.level);
@@ -371,7 +371,7 @@ const niceTop = value => {
 
 export async function performance(box) {
     let sort = 'count';
-    const now = h('dl', { class: 'facts' });
+    const now = h('dl', { class: 'facts even' });
     const charts = h('div', { class: 'charts' });
     const table = h('div', { class: 'scroll-x' });
     let data;

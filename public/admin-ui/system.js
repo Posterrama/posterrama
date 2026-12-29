@@ -164,7 +164,7 @@ export async function show(root, app, path) {
                 loadSettings(),
             ]);
             const update = h('div');
-            const facts = h('dl', { class: 'facts' });
+            const facts = h('dl', { class: 'facts even' });
             const wall = h('div', { class: 'form' });
             const drawWall = ({ figures, watching }) => {
                 const read = figures.libraryFreshness?.lastSync?.timestamp;
@@ -175,7 +175,7 @@ export async function show(root, app, path) {
                     h('h2', {}, 'On your screens'),
                     h(
                         'dl',
-                        { class: 'facts' },
+                        { class: 'facts even' },
                         fact('Library read', read ? ago(read) : 'Not since the last start'),
                         fact(
                             'Posters shown',
@@ -264,13 +264,13 @@ export async function show(root, app, path) {
                         'a',
                         { class: 'btn', href: '#system/performance' },
                         icon('gauge'),
-                        h('span', {}, 'Performance over time')
+                        h('span', {}, 'Performance')
                     ),
                     h(
                         'a',
                         { class: 'btn', href: '#system/logs' },
                         icon('list'),
-                        h('span', {}, 'Logs')
+                        h('span', {}, 'Log')
                     ),
                     button('Restart', { icon: 'reload', onClick: account.askRestart })
                 )
@@ -663,7 +663,7 @@ export async function show(root, app, path) {
 
         async storage(box, topic) {
             const mine = await settings(topic);
-            const facts = h('dl', { class: 'facts' });
+            const facts = h('dl', { class: 'facts even' });
             const draw = async () => {
                 const now = await get('/api/admin/cache-stats');
                 fill(
@@ -967,7 +967,7 @@ export async function show(root, app, path) {
                         button('Search', { onClick: () => openSearch(app) })
                     ),
                     link(
-                        'API',
+                        'API for developers',
                         'For who writes programs that work with Posterrama',
                         '/api-docs',
                         'Open'

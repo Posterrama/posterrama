@@ -319,8 +319,8 @@ export async function merge(target, all) {
                         nameOf(one),
                         h(
                             'span',
-                            { class: 'soft small' },
-                            ` ${[size?.w && `${size.w} × ${size.h}`, `seen: ${ago(one.lastSeenAt).toLowerCase()}`].filter(Boolean).join(', ')}`
+                            { class: 'help soft small' },
+                            `${[size?.w && `${size.w} × ${size.h}`, `seen: ${ago(one.lastSeenAt).toLowerCase()}`].filter(Boolean).join(', ')}`
                         )
                     )
                 );

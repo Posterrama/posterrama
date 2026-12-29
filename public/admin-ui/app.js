@@ -113,7 +113,7 @@ function accountMenu() {
         { label: 'Photo', icon: 'user', run: account.changePhoto },
         { label: 'Light or dark', icon: 'look', run: account.theme },
         'line',
-        { label: 'Logs', icon: 'list', run: () => app.go('system/logs') },
+        { label: 'Log', icon: 'list', run: () => app.go('system/logs') },
         { label: 'Performance', icon: 'gauge', run: () => app.go('system/performance') },
         { label: 'API for developers', icon: 'link', href: '/api-docs', blank: true },
         {
