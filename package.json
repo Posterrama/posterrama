@@ -129,7 +129,7 @@
         "@types/node": "^24.10.1",
         "acorn": "^8.15.0",
         "ajv-formats": "^3.0.1",
-        "audit-ci": "^7.1.0",
+        "audit-ci": "^8.1.1",
         "depcheck": "^1.4.7",
         "eslint": "^9.39.1",
         "eslint-config-prettier": "^10.2.0",
