@@ -9,6 +9,8 @@ const night = {
 };
 const mockAsk = jest.fn();
 const mockSent = jest.fn();
+const mockLeaving = jest.fn();
+let leave;
 jest.mock('../../services/playerRequest', () => ({ askPlayer: (...args) => mockAsk(...args) }));
 jest.mock('../../lib/players', () => ({
     HOME_ASSISTANT: 'homeassistant',
@@ -25,7 +27,7 @@ jest.mock('../../lib/film-night-runner', () => ({ filmNight: () => mockNight }))
 jest.mock('../../lib/front-row/index', () => ({
     createFrontRow: options => {
         mockApp = options.app;
-        return {};
+        return { leaving: mockLeaving };
     },
 }));
 
@@ -39,11 +41,21 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockAsk.mockResolvedValue({ data: { state: 'on' } });
     mockNight = night;
+    const on = jest.spyOn(process, 'on').mockImplementation((name, fn) => {
+        if (name === 'exit') leave = fn;
+        return process;
+    });
     require('../../lib/front-row/start')({
         config: { players: [home] },
         getTitles: () => [],
         onRefresh: () => {},
     });
+    on.mockRestore();
+});
+
+test('hears it when Posterrama stops by itself', () => {
+    leave();
+    expect(mockLeaving).toHaveBeenCalledTimes(1);
 });
 
 test('plans film night, on these screens when none were chosen yet', async () => {
