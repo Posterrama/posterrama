@@ -81,7 +81,8 @@ module.exports = function createPublicApiRouter({
     }
 
     async function getRatingsWithCounts(sourceType) {
-        return ratingsUtil.getRatingsWithCounts({
+        let partial = false;
+        const ratings = await ratingsUtil.getRatingsWithCounts({
             sourceType,
             config,
             getJellyfinClient,
@@ -89,7 +90,9 @@ module.exports = function createPublicApiRouter({
             getPlexClient,
             isDebug,
             logger,
+            onPartial: () => (partial = true),
         });
+        return { ratings, partial };
     }
 
     // isSourceTypeEnabled helper
@@ -147,10 +150,11 @@ module.exports = function createPublicApiRouter({
         // Start new request
         const generation = ratingsGeneration;
         const promise = getRatingsWithCounts(sourceType)
-            .then(data => {
-                // Counts of the settings before a save must not be kept
-                if (generation === ratingsGeneration) setCachedRatingsWithCounts(sourceType, data);
-                return data;
+            .then(result => {
+                // Counts of the settings before a save, or of a part of the libraries, are not kept
+                if (generation === ratingsGeneration && !result.partial)
+                    setCachedRatingsWithCounts(sourceType, result.ratings);
+                return result;
             })
             .finally(() => {
                 if (ratingsWithCountsInFlight.get(sourceType) === promise) {
@@ -228,7 +232,7 @@ module.exports = function createPublicApiRouter({
      * /api/sources/{sourceType}/ratings-with-counts:
      *   get:
      *     summary: Get available ratings with counts for a source
-     *     description: Returns ratings along with occurrence counts for the given enabled source type.
+     *     description: Returns ratings along with occurrence counts for the given enabled source type. The answer has `partial` true when some libraries could not be read.
      *     tags: ['Filters']
      */
     router.get(
@@ -262,13 +266,14 @@ module.exports = function createPublicApiRouter({
                 }
 
                 // Use deduped fetch (prevents parallel requests)
-                const ratingsWithCounts = await getRatingsWithCountsDeduped(sourceType);
+                const { ratings, partial } = await getRatingsWithCountsDeduped(sourceType);
 
                 return res.json({
                     success: true,
-                    data: ratingsWithCounts,
-                    count: ratingsWithCounts.length,
+                    data: ratings,
+                    count: ratings.length,
                     cached: false,
+                    ...(partial && { partial }),
                 });
             } catch (error) {
                 logger.error(

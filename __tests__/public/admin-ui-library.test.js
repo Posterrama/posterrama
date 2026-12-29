@@ -224,6 +224,20 @@ describe('when Plex cannot be read', () => {
         expect(page()).not.toMatch(/No (genres|qualities|age ratings) found|None found/);
     });
 
+    test('a list from only a part of the libraries says so, next to its choices', async () => {
+        const ratings = more => ({
+            '/api/sources/plex/ratings-with-counts': {
+                body: { data: [{ rating: 'PG', count: 9 }], ...more },
+            },
+        });
+        await open('plex', { mediaServers: [plex()] }, ratings({ partial: true }));
+        expect(at('ratings').textContent).toContain('Some libraries cannot be read now');
+        expect(at('ratings').textContent).toContain('PG');
+        leave();
+        await open('plex', { mediaServers: [plex()] }, ratings());
+        expect(at('ratings').textContent).not.toContain('cannot be read');
+    });
+
     test('while connecting for the first time the reason is at the list', async () => {
         await open('plex', { mediaServers: [plex({ enabled: false })] }, gone);
         expect(at('movies').textContent).toContain(REASON);

@@ -16415,7 +16415,7 @@
         "/api/sources/{sourceType}/ratings-with-counts": {
             "get": {
                 "summary": "Get available ratings with counts for a source",
-                "description": "Returns ratings along with occurrence counts for the given enabled source type.",
+                "description": "Returns ratings along with occurrence counts for the given enabled source type. The answer has `partial` true when some libraries could not be read.",
                 "tags": ["Filters"],
                 "responses": {
                     "200": {
