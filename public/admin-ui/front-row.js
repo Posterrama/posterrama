@@ -155,9 +155,12 @@ export async function frontRow(box, app) {
                     button('Look now', {
                         onClick: lookNow(next =>
                             toast(
-                                next.version === now.version
-                                    ? 'You have the newest version'
-                                    : `Version ${next.version} is here`
+                                next.problem
+                                    ? `${next.problem}.`
+                                    : next.version === now.version
+                                      ? 'You have the newest version'
+                                      : `Version ${next.version} is here`,
+                                next.problem ? { kind: 'warn', time: 7000 } : {}
                             )
                         ),
                     })

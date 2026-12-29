@@ -230,5 +230,9 @@ test('in the admin: fill in the licence and the extras come by themselves, newer
     await sees('2.1.0');
     if (process.env.PICTURES)
         await admin.screenshot({ path: path.join(process.env.PICTURES, 'front-row-licence.png') });
+    folder = {};
+    await press('Look now');
+    await reads('The extras could not be downloaded');
+    await sees('2.1.0');
     await admin.close();
 });

@@ -144,7 +144,11 @@ describe('fetching by itself', () => {
         expect(logger.warn).toHaveBeenCalledWith('[Front Row] Not fetched', {
             reason: 'the list of files is older than the one before',
         });
+        // Nobody has to know that now, unless somebody asked
         expect(one.status().problem).toBeUndefined();
+        expect(one.status({ isAsked: true }).problem).toBe(
+            'The list of files is older than the one before'
+        );
     });
 
     test('two on the same day: the higher number, whatever the order in the list', async () => {

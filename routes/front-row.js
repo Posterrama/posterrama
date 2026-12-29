@@ -171,7 +171,9 @@ module.exports = function createFrontRowRouter({ frontRow, isAuthenticated }) {
      */
     router.post('/api/admin/front-row/look', requestLimiter, isAuthenticated, (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
-        frontRow.look({ again: true }).then(() => res.json(frontRow.status()), next);
+        frontRow
+            .look({ again: true })
+            .then(() => res.json(frontRow.status({ isAsked: true })), next);
     });
 
     /**
