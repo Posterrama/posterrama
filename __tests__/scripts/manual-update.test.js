@@ -46,11 +46,13 @@ beforeEach(() => {
 
     write(path.join(app, 'server.js'), 'old');
     write(path.join(app, 'lib/gone.js'), 'old');
+    write(path.join(app, 'node_modules/old/index.js'), 'old');
     write(path.join(app, 'config.json'), '{"mine":true}');
     write(path.join(app, 'profiles.json'), '[1]');
     write(path.join(app, 'media/poster.zip'), 'poster');
 
     const release = path.join(dir, 'source/posterrama-9.0.0');
+    write(path.join(release, 'package.json'), '{\n    "engines": { "node": ">=22.13.0" }\n}\n');
     write(path.join(release, 'server.js'), 'new');
     write(path.join(release, 'lib/code.js'), 'new');
     spawnSync('tar', [
@@ -65,7 +67,8 @@ beforeEach(() => {
     stub('id', `[ "$1" = "-un" ] && echo "\${TEST_USER:-root}" || echo 0`);
     stub('stat', 'echo posterrama');
     stub('chown', log('chown'));
-    stub('npm', log('npm'));
+    stub('npm', `${log('npm')}\n[ ! -f "$TEST_DIR/no-npm" ] || exit 1\nmkdir -p node_modules/new`);
+    stub('node', 'echo v22.13.0');
     stub('sleep', 'exit 0');
     stub('pm2', log('pm2'));
     // su -s /bin/bash - <user> -c <command>
@@ -106,6 +109,9 @@ test('replaces the code and keeps settings and media', () => {
     expect(read('server.js')).toBe('new');
     expect(read('lib/code.js')).toBe('new');
     expect(fs.existsSync(path.join(app, 'lib/gone.js'))).toBe(false);
+    expect(fs.readdirSync(path.join(app, 'node_modules'))).toEqual(['new']);
+    // Its own folder is gone again
+    expect(fs.readdirSync(app).filter(name => name.startsWith('.update'))).toEqual([]);
     expect(read('config.json')).toBe('{"mine":true}');
     expect(read('profiles.json')).toBe('[1]');
     expect(read('media/poster.zip')).toBe('poster');
@@ -137,4 +143,40 @@ test('a damaged download changes nothing', () => {
     expect(status).toBe(1);
     expect(output).toMatch(/Nothing was changed/);
     expect(read('server.js')).toBe('old');
+});
+
+/** Everything in the installation, with what is in the files */
+const everything = (at = app) =>
+    fs
+        .readdirSync(at, { recursive: true, withFileTypes: true })
+        .filter(one => one.isFile())
+        .map(one => path.join(one.parentPath, one.name))
+        .sort()
+        .map(file => [file, fs.readFileSync(file, 'utf8')]);
+
+test('changes nothing when the packages cannot be installed', () => {
+    const before = everything();
+    write(path.join(dir, 'no-npm'), '');
+    const { status, output } = run('9.0.0');
+    expect(status).toBe(1);
+    expect(output).toMatch(
+        /Could not install the packages of version v9\.0\.0\. Nothing was changed/
+    );
+    expect(everything()).toEqual(before);
+    expect(calls()).not.toContain('pm2');
+});
+
+test.each([
+    ['v20.19.0', 1],
+    ['v22.9.0', 1],
+    ['v22.13.0', 0],
+    ['v24.0.0', 0],
+])('Node.js %s for a version that needs 22.13: exit %i', (version, expected) => {
+    const before = everything();
+    stub('node', `echo ${version}`);
+    const { status, output } = run('9.0.0');
+    expect(status).toBe(expected);
+    if (!expected) return;
+    expect(output).toContain(`needs Node.js 22.13.0 or newer, and this machine has ${version}`);
+    expect(everything()).toEqual(before);
 });
