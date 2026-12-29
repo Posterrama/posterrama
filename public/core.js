@@ -102,10 +102,11 @@
             window.__posterramaPoweredOff || // By hand, that can end with the page
             window.cinemaDisplay?.isOccupied?.() ||
             config.filmNight?.evening ||
-            // A vote or the opening of Front Row; its board can hang there for weeks
+            // Such as a vote. A programme can hang there for weeks
             (window.__posterramaInFront && window.__posterramaInFront !== 'the programme') ||
-            Core.isOwnPosterShown() ||
-            document.querySelector('#pr-welcome-overlay, #front-row video')
+            document.querySelector('#front-row video') ||
+            document.querySelector('#pr-welcome-overlay') ||
+            Core.isOwnPosterShown()
         );
     }
 
