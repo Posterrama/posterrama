@@ -183,6 +183,23 @@ describe('the licence', () => {
         });
     });
 
+    test('the screens hear about a new setting, unless it is quiet', () => {
+        const onChange = jest.fn();
+        const settings =
+            "host.routes.screens.post('/set', (req, res) => { host.settings.set(req.body, { quiet: !!req.query.quiet }); res.json(host.settings.get()); });";
+        const frontRow = turnedOn(`exports.start = host => { ${settings} };`, { onChange });
+        onChange.mockClear();
+        return serve(frontRow)
+            .post('/api/front-row/set?quiet=1')
+            .send({ hall: 'Orion' })
+            .expect(200, { hall: 'Orion' })
+            .then(() => {
+                expect(onChange).not.toHaveBeenCalled();
+                return serve(frontRow).post('/api/front-row/set').send({ hall: 'Vega' });
+            })
+            .then(() => expect(onChange).toHaveBeenCalledTimes(1));
+    });
+
     test('is a private file', () => {
         turnedOn();
         if (process.platform === 'win32') return;
