@@ -157,6 +157,97 @@ test('after a start the titles come by themselves', async () => {
     expect(document.querySelector('.side-list').textContent).toContain('7 titles');
 });
 
+describe('what was changed on another page', () => {
+    /** Opens a part, and gives the server other settings before something is saved here */
+    const meanwhile = async (part, config, change, env) => {
+        const now = JSON.parse(JSON.stringify(config));
+        await open(
+            part,
+            now,
+            {
+                '/api/admin/config': (sent, method) =>
+                    method === 'POST'
+                        ? {}
+                        : { config: JSON.parse(JSON.stringify(now)), env: env || {} },
+            },
+            env
+        );
+        change(now);
+    };
+
+    test('is not undone by saving Plex', async () => {
+        await meanwhile(
+            'plex',
+            { mediaServers: [plex()] },
+            ({ mediaServers: [server] }) =>
+                Object.assign(server, {
+                    ratingFilter: ['PG'],
+                    yearFilter: '1990-1999',
+                    movieLibraryNames: ['Old films'],
+                    musicFilters: { genres: ['Jazz'], artists: [], playlists: [] },
+                }),
+            { PLEX_TOKEN: true }
+        );
+        at('recentlyAddedOnly').querySelector('[role="switch"]').click();
+        await save();
+        expect(saved().config.mediaServers[0]).toMatchObject({
+            recentlyAddedOnly: true,
+            ratingFilter: ['PG'],
+            yearFilter: '1990-1999',
+            movieLibraryNames: ['Old films'],
+            musicFilters: { genres: ['Jazz'] },
+        });
+    });
+
+    test('is not undone by saving RomM', async () => {
+        const romm = { type: 'romm', enabled: true, url: 'http://attic', username: 'lamp' };
+        await meanwhile(
+            'romm',
+            { mediaServers: [{ ...romm, password: true, selectedPlatforms: ['nes'] }] },
+            ({ mediaServers: [server] }) => (server.selectedPlatforms = ['snes'])
+        );
+        type('username', 'chair');
+        void press('Save and restart', document.querySelector('.savebar'));
+        await flush();
+        expect(saved().config.mediaServers[0]).toMatchObject({
+            username: 'chair',
+            selectedPlatforms: ['snes'],
+        });
+    });
+
+    test('is not undone by saving Coming soon', async () => {
+        const radarr = { type: 'radarr', enabled: true, url: 'http://attic:7878', apiKey: true };
+        await meanwhile(
+            'coming',
+            { comingSoon: { enabled: true, daysAhead: 60, maxItems: 20, sources: [radarr] } },
+            ({ comingSoon }) => {
+                comingSoon.daysAhead = 90;
+                comingSoon.sources[0].url = 'http://cellar:7878';
+            }
+        );
+        type('maxItems', '5');
+        await save();
+        expect(saved().config.comingSoon).toMatchObject({
+            maxItems: 5,
+            daysAhead: 90,
+            sources: [{ url: 'http://cellar:7878', enabled: true }],
+        });
+    });
+
+    test('is not undone by saving the other players', async () => {
+        const kodi = { enabled: true, hostname: 'attic', port: 8080, username: '' };
+        await meanwhile(
+            'players',
+            { players: { kodi, homeAssistant: { url: 'http://ha:8123', entities: [] } } },
+            ({ players }) => (players.kodi.hostname = 'cellar')
+        );
+        type('kodi.port', '9090');
+        await save();
+        // The server puts this over what it has
+        expect(saved().config.players).toEqual({ kodi: { port: 9090 }, homeAssistant: {} });
+    });
+});
+
 describe('libraries and filters that are gone', () => {
     test('are marked, one press removes them, and it warns when nothing is left', async () => {
         const gone = plex({ movieLibraryNames: ['Old films'], showLibraryNames: [] });
@@ -555,6 +646,20 @@ describe('your own files', () => {
                 },
             }
         );
+
+    test('choices that load slowly stay out of what was chosen after that', async () => {
+        let ready;
+        await open(
+            'local/make',
+            { localDirectory: { enabled: true }, mediaServers: [plex()] },
+            { '/api/admin/plex-libraries': () => new Promise(done => (ready = done)) }
+        );
+        await press('Titles you choose');
+        ready({ libraries: LIBRARIES });
+        await flush();
+        expect(document.querySelector('[aria-label="Search titles"]')).not.toBeNull();
+        expect(document.querySelector('[aria-label="Release years"]')).toBeNull();
+    });
 
     test('have plain names for the folders, also the one of Jellyfin', async () => {
         await show();

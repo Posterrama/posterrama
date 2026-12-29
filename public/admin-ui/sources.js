@@ -561,33 +561,45 @@ export async function mediaServer(box, type, { changed, counted }) {
             const servers = [...(fresh.mediaServers || [])];
             const at = servers.findIndex(one => one.type === type);
             const next = at >= 0 ? { ...servers[at] } : { type, name: about.name };
-            Object.assign(next, {
-                enabled: draft.enabled,
-                port: draft.port,
-                tokenEnvVar: secretKey,
-                movieLibraryNames: draft.movies,
-                showLibraryNames: draft.shows,
-                collectionNames: draft.collections,
-                playlistNames: draft.playlists,
-                genreFilter: draft.genres.join(','),
-                ratingFilter: draft.ratings,
-                includeUnrated: draft.includeUnrated,
-                qualityFilter: type === 'plex' ? draft.qualities.join(',') : '',
-                recentlyAddedOnly: draft.recentlyAddedOnly,
-                recentlyAddedDays: draft.recentlyAddedDays,
-            });
-            if (draft.hostname) next.hostname = draft.hostname;
-            else delete next.hostname;
-            if (draft.yearFilter) next.yearFilter = tidyYears(draft.yearFilter);
-            else delete next.yearFilter;
+            const mine = new Set(keys);
+            if (first.yes) mine.add('enabled');
+            const isEmpty = (...names) => !names.some(name => next[name]?.length);
+            const isMine = (...names) => names.some(key => mine.has(key));
+            if (
+                nothing &&
+                (isMine('movies', 'shows') || isEmpty('movieLibraryNames', 'showLibraryNames'))
+            )
+                mine.add('movies').add('shows');
+            if (!keys.includes('music') && isEmpty('musicLibraryNames')) mine.add('music');
+            // A first connection stores everything: there are only examples yet
+            const put = (key, name, value) => {
+                if (at < 0 || !host || mine.has(key)) next[name] = value;
+            };
+            next.tokenEnvVar = secretKey;
+            put('enabled', 'enabled', draft.enabled);
+            put('hostname', 'hostname', draft.hostname || undefined);
+            put('port', 'port', draft.port);
+            put('movies', 'movieLibraryNames', draft.movies);
+            put('shows', 'showLibraryNames', draft.shows);
+            put('collections', 'collectionNames', draft.collections);
+            put('playlists', 'playlistNames', draft.playlists);
+            put('genres', 'genreFilter', draft.genres.join(','));
+            put('ratings', 'ratingFilter', draft.ratings);
+            put('includeUnrated', 'includeUnrated', draft.includeUnrated);
+            put('qualities', 'qualityFilter', type === 'plex' ? draft.qualities.join(',') : '');
+            put('recentlyAddedOnly', 'recentlyAddedOnly', draft.recentlyAddedOnly);
+            put('recentlyAddedDays', 'recentlyAddedDays', draft.recentlyAddedDays);
+            put('yearFilter', 'yearFilter', tidyYears(draft.yearFilter || '') || undefined);
             if (type === 'plex') {
-                next.musicLibraryNames = draft.music;
-                next.musicFilters = {
-                    ...next.musicFilters,
-                    genres: draft.musicGenres,
-                    artists: draft.musicArtists,
-                    playlists: draft.musicPlaylists,
-                };
+                put('music', 'musicLibraryNames', draft.music);
+                const filters = { ...next.musicFilters };
+                for (const [key, name] of [
+                    ['musicGenres', 'genres'],
+                    ['musicArtists', 'artists'],
+                    ['musicPlaylists', 'playlists'],
+                ])
+                    if (!host || mine.has(key) || !filters[name]) filters[name] = draft[key];
+                next.musicFilters = filters;
             }
             if (at >= 0) servers[at] = next;
             else servers.push(next);
@@ -881,13 +893,20 @@ export async function romm(box, { app, changed, counted }) {
             const servers = [...(fresh.mediaServers || [])];
             const at = servers.findIndex(one => one.type === 'romm');
             const next = at >= 0 ? { ...servers[at] } : { type: 'romm', name: 'RomM' };
-            Object.assign(next, {
-                enabled: draft.enabled,
-                url: draft.url.replace(/\/+$/, ''),
-                username: draft.username,
-                insecureHttps: draft.insecureHttps,
-                selectedPlatforms: draft.platforms,
-            });
+            const now = {
+                enabled: ['enabled', draft.enabled],
+                url: ['url', draft.url.replace(/\/+$/, '')],
+                username: ['username', draft.username],
+                insecureHttps: ['insecureHttps', draft.insecureHttps],
+                platforms: ['selectedPlatforms', draft.platforms],
+            };
+            for (const [key, [name, value]] of Object.entries(now))
+                if (
+                    keys.includes(key) ||
+                    next[name] === undefined ||
+                    (key === 'enabled' && first.yes)
+                )
+                    next[name] = value;
             if (draft.password) next.password = draft.password;
             if (at >= 0) servers[at] = next;
             else servers.push(next);

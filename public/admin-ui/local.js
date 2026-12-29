@@ -570,7 +570,7 @@ export async function local(box, { app, sub, changed, counted }) {
         }
         let from = all[0][0];
         let how = 'all';
-        const part = h('div', { class: 'side-content wide' });
+        let part = h('div');
         const kinds = seg(
             [
                 ['all', 'Many at once'],
@@ -599,6 +599,10 @@ export async function local(box, { app, sub, changed, counted }) {
                         { 'aria-label': 'From' }
                     )
             );
+            // A new place each time: what still loads for the choice before stays out of this one
+            const place = h('div', { class: 'side-content wide' });
+            part.replaceWith(place);
+            part = place;
             if (how === 'all') many(part, from, stop);
             else some(part, from, how === 'motion', stop);
         };

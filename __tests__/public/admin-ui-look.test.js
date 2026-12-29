@@ -171,6 +171,38 @@ describe('saved on another page', () => {
     });
 });
 
+describe('a profile', () => {
+    test('keeps what was changed in it on another page', async () => {
+        const profile = {
+            id: 'p1',
+            name: 'Film room',
+            settings: cinema({ poster: { overlay: 'none' } }),
+        };
+        let sent;
+        await open(cinema(), ['profile', 'p1'], { profiles: [profile] });
+        const answers = global.fetch;
+        global.fetch = async (url, options) => {
+            if (options.method === 'PATCH') sent = JSON.parse(options.body).settings;
+            return answers(url, options);
+        };
+        await view.open(['profile', 'p1']);
+        view.open(['poster']);
+        choose('cinema.poster.style', 'Polaroid');
+        // Meanwhile, at Screens and in another tab
+        const times = { enabled: true, on: '08:00', off: '23:00', days: {} };
+        profile.settings = {
+            ...cinema({ poster: { overlay: 'grain' } }),
+            displaySchedule: times,
+            syncEnabled: false,
+        };
+        head('Save').click();
+        await flush();
+        await flush();
+        expect(sent).toMatchObject({ displaySchedule: times, syncEnabled: false });
+        expect(sent.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'grain' });
+    });
+});
+
 describe('Undo', () => {
     test('has nothing to do after choosing what was chosen already', async () => {
         await open(cinema());
