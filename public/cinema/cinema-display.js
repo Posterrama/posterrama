@@ -178,6 +178,7 @@
 
     // ===== DOM Element References =====
     let headerEl = null;
+    let shownHeaderText = ''; // What the header says, also while it is still being typed
     let headerFitText = '';
     let footerEl = null;
     let ambilightEl = null;
@@ -694,6 +695,7 @@
 
         // Set header text - use context-aware text if enabled
         const headerText = getContextAwareHeaderText();
+        shownHeaderText = headerText;
 
         // The text gets its own element, so that text effects cover the text and not the whole bar
         const inner = document.createElement('span');
@@ -759,6 +761,13 @@
             typography: typo,
         });
     }
+
+    // Some texts depend on the time, such as late at night or how long a film still takes to come,
+    // and the same film can stay for hours
+    setInterval(() => {
+        if (headerEl && headerShown() && getContextAwareHeaderText() !== shownHeaderText)
+            createHeader({ restartEntranceAnimation: true });
+    }, 60000);
 
     // ===== Cinema Footer =====
     // The first actors. Sources give names, or objects with a name.
