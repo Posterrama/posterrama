@@ -751,8 +751,8 @@ async function generateFileMetadata(file, originalName, req) {
     const title = titleFromName(nameWithoutExt);
     const year = yearMatch ? parseInt(yearMatch[1]) : null;
 
-    // Generate clean title
-    const cleanTitle = generateCleanFilename(nameWithoutExt);
+    // Tells the titles apart, so a copy with a number behind its name needs its own
+    const cleanTitle = path.parse(file.filename || generateCleanFilename(originalName)).name;
 
     // Extract username from auth context
     const uploadedBy = req?.session?.username || req?.user?.username || 'admin';

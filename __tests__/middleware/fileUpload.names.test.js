@@ -9,6 +9,9 @@ const {
     handleUploadComplete,
     handleUploadError,
 } = require('../../middleware/fileUpload');
+const { getPlaylistMedia } = require('../../lib/media-aggregator');
+const LocalDirectorySource = require('../../sources/local');
+const logger = require('../../utils/logger');
 const { requestLimiter } = require('../../middleware/rateLimiter');
 
 const PICTURE = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -48,6 +51,23 @@ test('the number of a copy is not part of the title', async () => {
     await upload('Paper Comet (2021) (2).jpg');
     const details = path.join(root, 'posters', 'Paper Comet (2021) (2).poster.json');
     expect(await fs.readJson(details)).toMatchObject({ title: 'Paper Comet', year: 2021 });
+});
+
+test('two pictures with the same name that are both kept both come by', async () => {
+    await upload('Paper Comet (2021).jpg');
+    const other = await upload('Paper Comet (2021).jpg', {
+        content: Buffer.concat([PICTURE, PICTURE]),
+    });
+    expect(other.body.uploadedFiles[0].filename).toBe('Paper Comet (2021) (2).jpg');
+    const { media } = await getPlaylistMedia({
+        config: { mediaServers: [], localDirectory: { enabled: true, rootPath: root } },
+        shuffleArray: list => list,
+        localDirectorySource: new LocalDirectorySource({ enabled: true, rootPath: root }),
+        processPlexItem: undefined,
+        logger,
+        isDebug: false,
+    });
+    expect(media.map(({ title }) => title)).toEqual(['Paper Comet', 'Paper Comet']);
 });
 
 test('a hidden file is refused with the reason', async () => {
