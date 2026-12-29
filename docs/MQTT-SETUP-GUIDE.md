@@ -285,7 +285,7 @@ entities:
 ## Without Home Assistant
 
 Any MQTT program can operate the screens. Commands always work, whatever the mode is. In topics the device ID
-is written in full, and capitals count.
+is written in full, and capitals count. A number or choice that Home Assistant does not offer is not taken.
 
 | Topic                                          | Meaning                                |
 | ---------------------------------------------- | -------------------------------------- |
@@ -328,7 +328,7 @@ after changing that file.
 | `discovery.prefix`      | `homeassistant` | The discovery prefix of Home Assistant, when you changed it there                          |
 | `topicPrefix`           | `posterrama`    | First part of all other topics. Use another one for a second Posterrama on the same broker |
 | `publishInterval`       | `30`            | Seconds between regular updates. Changes are sent at once                                  |
-| `externalUrl`           | -               | Address at which Home Assistant reaches Posterrama, such as `http://192.168.1.100:4000`    |
+| `externalUrl`           | -               | Address for Home Assistant, instead of "Address from outside" or that of the server        |
 | `availability.enabled`  | `true`          | Shows screens as unavailable when they are gone                                            |
 | `availability.timeout`  | `60`            | Seconds without a sign of life before that happens                                         |
 

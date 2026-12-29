@@ -2593,10 +2593,11 @@ class CapabilityRegistry {
                 const ua = device.clientInfo?.userAgent || '';
                 if (ua.includes('AppleTV')) return 'Apple TV';
                 if (ua.includes('iPhone') || ua.includes('iPad')) return 'iOS';
+                // Edge also names itself Chrome
+                if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge';
                 if (ua.includes('Chrome')) return 'Chrome';
                 if (ua.includes('Safari')) return 'Safari';
                 if (ua.includes('Firefox')) return 'Firefox';
-                if (ua.includes('Edge')) return 'Edge';
                 return 'Unknown';
             },
         });

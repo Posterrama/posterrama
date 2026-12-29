@@ -260,12 +260,12 @@ module.exports = function createFrontendPagesRouter({
      * @swagger
      * /performance:
      *   get:
-     *     summary: Standalone Performance Dashboard
-     *     description: Displays the performance monitoring dashboard in a dedicated page (requires authentication)
+     *     summary: Redirect to the performance page of the admin
+     *     description: Redirects to System, Performance in the admin (requires authentication)
      *     tags: ['Frontend']
      *     responses:
-     *       200:
-     *         description: Performance dashboard page rendered successfully
+     *       302:
+     *         description: Redirect to /admin#system/performance
      */
     // @ts-ignore - Express router overload issue with isAuthenticated middleware
     router.get('/performance', requestLimiter, isAuthenticated, (req, res) => {

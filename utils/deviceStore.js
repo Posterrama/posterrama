@@ -559,6 +559,7 @@ async function updateHeartbeat(
     id,
     { clientInfo, currentState, installId, browserIds = [], hardwareId, address } = {}
 ) {
+    const removed = [];
     const updated = await mutate(async all => {
         const device = all.find(d => d.id === id);
         if (!device) return null;
@@ -581,7 +582,8 @@ async function updateHeartbeat(
         if (installId && device.installId !== installId) {
             device.installId = installId;
             const kept = all.filter(d => d === device || d.installId !== installId);
-            if (kept.length !== all.length) all.splice(0, all.length, ...kept);
+            removed.push(...all.filter(d => !kept.includes(d)));
+            if (removed.length) all.splice(0, all.length, ...kept);
         }
         // It has the secret, so this browser is the device. Earlier versions did not store that when
         // a screen was connected with a code.
@@ -601,6 +603,7 @@ async function updateHeartbeat(
         return describe(device);
     });
 
+    removed.forEach(announceRemoval);
     // Emit device update event for MQTT and other listeners
     if (updated) deviceEvents.emit('device:updated', updated);
 
@@ -621,11 +624,16 @@ async function deleteDevice(id) {
     });
     if (!device) return false;
 
+    announceRemoval(device);
+    return true;
+}
+
+/** To call for every device that has left the list, also when another device took its place */
+function announceRemoval(device) {
     // Clear any queued commands for this device
-    commandQueue.delete(id);
+    commandQueue.delete(device.id);
     // Emit deletion event for MQTT cleanup
     deviceEvents.emit('device:deleted', device);
-    return true;
 }
 
 /**
@@ -640,10 +648,14 @@ async function deleteDevice(id) {
 async function mergeDevices(targetId, sourceIds = []) {
     if (!targetId || !Array.isArray(sourceIds) || sourceIds.length === 0)
         return { ok: false, merged: 0 };
-    return mutate(all => mergeLocked(all, targetId, sourceIds));
+    const removed = [];
+    const result = await mutate(all => mergeLocked(all, targetId, sourceIds, removed));
+    removed.forEach(announceRemoval);
+    if (result.ok) deviceEvents.emit('device:patched', describe(result.target));
+    return result;
 }
 
-async function mergeLocked(all, targetId, sourceIds) {
+async function mergeLocked(all, targetId, sourceIds, removed) {
     const existing = all.find(d => d.id === targetId);
     if (!existing) return { ok: false, merged: 0 };
     const nowIso = new Date().toISOString();
@@ -693,7 +705,7 @@ async function mergeLocked(all, targetId, sourceIds) {
         if (toTs(src.lastSeenAt) > toTs(target.lastSeenAt)) target.lastSeenAt = src.lastSeenAt;
 
         // Delete src from list
-        all.splice(sIdx, 1);
+        removed.push(...all.splice(sIdx, 1));
         mergedCount++;
     }
 

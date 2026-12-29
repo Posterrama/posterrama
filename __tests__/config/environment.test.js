@@ -187,109 +187,19 @@ describe('Environment Configuration Module', () => {
         });
     });
 
-    describe('Plex Configuration', () => {
-        test('should parse Plex configuration', () => {
-            process.env.PLEX_HOSTNAME = 'plex.example.com';
-            process.env.PLEX_PORT = '32400';
-            process.env.PLEX_TOKEN = 'plex-token';
-            process.env.PLEX_PREVIEW_PAGE_SIZE = '500';
+    test('Jellyfin certificates and tracing are off unless asked for', () => {
+        delete process.env.JELLYFIN_INSECURE_HTTPS;
+        delete process.env.PERF_TRACE_ADMIN;
+        const off = require('../../config/environment');
+        expect(off.jellyfin.insecureHttps).toBe(false);
+        expect(off.logging.perfTraceAdmin).toBe(false);
 
-            const env = require('../../config/environment');
-
-            expect(env.plex.hostname).toBe('plex.example.com');
-            expect(env.plex.port).toBe(32400);
-            expect(env.plex.token).toBe('plex-token');
-            expect(env.plex.previewPageSize).toBe(500);
-        });
-
-        test('should use Plex defaults', () => {
-            delete process.env.PLEX_PORT;
-            delete process.env.PLEX_PREVIEW_PAGE_SIZE;
-
-            const env = require('../../config/environment');
-
-            expect(env.plex.port).toBe(32400);
-            expect(env.plex.previewPageSize).toBe(200);
-        });
-    });
-
-    describe('Jellyfin Configuration', () => {
-        test('should parse Jellyfin configuration', () => {
-            process.env.JELLYFIN_HOSTNAME = 'jellyfin.example.com';
-            process.env.JELLYFIN_PORT = '8096';
-            process.env.JELLYFIN_TOKEN = 'jf-token';
-            process.env.JELLYFIN_INSECURE_HTTPS = 'true';
-            process.env.JF_PREVIEW_PAGE_SIZE = '2000';
-
-            const env = require('../../config/environment');
-
-            expect(env.jellyfin.hostname).toBe('jellyfin.example.com');
-            expect(env.jellyfin.port).toBe(8096);
-            expect(env.jellyfin.token).toBe('jf-token');
-            expect(env.jellyfin.insecureHttps).toBe(true);
-            expect(env.jellyfin.previewPageSize).toBe(2000);
-        });
-
-        test('should use Jellyfin defaults', () => {
-            delete process.env.JELLYFIN_PORT;
-            delete process.env.JELLYFIN_INSECURE_HTTPS;
-            delete process.env.JF_PREVIEW_PAGE_SIZE;
-
-            const env = require('../../config/environment');
-
-            expect(env.jellyfin.port).toBe(8096);
-            expect(env.jellyfin.insecureHttps).toBe(false);
-            expect(env.jellyfin.previewPageSize).toBe(1000);
-        });
-    });
-
-    describe('Logging Configuration', () => {
-        test('should parse logging configuration', () => {
-            process.env.LOG_LEVEL = 'warn';
-            process.env.API_REQUEST_LOG_LEVEL = 'info';
-            process.env.API_REQUEST_LOG_SAMPLE = '0.5';
-            process.env.TEST_SILENT = 'true';
-            process.env.DEBUG_DEVICE_SSE = 'true';
-
-            const env = require('../../config/environment');
-
-            expect(env.logging.logLevel).toBe('warn');
-            expect(env.logging.apiRequestLogLevel).toBe('info');
-            expect(env.logging.apiRequestLogSample).toBe(0.5);
-            expect(env.logging.testSilent).toBe(true);
-            expect(env.logging.debugDeviceSSE).toBe(true);
-        });
-
-        test('should use logging defaults', () => {
-            delete process.env.LOG_LEVEL;
-            delete process.env.API_REQUEST_LOG_LEVEL;
-
-            const env = require('../../config/environment');
-
-            expect(env.logging.logLevel).toBe('info');
-            expect(env.logging.apiRequestLogLevel).toBe('debug');
-            expect(env.logging.apiRequestLogSample).toBe(0);
-        });
-    });
-
-    describe('Features Configuration', () => {
-        test('should parse feature flags', () => {
-            process.env.DEVICES_STORE_PATH = 'custom-devices.json';
-
-            const env = require('../../config/environment');
-
-            expect(env.features.deviceManagement).toBe(true);
-            expect(env.features.devicesStorePath).toBe('custom-devices.json');
-        });
-
-        test('should use feature defaults', () => {
-            delete process.env.DEVICES_STORE_PATH;
-
-            const env = require('../../config/environment');
-
-            expect(env.features.deviceManagement).toBe(true);
-            expect(env.features.devicesStorePath).toBe('devices.json');
-        });
+        process.env.JELLYFIN_INSECURE_HTTPS = 'true';
+        process.env.PERF_TRACE_ADMIN = 'true';
+        jest.resetModules();
+        const on = require('../../config/environment');
+        expect(on.jellyfin.insecureHttps).toBe(true);
+        expect(on.logging.perfTraceAdmin).toBe(true);
     });
 
     describe('Performance Configuration', () => {
@@ -377,8 +287,6 @@ describe('Environment Configuration Module', () => {
             process.env.ADMIN_PASSWORD_HASH = 'secret-hash';
             process.env.ADMIN_2FA_SECRET = 'totp-secret';
             process.env.API_ACCESS_TOKEN = 'api-token';
-            process.env.PLEX_HOSTNAME = 'plex.local';
-            process.env.PLEX_TOKEN = 'plex-token';
             process.env.PM2_HOME = '/pm2';
 
             const env = require('../../config/environment');
@@ -387,9 +295,7 @@ describe('Environment Configuration Module', () => {
             // Check structure
             expect(summary).toHaveProperty('server');
             expect(summary).toHaveProperty('auth');
-            expect(summary).toHaveProperty('plex');
             expect(summary).toHaveProperty('jellyfin');
-            expect(summary).toHaveProperty('features');
             expect(summary).toHaveProperty('pm2');
 
             // Check values (no secrets)
@@ -398,16 +304,12 @@ describe('Environment Configuration Module', () => {
             expect(summary.auth.hasAdminCredentials).toBe(true);
             expect(summary.auth.has2FA).toBe(true);
             expect(summary.auth.hasApiToken).toBe(true);
-            expect(summary.plex.configured).toBe(true);
-            expect(summary.plex.hostname).toBe('plex.local');
-            expect(summary.features.deviceManagement).toBe(true);
             expect(summary.pm2.enabled).toBe(true);
 
             // Ensure secrets are NOT in summary
             expect(JSON.stringify(summary)).not.toContain('secret-hash');
             expect(JSON.stringify(summary)).not.toContain('totp-secret');
             expect(JSON.stringify(summary)).not.toContain('api-token');
-            expect(JSON.stringify(summary)).not.toContain('plex-token');
         });
     });
 

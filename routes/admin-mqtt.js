@@ -219,10 +219,7 @@ module.exports = function createAdminMqttRouter({
                 (saved.username || null) === username;
             const password =
                 String(broker.password || (isSavedBroker && saved.password) || '') || null;
-            let passwordEnvVar =
-                broker.passwordEnvVar != null && String(broker.passwordEnvVar).trim()
-                    ? String(broker.passwordEnvVar).trim()
-                    : null;
+            let passwordEnvVar = null;
 
             if (!hostInput) {
                 return res.status(400).json({
@@ -268,9 +265,9 @@ module.exports = function createAdminMqttRouter({
             }
 
             // If no password was provided, allow using an env var (common setups store secrets in .env)
-            // Prefer explicitly provided passwordEnvVar; otherwise, if the requested broker matches
-            // the currently-configured broker, use its configured passwordEnvVar.
-            if (!password && !passwordEnvVar) {
+            // Only the configured one, and only for the configured broker: a name in the request
+            // could send any secret of this server to any address.
+            if (!password) {
                 try {
                     const cfgMqtt = config?.mqtt;
                     const cfgBroker =

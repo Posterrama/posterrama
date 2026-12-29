@@ -127,6 +127,24 @@ describe('wallart start', () => {
         expect(win.mediaQueue).toHaveLength(80);
     });
 
+    test.each([
+        ['the grid', {}],
+        ['a large poster', { layoutVariant: 'heroGrid' }],
+        ['scrolling rows', { animationType: 'parallaxDepth' }],
+    ])('reports the key of the current title: %s', (name, wallartMode) => {
+        // Titles of the server have a key and no id
+        const media = films(60).map(({ id, ...f }) => ({ ...f, key: `plex-${id}` }));
+        createPage({ media, wallartMode });
+        start();
+        jest.advanceTimersByTime(5000);
+        expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
+        // The large poster changes after a while
+        const first = win.__posterramaCurrentMediaId;
+        jest.advanceTimersByTime(3 * 60 * 60 * 1000);
+        expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
+        if (wallartMode.layoutVariant) expect(win.__posterramaCurrentMediaId).not.toBe(first);
+    });
+
     test('resizing rebuilds the grid once, a small height change does not', () => {
         createPage();
         start();

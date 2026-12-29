@@ -75,6 +75,7 @@ class Config {
 
             // MQTT/Device management
             mqttFirstConnect: 10000, // Wait for the MQTT broker before startup continues without it
+            mqttDisconnect: 5000, // Longest wait for the broker when the connection is closed
             deviceStateSync: 100, // Wait for device state persistence
         };
     }

@@ -332,12 +332,12 @@ async function readScheduleConfig() {
         const backups = config.backups || {};
         return {
             enabled: backups.enabled !== false,
-            time: backups.time || '02:30',
+            time: backups.time || '03:30',
             retention: Number.isFinite(backups.retention) ? backups.retention : 5,
             retentionDays: Number.isFinite(backups.retentionDays) ? backups.retentionDays : 0,
         };
     } catch (_) {
-        return { enabled: true, time: '02:30', retention: 5, retentionDays: 0 };
+        return { enabled: true, time: '03:30', retention: 5, retentionDays: 0 };
     }
 }
 
@@ -356,7 +356,7 @@ async function writeScheduleConfigNow(cfg) {
     }
     const backupConfig = {
         enabled: cfg && cfg.enabled !== false,
-        time: (cfg && cfg.time) || '02:30',
+        time: (cfg && cfg.time) || '03:30',
         retention: Math.max(
             1,
             Math.min(60, Number(cfg && cfg.retention != null ? cfg.retention : 5))

@@ -704,7 +704,10 @@
                         window.ParallaxScrolling.init(wallartConfig, mediaQueue);
                         window.__posterramaCurrentMedia = mediaQueue[0];
                         window.__posterramaCurrentMediaId =
-                            mediaQueue[0].id || mediaQueue[0].title || mediaQueue[0].posterUrl;
+                            mediaQueue[0].key ||
+                            mediaQueue[0].id ||
+                            mediaQueue[0].title ||
+                            mediaQueue[0].posterUrl;
                         window.__posterramaPaused = _state.paused;
                         window.dispatchEvent(new Event('posterrama:content-ready'));
                         triggerLiveBeat();
@@ -1285,7 +1288,7 @@
                         if (first) {
                             window.__posterramaCurrentMedia = first;
                             window.__posterramaCurrentMediaId =
-                                first.id || first.title || first.posterUrl || null;
+                                first.key || first.id || first.title || first.posterUrl || null;
                             window.__posterramaPaused = _state.paused;
                         }
                     } catch (_) {
@@ -1614,6 +1617,7 @@
                                 try {
                                     window.__posterramaCurrentMedia = firstHero;
                                     window.__posterramaCurrentMediaId =
+                                        firstHero.key ||
                                         firstHero.id ||
                                         firstHero.title ||
                                         firstHero.posterUrl ||
@@ -1715,7 +1719,11 @@
                                             try {
                                                 window.__posterramaCurrentMedia = next;
                                                 window.__posterramaCurrentMediaId =
-                                                    next.id || next.title || next.posterUrl || null;
+                                                    next.key ||
+                                                    next.id ||
+                                                    next.title ||
+                                                    next.posterUrl ||
+                                                    null;
                                                 window.__posterramaPaused = _state.paused;
                                             } catch (_) {
                                                 /* noop */

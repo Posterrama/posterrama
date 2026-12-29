@@ -100,18 +100,24 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *           application/json:
      *             schema:
      *               type: object
-     *               properties:
-     *                 totalAttempts:
-     *                   type: number
-     *                 successfulRetries:
-     *                   type: number
-     *                 failedOperations:
-     *                   type: number
-     *                 lastError:
-     *                   type: object
-     *                   nullable: true
-     *                 errorsByType:
-     *                   type: object
+     *               description: One entry per operation of the source
+     *               additionalProperties:
+     *                 type: object
+     *                 properties:
+     *                   total:
+     *                     type: number
+     *                     description: Total operations attempted
+     *                   errors:
+     *                     type: number
+     *                     description: Number of failed operations
+     *                   retries:
+     *                     type: number
+     *                     description: Number of retry attempts
+     *             example:
+     *               fetchMedia:
+     *                 total: 10
+     *                 errors: 2
+     *                 retries: 3
      *       404:
      *         description: Source not found or no metrics available
      *       401:

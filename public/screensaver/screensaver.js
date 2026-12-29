@@ -979,7 +979,11 @@
                     try {
                         window.__posterramaCurrentMedia = nextItem;
                         window.__posterramaCurrentMediaId =
-                            nextItem?.id || nextItem?.title || nextItem?.posterUrl || null;
+                            nextItem?.key ||
+                            nextItem?.id ||
+                            nextItem?.title ||
+                            nextItem?.posterUrl ||
+                            null;
                         window.__posterramaPaused = !!_state.paused;
 
                         // Track display for KPI dashboard (fire-and-forget)
@@ -1320,7 +1324,11 @@
                             try {
                                 window.__posterramaCurrentMedia = nextItem;
                                 window.__posterramaCurrentMediaId =
-                                    nextItem?.id || nextItem?.title || nextItem?.posterUrl || null;
+                                    nextItem?.key ||
+                                    nextItem?.id ||
+                                    nextItem?.title ||
+                                    nextItem?.posterUrl ||
+                                    null;
                                 window.__posterramaPaused = !!_state.paused;
                             } catch (_) {
                                 /* noop */

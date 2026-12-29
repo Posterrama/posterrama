@@ -646,12 +646,17 @@ export async function show(root, app, path) {
                             kind: now.connected ? '' : 'warn',
                             action:
                                 now.connected &&
+                                now.discovery?.enabled !== false &&
                                 button('Send again', {
                                     small: true,
                                     title: 'Announces all screens to Home Assistant again',
                                     onClick: async () => {
                                         const answer = await post('/api/admin/mqtt/republish');
-                                        toast(answer?.message || 'All screens are announced again');
+                                        if (answer?.failCount)
+                                            warn(
+                                                `${answer.failCount} of ${plural(answer.totalDevices, 'screen')} could not be announced`
+                                            );
+                                        else toast('All screens are announced again');
                                     },
                                 }),
                         }
