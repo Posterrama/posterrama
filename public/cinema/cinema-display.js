@@ -3823,7 +3823,7 @@
     // Accepts a full config or a partial patch and only rebuilds what actually changed, so an
     // unrelated save never restarts a trailer, an animation or the rotation.
     async function handleConfigUpdate(newConfig) {
-        if (!newConfig.cinema) return;
+        if (!newConfig.cinema && !newConfig.wallartMode) return;
 
         const before = snapshotConfig();
         const wasNowPlaying = nowPlayingActive;
@@ -3836,6 +3836,12 @@
         log('Handling cinema config update', {
             changed: Object.keys(changed).filter(key => changed[key]),
         });
+
+        // Films instead of games, or the other way around
+        if (queueHasGames !== null && queueHasGames !== wantsGames()) {
+            queueHasGames = wantsGames();
+            hasOtherSource = changed.titles = true;
+        }
 
         // Other titles: those from before do not come by any more
         if (changed.titles) {
@@ -4405,8 +4411,14 @@
             mediaQueuePromise = (async () => {
                 for (let attempt = 0; mediaQueue.length === 0; attempt++) {
                     if (attempt > 0) await wait(retryDelay(attempt - 1));
-                    mediaQueue = await fetchMediaQueue();
+                    const items = await fetchMediaQueue();
+                    mediaQueue = items || [];
+                    const { pinnedMediaKey, nowPlaying } = cinemaConfig;
+                    if (items?.length || !hasOtherSource || pinnedMediaKey) continue;
+                    // As when the page starts; Now Playing also works without a library
+                    if (items && !nowPlaying?.enabled) window.PosterramaCore.leaveWithoutMedia();
                 }
+                hasOtherSource = false;
                 mediaQueuePromise = null;
                 return mediaQueue;
             })();
@@ -4417,13 +4429,20 @@
     // Replace the queue without changing what is on screen
     async function refreshMediaQueue() {
         const items = await fetchMediaQueue();
-        if (items.length === 0) return false;
+        if (!items?.length) return false;
         const merged = window.PosterramaCore.mergeMediaQueue(mediaQueue, currentMediaIndex, items);
         mediaQueue = merged.items;
         currentMediaIndex = merged.index;
         return true;
     }
 
+    /** Whether this screen shows games instead of films and series */
+    const wantsGames = () =>
+        (window.appConfig || window.__serverConfig)?.wallartMode?.gamesOnly === true;
+    let queueHasGames = null; // Null until the first request
+    let hasOtherSource = false; // Changed from films to games or back, and nothing has come yet
+
+    /** Resolves to null when the server has no answer (yet) */
     async function fetchMediaQueue() {
         try {
             // Wait for config to be available
@@ -4437,8 +4456,8 @@
             const { titles } = cinemaConfig;
 
             // Check if games mode is active
-            const wallartMode = cfg?.wallartMode || {};
-            const isGamesOnly = wallartMode.gamesOnly === true;
+            const isGamesOnly = wantsGames();
+            queueHasGames = isGamesOnly;
 
             // Build URL with appropriate parameter
             let url = `/get-media?count=50&type=${encodeURIComponent(type)}&mode=cinema`;
@@ -4465,16 +4484,12 @@
             });
             if (!res.ok) {
                 error('Media fetch failed', { status: res.status, statusText: res.statusText });
-                return [];
             }
-            const data = await res.json();
+            const items = await window.PosterramaCore.readMedia(res);
             // Asked for before the choice changed
-            if (titles !== cinemaConfig.titles) return await fetchMediaQueue();
-            const items = Array.isArray(data)
-                ? data
-                : Array.isArray(data?.results)
-                  ? data.results
-                  : [];
+            if (titles !== cinemaConfig.titles || isGamesOnly !== wantsGames())
+                return await fetchMediaQueue();
+            if (!items) return null;
 
             debug('Media fetch result', { count: items.length });
 
@@ -4493,7 +4508,7 @@
             return items;
         } catch (e) {
             error('Failed to fetch media queue', e);
-            return [];
+            return null;
         }
     }
 
@@ -5527,7 +5542,9 @@
             if (window.__posterramaPoweredOff && !cinemaModeInitialized) return;
 
             // Check if cinema config object exists with settings
-            if (settings.cinema && typeof settings.cinema === 'object') {
+            if (!settings.cinema && settings.wallartMode && cinemaModeInitialized) {
+                handleConfigUpdate(settings); // Can say that it has to be games
+            } else if (settings.cinema && typeof settings.cinema === 'object') {
                 if (IS_PREVIEW_MODE && !cinemaModeInitialized) {
                     // Bootstrap from pushed cinema settings to avoid any initial render using
                     // stale saved config.

@@ -322,6 +322,48 @@ describe('several viewers', () => {
     });
 });
 
+describe('games instead of films', () => {
+    const games = async () => {
+        win.PosterramaCore.leaveWithoutMedia = jest.fn();
+        win.appConfig.wallartMode = { gamesOnly: true };
+        win.dispatchEvent(
+            new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+        );
+        await later(5000);
+        return win.PosterramaCore.leaveWithoutMedia;
+    };
+
+    test('come at once, also when posters never change', async () => {
+        await start({ rotationIntervalMinutes: 0 });
+        expect(poster()).toBeLessThan(5);
+        media = [{ ...movies(1)[0], key: 'romm-1', posterUrl: '/image?server=R&path=/p77' }];
+        const leave = await games();
+        expect(poster()).toBe(77);
+        const asked = win.fetch.mock.calls.map(([url]) => String(url));
+        expect(asked.filter(url => /get-media/.test(url)).at(-1)).toContain('gamesOnly=true');
+        expect(leave).not.toHaveBeenCalled();
+    });
+
+    test('that are not there: to the page that says so', async () => {
+        await start({});
+        media = [];
+        expect(await games()).toHaveBeenCalled();
+    });
+
+    test('that are not there while films that play are shown: stays', async () => {
+        await start({ nowPlaying: { enabled: true, updateIntervalSeconds: 5 } });
+        media = [];
+        expect(await games()).not.toHaveBeenCalled();
+        expect(poster()).toBeNaN();
+    });
+
+    test('a library that is still being read is no empty one', async () => {
+        await start({});
+        media = { status: 'building' };
+        expect(await games()).not.toHaveBeenCalled();
+    });
+});
+
 describe('changing posters', () => {
     test.each(['next', 'prev'])('after %s the new poster gets its full time', async button => {
         await start({});

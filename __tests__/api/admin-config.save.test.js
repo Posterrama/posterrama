@@ -171,6 +171,14 @@ describe('a save that changes which titles are shown', () => {
         expect(await save({}, { DEBUG: 'true' })).toBe(false);
     });
 
+    test('so do games instead of films, and the way back', async () => {
+        expect(await save({ wallartMode: { gamesOnly: true } })).toBe(true);
+        stored.wallartMode = { gamesOnly: true };
+        expect(await save({ wallartMode: { gamesOnly: true, density: 'high' } })).toBe(false);
+        expect(await save({ wallartMode: { gamesOnly: false } })).toBe(true);
+        delete stored.wallartMode;
+    });
+
     test('looks do not', async () => {
         expect(await save({})).toBe(false);
         expect(await save({ tmdbSource: { enabled: true } })).toBe(false);
