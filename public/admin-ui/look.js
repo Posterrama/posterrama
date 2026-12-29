@@ -574,7 +574,9 @@ export async function show(root, app, path) {
             if (parts.length === 3) break;
             if (field.when && !field.when(v)) continue;
             const value = v(field.key);
-            if (field.type === 'switch') {
+            // Some values say nothing without what they are about, and some not enough to name
+            if (field.brief) parts.push(...[field.brief(value)].filter(Boolean));
+            else if (field.type === 'switch') {
                 if (value) parts.push(field.label);
             } else if (['select', 'choice', 'range'].includes(field.type)) {
                 if (value !== field.def || parts.length < 2) parts.push(describe(field, value));

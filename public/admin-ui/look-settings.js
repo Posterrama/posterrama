@@ -185,6 +185,7 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
     {
         key: `${base}.fontSize`,
         label: 'Size',
+        brief: v => (v === 100 ? '' : `Letters ${v}%`),
         type: 'range',
         min: 50,
         max: 200,
@@ -202,6 +203,7 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
     {
         key: `${base}.tonSurTonIntensity`,
         label: 'How strong that colour is',
+        brief: () => '',
         type: 'range',
         min: 10,
         max: 100,
@@ -441,6 +443,7 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroSide',
                     label: 'The large poster is on the',
+                    brief: v => `On the ${v}`,
                     type: 'choice',
                     options: [
                         ['left', 'Left'],
@@ -476,6 +479,7 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.layoutSettings.filmCards.cardRotationSeconds',
                     label: 'Next card after',
+                    brief: v => `Next after ${seconds(v)}`,
                     type: 'range',
                     min: 10,
                     max: 300,
@@ -547,6 +551,7 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.refreshRate',
                     label: 'Speed',
+                    brief: v => `Speed ${v} of 10`,
                     type: 'range',
                     min: 1,
                     max: 10,
@@ -557,6 +562,7 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.randomness',
                     label: 'Irregularity',
+                    brief: v => (v ? `Irregularity ${v} of 10` : 'Steady'),
                     help: 'At 0 the posters change at a steady beat.',
                     type: 'range',
                     min: 0,
@@ -862,6 +868,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.background.blurAmount',
                     label: 'How blurred',
+                    brief: () => '',
                     type: 'range',
                     min: 5,
                     max: 50,
@@ -872,6 +879,12 @@ export const TOPICS = {
                 {
                     key: 'cinema.background.vignette',
                     label: 'Darker edges',
+                    brief: v =>
+                        ({
+                            none: '',
+                            subtle: 'Edges a little darker',
+                            dramatic: 'Edges much darker',
+                        })[v] || '',
                     type: 'choice',
                     options: [
                         ['none', 'No'],
@@ -908,6 +921,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.colorFilter',
                     label: 'Filter',
+                    brief: v => (v === 'none' ? 'No filter' : `Filter: ${v}`),
                     type: 'choice',
                     options: [
                         ['none', 'None'],
@@ -931,6 +945,7 @@ export const TOPICS = {
                 ].map(([key, label]) => ({
                     key: `cinema.globalEffects.${key}`,
                     label,
+                    brief: v => (v === 100 ? '' : `${label} ${v}%`),
                     type: 'range',
                     min: 50,
                     max: 150,
@@ -959,6 +974,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.textColorMode',
                     label: 'Colour',
+                    brief: v => (v === 'tonSurTon' ? 'Colour from the poster' : 'My own colour'),
                     type: 'choice',
                     options: [
                         ['custom', 'My own'],
@@ -982,6 +998,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.tonSurTonIntensity',
                     label: 'How strong that colour is',
+                    brief: () => '',
                     type: 'range',
                     min: 10,
                     max: 100,
@@ -997,6 +1014,8 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.textEffect',
                     label: 'Shadow',
+                    brief: v =>
+                        v === 'none' ? 'No shadow' : SHADOWS.find(([id]) => id === v)?.[1],
                     type: 'select',
                     options: SHADOWS,
                     def: 'subtle',
@@ -1327,6 +1346,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.promotional.trailer.delay',
                     label: 'Starts after',
+                    brief: v => (v ? `After ${v} seconds` : 'At once'),
                     type: 'range',
                     min: 0,
                     max: 30,
@@ -1543,6 +1563,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.updateIntervalSeconds',
                     label: 'Look every',
+                    brief: v => `Looks every ${seconds(v)}`,
                     type: 'range',
                     min: 5,
                     max: 300,
