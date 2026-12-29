@@ -1,6 +1,6 @@
 # Posterrama AI Agent Instructions
 
-Posterrama is a Node.js/Express media server aggregation app. It unifies Plex, Jellyfin, TMDB, and local libraries into dynamic displays (Screensaver, Wallart, Cinema).
+Posterrama is a Node.js/Express media server aggregation app. It unifies Plex, Jellyfin, RomM and local libraries into dynamic displays (Screensaver, Wallart, Cinema).
 
 ## Architecture & Patterns
 

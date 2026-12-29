@@ -5,7 +5,7 @@ Standalone script to test motion poster generation using MiDaS depth estimation.
 
 Usage:
     python motion-demo.py --input poster.jpg
-    python motion-demo.py --input https://image.tmdb.org/t/p/original/qJ2tW6WMUDux911r6m7haRef0WH.jpg
+    python motion-demo.py --input https://example.com/poster.jpg
     python motion-demo.py --input poster.jpg --effect zoom --duration 5
 """
 
@@ -391,7 +391,7 @@ Examples:
   python motion-demo.py --input poster.jpg
   
   # From URL
-  python motion-demo.py --input https://image.tmdb.org/t/p/original/xyz.jpg
+  python motion-demo.py --input https://example.com/poster.jpg
   
   # Different effects
   python motion-demo.py --input poster.jpg --effect zoom

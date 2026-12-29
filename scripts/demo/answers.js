@@ -289,15 +289,12 @@ Object.assign(routes, {
         if (!found) throw new Refusal('This title is not found', 404);
         return found;
     },
-    // The films do not exist, so there is nothing to find about them
-    'GET /get-trailer': () => ({ success: false, trailer: null }),
-    'GET /get-watch-providers': () => ({ success: false, providers: null }),
     'GET /api/admin/media/search': ({ query }) => {
         const from = query.source;
         const all = from === 'romm' ? state.games : library.titles();
         return {
             results: all
-                .filter(one => ['any', 'tmdb', one.source].includes(from || 'any'))
+                .filter(one => ['any', one.source].includes(from || 'any'))
                 .filter(isFound(query.q || ''))
                 .slice(0, Number(query.limit) || 24)
                 .map(({ key, title, year, type, source, posterUrl, backgroundUrl }) => ({
@@ -334,7 +331,6 @@ Object.assign(routes, {
             plex: one(server('plex')?.enabled),
             jellyfin: one(server('jellyfin')?.enabled),
             romm: one(server('romm')?.enabled),
-            tmdb: one(state.config.tmdbSource?.enabled),
         };
     },
     'GET /api/admin/:type-server-status': ({ params }) => {
@@ -346,7 +342,6 @@ Object.assign(routes, {
             serverName: server?.name,
         };
     },
-    'POST /api/admin/test-tmdb': () => ({ success: true, totalResults: 412 }),
     'POST /api/admin/test-arr': () => done('It answers'),
     'POST /api/admin/test-:type': ({ params }) =>
         done(`${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[params.type]} answers`),
@@ -385,9 +380,6 @@ Object.assign(routes, {
         [...new Set(state.albums.flatMap(one => one.genres))].map(tag => ({ tag })),
     'GET /api/admin/plex/music-artists': () => ({
         artists: [...new Set(state.albums.map(one => one.artist))].map(title => ({ title })),
-    }),
-    'GET /api/admin/tmdb-genres': () => ({
-        genres: ['Adventure', 'Comedy', 'Drama', 'Family', 'Mystery', 'Science Fiction'],
     }),
     'POST /api/admin/romm-platforms': () => ({
         platforms: [...new Set(state.games.map(one => one.platform))].map(label => ({

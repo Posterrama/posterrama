@@ -44,8 +44,8 @@ sudo apt-get install -y ffmpeg
 # Local poster
 python motion-demo.py --input /path/to/poster.jpg
 
-# Poster from URL (e.g. TMDB)
-python motion-demo.py --input "https://image.tmdb.org/t/p/original/xyz.jpg"
+# Poster from URL
+python motion-demo.py --input "https://example.com/poster.jpg"
 ```
 
 **Output (default):** written under `media/motion/<timestamp>-<name>/`:
@@ -134,9 +134,9 @@ Create a test script:
 # test-multiple.sh
 
 POSTERS=(
-  "https://image.tmdb.org/t/p/original/qJ2tW6WMUDux911r6m7haRef0WH.jpg"  # Inception
-  "https://image.tmdb.org/t/p/original/7WsyChQLEftFiDOVTGkv3hFpyyt.jpg"  # Interstellar
-  "https://image.tmdb.org/t/p/original/p6AbOJvMQhBmffd0PIv0u8ghWeY.jpg"  # Blade Runner
+  "https://example.com/poster-1.jpg"
+  "https://example.com/poster-2.jpg"
+  "https://example.com/poster-3.jpg"
 )
 
 for i in "${!POSTERS[@]}"; do

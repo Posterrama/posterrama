@@ -37,7 +37,6 @@ body:
               - Plex
               - Jellyfin
               - Emby
-              - TMDB
               - RomM
               - Local library
     - type: textarea

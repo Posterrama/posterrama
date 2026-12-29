@@ -292,8 +292,6 @@ const settings = () =>
                 selectedPlatforms: [],
             },
         ],
-        tmdbSource: { apiKey: true },
-        streamingSources: { enabled: false, region: 'US', minRating: 0, newReleases: false },
         comingSoon: {
             enabled: true,
             sources: [
