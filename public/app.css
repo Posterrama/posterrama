@@ -1578,6 +1578,7 @@ dialog.sheet::backdrop {
         gap: 14px;
     }
 
+    .row > .select,
     .row > .input {
         flex: 0 1 48%;
     }
@@ -1588,8 +1589,13 @@ dialog.sheet::backdrop {
         gap: 8px 14px;
     }
 
-    .row > .select {
+    .row:has(> .select) > .select {
         flex: 1 1 100%;
+    }
+
+    /* Leaves room for the text in front of it */
+    .row > .stepper {
+        width: 136px;
     }
 
     .row > .unit {
