@@ -696,9 +696,7 @@ class JellyfinSource {
 
             // Without a poster there is nothing to show, as with Plex. ImageTags names the
             // pictures of a title.
-            filteredItems = filteredItems.filter(
-                item => !item.ImageTags || item.ImageTags.Primary
-            );
+            filteredItems = filteredItems.filter(item => !item.ImageTags || item.ImageTags.Primary);
 
             this.available[type] = filteredItems.length;
 
