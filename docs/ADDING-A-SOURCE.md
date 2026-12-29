@@ -60,8 +60,3 @@ source = new MyNewSource(
     isDebug
 );
 ```
-
----
-
-**Last updated:** December 14, 2025
-**Version:** 3.0.0

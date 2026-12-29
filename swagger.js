@@ -105,10 +105,6 @@ function generateSwaggerSpec(req = null) {
                     name: 'API v1',
                     description:
                         '**Modern RESTful API** (Preferred) - Clean, versioned endpoints following REST best practices. Use these for all new integrations. Includes `/api/v1/config`, `/api/v1/media`, `/api/v1/media/{key}`, `/api/v1/devices/*`.',
-                    externalDocs: {
-                        description: 'API v1 Documentation',
-                        url: 'https://github.com/Posterrama/posterrama/blob/main/docs/API-PRODUCTION-READINESS.md',
-                    },
                 },
                 {
                     name: 'Public API',

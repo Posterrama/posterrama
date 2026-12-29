@@ -1,6 +1,6 @@
 # Posterrama AI Agent Instructions
 
-Posterrama (v3.0.x) is a Node.js/Express media server aggregation app. It unifies Plex, Jellyfin, TMDB, and local libraries into dynamic displays (Screensaver, Wallart, Cinema).
+Posterrama is a Node.js/Express media server aggregation app. It unifies Plex, Jellyfin, TMDB, and local libraries into dynamic displays (Screensaver, Wallart, Cinema).
 
 ## Architecture & Patterns
 
@@ -30,13 +30,13 @@ Posterrama (v3.0.x) is a Node.js/Express media server aggregation app. It unifie
 ### Build & Run
 
 - **Backend**: `npm start` (runs `server.js`).
-- **Frontend**: `npm run dev` (Vite) or `npm run build` (Vite build).
+- **Frontend**: no build step. `public/` is served as it is, see `docs/FRONTEND-ARCHITECTURE.md`.
 - **Production**: `pm2 start ecosystem.config.js`.
 
 ### Testing Strategy
 
 - **Backend Unit/Integration**: `npm test` (Jest).
-- **Frontend**: `npm run test:frontend` (Vitest).
+- **In a real browser**: `npm run test:browser` (Puppeteer).
 - **Quality**: `npm run quality:all` (runs lint, format, type-check, and tests).
 - **Linting**: `npm run lint` (ESLint) and `npm run format` (Prettier).
 
