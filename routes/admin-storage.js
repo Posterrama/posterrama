@@ -23,6 +23,7 @@ const fsp = fs.promises;
  * @param {Object} deps.cacheManager - Answers in memory
  * @param {Object} deps.apiCache - Answers of the API in memory
  * @param {Object} deps.cacheDiskManager - Pictures on disk
+ * @param {Function} deps.getPlaylistCache - What the last refresh read, and what failed
  * @returns {express.Router} Router
  */
 module.exports = function createAdminStorageRouter({
@@ -34,6 +35,7 @@ module.exports = function createAdminStorageRouter({
     cacheManager,
     apiCache,
     cacheDiskManager,
+    getPlaylistCache,
 }) {
     const router = express.Router();
 
@@ -267,7 +269,10 @@ module.exports = function createAdminStorageRouter({
      * /api/admin/source-status:
      *   get:
      *     summary: Get per-source status for admin UI
-     *     description: Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby, and TMDB.
+     *     description: >
+     *       Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby and TMDB,
+     *       and enabled/configured flags for RomM and local files. A source that could not be read in
+     *       the last refresh also has lastError, lastErrorMs (since when) and failedServer (its name).
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []
@@ -287,6 +292,7 @@ module.exports = function createAdminStorageRouter({
                     : [];
                 const plexCfg = servers.find(s => s?.type === 'plex') || {};
                 const jfCfg = servers.find(s => s?.type === 'jellyfin') || {};
+                const rommCfg = servers.find(s => s?.type === 'romm') || {};
                 const tmdbCfg = currentConfig?.tmdbSource || {};
 
                 const plexConfigured = !!(
@@ -304,6 +310,17 @@ module.exports = function createAdminStorageRouter({
                 const lf = global.sourceLastFetch || {};
                 const fetchedAt = source => lf[source]?.timestamp || null;
                 const toIso = v => (v ? new Date(v).toISOString() : null);
+                const { errors = [] } = getPlaylistCache();
+                const failure = source => {
+                    const error = errors.find(one => one.type === source && !one.minor);
+                    return (
+                        error && {
+                            lastError: error.message,
+                            lastErrorMs: Date.parse(error.since),
+                            failedServer: error.source,
+                        }
+                    );
+                };
 
                 res.json({
                     plex: {
@@ -311,18 +328,27 @@ module.exports = function createAdminStorageRouter({
                         configured: plexConfigured,
                         lastFetch: toIso(fetchedAt('plex')),
                         lastFetchMs: fetchedAt('plex'),
+                        ...failure('plex'),
                     },
                     jellyfin: {
                         enabled: !!jfCfg.enabled,
                         configured: jfConfigured,
                         lastFetch: toIso(fetchedAt('jellyfin')),
                         lastFetchMs: fetchedAt('jellyfin'),
+                        ...failure('jellyfin'),
                     },
                     tmdb: {
                         enabled: !!tmdbCfg.enabled,
                         configured: tmdbConfigured,
                         lastFetch: toIso(fetchedAt('tmdb')),
                         lastFetchMs: fetchedAt('tmdb'),
+                        ...failure('tmdb'),
+                    },
+                    romm: { enabled: !!rommCfg.enabled, configured: !!rommCfg.url },
+                    local: {
+                        enabled: !!currentConfig?.localDirectory?.enabled,
+                        configured: true,
+                        ...failure('local'),
                     },
                 });
             } catch (e) {

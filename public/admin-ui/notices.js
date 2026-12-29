@@ -26,6 +26,14 @@ export function dismiss(id) {
     tell();
 }
 
+function forget(which) {
+    const all = hidden();
+    const gone = Object.keys(all).filter(id => which.test(id));
+    if (!gone.length) return;
+    for (const id of gone) delete all[id];
+    localStorage.setItem(KEY, JSON.stringify(all));
+}
+
 export const NAMES = {
     plex: 'Plex',
     jellyfin: 'Jellyfin',
@@ -68,15 +76,25 @@ export async function notices() {
                 open: `library/${type}`,
                 label: `Set up ${NAMES[type]}`,
             });
-        else if (one.lastError || one.error)
+        else if (one.lastError) {
+            const empty = /^(.+): suddenly empty/.exec(one.lastError);
+            const why = empty
+                ? `“${empty[1]}” is suddenly empty. Its titles stay for now.`
+                : plain(one.lastError);
             list.push({
-                id: `source-${type}-${one.lastErrorMs || one.lastError || one.error}`,
+                // The moment it began: when it happens again later, that is a new notice
+                id: `source-${type}-${one.lastErrorMs}`,
                 kind: 'bad',
-                title: `${NAMES[type]} does not answer`,
-                text: plain(String(one.lastError?.message || one.lastError || one.error)),
+                title:
+                    empty || type === 'local'
+                        ? `${NAMES[type]} could not be read`
+                        : `${NAMES[type]} does not answer`,
+                // With more than one server it matters which
+                text: one.failedServer ? `${one.failedServer}: ${why}` : why,
                 open: `library/${type}`,
                 label: `Check ${NAMES[type]}`,
             });
+        }
     }
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);
@@ -91,6 +109,8 @@ export async function notices() {
             label: 'Show screen',
         });
     }
+    // Enough room again: the next time the disk fills up is a new notice
+    if (status?.disk?.status === 'success') forget(/^disk-/);
     const recovery = status?.configRecovery;
     if (recovery)
         list.push({
@@ -103,7 +123,7 @@ export async function notices() {
         });
     if (status?.disk?.status === 'error' || status?.disk?.status === 'warning')
         list.push({
-            id: `disk-${status.disk.available}`,
+            id: `disk-${status.disk.status}`,
             kind: 'warn',
             title: 'The disk is almost full',
             text: `${status.disk.available}. Posterrama keeps copies of posters to be fast; you can clean them up.`,

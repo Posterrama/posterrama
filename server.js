@@ -976,6 +976,7 @@ app.use(
         cacheManager,
         apiCache,
         cacheDiskManager,
+        getPlaylistCache,
     })
 );
 

@@ -534,6 +534,55 @@ describe('notices', () => {
         notices.dismiss(list[1].id);
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
+
+    test('a source that does not answer stays away once it was seen, until it happens again', async () => {
+        const plex = {
+            enabled: true,
+            configured: true,
+            lastError: 'fetch failed',
+            lastErrorMs: 1000,
+            failedServer: 'Home',
+        };
+        const titles = async () => (await notices.notices()).map(one => one.title);
+        server({ '/api/admin/source-status': { body: { plex } } });
+        const [notice] = await notices.notices();
+        expect(notice).toMatchObject({
+            title: 'Plex does not answer',
+            text: 'Home: It does not answer. Is it running?',
+            open: 'library/plex',
+        });
+        notices.dismiss(notice.id);
+        expect(await titles()).toEqual([]);
+        server({ '/api/admin/source-status': { body: { plex: { ...plex, lastErrorMs: 2000 } } } });
+        expect(await titles()).toEqual(['Plex does not answer']);
+    });
+
+    test('a library that is suddenly empty is not a server that is gone', async () => {
+        const plex = {
+            enabled: true,
+            configured: true,
+            lastError: 'Films: suddenly empty',
+            lastErrorMs: 1,
+        };
+        server({ '/api/admin/source-status': { body: { plex } } });
+        expect((await notices.notices())[0]).toMatchObject({
+            title: 'Plex could not be read',
+            text: '“Films” is suddenly empty. Its titles stay for now.',
+        });
+    });
+
+    test('a full disk that was dismissed only comes back when it is worse, or full again', async () => {
+        const disk = async (status, available) => {
+            server({ '/api/admin/status': { body: { disk: { status, available } } } });
+            return (await notices.notices()).map(one => one.id);
+        };
+        const [id] = await disk('warning', '4.2 GB available');
+        notices.dismiss(id);
+        expect(await disk('warning', '4.1 GB available')).toEqual([]);
+        expect(await disk('error', '0.8 GB available')).toHaveLength(1);
+        await disk('success', '80 GB available');
+        expect(await disk('warning', '4.9 GB available')).toEqual([id]);
+    });
 });
 
 describe('small rules', () => {

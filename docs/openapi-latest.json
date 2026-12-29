@@ -6279,7 +6279,7 @@
         "/api/admin/source-status": {
             "get": {
                 "summary": "Get per-source status for admin UI",
-                "description": "Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby, and TMDB.",
+                "description": "Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby and TMDB, and enabled/configured flags for RomM and local files. A source that could not be read in the last refresh also has lastError, lastErrorMs (since when) and failedServer (its name).\n",
                 "tags": ["Admin"],
                 "security": [
                     {
