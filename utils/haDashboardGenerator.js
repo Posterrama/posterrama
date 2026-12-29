@@ -112,13 +112,12 @@ class HADashboardGenerator {
               
               # Device status
               - type: glance
+                columns: 2
                 entities:
                   - entity: sensor.device_status_${deviceShortId}
                     name: Status
-                  - entity: sensor.device_mode_${deviceShortId}
-                    name: Mode
                   - entity: sensor.device_wsstatus_${deviceShortId}
-                    name: Connection
+                    name: Screen
                 show_name: true
                 show_state: true
       
@@ -198,10 +197,7 @@ class HADashboardGenerator {
             icon: mdi:monitor
           - entity: sensor.device_clienttype_${deviceShortId}
             name: Client Type
-            icon: mdi:application
-          - entity: sensor.device_useragent_${deviceShortId}
-            name: User Agent
-            icon: mdi:web`;
+            icon: mdi:application`;
     }
 
     /**
