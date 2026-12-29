@@ -201,6 +201,9 @@
         const isLong = text.textContent.length > 16;
         const size = Math.min(730 / ems, isLong ? 92 : 170) * unit;
         text.style.cssText = `font-size:${size}px`;
+        // More than two lines: smaller, to stay clear of the corners of the sign
+        if (text.offsetHeight > 2.5 * 1.08 * size)
+            text.style.cssText = `font-size:${Math.min(size, 78 * unit)}px;max-width:74%`;
         const height = Math.round(Math.max(262, text.offsetHeight / unit + 160));
         if (stage.signHeight === height) return;
         stage.signHeight = height;
