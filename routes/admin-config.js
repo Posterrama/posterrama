@@ -13,6 +13,7 @@ const { findPortProblem } = require('../utils/portCheck');
 const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
+const { PLAYER_SECRETS } = require('../lib/players');
 const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -218,6 +219,9 @@ module.exports = function createAdminConfigRouter({
             }
             const broker = configForResponse.mqtt?.broker;
             if (broker?.password) broker.password = true;
+
+            // Kodi and Home Assistant: only whether there is one
+            for (const key of PLAYER_SECRETS) if (process.env[key]) envVarsToExpose[key] = true;
 
             // Collect env vars from original config (not the response copy)
             if (Array.isArray(currentConfig.mediaServers)) {

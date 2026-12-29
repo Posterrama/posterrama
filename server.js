@@ -993,14 +993,26 @@ app.use(
         deviceStore,
         profilesStore,
         getPoller: source =>
-            source === 'plex'
-                ? global.__posterramaSessionsPoller
-                : global.__posterramaJellyfinSessionsPoller,
+            ({
+                plex: global.__posterramaSessionsPoller,
+                jellyfin: global.__posterramaJellyfinSessionsPoller,
+                players: global.__posterramaPlayerSessions,
+            })[source],
     })
 );
 
 app.use(
     require('./routes/plex-users')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getPlexClient,
+        getJellyfinClient,
+    })
+);
+
+app.use(
+    require('./routes/players')({
         config,
         isAuthenticated,
         asyncHandler,
@@ -1190,7 +1202,12 @@ if (require.main === module) {
             }
         })();
 
-        startSessionPollers({ config, getPlexClient, getJellyfinClient });
+        startSessionPollers({
+            config,
+            getPlexClient,
+            getJellyfinClient,
+            getTitles: () => getPlaylistCache().cache,
+        });
 
         // Start sync-tick broadcaster even if initial fetch failed
         startSyncTicker({ config });
@@ -1218,6 +1235,7 @@ if (!__isJestRun && require.main === module) {
         stop: [
             () => global.__posterramaSessionsPoller?.stop(),
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
+            () => global.__posterramaPlayerSessions?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
             stopRefreshRetries,
             clearPlaylistRefreshInterval,

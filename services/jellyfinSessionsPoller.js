@@ -5,9 +5,14 @@
 
 const logger = require('../utils/logger');
 const { qualityFromSize } = require('../utils/video-quality');
+const { playerId } = require('../lib/players');
 const EventEmitter = require('events');
 
 const MAX_BACKOFF_MS = 5 * 60 * 1000;
+const MAX_LIBRARIES = 200;
+
+const idOfPlayer = session =>
+    playerId('jellyfin', { id: session.DeviceId, name: session.DeviceName || session.Client });
 
 class JellyfinSessionsPoller extends EventEmitter {
     constructor({ getJellyfinClient, config, pollInterval = 10000 }) {
@@ -21,6 +26,10 @@ class JellyfinSessionsPoller extends EventEmitter {
         this.lastUpdate = null;
         this.errorCount = 0;
         this.maxErrors = 5;
+        // Set once a display only follows some libraries, see routes/sessions.js
+        this.wantsLibraries = false;
+        /** @type {Map<string, string|null>} */
+        this.libraries = new Map();
     }
 
     /**
@@ -104,6 +113,30 @@ class JellyfinSessionsPoller extends EventEmitter {
                 this.processSession(session, jellyfinServer)
             );
 
+            if (this.wantsLibraries)
+                await Promise.all(
+                    processedSessions.map(async one => {
+                        one.library = await this.libraryOf(jellyfin, one);
+                    })
+                );
+
+            // Everything that can play is worth a name, also while nothing plays on it
+            this.emit(
+                'players',
+                sessions
+                    .filter(
+                        one =>
+                            one.DeviceId &&
+                            (one.NowPlayingItem || one.PlayableMediaTypes?.includes('Video'))
+                    )
+                    .map(one => ({
+                        id: idOfPlayer(one),
+                        name: one.DeviceName || one.Client,
+                        source: 'jellyfin',
+                        detail: one.Client,
+                    }))
+            );
+
             // Check for changes
             const hasChanges = this.detectChanges(processedSessions);
 
@@ -140,6 +173,29 @@ class JellyfinSessionsPoller extends EventEmitter {
         }
 
         this.scheduleNextPoll();
+    }
+
+    /**
+     * The library that something is in. A session does not tell, so it is asked once for each title.
+     */
+    async libraryOf(jellyfin, { ratingKey: id, User: user }) {
+        if (!this.libraries.has(id)) {
+            try {
+                const { data } = await jellyfin.http.get(
+                    `/Items/${encodeURIComponent(id)}/Ancestors`,
+                    { params: { userId: user?.id } }
+                );
+                const library = (Array.isArray(data) ? data : []).find(
+                    one => one?.Type === 'CollectionFolder'
+                );
+                this.libraries.set(id, library?.Name || null);
+            } catch (_) {
+                return null; // Asked again at the next look
+            }
+            if (this.libraries.size > MAX_LIBRARIES)
+                this.libraries.delete(this.libraries.keys().next().value ?? '');
+        }
+        return this.libraries.get(id) || null;
     }
 
     /**
@@ -220,6 +276,7 @@ class JellyfinSessionsPoller extends EventEmitter {
             },
 
             // Player info
+            playerId: idOfPlayer(session),
             Player: {
                 state: playState.IsPaused ? 'paused' : 'playing',
                 device: session.DeviceName || session.Client,
@@ -306,6 +363,7 @@ class JellyfinSessionsPoller extends EventEmitter {
             if (
                 oldSession.ratingKey !== newSession.ratingKey ||
                 oldSession.state !== newSession.state ||
+                oldSession.library !== newSession.library ||
                 Math.abs((oldSession.viewOffset || 0) - (newSession.viewOffset || 0)) > 5000
             ) {
                 return true;

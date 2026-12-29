@@ -2,7 +2,7 @@
  * An evening of film night, with a clock that we turn ourselves. The runner and the calculations
  * are the real ones; only the media server, the storage and the screens are made up.
  */
-const { createFilmNight, FilmNightError } = require('../../lib/film-night-runner');
+const { createFilmNight, FilmNightError, playingNow } = require('../../lib/film-night-runner');
 const { settingsOf, timesOf, startAt, problemIn, DEFAULTS } = require('../../lib/film-night');
 const schema = require('../../config.schema.json');
 const example = require('../../config.example.json');
@@ -572,4 +572,22 @@ describe('storage', () => {
         expect(problemIn(DEFAULTS)).toBe(null);
         expect(settingsOf({})).toEqual(DEFAULTS);
     });
+});
+
+test('what plays on a player that does not count is not the film of the evening', () => {
+    const poller = (...ids) => ({
+        getSessions: () => ({ sessions: ids.map(playerId => ({ playerId })) }),
+    });
+    global.__posterramaSessionsPoller = poller('plex:film', 'plex:bed');
+    global.__posterramaPlayerSessions = poller('kodi:player');
+    const ids = nowPlaying => playingNow({ cinema: { nowPlaying } }).map(one => one.playerId);
+    try {
+        expect(ids(undefined)).toEqual(['plex:film', 'plex:bed', 'kodi:player']);
+        const players = [{ id: 'plex:film', name: 'Film room' }];
+        expect(ids({ enabled: true, players })).toEqual(['plex:film']);
+        expect(ids({ enabled: false, players })).toHaveLength(3);
+    } finally {
+        delete global.__posterramaSessionsPoller;
+        delete global.__posterramaPlayerSessions;
+    }
 });

@@ -53,7 +53,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Returns { server, env, url, asked, play, stop }: server is its entry for mediaServers, env its
- * token, and play(film, more) puts a film on; play() stops it.
+ * token, and play(film, more) puts a film on; play() stops it, and playAll([[film, more]]) puts
+ * several on. `player` in more is { id, name }.
  * `picture(id, wide)` can give other pictures than plain colours.
  *
  * For a test that takes long: other `sections`, `jpeg(id, wide)` for posters that are sent as they
@@ -163,6 +164,24 @@ async function startFakePlex({
                 .filter(item => ids.includes(item.ratingKey));
             return container({ size: Metadata.length, Metadata });
         }
+        if (pathname === '/search') {
+            const word = String(searchParams.get('query')).toLowerCase();
+            const Metadata = sections
+                .flatMap(one => one.items)
+                .filter(item => item.title.toLowerCase().includes(word));
+            return container({ size: Metadata.length, Metadata });
+        }
+        if (pathname === '/devices')
+            return container({
+                Device: [
+                    { id: 5, name: 'Bedroom', platform: 'tvOS', clientIdentifier: 'made-up-bed' },
+                    { id: 6, name: 'Old phone', platform: 'iOS', clientIdentifier: 'made-up-old' },
+                ],
+            });
+        if (pathname === '/status/sessions/history/all')
+            return container({
+                Metadata: [{ deviceID: 5, viewedAt: Math.round(Date.now() / 1000) - 86400 }],
+            });
         if (pathname === '/status/sessions')
             return container({ size: playing.length, Metadata: playing });
         return container({ friendlyName: 'Made-up Plex', ownerFeatures: '', version: '1.40.0' });
@@ -176,6 +195,19 @@ async function startFakePlex({
         listener.closeAllConnections();
         return closed;
     };
+    const put = (film, { state = 'playing', at = 0, user = 'ada', player } = {}) => ({
+        ...film,
+        sessionKey: '1',
+        viewOffset: at,
+        librarySectionTitle: sections.find(one => one.items.includes(film))?.title,
+        User: { id: '1', title: user },
+        Player: {
+            state,
+            title: player?.name || 'Projector',
+            machineIdentifier: player?.id || 'made-up',
+        },
+        Session: { id: 'made-up' },
+    });
     return {
         url: `http://127.0.0.1:${port}`,
         asked,
@@ -191,19 +223,11 @@ async function startFakePlex({
             musicLibraryNames: ['Music'],
         },
         env: { PLEX_TOKEN: 'made-up-plex-token' },
-        play: (film, { state = 'playing', at = 0, user = 'ada' } = {}) => {
-            playing = film
-                ? [
-                      {
-                          ...film,
-                          sessionKey: '1',
-                          viewOffset: at,
-                          User: { id: '1', title: user },
-                          Player: { state, title: 'Projector', machineIdentifier: 'made-up' },
-                          Session: { id: 'made-up' },
-                      },
-                  ]
-                : [];
+        play: (film, more) => {
+            playing = film ? [put(film, more)] : [];
+        },
+        playAll: list => {
+            playing = list.map(([film, more]) => put(film, more));
         },
         setTrouble: (/** @type {typeof trouble} */ next) => {
             // What is waiting for an answer that never comes

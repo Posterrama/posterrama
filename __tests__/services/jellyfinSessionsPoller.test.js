@@ -66,6 +66,45 @@ describe('JellyfinSessionsPoller', () => {
         });
     });
 
+    test('tells which players there are, also while nothing plays on them', async () => {
+        const players = [];
+        poller.on('players', list => players.push(...list));
+        get.mockResolvedValue({
+            data: [
+                {
+                    ...session({ Id: 'm1', Type: 'Movie', Name: 'Film' }),
+                    DeviceId: 'tv-1',
+                    DeviceName: 'Film room',
+                    Client: 'Made-up TV',
+                },
+                { DeviceId: 'tv-2', DeviceName: 'Bedroom', PlayableMediaTypes: ['Video'] },
+                { DeviceId: 'remote', DeviceName: 'Remote', PlayableMediaTypes: [] },
+            ],
+        });
+        poller.start();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(players.map(one => [one.id, one.name])).toEqual([
+            ['jellyfin:tv-1', 'Film room'],
+            ['jellyfin:tv-2', 'Bedroom'],
+        ]);
+        expect(poller.getSessions().sessions[0].playerId).toBe('jellyfin:tv-1');
+    });
+
+    test('asks for the library once for each film, and only when a display wants it', async () => {
+        get.mockImplementation(async url =>
+            url === '/Sessions'
+                ? { data: [session({ Id: 'm1', Type: 'Movie', Name: 'Film' })] }
+                : { data: [{ Type: 'Folder' }, { Type: 'CollectionFolder', Name: 'Films' }] }
+        );
+        poller.start();
+        await jest.advanceTimersByTimeAsync(20000);
+        expect(new Set(get.mock.calls.map(([url]) => url))).toEqual(new Set(['/Sessions']));
+        poller.wantsLibraries = true;
+        await jest.advanceTimersByTimeAsync(30000);
+        expect(poller.getSessions().sessions[0].library).toBe('Films');
+        expect(get.mock.calls.filter(([url]) => url === '/Items/m1/Ancestors')).toHaveLength(1);
+    });
+
     test('describes the picture and sound, and names artist and album of a track', () => {
         const poller = new JellyfinSessionsPoller({ getJellyfinClient: jest.fn(), config: {} });
         const processed = item => poller.processSession({ NowPlayingItem: item }, { name: 'J' });

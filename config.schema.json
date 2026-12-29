@@ -1004,6 +1004,38 @@
                             "default": "",
                             "description": "When priority is 'user', only show sessions from this Plex username"
                         },
+                        "turnSeconds": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 3600,
+                            "default": 0,
+                            "description": "With takeTurns: how long each one stays, in seconds. 0 = as long as another poster, see rotationIntervalMinutes"
+                        },
+                        "players": {
+                            "type": "array",
+                            "default": [],
+                            "description": "Only what plays on these players counts. Empty = every player",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "description": "Where it comes from and the number that the player gives itself, such as plex:abc123"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "What it was called when it was chosen"
+                                    }
+                                },
+                                "required": ["id"]
+                            }
+                        },
+                        "libraries": {
+                            "type": "array",
+                            "default": [],
+                            "description": "Only what comes from these libraries of Plex or Jellyfin counts, by name. Empty = every library",
+                            "items": { "type": "string" }
+                        },
                         "updateIntervalSeconds": {
                             "type": "integer",
                             "minimum": 5,
@@ -2555,6 +2587,63 @@
                 "availability": {
                     "enabled": true,
                     "timeout": 60
+                }
+            }
+        },
+        "players": {
+            "description": "Other players for Now playing, next to Plex and Jellyfin. Posterrama only reads what they play.",
+            "type": "object",
+            "properties": {
+                "kodi": {
+                    "type": "object",
+                    "description": "Kodi, with remote control via HTTP turned on. Its password is KODI_PASSWORD in .env.",
+                    "properties": {
+                        "enabled": { "type": "boolean", "default": false },
+                        "hostname": {
+                            "type": "string",
+                            "default": "",
+                            "description": "Its address, such as 192.168.1.20."
+                        },
+                        "port": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 65535,
+                            "default": 8080
+                        },
+                        "username": { "type": "string", "default": "" },
+                        "insecureHttps": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Accept a certificate that you made yourself."
+                        }
+                    }
+                },
+                "homeAssistant": {
+                    "type": "object",
+                    "description": "Media players of Home Assistant. Its token is HOME_ASSISTANT_TOKEN in .env.",
+                    "properties": {
+                        "enabled": { "type": "boolean", "default": false },
+                        "url": {
+                            "type": "string",
+                            "default": "",
+                            "description": "Its address, such as http://homeassistant.local:8123."
+                        },
+                        "entities": {
+                            "type": "array",
+                            "default": [],
+                            "maxItems": 20,
+                            "description": "The media players to follow, such as media_player.film_room.",
+                            "items": {
+                                "type": "string",
+                                "pattern": "^media_player\\.[a-z0-9_]+$"
+                            }
+                        },
+                        "insecureHttps": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Accept a certificate that you made yourself."
+                        }
+                    }
                 }
             }
         },
