@@ -1470,6 +1470,14 @@ export const TOPICS = {
                     when: v => v('cinema.nowPlaying.priority') === 'user',
                 },
                 {
+                    key: 'cinema.nowPlaying.takeTurns',
+                    label: 'Take turns',
+                    help: 'All films that are playing come by, as often as posters change. The choice above says which one is first. Off: only that one',
+                    type: 'switch',
+                    def: true,
+                    when: v => v('cinema.rotationIntervalMinutes') !== 0,
+                },
+                {
                     key: 'cinema.nowPlaying.updateIntervalSeconds',
                     label: 'Look every',
                     type: 'range',

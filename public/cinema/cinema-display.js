@@ -5025,14 +5025,19 @@
 
                 // Multi-stream rotation: use rotationIntervalMinutes to cycle through sessions
                 const intervalMinutes = cinemaConfig.rotationIntervalMinutes || 0;
+                const takeTurns = nowPlayingConfig.takeTurns !== false;
+                const isShown = one => !!one && (one.ratingKey || one.key) === lastSessionId;
 
-                if (filteredSessions.length > 1 && intervalMinutes > 0) {
+                if (filteredSessions.length > 1 && intervalMinutes > 0 && takeTurns) {
                     // Multiple streams - rotation will be handled by startNowPlayingRotation
                     if (!nowPlayingRotationTimer) {
                         // Show first session immediately
                         const firstSession = selectSession(filteredSessions) || filteredSessions[0];
                         currentSessionIndex = filteredSessions.indexOf(firstSession);
-                        const media = convertSessionToMedia(firstSession);
+                        // One that is on screen already stays as it is
+                        const media = isShown(firstSession)
+                            ? null
+                            : convertSessionToMedia(firstSession);
                         if (media) {
                             log('NOW PLAYING: First multi-stream session', {
                                 source: 'checkNowPlaying (multi-stream first)',
@@ -5047,10 +5052,20 @@
                         updateTimelineBorderProgress(firstSession);
                         startNowPlayingRotation();
                     } else {
+                        // The place in the list first: two people can watch the same film
+                        if (!isShown(filteredSessions[currentSessionIndex])) {
+                            const index = filteredSessions.findIndex(isShown);
+                            if (index >= 0) {
+                                currentSessionIndex = index;
+                            } else {
+                                // The film on screen has ended: on to the next, for a full turn
+                                currentSessionIndex %= filteredSessions.length;
+                                showSession(filteredSessions[currentSessionIndex]);
+                                startNowPlayingRotation();
+                            }
+                        }
                         // Update timeline border with current session in rotation
-                        const currentSession =
-                            filteredSessions[currentSessionIndex] || filteredSessions[0];
-                        updateTimelineBorderProgress(currentSession);
+                        updateTimelineBorderProgress(filteredSessions[currentSessionIndex]);
                     }
                 } else {
                     // Single stream or no rotation - show first/selected session
@@ -5160,6 +5175,15 @@
     // Now Playing rotation timer for multiple streams
     let nowPlayingRotationTimer = null;
 
+    function showSession(session) {
+        const id = session.ratingKey || session.key;
+        if (id === lastSessionId) return; // The same film for another viewer
+        const media = convertSessionToMedia(session);
+        if (!media) return;
+        updateCinemaDisplay(media);
+        lastSessionId = id;
+    }
+
     function startNowPlayingRotation() {
         if (nowPlayingRotationTimer) {
             clearInterval(nowPlayingRotationTimer);
@@ -5197,11 +5221,7 @@
                 title: session.title,
             });
 
-            const media = convertSessionToMedia(session);
-            if (media) {
-                updateCinemaDisplay(media);
-                lastSessionId = session.ratingKey || session.key;
-            }
+            showSession(session);
             updateTimelineBorderProgress(session);
         }, intervalMs);
     }

@@ -992,7 +992,12 @@
                             "type": "string",
                             "enum": ["first", "random", "user"],
                             "default": "first",
-                            "description": "Session selection priority (first = first active session, random = random active session, user = specific user)"
+                            "description": "Session selection priority (first = first active session, random = random active session, user = specific user). With takeTurns this is the one that comes first"
+                        },
+                        "takeTurns": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "With more than one active session: show them in turn, for rotationIntervalMinutes each. Off: stay with the one that priority selects"
                         },
                         "filterUser": {
                             "type": "string",

@@ -687,7 +687,8 @@ export async function own(screens) {
                     value => {
                         priority = value;
                     }
-                )
+                ),
+                'When they take turns (under Look), this is the one that comes first.'
             ),
             field(
                 'Person',
