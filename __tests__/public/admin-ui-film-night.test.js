@@ -134,3 +134,45 @@ test('the page with all screens says that film night is on, and nothing without 
     await open({ evening: { ...planned, step: 'film', playing: { title: 'Salt' } } }, []);
     expect(root().querySelector('.evening-now').textContent).toContain('Film night is on: Salt');
 });
+
+test('with nothing to show before the film it waits, instead of having started', async () => {
+    const waiting = {
+        settings: { ...DEFAULTS, screens: ['hall'], coming: false, before: false },
+        evening: { ...planned, startsAt: at('21:00') },
+        now: at('20:50'),
+    };
+    await open(waiting);
+    const text = () => root().querySelector('.going').textContent;
+    expect(text()).toContain('Film night waits for the film');
+    expect(text()).not.toContain('Start now');
+    view.leave();
+    closeAdmin();
+    jest.resetModules();
+    // Long before the evening it is still planned
+    await open({ ...waiting, now: at('17:00') });
+    expect(text()).toContain('planned for 21:00');
+    expect(text()).toContain('Start now');
+});
+
+test('starting such an evening says that it waits', async () => {
+    await open({ settings: { ...DEFAULTS, screens: ['hall'], coming: false, before: false } });
+    state.now = at('20:55');
+    await press('Start now');
+    expect(document.querySelector('.toasts').textContent).toContain(
+        'Film night waits for the film'
+    );
+    expect(document.querySelector('.toasts').textContent).not.toContain('has started');
+});
+
+test('coming soon has to begin earlier than the trailer', async () => {
+    await open();
+    await press('Change details');
+    const dialog = document.querySelector('dialog');
+    const [coming] = dialog.querySelectorAll('input[type=number], input[type=range]');
+    coming.value = 5;
+    coming.dispatchEvent(new Event('input'));
+    dialog.querySelector('button.go').click();
+    await flush();
+    expect(dialog.textContent).toContain('has to begin earlier than the trailer');
+    expect(asked.filter(([method]) => method === 'PUT')).toEqual([]);
+});

@@ -1387,6 +1387,11 @@ a.file {
     gap: 16px;
 }
 
+/* Two headings next to each other, one of them with a button */
+.with-title > .title {
+    min-height: 44px;
+}
+
 .evening {
     margin: 0;
     padding: 0;

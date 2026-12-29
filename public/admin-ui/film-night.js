@@ -31,9 +31,18 @@ export const STEP_NAMES = {
     night: 'night',
 };
 
+/** Nothing to show before the film, and it would have begun by now: only the film itself is next */
+const isWaitingForFilm = ({ evening, settings, possible, now }) =>
+    evening?.step === 'own' &&
+    !evening.steps.some(one => one.over) &&
+    !possible?.why?.film &&
+    now >= evening.startsAt - settings?.beforeMinutes * 60000;
+
 /** One line for the page with all screens, or nothing without an evening */
-export function inWords({ evening } = {}) {
+export function inWords(all = {}) {
+    const { evening } = all;
     if (!evening) return '';
+    if (isWaitingForFilm(all)) return 'Film night waits for the film';
     return evening.step === 'own' && !evening.steps.some(one => one.over)
         ? `Film night is planned for ${clock(evening.startsAt, evening.zone)}`
         : `Film night is on: ${evening.playing?.title || STEP_NAMES[evening.step]}`;
@@ -50,7 +59,7 @@ export async function filmNight(box, { app, screens }) {
         draw();
     };
     // Only drawn again when something is different, or a button would be gone under a finger
-    const markOf = ({ now: _moment, ...rest }) => JSON.stringify(rest);
+    const markOf = all => JSON.stringify([{ ...all, now: 0 }, inWords(all)]);
     const again = () =>
         get('/api/film-night').then(
             next => !busyWith && markOf(next) !== markOf(now) && answered(next),
@@ -75,9 +84,13 @@ export async function filmNight(box, { app, screens }) {
         answered(await post(`/api/film-night/${what}`, wish));
         toast(said);
     };
+    const startNow = async chosen => {
+        answered(await post('/api/film-night/start', { now: true, zone, film: chosen }));
+        toast(now.evening?.step === 'own' ? inWords(now) : 'Film night has started');
+    };
 
     /* ---- Tonight ---- */
-    const tonight = h('section', { class: 'block' });
+    const tonight = h('section', { class: 'block with-title' });
     let shown = now.settings.screens;
     const who = multi(
         screens.map(one => [one.id, nameOf(one)]),
@@ -96,11 +109,10 @@ export async function filmNight(box, { app, screens }) {
             act('start', { time: now.settings.time, zone, film }, 'The evening is planned'),
     });
     const atOnce = button('Start now', {
-        onClick: () => act('start', { now: true, zone, film }, 'Film night has started'),
+        onClick: () => startNow(film),
     });
     const sooner = button('Start now', {
-        onClick: () =>
-            act('start', { now: true, zone, film: now.evening.film }, 'Film night has started'),
+        onClick: () => startNow(now.evening.film),
     });
     const end = button('End film night', {
         onClick: () => act('stop', {}, 'The screens show what they usually show'),
@@ -124,7 +136,7 @@ export async function filmNight(box, { app, screens }) {
     const message = h('div', { class: 'contents' });
     fill(
         tonight,
-        h('h2', {}, 'Tonight'),
+        h('div', { class: 'title' }, h('h2', {}, 'Tonight')),
         message,
         h('div', { class: 'form' }, field('Screens that take part', who), going, wish)
     );
@@ -133,7 +145,7 @@ export async function filmNight(box, { app, screens }) {
     const steps = h('ol', { class: 'evening' });
     const order = h(
         'section',
-        { class: 'block' },
+        { class: 'block with-title' },
         h(
             'div',
             { class: 'title' },
@@ -220,7 +232,7 @@ export async function filmNight(box, { app, screens }) {
                         ? 'Until then the screens show what they usually show.'
                         : 'Another time or film? End it and plan it again.'
                 ),
-                h('div', { class: 'group' }, end, isWaiting && sooner)
+                h('div', { class: 'group' }, end, isWaiting && !isWaitingForFilm(now) && sooner)
             );
         fill(
             message,
@@ -354,6 +366,16 @@ export async function filmNight(box, { app, screens }) {
                 texts.map(([, , node]) => node),
             ],
             submit: async () => {
+                const isChanged =
+                    Number(coming.value) !== settings.comingMinutes ||
+                    Number(before.value) !== settings.beforeMinutes;
+                if (
+                    isChanged &&
+                    settings.coming &&
+                    settings.before &&
+                    Number(coming.value) <= Number(before.value)
+                )
+                    throw new Error('Coming soon has to begin earlier than the trailer or poster');
                 now = await put('/api/film-night', {
                     ...next,
                     comingMinutes: Number(coming.value),
