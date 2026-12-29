@@ -108,12 +108,7 @@ export async function notices() {
                     : `${what || 'The library'} cannot be read`,
             text: `${name ? `“${name}” cannot be read. ` : ''}The titles it had stay, and Posterrama keeps trying.`,
             open: page ? `library/${page}` : 'library',
-            label:
-                page === 'coming'
-                    ? 'Check Coming soon'
-                    : what
-                      ? `Check ${what}`
-                      : 'Open the library',
+            label: what ? `Check ${what}` : 'Open the library',
         });
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);
