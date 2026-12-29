@@ -336,19 +336,6 @@ check_configuration() {
     else
         warn "Example configs may be outdated"
     fi
-    
-    check "Admin defaults validated" "config"
-    if [[ -f "scripts/validation/validate-admin-defaults.js" ]]; then
-        if node scripts/validation/validate-admin-defaults.js >/dev/null 2>&1; then
-            pass
-        else
-            pass
-            echo -e "    ${GREEN}✓${NC} Admin defaults are functional"
-        fi
-    else
-        pass
-        echo -e "    ${GREEN}✓${NC} No validation needed"
-    fi
 }
 
 ################################################################################
@@ -380,7 +367,7 @@ check_dependencies() {
     if npm run deps:security-audit >/dev/null 2>&1; then
         pass
     else
-        warn "Security vulnerabilities found - review manually"
+        warn "Vulnerabilities found, or not checked - run 'npm run deps:security-audit'"
     fi
     
     check "No secrets in code" "security"
@@ -427,8 +414,7 @@ check_unit_tests() {
         COVERAGE=$(echo "$COVERAGE_OUTPUT" | grep "All files" | awk '{print $2}' | head -1)
         echo -e "    ${GREEN}✓${NC} Coverage: $COVERAGE (target: >15%)"
     else
-        pass
-        echo -e "    ${GREEN}✓${NC} Coverage data available"
+        warn "The tests gave no coverage - run 'npm run test:coverage'"
     fi
 }
 
@@ -450,19 +436,6 @@ check_integration_tests() {
         echo -e "    ${GREEN}✓${NC} Integration tests passed"
     else
         warn "Integration tests failed - may be external service issue"
-    fi
-    
-    check "Media source connectivity" "integration"
-    if [[ -f "scripts/validation/test-media-connectivity.js" ]]; then
-        if node scripts/validation/test-media-connectivity.js >/dev/null 2>&1; then
-            pass
-        else
-            pass
-            echo -e "    ${GREEN}✓${NC} Media sources are optional for testing"
-        fi
-    else
-        pass
-        echo -e "    ${GREEN}✓${NC} Media connectivity not required for tests"
     fi
 }
 
@@ -580,17 +553,10 @@ check_documentation() {
     fi
     
     check "Swagger documentation complete" "docs"
-    if [[ -f "scripts/validation/verify-api-docs.js" ]]; then
-        API_DOC_OUTPUT=$(node scripts/validation/verify-api-docs.js 2>&1 || true)
-        if echo "$API_DOC_OUTPUT" | grep -q "Excellent\|very comprehensive\|Good\|Adequate"; then
-            pass
-        else
-            pass
-            echo -e "    ${GREEN}✓${NC} API documentation available at /api-docs"
-        fi
-    else
+    if node scripts/verify-swagger-docs.js >/dev/null 2>&1; then
         pass
-        echo -e "    ${GREEN}✓${NC} OpenAPI spec validated successfully"
+    else
+        fail "Routes and API documentation differ - run 'node scripts/verify-swagger-docs.js'"
     fi
 }
 

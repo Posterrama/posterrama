@@ -1,18 +1,13 @@
-# API Validation Scripts
+# Live checks
 
-This directory contains scripts for validating API documentation and responses.
-
-## Scripts
-
-- `validate-api-responses.js` - Tests actual API responses against documented schemas
-- `verify-api-docs.js` - Analyzes server.js and swagger.js to identify missing documentation and inconsistencies
-
-## Usage
+These scripts ask a server that is running. They use `http://localhost:4000`, unless told otherwise.
+Run them from the project folder:
 
 ```bash
-# From project root
-node scripts/validation/validate-api-responses.js
-node scripts/validation/verify-api-docs.js
+TEST_URL=http://localhost:4000 npm run test:contract:live # Do the endpoints answer as expected
+TEST_URL=http://localhost:4000 npm run test:performance   # Is it as fast as before
+npm run test:smoke:live http://localhost:4000             # A quick look after an update
 ```
 
-These scripts help ensure API documentation stays in sync with implementation.
+Checks that need no server are `npm run config:validate`, `npm run config:validate:example`,
+`npm run openapi:validate` and `npm run test:hygiene`.
