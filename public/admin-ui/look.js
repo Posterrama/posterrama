@@ -274,6 +274,8 @@ export async function show(root, app, path) {
         for (const to of field?.copies || [])
             setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
         if (field?.clears && value) setPath(state.draft, field.clears, false);
+        for (const [to, start] of Object.entries((value && field?.starts?.(v)) || {}))
+            setPath(state.draft, to, start);
         if (same(before, state.draft)) return;
         const last = state.history.at(-1);
         // Dragging a slider or typing is one step

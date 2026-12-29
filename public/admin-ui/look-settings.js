@@ -1011,6 +1011,7 @@ export const TOPICS = {
                     label: 'Text',
                     type: 'text-choice',
                     def: 'Now Playing',
+                    when: v => !v('cinema.header.contextHeaders.enabled'),
                 },
                 {
                     key: 'cinema.header.contextHeaders.enabled',
@@ -1018,6 +1019,11 @@ export const TOPICS = {
                     help: 'Another text when something is playing, late at night or in the weekend',
                     type: 'switch',
                     def: false,
+                    // The text there was is now the one for all other moments
+                    starts: v =>
+                        v('cinema.header.contextHeaders.default') === 'Now Playing'
+                            ? { 'cinema.header.contextHeaders.default': v('cinema.header.text') }
+                            : {},
                 },
                 {
                     key: 'cinema.header.contextHeaders.default',
