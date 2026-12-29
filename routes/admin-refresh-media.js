@@ -36,11 +36,17 @@ module.exports = function createAdminRefreshMediaRouter({
             missingLibraries = [],
             libraryCounts = [],
         } = getPlaylistCache();
-        const failed = [...new Set(errors.filter(e => !e.minor).map(e => e.source))];
+        const serious = errors.filter(e => !e.minor);
+        const failed = [...new Set(serious.map(e => e.source))];
+        // Without the messages: these can hold an address
+        const failures = failed.map(name => {
+            const { source, type, since } = serious.find(e => e.source === name);
+            return { source, type, since };
+        });
         return {
             itemCount: cache ? cache.length : 0,
             lastRefresh: timestamp || null,
-            ...(failed.length && { failedSources: failed }),
+            ...(failed.length && { failedSources: failed, failures }),
             missingLibraries,
             libraryCounts,
         };

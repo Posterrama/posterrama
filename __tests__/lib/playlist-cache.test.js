@@ -153,6 +153,22 @@ describe('playlist cache', () => {
             expect(asked).toHaveLength(done);
         });
 
+        test('and remembers since when a source fails', async () => {
+            jest.setSystemTime(1000000);
+            await start();
+            const since = () => cache.getPlaylistCache().errors.map(error => error.since);
+            expect(since()).toEqual([1000000]);
+            await wait(15);
+            expect(since()).toEqual([1000000]);
+
+            answer = { media: [{ id: 1 }], errors: [] };
+            await wait(30);
+            answer = failed;
+            jest.setSystemTime(9000000);
+            await start();
+            expect(since()).toEqual([9000000]);
+        });
+
         test('also after a refresh that failed altogether', async () => {
             answer = new Error('boom');
             await start();

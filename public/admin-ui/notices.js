@@ -1,5 +1,5 @@
 // "Good to know": what deserves attention, newest state first. Nothing here is a surprise popup.
-import { get, on, plain } from './api.js';
+import { get, on } from './api.js';
 import { ago, plural } from './ui.js';
 
 const KEY = 'posterrama:seen-notices';
@@ -34,14 +34,17 @@ export const NAMES = {
     local: 'Your own files',
 };
 
+const SERVERS = ['plex', 'jellyfin', 'romm'];
+
 let update; // asked once per visit: it is a question to GitHub
 const askUpdate = () => (update ||= get('/api/admin/update-check').catch(() => (update = null)));
 
 /** All notices: { id, kind, title, text, open (page), label, keep } */
 export async function notices() {
-    const [version, sources, devices, log, status, config] = await Promise.all([
+    const [version, sources, reading, devices, log, status, config] = await Promise.all([
         askUpdate(),
         get('/api/admin/source-status').catch(() => ({})),
+        get('/api/admin/refresh-media').catch(() => ({})),
         get('/api/devices').catch(() => []),
         get('/api/admin/logs?level=error&limit=60').catch(() => ({})),
         get('/api/admin/status').catch(() => ({})),
@@ -68,15 +71,22 @@ export async function notices() {
                 open: `library/${type}`,
                 label: `Set up ${NAMES[type]}`,
             });
-        else if (one.lastError || one.error)
-            list.push({
-                id: `source-${type}-${one.lastErrorMs || one.lastError || one.error}`,
-                kind: 'bad',
-                title: `${NAMES[type]} does not answer`,
-                text: plain(String(one.lastError?.message || one.lastError || one.error)),
-                open: `library/${type}`,
-                label: `Check ${NAMES[type]}`,
-            });
+    }
+    for (const { source, type, since } of reading?.failures || []) {
+        const what = NAMES[type] || (type === 'streaming' ? NAMES.tmdb : '');
+        // Not set up yet is a notice of its own
+        if (sources?.[type]?.configured === false) continue;
+        list.push({
+            id: `source-${source}-${since}`,
+            kind: 'bad',
+            title:
+                what && type !== 'local'
+                    ? `${what} does not answer`
+                    : `${what || 'The library'} cannot be read`,
+            text: `${SERVERS.includes(type) && what !== source ? `“${source}” cannot be read. ` : ''}The titles it had stay, and Posterrama keeps trying.`,
+            open: what ? `library/${type === 'streaming' ? 'tmdb' : type}` : 'library',
+            label: what ? `Check ${what}` : 'Open the library',
+        });
     }
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);

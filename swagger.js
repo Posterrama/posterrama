@@ -1547,6 +1547,19 @@ function generateSwaggerSpec(req = null) {
                                 items: { type: 'string' },
                                 description: 'Sources that did not answer. Absent when all did.',
                             },
+                            failures: {
+                                type: 'array',
+                                description:
+                                    'The same sources, with the moment each one started to fail.',
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        source: { type: 'string', example: 'Home' },
+                                        type: { type: 'string', example: 'plex' },
+                                        since: { type: 'integer', description: 'Epoch ms' },
+                                    },
+                                },
+                            },
                             missingLibraries: {
                                 type: 'array',
                                 description: 'Chosen libraries that the server no longer has.',
