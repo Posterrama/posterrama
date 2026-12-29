@@ -373,6 +373,17 @@ describe('how many at a time', () => {
             }).text
         ).toBe('There are now 420 titles: 325 of 925 films and 95 series.');
     });
+
+    test.each([
+        [23, 'There are now 23 titles: 16 films, 5 series and 2 from elsewhere.'],
+        [21, 'There are now 21 titles: 16 films and 5 series.'],
+        [12, 'There are now 12 titles.'],
+    ])('%s titles add up', (itemCount, text) => {
+        const libraryCounts = [
+            { movies: { available: 16, used: 16 }, shows: { available: 5, used: 5 } },
+        ];
+        expect(reading.outcome({ itemCount, libraryCounts }).text).toBe(text);
+    });
 });
 
 describe('a first connection', () => {
