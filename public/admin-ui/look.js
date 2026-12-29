@@ -77,22 +77,30 @@ function complete(stored) {
     return config;
 }
 
-const changedKeys = () =>
-    state.draft
-        ? KEYS.filter(key => !same(getPath(state.base, key), getPath(state.draft, key)))
-        : [];
+const differing = (one, other) => KEYS.filter(key => !same(getPath(one, key), getPath(other, key)));
+const changedKeys = () => (state.draft ? differing(state.base, state.draft) : []);
+
+/** What the server has now, for every screen or for one profile */
+async function read(target) {
+    const { config, env } = await loadSettings(true);
+    const list = await get('/api/profiles').catch(() => []);
+    const profiles = Array.isArray(list) ? list : [];
+    const profile = profiles.find(one => one.id === target);
+    return {
+        about: { config, env: env || {}, profiles },
+        target: profile ? target : '',
+        base: complete(profile ? profile.settings : config),
+    };
+}
 
 async function load(target = state.target) {
-    const { config, env } = await loadSettings(true);
-    state.config = config;
-    state.env = env || {};
-    state.profiles = await get('/api/profiles').catch(() => []);
-    if (!Array.isArray(state.profiles)) state.profiles = [];
-    const profile = state.profiles.find(one => one.id === target);
-    state.target = profile ? target : '';
-    state.base = complete(profile ? profile.settings : config);
-    state.draft = clone(state.base);
-    state.history = [];
+    const next = await read(target);
+    Object.assign(state, next.about, {
+        target: next.target,
+        base: next.base,
+        draft: clone(next.base),
+        history: [],
+    });
 }
 
 export async function show(root, app, path) {
@@ -794,10 +802,16 @@ export async function show(root, app, path) {
             setPath(state.draft, LISTS[1], texts);
             keys.push(LISTS[0], LISTS[1]);
         }
+        // What is changed while this is on its way is not in it, and stays a change
+        const sent = clone(state.draft);
+        const was = state.base;
+        const where = state.target && name();
+        const done = new Set(state.history);
+        if (state.history.length) state.history.at(-1).at = 0;
         if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
             const settings = clone(profile.settings) || {};
-            for (const key of KEYS) setPath(settings, key, clone(getPath(state.draft, key)));
+            for (const key of KEYS) setPath(settings, key, clone(getPath(sent, key)));
             await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { settings });
             profile.settings = settings;
         } else {
@@ -806,24 +820,24 @@ export async function show(root, app, path) {
             const send = {};
             for (const top of new Set(keys.map(key => key.split('.')[0])))
                 send[top] = clone(config[top]);
-            for (const key of keys) setPath(send, key, clone(getPath(state.draft, key)));
+            for (const key of keys) setPath(send, key, clone(getPath(sent, key)));
             // A setting that was never stored gets its usual value along with its neighbours
             for (const key of KEYS) {
                 const top = key.split('.')[0];
                 if (top in send && getPath(send, key) === undefined)
-                    setPath(send, key, clone(getPath(state.draft, key)));
+                    setPath(send, key, clone(getPath(sent, key)));
             }
             await saveSettings(send);
         }
-        state.base = clone(state.draft);
-        state.history = [];
-        changed();
-        draw();
-        toast(
-            state.target
-                ? `Saved in “${name()}”`
-                : 'Saved. Your screens follow within a few seconds.'
-        );
+        // Unless other settings were opened in the meantime
+        if (state.base === was) {
+            state.base = sent;
+            state.history = state.history.filter(step => !done.has(step));
+            changed();
+            // Drawing again would take away what somebody is typing
+            if (!invalid.size && !(drawn && changedKeys().length)) draw();
+        }
+        toast(where ? `Saved in “${where}”` : 'Saved. Your screens follow within a few seconds.');
     }
 
     /* ---- For which screens ---- */
@@ -923,11 +937,21 @@ export async function show(root, app, path) {
     document.addEventListener('fullscreenchange', place);
     const stop = on('config-updated', () => {
         // Saved elsewhere: show it, unless there is work here that is not saved
-        if (changedKeys().length) return;
+        const busyHere = () => changedKeys().length || invalid.size;
+        if (busyHere()) return;
+        const { base, target: whose } = state;
         busy(save, async () => {
-            const before = JSON.stringify(state.base);
-            await load();
-            if (JSON.stringify(state.base) === before) return;
+            const next = await read(whose);
+            if (busyHere() || state.base !== base || state.target !== whose) return;
+            Object.assign(state, next.about);
+            if (!differing(next.base, base).length) return;
+            Object.assign(state, {
+                target: next.target,
+                base: next.base,
+                draft: clone(next.base),
+                history: [],
+            });
+            titles();
             changed();
             draw();
         });

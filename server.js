@@ -554,6 +554,8 @@ const adminConfigRouter = createAdminConfigRouter({
     createJellyfinClient,
     getOwnPorts: () =>
         runningServers.map(one => /** @type {any} */ (one.address())?.port).filter(Boolean),
+    // Made further down
+    broadcastAdminEvent: (event, payload) => broadcastAdminEvent(event, payload),
     serverIPAddress,
     port,
 });

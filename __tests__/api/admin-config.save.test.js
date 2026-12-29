@@ -172,3 +172,15 @@ describe('a save that changes which titles are shown', () => {
         expect(await save({ clockWidget: false, wallartMode: { enabled: true } })).toBe(false);
     });
 });
+
+test('a save is told to other open admin pages, a refused one is not', async () => {
+    const broadcastAdminEvent = jest.fn();
+    const { save } = setup({ clockWidget: true }, { broadcastAdminEvent });
+    await save({ clockWidget: false }, { PLEX_TOKEN: 'a\nb' });
+    expect(broadcastAdminEvent).not.toHaveBeenCalled();
+    await save({ clockWidget: false });
+    expect(broadcastAdminEvent).toHaveBeenCalledWith(
+        'config-updated',
+        expect.objectContaining({ source: 'settings' })
+    );
+});

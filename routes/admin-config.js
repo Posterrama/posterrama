@@ -184,6 +184,7 @@ module.exports = function createAdminConfigRouter({
     createPlexClient,
     createJellyfinClient,
     getOwnPorts,
+    broadcastAdminEvent,
     serverIPAddress,
 }) {
     const router = express.Router();
@@ -712,6 +713,9 @@ module.exports = function createAdminConfigRouter({
             const mediaRefreshing =
                 Boolean(refreshMedia) && changesMedia(existingConfig, mergedConfig, sanitizedEnv);
             if (mediaRefreshing) Promise.resolve(refreshMedia()).catch(() => {});
+
+            // Other open admin pages show what is stored now
+            broadcastAdminEvent?.('config-updated', { t: Date.now(), source: 'settings' });
 
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({
