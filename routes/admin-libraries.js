@@ -870,9 +870,9 @@ module.exports = function createAdminLibrariesRouter({
                 }
 
                 const client = await createJellyfinClient({
-                    hostname: (jellyfinServerConfig?.hostname || '')
-                        .trim()
-                        .replace(/^https?:\/\//, ''),
+                    hostname: require('../lib/config-helpers').cleanServerAddress(
+                        jellyfinServerConfig?.hostname
+                    ),
                     port: jellyfinServerConfig?.port,
                     apiKey:
                         require('../lib/config-helpers').getStoredSecret(jellyfinServerConfig) ||
