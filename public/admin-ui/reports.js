@@ -544,7 +544,7 @@ export async function pictures(box) {
                                         { class: 'soft' },
                                         `Stored: ${ago(file.mtime).toLowerCase()}`
                                     ),
-                                    h('p', { class: 'soft small mono' }, file.filename),
+                                    h('p', { class: 'soft small mono file' }, file.filename),
                                 ],
                             }),
                     },
@@ -579,6 +579,7 @@ export async function pictures(box) {
                 onClick: async () => {
                     fill(about, loading());
                     const { analysis } = await get('/api/admin/cache/analyze');
+                    const sizes = SIZES.filter(([id]) => analysis.qualityTiers[id]?.count);
                     fill(
                         about,
                         note(
@@ -588,22 +589,22 @@ export async function pictures(box) {
                                 h(
                                     'p',
                                     {},
-                                    'A poster is stored in every size a screen asks for, so a tablet does not have to load the picture of a large TV. These are now stored:'
+                                    'A poster is stored in every size a screen asks for, so a tablet does not have to load the picture of a large TV.' +
+                                        (sizes.length ? ' These are now stored:' : '')
                                 ),
-                                h(
-                                    'dl',
-                                    { class: 'pairs' },
-                                    SIZES.filter(([id]) => analysis.qualityTiers[id]?.count).map(
-                                        ([id, name]) => [
+                                sizes.length > 0 &&
+                                    h(
+                                        'dl',
+                                        { class: 'pairs' },
+                                        sizes.map(([id, name]) => [
                                             h('dt', {}, name),
                                             h(
                                                 'dd',
                                                 {},
                                                 `${plural(analysis.qualityTiers[id].count, 'picture')}, ${bytes(analysis.qualityTiers[id].totalMB * 1048576)}`
                                             ),
-                                        ]
+                                        ])
                                     )
-                                )
                             )
                         )
                     );

@@ -75,7 +75,7 @@
             if (wrong.validity.valueMissing) text = 'Fill this in';
             else if (wrong.validity.tooShort || wrong.minLength > wrong.value.length)
                 text = 'At least ' + wrong.minLength + ' characters';
-            else if (wrong.validity.patternMismatch) text = 'Six numbers';
+            else if (wrong.validity.patternMismatch) text = 'Six digits';
             problem(form, (label ? label + ': ' : '') + text);
             wrong.focus();
         },

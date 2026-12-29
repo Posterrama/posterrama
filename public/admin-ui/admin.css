@@ -1085,6 +1085,11 @@ a.file {
 }
 
 @media (max-width: 720px) {
+    /* Room for the answer that comes later, so that what is below it does not jump */
+    .news {
+        min-height: 72px;
+    }
+
     .about-title {
         grid-template-columns: 110px 1fr;
         gap: 18px;
@@ -1321,6 +1326,11 @@ a.file {
 
 .sort.on {
     font-weight: 600;
+}
+
+/* A file name is one long word */
+.sheet .file {
+    overflow-wrap: anywhere;
 }
 
 .stored {

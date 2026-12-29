@@ -99,7 +99,27 @@ export async function show(root, app, path) {
         up.hidden = !id;
         const box = h('div', { class: 'side-content' });
         fill(content, loading());
-        await PAGES[deeper || topic.id](box, topic);
+        try {
+            await PAGES[deeper || topic.id](box, topic);
+        } catch (error) {
+            if (at !== where) return;
+            // Choosing it again has to work
+            at = form = undefined;
+            for (const end of stop) end();
+            stop = [];
+            if (error.silent) return;
+            console.error(error);
+            return fill(
+                content,
+                h(
+                    'div',
+                    { class: 'empty' },
+                    h('h2', {}, `${deeper ? 'Stored pictures' : topic.title} could not be opened`),
+                    h('p', { class: 'soft' }, error.message),
+                    button('Try again', { go: true, onClick: () => open(next) })
+                )
+            );
+        }
         if (at !== where) return;
         fill(
             content,
@@ -163,7 +183,8 @@ export async function show(root, app, path) {
                 get('/api/v1/metrics/dashboard').catch(() => ({})),
                 loadSettings(),
             ]);
-            const update = h('div');
+            // Something is there at once, so that the page does not jump when the answer comes
+            const update = h('div', { class: 'news' }, note('Looking for a new version'));
             const facts = h('dl', { class: 'facts' });
             const wall = h('div', { class: 'form' });
             const drawWall = ({ figures, watching }) => {
@@ -243,7 +264,7 @@ export async function show(root, app, path) {
                     fact('Disk', now.disk.available, now.disk.status !== 'success'),
                     fact(
                         'Answers in',
-                        `${Math.round(metrics.summary?.averageResponseTime || 0)} thousandths of a second`
+                        `${Math.round(metrics.summary?.averageResponseTime || 0)} ms`
                     ),
                     fact(
                         'Address',
@@ -273,6 +294,11 @@ export async function show(root, app, path) {
                         h('span', {}, 'Logs')
                     ),
                     button('Restart', { icon: 'reload', onClick: account.askRestart })
+                ),
+                h(
+                    'p',
+                    { class: 'soft small' },
+                    'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming information by JustWatch. Names and logos belong to their owners.'
                 )
             );
             get('/api/admin/update-check').then(
@@ -289,7 +315,11 @@ export async function show(root, app, path) {
                                       }),
                                   }
                               )
-                            : note(`You use version ${answer.currentVersion}, the latest one.`)
+                            : note(
+                                  answer.error
+                                      ? `You use version ${answer.currentVersion}. GitHub could not be asked for new ones.`
+                                      : `You use version ${answer.currentVersion}, the latest one.`
+                              )
                     ),
                 () => fill(update, note(`You use version ${app.version}.`))
             );
@@ -316,15 +346,28 @@ export async function show(root, app, path) {
                 backup: 'Making a copy of this version',
                 download: 'Downloading',
                 downloading: 'Downloading',
-                validating: 'Checking the download',
+                validation: 'Checking the download',
                 stopping: 'Preparing',
                 applying: 'Installing',
                 dependencies: 'Installing what it needs',
+                starting: 'Restarting',
                 restarting: 'Restarting',
+                verification: 'Checking the new version',
                 rollback: 'Going back to the version before',
             };
-            const follow = async () => {
+            const preparing = () =>
+                fill(state, h('h3', {}, 'Preparing'), loading('This takes a few minutes'));
+            /** old: the status from before the start, which stays until the updater writes its own */
+            const follow = async old => {
                 const status = await get('/api/admin/update/status').catch(() => null);
+                const isOld =
+                    old &&
+                    (!status || (!status.isUpdating && status.startTime === old.startTime)) &&
+                    Date.now() < old.until;
+                if (isOld) {
+                    timer = setTimeout(() => follow(old), 1500);
+                    return;
+                }
                 // No answer: it is restarting
                 if (!status || status.isUpdating) {
                     const at = status?.progress ?? 95;
@@ -349,7 +392,7 @@ export async function show(root, app, path) {
                                 'Posterrama starts again. This page follows by itself.'
                         )
                     );
-                    timer = setTimeout(follow, 1500);
+                    timer = setTimeout(() => follow(), 1500);
                     return;
                 }
                 if (status.phase === 'completed') {
@@ -359,15 +402,18 @@ export async function show(root, app, path) {
                 await start(status);
             };
             const begin = async (url, body) => {
+                const before = await get('/api/admin/update/status').catch(() => null);
                 await post(url, body);
-                fill(state, h('h3', {}, 'Preparing'), loading('This takes a few minutes'));
-                timer = setTimeout(follow, 1500);
+                preparing();
+                const old = before && { startTime: before.startTime, until: Date.now() + 30000 };
+                timer = setTimeout(() => follow(old), 1500);
             };
-            const start = async last => {
+            const start = async (last, again) => {
                 let answer;
                 let problem;
                 try {
-                    answer = await get('/api/admin/update-check');
+                    answer = await get(`/api/admin/update-check${again ? '?again=1' : ''}`);
+                    problem = answer.error;
                 } catch (error) {
                     problem = error.message;
                 }
@@ -378,7 +424,7 @@ export async function show(root, app, path) {
                             kind: 'bad',
                         }),
                     problem &&
-                        note(`GitHub could not be asked for new versions: ${problem}`, {
+                        note('GitHub could not be asked for new versions. Try again later.', {
                             kind: 'warn',
                         }),
                     answer?.hasUpdate
@@ -408,11 +454,14 @@ export async function show(root, app, path) {
                                   { class: 'big' },
                                   `Version ${answer?.currentVersion || app.version}`
                               ),
-                              answer && h('p', { class: 'soft' }, 'This is the latest version.'),
+                              !problem && h('p', { class: 'soft' }, 'This is the latest version.'),
                               h(
                                   'div',
                                   { class: 'group' },
-                                  button('Look again', { icon: 'reload', onClick: () => start() })
+                                  button('Look again', {
+                                      icon: 'reload',
+                                      onClick: () => start(undefined, true),
+                                  })
                               ),
                           ],
                     answer?.releaseNotes &&
@@ -673,7 +722,7 @@ export async function show(root, app, path) {
                     fact('Free on the disk', bytes(now.diskFreeBytes)),
                     fact(
                         'Answered from a copy',
-                        `${Math.round((now.cachePerformance?.combinedHitRatio || 0) * (now.cachePerformance?.combinedHitRatio > 1 ? 1 : 100))}%`
+                        `${Math.round(now.cachePerformance?.combinedHitRatio || 0)}%`
                     )
                 );
             };
@@ -834,10 +883,15 @@ export async function show(root, app, path) {
                                     danger: true,
                                 });
                                 if (!sure) return;
-                                await post('/api/admin/config-backups/cleanup', {
+                                const done = await post('/api/admin/config-backups/cleanup', {
                                     keep,
                                     maxAgeDays: days,
                                 });
+                                toast(
+                                    done?.deleted
+                                        ? `${plural(done.deleted, 'backup')} removed`
+                                        : 'Nothing to remove'
+                                );
                                 await draw();
                             },
                         })
@@ -857,7 +911,7 @@ export async function show(root, app, path) {
                         hasKey &&
                         !(await confirm({
                             title: 'Make a new key?',
-                            text: 'Programs that use the key of now stop working until you give them the new one.',
+                            text: 'Programs that use the current key stop working until you give them the new one.',
                             yes: 'Make a new key',
                         }))
                     )
@@ -968,7 +1022,7 @@ export async function show(root, app, path) {
                     ),
                     link(
                         'API',
-                        'For who writes programs that work with Posterrama',
+                        'For people who write programs that work with Posterrama',
                         '/api-docs',
                         'Open'
                     ),

@@ -222,7 +222,7 @@ export function settingsForm({
             confirm({
                 title: 'Leave without saving?',
                 text: `${plural(unsaved(), 'change')} will be lost.`,
-                yes: 'Leave them',
+                yes: 'Leave without saving',
                 no: 'Go back',
                 danger: true,
             }),

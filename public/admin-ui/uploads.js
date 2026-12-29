@@ -121,10 +121,10 @@ export async function sendFiles(all, { to, drop, folder }) {
     if (failed.length) {
         const problem = note(
             h(
-                'span',
+                'div',
                 {},
-                `${plural(failed.length, 'file')} not uploaded. `,
-                failed.slice(0, 5).join('. ')
+                `${plural(failed.length, 'file')} not uploaded.`,
+                failed.slice(0, 5).map(line => h('div', {}, line))
             ),
             { kind: 'bad', action: button('Close', { onClick: () => problem.remove() }) }
         );

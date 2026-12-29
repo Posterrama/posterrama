@@ -130,6 +130,8 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
+            // No longer used, only still allowed in older settings
+            'rootRoute.defaultMode',
         ];
         const have = new Set(all().map(field => field.key));
         const missing = [...known.keys()].filter(key => {
@@ -534,6 +536,30 @@ describe('notices', () => {
         notices.dismiss(list[1].id);
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
+
+    test('names a source that does not answer, for as long as it lasts', async () => {
+        const failing = (since, source = 'Attic server') => ({
+            '/api/admin/source-status': { body: { plex: { enabled: true, configured: true } } },
+            '/api/admin/refresh-media': {
+                body: { lastRefresh: Date.now(), failures: [{ source, type: 'plex', since }] },
+            },
+        });
+        server(failing(1000));
+        const [one, ...others] = await notices.notices();
+        expect(others).toEqual([]);
+        expect(one).toMatchObject({
+            kind: 'bad',
+            title: 'Plex does not answer',
+            open: 'library/plex',
+        });
+        expect(one.text).toContain('“Attic server” cannot be read.');
+
+        // Another reading of the library is still the same failure
+        notices.dismiss(one.id);
+        expect(await notices.notices()).toHaveLength(0);
+        server(failing(2000));
+        expect(await notices.notices()).toHaveLength(1);
+    });
 });
 
 describe('small rules', () => {
@@ -556,7 +582,20 @@ describe('small rules', () => {
 
     test('addresses', () => {
         expect(system.isAddress('192.168.1.20')).toBe(true);
-        for (const bad of ['192.168.1', '300.1.1.1', '192.168.01.2', 'tv'])
+        // ::1 is in the list from the start, so it has to be possible to put it back
+        for (const good of ['10.0.0.0/8', '::1', 'fe80::/10', '2001:db8::5', '::ffff:10.0.0.1'])
+            expect([good, system.isAddress(good)]).toEqual([good, true]);
+        for (const bad of [
+            '192.168.1',
+            '300.1.1.1',
+            '192.168.01.2',
+            'tv',
+            'fe80::1%eth0',
+            '2001:db8::/129',
+            '1:2:3',
+            '::1/',
+            'http://[::1]',
+        ])
             expect(system.isAddress(bad)).toBe(false);
     });
 

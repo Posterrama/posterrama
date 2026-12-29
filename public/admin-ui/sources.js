@@ -323,8 +323,9 @@ export async function mediaServer(box, type, { changed, counted }) {
                 };
             },
         });
-    const state = h('span');
-    const match = h('span');
+    // Something is there at once, so that the page does not jump when the answers come
+    const state = h('span', {}, `Looking for ${about.name}.`);
+    const match = h('span', {}, 'Counting the titles that are left with these choices.');
     const told = note(h('span', {}, state, ' ', match));
     told.hidden = !source.enabled;
     const lost = note(
@@ -544,7 +545,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         if (!ready || !source.enabled) return (match.textContent = '');
         const mine = (counting = {});
         const list = await askLibraries().catch(() => null);
-        if (!list || mine !== counting) return;
+        if (mine !== counting) return;
+        if (!list) return (match.textContent = '');
         const v = form.value;
         const every = !v('movies').length && !v('shows').length;
         const pick = (key, kind) =>
@@ -605,7 +607,7 @@ export async function mediaServer(box, type, { changed, counted }) {
     if (source.enabled)
         get(`/api/admin/${type}-server-status`).then(
             answer => {
-                if (answer.configured === false) return;
+                if (answer.configured === false) return (state.textContent = '');
                 told.classList.toggle('bad', !answer.connected);
                 state.textContent = answer.connected
                     ? `Connected to ${answer.serverName || about.name}.`
