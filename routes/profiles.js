@@ -228,7 +228,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
 
             clearCachedConfig();
 
-            // Live-apply: if settings updated, push merged settings to connected devices with this profile
+            // Other settings: connected devices with this profile ask for theirs again. They get no
+            // settings here, as their own ones go before those of the profile.
             try {
                 logger.info('[Profiles] Checking live-apply conditions', {
                     hasProfile: !!profile,
@@ -260,11 +261,10 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                             connectedCount.matched++;
                             if (wsHub.isConnected(dev.id)) {
                                 connectedCount.total++;
-                                // Send the profile settings to the device
-                                const sent = wsHub.sendApplySettings(
-                                    dev.id,
-                                    profile.settings || {}
-                                );
+                                const sent = wsHub.sendToDevice(dev.id, {
+                                    kind: 'config-updated',
+                                    payload: {},
+                                });
                                 logger.info(
                                     `[Profiles] Live-apply to device ${dev.id}: ${sent ? 'sent' : 'failed'}`,
                                     {

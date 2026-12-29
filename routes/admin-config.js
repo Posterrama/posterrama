@@ -516,6 +516,7 @@ module.exports = function createAdminConfigRouter({
 
             // Detect mode changes for broadcast to devices
             let broadcastModeChange = null;
+            let isEntryModeChange = false;
             try {
                 // Check Display Settings mode changes (cinemaMode, wallartMode.enabled)
                 const oldCinema = !!existingConfig.cinemaMode;
@@ -564,6 +565,7 @@ module.exports = function createAdminConfigRouter({
                     ['screensaver', 'wallart', 'cinema'].includes(newDefaultMode)
                 ) {
                     broadcastModeChange = newDefaultMode;
+                    isEntryModeChange = true;
                     logger.info(
                         '[Admin API] Entry Route defaultMode changed, will broadcast navigation',
                         {
@@ -648,7 +650,7 @@ module.exports = function createAdminConfigRouter({
             }
 
             // Broadcast mode.navigate command to all connected devices
-            if (broadcastModeChange && wsHub) {
+            if (broadcastModeChange && isEntryModeChange && wsHub) {
                 try {
                     const mode = broadcastModeChange;
                     const connectedDevices = wsHub.getConnectedDeviceCount
@@ -705,6 +707,16 @@ module.exports = function createAdminConfigRouter({
                 apiCache?.clear?.();
             } catch (cacheErr) {
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
+            }
+
+            // Another mode under Look: every screen asks for its settings again, now that the new
+            // ones are there. A screen with a mode of its own then stays where it is.
+            if (broadcastModeChange && !isEntryModeChange) {
+                try {
+                    wsHub?.broadcast({ kind: 'config-updated', payload: {} });
+                } catch (e) {
+                    logger.warn('[WS] config-updated broadcast failed:', e?.message || e);
+                }
             }
 
             // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has
