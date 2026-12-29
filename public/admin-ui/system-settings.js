@@ -1,10 +1,20 @@
 // Every setting on the System page, once: the page, search and the tests use this list.
 import { timesInput, timesInWords } from './times.js';
+import { togetherInput, TOGETHER } from './together.js';
 
 const on = key => v => !!v(key);
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(\/([12]?\d|3[0-2]))?$/;
-export const isAddress = text => IPV4.test(text) && !/(^|\.)0\d/.test(text);
+const isIPv6 = text => {
+    const [, address, range] = /^([\da-f:.]+)(?:\/(\d{1,3}))?$/i.exec(text) || [];
+    if (!address?.includes(':') || Number(range) > 128) return false;
+    try {
+        return !!new URL(`http://[${address}]/`);
+    } catch (_) {
+        return false;
+    }
+};
+export const isAddress = text => (IPV4.test(text) && !/(^|\.)0\d/.test(text)) || isIPv6(text);
 
 /** Topics without fields draw themselves in system.js */
 export const TOPICS = [
@@ -25,8 +35,8 @@ export const TOPICS = [
     {
         id: 'behaviour',
         title: 'Behaviour of screens',
-        help: 'On and off times, together or on their own, and protection against burn-in',
-        also: 'oled sync synchronous pause schedule night sleep dark clock weekend',
+        help: 'On and off times, the same or different posters, and protection against burn-in',
+        also: 'oled sync synchronous change unique double pause schedule night sleep dark clock weekend',
         glyph: 'screens',
         fields: [
             {
@@ -40,27 +50,16 @@ export const TOPICS = [
             },
             {
                 key: 'syncEnabled',
-                label: 'All screens change together',
-                help: 'They show the next poster at the same moment',
-                type: 'switch',
+                label: 'Posters on several screens',
+                type: 'custom',
+                draw: (value, change) => togetherInput(value, change),
+                options: TOGETHER,
                 def: true,
-            },
-            {
-                key: 'syncAlignMaxDelayMs',
-                label: 'Wait for a slow screen',
-                help: 'At most this long, so that the change stays together',
-                type: 'range',
-                min: 0,
-                max: 5000,
-                step: 100,
-                def: 1200,
-                show: v => (v ? `${(v / 1000).toLocaleString('en-US')} seconds` : 'Do not wait'),
-                when: on('syncEnabled'),
             },
             {
                 key: 'pauseIndicator.enabled',
                 label: 'Show that a screen is paused',
-                help: 'A small sign in the corner',
+                help: 'A sign in the middle of the screen',
                 type: 'switch',
                 def: true,
             },
@@ -92,7 +91,7 @@ export const TOPICS = [
             },
             {
                 key: 'burnInPrevention.elementCycling.enabled',
-                label: 'Hide clock and texts now and then',
+                label: 'Move clock, logo and texts now and then',
                 type: 'switch',
                 def: true,
                 when: on('burnInPrevention.enabled'),
@@ -133,19 +132,6 @@ export const TOPICS = [
                 help: 'With “Posters at once” a TV only needs the address, without anything behind it.',
             },
             {
-                key: 'rootRoute.defaultMode',
-                label: 'Show',
-                type: 'select',
-                options: [
-                    [null, 'As chosen under Look'],
-                    ['screensaver', 'Always screensaver'],
-                    ['wallart', 'Always wallart'],
-                    ['cinema', 'Always cinema'],
-                ],
-                def: null,
-                when: v => v('rootRoute.behavior') === 'redirect',
-            },
-            {
                 key: 'rootRoute.statusCode',
                 label: 'Kind of redirect',
                 help: '302 is right for nearly everyone',
@@ -173,9 +159,9 @@ export const TOPICS = [
             {
                 key: 'baseUrl',
                 label: 'Address from outside',
-                help: 'Only when Posterrama is behind a proxy, for example https://posters.example.com',
+                help: 'Only when Posterrama is behind a proxy. Home Assistant gets the posters from there',
                 type: 'text',
-                placeholder: 'https://',
+                placeholder: 'https://posters.example.com',
                 def: '',
                 trim: true,
                 check: text =>
@@ -217,7 +203,9 @@ export const TOPICS = [
                 help: 'Addresses in your network that show posters without being in your list of screens, unless you connect one with a code. One address, or a range such as 192.168.1.0/24.',
                 type: 'addresses',
                 validate: text =>
-                    isAddress(text) ? '' : 'Type an address such as 192.168.1.25 or 192.168.0.0/16',
+                    isAddress(text)
+                        ? ''
+                        : 'Type an address such as 192.168.1.25, 192.168.0.0/16 or fe80::1',
                 def: [],
             },
         ],

@@ -67,10 +67,7 @@ const getMediaQuerySchema = Joi.object({
     genre: Joi.string().max(50).optional(),
     // Optional source filter: restrict results to a single origin
     // Allowed values reflect primary sources integrated in Posterrama
-    source: Joi.string()
-        .valid('plex', 'jellyfin', 'tmdb', 'local', 'romm')
-        .insensitive()
-        .optional(),
+    source: Joi.string().valid('plex', 'jellyfin', 'local', 'romm').insensitive().optional(),
     // Display mode; motion posterpacks are only returned for cinema
     mode: Joi.string().valid('cinema', 'wallart', 'screensaver').insensitive().optional(),
     limit: Joi.number().integer().min(1).max(1000).optional(),
@@ -209,12 +206,7 @@ const validateConfigBody = validationMiddleware('body', data => {
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
         return { problems: [{ field: 'config', message: '"config" is required' }] };
     }
-    // The admin gets and sends this one as an object; saving makes a list of it
-    const isAdminForm = config.streamingSources && !Array.isArray(config.streamingSources);
-    const { errors, startupErrors } = checkConfigRanges(
-        isAdminForm ? { ...config, streamingSources: [] } : config,
-        null
-    );
+    const { errors, startupErrors } = checkConfigRanges(config, null);
     return {
         value: data,
         problems: [

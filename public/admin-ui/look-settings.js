@@ -11,11 +11,10 @@ export const modeOf = config =>
 
 const ORIENTATION = [
     ['auto', 'As the screen reports'],
-    ['landscape', 'Lying down'],
-    ['portrait', 'Upright'],
-    ['landscape-flipped', 'Lying down, turned around'],
-    ['portrait-flipped', 'Upright, turned around'],
+    ['landscape-flipped', 'Turned around'],
 ];
+/** Home Assistant and older settings also know lying down and upright, which come out the same */
+const hangs = stored => (String(stored).endsWith('-flipped') ? 'landscape-flipped' : 'auto');
 export const TURNS = [
     [0, 'Not turned'],
     [90, 'Quarter turn right'],
@@ -31,6 +30,24 @@ const TURN = {
     type: 'select',
     options: TURNS,
     def: 0,
+};
+const GAMES = {
+    key: 'wallartMode.gamesOnly',
+    label: 'Only games',
+    help: 'Box art from your RomM library, in all three modes: also in Cinema and the screensaver.',
+    type: 'switch',
+    def: false,
+    needs: 'romm',
+    clears: 'wallartMode.musicMode.enabled',
+};
+/** Turned on under Wallart, it also changes the other modes: there it shows until that is saved */
+const GAMES_ON = {
+    id: 'games',
+    title: 'What is on the screen',
+    help: 'Only games, as chosen under Wallart',
+    when: v => v(GAMES.key) || !!v.saved?.(GAMES.key),
+    summary: v => (v(GAMES.key) ? 'Only games' : 'Films and series'),
+    fields: [{ ...GAMES, whileOn: true }],
 };
 const LEVELS = [
     ['low', 'Few'],
@@ -74,7 +91,7 @@ export const TRANSITIONS = [
 export const TEXTS = [
     'Now Playing',
     'Coming Soon',
-    'Certified Fresh',
+    'Highly Rated',
     'Late Night Feature',
     'Weekend Matinee',
     'New Arrival',
@@ -95,7 +112,8 @@ export const MOMENTS = [
     {
         id: 'certifiedFresh',
         label: 'Rated 90% or more',
-        def: 'Certified Fresh',
+        def: 'Highly Rated',
+        was: 'Certified Fresh', // Only Rotten Tomatoes can say that
         help: 'By Rotten Tomatoes',
     },
     { id: 'comingSoon', label: 'Not released yet', def: 'Coming Soon' },
@@ -103,7 +121,7 @@ export const MOMENTS = [
         id: 'newArrival',
         label: 'New in your library',
         def: 'New Arrival',
-        help: 'Added in the past week',
+        help: 'Added in the past two weeks',
     },
     {
         id: 'lateNight',
@@ -114,6 +132,25 @@ export const MOMENTS = [
     { id: 'weekend', label: 'In the weekend', def: 'Weekend Matinee', help: 'Saturday and Sunday' },
 ];
 
+/** Places that a browser may only know by the name they had before */
+const RENAMED = {
+    'Africa/Asmera': 'Africa/Asmara',
+    'America/Coral_Harbour': 'America/Atikokan',
+    'America/Godthab': 'America/Nuuk',
+    'Asia/Calcutta': 'Asia/Kolkata',
+    'Asia/Katmandu': 'Asia/Kathmandu',
+    'Asia/Rangoon': 'Asia/Yangon',
+    'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+    'Atlantic/Faeroe': 'Atlantic/Faroe',
+    'Europe/Kiev': 'Europe/Kyiv',
+    'Pacific/Enderbury': 'Pacific/Kanton',
+    'Pacific/Ponape': 'Pacific/Pohnpei',
+    'Pacific/Truk': 'Pacific/Chuuk',
+};
+const zoneName = id => {
+    const now = RENAMED[id];
+    return (now ? `${now} (${id.split('/')[1]})` : id).replaceAll('_', ' ');
+};
 const zones = () => {
     let all = ['UTC'];
     try {
@@ -121,17 +158,31 @@ const zones = () => {
     } catch (_) {
         /* an old browser: the stored zone and UTC can still be chosen */
     }
-    return [['auto', 'As the screen itself'], ...all.map(id => [id, id.replaceAll('_', ' ')])];
+    // What is stored stays the name the browser knows: older displays may not know the new one
+    return [['auto', 'As the screen itself'], ...all.map(id => [id, zoneName(id)])];
 };
+const ZONES = zones();
+/** A new name that this browser does not list is the same place as the old one */
+const zone = stored =>
+    ZONES.some(([id]) => id === stored)
+        ? stored
+        : Object.keys(RENAMED).find(old => RENAMED[old] === stored) || stored;
 
 const seconds = v => (v >= 120 && v % 60 === 0 ? `${v / 60} minutes` : `${v} seconds`);
 const percent = v => `${v}%`;
+// One that was added by hand can be without a name
+const namesOf = players => players.map(one => one.name || one.id).join(', ');
 const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
 const isWall = v => !v('wallartMode.musicMode.enabled');
 const isMusic = v => !!v('wallartMode.musicMode.enabled');
-const layout = name => v => isWall(v) && v('wallartMode.layoutVariant') === name;
+const layout = name => v => v('wallartMode.layoutVariant') === name;
 const isCards = v => v('wallartMode.musicMode.displayStyle') === 'artist-cards';
+// Film cards and artist cards bring an arrangement and a pace of their own
+const isGrid = v => (isMusic(v) ? !isCards(v) : !layout('filmCards')(v));
+// Scrolling with depth does too, but only on a wall of posters
+const isDepth = v => isWall(v) && v('wallartMode.animationType') === 'parallaxDepth';
+const isTiled = v => isGrid(v) && !isDepth(v);
 
 const scale = (key, label) => ({
     key: `uiScaling.${key}`,
@@ -144,11 +195,18 @@ const scale = (key, label) => ({
     show: percent,
 });
 
-const typography = (base, { shadows, font, color, shadow }) => [
-    { key: `${base}.fontFamily`, label: 'Letters', type: 'select', options: FONTS, def: font },
+const typography = (base, { shadows, font, color, shadow, coloured }) => [
+    {
+        key: `${base}.fontFamily`,
+        label: 'Letters',
+        type: 'select',
+        options: FONTS,
+        def: font,
+    },
     {
         key: `${base}.fontSize`,
         label: 'Size',
+        brief: v => (v === 100 ? '' : `Letters ${v}%`),
         type: 'range',
         min: 50,
         max: 200,
@@ -161,24 +219,26 @@ const typography = (base, { shadows, font, color, shadow }) => [
         label: 'Take the colour from the poster',
         type: 'switch',
         def: false,
+        when: coloured,
     },
     {
         key: `${base}.tonSurTonIntensity`,
         label: 'How strong that colour is',
+        brief: () => '',
         type: 'range',
         min: 10,
         max: 100,
         step: 5,
         def: 45,
         show: percent,
-        when: v => v(`${base}.tonSurTon`),
+        when: and(v => v(`${base}.tonSurTon`), coloured),
     },
     {
         key: `${base}.color`,
         label: 'Colour',
         type: 'color',
         def: color,
-        when: v => !v(`${base}.tonSurTon`),
+        when: and(v => !v(`${base}.tonSurTon`), coloured),
     },
     { key: `${base}.shadow`, label: 'Shadow', type: 'select', options: shadows, def: shadow },
 ];
@@ -193,6 +253,7 @@ const SHADOWS = [
 
 export const TOPICS = {
     screensaver: [
+        GAMES_ON,
         {
             id: 'pictures',
             title: 'Pictures',
@@ -231,10 +292,9 @@ export const TOPICS = {
                 {
                     key: 'showMetadata',
                     label: 'Title and details',
-                    help: 'Year, length and genres next to the poster',
+                    help: 'Title, tagline, year, rating and age rating',
                     type: 'switch',
                     def: true,
-                    off: v => !v('showPoster'),
                 },
                 { key: 'showClearLogo', label: 'Logo of the film', type: 'switch', def: true },
                 {
@@ -245,7 +305,10 @@ export const TOPICS = {
                 },
                 {
                     key: 'rottenTomatoesMinimumScore',
-                    label: 'Only from a rating of',
+                    label: 'Only films rated from',
+                    brief: v => (v ? `Films from ${v} of 10` : ''),
+                    help: 'By Rotten Tomatoes. Films below this do not come by on any screen, in any mode; films without a rating stay.',
+                    everywhere: true,
                     type: 'range',
                     min: 0,
                     max: 10,
@@ -254,7 +317,6 @@ export const TOPICS = {
                     read: stored => (Number(stored) || 0) / 10,
                     write: shown => Math.round(shown * 10),
                     show: v => (v ? `${v} of 10` : 'Every rating'),
-                    when: v => v('showRottenTomatoes'),
                 },
             ],
         },
@@ -278,7 +340,8 @@ export const TOPICS = {
                     key: 'clockTimezone',
                     label: 'Time zone',
                     type: 'select',
-                    options: zones(),
+                    options: ZONES,
+                    read: zone,
                     def: 'auto',
                     when: v => v('clockWidget'),
                 },
@@ -318,8 +381,10 @@ export const TOPICS = {
                 {
                     key: 'screensaverMode.orientation',
                     label: 'How the screen hangs',
+                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
                     type: 'select',
                     options: ORIENTATION,
+                    read: hangs,
                     def: 'auto',
                 },
                 TURN,
@@ -339,15 +404,7 @@ export const TOPICS = {
                       ? 'Only games'
                       : 'Films and series',
             fields: [
-                {
-                    key: 'wallartMode.gamesOnly',
-                    label: 'Only games',
-                    help: 'Box art from your RomM library',
-                    type: 'switch',
-                    def: false,
-                    needs: 'romm',
-                    clears: 'wallartMode.musicMode.enabled',
-                },
+                GAMES,
                 {
                     key: 'wallartMode.musicMode.enabled',
                     label: 'Only music',
@@ -362,8 +419,8 @@ export const TOPICS = {
         {
             id: 'layout',
             title: 'Layout',
-            when: isWall,
-            help: 'How the posters are arranged',
+            when: v => isWall(v) || !isCards(v),
+            help: 'How the wall is arranged',
             fields: [
                 {
                     key: 'wallartMode.layoutVariant',
@@ -376,6 +433,11 @@ export const TOPICS = {
                     ],
                     def: 'heroGrid',
                     help: 'Film cards show a maker or genre with the films that belong to it.',
+                    helpWhen: isWall,
+                    // Music has cards of its own, and is a wall of equal covers with this stored
+                    offers: (id, v) => id !== 'filmCards' || isWall(v),
+                    read: (stored, v) =>
+                        stored === 'filmCards' && v && isMusic(v) ? 'classic' : stored,
                 },
                 {
                     key: 'wallartMode.density',
@@ -383,25 +445,26 @@ export const TOPICS = {
                     type: 'choice',
                     options: LEVELS,
                     def: 'high',
-                    when: v => v('wallartMode.layoutVariant') !== 'filmCards',
+                    when: v => isWall(v) && isGrid(v),
                 },
                 {
                     key: 'wallartMode.classicSoftTiles',
                     label: 'Space and round corners',
                     type: 'switch',
                     def: false,
-                    when: layout('classic'),
+                    when: and(layout('classic'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroSide',
                     label: 'The large poster is on the',
+                    brief: v => `On the ${v}`,
                     type: 'choice',
                     options: [
                         ['left', 'Left'],
                         ['right', 'Right'],
                     ],
                     def: 'right',
-                    when: layout('heroGrid'),
+                    when: and(layout('heroGrid'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroRotationMinutes',
@@ -411,12 +474,13 @@ export const TOPICS = {
                     max: 60,
                     def: 8,
                     show: minutes,
-                    when: layout('heroGrid'),
+                    when: and(layout('heroGrid'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.groupBy',
                     label: 'A card for every',
                     type: 'select',
+                    tall: true,
                     options: [
                         ['director', 'Director'],
                         ['genre', 'Genre'],
@@ -425,11 +489,15 @@ export const TOPICS = {
                         ['random', 'Surprise me'],
                     ],
                     def: 'director',
+                    help: 'Made from the collections in Plex, Jellyfin or Emby. Without any you see cards by genre.',
+                    helpWhen: v =>
+                        v('wallartMode.layoutSettings.filmCards.groupBy') === 'collection',
                     when: layout('filmCards'),
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.cardRotationSeconds',
                     label: 'Next card after',
+                    brief: v => `Next after ${seconds(v)}`,
                     type: 'range',
                     min: 10,
                     max: 300,
@@ -471,8 +539,8 @@ export const TOPICS = {
         {
             id: 'movement',
             title: 'Movement',
-            when: isWall,
-            help: 'How often posters change, and how',
+            when: isGrid,
+            help: 'How often the pictures change, and how',
             fields: [
                 {
                     key: 'wallartMode.animationType',
@@ -495,25 +563,31 @@ export const TOPICS = {
                         ['mosaicShatter', 'Mosaic'],
                     ],
                     def: 'flip',
+                    help: 'Scrolling with depth arranges the posters in its own way.',
+                    when: isWall, // Music has effects of its own
                 },
                 {
                     key: 'wallartMode.refreshRate',
                     label: 'Speed',
+                    brief: v => `Speed ${v} of 10`,
                     type: 'range',
                     min: 1,
                     max: 10,
                     def: 4,
                     show: v => `${v} of 10`,
+                    when: isTiled,
                 },
                 {
                     key: 'wallartMode.randomness',
                     label: 'Irregularity',
+                    brief: v => (v ? `Irregularity ${v} of 10` : 'Steady'),
                     help: 'At 0 the posters change at a steady beat.',
                     type: 'range',
                     min: 0,
                     max: 10,
                     def: 2,
                     show: v => (v ? `${v} of 10` : 'Steady'),
+                    when: isTiled,
                 },
                 ...[
                     [
@@ -558,18 +632,18 @@ export const TOPICS = {
                     label,
                     type,
                     ...more,
-                    when: v => v('wallartMode.animationType') === 'parallaxDepth',
+                    when: isDepth,
                 })),
             ],
         },
         {
             id: 'light',
-            title: 'Background light',
-            when: isWall,
+            title: 'Coloured light',
+            when: isTiled,
             fields: [
                 {
                     key: 'wallartMode.ambientGradient',
-                    label: 'Coloured light behind the posters',
+                    label: 'Coloured light over the posters',
                     type: 'switch',
                     def: true,
                 },
@@ -657,6 +731,8 @@ export const TOPICS = {
                     step: 0.5,
                     def: 0,
                     show: v => (v ? `${v} of 10` : 'Every rating'),
+                    // A card shows everything an artist made, and the artists come by at random
+                    when: v => !isCards(v),
                 },
                 {
                     key: 'wallartMode.musicMode.sortMode',
@@ -670,6 +746,7 @@ export const TOPICS = {
                         ['random', 'At random'],
                     ],
                     def: 'weighted-random',
+                    when: v => !isCards(v),
                 },
                 ...[
                     ['recent', 'New albums in the mix', 20],
@@ -684,7 +761,8 @@ export const TOPICS = {
                     step: 5,
                     def,
                     show: percent,
-                    when: v => v('wallartMode.musicMode.sortMode') === 'weighted-random',
+                    when: v =>
+                        !isCards(v) && v('wallartMode.musicMode.sortMode') === 'weighted-random',
                 })),
             ],
         },
@@ -695,8 +773,10 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.orientation',
                     label: 'How the screen hangs',
+                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
                     type: 'select',
                     options: ORIENTATION,
+                    read: hangs,
                     def: 'auto',
                 },
                 TURN,
@@ -705,6 +785,7 @@ export const TOPICS = {
     ],
 
     cinema: [
+        GAMES_ON,
         {
             id: 'poster',
             title: 'Poster',
@@ -810,6 +891,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.background.blurAmount',
                     label: 'How blurred',
+                    brief: () => '',
                     type: 'range',
                     min: 5,
                     max: 50,
@@ -820,6 +902,12 @@ export const TOPICS = {
                 {
                     key: 'cinema.background.vignette',
                     label: 'Darker edges',
+                    brief: v =>
+                        ({
+                            none: '',
+                            subtle: 'Edges a little darker',
+                            dramatic: 'Edges much darker',
+                        })[v] || '',
                     type: 'choice',
                     options: [
                         ['none', 'No'],
@@ -856,6 +944,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.colorFilter',
                     label: 'Filter',
+                    brief: v => (v === 'none' ? 'No filter' : `Filter: ${v}`),
                     type: 'choice',
                     options: [
                         ['none', 'None'],
@@ -879,6 +968,7 @@ export const TOPICS = {
                 ].map(([key, label]) => ({
                     key: `cinema.globalEffects.${key}`,
                     label,
+                    brief: v => (v === 100 ? '' : `${label} ${v}%`),
                     type: 'range',
                     min: 50,
                     max: 150,
@@ -907,6 +997,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.textColorMode',
                     label: 'Colour',
+                    brief: v => (v === 'tonSurTon' ? 'Colour from the poster' : 'My own colour'),
                     type: 'choice',
                     options: [
                         ['custom', 'My own'],
@@ -930,6 +1021,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.tonSurTonIntensity',
                     label: 'How strong that colour is',
+                    brief: () => '',
                     type: 'range',
                     min: 10,
                     max: 100,
@@ -945,6 +1037,8 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.textEffect',
                     label: 'Shadow',
+                    brief: v =>
+                        v === 'none' ? 'No shadow' : SHADOWS.find(([id]) => id === v)?.[1],
                     type: 'select',
                     options: SHADOWS,
                     def: 'subtle',
@@ -967,6 +1061,7 @@ export const TOPICS = {
                     label: 'Text',
                     type: 'text-choice',
                     def: 'Now Playing',
+                    when: v => !v('cinema.header.contextHeaders.enabled'),
                 },
                 {
                     key: 'cinema.header.contextHeaders.enabled',
@@ -974,6 +1069,11 @@ export const TOPICS = {
                     help: 'Another text when something is playing, late at night or in the weekend',
                     type: 'switch',
                     def: false,
+                    // The text there was is now the one for all other moments
+                    starts: v =>
+                        v('cinema.header.contextHeaders.default') === 'Now Playing'
+                            ? { 'cinema.header.contextHeaders.default': v('cinema.header.text') }
+                            : {},
                 },
                 {
                     key: 'cinema.header.contextHeaders.default',
@@ -994,10 +1094,15 @@ export const TOPICS = {
                     font: 'cinematic',
                     color: '#ffffff',
                     shadow: 'subtle',
+                    // A frame or a line still takes the colour that is chosen
+                    coloured: v =>
+                        !OWN_COLOURS.includes(v('cinema.header.typography.textEffect')) ||
+                        (decorates(v) && v('cinema.header.typography.decoration') !== 'none'),
                 }),
                 {
                     key: 'cinema.header.typography.textEffect',
                     label: 'Effect',
+                    help: 'Metal, vintage, retro, fire and ice give the letters colours of their own.',
                     type: 'select',
                     options: [
                         ['none', 'None'],
@@ -1094,6 +1199,7 @@ export const TOPICS = {
                         },
                     ],
                     def: 'none',
+                    when: v => v('cinema.header.typography.textEffect') !== 'marquee',
                 },
                 {
                     key: 'cinema.header.typography.decoration',
@@ -1105,8 +1211,7 @@ export const TOPICS = {
                         ['underline', 'Underline'],
                     ],
                     def: 'none',
-                    when: v =>
-                        !['pulse', 'marquee'].includes(v('cinema.header.typography.textEffect')),
+                    when: v => decorates(v),
                 },
             ].map((field, i) =>
                 i ? { ...field, when: and(v => v('cinema.header.enabled'), field.when) } : field
@@ -1172,7 +1277,7 @@ export const TOPICS = {
                     ['showDirector', 'Director', false],
                     ['showCast', 'Cast', false],
                     ['showPlot', 'Short plot', false],
-                    ['showStudioLogo', 'Logo of the studio', false],
+                    ['showStudioLogo', 'Studio', false],
                     ['specs.showResolution', 'Resolution', true],
                     ['specs.showAudio', 'Sound', true],
                     ['specs.showHDR', 'HDR', true],
@@ -1231,21 +1336,13 @@ export const TOPICS = {
         {
             id: 'extras',
             title: 'Badges and trailer',
-            help: 'Ratings, awards, where to watch and trailers',
+            help: 'Ratings, awards and trailers',
             fields: [
                 {
                     key: 'cinema.promotional.showRating',
                     label: 'Badge with the rating',
                     type: 'switch',
                     def: false,
-                },
-                {
-                    key: 'cinema.promotional.showWatchProviders',
-                    label: 'Where to watch',
-                    help: 'Logos of the streaming services',
-                    type: 'switch',
-                    def: false,
-                    needs: 'tmdb',
                 },
                 {
                     key: 'cinema.promotional.showAwardsBadge',
@@ -1256,14 +1353,14 @@ export const TOPICS = {
                 {
                     key: 'cinema.promotional.trailer.enabled',
                     label: 'Trailer',
-                    help: 'From YouTube, in place of the poster',
+                    help: 'Over the lower part of the poster, when Plex, Jellyfin, Emby, Radarr or a posterpack has one',
                     type: 'switch',
                     def: false,
-                    needs: 'tmdb',
                 },
                 {
                     key: 'cinema.promotional.trailer.delay',
                     label: 'Starts after',
+                    brief: v => (v ? `After ${v} seconds` : 'At once'),
                     type: 'range',
                     min: 0,
                     max: 30,
@@ -1332,6 +1429,8 @@ export const TOPICS = {
                     label: 'Show a QR code',
                     type: 'switch',
                     def: false,
+                    needs: 'youtube',
+                    needsWhen: opensTrailer,
                 },
                 {
                     key: 'cinema.promotional.qrCode.urlType',
@@ -1340,11 +1439,14 @@ export const TOPICS = {
                     options: [
                         ['trailer', 'The trailer'],
                         ['imdb', 'IMDb'],
-                        ['tmdb', 'TMDB'],
                         ['custom', 'An address of my own'],
                     ],
+                    // Older settings can have a place that is gone
+                    read: stored => (['imdb', 'custom'].includes(stored) ? stored : 'trailer'),
                     def: 'trailer',
                     when: v => v('cinema.promotional.qrCode.enabled'),
+                    needs: 'youtube',
+                    needsWhen: opensTrailer,
                 },
                 {
                     key: 'cinema.promotional.qrCode.url',
@@ -1353,6 +1455,11 @@ export const TOPICS = {
                     placeholder: 'https://',
                     maxlength: 500,
                     def: '',
+                    write: text => text.trim(),
+                    check: text =>
+                        !text.trim() || /^https?:\/\/[^\s/]+\S*$/i.test(text.trim())
+                            ? ''
+                            : 'Start with http:// or https://',
                     when: v =>
                         v('cinema.promotional.qrCode.enabled') &&
                         v('cinema.promotional.qrCode.urlType') === 'custom',
@@ -1447,9 +1554,27 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.enabled',
                     label: 'Show what is playing',
-                    help: 'As long as something plays on your media server',
+                    help: 'As long as something is playing',
                     type: 'switch',
                     def: false,
+                },
+                {
+                    key: 'cinema.nowPlaying.players',
+                    label: 'Players that count',
+                    help: 'For example only the one in the film room. Choose nothing to count them all',
+                    type: 'players',
+                    def: [],
+                    words: value => (value.length ? namesOf(value) : 'All players'),
+                    brief: value => (value.length ? `Only ${namesOf(value)}` : ''),
+                },
+                {
+                    key: 'cinema.nowPlaying.libraries',
+                    label: 'Libraries that count',
+                    help: 'Choose nothing to count them all',
+                    type: 'libraries',
+                    def: [],
+                    words: value => (value.length ? value.join(', ') : 'All libraries'),
+                    brief: value => (value.length ? `From ${value.join(', ')}` : ''),
                 },
                 {
                     key: 'cinema.nowPlaying.priority',
@@ -1470,8 +1595,34 @@ export const TOPICS = {
                     when: v => v('cinema.nowPlaying.priority') === 'user',
                 },
                 {
+                    key: 'cinema.nowPlaying.takeTurns',
+                    label: 'Take turns',
+                    help: 'All films that are playing come by. The choice above says which one is first. Off: only that one',
+                    type: 'switch',
+                    def: true,
+                },
+                {
+                    key: 'cinema.nowPlaying.turnSeconds',
+                    label: 'Each film stays',
+                    help: 'Your posters never change, so choose a time here to let them take turns',
+                    helpWhen: v => v('cinema.rotationIntervalMinutes') === 0,
+                    type: 'select',
+                    options: [
+                        [0, 'As long as other posters'],
+                        [15, '15 seconds'],
+                        [30, '30 seconds'],
+                        [60, '1 minute'],
+                        [120, '2 minutes'],
+                        [300, '5 minutes'],
+                        [600, '10 minutes'],
+                    ],
+                    def: 0,
+                    when: v => v('cinema.nowPlaying.takeTurns') !== false,
+                },
+                {
                     key: 'cinema.nowPlaying.updateIntervalSeconds',
                     label: 'Look every',
+                    brief: v => `Looks every ${seconds(v)}`,
                     type: 'range',
                     min: 5,
                     max: 300,
@@ -1509,7 +1660,7 @@ export const TOPICS = {
                         min: 1,
                         max: 10,
                         def: 3,
-                        show: v => `${v} pixels`,
+                        show: v => (v === 1 ? '1 pixel' : `${v} pixels`),
                     },
                     {
                         key: 'style',
@@ -1599,6 +1750,26 @@ function hasFrame(v) {
     );
 }
 
+/** Effects that do nothing with a colour that is chosen */
+const OWN_COLOURS = ['metallic', 'chrome', 'gold-metallic', 'vintage', 'retro', 'fire', 'ice'];
+
+/** Whether the text above the poster can have a frame or a line; the display leaves it out here */
+function decorates(v) {
+    return (
+        !['pulse', 'marquee'].includes(v('cinema.header.typography.textEffect')) &&
+        !['typewriter', 'fade-words', 'letter-spread'].includes(
+            v('cinema.header.typography.entranceAnimation')
+        )
+    );
+}
+
+function opensTrailer(v) {
+    return (
+        v('cinema.promotional.qrCode.enabled') &&
+        v('cinema.promotional.qrCode.urlType') === 'trailer'
+    );
+}
+
 function and(one, two) {
     return two ? v => !!one(v) && !!two(v) : one;
 }
@@ -1610,6 +1781,7 @@ const saver = (interval, effect) => ({
     transitionEffect: effect,
 });
 
+/** refresh: from 1, the calmest, to 10 */
 const wall = ([
     density,
     variant,
@@ -1686,10 +1858,10 @@ export const LOOKS = {
         },
         { label: 'Hero', set: wall(['medium', 'heroGrid', 'fade', 6, 3, true, true, 'left', 8]) },
         { label: 'Gallery', set: wall(['high', 'classic', 'staggered', 4, 2, false, false]) },
-        { label: 'Museum', set: wall(['low', 'classic', 'fade', 10, 1, true, false]) },
-        { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 8, 4, true, false]) },
+        { label: 'Museum', set: wall(['low', 'classic', 'fade', 1, 1, true, false]) },
+        { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 3, 4, true, false]) },
         { label: 'Neon', set: wall(['low', 'classic', 'neonPulse', 8, 5, true, false]) },
-        { label: 'Busy', set: wall(['ludicrous', 'classic', 'staggered', 3, 8, false, false]) },
+        { label: 'Busy', set: wall(['ludicrous', 'classic', 'staggered', 9, 8, false, false]) },
         {
             label: 'Focus',
             set: wall(['medium', 'heroGrid', 'fade', 7, 1, false, true, 'right', 10]),

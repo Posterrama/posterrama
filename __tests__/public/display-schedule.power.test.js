@@ -24,7 +24,7 @@ const movies = Array.from({ length: 5 }, (_, i) => ({
     key: `plex-m${i}`,
     title: `Movie ${i}`,
     type: 'movie',
-    tmdbId: 100 + i,
+    youtubeTrailerId: `madeUpFilm${i}`,
     posterUrl: `/image?server=Plex&path=/p${i}`,
 }));
 
@@ -241,10 +241,11 @@ test('a trailer that was about to start waits for the screen', async () => {
     await start();
     setClock('2026-12-28T23:00:00');
     await pass(HOUR);
-    expect(calls('trailer')).toHaveLength(0);
+    const player = () => win.document.querySelector('script[src*="youtube"]');
+    expect(player()).toBeNull();
     setClock('2026-12-29T08:00:00');
     await pass(62000);
-    expect(calls('trailer')).toHaveLength(1);
+    expect(player()).not.toBeNull();
 });
 
 describe('by hand', () => {

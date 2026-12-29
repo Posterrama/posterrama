@@ -13,11 +13,13 @@ const { findPortProblem } = require('../utils/portCheck');
 const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
+const { PLAYER_SECRETS } = require('../lib/players');
 const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
     assertEnvValues,
     getServerConfig,
+    cleanServerAddress,
     getStoredSecret,
     isSecretPlaceholder,
     resolveSecret,
@@ -25,55 +27,11 @@ const {
 
 const CONFIG_SCHEMA_PATH = path.join(__dirname, '..', 'config.schema.json');
 
-// Checkbox in the admin UI -> category in config.json
-const STREAMING_CATEGORIES = {
-    netflix: 'streaming_netflix',
-    disney: 'streaming_disney',
-    prime: 'streaming_prime',
-    hbo: 'streaming_hbo',
-    hulu: 'streaming_hulu',
-    apple: 'streaming_apple',
-    paramount: 'streaming_paramount',
-    crunchyroll: 'streaming_crunchyroll',
-    newReleases: 'streaming_new_releases',
-};
-
-/**
- * Convert the admin UI's streaming settings to config.json entries. Switching the feature off
- * keeps the chosen providers, region and minimum rating as entries with enabled: false.
- */
-function streamingObjectToArray(settings) {
-    return Object.entries(STREAMING_CATEGORIES)
-        .filter(([provider]) => settings[provider])
-        .map(([, category]) => ({
-            enabled: !!settings.enabled,
-            category,
-            watchRegion: settings.region || 'US',
-            minRating: settings.minRating || 0,
-        }));
-}
-
-/** Reverse of streamingObjectToArray, for the admin UI. */
-function streamingArrayToObject(entries, maxItems) {
-    const sources = entries.filter(s => s && typeof s === 'object');
-    const active = sources.filter(s => s.enabled);
-    // While the feature is on, only its enabled providers count. While it is off, the entries
-    // are the choices to come back to.
-    const relevant = active.length ? active : sources;
-    const categories = new Set(relevant.map(s => s.category));
-    return {
-        enabled: active.length > 0,
-        region: relevant[0]?.watchRegion || 'US',
-        maxItems,
-        minRating: relevant[0]?.minRating || 0,
-        ...Object.fromEntries(
-            Object.entries(STREAMING_CATEGORIES).map(([key, category]) => [
-                key,
-                categories.has(category),
-            ])
-        ),
-    };
-}
+// Settings of functions that are gone. They stay in config.json, but nothing uses them, and the key
+// that one of them holds is not told to anybody.
+const UNUSED_SETTINGS = ['tmdbSource', 'streamingSources'];
+const withoutUnused = config =>
+    Object.fromEntries(Object.entries(config).filter(([key]) => !UNUSED_SETTINGS.includes(key)));
 
 const rommProblem = (error, url) =>
     connectionProblem(error, {
@@ -106,10 +64,6 @@ function restoreStoredSecrets(nextConfig, existingConfig) {
             else delete server[field];
         }
     );
-    const tmdb = nextConfig.tmdbSource;
-    if (tmdb && tmdb.apiKey !== '' && tmdb.apiKey != null && isSecretPlaceholder(tmdb.apiKey)) {
-        tmdb.apiKey = existingConfig.tmdbSource?.apiKey ?? '';
-    }
     const storedArrs = existingConfig.comingSoon?.sources || [];
     const arrs = nextConfig.comingSoon?.sources;
     (Array.isArray(arrs) ? arrs : []).forEach((source, index) => {
@@ -133,8 +87,6 @@ function restoreStoredSecrets(nextConfig, existingConfig) {
 const MEDIA_CONFIG_KEYS = [
     'mediaServers',
     'libraryLimits',
-    'tmdbSource',
-    'streamingSources',
     'comingSoon',
     'localDirectory',
     'rottenTomatoesMinimumScore',
@@ -146,7 +98,7 @@ function changesMedia(before, after, env = {}) {
         return true;
     }
     const secrets = (after.mediaServers || []).flatMap(s => [s?.tokenEnvVar, s?.passwordEnvVar]);
-    return ['TMDB_API_KEY', ...secrets].some(key => key && key in env);
+    return secrets.some(key => key && key in env);
 }
 
 // Cache for RomM platform counts (30 minute TTL)
@@ -166,7 +118,6 @@ module.exports = function createAdminConfigRouter({
     config,
     logger,
     isDebug,
-    FIXED_LIMITS,
     cacheDiskManager,
     readConfig,
     readEnvFile,
@@ -184,6 +135,7 @@ module.exports = function createAdminConfigRouter({
     createPlexClient,
     createJellyfinClient,
     getOwnPorts,
+    broadcastAdminEvent,
     serverIPAddress,
 }) {
     const router = express.Router();
@@ -241,16 +193,6 @@ module.exports = function createAdminConfigRouter({
                 // best-effort
             }
 
-            // Convert streaming sources array to object format for admin panel
-            if (currentConfig.streamingSources && Array.isArray(currentConfig.streamingSources)) {
-                currentConfig.streamingSources = streamingArrayToObject(
-                    currentConfig.streamingSources,
-                    // Reflect fixed per-provider limits in the admin view
-                    FIXED_LIMITS.STREAMING_MOVIES_PER_PROVIDER +
-                        FIXED_LIMITS.STREAMING_TV_PER_PROVIDER || 20
-                );
-            }
-
             // WARNING: Exposing environment variables to the client can be a security risk.
             // This is done based on an explicit user request.
             const envVarsToExpose = {
@@ -259,12 +201,8 @@ module.exports = function createAdminConfigRouter({
                 JELLYFIN_INSECURE_HTTPS: process.env.JELLYFIN_INSECURE_HTTPS,
             };
 
-            // TMDB key may be provided via environment; expose presence only (boolean).
-            // This aligns with the existing "explicit user request" env exposure behavior.
-            envVarsToExpose.TMDB_API_KEY = !!process.env.TMDB_API_KEY;
-
             // Create a deep copy of config for response (to avoid mutating original config)
-            const configForResponse = JSON.parse(JSON.stringify(currentConfig));
+            const configForResponse = JSON.parse(JSON.stringify(withoutUnused(currentConfig)));
 
             if (Array.isArray(configForResponse.mediaServers)) {
                 configForResponse.mediaServers.forEach(server => {
@@ -281,12 +219,9 @@ module.exports = function createAdminConfigRouter({
             }
             const broker = configForResponse.mqtt?.broker;
             if (broker?.password) broker.password = true;
-            // The admin UI expects text here; this marker is recognized when it comes back
-            const tmdb = configForResponse.tmdbSource;
-            if (tmdb?.apiKey === 'your-api-key-here') tmdb.apiKey = '';
-            if (tmdb?.apiKey) {
-                tmdb.apiKey = 'EXISTING_TOKEN';
-            }
+
+            // Kodi and Home Assistant: only whether there is one
+            for (const key of PLAYER_SECRETS) if (process.env[key]) envVarsToExpose[key] = true;
 
             // Collect env vars from original config (not the response copy)
             if (Array.isArray(currentConfig.mediaServers)) {
@@ -404,7 +339,10 @@ module.exports = function createAdminConfigRouter({
 
             // Read existing config for merging and mode change detection
             const existingConfig = await readConfig();
-            const mergedConfig = replaceDays(deepMerge({}, existingConfig, newConfig), newConfig);
+            const mergedConfig = replaceDays(
+                deepMerge({}, existingConfig, withoutUnused(newConfig)),
+                newConfig
+            );
 
             restoreStoredSecrets(mergedConfig, existingConfig);
 
@@ -434,35 +372,9 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            // null removes the key: the entry route then follows the active display mode
+            // null removes this key of older settings, which has no use any more
             if (mergedConfig.rootRoute?.defaultMode === null) {
                 delete mergedConfig.rootRoute.defaultMode;
-            }
-
-            // Convert streamingSources object back to array if needed (admin UI sends object)
-            if (mergedConfig.streamingSources && !Array.isArray(mergedConfig.streamingSources)) {
-                mergedConfig.streamingSources = streamingObjectToArray(
-                    mergedConfig.streamingSources
-                );
-            }
-
-            // TMDB API key handling:
-            // The admin UI uses `null` to mean "leave existing key unchanged".
-            // Preserve existing config value instead of wiping it.
-            if (
-                newConfig?.tmdbSource &&
-                Object.prototype.hasOwnProperty.call(newConfig.tmdbSource, 'apiKey') &&
-                newConfig.tmdbSource.apiKey === null
-            ) {
-                mergedConfig.tmdbSource = mergedConfig.tmdbSource || {};
-                mergedConfig.tmdbSource.apiKey = existingConfig.tmdbSource?.apiKey ?? '';
-                logger.debug('[TMDB Debug] Preserved existing apiKey (null treated as unchanged)');
-            }
-
-            // Ensure schema compliance: tmdbSource.apiKey must be a string if present.
-            if (mergedConfig.tmdbSource && mergedConfig.tmdbSource.apiKey == null) {
-                mergedConfig.tmdbSource.apiKey = '';
-                logger.debug('[TMDB Debug] Normalized missing apiKey to empty string');
             }
 
             // Backward-compatible: migrate deprecated cinematic transition names before persisting
@@ -541,7 +453,7 @@ module.exports = function createAdminConfigRouter({
 
                 if (oldMode !== newMode) {
                     broadcastModeChange = newMode;
-                    logger.info('[Admin API] Display mode changed, will broadcast navigation', {
+                    logger.info('[Admin API] Display mode changed, telling the screens', {
                         from: oldMode,
                         to: newMode,
                     });
@@ -549,28 +461,6 @@ module.exports = function createAdminConfigRouter({
                     logger.debug('[Admin API] No mode change detected', {
                         mode: oldMode,
                     });
-                }
-
-                // Also check rootRoute.defaultMode changes (Entry Route setting)
-                const oldDefaultMode = existingConfig.rootRoute?.defaultMode || '';
-                const newDefaultMode = mergedConfig.rootRoute?.defaultMode || '';
-                const behavior = mergedConfig.rootRoute?.behavior || 'landing';
-
-                if (
-                    behavior === 'redirect' &&
-                    oldDefaultMode &&
-                    newDefaultMode &&
-                    oldDefaultMode !== newDefaultMode &&
-                    ['screensaver', 'wallart', 'cinema'].includes(newDefaultMode)
-                ) {
-                    broadcastModeChange = newDefaultMode;
-                    logger.info(
-                        '[Admin API] Entry Route defaultMode changed, will broadcast navigation',
-                        {
-                            from: oldDefaultMode,
-                            to: newDefaultMode,
-                        }
-                    );
                 }
             } catch (e) {
                 logger.warn('[Admin API] Mode change detection failed:', e?.message || e);
@@ -647,38 +537,6 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            // Broadcast mode.navigate command to all connected devices
-            if (broadcastModeChange && wsHub) {
-                try {
-                    const mode = broadcastModeChange;
-                    const connectedDevices = wsHub.getConnectedDeviceCount
-                        ? wsHub.getConnectedDeviceCount()
-                        : 'unknown';
-                    logger.info('[WS] Broadcasting mode.navigate', {
-                        mode,
-                        connectedDevices,
-                    });
-                    const ok = wsHub.broadcast({
-                        kind: 'command',
-                        type: 'mode.navigate',
-                        payload: { mode },
-                    });
-                    logger.info('[WS] Broadcast mode.navigate completed', {
-                        mode,
-                        success: ok,
-                        connectedDevices,
-                    });
-                } catch (e) {
-                    logger.warn('[WS] mode.navigate broadcast failed:', e?.message || e);
-                }
-            } else if (broadcastModeChange && !wsHub) {
-                logger.warn('[WS] Cannot broadcast mode.navigate - wsHub not available', {
-                    mode: broadcastModeChange,
-                });
-            } else if (!broadcastModeChange) {
-                logger.debug('[WS] No mode change to broadcast');
-            }
-
             // Update in-memory config so routes see latest values
             // config is a Config class instance, reload to update all private fields
             config.reload();
@@ -707,11 +565,24 @@ module.exports = function createAdminConfigRouter({
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
             }
 
+            // Another mode under Look: every screen asks for its settings again, now that the new
+            // ones are there. A screen with a mode of its own then stays where it is.
+            if (broadcastModeChange) {
+                try {
+                    wsHub?.broadcast({ kind: 'config-updated', payload: {} });
+                } catch (e) {
+                    logger.warn('[WS] config-updated broadcast failed:', e?.message || e);
+                }
+            }
+
             // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has
             // to wait for it; refreshes report their own failures.
             const mediaRefreshing =
                 Boolean(refreshMedia) && changesMedia(existingConfig, mergedConfig, sanitizedEnv);
             if (mediaRefreshing) Promise.resolve(refreshMedia()).catch(() => {});
+
+            // Other open admin pages show what is stored now
+            broadcastAdminEvent?.('config-updated', { t: Date.now(), source: 'settings' });
 
             // Send response BEFORE PM2 restart to prevent 502 errors
             res.json({
@@ -880,10 +751,7 @@ module.exports = function createAdminConfigRouter({
                 throw new ApiError(400, 'Type the address and the port first');
             }
 
-            // Sanitize hostname to remove http(s):// prefix
-            hostname = String(hostname)
-                .trim()
-                .replace(/^https?:\/\//, '');
+            hostname = cleanServerAddress(hostname);
 
             // Without a new token, test with the stored one (server enabled or disabled)
             const token = resolveSecret(
@@ -1238,10 +1106,7 @@ module.exports = function createAdminConfigRouter({
                 throw new ApiError(400, 'Type the address and the port first');
             }
 
-            // Sanitize hostname to remove http(s):// prefix
-            if (hostname) {
-                hostname = hostname.trim().replace(/^https?:\/\//, '');
-            }
+            hostname = cleanServerAddress(hostname);
 
             // Without a new API key, test with the stored one (server enabled or disabled)
             const jellyfinServer = config.mediaServers.find(s => s.type === 'jellyfin');

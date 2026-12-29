@@ -114,7 +114,9 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
-            'wallartMode.parallaxDepth.smoothScroll',
+            'syncAlignMaxDelayMs', // Does nothing any more
+            'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
+            'cinema.promotional.showWatchProviders', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
             'burnInPrevention.pixelShift.intervalMs',
@@ -130,6 +132,8 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
+            // No longer used, only still allowed in older settings
+            'rootRoute.defaultMode',
         ];
         const have = new Set(all().map(field => field.key));
         const missing = [...known.keys()].filter(key => {
@@ -155,6 +159,22 @@ describe('settings', () => {
             })
             .map(field => field.key);
         expect(wrong).toEqual([]);
+    });
+
+    test('artist cards do not offer a rating or an order, which they do not use', () => {
+        const shown = style => {
+            const values = {
+                'wallartMode.musicMode.displayStyle': style,
+                'wallartMode.musicMode.sortMode': 'weighted-random',
+            };
+            return look
+                .allLookFields()
+                .map(one => one.field)
+                .filter(({ key }) => /musicMode\.(minRating|sort)/.test(key))
+                .filter(({ when }) => !when || when(key => values[key])).length;
+        };
+        expect(shown('covers-only')).toBe(5);
+        expect(shown('artist-cards')).toBe(0);
     });
 
     test('ready-made looks only use known settings and values', () => {
@@ -388,6 +408,10 @@ describe('controls of our own', () => {
             'At most 9',
             '',
         ]);
+        // Only somebody who types can make these, so not here
+        const wrong = (state, more) => ui.problemWith({ validity: state, ...more });
+        expect(wrong({ tooShort: true }, { minLength: 8 })).toBe('At least 8 characters');
+        expect(wrong({ patternMismatch: true }, { title: 'Six digits' })).toBe('Six digits');
     });
 });
 
@@ -400,6 +424,33 @@ describe('dialogs and text', () => {
         node.close();
         expect(await answer).toBe(false);
         expect(document.querySelector('dialog')).toBeNull();
+    });
+
+    test('a dialog starts at its first control, and with choices at the chosen one', () => {
+        const start = body => {
+            void ui.dialog({
+                title: 'Test',
+                body: () => body,
+                foot: () => ui.button('Done'),
+            });
+            const at = document.activeElement.textContent || document.activeElement.type;
+            document.querySelector('dialog').close();
+            return at;
+        };
+        const { h } = ui;
+        const choice = (label, on) => h('button', { 'aria-pressed': String(on) }, label);
+        expect(start([h('button', {}, 'A list'), h('input', { type: 'text' })])).toBe('A list');
+        expect(start(h('div', {}, choice('Dark', false), choice('Light', true)))).toBe('Light');
+        // Not a minus that is only for the mouse, and not what is hidden or for files
+        expect(
+            start([
+                h('button', { tabindex: '-1' }, 'Less'),
+                h('div', { hidden: true }, h('button', {}, 'Hidden')),
+                h('input', { type: 'file' }),
+                h('input', { type: 'number' }),
+            ])
+        ).toBe('number');
+        expect(start(h('p', {}, 'Only words'))).toBe('Done');
     });
 
     test('a form stays open with the reason when sending fails', async () => {
@@ -534,6 +585,101 @@ describe('notices', () => {
         notices.dismiss(list[1].id);
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
+
+    test('a version that waits for a restart is told until it runs, or the notice is closed', async () => {
+        const answer = restartNeeded =>
+            server({
+                '/api/admin/update/status': {
+                    body: {
+                        phase: 'completed',
+                        message: 'Version 9.0.0 is installed. Restart Posterrama to use it.',
+                        startTime: '2030-01-01T00:00:00.000Z',
+                        ...(restartNeeded && { restartNeeded }),
+                    },
+                },
+            });
+        answer(true);
+        const [one] = await notices.notices();
+        expect(one.text).toBe('Version 9.0.0 is installed. Restart Posterrama to use it.');
+        answer(false);
+        expect(await notices.notices()).toHaveLength(0);
+        answer(true);
+        notices.dismiss(one.id);
+        expect(await notices.notices()).toHaveLength(0);
+    });
+
+    test('settings that were restored are one notice, not also an error in the log', async () => {
+        const damaged = line('[Config] config.json was damaged (Unexpected end). Restored …');
+        const titles = async (configRecovery, ...more) => {
+            server({
+                '/api/admin/logs': { body: { logs: [damaged, ...more] } },
+                '/api/admin/status': { body: { configRecovery } },
+            });
+            return (await notices.notices()).map(one => one.title);
+        };
+        const recovery = { recoveredAt: '2030-01-02', backupDate: '2030-01-01' };
+        expect(await titles(recovery)).toEqual(['Your settings were restored']);
+        expect(await titles(recovery, line('Cannot read poster'))).toContain(
+            '1 error in the log today'
+        );
+        // After a restart only the log still knows
+        expect(await titles(null)).toEqual(['1 error in the log today']);
+    });
+
+    test('names a source that does not answer, for as long as it lasts', async () => {
+        const failing = (since, source = 'Attic server') => ({
+            '/api/admin/source-status': { body: { plex: { enabled: true, configured: true } } },
+            '/api/admin/refresh-media': {
+                body: { lastRefresh: Date.now(), failures: [{ source, type: 'plex', since }] },
+            },
+        });
+        server(failing(1000));
+        const [one, ...others] = await notices.notices();
+        expect(others).toEqual([]);
+        expect(one).toMatchObject({
+            kind: 'bad',
+            title: 'Plex does not answer',
+            open: 'library/plex',
+        });
+        expect(one.text).toContain('“Attic server” cannot be read.');
+
+        // Another reading of the library is still the same failure
+        notices.dismiss(one.id);
+        expect(await notices.notices()).toHaveLength(0);
+        server(failing(2000));
+        expect(await notices.notices()).toHaveLength(1);
+    });
+
+    test('the right name for every source that does not answer', async () => {
+        const failures = [
+            { source: 'RomM', type: 'romm', since: 2000 },
+            { source: 'Films on their way', type: 'radarr', since: 1000 },
+            { source: 'the media sources', since: 1000 },
+        ];
+        server({
+            '/api/admin/source-status': { body: { romm: { enabled: true, configured: true } } },
+            '/api/admin/refresh-media': { body: { failures } },
+        });
+        const list = await notices.notices();
+        expect(list.map(one => [one.id, one.title, one.open])).toEqual([
+            ['source-romm-RomM-2000', 'RomM does not answer', 'library/romm'],
+            ['source-radarr-Films on their way-1000', 'Radarr does not answer', 'library/coming'],
+            ['source-undefined-the media sources-1000', 'The library cannot be read', 'library'],
+        ]);
+    });
+
+    test('a full disk that was dismissed only comes back when it is worse, or full again', async () => {
+        const disk = async (status, available) => {
+            server({ '/api/admin/status': { body: { disk: { status, available } } } });
+            return (await notices.notices()).map(one => one.id);
+        };
+        const [id] = await disk('warning', '4.2 GB available');
+        notices.dismiss(id);
+        expect(await disk('warning', '4.1 GB available')).toEqual([]);
+        expect(await disk('error', '0.8 GB available')).toHaveLength(1);
+        await disk('success', '80 GB available');
+        expect(await disk('warning', '4.9 GB available')).toEqual([id]);
+    });
 });
 
 describe('small rules', () => {
@@ -556,7 +702,20 @@ describe('small rules', () => {
 
     test('addresses', () => {
         expect(system.isAddress('192.168.1.20')).toBe(true);
-        for (const bad of ['192.168.1', '300.1.1.1', '192.168.01.2', 'tv'])
+        // ::1 is in the list from the start, so it has to be possible to put it back
+        for (const good of ['10.0.0.0/8', '::1', 'fe80::/10', '2001:db8::5', '::ffff:10.0.0.1'])
+            expect([good, system.isAddress(good)]).toEqual([good, true]);
+        for (const bad of [
+            '192.168.1',
+            '300.1.1.1',
+            '192.168.01.2',
+            'tv',
+            'fe80::1%eth0',
+            '2001:db8::/129',
+            '1:2:3',
+            '::1/',
+            'http://[::1]',
+        ])
             expect(system.isAddress(bad)).toBe(false);
     });
 

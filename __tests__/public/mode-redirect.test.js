@@ -1,0 +1,46 @@
+/** Going to the page of the mode that is set, when another one was opened */
+const { JSDOM } = require('jsdom');
+const { checkModeRedirect } = require('../../public/mode-redirect.js');
+
+const NAMES = ['window', 'document', 'localStorage'];
+const before = {};
+let went;
+
+const visit = async url => {
+    const { window } = new JSDOM('<!DOCTYPE html><body></body>', { url });
+    went = [];
+    global.document = window.document;
+    global.localStorage = window.localStorage;
+    // The address of jsdom cannot be watched, so the page gets one of its own
+    global.window = {
+        location: {
+            href: url,
+            search: new URL(url).search,
+            pathname: new URL(url).pathname,
+            origin: new URL(url).origin,
+            replace: to => went.push(to),
+        },
+    };
+    global.window.self = global.window.top = global.window;
+    global.fetch = async () => ({ ok: true, json: async () => ({ cinemaMode: true }) });
+    await checkModeRedirect('screensaver');
+};
+
+beforeEach(() => {
+    for (const name of [...NAMES, 'fetch']) before[name] = global[name];
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => {
+    for (const [name, value] of Object.entries(before)) global[name] = value;
+    jest.restoreAllMocks();
+});
+
+test('a link with a pairing code keeps the code on the way to another mode', async () => {
+    await visit('http://tv.test/screensaver?pair=123456&pairToken=abc&other=1');
+    expect(went).toEqual(['http://tv.test/cinema?pair=123456&pairToken=abc']);
+});
+
+test('without a code the address stays plain', async () => {
+    await visit('http://tv.test/screensaver');
+    expect(went).toEqual(['http://tv.test/cinema']);
+});

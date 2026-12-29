@@ -224,8 +224,11 @@ body {
 #time-widget {
     font-size: 2.2em;
     font-weight: 700;
-    color: var(--text-color-muted); /* Increased opacity for clarity, but still transparent */
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); /* A sharper, darker shadow to define the edges */
+    color: rgba(255, 255, 255, 0.92);
+    /* Sharp for the edges and wide behind it, so it can be read on light artwork too */
+    text-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.75),
+        0 2px 18px rgba(0, 0, 0, 0.6);
     display: flex;
     align-items: baseline;
     gap: 0.2em;
@@ -253,7 +256,7 @@ body {
 
 #clearlogo {
     max-width: 100%;
-    max-height: 100%;
+    max-height: 120px; /* Not 100%: the container has no height of its own */
     filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.8));
     opacity: 0;
     transition: opacity 0.5s ease-in-out;
@@ -693,6 +696,9 @@ body[data-mode='screensaver'] #pr-setup-btn {
         /* Scalable with a maximum */
         max-width: clamp(100px, 35vw, 150px);
     }
+    #clearlogo {
+        max-height: 72px;
+    }
 
     /* Ensure controls container is above everything */
     #controls-container {
@@ -707,6 +713,13 @@ body[data-mode='screensaver'] #pr-setup-btn {
     #controls-container button svg {
         width: 20px;
         height: 20px;
+    }
+}
+
+/* The poster in line with the clock. Narrower screens move the whole block instead. */
+@media (min-width: 431px) and (max-width: 768px) {
+    body.screensaver-mode #poster-wrapper {
+        margin-left: 0;
     }
 }
 
@@ -751,11 +764,25 @@ body[data-mode='screensaver'] #pr-setup-btn {
     }
 
     #text-wrapper #title {
+        /* Smaller when a large scale leaves no room for a word of some eleven letters */
+        font-size: min(
+            3.2em,
+            max(
+                1.4em,
+                calc(
+                    (
+                            (100vw - 110px * var(--screen-scale) - 220px * var(--content-scale)) /
+                                var(--content-scale) - 30px * var(--content-scale) /
+                                var(--screen-scale)
+                        ) /
+                        6.2
+                )
+            )
+        );
         order: 1 !important;
         flex-shrink: 0 !important; /* Never shrink title */
         flex: none !important;
         word-wrap: break-word !important;
-        hyphens: auto !important;
         margin: 0 0 8px 0 !important;
     }
 
@@ -786,6 +813,55 @@ body[data-mode='screensaver'] #pr-setup-btn {
     }
 
     /* Cinema mode poster adjustments for larger screens */
+}
+
+/* A phone on its side: wide enough for the layout above, but low. Small screens of 480 high keep
+   that layout, with the sizes from the settings. */
+@media (min-width: 769px) and (max-height: 450px) {
+    :root {
+        --content-scale: 0.7 !important;
+    }
+
+    #poster-wrapper {
+        min-width: 0 !important;
+        min-height: 0 !important;
+    }
+
+    #text-wrapper {
+        max-width: 85vw !important; /* Scaled as well: some 60% of the screen */
+    }
+
+    #text-wrapper #title {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        font-size: 2.6em;
+    }
+
+    #text-wrapper #tagline {
+        overflow: hidden !important;
+        -webkit-line-clamp: 2 !important;
+        line-clamp: 2 !important;
+    }
+
+    #info-container {
+        padding-bottom: 22px;
+    }
+
+    #clock-widget-container,
+    #clearlogo-container {
+        top: 14px;
+    }
+
+    #time-widget {
+        font-size: 1.4em;
+    }
+
+    #clearlogo {
+        max-height: 72px;
+    }
 }
 
 /* Mobile cinema mode adjustments */
@@ -910,7 +986,7 @@ body.wallart-mode #wallart-grid {
 .wallart-poster-item {
     background: #111 !important;
     overflow: hidden !important;
-    opacity: 1 !important;
+    opacity: 1; /* The tiles fade in one by one at the start */
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;

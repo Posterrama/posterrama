@@ -23,7 +23,6 @@ describe('Timeout Configuration (Issue #7)', () => {
             // based on real-world performance without breaking tests.
             const expectedTimeoutKeys = [
                 'httpDefault',
-                'httpHealthCheck',
                 'wsCommandAck',
                 'wsCommandAckMin',
                 'processGracefulShutdown',
@@ -67,28 +66,6 @@ describe('Timeout Configuration (Issue #7)', () => {
     });
 
     describe('Production code usage', () => {
-        test('healthCheck.js should use config timeout instead of hardcoded 5000', () => {
-            const content = fs.readFileSync(
-                path.join(__dirname, '../../utils/healthCheck.js'),
-                'utf8'
-            );
-
-            // Should require config/ (inline or at top)
-            expect(content).toMatch(/require\(['"].*config.*['"]\)/);
-
-            // Should use getTimeout
-            expect(content).toMatch(/getTimeout\(['"]httpHealthCheck['"]\)/);
-
-            // Should NOT have hardcoded setTimeout with 5000 for abort
-            const lines = content.split('\n');
-            const abortLines = lines.filter(line => line.includes('abort()'));
-            abortLines.forEach(line => {
-                if (line.includes('setTimeout')) {
-                    expect(line).not.toMatch(/setTimeout\([^)]+,\s*5000\s*\)/);
-                }
-            });
-        });
-
         test('wsHub.js should use config timeouts instead of hardcoded values', () => {
             const content = fs.readFileSync(path.join(__dirname, '../../utils/wsHub.js'), 'utf8');
 
@@ -166,20 +143,10 @@ describe('Timeout Configuration (Issue #7)', () => {
 
             // Extract timeout values
             const httpDefaultMatch = configSource.match(/httpDefault:\s*(\d+)/);
-            const httpHealthCheckMatch = configSource.match(/httpHealthCheck:\s*(\d+)/);
 
             expect(httpDefaultMatch).toBeTruthy();
-            expect(httpHealthCheckMatch).toBeTruthy();
 
             const httpDefault = parseInt(httpDefaultMatch[1], 10);
-            const httpHealthCheck = parseInt(httpHealthCheckMatch[1], 10);
-
-            // Health checks should be shorter than default
-            expect(httpHealthCheck).toBeLessThan(httpDefault);
-
-            // Both should be in reasonable range
-            expect(httpHealthCheck).toBeGreaterThanOrEqual(5000);
-            expect(httpHealthCheck).toBeLessThanOrEqual(30000);
             expect(httpDefault).toBeGreaterThanOrEqual(5000);
             expect(httpDefault).toBeLessThanOrEqual(30000);
         });
@@ -191,7 +158,6 @@ describe('Timeout Configuration (Issue #7)', () => {
             );
 
             // Verify original hardcoded values are preserved as defaults
-            expect(configSource).toContain('httpHealthCheck: 5000');
             expect(configSource).toContain('wsCommandAck: 3000');
             expect(configSource).toContain('wsCommandAckMin: 500');
             expect(configSource).toContain('processGracefulShutdown: 250');

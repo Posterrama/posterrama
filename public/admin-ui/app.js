@@ -21,8 +21,8 @@ const OLD = {
     plex: 'library/plex',
     jellyfin: 'library/jellyfin',
     romm: 'library/romm',
-    tmdb: 'library/tmdb',
-    streaming: 'library/tmdb',
+    tmdb: 'library',
+    streaming: 'library',
     local: 'library/local',
     'media-sources': 'library',
     operations: 'system',
@@ -113,7 +113,7 @@ function accountMenu() {
         { label: 'Photo', icon: 'user', run: account.changePhoto },
         { label: 'Light or dark', icon: 'look', run: account.theme },
         'line',
-        { label: 'Logs', icon: 'list', run: () => app.go('system/logs') },
+        { label: 'Log', icon: 'list', run: () => app.go('system/logs') },
         { label: 'Performance', icon: 'gauge', run: () => app.go('system/performance') },
         { label: 'API for developers', icon: 'link', href: '/api-docs', blank: true },
         {
@@ -146,7 +146,7 @@ async function route() {
     }
     const mine = ++turn;
     if (current?.view.dirty?.() && !(await current.view.mayLeave())) {
-        history.replaceState(null, '', here);
+        if (mine === turn) history.replaceState(null, '', here);
         return;
     }
     if (mine !== turn) return;
@@ -159,7 +159,8 @@ async function route() {
     const page = PAGES.find(one => one.id === id);
     naming = id;
     app.title(id);
-    const wait = setTimeout(() => fill(main, loading()), 200);
+    // Not over the page of a later turn: another page may be open by then
+    const wait = setTimeout(() => mine === turn && fill(main, loading()), 200);
     try {
         const module = await page.load();
         if (mine !== turn) return;
@@ -193,7 +194,12 @@ async function route() {
     }
 }
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => {
+    // A dialog belongs to the page it was opened on, also when Back is pressed
+    if (!isRestarting())
+        for (const one of [...document.querySelectorAll('dialog[open]')].reverse()) one.close();
+    route();
+});
 window.addEventListener('beforeunload', event => {
     if (isRestarting()) return;
     if (current?.view.dirty?.() || items.get('look')?.querySelector('.count')?.hidden === false)
@@ -226,7 +232,8 @@ async function scanned() {
     if (query.get('auto-register') !== 'true' || !id) return;
     history.replaceState(null, '', '/admin#screens');
     const { add } = await import('./screen-tools.js');
-    if ((await add(id)) && current?.page === 'screens') route();
+    const added = await add(id);
+    if (added && current?.page === 'screens') app.go(`screens/${added}`);
 }
 
 route().then(scanned).catch(fail);

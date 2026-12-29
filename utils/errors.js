@@ -2,14 +2,14 @@
  * Unified Error Handling for Media Source Adapters
  *
  * Provides consistent error classes with context, retry logic, and structured logging.
- * All media source adapters (Plex, Jellyfin, TMDB, ROMM) should use these error classes.
+ * All media source adapters (Plex, Jellyfin, ROMM) should use these error classes.
  *
  * @module utils/errors
  */
 
 /**
  * @typedef {Object} ErrorOptions
- * @property {string} source - Source name (plex, jellyfin, tmdb, romm)
+ * @property {string} source - Source name (plex, jellyfin, romm)
  * @property {string} operation - Operation being performed
  * @property {boolean} [isRetryable] - Whether this error should trigger retry
  * @property {Object} [context] - Additional context (params, URL, etc.)

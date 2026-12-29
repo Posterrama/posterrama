@@ -25,8 +25,8 @@ const FIRST = [
     './routes/admin-redirects.js',
     './routes/app-info.js',
     './routes/admin-restart.js',
-    './routes/admin-tmdb.js',
     './routes/admin-password.js',
+    './routes/trailer.js',
     './routes/admin-status.js',
     './routes/admin-updates.js',
     './routes/admin-system-load.js',
@@ -75,10 +75,9 @@ function generateSwaggerSpec(req = null) {
                 title: 'Posterrama API',
                 version: pkg.version,
                 description:
-                    'Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.',
+                    'Posterrama aggregates media from Plex, Jellyfin / Emby, RomM, and local libraries to create dynamic poster galleries.',
                 contact: {
                     name: 'Posterrama Project',
-                    url: 'https://github.com/Posterrama/posterrama',
                     email: 'support@posterrama.app',
                 },
                 'x-logo': {
@@ -105,10 +104,6 @@ function generateSwaggerSpec(req = null) {
                     name: 'API v1',
                     description:
                         '**Modern RESTful API** (Preferred) - Clean, versioned endpoints following REST best practices. Use these for all new integrations. Includes `/api/v1/config`, `/api/v1/media`, `/api/v1/media/{key}`, `/api/v1/devices/*`.',
-                    externalDocs: {
-                        description: 'API v1 Documentation',
-                        url: 'https://github.com/Posterrama/posterrama/blob/main/docs/API-PRODUCTION-READINESS.md',
-                    },
                 },
                 {
                     name: 'Public API',
@@ -142,12 +137,12 @@ function generateSwaggerSpec(req = null) {
                 {
                     name: 'Configuration',
                     description:
-                        '**Application settings** for media sources (Plex/Jellyfin / Emby/TMDB), display modes (screensaver/cinema/wallart), and server options. Supports config backups.',
+                        '**Application settings** for media sources (Plex/Jellyfin / Emby), display modes (screensaver/cinema/wallart), and server options. Supports config backups.',
                 },
                 {
                     name: 'Validation',
                     description:
-                        '**Test connections** to Plex/Jellyfin / Emby/TMDB servers before saving config. Returns detailed error messages on failure.',
+                        '**Test connections** to Plex/Jellyfin / Emby servers before saving config. Returns detailed error messages on failure.',
                 },
                 {
                     name: 'Devices',
@@ -172,7 +167,7 @@ function generateSwaggerSpec(req = null) {
                 {
                     name: 'Metrics',
                     description:
-                        '**System monitoring** → Source performance (Plex/Jellyfin / Emby/TMDB response times), cache hit rates, device status. Useful for diagnostics.',
+                        '**System monitoring** → Source performance (Plex/Jellyfin / Emby response times), cache hit rates, device status. Useful for diagnostics.',
                 },
                 {
                     name: 'Auto-Update',
@@ -457,22 +452,6 @@ function generateSwaggerSpec(req = null) {
                                 maximum: 365,
                                 description:
                                     'Delete backups older than this many days (0 = disabled)',
-                            },
-                        },
-                    },
-                    BackupScheduleResponse: {
-                        type: 'object',
-                        properties: {
-                            ok: { type: 'boolean' },
-                            schedule: { $ref: '#/components/schemas/BackupSchedule' },
-                        },
-                        example: {
-                            ok: true,
-                            schedule: {
-                                enabled: true,
-                                time: '02:30',
-                                retention: 5,
-                                retentionDays: 30,
                             },
                         },
                     },
@@ -940,12 +919,12 @@ function generateSwaggerSpec(req = null) {
                     MediaItem: {
                         type: 'object',
                         description:
-                            'A media item from any source (Plex, Jellyfin / Emby, TMDB, or Local). Contains all metadata needed to display the poster and additional information.',
+                            'A media item from any source (Plex, Jellyfin / Emby, or Local). Contains all metadata needed to display the poster and additional information.',
                         properties: {
                             key: {
                                 type: 'string',
                                 description:
-                                    'A unique identifier for the media item, composed of source type, server name, and item ID (e.g., "plex-MyServer-12345", "jellyfin-Home-67890", "tmdb-movie-550").',
+                                    'A unique identifier for the media item, composed of source type, server name, and item ID (e.g., "plex-MyServer-12345", "jellyfin-Home-67890").',
                                 example: 'plex-MyPlexServer-12345',
                             },
                             title: {
@@ -1029,6 +1008,12 @@ function generateSwaggerSpec(req = null) {
                                         enum: ['fresh', 'rotten', 'certified-fresh'],
                                         description: 'The corresponding RT freshness icon.',
                                         example: 'certified-fresh',
+                                    },
+                                    certified: {
+                                        type: 'boolean',
+                                        description:
+                                            'True when the media server itself says that the title is Certified Fresh. Missing otherwise.',
+                                        example: true,
                                     },
                                     originalScore: {
                                         type: 'number',
@@ -1198,6 +1183,7 @@ function generateSwaggerSpec(req = null) {
                             rottenTomatoes: {
                                 score: 88,
                                 icon: 'certified-fresh',
+                                certified: true,
                                 originalScore: 8.8,
                             },
                             extras: [
@@ -1518,11 +1504,46 @@ function generateSwaggerSpec(req = null) {
                     MissingLibrary: {
                         type: 'object',
                         description:
-                            'A library that is chosen in the settings but that was renamed or removed on the server.',
+                            'A library that is chosen in the settings but that was renamed or removed on the server. With `kind` it is a collection or playlist.',
                         properties: {
                             server: { type: 'string', example: 'Home' },
                             type: { type: 'string', example: 'plex' },
                             name: { type: 'string', example: 'Old films' },
+                            kind: { type: 'string', enum: ['collection', 'playlist'] },
+                        },
+                    },
+                    CollectionChoice: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', example: 'Christmas' },
+                            count: {
+                                type: 'integer',
+                                description:
+                                    'Films, series or albums in it. Left out when that took too long.',
+                                example: 24,
+                            },
+                        },
+                    },
+                    CollectionsResponse: {
+                        type: 'object',
+                        properties: {
+                            collections: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            playlists: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            musicPlaylists: {
+                                type: 'array',
+                                description: 'Only Plex.',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            partial: {
+                                type: 'boolean',
+                                description: 'Something could not be read, so more can be missing.',
+                            },
                         },
                     },
                     MediaPlaylistState: {
@@ -1546,6 +1567,19 @@ function generateSwaggerSpec(req = null) {
                                 type: 'array',
                                 items: { type: 'string' },
                                 description: 'Sources that did not answer. Absent when all did.',
+                            },
+                            failures: {
+                                type: 'array',
+                                description:
+                                    'The same sources, with the moment each one started to fail.',
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        source: { type: 'string', example: 'Home' },
+                                        type: { type: 'string', example: 'plex' },
+                                        since: { type: 'integer', description: 'Epoch ms' },
+                                    },
+                                },
                             },
                             missingLibraries: {
                                 type: 'array',
@@ -1925,48 +1959,6 @@ function generateSwaggerSpec(req = null) {
                             ],
                         },
                     },
-                    TMDBConnectionRequest: {
-                        type: 'object',
-                        required: ['apiKey'],
-                        properties: {
-                            apiKey: {
-                                type: 'string',
-                                minLength: 32,
-                                maxLength: 64,
-                                description:
-                                    'The TMDB API key. Get yours free at: https://www.themoviedb.org/settings/api',
-                            },
-                        },
-                        example: {
-                            apiKey: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6',
-                        },
-                    },
-                    TMDBGenresResponse: {
-                        type: 'object',
-                        properties: {
-                            success: { type: 'boolean', example: true },
-                            genres: {
-                                type: 'array',
-                                items: { type: 'string' },
-                                description: 'List of TMDB genres',
-                            },
-                        },
-                        example: {
-                            success: true,
-                            genres: [
-                                'Action',
-                                'Adventure',
-                                'Animation',
-                                'Comedy',
-                                'Crime',
-                                'Documentary',
-                                'Drama',
-                                'Fantasy',
-                                'Horror',
-                                'Science Fiction',
-                            ],
-                        },
-                    },
                     PlexGenresResponse: {
                         type: 'object',
                         properties: {
@@ -2100,8 +2092,8 @@ function generateSwaggerSpec(req = null) {
                     operation.responses = {};
                 }
 
-                // Add 200 response if missing
-                if (!operation.responses['200']) {
+                // Add 200 response if missing, unless it answers with a redirect or another success
+                if (!Object.keys(operation.responses).some(code => /^[23]/.test(code))) {
                     const isHtmlEndpoint =
                         pathKey.includes('.html') ||
                         pathKey === '/' ||

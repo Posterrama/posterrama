@@ -38,7 +38,6 @@
             "layerCount": 3,
             "speed": 1.0,
             "depthScale": 1.3,
-            "smoothScroll": true,
             "perspective": 1000
         },
         "musicMode": {
@@ -60,7 +59,7 @@
         }
     },
     "cinemaMode": false,
-    "cinemaOrientation": "portrait-flipped",
+    "cinemaOrientation": "auto",
     "cinema": {
         "orientation": "auto",
         "header": {
@@ -71,7 +70,7 @@
                 "default": "Now Playing",
                 "nowPlaying": null,
                 "comingSoon": "Coming Soon",
-                "certifiedFresh": "Certified Fresh",
+                "certifiedFresh": "Highly Rated",
                 "lateNight": "Late Night Feature",
                 "weekend": "Weekend Matinee",
                 "newArrival": "New Arrival",
@@ -111,7 +110,7 @@
                 "showAudio": true,
                 "showAspectRatio": true,
                 "showHDR": true,
-                "style": "badges",
+                "style": "icons-text",
                 "iconSet": "tabler"
             }
         },
@@ -122,6 +121,10 @@
         "nowPlaying": {
             "enabled": false,
             "priority": "first",
+            "takeTurns": true,
+            "turnSeconds": 0,
+            "players": [],
+            "libraries": [],
             "filterUser": "",
             "updateIntervalSeconds": 15,
             "timelineBorder": {
@@ -149,7 +152,6 @@
         },
         "promotional": {
             "showRating": false,
-            "showWatchProviders": false,
             "showAwardsBadge": false,
             "trailer": {
                 "enabled": false,
@@ -235,12 +237,15 @@
             "hostname": "your-server-address",
             "port": 32400,
             "tokenEnvVar": "PLEX_TOKEN",
-            "movieLibraryNames": ["Certified Fresh"],
+            "movieLibraryNames": [],
             "showLibraryNames": [],
+            "collectionNames": [],
+            "playlistNames": [],
             "musicLibraryNames": [],
             "musicFilters": {
                 "genres": [],
                 "artists": [],
+                "playlists": [],
                 "minRating": 0,
                 "sortWeights": {
                     "recent": 20,
@@ -253,8 +258,7 @@
             "ratingFilter": [],
             "includeUnrated": true,
             "genreFilter": "",
-            "qualityFilter": "",
-            "libraries": ["Certified Fresh"]
+            "qualityFilter": ""
         },
         {
             "name": "Jellyfin Server",
@@ -265,6 +269,8 @@
             "tokenEnvVar": "JELLYFIN_API_KEY",
             "movieLibraryNames": [],
             "showLibraryNames": [],
+            "collectionNames": [],
+            "playlistNames": [],
             "recentlyAddedOnly": false,
             "recentlyAddedDays": 30,
             "ratingFilter": [],
@@ -278,19 +284,26 @@
             }
         }
     ],
-    "tmdbSource": {
-        "enabled": false,
-        "category": "popular",
-        "minRating": 0,
-        "apiKey": "your-api-key-here",
-        "genreFilter": ""
-    },
-    "streamingSources": [],
     "comingSoon": {
         "enabled": false,
         "daysAhead": 60,
         "maxItems": 20,
         "sources": []
+    },
+    "players": {
+        "kodi": {
+            "enabled": false,
+            "hostname": "",
+            "port": 8080,
+            "username": "",
+            "insecureHttps": false
+        },
+        "homeAssistant": {
+            "enabled": false,
+            "url": "",
+            "entities": [],
+            "insecureHttps": false
+        }
     },
     "siteServer": {
         "enabled": false,
@@ -362,9 +375,6 @@
     "cache": {
         "maxSizeGB": 2
     },
-    "serverName": "Your Server Name",
-    "baseUrl": "your-server-address",
-    "port": 4000,
     "syncEnabled": true,
     "syncAlignMaxDelayMs": 1200,
     "serverPort": 4000,
@@ -388,11 +398,9 @@
     },
     "rootRoute": {
         "behavior": "landing",
-        "defaultMode": "screensaver",
         "statusCode": 302,
         "bypassParam": "landing"
     },
-    "previewOrientation": "landscape",
     "mqtt": {
         "enabled": false,
         "broker": {
@@ -401,7 +409,6 @@
             "username": "mqtt",
             "passwordEnvVar": "MQTT_PASSWORD"
         },
-        "externalUrl": "your-server-address",
         "discovery": {
             "enabled": true
         },

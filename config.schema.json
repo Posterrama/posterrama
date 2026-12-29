@@ -27,12 +27,12 @@
     },
     "properties": {
         "syncEnabled": {
-            "description": "Enable synchronized transitions across devices. When false, each device advances independently.",
-            "type": "boolean",
+            "description": "What screens show at the same time. true: screensavers show the same poster and change at the same moment. false: every screen goes its own way. \"different\": no two screens show the same poster at the same time.",
+            "enum": [true, false, "different"],
             "default": true
         },
         "syncAlignMaxDelayMs": {
-            "description": "Maximum milliseconds before a sync boundary at which clients will realign to the global tick.",
+            "description": "No longer used: with syncEnabled every display changes at the shared moment. Still accepted from existing configurations.",
             "type": "integer",
             "minimum": 0,
             "default": 1200
@@ -303,7 +303,7 @@
                         "smoothScroll": {
                             "type": "boolean",
                             "default": true,
-                            "description": "Enable smooth scroll interpolation for smoother motion"
+                            "description": "No longer used: the motion is always smooth. Accepted so that older configs stay valid."
                         },
                         "perspective": {
                             "type": "integer",
@@ -689,7 +689,7 @@
                                 },
                                 "certifiedFresh": {
                                     "type": ["string", "null"],
-                                    "default": "Certified Fresh",
+                                    "default": "Highly Rated",
                                     "description": "Header for highly rated media (null = inherit)"
                                 },
                                 "lateNight": {
@@ -744,7 +744,7 @@
                                 "default": "Now Playing",
                                 "nowPlaying": null,
                                 "comingSoon": "Coming Soon",
-                                "certifiedFresh": "Certified Fresh",
+                                "certifiedFresh": "Highly Rated",
                                 "lateNight": "Late Night Feature",
                                 "weekend": "Weekend Matinee",
                                 "newArrival": "New Arrival",
@@ -992,12 +992,49 @@
                             "type": "string",
                             "enum": ["first", "random", "user"],
                             "default": "first",
-                            "description": "Session selection priority (first = first active session, random = random active session, user = specific user)"
+                            "description": "Session selection priority (first = first active session, random = random active session, user = specific user). With takeTurns this is the one that comes first"
+                        },
+                        "takeTurns": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "With more than one active session: show them in turn, for rotationIntervalMinutes each. Off: stay with the one that priority selects"
                         },
                         "filterUser": {
                             "type": "string",
                             "default": "",
                             "description": "When priority is 'user', only show sessions from this Plex username"
+                        },
+                        "turnSeconds": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 3600,
+                            "default": 0,
+                            "description": "With takeTurns: how long each one stays, in seconds. 0 = as long as another poster, see rotationIntervalMinutes"
+                        },
+                        "players": {
+                            "type": "array",
+                            "default": [],
+                            "description": "Only what plays on these players counts. Empty = every player",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "description": "Where it comes from and the number that the player gives itself, such as plex:abc123"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "What it was called when it was chosen"
+                                    }
+                                },
+                                "required": ["id"]
+                            }
+                        },
+                        "libraries": {
+                            "type": "array",
+                            "default": [],
+                            "description": "Only what comes from these libraries of Plex or Jellyfin counts, by name. Empty = every library",
+                            "items": { "type": "string" }
                         },
                         "updateIntervalSeconds": {
                             "type": "integer",
@@ -1401,7 +1438,7 @@
                         "showStudioLogo": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Display studio/production company logo"
+                            "description": "Display the name of the studio"
                         },
                         "layout": {
                             "type": "string",
@@ -1500,7 +1537,7 @@
                         "showWatchProviders": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Show streaming services/watch providers where available"
+                            "description": "No longer used. Accepted so that older configs stay valid."
                         },
                         "showAwardsBadge": {
                             "type": "boolean",
@@ -1572,9 +1609,9 @@
                                 },
                                 "urlType": {
                                     "type": "string",
-                                    "enum": ["trailer", "imdb", "tmdb", "custom"],
+                                    "enum": ["trailer", "imdb", "custom"],
                                     "default": "trailer",
-                                    "description": "Type of URL to encode in QR code: trailer (YouTube/TMDB trailer), imdb (IMDb page), tmdb (TMDB page), or custom (user-defined URL)"
+                                    "description": "Type of URL to encode in QR code: trailer (on YouTube), imdb (IMDb page), or custom (user-defined URL)"
                                 },
                                 "url": {
                                     "type": "string",
@@ -1601,7 +1638,6 @@
                     "additionalProperties": false,
                     "default": {
                         "showRating": false,
-                        "showWatchProviders": false,
                         "showAwardsBadge": false,
                         "trailer": {
                             "enabled": false,
@@ -1820,6 +1856,22 @@
                             "type": "string"
                         }
                     },
+                    "collectionNames": {
+                        "type": "array",
+                        "description": "Only titles in these collections or in playlistNames, by name, from the libraries above (Plex, Jellyfin and Emby). Nothing in both = everything.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": []
+                    },
+                    "playlistNames": {
+                        "type": "array",
+                        "description": "Only titles in these playlists or in collectionNames, by name. A series counts when one of its episodes is in it.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": []
+                    },
                     "musicLibraryNames": {
                         "type": "array",
                         "description": "List of Plex music library names to include for Music Mode (Plex only).",
@@ -1843,6 +1895,14 @@
                             "artists": {
                                 "type": "array",
                                 "description": "List of specific artists to include (empty = all artists).",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "default": []
+                            },
+                            "playlists": {
+                                "type": "array",
+                                "description": "Only albums with a song in one of these Plex playlists, by name (empty = all albums).",
                                 "items": {
                                     "type": "string"
                                 },
@@ -2301,7 +2361,7 @@
                     "type": "string",
                     "enum": ["subtle", "moderate", "aggressive"],
                     "default": "subtle",
-                    "description": "Protection level preset: subtle (1px shift every 5min), moderate (2px shift every 3min + element cycling), aggressive (3px shift every 1min + element cycling + screen refresh)"
+                    "description": "Protection level preset: subtle (1px shift every 5min, element cycling every 20min), moderate (2px shift every 3min, element cycling every 15min), aggressive (3px shift every 1min, element cycling every 10min, screen refresh every hour when enabled)"
                 },
                 "pixelShift": {
                     "type": "object",
@@ -2432,7 +2492,7 @@
             "properties": {
                 "enabled": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable MQTT integration"
                 },
                 "broker": {
@@ -2511,7 +2571,7 @@
                 },
                 "externalUrl": {
                     "type": "string",
-                    "description": "External URL for Home Assistant to access Posterrama (e.g., http://192.168.1.100:4000). If not set, uses baseUrl from main config."
+                    "description": "External URL for Home Assistant to access Posterrama (e.g., http://192.168.1.100:4000). Default: baseUrl, or else the address of this server."
                 },
                 "availability": {
                     "type": "object",
@@ -2538,14 +2598,13 @@
             },
             "additionalProperties": false,
             "default": {
-                "enabled": true,
+                "enabled": false,
                 "broker": {
                     "host": "your-server-address",
                     "port": 1883,
                     "username": "mqtt",
                     "passwordEnvVar": "MQTT_PASSWORD"
                 },
-                "externalUrl": "your-server-address",
                 "discovery": {
                     "enabled": true
                 },
@@ -2555,36 +2614,60 @@
                 }
             }
         },
-        "tmdbSource": {
-            "description": "Optional TMDB source configuration.",
+        "players": {
+            "description": "Other players for Now playing, next to Plex and Jellyfin. Posterrama only reads what they play.",
             "type": "object",
             "properties": {
-                "enabled": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Enable TMDB as a media source"
+                "kodi": {
+                    "type": "object",
+                    "description": "Kodi, with remote control via HTTP turned on. Its password is KODI_PASSWORD in .env.",
+                    "properties": {
+                        "enabled": { "type": "boolean", "default": false },
+                        "hostname": {
+                            "type": "string",
+                            "default": "",
+                            "description": "Its address, such as 192.168.1.20."
+                        },
+                        "port": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 65535,
+                            "default": 8080
+                        },
+                        "username": { "type": "string", "default": "" },
+                        "insecureHttps": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Accept a certificate that you made yourself."
+                        }
+                    }
                 },
-                "category": {
-                    "type": "string",
-                    "default": "popular",
-                    "description": "TMDB list to fetch. Films: popular, top_rated, now_playing, upcoming, latest, discover_movie. Series: tv_popular, tv_top_rated, tv_on_the_air, tv_airing_today, tv_latest, discover_tv. Both: trending_all_day, trending_all_week."
-                },
-                "minRating": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 10,
-                    "default": 0,
-                    "description": "Minimum TMDB rating to include (0-10)"
-                },
-                "apiKey": {
-                    "type": "string",
-                    "default": "your-api-key-here",
-                    "description": "TMDB API key"
-                },
-                "genreFilter": {
-                    "type": "string",
-                    "default": "",
-                    "description": "Comma-separated names of the genres to show; empty = all."
+                "homeAssistant": {
+                    "type": "object",
+                    "description": "Media players of Home Assistant. Its token is HOME_ASSISTANT_TOKEN in .env.",
+                    "properties": {
+                        "enabled": { "type": "boolean", "default": false },
+                        "url": {
+                            "type": "string",
+                            "default": "",
+                            "description": "Its address, such as http://homeassistant.local:8123."
+                        },
+                        "entities": {
+                            "type": "array",
+                            "default": [],
+                            "maxItems": 20,
+                            "description": "The media players to follow, such as media_player.film_room.",
+                            "items": {
+                                "type": "string",
+                                "pattern": "^media_player\\.[a-z0-9_]+$"
+                            }
+                        },
+                        "insecureHttps": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Accept a certificate that you made yourself."
+                        }
+                    }
                 }
             }
         },
@@ -2648,14 +2731,6 @@
                 }
             }
         },
-        "streamingSources": {
-            "description": "List of additional streaming sources (reserved for future use).",
-            "type": "array",
-            "items": {
-                "type": "object"
-            },
-            "default": []
-        },
         "cache": {
             "description": "Cache tuning parameters.",
             "type": "object",
@@ -2668,21 +2743,10 @@
                 }
             }
         },
-        "serverName": {
-            "description": "Friendly name for this Posterrama instance.",
-            "type": "string",
-            "default": "Your Server Name"
-        },
         "baseUrl": {
-            "description": "Base URL where this instance is reachable (for links/tooling).",
+            "description": "Address at which Posterrama is reached from outside, such as https://posters.example.com. Home Assistant gets it for the posters, unless mqtt.externalUrl is set.",
             "type": "string",
-            "default": "your-server-address"
-        },
-        "port": {
-            "description": "Optional explicit port override for integrations/tests.",
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
+            "default": ""
         },
         "serverPort": {
             "description": "The port that the server listens on for HTTP connections.",
@@ -2735,10 +2799,9 @@
                     "default": "landing"
                 },
                 "defaultMode": {
-                    "description": "Target mode for redirect when behavior is 'redirect'. Optional; if omitted, the active Display Settings mode will be used.",
+                    "description": "No longer used, kept for older settings: a redirect always goes to the active mode of the Display Settings.",
                     "type": "string",
-                    "enum": ["screensaver", "wallart", "cinema"],
-                    "default": "screensaver"
+                    "enum": ["screensaver", "wallart", "cinema"]
                 },
                 "statusCode": {
                     "description": "HTTP status code to use for redirect (temporary only).",
@@ -2756,7 +2819,6 @@
             "additionalProperties": false,
             "default": {
                 "behavior": "landing",
-                "defaultMode": "screensaver",
                 "statusCode": 302,
                 "bypassParam": "landing"
             }
@@ -2768,7 +2830,7 @@
                 "enabled": {
                     "description": "Enable local directory as a media source.",
                     "type": "boolean",
-                    "default": true
+                    "default": false
                 },
                 "rootPath": {
                     "description": "Root path for local media directory. Must be an absolute path.",
@@ -2827,11 +2889,6 @@
                 }
             },
             "additionalProperties": true
-        },
-        "previewOrientation": {
-            "type": "string",
-            "default": "landscape",
-            "description": "Default orientation for preview mode (landscape or portrait)"
         }
     },
     "required": [

@@ -100,7 +100,15 @@
             const act = (step, button, work) => {
                 entry.problem(form(step), '');
                 entry.busy(button, () =>
-                    work().catch(error => entry.problem(form(step), error.message))
+                    work().catch(error => {
+                        entry.problem(form(step), error.message);
+                        if (error.status !== 403) return;
+                        // Somebody else was first: go on with that account
+                        const login = document.createElement('a');
+                        login.href = '/admin/login';
+                        login.textContent = 'Log in';
+                        form(step).querySelector('.error').append(' ', login);
+                    })
                 );
             };
             const send = more => entry.send('/admin/setup', { ...account, ...more });

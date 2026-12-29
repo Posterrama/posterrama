@@ -8,6 +8,7 @@
  */
 const nodeFetch = require('node-fetch');
 const { executeWithRetry } = require('../utils/source-error-handler');
+const { youtubeId } = require('../utils/youtube');
 const {
     resolveServerBase,
     isArtworkUrl,
@@ -214,6 +215,8 @@ class ArrSource {
             imdbUrl: /^tt\d+$/.test(title.imdbId || '')
                 ? `https://www.imdb.com/title/${title.imdbId}/`
                 : null,
+            // Radarr knows the trailer of most films
+            youtubeTrailerId: youtubeId(title.youTubeTrailerId),
             guids: Object.entries(ids)
                 .filter(([, id]) => id)
                 .map(([source, id]) => ({ source, id: String(id) })),
@@ -223,7 +226,7 @@ class ArrSource {
     }
 
     /**
-     * An image through our own /image route: from TMDB or TheTVDB when it is there, otherwise the
+     * An image through our own /image route: from TheTVDB when it is there, otherwise the
      * copy that Radarr or Sonarr keeps.
      * @private
      */

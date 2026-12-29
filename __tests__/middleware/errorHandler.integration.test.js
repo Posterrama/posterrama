@@ -1,6 +1,7 @@
 const request = require('supertest');
 const express = require('express');
 const { errorHandler, notFoundHandler } = require('../../middleware/errorHandler');
+const { requestTracking } = require('../../middleware/request-tracking');
 const { requestLimiter } = require('../../middleware/rateLimiter');
 const { ApiError } = require('../../utils/errors');
 
@@ -37,6 +38,31 @@ describe('Error Handler Middleware', () => {
 
             request(app).get('/test').expect(500, done);
         });
+    });
+
+    it('answers with the id under which the request is logged', async () => {
+        const logger = require('../../utils/logger');
+        const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+        let id;
+        app.use(requestTracking(), (req, res, next) => {
+            id = req.id;
+            next();
+        });
+        app.get('/broken', (req, res, next) =>
+            next(Object.assign(new Error('Wrong'), { status: 400 }))
+        );
+        app.use(requestLimiter, notFoundHandler);
+        app.use(errorHandler);
+
+        const missing = await request(app).get('/api/nope').expect(404);
+        expect(missing.body.requestId).toBe(id);
+        const broken = await request(app).get('/broken').expect(400);
+        expect(broken.body.requestId).toBe(id);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('[Error Handler]'),
+            expect.objectContaining({ requestId: id })
+        );
+        warn.mockRestore();
     });
 
     describe('notFoundHandler', () => {

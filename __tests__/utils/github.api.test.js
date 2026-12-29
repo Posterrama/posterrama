@@ -85,12 +85,31 @@ describe('GitHub Service - API Methods', () => {
             jest.spyOn(GitHubService, 'makeRequest').mockRejectedValue(error);
 
             await expect(GitHubService.getLatestRelease()).rejects.toThrow('API Error');
-            expect(logger.error).toHaveBeenCalledWith(
-                'Failed to fetch latest release from GitHub',
-                {
-                    error: 'API Error',
-                }
-            );
+            expect(logger.warn).toHaveBeenCalledWith('Failed to fetch latest release from GitHub', {
+                error: 'API Error',
+            });
+        });
+
+        test('a GitHub that does not answer is not asked, or complained about, at every visit', async () => {
+            const ask = jest
+                .spyOn(GitHubService, 'makeRequest')
+                .mockRejectedValue(new Error('no answer'));
+            const now = jest.spyOn(Date, 'now').mockReturnValue(1000000);
+            for (let visit = 0; visit < 3; visit++)
+                await expect(GitHubService.checkForUpdates('1.0.0')).rejects.toThrow('no answer');
+            expect(ask).toHaveBeenCalledTimes(1);
+            // Errors of today are a notice on the home page of the admin
+            expect(logger.error).not.toHaveBeenCalled();
+            expect(logger.warn).toHaveBeenCalledTimes(1);
+
+            // The button in the admin does ask
+            await expect(GitHubService.checkForUpdates('1.0.0', { again: true })).rejects.toThrow();
+            expect(ask).toHaveBeenCalledTimes(2);
+
+            now.mockReturnValue(1000000 + 16 * 60 * 1000);
+            ask.mockResolvedValue({ tag_name: 'v2.0.0', assets: [] });
+            expect((await GitHubService.checkForUpdates('1.0.0')).hasUpdate).toBe(true);
+            now.mockRestore();
         });
 
         test('should handle cache with null values', async () => {

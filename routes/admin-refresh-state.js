@@ -193,14 +193,6 @@ module.exports = function createAdminRefreshStateRouter({
                         movieLibraryNames: s.movieLibraryNames,
                         showLibraryNames: s.showLibraryNames,
                     })),
-                    tmdbSource: config.tmdbSource
-                        ? {
-                              enabled: config.tmdbSource.enabled,
-                              genreFilter: config.tmdbSource.genreFilter,
-                              movieCount: config.tmdbSource.movieCount,
-                              showCount: config.tmdbSource.showCount,
-                          }
-                        : null,
                 },
             });
         })

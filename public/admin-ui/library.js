@@ -2,22 +2,17 @@
 import { h, fill, icon, button, toggle, loading, note, plural, dialog, poster } from './ui.js';
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
-import { mediaServer, romm, tmdb, turn } from './sources.js';
+import { mediaServer, romm, turn } from './sources.js';
 import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
 import { ownPosters, ownPostersLine } from './own-posters.js';
 import { coming } from './coming.js';
+import { otherPlayers, otherPlayersLine } from './other-players.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
     { id: 'jellyfin', title: 'Jellyfin', help: 'Also for Emby', from: ['jellyfin'] },
     { id: 'romm', title: 'RomM', help: 'Box art of your games', from: ['romm'] },
-    {
-        id: 'tmdb',
-        title: 'TMDB and streaming',
-        help: 'Popular, new, or on Netflix and others',
-        from: ['tmdb', 'streaming'],
-    },
     {
         id: 'coming',
         title: 'Coming soon',
@@ -27,24 +22,29 @@ const SOURCES = [
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
 // Not a source: these are no titles, and they do not count as such
+const PLAYERS = {
+    id: 'players',
+    title: 'Other players',
+    help: 'What plays on Kodi, or on a player that Home Assistant knows, comes on your screens too',
+};
 const BETWEEN = {
     id: 'announcements',
     title: 'Announcements',
     help: 'Your own poster once every so many titles',
 };
+const PARTS = [...SOURCES, BETWEEN, PLAYERS];
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
     ['game', 'Games'],
     ['music', 'Music'],
 ];
-const typeOf = item => (['show', 'tv'].includes(item.type) ? 'series' : item.type || 'movie');
+const typeOf = ({ type }) => (['show', 'tv'].includes(type) ? 'series' : type || 'movie');
 const sourceOf = item => {
     const from = String(item.source || item.key || '').toLowerCase();
-    return SOURCES.find(one => one.from.some(name => from.startsWith(name)))?.id || 'tmdb';
+    return SOURCES.find(one => one.from.some(name => from.startsWith(name)))?.id || 'local';
 };
 const isOn = (config, id) => {
-    if (id === 'tmdb') return !!(config.tmdbSource?.enabled || config.streamingSources?.enabled);
     if (id === 'coming') return !!config.comingSoon?.enabled;
     if (id === 'local') return !!config.localDirectory?.enabled;
     return !!(config.mediaServers || []).find(one => one.type === id)?.enabled;
@@ -176,7 +176,8 @@ export async function show(root, app, path) {
                 link.classList.toggle('off', !active);
                 return link;
             }),
-            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell')
+            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell'),
+            line(PLAYERS.id, PLAYERS.title, otherPlayersLine(config), 'link')
         );
     }
 
@@ -196,7 +197,7 @@ export async function show(root, app, path) {
     }
 
     async function open(next, force) {
-        const id = [...SOURCES, BETWEEN].some(one => one.id === next[0]) ? next[0] : 'titles';
+        const id = PARTS.some(one => one.id === next[0]) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -210,7 +211,7 @@ export async function show(root, app, path) {
         for (const link of list.querySelectorAll('a'))
             if (link.dataset.id === id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
-        const source = [...SOURCES, BETWEEN].find(one => one.id === id);
+        const source = PARTS.find(one => one.id === id);
         app.title('library', source?.title);
         const box = h('div', { class: id === 'titles' ? '' : 'side-content' });
         fill(content, loading());
@@ -218,7 +219,11 @@ export async function show(root, app, path) {
             app,
             sub: next[1],
             // A server shows other choices after saving; your files stay as you were looking at them
-            changed: ['local', BETWEEN.id].includes(id) ? read : refresh,
+            // What was changed while saving would be lost by drawing the page again.
+            changed: () =>
+                ['local', BETWEEN.id, PLAYERS.id].includes(id) || form?.ahead?.()
+                    ? read()
+                    : refresh(),
             counted: recount,
         };
         const made = await PAGES[id](box, options);
@@ -244,10 +249,10 @@ export async function show(root, app, path) {
         plex: (box, options) => mediaServer(box, 'plex', options),
         jellyfin: (box, options) => mediaServer(box, 'jellyfin', options),
         romm,
-        tmdb,
         coming,
         local,
         [BETWEEN.id]: ownPosters,
+        [PLAYERS.id]: otherPlayers,
     };
 
     /** The wall with everything that may be shown */
@@ -470,7 +475,7 @@ export async function show(root, app, path) {
 
 /** A film has a day, which is the same everywhere; an episode has a moment */
 const dateOf = date =>
-    new Date(date).toLocaleDateString(undefined, {
+    new Date(date).toLocaleDateString('en-GB', {
         dateStyle: 'long',
         ...(date.length === 10 && { timeZone: 'UTC' }),
     });
@@ -510,11 +515,16 @@ function about(item) {
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),
                         line('Length', item.runtime && `${item.runtime} minutes`),
-                        line('Rating', item.rating && `${Number(item.rating).toFixed(1)} of 10`),
+                        line('Rating', item.rating && ratingOf(Number(item.rating))),
                         line('Age', item.contentRating),
                         line('Quality', item.qualityLabel)
                     )
                 )
             ),
     });
+}
+
+/** Games have a rating out of 100 */
+function ratingOf(rating) {
+    return `${(rating > 10 ? rating / 10 : rating).toFixed(1)} of 10`;
 }

@@ -153,6 +153,22 @@ describe('playlist cache', () => {
             expect(asked).toHaveLength(done);
         });
 
+        test('and remembers since when a source fails', async () => {
+            jest.setSystemTime(1000000);
+            await start();
+            const since = () => cache.getPlaylistCache().errors.map(error => error.since);
+            expect(since()).toEqual([1000000]);
+            await wait(15);
+            expect(since()).toEqual([1000000]);
+
+            answer = { media: [{ id: 1 }], errors: [] };
+            await wait(30);
+            answer = failed;
+            jest.setSystemTime(9000000);
+            await start();
+            expect(since()).toEqual([9000000]);
+        });
+
         test('also after a refresh that failed altogether', async () => {
             answer = new Error('boom');
             await start();
@@ -214,5 +230,24 @@ describe('playlist cache', () => {
             ['refresh', true],
             ['settings', true],
         ]);
+    });
+
+    test('files that are added while the library is being read are read as well', async () => {
+        const slow = deferred();
+        let files = ['one'];
+        let reads = 0;
+        const read = async () => {
+            const found = files.map(id => ({ id }));
+            if (++reads === 1) await slow.promise;
+            return found;
+        };
+        const first = refresh(read);
+        await Promise.resolve();
+        files = ['one', 'two'];
+        const added = cache.refreshPlaylistCache({ reason: 'files' });
+        slow.resolve();
+        await Promise.all([first, added]);
+        expect(cache.getPlaylistCache().cache).toHaveLength(2);
+        expect(reads).toBe(2);
     });
 });

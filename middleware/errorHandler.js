@@ -105,7 +105,7 @@ function findSimilarEndpoints(requestedPath) {
 
 // Centralized error handler middleware
 function error(err, req, res, _next) {
-    const requestId = req.requestId || res.locals.requestId || 'unknown';
+    const requestId = req.id || req.requestId || res.locals.requestId || 'unknown';
     const isProduction = process.env.NODE_ENV === 'production';
     const timestamp = new Date().toISOString();
 
@@ -132,7 +132,7 @@ function error(err, req, res, _next) {
         /sessions\//.test(String(err && err.message));
 
     // Log the error with appropriate severity
-    const logPayload = { stack: err.stack, timestamp };
+    const logPayload = { requestId, stack: err.stack, timestamp };
     if (isSessionENOENT) {
         // Benign/ephemeral in file-session-store.
         // For SSE streams, this can otherwise become very noisy due to automatic reconnects.
@@ -207,7 +207,7 @@ function error(err, req, res, _next) {
 
 // 404 handler for unmatched routes
 function notFoundHandler(req, res, _next) {
-    const requestId = req.requestId || res.locals.requestId || 'unknown';
+    const requestId = req.id || req.requestId || res.locals.requestId || 'unknown';
     const timestamp = new Date().toISOString();
     const method = req.method;
     const requested = req.path;

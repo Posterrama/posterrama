@@ -2,6 +2,7 @@
  * MQTT in the admin: the state of the connection, trying a broker and a dashboard for Home Assistant
  */
 
+const { connectionProblem } = require('../lib/connection-problem');
 const express = require('express');
 const logger = require('../utils/logger');
 
@@ -44,15 +45,11 @@ module.exports = function createAdminMqttRouter({
      *                 items:
      *                   type: string
      *                 description: Array of device IDs to include
-     *               includeSystemOverview:
-     *                 type: boolean
-     *                 default: true
-     *               includeQuickActions:
-     *                 type: boolean
-     *                 default: true
-     *               includeMobileView:
-     *                 type: boolean
-     *                 default: false
+     *               style:
+     *                 type: string
+     *                 enum: [posters, controls]
+     *                 default: posters
+     *                 description: Posters with a cinema ticket, or a plain list with every control
      *     responses:
      *       200:
      *         description: Dashboard YAML generated successfully
@@ -219,10 +216,7 @@ module.exports = function createAdminMqttRouter({
                 (saved.username || null) === username;
             const password =
                 String(broker.password || (isSavedBroker && saved.password) || '') || null;
-            let passwordEnvVar =
-                broker.passwordEnvVar != null && String(broker.passwordEnvVar).trim()
-                    ? String(broker.passwordEnvVar).trim()
-                    : null;
+            let passwordEnvVar = null;
 
             if (!hostInput) {
                 return res.status(400).json({
@@ -268,9 +262,9 @@ module.exports = function createAdminMqttRouter({
             }
 
             // If no password was provided, allow using an env var (common setups store secrets in .env)
-            // Prefer explicitly provided passwordEnvVar; otherwise, if the requested broker matches
-            // the currently-configured broker, use its configured passwordEnvVar.
-            if (!password && !passwordEnvVar) {
+            // Only the configured one, and only for the configured broker: a name in the request
+            // could send any secret of this server to any address.
+            if (!password) {
                 try {
                     const cfgMqtt = config?.mqtt;
                     const cfgBroker =
@@ -292,10 +286,10 @@ module.exports = function createAdminMqttRouter({
                 }
             }
 
-            // Infer mqtts when not explicit and using the standard TLS port
-            if (!scheme && port === 8883) {
-                scheme = 'mqtts';
-            }
+            // The same as for the connection itself: the setting, or the standard TLS port. The
+            // admin page has no field for it, so for the stored broker the stored setting counts.
+            const tls = broker.tls ?? (isSavedBroker && saved.tls);
+            if (tls || (!scheme && port === 8883)) scheme = 'mqtts';
 
             const brokerUrl = `${scheme || 'mqtt'}://${host}:${port}`;
 
@@ -351,6 +345,15 @@ module.exports = function createAdminMqttRouter({
                 });
             }
 
+            // A login that is refused has a number instead of a code: 4 or 5, in MQTT 5 134 or 135
+            const problem = err => {
+                const text = connectionProblem(
+                    [4, 5, 134, 135].includes(err?.code) ? { status: 401 } : err,
+                    { name: 'the broker', secret: 'user name or password', address: host, port }
+                );
+                return text[0].toUpperCase() + text.slice(1);
+            };
+
             const finish = (ok, message, extra = {}) => {
                 if (finished) return;
                 finished = true;
@@ -373,7 +376,7 @@ module.exports = function createAdminMqttRouter({
             };
 
             const timer = setTimeout(() => {
-                finish(false, 'MQTT connection timeout');
+                finish(false, problem({ code: 'ETIMEDOUT' }));
             }, timeoutMs);
 
             client.on('connect', () => {
@@ -383,7 +386,7 @@ module.exports = function createAdminMqttRouter({
 
             client.on('error', err => {
                 clearTimeout(timer);
-                finish(false, err?.message || 'MQTT connection failed');
+                finish(false, problem(err));
             });
         })
     );

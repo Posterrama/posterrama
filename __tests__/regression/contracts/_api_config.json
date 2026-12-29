@@ -9,9 +9,6 @@
     "plex": {
       "server": "string",
       "token": "boolean"
-    },
-    "tmdb": {
-      "enabled": "boolean"
     }
   },
   "timestamp": "2025-10-06T18:39:42.338Z",

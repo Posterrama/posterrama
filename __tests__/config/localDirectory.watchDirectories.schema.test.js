@@ -21,9 +21,6 @@ describe('config.schema: localDirectory.watchDirectories', () => {
                 if (!server.port) server.port = 32400;
             });
         }
-        if (cfg.tmdbSource) {
-            cfg.tmdbSource.enabled = false;
-        }
 
         cfg.localDirectory = cfg.localDirectory || {};
         cfg.localDirectory.enabled = true;

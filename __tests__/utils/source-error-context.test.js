@@ -108,7 +108,7 @@ describe('source-error-context', () => {
                 url: 'https://api.example.com/data?api_key=secret123',
             };
             const context = createSourceErrorContext({
-                source: 'tmdb:main',
+                source: 'radarr:main',
                 operation: 'cachedApiRequest',
                 error,
                 metadata,
@@ -205,7 +205,7 @@ describe('source-error-context', () => {
         it('should work without metadata', () => {
             const error = new Error('Test error');
             logSourceError(mockLogger, {
-                source: 'tmdb:main',
+                source: 'radarr:main',
                 operation: 'loadGenres',
                 error,
             });
@@ -238,7 +238,7 @@ describe('source-error-context', () => {
             const originalError = new Error('Original error');
             const metadata = { count: 50, type: 'movie' };
             const enhanced = createEnhancedError({
-                source: 'tmdb:main',
+                source: 'radarr:main',
                 operation: 'fetchMedia',
                 originalError,
                 metadata,

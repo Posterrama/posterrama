@@ -180,10 +180,6 @@ const ASSET_VERSION = pkg.version || '3.0.0';
 
 // --- Fixed hardcoded limits (not user-configurable) ---
 const FIXED_LIMITS = Object.freeze({
-    TMDB_MOVIES: 100,
-    TMDB_TV: 50,
-    STREAMING_MOVIES_PER_PROVIDER: 10,
-    STREAMING_TV_PER_PROVIDER: 10,
     TOTAL_CAP: 5000, // Max total items in final playlist (increased for large game collections)
 });
 
@@ -217,9 +213,9 @@ const ratingCache = require('./utils/rating-cache.js');
 // Device management bypass (IP allow list)
 const { deviceBypassMiddleware } = require('./middleware/deviceBypass');
 
-// Use environment configuration with fallback to config.json
+// Without SERVER_PORT the port in config.json counts
 // @ts-ignore - Config.serverPort exists at runtime
-const port = env.server.port || config.serverPort || 4000;
+const port = Number(process.env.SERVER_PORT) || config.serverPort || 4000;
 const isDebug = env.server.debug;
 
 // Wrapper for isAuthenticated that passes isDebug
@@ -532,7 +528,6 @@ const adminConfigRouter = createAdminConfigRouter({
     config,
     logger,
     isDebug,
-    FIXED_LIMITS,
     cacheDiskManager,
     readConfig,
     readEnvFile,
@@ -554,6 +549,8 @@ const adminConfigRouter = createAdminConfigRouter({
     createJellyfinClient,
     getOwnPorts: () =>
         runningServers.map(one => /** @type {any} */ (one.address())?.port).filter(Boolean),
+    // Made further down
+    broadcastAdminEvent: (event, payload) => broadcastAdminEvent(event, payload),
     serverIPAddress,
     port,
 });
@@ -686,7 +683,7 @@ async function getPlaylistMediaWrapper({ onlyFailed = false } = {}) {
 
 /**
  * Wrapper for refreshPlaylistCache that injects dependencies.
- * @param {{reason?: 'refresh'|'settings'|'manual'|'retry'}} [options]
+ * @param {{reason?: 'refresh'|'settings'|'files'|'manual'|'retry'}} [options]
  */
 async function refreshPlaylistCache({ reason = 'refresh' } = {}) {
     return refreshPlaylistCacheCore({
@@ -826,6 +823,8 @@ app.use(
     })
 );
 
+app.use(require('./routes/trailer')({ config, logger, getPlexClient }));
+
 // QR code generation route (modularized)
 const createQRRouter = require('./routes/qr');
 app.use('/', createQRRouter({ isAuthenticated }));
@@ -836,6 +835,7 @@ const adminObservable = createAdminObservableRouter({
     isAuthenticated,
     asyncHandler,
     logger,
+    writeEnvFile,
     broadcastAdminEvent: null, // Will be set after initialization
     sseDbg,
 });
@@ -916,7 +916,6 @@ app.use('/', localDirectoryRouter);
 // ADMIN API ENDPOINTS
 // ============================================================================
 
-app.use(require('./routes/admin-tmdb')({ isAuthenticated, asyncHandler, isDebug, readConfig }));
 app.use(
     require('./routes/admin-password')({
         isAuthenticated,
@@ -994,13 +993,33 @@ app.use(
         deviceStore,
         profilesStore,
         getPoller: source =>
-            source === 'plex'
-                ? global.__posterramaSessionsPoller
-                : global.__posterramaJellyfinSessionsPoller,
+            ({
+                plex: global.__posterramaSessionsPoller,
+                jellyfin: global.__posterramaJellyfinSessionsPoller,
+                players: global.__posterramaPlayerSessions,
+            })[source],
     })
 );
 
-app.use(require('./routes/plex-users')({ config, isAuthenticated, asyncHandler, getPlexClient }));
+app.use(
+    require('./routes/plex-users')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getPlexClient,
+        getJellyfinClient,
+    })
+);
+
+app.use(
+    require('./routes/players')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getPlexClient,
+        getJellyfinClient,
+    })
+);
 
 app.use(
     require('./routes/admin-debug')({ isAuthenticated, asyncHandler, isDebug, getPlaylistCache })
@@ -1083,6 +1102,8 @@ if (require.main === module) {
                     );
                 } else {
                     await localDirectorySource.createDirectoryStructure();
+                    // Files that are put in the folder by hand show up by themselves
+                    await localDirectorySource.startFileWatcher();
                     logger.info('Local media directory structure ensured on startup', {
                         rootPath: localDirectorySource.rootPath,
                     });
@@ -1104,6 +1125,15 @@ if (require.main === module) {
             } catch (e) {
                 logger.warn('Failed to initialize config backup scheduler:', e?.message || e);
             }
+
+            // Files that updates up to version 4.9.0 left writable for every user
+            require('./utils/updater')
+                .repairPermissions()
+                .catch(error =>
+                    logger.warn('Permissions of the app files not repaired', {
+                        error: error.message,
+                    })
+                );
 
             // Set up automatic cache cleanup - use configurable interval
             // @ts-ignore - Config.cache exists at runtime
@@ -1128,7 +1158,9 @@ if (require.main === module) {
                         });
                     }
                 }, cacheCleanupInterval);
-                logger.debug('Automatic cache cleanup scheduled every 30 minutes.');
+                logger.debug(
+                    `Automatic cache cleanup scheduled every ${cleanupIntervalMinutes} minutes.`
+                );
             }
 
             // Initialize WebSocket hub once server is listening
@@ -1170,10 +1202,15 @@ if (require.main === module) {
             }
         })();
 
-        startSessionPollers({ config, getPlexClient, getJellyfinClient });
+        startSessionPollers({
+            config,
+            getPlexClient,
+            getJellyfinClient,
+            getTitles: () => getPlaylistCache().cache,
+        });
 
         // Start sync-tick broadcaster even if initial fetch failed
-        startSyncTicker({ config });
+        startSyncTicker({ config, profilesStore });
     });
 
     // Note: The rest of the startup logic (intervals, cleanup) will be moved inside the app.listen callback
@@ -1198,9 +1235,11 @@ if (!__isJestRun && require.main === module) {
         stop: [
             () => global.__posterramaSessionsPoller?.stop(),
             () => global.__posterramaJellyfinSessionsPoller?.stop(),
+            () => global.__posterramaPlayerSessions?.stop(),
             () => clearInterval(global.__posterramaSyncTicker),
             stopRefreshRetries,
             clearPlaylistRefreshInterval,
+            () => localDirectorySource?.stopFileWatcher(),
         ],
         flush: [
             () => deviceStore.flush?.(),

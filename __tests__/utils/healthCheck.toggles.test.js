@@ -30,8 +30,6 @@ describe('healthCheck performHealthChecks env toggles', () => {
         process.env.DASHBOARD_INCLUDE_UPDATE_CHECK = 'false';
         process.env.DASHBOARD_INCLUDE_DEVICE_SLA = 'false';
         process.env.DASHBOARD_INCLUDE_JELLYFIN = 'false';
-        process.env.DASHBOARD_INCLUDE_TMDB = 'false';
-        //
 
         const hc = loadHealthCheck();
         // Speed up cache and ensure fresh results
@@ -47,17 +45,14 @@ describe('healthCheck performHealthChecks env toggles', () => {
         // Optional checks not present
         expect(names).not.toEqual(expect.arrayContaining(['device_sla']));
         expect(names).not.toEqual(expect.arrayContaining(['jellyfin_connectivity']));
-        expect(names).not.toEqual(expect.arrayContaining(['tmdb_connectivity']));
         //
         expect(names).not.toEqual(expect.arrayContaining(['update_available']));
     });
 
-    test('enables TMDB and Update when toggles true', async () => {
+    test('enables Update when toggles true', async () => {
         process.env.DASHBOARD_INCLUDE_PERF_CHECK = 'false';
         process.env.DASHBOARD_INCLUDE_DEVICE_SLA = 'false';
         process.env.DASHBOARD_INCLUDE_JELLYFIN = 'false';
-        process.env.DASHBOARD_INCLUDE_TMDB = 'true';
-        //
         process.env.DASHBOARD_INCLUDE_UPDATE_CHECK = 'true';
 
         const hc = loadHealthCheck();
@@ -65,11 +60,6 @@ describe('healthCheck performHealthChecks env toggles', () => {
         hc.__resetCache();
 
         // Mock networked checks to avoid real calls and to be deterministic
-        jest.spyOn(hc, 'checkTMDBConnectivity').mockResolvedValue({
-            name: 'tmdb_connectivity',
-            status: 'ok',
-            message: 'TMDB reachable',
-        });
         //
         jest.spyOn(hc, 'checkUpdateAvailability').mockResolvedValue({
             name: 'update_available',
@@ -98,7 +88,6 @@ describe('healthCheck performHealthChecks env toggles', () => {
                 'filesystem',
                 'cache',
                 'plex_connectivity',
-                'tmdb_connectivity',
                 //
                 'update_available',
             ])

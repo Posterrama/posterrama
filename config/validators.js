@@ -43,6 +43,9 @@ const schemas = {
             daysAhead: Joi.number().integer().min(1).max(365),
             maxItems: Joi.number().integer().min(1).max(100),
         }).unknown(),
+        players: Joi.object({
+            kodi: Joi.object({ port: Joi.number().integer().min(1).max(65535) }).unknown(),
+        }).unknown(),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean(),
             durationSeconds: Joi.number().integer().min(5).max(60),

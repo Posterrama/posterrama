@@ -381,7 +381,8 @@ module.exports = function createConfigBackupsRouter({
      *         content:
      *           application/json:
      *             schema:
-     *               $ref: '#/components/schemas/BackupScheduleResponse'
+     *               $ref: '#/components/schemas/BackupSchedule'
+     *             example: { enabled: true, time: '03:30', retention: 5, retentionDays: 0 }
      */
     // @ts-ignore - Express router overload issue with async handler
     router.get('/api/admin/config-backups/schedule', isAuthenticated, async (req, res) => {
@@ -431,6 +432,16 @@ module.exports = function createConfigBackupsRouter({
      *                 maximum: 365
      *                 description: Delete backups older than this many days (0 = disabled)
      *                 example: 30
+     *     responses:
+     *       200:
+     *         description: The schedule as it is stored now
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/BackupSchedule'
+     *             example: { enabled: true, time: '03:30', retention: 5, retentionDays: 0 }
+     *       400:
+     *         description: A value that cannot be used
      */
     // @ts-ignore - Express router overload issue with async handler
     router.post('/api/admin/config-backups/schedule', isAuthenticated, async (req, res) => {
@@ -459,8 +470,8 @@ module.exports = function createConfigBackupsRouter({
             /* ignore missing/invalid timer */
         }
         const parseTime = t => {
-            const m = String(t || '02:30').match(/^(\d{1,2}):(\d{2})$/);
-            const hh = Math.max(0, Math.min(23, Number(m?.[1] || 2)));
+            const m = String(t || '03:30').match(/^(\d{1,2}):(\d{2})$/);
+            const hh = Math.max(0, Math.min(23, Number(m?.[1] || 3)));
             const mm = Math.max(0, Math.min(59, Number(m?.[2] || 30)));
             return { hh, mm };
         };

@@ -1,5 +1,5 @@
 // "Good to know": what deserves attention, newest state first. Nothing here is a surprise popup.
-import { get, on, plain } from './api.js';
+import { get, on } from './api.js';
 import { ago, plural } from './ui.js';
 
 const KEY = 'posterrama:seen-notices';
@@ -26,12 +26,29 @@ export function dismiss(id) {
     tell();
 }
 
+function forget(which) {
+    const all = hidden();
+    const gone = Object.keys(all).filter(id => which.test(id));
+    if (!gone.length) return;
+    for (const id of gone) delete all[id];
+    localStorage.setItem(KEY, JSON.stringify(all));
+}
+
 export const NAMES = {
     plex: 'Plex',
     jellyfin: 'Jellyfin',
-    tmdb: 'TMDB',
     romm: 'RomM',
     local: 'Your own files',
+};
+
+/** Where a source that can fail is set up, and what it is called there */
+const FAILING = {
+    plex: ['plex', NAMES.plex],
+    jellyfin: ['jellyfin', NAMES.jellyfin],
+    romm: ['romm', NAMES.romm],
+    radarr: ['coming', 'Radarr'],
+    sonarr: ['coming', 'Sonarr'],
+    local: ['local', NAMES.local],
 };
 
 let update; // asked once per visit: it is a question to GitHub
@@ -39,15 +56,26 @@ const askUpdate = () => (update ||= get('/api/admin/update-check').catch(() => (
 
 /** All notices: { id, kind, title, text, open (page), label, keep } */
 export async function notices() {
-    const [version, sources, devices, log, status, config] = await Promise.all([
+    const [version, sources, reading, devices, log, status, config, installed] = await Promise.all([
         askUpdate(),
         get('/api/admin/source-status').catch(() => ({})),
+        get('/api/admin/refresh-media').catch(() => ({})),
         get('/api/devices').catch(() => []),
         get('/api/admin/logs?level=error&limit=60').catch(() => ({})),
         get('/api/admin/status').catch(() => ({})),
         get('/get-config').catch(() => ({})),
+        get('/api/admin/update/status').catch(() => ({})),
     ]);
     const list = [];
+    if (installed?.restartNeeded)
+        list.push({
+            id: `restart-${installed.startTime}`,
+            kind: 'warn',
+            title: 'Restart Posterrama',
+            text: installed.message,
+            open: 'system/updates',
+            label: 'Have a look',
+        });
     if (version?.hasUpdate)
         list.push({
             id: `update-${version.latestVersion}`,
@@ -68,16 +96,33 @@ export async function notices() {
                 open: `library/${type}`,
                 label: `Set up ${NAMES[type]}`,
             });
-        else if (one.lastError || one.error)
-            list.push({
-                id: `source-${type}-${one.lastErrorMs || one.lastError || one.error}`,
-                kind: 'bad',
-                title: `${NAMES[type]} does not answer`,
-                text: plain(String(one.lastError?.message || one.lastError || one.error)),
-                open: `library/${type}`,
-                label: `Check ${NAMES[type]}`,
-            });
     }
+    const failures = new Map();
+    for (const { source, type, since } of reading?.failures || []) {
+        const [page, what] = FAILING[type] || [];
+        // Not set up yet is a notice of its own
+        if (sources?.[page]?.configured === false) continue;
+        const key = `${type}-${source}`;
+        const earlier = failures.get(key)?.since ?? Infinity;
+        failures.set(key, {
+            page,
+            what,
+            name: page === 'local' || !what || what === source ? '' : source,
+            since: Math.min(since, earlier),
+        });
+    }
+    for (const [key, { page, what, name, since }] of failures)
+        list.push({
+            id: `source-${key}-${since}`,
+            kind: 'bad',
+            title:
+                what && page !== 'local'
+                    ? `${what} does not answer`
+                    : `${what || 'The library'} cannot be read`,
+            text: `${name ? `“${name}” cannot be read. ` : ''}The titles it had stay, and Posterrama keeps trying.`,
+            open: page ? `library/${page}` : 'library',
+            label: what ? `Check ${what}` : 'Open the library',
+        });
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);
         if (screen.wsConnected || !seen || screen.status !== 'offline') continue;
@@ -91,6 +136,8 @@ export async function notices() {
             label: 'Show screen',
         });
     }
+    // Enough room again: the next time the disk fills up is a new notice
+    if (status?.disk?.status === 'success') forget(/^disk-/);
     const recovery = status?.configRecovery;
     if (recovery)
         list.push({
@@ -103,7 +150,7 @@ export async function notices() {
         });
     if (status?.disk?.status === 'error' || status?.disk?.status === 'warning')
         list.push({
-            id: `disk-${status.disk.available}`,
+            id: `disk-${status.disk.status}`,
             kind: 'warn',
             title: 'The disk is almost full',
             text: `${status.disk.available}. Posterrama keeps copies of posters to be fast; you can clean them up.`,
@@ -120,7 +167,9 @@ export async function notices() {
             ({ at, text }) =>
                 text &&
                 Date.now() - at < DAY &&
-                !/^(Request completed|\[Error Handler\])/.test(text)
+                !/^(Request completed|\[Error Handler\])/.test(text) &&
+                // Has a notice of its own
+                !(recovery && text.startsWith('[Config] config.json was damaged'))
         )
         .sort((a, b) => b.at - a.at);
     if (wrong.length) {

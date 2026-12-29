@@ -221,15 +221,16 @@ describe('RommSource', () => {
                         name: 'Game 2',
                         platform_slug: 'n64',
                         platform_name: 'Nintendo 64',
+                        path_cover_large: '/assets/2.png',
                     },
                 ],
             });
 
-            const result = await rommSource.fetchMedia(['n64'], 'game', 10);
+            // One of the two has no box art, so there is nothing to show of it
+            const result = await rommSource.fetchMedia(['n64'], 'game', 1);
 
             expect(mockClient.getRoms).toHaveBeenCalled();
-            expect(result.length).toBeGreaterThan(0);
-            expect(result[0].title).toBe('Game 1');
+            expect(result.map(game => game.title)).toEqual(['Game 2']);
         });
 
         it('should handle pagination', async () => {
@@ -238,6 +239,7 @@ describe('RommSource', () => {
                     items: new Array(500).fill(null).map((_, i) => ({
                         id: i + 1,
                         name: `Game ${i + 1}`,
+                        path_cover_large: '/assets/a.png',
                         platform_slug: 'n64',
                         platform_name: 'Nintendo 64',
                     })),
@@ -246,6 +248,7 @@ describe('RommSource', () => {
                     items: new Array(100).fill(null).map((_, i) => ({
                         id: i + 501,
                         name: `Game ${i + 501}`,
+                        path_cover_large: '/assets/a.png',
                         platform_slug: 'n64',
                         platform_name: 'Nintendo 64',
                     })),

@@ -1,8 +1,9 @@
 /**
  * Centralized Environment Variable Configuration
  *
- * This module provides a single source of truth for all environment variables
- * used throughout the application. It includes:
+ * This module reads the environment variables that several parts of the application
+ * share. Others are read where they are used; config.example.env lists what can be set.
+ * It includes:
  * - Type coercion (strings to booleans, numbers)
  * - Default values
  * - Validation
@@ -12,7 +13,6 @@
  * - Consistent access patterns across the codebase
  * - Easier testing (mock this module instead of process.env)
  * - Type safety and validation
- * - Clear documentation of all env vars
  *
  * @module config/environment
  */
@@ -145,87 +145,12 @@ const auth = {
 };
 
 // =============================================================================
-// PLEX CONFIGURATION
-// =============================================================================
-
-const plex = {
-    /** Plex hostname */
-    hostname: getString('PLEX_HOSTNAME'),
-
-    /** Plex port */
-    port: getNumber('PLEX_PORT', 32400),
-
-    /** Plex token */
-    token: getTrimmed('PLEX_TOKEN'),
-
-    /** Preview page size for admin filters */
-    previewPageSize: getNumber('PLEX_PREVIEW_PAGE_SIZE', 200),
-
-    /** Test log level (info, debug, warn) */
-    testLogLevel: getString('PLEX_TEST_LOG_LEVEL', 'debug').toLowerCase(),
-
-    /** Slow request warning threshold (ms) */
-    slowWarnMs: getNumber('PLEX_SLOW_WARN_MS', 3000),
-};
-
-// =============================================================================
 // JELLYFIN CONFIGURATION
 // =============================================================================
 
 const jellyfin = {
-    /** Jellyfin hostname */
-    hostname: getString('JELLYFIN_HOSTNAME'),
-
-    /** Jellyfin port */
-    port: getNumber('JELLYFIN_PORT', 8096),
-
-    /** Jellyfin API token */
-    token: getTrimmed('JELLYFIN_TOKEN'),
-
     /** Allow insecure HTTPS (self-signed certificates) */
     insecureHttps: getBoolean('JELLYFIN_INSECURE_HTTPS'),
-
-    /** Preview page size for admin filters */
-    previewPageSize: getNumber('JF_PREVIEW_PAGE_SIZE', 1000),
-
-    /** Enable HTTP client debug logging */
-    httpDebug: getBoolean('JELLYFIN_HTTP_DEBUG'),
-
-    /** Enable Jellyfin debug logging */
-    debug: getBoolean('DEBUG_JELLYFIN'),
-
-    /** Enable retry logging */
-    retryLogs: getBoolean('JELLYFIN_RETRY_LOGS'),
-
-    /** Test log level (info, debug, warn) */
-    testLogLevel: getString('JELLYFIN_TEST_LOG_LEVEL', 'debug').toLowerCase(),
-
-    /** Slow request warning threshold (ms) */
-    slowWarnMs: getNumber('JELLYFIN_SLOW_WARN_MS', 3000),
-};
-
-// =============================================================================
-// ROMM CONFIGURATION
-// =============================================================================
-
-const romm = {
-    /** ROMM hostname */
-    hostname: getString('ROMM_HOSTNAME'),
-
-    /** ROMM port */
-    port: getNumber('ROMM_PORT', 8080),
-
-    /** ROMM username */
-    username: getString('ROMM_USERNAME'),
-
-    /** ROMM password */
-    password: getString('ROMM_PASSWORD'),
-
-    /** Enable HTTP client debug logging */
-    httpDebug: getBoolean('ROMM_HTTP_DEBUG'),
-
-    /** Enable ROMM debug logging */
-    debug: getBoolean('DEBUG_ROMM'),
 };
 
 // =============================================================================
@@ -233,43 +158,8 @@ const romm = {
 // =============================================================================
 
 const logging = {
-    /** Log level (error, warn, info, debug) */
-    logLevel: getString('LOG_LEVEL', 'info'),
-
-    /** API request log level */
-    apiRequestLogLevel: getString('API_REQUEST_LOG_LEVEL', 'debug'),
-
-    /** API request log sampling rate (0-1) */
-    apiRequestLogSample: getNumber('API_REQUEST_LOG_SAMPLE', 0),
-
-    /** Silent mode for tests */
-    testSilent: getBoolean('TEST_SILENT'),
-
-    /** Print auth debug messages */
-
-    /** Enable device SSE debugging */
-    debugDeviceSSE: getBoolean('DEBUG_DEVICE_SSE'),
-
     /** Enable performance tracing for admin endpoints */
     perfTraceAdmin: getBoolean('PERF_TRACE_ADMIN'),
-
-    /** Enable CI mode */
-    ci: getBoolean('CI'),
-
-    /** Enable test debugging */
-    debugTests: getBoolean('DEBUG_TESTS'),
-};
-
-// =============================================================================
-// FEATURE FLAGS
-// =============================================================================
-
-const features = {
-    /** Enable device management features */
-    deviceManagement: true,
-
-    /** Device store path */
-    devicesStorePath: getString('DEVICES_STORE_PATH', 'devices.json'),
 };
 
 // =============================================================================
@@ -309,11 +199,8 @@ const pm2 = {
 const env = {
     server,
     auth,
-    plex,
     jellyfin,
-    romm,
     logging,
-    features,
     performance,
     pm2,
 
@@ -362,17 +249,8 @@ const env = {
                 has2FA: auth.has2FA(),
                 hasApiToken: auth.hasApiToken(),
             },
-            plex: {
-                configured: !!(plex.hostname && plex.token),
-                hostname: plex.hostname || '(not set)',
-            },
             jellyfin: {
-                configured: !!(jellyfin.hostname && jellyfin.token),
-                hostname: jellyfin.hostname || '(not set)',
                 insecureHttps: jellyfin.insecureHttps,
-            },
-            features: {
-                deviceManagement: features.deviceManagement,
             },
             pm2: {
                 enabled: pm2.isEnabled(),

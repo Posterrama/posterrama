@@ -34,9 +34,6 @@ describe('config/index.js getters', () => {
                 port: server.port || 32400,
             }));
         }
-        if (testConfig.tmdbSource) {
-            testConfig.tmdbSource.enabled = false;
-        }
         fs.writeFileSync(configPath, JSON.stringify(testConfig, null, 2));
     });
 

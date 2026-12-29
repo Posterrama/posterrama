@@ -46,6 +46,24 @@ describe('deviceStore data safety', () => {
         expect(ids(onDisk())).toEqual(['target', 'other']);
     });
 
+    test('tells Home Assistant about devices that were merged into another one', async () => {
+        const store = load([device('src'), device('target'), device('twin', { installId: 'I' })]);
+        const events = [];
+        for (const name of ['deleted', 'patched']) {
+            store.deviceEvents.on(`device:${name}`, d => events.push(`${name} ${d.id}`));
+        }
+        store.queueCommand('src', { type: 'core.mgmt.reload' });
+
+        const result = await store.mergeDevices('target', ['src', 'gone']);
+        expect(events).toEqual(['deleted src', 'patched target']);
+        expect(Object.keys(result).sort()).toEqual(['merged', 'ok', 'removedIds', 'target']);
+        expect(store.popCommands('src')).toEqual([]);
+
+        // The same browser under another id
+        await store.updateHeartbeat('target', { installId: 'I' });
+        expect(events.at(-1)).toBe('deleted twin');
+    });
+
     test('updateHeartbeat updates the right device after pruning a duplicate', async () => {
         const store = load([
             device('dup', { installId: 'I' }),

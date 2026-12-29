@@ -6,6 +6,8 @@ const { auditLog } = require('./auditLogger');
 const { FILE_MODE, restrictFile } = require('./privateFiles');
 const fileLocks = require('./fileLocks');
 
+// Only for tests: another folder for the files that are copied and for the copies. It does not move
+// the backups of an installation; for a folder of their own see config/paths.js.
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
     : DATA_DIR;
@@ -33,8 +35,7 @@ async function ensureDir(dir) {
     }
 }
 
-function nowId() {
-    const d = new Date();
+function nowId(d = new Date()) {
     const pad = n => String(n).padStart(2, '0');
     const id = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
     return id;
@@ -214,6 +215,33 @@ async function assertUsableConfig(file) {
     }
 }
 
+// The safety copy that was made last. The admin puts a backup back file by file, and what those
+// files replace belongs together in one folder.
+let lastSafety = { dir: '', backupId: '', at: 0 };
+
+/** Folder for a safety copy of a file. Never one that holds that file already. */
+async function safetyCopyDir(backupId, fileName) {
+    const now = Date.now();
+    const sameAction =
+        lastSafety.backupId === String(backupId) && Math.abs(now - lastSafety.at) < 60 * 1000;
+    if (
+        sameAction &&
+        (await statIfExists(lastSafety.dir)) &&
+        !(await statIfExists(path.join(lastSafety.dir, fileName)))
+    ) {
+        return lastSafety.dir;
+    }
+    let dir;
+    let at = now;
+    do {
+        dir = path.join(BACKUP_DIR, `${nowId(new Date(at))}-pre-restore`);
+        at += 1000;
+    } while (await statIfExists(dir));
+    await ensureDir(dir);
+    lastSafety = { dir, backupId: String(backupId), at: now };
+    return dir;
+}
+
 async function restoreFile(backupId, fileName, auditContext) {
     const lock = { 'config.json': fileLocks.configFile, '.env': fileLocks.envFile }[fileName];
     const restore = () => restoreFileNow(backupId, fileName, auditContext);
@@ -234,9 +262,8 @@ async function restoreFileNow(backupId, fileName, auditContext) {
     // Make an implicit safety copy of current file if exists
     const curSt = await statIfExists(dst);
     if (curSt && curSt.isFile()) {
-        const safedir = path.join(BACKUP_DIR, `${backupId}-pre-restore`);
-        await ensureDir(safedir);
         try {
+            const safedir = await safetyCopyDir(backupId, fileName);
             await fsp.copyFile(dst, path.join(safedir, fileName));
             await restrictFile(path.join(safedir, fileName));
         } catch (_) {
@@ -307,12 +334,12 @@ async function readScheduleConfig() {
         const backups = config.backups || {};
         return {
             enabled: backups.enabled !== false,
-            time: backups.time || '02:30',
+            time: backups.time || '03:30',
             retention: Number.isFinite(backups.retention) ? backups.retention : 5,
             retentionDays: Number.isFinite(backups.retentionDays) ? backups.retentionDays : 0,
         };
     } catch (_) {
-        return { enabled: true, time: '02:30', retention: 5, retentionDays: 0 };
+        return { enabled: true, time: '03:30', retention: 5, retentionDays: 0 };
     }
 }
 
@@ -331,7 +358,7 @@ async function writeScheduleConfigNow(cfg) {
     }
     const backupConfig = {
         enabled: cfg && cfg.enabled !== false,
-        time: (cfg && cfg.time) || '02:30',
+        time: (cfg && cfg.time) || '03:30',
         retention: Math.max(
             1,
             Math.min(60, Number(cfg && cfg.retention != null ? cfg.retention : 5))

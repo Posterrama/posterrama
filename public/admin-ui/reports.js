@@ -47,7 +47,7 @@ export async function logs(box) {
     let source;
     let again;
     let ended = false;
-    const status = h('span', { class: 'soft', role: 'status' });
+    const status = h('span', { class: 'soft', role: 'status', style: { 'align-self': 'center' } });
     const list = h('div', { class: 'loglist', role: 'log', 'aria-label': 'Log', tabindex: '0' });
     const fits = line => {
         const kind = kindOf(line.level);
@@ -223,8 +223,8 @@ export async function logs(box) {
                         : [...WRITES, [currentLevel, currentLevel]],
                     currentLevel,
                     async next => {
-                        await post('/api/admin/logs/level', { level: next });
-                        toast('Saved');
+                        const done = await post('/api/admin/logs/level', { level: next });
+                        toast(done?.stored === false ? 'Until Posterrama restarts' : 'Saved');
                     },
                     { 'aria-label': 'What Posterrama writes down' }
                 )
@@ -371,7 +371,7 @@ const niceTop = value => {
 
 export async function performance(box) {
     let sort = 'count';
-    const now = h('dl', { class: 'facts' });
+    const now = h('dl', { class: 'facts even' });
     const charts = h('div', { class: 'charts' });
     const table = h('div', { class: 'scroll-x' });
     let data;
@@ -544,7 +544,7 @@ export async function pictures(box) {
                                         { class: 'soft' },
                                         `Stored: ${ago(file.mtime).toLowerCase()}`
                                     ),
-                                    h('p', { class: 'soft small mono' }, file.filename),
+                                    h('p', { class: 'soft small mono file' }, file.filename),
                                 ],
                             }),
                     },
@@ -579,6 +579,7 @@ export async function pictures(box) {
                 onClick: async () => {
                     fill(about, loading());
                     const { analysis } = await get('/api/admin/cache/analyze');
+                    const sizes = SIZES.filter(([id]) => analysis.qualityTiers[id]?.count);
                     fill(
                         about,
                         note(
@@ -588,22 +589,22 @@ export async function pictures(box) {
                                 h(
                                     'p',
                                     {},
-                                    'A poster is stored in every size a screen asks for, so a tablet does not have to load the picture of a large TV. These are now stored:'
+                                    'A poster is stored in every size a screen asks for, so a tablet does not have to load the picture of a large TV.' +
+                                        (sizes.length ? ' These are now stored:' : '')
                                 ),
-                                h(
-                                    'dl',
-                                    { class: 'pairs' },
-                                    SIZES.filter(([id]) => analysis.qualityTiers[id]?.count).map(
-                                        ([id, name]) => [
+                                sizes.length > 0 &&
+                                    h(
+                                        'dl',
+                                        { class: 'pairs' },
+                                        sizes.map(([id, name]) => [
                                             h('dt', {}, name),
                                             h(
                                                 'dd',
                                                 {},
                                                 `${plural(analysis.qualityTiers[id].count, 'picture')}, ${bytes(analysis.qualityTiers[id].totalMB * 1048576)}`
                                             ),
-                                        ]
+                                        ])
                                     )
-                                )
                             )
                         )
                     );

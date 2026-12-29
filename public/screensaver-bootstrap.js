@@ -273,6 +273,8 @@ export async function startScreensaver() {
             // Debug logging is optional
         }
 
+        await window.PosterramaCore.apart?.ready();
+
         // Start screensaver display
         if (
             window.PosterramaScreensaver &&

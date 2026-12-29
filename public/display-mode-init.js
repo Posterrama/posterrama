@@ -41,7 +41,7 @@ export async function initBurnInPrevention(config) {
 
         // Dynamically load the burn-in prevention script
         const script = document.createElement('script');
-        script.src = '/burn-in-prevention.js?v=' + Date.now();
+        script.src = '/burn-in-prevention.js' + (window.PosterramaCore?.fileVersion?.() || '');
         script.async = true;
 
         script.onload = () => {

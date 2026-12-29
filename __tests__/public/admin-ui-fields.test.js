@@ -139,6 +139,110 @@ describe('a field that is not right', () => {
     });
 });
 
+describe('a change while saving', () => {
+    /** A save that waits until the test lets it go on */
+    const slow = (change = () => {}) => {
+        let go;
+        const save = jest.fn(async draft => {
+            await new Promise(resolve => (go = resolve));
+            change(draft);
+        });
+        return { save, go: async () => (go(), await flush()) };
+    };
+
+    test('stays a change, with the bar to save it', async () => {
+        const { save, go } = slow();
+        const { change, send, bar, dirty, value, input, ahead } = make({ save });
+        change('port', 4100);
+        send.click();
+        expect(ahead()).toBe(false);
+        type(input('years'), '1999');
+        expect(ahead()).toBe(true);
+        await go();
+        expect(save.mock.calls[0][0]).toMatchObject({ port: 4100, years: '1995' });
+        expect(dirty()).toBe(true);
+        expect(ahead()).toBe(false);
+        expect(bar.hidden).toBe(false);
+        expect(bar.textContent).toContain('1 change not saved');
+        expect(input('years').value).toBe('1999');
+        // Undo goes back to what is stored now
+        bar.querySelector('button').click();
+        expect([value('port'), value('years')]).toEqual([4100, '1995']);
+    });
+
+    test('what the save itself filled in is stored, and no change', async () => {
+        const { save, go } = slow(draft => (draft.on = false));
+        const { change, send, dirty, value } = make({ save });
+        change('port', 4100);
+        send.click();
+        change('years', '1999');
+        await go();
+        expect(value('on')).toBe(false);
+        change('years', '1995');
+        expect(dirty()).toBe(false);
+    });
+
+    test('a new password typed meanwhile is not lost', async () => {
+        const { save, go } = slow();
+        const { send, value, input } = make({
+            save,
+            list: [{ key: 'key', label: 'Key', type: 'secret' }],
+            stored: {},
+        });
+        type(input('key'), 'first');
+        send.click();
+        type(input('key'), 'second');
+        await go();
+        expect(value('key')).toBe('second');
+        send.click();
+        await go();
+        expect(save.mock.calls[1][0].key).toBe('second');
+        expect(value('key')).toBeUndefined();
+    });
+});
+
+describe('chips', () => {
+    const chips = () => [...document.querySelectorAll('.chip')].map(one => one.textContent);
+    const show = (value, onChange) => {
+        const list = [
+            ['a', 'Apple'],
+            ['b', 'Birch'],
+            ['c', 'Cedar'],
+        ];
+        const field = { key: 'trees', label: 'Trees', type: 'multi', options: list };
+        const node = fields.fields([field], {
+            value: () => value,
+            get: () => value,
+            set: (_, next) => {
+                value = onChange?.(next) || next;
+                node.refresh();
+            },
+        });
+        document.body.append(node);
+        return node;
+    };
+    const press = name => {
+        const chip = [...document.querySelectorAll('.chip')].find(one => one.textContent === name);
+        chip.focus();
+        chip.click();
+    };
+
+    test('keep their place and the keyboard when one is turned off', () => {
+        show(['a', 'b']);
+        press('Apple');
+        expect(chips()).toEqual(['Apple', 'Birch', 'Cedar']);
+        expect(document.activeElement.textContent).toBe('Apple');
+        expect(document.activeElement.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    test('follow a value that is set elsewhere, and the keyboard goes along', () => {
+        show(['b'], next => (next.length ? next : ['c']));
+        press('Birch');
+        expect(chips()).toEqual(['Cedar', 'Apple', 'Birch']);
+        expect(document.activeElement.textContent).toBe('Birch');
+    });
+});
+
 describe('choices that are gone', () => {
     test('are marked, and one press removes them', () => {
         const change = jest.fn();

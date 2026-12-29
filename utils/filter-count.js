@@ -4,6 +4,7 @@
  */
 const PlexSource = require('../sources/plex');
 const JellyfinSource = require('../sources/jellyfin');
+const { namesIn } = require('./title-groups');
 
 const list = value =>
     String(value || '')
@@ -15,6 +16,9 @@ const list = value =>
 function withFilters(server, filters = {}) {
     return {
         ...server,
+        // Lists, as a name can have a comma
+        collectionNames: namesIn(filters.collections),
+        playlistNames: namesIn(filters.playlists),
         yearFilter: String(filters.years || '').trim(),
         genreFilter: list(filters.genres).join(','),
         ratingFilter: list(filters.ratings),
@@ -25,14 +29,22 @@ function withFilters(server, filters = {}) {
     };
 }
 
+/** The sources go on with what they could read; a count of only a part would be wrong */
+function complete(source, count) {
+    const [failure] = source.fetchErrors;
+    if (failure) throw new Error(failure.message);
+    return count;
+}
+
 const names = value => (Array.isArray(value) ? value : []);
 
 /**
  * @param {object} server - Plex server from the configuration
  * @param {{movies?: string[], shows?: string[]}} libraries - Selected library names
- * @param {object} filters - years, genres, ratings, qualities, recentOnly, recentDays, includeUnrated
+ * @param {object} filters - collections, playlists, years, genres, ratings, qualities, recentOnly,
+ *   recentDays, includeUnrated
  * @param {{getClient: Function, getLibraries: Function, rtMinScore?: number}} deps
- * @returns {Promise<number>}
+ * @returns {Promise<number>} Rejects when a library could not be read
  */
 async function countPlexTitles(
     server,
@@ -51,7 +63,7 @@ async function countPlexTitles(
     );
     const movies = await source.fetchFilteredItems(names(libraries?.movies), 'movie');
     const shows = await source.fetchFilteredItems(names(libraries?.shows), 'show');
-    return movies.length + shows.length;
+    return complete(source, movies.length + shows.length);
 }
 
 /** Same as countPlexTitles, for Jellyfin and Emby */
@@ -72,7 +84,7 @@ async function countJellyfinTitles(
     );
     const movies = await source.fetchMedia(names(libraries?.movies), 'movie', Infinity);
     const shows = await source.fetchMedia(names(libraries?.shows), 'show', Infinity);
-    return movies.length + shows.length;
+    return complete(source, movies.length + shows.length);
 }
 
 module.exports = { countPlexTitles, countJellyfinTitles };

@@ -63,6 +63,10 @@ function createPage(mode, html, responses) {
     return win;
 }
 
+/** Titles as Plex gives them, with a key and no id; the last one is not among those on this page */
+const keyed = movies(6).map(({ id: _, ...item }) => item);
+const elsewhere = keyed.at(-1);
+
 const update = patch =>
     win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail: { settings: patch } }));
 
@@ -119,11 +123,33 @@ describe('cinema', () => {
         qr = { status: 404 };
     });
 
+    test('the pause sign goes when its setting is turned off, and comes back', async () => {
+        const config = await startCinema();
+        win.__posterramaPlayback.pause();
+        const isShown = () =>
+            win.document.querySelector('.cinema-pause-indicator').classList.contains('visible');
+        expect(isShown()).toBe(true);
+        for (const enabled of [false, true]) {
+            config.pauseIndicator = { enabled };
+            update(config);
+            expect(isShown()).toBe(enabled);
+        }
+    });
+
     test('shows a poster and escapes configured text', async () => {
         await startCinema();
         expect(poster()).toContain('/image?server=Plex');
         expect(header().textContent).toContain('<b>');
         expect(header().querySelector('b')).toBeNull();
+    });
+
+    test.each([
+        ['at home', {}, true],
+        ['on the public page', { isPublicSite: true }, false],
+    ])('counts the poster %s: %j', async (_name, more, counts) => {
+        await startCinema({}, () => Object.assign(win.appConfig, more));
+        const counted = win.fetch.mock.calls.some(([url]) => /track-display/.test(url));
+        expect(counted).toBe(counts);
     });
 
     test.each([
@@ -257,6 +283,20 @@ describe('cinema', () => {
             expect(poster()).not.toContain('quality=30');
         });
 
+        test('the admin can show any film in its preview', async () => {
+            media = { body: keyed.slice(0, 5) };
+            await startCinema();
+            for (const film of [keyed[3], keyed[1], elsewhere, keyed[4]]) {
+                win.__posterramaPlayback.show(film);
+                await jest.advanceTimersByTimeAsync(3000);
+                expect(poster()).toContain(film.posterUrl.split('path=')[1]);
+            }
+            const last = poster();
+            win.__posterramaPlayback.show(undefined);
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(poster()).toBe(last);
+        });
+
         test('posters that cannot be loaded are skipped', async () => {
             await startCinema();
             const number = () => Number(poster().match(/\/p(\d)/)[1]);
@@ -364,11 +404,25 @@ describe('cinema', () => {
         const text = selector => win.document.querySelector(selector)?.textContent.trim();
         const specs = () =>
             [...win.document.querySelectorAll('.cinema-spec-item')].map(el => el.textContent);
+        // As older versions stored it
         const contextHeaders = { enabled: true, certifiedFresh: 'Certified Fresh' };
 
         test('length in hours and minutes', async () => {
             await show();
             expect(text('.runtime')).toBe('2h 6m');
+        });
+
+        test.each([
+            [7.4567, '7.5'],
+            [7, '7.0'],
+            ['8.25', '8.3'],
+            [80, '8.0'], // A game: out of 100
+            [0, undefined],
+            [undefined, undefined],
+        ])('a rating of %p is shown as %p', async (rating, shown) => {
+            await show({ rating, rottenTomatoes: null }, { promotional: { showRating: true } });
+            expect(text('.cinema-detail-item.rating')).toBe(shown && `★ ${shown}`);
+            expect(text('.cinema-rating-badge .rating-value')).toBe(shown);
         });
 
         test.each([
@@ -385,7 +439,17 @@ describe('cinema', () => {
             );
             expect(text('.cinema-rating-badge .rating-value')).toBe(badge);
             expect(!!text('.cinema-awards-badge')).toBe(acclaimed);
-            expect(header().textContent.includes('Certified Fresh')).toBe(acclaimed);
+            expect(header().textContent.includes('Highly Rated')).toBe(acclaimed);
+            expect(header().textContent).not.toContain('Certified');
+        });
+
+        test('an own text for 90% or more stays', async () => {
+            const own = { enabled: true, certifiedFresh: 'A gem' };
+            await show(
+                { rottenTomatoes: { score: 93 } },
+                { header: { ...cinema.header, contextHeaders: own } }
+            );
+            expect(header().textContent).toBe('A gem');
         });
 
         test.each([
@@ -613,7 +677,7 @@ describe('a title that is on its way', () => {
                 '<div id="layer-a" class="screensaver-layer"></div>' +
                     '<div id="layer-b" class="screensaver-layer"></div>' +
                     '<div id="info-container"><p id="tagline"></p></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { transitionIntervalSeconds: 60 };
             win.mediaQueue = [item];
@@ -628,13 +692,36 @@ describe('a title that is on its way', () => {
 });
 
 describe('screensaver', () => {
+    test('the pause sign goes when its setting is turned off, and comes back', async () => {
+        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {
+            '/image?': image,
+        });
+        win.appConfig = { transitionIntervalSeconds: 10 };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(1000);
+        win.__posterramaPlayback.pause();
+        const seen = () =>
+            [...win.document.querySelectorAll('.screensaver-pause-indicator')].map(
+                sign => sign.style.visibility
+            );
+        expect(seen()).toEqual(['visible']);
+        win.appConfig.pauseIndicator = { enabled: false };
+        update(win.appConfig);
+        expect(seen()).toEqual(['hidden']);
+        win.appConfig.pauseIndicator = { enabled: true };
+        update(win.appConfig);
+        expect(seen()).toEqual(['visible']);
+    });
+
     test('a media refresh keeps the current item and an unchanged config does nothing', async () => {
         const config = { transitionIntervalSeconds: 10, transitionEffect: 'fade' };
         createPage(
             'screensaver',
             '<div id="layer-a" class="screensaver-layer"></div>' +
                 '<div id="layer-b" class="screensaver-layer"></div>',
-            {}
+            { '/image?': image }
         );
         win.appConfig = config;
         win.mediaQueue = movies(5);
@@ -671,7 +758,7 @@ describe('screensaver', () => {
 
         images.wait = 4000;
         win.PosterramaScreensaver.showNextBackground({ forceNext: true });
-        await jest.advanceTimersByTimeAsync(3000);
+        await jest.advanceTimersByTimeAsync(7000);
         expect(poster()).toBe(before);
         await jest.advanceTimersByTimeAsync(3000);
         const second = poster();
@@ -689,6 +776,173 @@ describe('screensaver', () => {
         expect(poster().match(/p\d/)[0]).toBe(name);
     });
 
+    test('the replacement for missing artwork never fills the screen', async () => {
+        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {
+            '/image?': image,
+        });
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        images.broken = ['b0', 'b1', 'b2', 'b3', 'p0', 'p1'];
+        win.PosterramaScreensaver.start();
+        const seen = new Set();
+        for (let i = 0; i < 12; i++) {
+            await jest.advanceTimersByTimeAsync(3000);
+            const shown = win.activeLayer.style.backgroundImage.match(/[bp]\d/)[0];
+            // The poster of the title that is shown, not of another one
+            expect(shown[1]).toBe(win.__posterramaCurrentMediaId.at(-1));
+            seen.add(shown);
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+        }
+        expect([...seen].sort()).toEqual(['b4', 'p2', 'p3']);
+    });
+
+    test('a long title gets smaller and then shorter, so that it stays on the screen', async () => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div><div id="info-container">' +
+                '<div id="text-wrapper"><h1 id="title"></h1><p id="tagline"></p></div></div>',
+            { '/image?': image }
+        );
+        const style = win.document.createElement('style');
+        style.textContent = '#title { font-size: 50px } #info-container { padding-bottom: 50px }';
+        win.document.head.append(style);
+        // A page of 720 high, in a column where 20 letters of 50px fit
+        const { title, tagline } = Object.fromEntries(
+            ['title', 'tagline'].map(id => [id, win.document.getElementById(id)])
+        );
+        const size = () => parseFloat(win.getComputedStyle(title).fontSize);
+        const height = (element, value) =>
+            ['offsetHeight', 'clientHeight'].forEach(name =>
+                Object.defineProperty(element, name, { get: value })
+            );
+        const titleHeight = () => {
+            const lines = Math.ceil((title.textContent.length * size()) / 1000);
+            return Math.min(lines, Number(title.style.webkitLineClamp) || lines) * size();
+        };
+        const getStyle = win.getComputedStyle.bind(win);
+        win.getComputedStyle = element =>
+            element === title
+                ? { fontSize: getStyle(title).fontSize, lineHeight: getStyle(title).fontSize }
+                : getStyle(element);
+        const textHeight = () => titleHeight() + (tagline.style.display === 'none' ? 0 : 90);
+        height(title, titleHeight);
+        height(win.document.getElementById('text-wrapper'), textHeight);
+        height(win.document.getElementById('info-container'), () => 670);
+
+        const show = async (letters, scale) => {
+            win.appConfig = { transitionIntervalSeconds: 600, uiScaling: { global: scale } };
+            win.mediaQueue = [{ ...movies(1)[0], title: 'x'.repeat(letters) }];
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(textHeight() * (scale / 100)).toBeLessThanOrEqual(620);
+            return [size(), Number(title.style.webkitLineClamp) || 'whole'];
+        };
+        win.appConfig = {};
+        win.mediaQueue = movies(1);
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(await show(100, 100)).toEqual([50, 'whole']);
+        expect(await show(100, 200)).toEqual([40, 'whole']);
+        expect(await show(400, 200)).toEqual([30, 7]);
+        // And back again for the next title
+        expect(await show(20, 200)).toEqual([50, 'whole']);
+    });
+
+    test('without any picture it still shows its text', async () => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div><h1 id="title"></h1>',
+            { '/image?': image }
+        );
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        images.broken = ['b', 'p'];
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(win.document.getElementById('title').textContent).toMatch(/^Movie \d$/);
+    });
+
+    describe('changing the background', () => {
+        const layer = id => win.document.getElementById(id);
+        const start = async transitionEffect => {
+            createPage(
+                'screensaver',
+                '<div id="layer-a" class="screensaver-layer"></div>' +
+                    '<div id="layer-b" class="screensaver-layer"></div>',
+                { '/image?': image }
+            );
+            win.appConfig = { transitionIntervalSeconds: 600, transitionEffect };
+            win.mediaQueue = movies(5);
+            win.eval(read('screensaver/screensaver.js'));
+            win.PosterramaScreensaver.start();
+            await jest.advanceTimersByTimeAsync(5000);
+        };
+        const next = () => win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+
+        test.each(['fade', 'slide', 'kenburns'])(
+            '%s: the old one stays whole under the new one until that covers it',
+            async effect => {
+                await start(effect);
+                for (let round = 0; round < 3; round++) {
+                    const old = win.activeLayer;
+                    const picture = old.style.backgroundImage;
+                    next();
+                    // Halfway, and the same when somebody already asks for another one
+                    for (const again of [false, true]) {
+                        if (again) next();
+                        await jest.advanceTimersByTimeAsync(300);
+                        const coming =
+                            old === layer('layer-a') ? layer('layer-b') : layer('layer-a');
+                        expect(coming.style.opacity).toBe('1');
+                        expect(old.style.opacity).toBe('1');
+                        expect(old.style.backgroundImage).toBe(picture);
+                        expect(old.style.transform).not.toMatch(/translate3d\(-?[1-9]/);
+                        expect(Number(coming.style.zIndex)).toBeGreaterThan(
+                            Number(old.style.zIndex)
+                        );
+                    }
+                    await jest.advanceTimersByTimeAsync(3000);
+                    expect(win.activeLayer).not.toBe(old);
+                    expect(win.activeLayer.style.opacity).toBe('1');
+                    expect(old.style.opacity).toBe('0');
+                }
+            }
+        );
+
+        test('slow zoom never moves further than its scale leaves room for', async () => {
+            await start('kenburns');
+            for (let round = 0; round < 40; round++) {
+                next();
+                await jest.advanceTimersByTimeAsync(3000);
+                const value = name =>
+                    win.activeLayer.style.getPropertyValue(`--ss-kb-${name}`).trim();
+                for (const end of ['from', 'to'])
+                    for (const axis of ['x', 'y']) {
+                        const pan = value(`${end}-${axis}`);
+                        expect(pan).toMatch(/%$/);
+                        const room = (Number(value(`${end}-scale`)) - 1) * 50;
+                        expect(Math.abs(parseFloat(pan))).toBeLessThan(room);
+                    }
+            }
+        });
+
+        test.each([
+            [undefined, true],
+            [true, false],
+        ])('counts what it shows, but not on the public page: %s', async (isPublicSite, counts) => {
+            await start('fade');
+            win.fetch.mockClear();
+            win.appConfig.isPublicSite = isPublicSite;
+            next();
+            await jest.advanceTimersByTimeAsync(3000);
+            const counted = win.fetch.mock.calls.some(([url]) => /track-display/.test(url));
+            expect(counted).toBe(counts);
+        });
+    });
+
     describe('item details', () => {
         async function show(item) {
             createPage(
@@ -698,7 +952,7 @@ describe('screensaver', () => {
                     '<img id="clearlogo"><div id="info-container"><div id="poster-wrapper">' +
                     '<div id="poster"></div></div><span id="rating"></span>' +
                     '<span id="content-rating"></span></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { showRottenTomatoes: true, transitionIntervalSeconds: 60 };
             win.mediaQueue = [{ ...movies(1)[0], ...item }];
@@ -710,7 +964,10 @@ describe('screensaver', () => {
 
         test.each([
             [{ rating: '93%', icon: 'fresh' }, 'rt-fresh.svg'],
-            [{ score: 90, icon: 'certified-fresh' }, 'rt-certified-fresh.svg'],
+            [{ score: 90, icon: 'certified-fresh', certified: true }, 'rt-certified-fresh.svg'],
+            // Guessed from the score, in posterpacks of an older version
+            [{ score: 90, icon: 'certified-fresh' }, 'rt-fresh.svg'],
+            [{ rating: 97 }, 'rt-fresh.svg'],
             [{ score: 35, icon: 'rotten' }, 'rt-rotten.svg'],
             [{ rating: 70 }, 'rt-fresh.svg'],
         ])('Rotten Tomatoes %j shows %s', async (rottenTomatoes, icon) => {
@@ -760,7 +1017,7 @@ describe('screensaver', () => {
                 'screensaver',
                 '<div id="layer-a"></div><div id="layer-b"></div><div id="clock-widget-container">' +
                     '<span id="time-hours"></span><span id="time-ampm"></span></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { transitionIntervalSeconds: 10, transitionEffect: 'fade', ...config };
             win.mediaQueue = media;
@@ -779,6 +1036,8 @@ describe('screensaver', () => {
         test('a pinned item stays until it is unpinned or skipped', async () => {
             await startScreen();
             const pinned = current();
+            // The key, as in cinema: not every title has an id of its own
+            expect(pinned).toMatch(/^plex-m\d$/);
             win.__posterramaPlayback.pin();
             expect(win.__posterramaPinned).toBe(true);
             expect(win.__posterramaPinnedMediaId).toBe(pinned);
@@ -793,6 +1052,20 @@ describe('screensaver', () => {
             win.__posterramaPlayback.pin();
             win.__posterramaPlayback.next();
             expect(win.__posterramaPinned).toBe(false);
+        });
+
+        test('the admin can show any film in its preview', async () => {
+            await startScreen({ transitionIntervalSeconds: 600 }, keyed.slice(0, 5));
+            const title = () => win.__posterramaCurrentMedia.title;
+            for (const film of [keyed[3], keyed[1], elsewhere, keyed[4]]) {
+                win.__posterramaPlayback.show(film);
+                await jest.advanceTimersByTimeAsync(3000);
+                expect(title()).toBe(film.title);
+            }
+            expect(win.mediaQueue).toHaveLength(6);
+            win.__posterramaPlayback.show(undefined);
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(title()).toBe(keyed[4].title);
         });
 
         test('synced screens show the same items, whatever the order of their list', async () => {
@@ -818,7 +1091,6 @@ describe('screensaver', () => {
 
         test.each([
             ['sync is off', { syncEnabled: false }, {}],
-            ['the change is too far away', { syncAlignMaxDelayMs: 100 }, {}],
             ['the screen has its own interval', {}, { periodMs: 15000 }],
         ])('a tick is ignored when %s', async (_name, config, extra) => {
             await startScreen(config);
@@ -826,6 +1098,17 @@ describe('screensaver', () => {
             tick(601, extra);
             await jest.advanceTimersByTimeAsync(2000);
             expect(current()).toBe(before);
+        });
+
+        test('an old setting for waiting does not keep a screen from changing along', async () => {
+            await startScreen({ syncAlignMaxDelayMs: 0 });
+            const shown = [];
+            for (const slot of [601, 602, 603]) {
+                tick(slot);
+                await jest.advanceTimersByTimeAsync(700);
+                shown.push(current());
+            }
+            expect(new Set(shown).size).toBe(3);
         });
 
         test('the global scale applies to every element', async () => {

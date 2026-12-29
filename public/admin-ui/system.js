@@ -99,7 +99,27 @@ export async function show(root, app, path) {
         up.hidden = !id;
         const box = h('div', { class: 'side-content' });
         fill(content, loading());
-        await PAGES[deeper || topic.id](box, topic);
+        try {
+            await PAGES[deeper || topic.id](box, topic);
+        } catch (error) {
+            if (at !== where) return;
+            // Choosing it again has to work
+            at = form = undefined;
+            for (const end of stop) end();
+            stop = [];
+            if (error.silent) return;
+            console.error(error);
+            return fill(
+                content,
+                h(
+                    'div',
+                    { class: 'empty' },
+                    h('h2', {}, `${deeper ? 'Stored pictures' : topic.title} could not be opened`),
+                    h('p', { class: 'soft' }, error.message),
+                    button('Try again', { go: true, onClick: () => open(next) })
+                )
+            );
+        }
         if (at !== where) return;
         fill(
             content,
@@ -163,8 +183,9 @@ export async function show(root, app, path) {
                 get('/api/v1/metrics/dashboard').catch(() => ({})),
                 loadSettings(),
             ]);
-            const update = h('div');
-            const facts = h('dl', { class: 'facts' });
+            // Something is there at once, so that the page does not jump when the answer comes
+            const update = h('div', { class: 'news' }, note('Looking for a new version'));
+            const facts = h('dl', { class: 'facts even' });
             const wall = h('div', { class: 'form' });
             const drawWall = ({ figures, watching }) => {
                 const read = figures.libraryFreshness?.lastSync?.timestamp;
@@ -175,7 +196,7 @@ export async function show(root, app, path) {
                     h('h2', {}, 'On your screens'),
                     h(
                         'dl',
-                        { class: 'facts' },
+                        { class: 'facts even' },
                         fact('Library read', read ? ago(read) : 'Not since the last start'),
                         fact(
                             'Posters shown',
@@ -220,14 +241,15 @@ export async function show(root, app, path) {
             };
             const readWall = async () => {
                 const quiet = promise => promise.catch(() => ({}));
-                const [figures, plex, jellyfin] = await Promise.all([
+                const [figures, ...playing] = await Promise.all([
                     quiet(get('/api/v1/metrics/dashboard-kpi')),
                     quiet(get('/api/plex/sessions')),
                     quiet(get('/api/jellyfin/sessions')),
+                    quiet(get('/api/players/sessions')),
                 ]);
                 return {
                     figures: figures.kpi || {},
-                    watching: [...(plex.sessions || []), ...(jellyfin.sessions || [])],
+                    watching: playing.flatMap(one => one.sessions || []),
                 };
             };
             const draw = (now, load) =>
@@ -243,11 +265,15 @@ export async function show(root, app, path) {
                     fact('Disk', now.disk.available, now.disk.status !== 'success'),
                     fact(
                         'Answers in',
-                        `${Math.round(metrics.summary?.averageResponseTime || 0)} thousandths of a second`
+                        `${Math.round(metrics.summary?.averageResponseTime || 0)} ms`
                     ),
                     fact(
                         'Address',
-                        `${config.server?.ipAddress && config.server.ipAddress !== '127.0.0.1' ? `http://${config.server.ipAddress}:${config.config.serverPort || location.port}` : location.origin}`
+                        inPieces(
+                            config.server?.ipAddress && config.server.ipAddress !== '127.0.0.1'
+                                ? `http://${config.server.ipAddress}:${config.config.serverPort || location.port}`
+                                : location.origin
+                        )
                     )
                 );
             draw(status, perf);
@@ -264,16 +290,17 @@ export async function show(root, app, path) {
                         'a',
                         { class: 'btn', href: '#system/performance' },
                         icon('gauge'),
-                        h('span', {}, 'Performance over time')
+                        h('span', {}, 'Performance')
                     ),
                     h(
                         'a',
                         { class: 'btn', href: '#system/logs' },
                         icon('list'),
-                        h('span', {}, 'Logs')
+                        h('span', {}, 'Log')
                     ),
                     button('Restart', { icon: 'reload', onClick: account.askRestart })
-                )
+                ),
+                h('p', { class: 'soft small' }, 'Names and logos belong to their owners.')
             );
             get('/api/admin/update-check').then(
                 answer =>
@@ -289,7 +316,11 @@ export async function show(root, app, path) {
                                       }),
                                   }
                               )
-                            : note(`You use version ${answer.currentVersion}, the latest one.`)
+                            : note(
+                                  answer.error
+                                      ? `You use version ${answer.currentVersion}. GitHub could not be asked for new ones.`
+                                      : `You use version ${answer.currentVersion}, the latest one.`
+                              )
                     ),
                 () => fill(update, note(`You use version ${app.version}.`))
             );
@@ -316,15 +347,28 @@ export async function show(root, app, path) {
                 backup: 'Making a copy of this version',
                 download: 'Downloading',
                 downloading: 'Downloading',
-                validating: 'Checking the download',
+                validation: 'Checking the download',
                 stopping: 'Preparing',
                 applying: 'Installing',
                 dependencies: 'Installing what it needs',
+                starting: 'Restarting',
                 restarting: 'Restarting',
+                verification: 'Checking the new version',
                 rollback: 'Going back to the version before',
             };
-            const follow = async () => {
+            const preparing = () =>
+                fill(state, h('h3', {}, 'Preparing'), loading('This takes a few minutes'));
+            /** old: the status from before the start, which stays until the updater writes its own */
+            const follow = async old => {
                 const status = await get('/api/admin/update/status').catch(() => null);
+                const isOld =
+                    old &&
+                    (!status || (!status.isUpdating && status.startTime === old.startTime)) &&
+                    Date.now() < old.until;
+                if (isOld) {
+                    timer = setTimeout(() => follow(old), 1500);
+                    return;
+                }
                 // No answer: it is restarting
                 if (!status || status.isUpdating) {
                     const at = status?.progress ?? 95;
@@ -349,7 +393,7 @@ export async function show(root, app, path) {
                                 'Posterrama starts again. This page follows by itself.'
                         )
                     );
-                    timer = setTimeout(follow, 1500);
+                    timer = setTimeout(() => follow(), 1500);
                     return;
                 }
                 if (status.phase === 'completed') {
@@ -359,15 +403,20 @@ export async function show(root, app, path) {
                 await start(status);
             };
             const begin = async (url, body) => {
+                const before = await get('/api/admin/update/status').catch(() => null);
                 await post(url, body);
-                fill(state, h('h3', {}, 'Preparing'), loading('This takes a few minutes'));
-                timer = setTimeout(follow, 1500);
+                preparing();
+                const old = before && { startTime: before.startTime, until: Date.now() + 30000 };
+                timer = setTimeout(() => follow(old), 1500);
             };
-            const start = async last => {
+            const start = async (last, again) => {
                 let answer;
                 let problem;
                 try {
-                    answer = await get('/api/admin/update-check');
+                    answer = await get(
+                        again ? '/api/admin/update-check?again=1' : '/api/admin/update-check'
+                    );
+                    problem = answer.error;
                 } catch (error) {
                     problem = error.message;
                 }
@@ -377,8 +426,10 @@ export async function show(root, app, path) {
                         note(`The last update did not work: ${last.message || last.error}`, {
                             kind: 'bad',
                         }),
+                    // Without a process manager nobody else does it
+                    last?.restartNeeded && note(last.message, { kind: 'warn' }),
                     problem &&
-                        note(`GitHub could not be asked for new versions: ${problem}`, {
+                        note('GitHub could not be asked for new versions. Try again later.', {
                             kind: 'warn',
                         }),
                     answer?.hasUpdate
@@ -408,11 +459,14 @@ export async function show(root, app, path) {
                                   { class: 'big' },
                                   `Version ${answer?.currentVersion || app.version}`
                               ),
-                              answer && h('p', { class: 'soft' }, 'This is the latest version.'),
+                              !problem && h('p', { class: 'soft' }, 'This is the latest version.'),
                               h(
                                   'div',
                                   { class: 'group' },
-                                  button('Look again', { icon: 'reload', onClick: () => start() })
+                                  button('Look again', {
+                                      icon: 'reload',
+                                      onClick: () => start(undefined, true),
+                                  })
                               ),
                           ],
                     answer?.releaseNotes &&
@@ -595,12 +649,17 @@ export async function show(root, app, path) {
                             kind: now.connected ? '' : 'warn',
                             action:
                                 now.connected &&
+                                now.discovery?.enabled !== false &&
                                 button('Send again', {
                                     small: true,
                                     title: 'Announces all screens to Home Assistant again',
                                     onClick: async () => {
                                         const answer = await post('/api/admin/mqtt/republish');
-                                        toast(answer?.message || 'All screens are announced again');
+                                        if (answer?.failCount)
+                                            warn(
+                                                `${answer.failCount} of ${plural(answer.totalDevices, 'screen')} could not be announced`
+                                            );
+                                        else toast('All screens are announced again');
                                     },
                                 }),
                         }
@@ -663,7 +722,7 @@ export async function show(root, app, path) {
 
         async storage(box, topic) {
             const mine = await settings(topic);
-            const facts = h('dl', { class: 'facts' });
+            const facts = h('dl', { class: 'facts even' });
             const draw = async () => {
                 const now = await get('/api/admin/cache-stats');
                 fill(
@@ -673,7 +732,7 @@ export async function show(root, app, path) {
                     fact('Free on the disk', bytes(now.diskFreeBytes)),
                     fact(
                         'Answered from a copy',
-                        `${Math.round((now.cachePerformance?.combinedHitRatio || 0) * (now.cachePerformance?.combinedHitRatio > 1 ? 1 : 100))}%`
+                        `${Math.round(now.cachePerformance?.combinedHitRatio || 0)}%`
                     )
                 );
             };
@@ -834,10 +893,15 @@ export async function show(root, app, path) {
                                     danger: true,
                                 });
                                 if (!sure) return;
-                                await post('/api/admin/config-backups/cleanup', {
+                                const done = await post('/api/admin/config-backups/cleanup', {
                                     keep,
                                     maxAgeDays: days,
                                 });
+                                toast(
+                                    done?.deleted
+                                        ? `${plural(done.deleted, 'backup')} removed`
+                                        : 'Nothing to remove'
+                                );
                                 await draw();
                             },
                         })
@@ -857,7 +921,7 @@ export async function show(root, app, path) {
                         hasKey &&
                         !(await confirm({
                             title: 'Make a new key?',
-                            text: 'Programs that use the key of now stop working until you give them the new one.',
+                            text: 'Programs that use the current key stop working until you give them the new one.',
                             yes: 'Make a new key',
                         }))
                     )
@@ -967,8 +1031,8 @@ export async function show(root, app, path) {
                         button('Search', { onClick: () => openSearch(app) })
                     ),
                     link(
-                        'API',
-                        'For who writes programs that work with Posterrama',
+                        'API for developers',
+                        'For people who write programs that work with Posterrama',
                         '/api-docs',
                         'Open'
                     ),
@@ -1012,6 +1076,12 @@ export async function show(root, app, path) {
 
 const fact = (name, value, bad) =>
     h('div', {}, h('dt', {}, name), h('dd', { class: bad ? 'warn' : '' }, value));
+
+/** An address that goes on at its port, and not in the middle of a number, when it needs two lines */
+const inPieces = address => {
+    const [, start, port = ''] = /^(.*?)(:\d+)?$/.exec(address);
+    return [start, h('wbr'), port];
+};
 
 const showKey = apiKey =>
     dialog({
@@ -1146,29 +1216,53 @@ async function putBack(backup, done) {
 
 /* ---- Home Assistant ---- */
 
+const ALL = 'all';
+
 async function makeDashboard() {
     const screens = await get('/api/devices');
     if (!screens.length) return warn('There are no screens yet to make a dashboard for');
     let yaml = '';
     const text = h('pre', { class: 'mono pre' });
-    let chosen = screens[0].id;
+    let chosen = screens.length > 1 ? ALL : screens[0].id;
+    let style = 'posters';
     const make = async () => {
-        const answer = await post('/api/admin/mqtt/generate-dashboard', { deviceIds: [chosen] });
+        const answer = await post('/api/admin/mqtt/generate-dashboard', {
+            deviceIds: chosen === ALL ? screens.map(one => one.id) : [chosen],
+            style,
+        });
         if (answer?.success === false) throw new Error(answer.message);
         yaml = answer.yaml;
         text.textContent = yaml;
     };
     await make();
+    const again = async box => {
+        box.disabled = true;
+        await busy(box, make);
+        box.disabled = false;
+    };
     const screen = select(
-        screens.map(one => [one.id, one.name || 'Without a name']),
+        [
+            ...(screens.length > 1 ? [[ALL, 'All screens']] : []),
+            ...screens.map(one => [one.id, one.name || 'Without a name']),
+        ],
         chosen,
-        async id => {
+        id => {
             chosen = id;
-            screen.disabled = true;
-            await busy(screen, make);
-            screen.disabled = false;
+            return again(screen);
         },
         { 'aria-label': 'Screen' }
+    );
+    const look = select(
+        [
+            ['posters', 'Posters with a cinema ticket'],
+            ['controls', 'A plain list with every control'],
+        ],
+        style,
+        one => {
+            style = one;
+            return again(look);
+        },
+        { 'aria-label': 'What it looks like' }
     );
     await dialog({
         title: 'Dashboard for Home Assistant',
@@ -1180,6 +1274,7 @@ async function makeDashboard() {
                 'In Home Assistant: open your dashboard, choose Edit, add a section, choose “Edit in YAML” and paste this.'
             ),
             field('Screen', screen),
+            field('What it looks like', look),
             text,
         ],
         foot: close => [

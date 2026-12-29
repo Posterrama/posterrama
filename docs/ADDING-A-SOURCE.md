@@ -5,7 +5,7 @@ This codebase uses adapter classes per source with a small, consistent contract 
 Core files to study:
 
 - `sources/jellyfin.js`, `sources/plex.js` — real adapters
-- `sources/local.js`, `sources/tmdb.js`, `sources/romm.js` — other adapters
+- `sources/local.js`, `sources/romm.js` — other adapters
 - `sources/arr.js` — Radarr and Sonarr: a source without libraries, for "Coming soon"
 - `sources/example.js` — minimal template
 - `utils/jellyfin-http-client.js`, `utils/plex-http-client.js` — HTTP helpers
@@ -60,8 +60,3 @@ source = new MyNewSource(
     isDebug
 );
 ```
-
----
-
-**Last updated:** December 14, 2025
-**Version:** 3.0.0

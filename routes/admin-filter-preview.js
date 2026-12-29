@@ -60,18 +60,18 @@ module.exports = function createAdminFilterPreviewRouter({
      *               properties:
      *                 success:
      *                   type: boolean
-     *                 cached:
-     *                   type: boolean
-     *                 count:
-     *                   type: integer
-     *                 sample:
-     *                   type: array
-     *                   items:
-     *                     type: object
-     *                 warnings:
-     *                   type: array
-     *                   items:
-     *                     type: string
+     *                 counts:
+     *                   type: object
+     *                   description: Titles per kind of server; 0 when there is none
+     *                   properties:
+     *                     plex:
+     *                       type: integer
+     *                       nullable: true
+     *                       description: null when the server did not answer in time
+     *                     jellyfin:
+     *                       type: integer
+     *                       nullable: true
+     *                       description: null when the server did not answer in time
      *       400:
      *         description: Validation/timeout error
      */
@@ -130,7 +130,7 @@ module.exports = function createAdminFilterPreviewRouter({
                                 } catch (_) {
                                     /* noop */
                                 }
-                                resolve(0);
+                                resolve(null);
                             }
                         }, ms);
                         promise
@@ -154,7 +154,7 @@ module.exports = function createAdminFilterPreviewRouter({
                                 if (!settled) {
                                     settled = true;
                                     clearTimeout(to);
-                                    resolve(0);
+                                    resolve(null);
                                 }
                             });
                     });
@@ -223,8 +223,10 @@ module.exports = function createAdminFilterPreviewRouter({
                 }
                 const payload = { success: true, counts: { plex: plexCount, jellyfin: jfCount } };
                 if (cacheKey) {
-                    // Cache for 60 seconds to reduce load during filter configuration
-                    adminFilterPreviewCache.set(cacheKey, { ts: Date.now(), value: payload });
+                    // Cache for 60 seconds to reduce load during filter configuration. A server
+                    // that did not answer now may do so the next time.
+                    if (plexCount !== null && jfCount !== null)
+                        adminFilterPreviewCache.set(cacheKey, { ts: Date.now(), value: payload });
                     try {
                         res.setHeader('X-Preview-Cache', 'miss');
                     } catch (_) {

@@ -13,7 +13,7 @@ const { NetworkError, TimeoutError, AuthError, RateLimitError } = require('../..
 describe('Unified Error Handling - Integration (#97)', () => {
     beforeEach(() => {
         // Clean slate for each test
-        ['plex', 'jellyfin', 'tmdb', 'romm'].forEach(source => {
+        ['plex', 'jellyfin', 'radarr', 'romm'].forEach(source => {
             resetErrorMetrics(source);
         });
     });
@@ -74,14 +74,14 @@ describe('Unified Error Handling - Integration (#97)', () => {
                     attempt++;
                     if (attempt === 1) {
                         throw new TimeoutError('Request timeout', {
-                            source: 'tmdb',
+                            source: 'radarr',
                             operation: 'fetchGenres',
                             timeout: 5000,
                         });
                     }
                     return { genres: ['Action', 'Drama'] };
                 },
-                { source: 'tmdb', operation: 'fetchGenres' },
+                { source: 'radarr', operation: 'fetchGenres' },
                 { maxRetries: 3, baseDelay: 10 }
             );
 
@@ -167,14 +167,14 @@ describe('Unified Error Handling - Integration (#97)', () => {
 
                     if (attempt < 3) {
                         throw new RateLimitError('Rate limit exceeded', {
-                            source: 'tmdb',
+                            source: 'radarr',
                             operation: 'fetchMovies',
                             retryAfter: 1,
                         });
                     }
                     return { movies: [] };
                 },
-                { source: 'tmdb', operation: 'fetchMovies' },
+                { source: 'radarr', operation: 'fetchMovies' },
                 { maxRetries: 3, baseDelay: 50, multiplier: 2 }
             );
 
@@ -195,7 +195,7 @@ describe('Unified Error Handling - Integration (#97)', () => {
                     // Simulate successful request after rate limit
                     return { success: true };
                 },
-                { source: 'tmdb', operation: 'search' },
+                { source: 'radarr', operation: 'search' },
                 { maxRetries: 2, baseDelay: 10 }
             );
 
@@ -279,7 +279,7 @@ describe('Unified Error Handling - Integration (#97)', () => {
 
         test('should handle cascading failures gracefully', async () => {
             // Simulate scenario where fallback sources are tried
-            const sources = ['plex', 'jellyfin', 'tmdb'];
+            const sources = ['plex', 'jellyfin', 'radarr'];
             const results = [];
 
             for (const source of sources) {
@@ -302,7 +302,7 @@ describe('Unified Error Handling - Integration (#97)', () => {
             }
 
             expect(results).toHaveLength(1);
-            expect(results[0].source).toBe('tmdb');
+            expect(results[0].source).toBe('radarr');
         });
     });
 

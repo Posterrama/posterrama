@@ -11,6 +11,7 @@ const { getBrowserIds } = require('../lib/device-operations');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const { filmNight } = require('../lib/film-night-runner');
 const { ownPostersForScreen } = require('../utils/own-posters');
+const { chosenPlayers, playerServers } = require('../lib/players');
 
 /**
  * @typedef {Object} ConfigRequestExtensions
@@ -20,6 +21,16 @@ const { ownPostersForScreen } = require('../utils/own-posters');
 /**
  * @typedef {import('express').Request & ConfigRequestExtensions} ConfigRequest
  */
+
+/**
+ * What a display needs to know about Now playing: which players count, but not what people called
+ * them, and whether there are more places to ask than Plex and Jellyfin
+ */
+const playingFor = (nowPlaying, config) => ({
+    ...nowPlaying,
+    ...(nowPlaying.players && { players: chosenPlayers(nowPlaying) }),
+    ...(playerServers(config).length && { otherPlayers: true }),
+});
 
 /**
  * Create public config router with dependency injection
@@ -76,13 +87,13 @@ module.exports = function createConfigPublicRouter({
      *         source: |
      *           fetch('http://localhost:4000/get-config')
      *             .then(response => response.json())
-     *             .then(config => console.log('Screensaver interval:', config.screensaverInterval));
+     *             .then(config => console.log('Screensaver interval:', config.transitionIntervalSeconds));
      *       - lang: 'Python'
      *         label: 'Python (requests)'
      *         source: |
      *           import requests
      *           config = requests.get('http://localhost:4000/get-config').json()
-     *           print(f"Screensaver interval: {config['screensaverInterval']}")
+     *           print(f"Screensaver interval: {config['transitionIntervalSeconds']}")
      *     responses:
      *       200:
      *         description: The public configuration object.
@@ -234,7 +245,7 @@ module.exports = function createConfigPublicRouter({
                 clockTimezone: config.clockTimezone || 'auto',
                 clockFormat: config.clockFormat || '24h',
                 displayRotation: config.displayRotation || 0,
-                syncEnabled: config.syncEnabled !== false,
+                syncEnabled: config.syncEnabled ?? true, // Or 'different'
                 syncAlignMaxDelayMs: Number.isFinite(Number(config.syncAlignMaxDelayMs))
                     ? Number(config.syncAlignMaxDelayMs)
                     : 1200,
@@ -701,6 +712,10 @@ module.exports = function createConfigPublicRouter({
             }
 
             merged.ownPosters = await ownPostersForScreen(config, merged.ownPosters);
+
+            const nowPlaying = merged.cinema?.nowPlaying;
+            if (nowPlaying)
+                merged.cinema = { ...merged.cinema, nowPlaying: playingFor(nowPlaying, config) };
 
             // Build final payload and ensure it's safe to stringify
             const finalPayload = {

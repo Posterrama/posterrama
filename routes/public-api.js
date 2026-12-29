@@ -80,7 +80,8 @@ module.exports = function createPublicApiRouter({
     }
 
     async function getRatingsWithCounts(sourceType) {
-        return ratingsUtil.getRatingsWithCounts({
+        let partial = false;
+        const ratings = await ratingsUtil.getRatingsWithCounts({
             sourceType,
             config,
             getJellyfinClient,
@@ -88,7 +89,9 @@ module.exports = function createPublicApiRouter({
             getPlexClient,
             isDebug,
             logger,
+            onPartial: () => (partial = true),
         });
+        return { ratings, partial };
     }
 
     // isSourceTypeEnabled helper
@@ -146,10 +149,11 @@ module.exports = function createPublicApiRouter({
         // Start new request
         const generation = ratingsGeneration;
         const promise = getRatingsWithCounts(sourceType)
-            .then(data => {
-                // Counts of the settings before a save must not be kept
-                if (generation === ratingsGeneration) setCachedRatingsWithCounts(sourceType, data);
-                return data;
+            .then(result => {
+                // Counts of the settings before a save, or of a part of the libraries, are not kept
+                if (generation === ratingsGeneration && !result.partial)
+                    setCachedRatingsWithCounts(sourceType, result.ratings);
+                return result;
             })
             .finally(() => {
                 if (ratingsWithCountsInFlight.get(sourceType) === promise) {
@@ -178,7 +182,7 @@ module.exports = function createPublicApiRouter({
      *         required: true
      *         schema:
      *           type: string
-     *         description: Source type (e.g. jellyfin, plex, tmdb)
+     *         description: Source type (e.g. jellyfin, plex)
      *     responses:
      *       200:
      *         description: Ratings list
@@ -227,7 +231,7 @@ module.exports = function createPublicApiRouter({
      * /api/sources/{sourceType}/ratings-with-counts:
      *   get:
      *     summary: Get available ratings with counts for a source
-     *     description: Returns ratings along with occurrence counts for the given enabled source type.
+     *     description: Returns ratings along with occurrence counts for the given enabled source type. The answer has `partial` true when some libraries could not be read.
      *     tags: ['Filters']
      */
     router.get(
@@ -261,13 +265,14 @@ module.exports = function createPublicApiRouter({
                 }
 
                 // Use deduped fetch (prevents parallel requests)
-                const ratingsWithCounts = await getRatingsWithCountsDeduped(sourceType);
+                const { ratings, partial } = await getRatingsWithCountsDeduped(sourceType);
 
                 return res.json({
                     success: true,
-                    data: ratingsWithCounts,
-                    count: ratingsWithCounts.length,
+                    data: ratings,
+                    count: ratings.length,
                     cached: false,
+                    ...(partial && { partial }),
                 });
             } catch (error) {
                 logger.error(
@@ -327,7 +332,7 @@ module.exports = function createPublicApiRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             const { sourceType } = req.params;
-            if (!['plex', 'jellyfin', 'tmdb', 'local', 'romm'].includes(sourceType)) {
+            if (!['plex', 'jellyfin', 'local', 'romm'].includes(sourceType)) {
                 return res.status(400).json({ success: false, error: 'Unknown source type' });
             }
 
@@ -418,7 +423,8 @@ module.exports = function createPublicApiRouter({
 
                 res.json(publicInfo);
             } catch (error) {
-                logger.error('Failed to check for latest release', { error: error.message });
+                // Not reaching GitHub is already in the log
+                logger.debug('Failed to check for latest release', { error: error.message });
 
                 // Fallback response when GitHub is unavailable
                 try {
@@ -483,9 +489,6 @@ module.exports = function createPublicApiRouter({
                         server: isAdminRequest(req) ? plexServerAddress : null,
                         token: plexTokenConfigured, // Boolean only, not the actual token
                     },
-                    tmdb: {
-                        enabled: !!(currentConfig.tmdb?.apiKey || currentConfig.tmdbSource?.apiKey),
-                    },
                 };
 
                 if (isDebug) logger.debug('[Public API] Returning public config.');
@@ -499,7 +502,6 @@ module.exports = function createPublicApiRouter({
                 // Return empty config if file doesn't exist yet
                 res.json({
                     plex: { server: null, token: false },
-                    tmdb: { enabled: false },
                 });
             }
         })

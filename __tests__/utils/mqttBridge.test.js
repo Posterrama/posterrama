@@ -575,11 +575,13 @@ describe('MQTT Bridge', () => {
             });
             mqttBridge.client = mockMqttClient;
             mqttBridge.connected = true;
+            mockMqttClient.publish.mockImplementation((topic, payload, options, done) => done());
+            mockMqttClient.end.mockImplementation((force, options, done) => done());
         });
 
-        test('disconnects from broker', () => {
+        test('disconnects from broker', async () => {
             mqttBridge.client = mockMqttClient;
-            mqttBridge.shutdown();
+            await mqttBridge.shutdown();
 
             expect(mockMqttClient.end).toHaveBeenCalled();
         });

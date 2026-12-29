@@ -139,30 +139,6 @@ describe('UserAgentBuilder (Issue #7)', () => {
         });
     });
 
-    describe('forTMDB()', () => {
-        it('should build TMDB-specific User-Agent', () => {
-            const ua = UserAgentBuilder.forTMDB();
-
-            expect(ua).toContain('Posterrama/');
-            expect(ua).toContain('(TMDB-Client)');
-            expect(ua).toContain('Node.js/');
-            expect(ua).toContain(os.platform());
-        });
-
-        it('should NOT include hostname for public API', () => {
-            const ua = UserAgentBuilder.forTMDB();
-
-            expect(ua).not.toContain('Host/');
-        });
-
-        it('should be shorter than internal service UAs', () => {
-            const tmdbUA = UserAgentBuilder.forTMDB();
-            const jellyfinUA = UserAgentBuilder.forJellyfin();
-
-            expect(tmdbUA.length).toBeLessThan(jellyfinUA.length);
-        });
-    });
-
     describe('forRomM()', () => {
         it('should build RomM-specific User-Agent', () => {
             const ua = UserAgentBuilder.forRomM();
@@ -257,7 +233,6 @@ describe('UserAgentBuilder (Issue #7)', () => {
             const services = [
                 UserAgentBuilder.forPlex(),
                 UserAgentBuilder.forJellyfin(),
-                UserAgentBuilder.forTMDB(),
                 UserAgentBuilder.forRomM(),
             ];
 
@@ -275,7 +250,6 @@ describe('UserAgentBuilder (Issue #7)', () => {
             const services = [
                 UserAgentBuilder.forPlex(),
                 UserAgentBuilder.forJellyfin(),
-                UserAgentBuilder.forTMDB(),
                 UserAgentBuilder.forRomM(),
             ];
 

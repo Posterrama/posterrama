@@ -119,14 +119,14 @@ describe('executeWithRetry', () => {
             .fn()
             .mockRejectedValueOnce(
                 new RateLimitError('Too many requests', {
-                    source: 'tmdb',
+                    source: 'radarr',
                     operation: 'search',
                     retryAfter: 2, // 2 seconds
                 })
             )
             .mockResolvedValueOnce({ data: 'success' });
 
-        const context = { source: 'tmdb', operation: 'search' };
+        const context = { source: 'radarr', operation: 'search' };
         const config = { maxRetries: 3, baseDelay: 10, jitter: false };
 
         const start = Date.now();
@@ -179,7 +179,7 @@ describe('calculateDelay', () => {
     it('should respect Retry-After header', () => {
         const config = { baseDelay: 1000, multiplier: 1.5, maxDelay: 30000, jitter: false };
         const error = new RateLimitError('Too many requests', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'search',
             retryAfter: 10, // 10 seconds
         });
@@ -190,7 +190,7 @@ describe('calculateDelay', () => {
     it('should cap Retry-After at max delay', () => {
         const config = { baseDelay: 1000, multiplier: 1.5, maxDelay: 5000, jitter: false };
         const error = new RateLimitError('Too many requests', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'search',
             retryAfter: 60, // 60 seconds
         });

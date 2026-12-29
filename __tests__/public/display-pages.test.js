@@ -69,3 +69,18 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
         expect(document.querySelectorAll('script[src^="http"]')).toHaveLength(0);
     });
 });
+
+describe('as an app', () => {
+    const manifest = JSON.parse(read('manifest.json'));
+
+    test.each(['index', 'cinema', 'wallart', 'screensaver'])('%s can be installed', name => {
+        const { document } = new JSDOM(read(`${name}.html`)).window;
+        expect(document.querySelector('link[rel="manifest"]').getAttribute('href')).toBe(
+            '/manifest.json'
+        );
+    });
+
+    test('its shortcuts open a page, and ask nothing that nobody reads', () => {
+        expect(manifest.shortcuts.map(one => one.url)).toEqual(['/', '/admin']);
+    });
+});

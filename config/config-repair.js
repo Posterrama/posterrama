@@ -41,6 +41,7 @@ const VALID = {
     posterStyle: allowed('cinema.poster.style'),
     posterOverlay: allowed('cinema.poster.overlay'),
     qrPosition: allowed('cinema.promotional.qrCode.position'),
+    qrUrlType: allowed('cinema.promotional.qrCode.urlType'),
 };
 
 /**
@@ -174,7 +175,8 @@ function migrateConfig(cfg, options = {}) {
         cfg.cinema = {};
         modified = true;
     }
-    const cinema = cfg.cinema;
+    // Leave something else than settings alone: the message about it tells what is wrong
+    const cinema = typeof cfg.cinema === 'object' && !Array.isArray(cfg.cinema) ? cfg.cinema : {};
 
     modified = fixEnum(cinema, 'orientation', VALID.orientation, 'auto', 'cinema') || modified;
 
@@ -288,6 +290,12 @@ function migrateConfig(cfg, options = {}) {
         };
         if (report)
             report.migration('[Config Migration] Migrated cinema.typography to header.typography');
+        modified = true;
+    }
+
+    // The text of older versions for 90% or more, which only Rotten Tomatoes can say
+    if (header.contextHeaders?.certifiedFresh === 'Certified Fresh') {
+        header.contextHeaders.certifiedFresh = 'Highly Rated';
         modified = true;
     }
 
@@ -568,6 +576,16 @@ function migrateConfig(cfg, options = {}) {
                     'position',
                     VALID.qrPosition,
                     'bottomRight',
+                    'promotional.qrCode'
+                ) || modified;
+
+            // Earlier versions could also point to another website
+            modified =
+                fixEnum(
+                    cinema.promotional.qrCode,
+                    'urlType',
+                    VALID.qrUrlType,
+                    'trailer',
                     'promotional.qrCode'
                 ) || modified;
 

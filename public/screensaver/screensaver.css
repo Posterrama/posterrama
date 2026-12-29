@@ -15,10 +15,10 @@ body[data-mode='screensaver'] {
     --ss-scene-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
     /* Classic Ken Burns (background only) driven by JS */
-    --ss-kb-from-x: 0vw;
-    --ss-kb-from-y: 0vh;
-    --ss-kb-to-x: 0vw;
-    --ss-kb-to-y: 0vh;
+    --ss-kb-from-x: 0%;
+    --ss-kb-from-y: 0%;
+    --ss-kb-to-x: 0%;
+    --ss-kb-to-y: 0%;
     --ss-kb-from-scale: 1.06;
     --ss-kb-to-scale: 1.14;
 }

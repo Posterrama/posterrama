@@ -22,28 +22,23 @@ describe('server-helpers', () => {
 
             // Setup global intervals
             global.memoryCheckInterval = setInterval(() => {}, 1000);
-            global.tmdbCacheCleanupInterval = setInterval(() => {}, 1000);
             global.playlistRefreshInterval = setInterval(() => {}, 1000);
             global.cacheCleanupInterval = setInterval(() => {}, 1000);
 
             // Setup global instances
-            global.tmdbSourceInstance = { cleanup: jest.fn() };
             global.apiCacheInstance = { destroy: jest.fn() };
         });
 
         afterEach(() => {
             // Clean up any remaining intervals
             if (global.memoryCheckInterval) clearInterval(global.memoryCheckInterval);
-            if (global.tmdbCacheCleanupInterval) clearInterval(global.tmdbCacheCleanupInterval);
             if (global.playlistRefreshInterval) clearInterval(global.playlistRefreshInterval);
             if (global.cacheCleanupInterval) clearInterval(global.cacheCleanupInterval);
 
             // Reset globals
             global.memoryCheckInterval = null;
-            global.tmdbCacheCleanupInterval = null;
             global.playlistRefreshInterval = null;
             global.cacheCleanupInterval = null;
-            global.tmdbSourceInstance = null;
             global.apiCacheInstance = null;
         });
 
@@ -56,23 +51,8 @@ describe('server-helpers', () => {
             });
 
             expect(global.memoryCheckInterval).toBeNull();
-            expect(global.tmdbCacheCleanupInterval).toBeNull();
             expect(global.playlistRefreshInterval).toBeNull();
             expect(global.cacheCleanupInterval).toBeNull();
-        });
-
-        it('should cleanup source instances', () => {
-            const cleanupSpy = global.tmdbSourceInstance.cleanup;
-
-            cleanup({
-                logger: mockLogger,
-                cacheManager: mockCacheManager,
-                cacheDiskManager: mockCacheDiskManager,
-                metricsManager: mockMetricsManager,
-            });
-
-            expect(cleanupSpy).toHaveBeenCalled();
-            expect(global.tmdbSourceInstance).toBeNull();
         });
 
         it('should cleanup API cache instance', () => {

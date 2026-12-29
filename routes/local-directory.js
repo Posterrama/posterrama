@@ -36,6 +36,7 @@ module.exports = function createLocalDirectoryRouter({
     const router = express.Router();
 
     const { shuffleArray } = require('../utils/array-utils');
+    const { recentTester } = require('../utils/recently-added');
     const debugEnabled = Boolean(isDebug);
 
     // Allow the shared JobQueue to refresh UI/media caches after background jobs finish.
@@ -195,7 +196,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/scan:
      *   post:
      *     summary: Scan local media directories
-     *     description: Rescan posters/backgrounds/motion folders and generate missing metadata files
+     *     description: Rescan posters/backgrounds/motion folders and generate missing metadata files. Answers when the titles of all sources are read again
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -227,6 +228,9 @@ module.exports = function createLocalDirectoryRouter({
             try {
                 const { createMetadata = true } = req.body || {};
                 const summary = await localDirectorySource.rescan({ createMetadata });
+                // Answer when the new files are among the titles, so that a count is right
+                cacheManager?.clear?.('media');
+                await refreshPlaylistCache({ reason: 'files' });
                 return res.json({ success: summary.success, ...summary });
             } catch (e) {
                 logger.error('Local rescan failed:', e);
@@ -1068,7 +1072,7 @@ module.exports = function createLocalDirectoryRouter({
                     if (cacheManager && typeof cacheManager.clear === 'function') {
                         cacheManager.clear('media');
                     }
-                    Promise.resolve(refreshPlaylistCache()).catch(err => {
+                    Promise.resolve(refreshPlaylistCache({ reason: 'files' })).catch(err => {
                         logger.debug(
                             'refreshPlaylistCache after upload failed (ignored):',
                             err?.message || err
@@ -1178,7 +1182,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/generate-posterpack:
      *   post:
      *     summary: Generate posterpack from media servers
-     *     description: Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from TMDB/RomM
+     *     description: Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from RomM
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -1192,8 +1196,8 @@ module.exports = function createLocalDirectoryRouter({
      *             properties:
      *               sourceType:
      *                 type: string
-     *                 enum: [plex, jellyfin, tmdb, romm, local]
-     *                 description: Source media server type. For tmdb/romm use itemIds[].
+     *                 enum: [plex, jellyfin, romm, local]
+     *                 description: Source media server type. For romm use itemIds[].
      *               libraryIds:
      *                 type: array
      *                 items:
@@ -1203,7 +1207,7 @@ module.exports = function createLocalDirectoryRouter({
      *                 type: array
      *                 items:
      *                   type: string
-     *                 description: Array of explicit item keys to generate (e.g. tmdb_movie_123, tmdb_tv_456, romm_<server>_<id>, plex_<...>, jellyfin_<...>)
+     *                 description: Array of explicit item keys to generate (e.g. romm_<server>_<id>, plex_<...>, jellyfin_<...>)
      *               options:
      *                 type: object
      *                 description: Generation options
@@ -1265,13 +1269,6 @@ module.exports = function createLocalDirectoryRouter({
                 });
             }
 
-            // TMDB is itemIds-only (no libraries).
-            if (sourceType === 'tmdb' && !items.length) {
-                return res.status(400).json({
-                    error: 'For tmdb, provide itemIds[]',
-                });
-            }
-
             // RomM is itemIds[] OR platformId.
             if (sourceType === 'romm' && !items.length && !hasPlatform) {
                 return res.status(400).json({
@@ -1279,9 +1276,9 @@ module.exports = function createLocalDirectoryRouter({
                 });
             }
 
-            if (!['plex', 'jellyfin', 'tmdb', 'romm', 'local'].includes(sourceType)) {
+            if (!['plex', 'jellyfin', 'romm', 'local'].includes(sourceType)) {
                 return res.status(400).json({
-                    error: 'sourceType must be plex, jellyfin, tmdb, romm, or local',
+                    error: 'sourceType must be plex, jellyfin, romm, or local',
                 });
             }
 
@@ -1546,6 +1543,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Get motion posterpack job status
      *     description: Returns status and progress of one motion posterpack job.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId
@@ -1578,6 +1577,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: List motion posterpack jobs
      *     description: Lists motion posterpack jobs, optionally filtered by status.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: status
@@ -1605,8 +1606,10 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/motion-jobs/{jobId}/cancel:
      *   post:
      *     summary: Cancel a motion posterpack job
-     *     description: Cancels a motion posterpack job that is still queued.
+     *     description: Cancels a motion posterpack job that waits or runs. It ends with the status cancelled.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId
@@ -1618,7 +1621,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: Job cancelled
      *       400:
-     *         description: Job cannot be cancelled
+     *         description: The job has ended already
      *       404:
      *         description: Job not found or job queue not available
      */
@@ -1750,6 +1753,7 @@ module.exports = function createLocalDirectoryRouter({
                         qualities: parseCsv(filtersPlex.qualities),
                     };
                     const yearOk = yearTester(f.years);
+                    const recent = recentTester(filtersPlex);
                     for (const id of libraryIds) {
                         try {
                             // For estimation respecting filters, we need to scan items (shallow) and apply filters
@@ -1782,6 +1786,8 @@ module.exports = function createLocalDirectoryRouter({
                                   )
                                 : candidates;
                             for (const it of items) {
+                                // Plex counts in seconds
+                                if (recent && !recent(Number(it.addedAt) * 1000)) continue;
                                 // Years
                                 if (yearOk) {
                                     let y = undefined;
@@ -1882,6 +1888,7 @@ module.exports = function createLocalDirectoryRouter({
                         ratings: parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase()),
                     };
                     const yearOk = yearTester(f.years);
+                    const recent = recentTester(filtersJellyfin);
                     for (const id of libraryIds) {
                         try {
                             // Page and apply filters to estimate count
@@ -1903,6 +1910,7 @@ module.exports = function createLocalDirectoryRouter({
                                         'OfficialRating',
                                         'ProductionYear',
                                         'PremiereDate',
+                                        'DateCreated',
                                     ],
                                     sortBy: [],
                                     limit: pageSize,
@@ -1912,6 +1920,7 @@ module.exports = function createLocalDirectoryRouter({
                                 fetched = items.length;
                                 startIndex += fetched;
                                 for (const it of items) {
+                                    if (recent && !recent(it.DateCreated)) continue;
                                     // Year
                                     if (yearOk) {
                                         let y = undefined;
@@ -2428,8 +2437,10 @@ module.exports = function createLocalDirectoryRouter({
      * @swagger
      * /api/local/jobs/{jobId}/cancel:
      *   post:
-     *     summary: Cancel a queued job
-     *     description: Cancel a job that is currently in the queue (not yet running)
+     *     summary: Cancel a job
+     *     description: >
+     *       A job that waits is cancelled right away. A running job finishes the title it is busy
+     *       with, keeps the posterpacks that are ready, and then gets the status cancelled.
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -2444,7 +2455,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: Job cancelled successfully
      *       400:
-     *         description: Job cannot be cancelled (not queued)
+     *         description: The job has ended already
      *       404:
      *         description: Job not found
      */

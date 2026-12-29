@@ -300,14 +300,18 @@
     padding: 6px 0 16px;
 }
 
+.notes .text > * {
+    margin-block: 0;
+}
+
 .notes ul {
     display: grid;
     gap: 8px;
     padding-left: 20px;
 }
 
-.notes h4 {
-    margin-top: 8px;
+.notes .text > h4:not(:first-child) {
+    margin-top: 10px;
 }
 
 .pre {
@@ -359,6 +363,10 @@
     height: min(54dvh, 460px);
     margin: 0 -10px;
     overflow: auto;
+}
+
+.results > p {
+    padding: 10px;
 }
 
 .results button {
@@ -471,6 +479,13 @@
     flex: 1;
 }
 
+/* Above the menu at the bottom of a phone */
+@media (width <= 720px) {
+    .savebar {
+        bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+}
+
 /* ---- Screens ---- */
 
 .contents {
@@ -485,10 +500,12 @@
     width: 220px;
 }
 
+/* The pictures of a row stand on one line, however long the names under them are: a picture without a
+   baseline of its own has it at its bottom */
 .screens {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     justify-content: center;
     gap: 40px clamp(28px, 4vw, 56px);
     padding-block: 48px 40px;
@@ -533,7 +550,7 @@
 .place > .row {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     gap: 30px 34px;
     padding-top: 22px;
 }
@@ -558,6 +575,7 @@
 }
 
 .screen .frame {
+    contain: layout;
     overflow: hidden;
     border: 5px solid #050409;
     border-radius: 7px;
@@ -589,7 +607,9 @@
 }
 
 .screen b {
+    min-width: 0;
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .screen.away .pic:not(.off) {
@@ -660,6 +680,7 @@
 }
 
 .control {
+    scroll-margin-block: 12px;
     padding: 22px var(--side);
     border-block: 1px solid var(--line);
     background: var(--panel);
@@ -1003,6 +1024,7 @@
 .crumbs {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin-bottom: 8px;
 }
@@ -1085,6 +1107,11 @@ a.file {
 }
 
 @media (max-width: 720px) {
+    /* Room for the answer that comes later, so that what is below it does not jump */
+    .news {
+        min-height: 72px;
+    }
+
     .about-title {
         grid-template-columns: 110px 1fr;
         gap: 18px;
@@ -1294,6 +1321,7 @@ a.file {
     border: 1px solid var(--line);
     border-radius: 5px;
     background: var(--panel);
+    color: var(--ink);
     font-size: 14px;
     white-space: nowrap;
     pointer-events: none;
@@ -1306,6 +1334,7 @@ a.file {
 }
 
 .sort {
+    min-height: 32px;
     padding: 0;
     border: 0;
     background: none;
@@ -1321,6 +1350,11 @@ a.file {
 
 .sort.on {
     font-weight: 600;
+}
+
+/* A file name is one long word */
+.sheet .file {
+    overflow-wrap: anywhere;
 }
 
 .stored {
@@ -1378,13 +1412,19 @@ a.file {
 
 /* ---- Film night: the evening in order ---- */
 
-.evening-now {
+.evening-now,
+.no-answer {
     padding: 0 var(--side) 20px;
 }
 
 .going {
     display: grid;
     gap: 16px;
+}
+
+/* Two headings next to each other, one of them with a button */
+.with-title > .title {
+    min-height: 44px;
 }
 
 .evening {
@@ -1414,8 +1454,15 @@ a.file {
     opacity: 0.65;
 }
 
-/* Three buttons leave no room for the words next to them */
 @media (width <= 720px) {
+    /* Clear of the menu at the bottom */
+    .control {
+        scroll-margin-bottom: 84px;
+    }
+}
+
+/* Three buttons leave no room for the words next to them */
+@media (width <= 1100px) {
     .row:has(> .btn ~ .btn ~ .btn) {
         flex-wrap: wrap;
         gap: 10px;
@@ -1424,7 +1471,9 @@ a.file {
     .row:has(> .btn ~ .btn ~ .btn) > .what {
         flex: 1 1 100%;
     }
+}
 
+@media (width <= 720px) {
     /* Three choices do not fit next to the words */
     .evening .row:has(> .seg) {
         flex-wrap: wrap;
@@ -1433,4 +1482,25 @@ a.file {
     .evening .row > .seg {
         margin-left: 66px;
     }
+}
+
+/* On a phone the text of a notice gets the whole line, with its button below */
+@media (width <= 720px) {
+    .row.notice {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: start;
+    }
+
+    .row.notice > .btn:not(:last-child) {
+        grid-row: 2;
+        justify-self: start;
+    }
+}
+
+/* A list without dots, in line with what is around it */
+ul.plain {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
 }

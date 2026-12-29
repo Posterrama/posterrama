@@ -5,7 +5,7 @@ const errorHandler = require('../../utils/source-error-handler');
 const { buildServerImageRequest, imageServers } = require('../../routes/helpers/image-origin');
 
 const NOW = new Date('2027-01-10T12:00:00Z');
-const TMDB = 'https://image.tmdb.org/t/p/original';
+const COVERS = 'https://image.tmdb.org/t/p/original'; // What Radarr really says
 
 const film = (id, extra) => ({
     id,
@@ -18,7 +18,7 @@ const film = (id, extra) => ({
         {
             coverType: 'poster',
             url: `/MediaCover/${id}/poster.jpg`,
-            remoteUrl: `${TMDB}/${id}.jpg`,
+            remoteUrl: `${COVERS}/${id}.jpg`,
         },
     ],
     ...extra,
@@ -102,6 +102,7 @@ test('a film gets the shape of the playlist and the first date that is still to 
                 physicalRelease: '2027-02-05T00:00:00Z',
                 imdbId: 'tt0000001',
                 overview: 'A made-up story.',
+                youTubeTrailerId: 'madeUpFilm1',
                 genres: ['Drama'],
                 runtime: 101,
                 certification: 'PG',
@@ -129,10 +130,13 @@ test('a film gets the shape of the playlist and the first date that is still to 
         contentRating: 'PG',
         rating: 7.1,
         imdbUrl: 'https://www.imdb.com/title/tt0000001/',
-        posterUrl: `/image?url=${encodeURIComponent(`${TMDB}/1.jpg`)}`,
+        // The copy that Radarr keeps, so that nothing is asked from the place it came from
+        posterUrl: expect.stringMatching(/^\/image\?server=.*mediacover%2F1%2Fposter\.jpg/i),
+        youtubeTrailerId: 'madeUpFilm1',
         guids: expect.arrayContaining([{ source: 'tmdb', id: '1001' }]),
     });
-    expect(JSON.stringify(items)).not.toContain('arr-secret');
+    expect(items[0].youtubeTrailerId).toBeUndefined();
+    expect(JSON.stringify(items)).not.toMatch(/arr-secret|image\.tmdb/);
 });
 
 test('leaves out films that are there, are not followed, have no date in reach or no poster', async () => {

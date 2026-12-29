@@ -82,3 +82,39 @@ test('links in the documents work', () => {
     }
     expect(dead).toEqual([]);
 });
+
+test('documents only name npm commands that exist', () => {
+    const files = [
+        'README.md',
+        'CONTRIBUTING.md',
+        '.github/copilot-instructions.md',
+        'scripts/validation/README.md',
+        ...filesIn('docs', '.md'),
+    ];
+    const missing = files.filter(exists).flatMap(file =>
+        [...read(file).matchAll(/npm run ([\w:-]+)/g)]
+            .map(match => match[1])
+            // Named to say that it is not there
+            .filter(name => !scripts[name] && name !== 'build:prod')
+            .map(name => `${file}: ${name}`)
+    );
+    expect(missing).toEqual([]);
+});
+
+test('the overview names every script, and no other ones', () => {
+    const there = [
+        ...fs.readdirSync(path.join(ROOT, 'scripts')),
+        ...fs.readdirSync(path.join(ROOT, 'scripts/validation')).map(name => `validation/${name}`),
+    ].filter(name => /\.(js|sh)$/.test(name));
+    const named = [...read('docs/SCRIPTS-OVERVIEW.md').matchAll(/^\| `([\w./-]+)`/gm)].map(
+        match => match[1]
+    );
+    expect(named.sort()).toEqual(there.sort());
+});
+
+test('the API documentation only links to documents that exist', () => {
+    const spec = read('docs/openapi-latest.json');
+    const links = [...spec.matchAll(/posterrama\/(?:blob|tree)\/main\/([\w./-]+)/g)];
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.map(match => match[1]).filter(file => !exists(file))).toEqual([]);
+});

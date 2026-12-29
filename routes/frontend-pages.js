@@ -5,6 +5,7 @@
 
 const express = require('express');
 const { requestLimiter } = require('../middleware/rateLimiter');
+const { DISPLAY_WITH_SLASH, withoutSlash } = require('../middleware/static-files');
 const fs = require('fs');
 const path = require('path');
 
@@ -125,6 +126,8 @@ module.exports = function createFrontendPagesRouter({
                 debugViewerPresence.inFlight = null;
             });
     }
+    // Known before the first screen asks for its page
+    refreshDebugViewerPresence();
 
     /**
      * Helper: Inject debug viewer script if enabled in config
@@ -260,12 +263,12 @@ module.exports = function createFrontendPagesRouter({
      * @swagger
      * /performance:
      *   get:
-     *     summary: Standalone Performance Dashboard
-     *     description: Displays the performance monitoring dashboard in a dedicated page (requires authentication)
+     *     summary: Redirect to the performance page of the admin
+     *     description: Redirects to System, Performance in the admin (requires authentication)
      *     tags: ['Frontend']
      *     responses:
-     *       200:
-     *         description: Performance dashboard page rendered successfully
+     *       302:
+     *         description: Redirect to /admin#system/performance
      */
     // @ts-ignore - Express router overload issue with isAuthenticated middleware
     router.get('/performance', requestLimiter, isAuthenticated, (req, res) => {
@@ -432,18 +435,11 @@ module.exports = function createFrontendPagesRouter({
                 }
 
                 if (behavior === 'redirect' && !wantsBypass) {
-                    let mode = rr.defaultMode;
-                    if (!mode) {
-                        const ds = cfg || {};
-                        mode =
-                            (ds.cinemaMode && 'cinema') ||
-                            (ds.wallartMode && (ds.wallartMode.enabled ? 'wallart' : null)) ||
-                            'screensaver';
-                    }
-                    mode = mode || 'screensaver';
+                    // The mode of Look. The displays go there themselves when they are at another
+                    // page, so rootRoute.defaultMode of older settings has no use any more.
                     let targetPath = '/screensaver';
-                    if (mode === 'wallart') targetPath = '/wallart';
-                    else if (mode === 'cinema') targetPath = '/cinema';
+                    if (cfg?.cinemaMode) targetPath = '/cinema';
+                    else if (cfg?.wallartMode?.enabled) targetPath = '/wallart';
 
                     // Keep the query: it can hold a pairing code
                     const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
@@ -503,6 +499,8 @@ module.exports = function createFrontendPagesRouter({
             });
         }
     );
+
+    router.get(DISPLAY_WITH_SLASH, withoutSlash);
 
     /**
      * @swagger

@@ -90,14 +90,52 @@ describe('CapabilityRegistry - Real Control Capabilities', () => {
             expect(wsHub.sendCommand).toHaveBeenCalledWith('dev1', expect.any(Object));
         });
 
-        test('playback capabilities have availableWhen checking mode', () => {
-            const cap = capabilityRegistry.get('playback.pause');
+        test.each(['screensaver', 'wallart', 'cinema'])(
+            'the dashboard for Home Assistant only has entities that exist in %s',
+            mode => {
+                const id = 'ab12cd34-0000-4000-8000-000000000000';
+                const device = { id, name: 'Hall', clientInfo: { mode }, currentState: {} };
+                const exists = capabilityRegistry
+                    .getAvailableCapabilities(device)
+                    .map(cap =>
+                        `${cap.entityType}.${cap.id.replace(/\./g, '_')}_ab12cd34`.toLowerCase()
+                    );
+                const dashboard = require('../../utils/haDashboardGenerator');
+                for (const style of ['posters', 'controls']) {
+                    const used = dashboard
+                        .generateDashboard([device], { style })
+                        .match(/\b[a-z]+\.[a-z_]+_ab12cd34\b/g);
+                    expect(used).toContain('button.playback_next_ab12cd34');
+                    expect(used.filter(one => !exists.includes(one))).toEqual([]);
+                }
+            }
+        );
+    });
 
-            const screensaverDevice = { clientInfo: { mode: 'screensaver' }, isPoweredOn: true };
-            const cinemaDevice = { clientInfo: { mode: 'cinema' }, isPoweredOn: true };
+    describe('the line with the main facts, and whether it is paused', () => {
+        const value = (id, currentState) =>
+            capabilityRegistry.get(id).stateGetter({ currentState });
 
-            expect(cap.availableWhen(screensaverDevice)).toBe(true);
-            expect(cap.availableWhen(cinemaDevice)).toBe(false);
+        test.each([
+            [
+                { rating: 8.06, year: 2031, runtime: 8880000, genres: ['Drama', 'Mystery', 'War'] },
+                '★ 8.1 · 2031 · 148 min · Drama, Mystery',
+            ],
+            [{ rating: 74, year: 2024, runtime: 102, genres: [] }, '★ 7.4 · 2024 · 102 min'],
+            [{ rating: 0, year: 1999 }, '1999'],
+            [{}, null],
+            [undefined, null],
+        ])('%j', (state, line) => {
+            expect(value('media.details', state)).toBe(line);
+        });
+
+        test('playback', () => {
+            const seen = [{ paused: true }, { paused: false }, undefined];
+            expect(seen.map(one => value('media.playback', one))).toEqual([
+                'paused',
+                'playing',
+                'playing',
+            ]);
         });
     });
 

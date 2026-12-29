@@ -198,19 +198,14 @@
             let icon = String(rt.icon || '').toLowerCase();
             if (!icon) {
                 if (!(score > 0)) return '';
-                icon = score >= 85 ? 'certified-fresh' : score >= 60 ? 'fresh' : 'rotten';
+                icon = score >= 60 ? 'fresh' : 'rotten';
             }
             const min = Number(window.appConfig?.rottenTomatoesMinimumScore) || 0;
             if (min > 0 && !(score >= min)) return '';
-            if (icon === 'fresh') return '/icons/rt-fresh.svg';
-            if (icon.startsWith('certified')) return '/icons/rt-certified-fresh.svg';
+            // Only certified when the media server says so. Older posterpacks have a guess.
+            if (rt.certified === true) return '/icons/rt-certified-fresh.svg';
+            if (icon === 'fresh' || icon.startsWith('certified')) return '/icons/rt-fresh.svg';
             return '/icons/rt-rotten.svg';
-        };
-        // Rating on a scale of 10 with one decimal, or '' without a usable rating
-        const formatRating = value => {
-            const rating = parseFloat(value);
-            if (!(rating > 0)) return '';
-            return (rating > 10 ? rating / 10 : rating).toFixed(1);
         };
         const setClearlogo = url => {
             try {
@@ -265,7 +260,7 @@
                     window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
                 );
                 setText('year', item?.year ? String(item.year) : '');
-                setText('rating', formatRating(item?.rating));
+                setText('rating', window.PosterramaCore.formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');
                 // Poster
                 if (posterVisible && item?.posterUrl) {
@@ -340,6 +335,39 @@
             }
         };
 
+        // A long title gets smaller, and then shorter, so that the text does not run off the top
+        const fitTitle = () => {
+            const title = $('title');
+            const text = $('text-wrapper');
+            const box = $('info-container');
+            if (!title || !text || !box) return;
+            const tagline = $('tagline');
+            title.style.cssText = '';
+            tagline?.style.removeProperty('display');
+            const scale = parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
+            );
+            const room =
+                (box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom)) / (scale || 1);
+            const isTooHigh = () => text.offsetHeight > room;
+            if (!(room > 0) || !isTooHigh()) return;
+            const size = parseFloat(getComputedStyle(title).fontSize);
+            for (const part of [0.9, 0.8, 0.7, 0.6]) {
+                title.style.fontSize = `${size * part}px`;
+                if (!isTooHigh()) return;
+            }
+            const linesThatFit = () =>
+                Math.floor(
+                    (room - text.offsetHeight + title.offsetHeight) /
+                        parseFloat(getComputedStyle(title).lineHeight)
+                );
+            if (linesThatFit() < 2) tagline?.style.setProperty('display', 'none', 'important');
+            title.style.display = '-webkit-box';
+            title.style.webkitBoxOrient = 'vertical';
+            title.style.webkitLineClamp = Math.max(1, linesThatFit());
+            title.style.overflow = 'hidden';
+        };
+
         // Global clock update function that can be called from anywhere
         let _clockUpdateFn = null;
 
@@ -350,6 +378,14 @@
                     if (_state.started) return;
                     _state.started = true;
                     _state.appliedSettings = snapshotSettings(window.appConfig || {});
+                    window.PosterramaCore?.apart?.join({
+                        stays: () => _state.paused || _state.isPinned,
+                        every: getIntervalMs,
+                        next: () => {
+                            api.startCycler();
+                            api.showNextBackground({ forceNext: true });
+                        },
+                    });
 
                     // Add a mode class so shared CSS selectors can apply consistently.
                     try {
@@ -655,7 +691,7 @@
                     const showPauseIndicator = () => {
                         // Check if pause indicator is enabled in config (default: true)
                         const cfg = window.appConfig || window.__serverConfig;
-                        if (cfg?.pauseIndicator?.enabled === false) return;
+                        if (cfg?.pauseIndicator?.enabled === false) return hidePauseIndicator();
                         if (!pauseIndicatorEl) createPauseIndicator();
                         pauseIndicatorEl.style.opacity = '1';
                         pauseIndicatorEl.style.visibility = 'visible';
@@ -669,6 +705,13 @@
                             pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(0.8)';
                         }
                     };
+
+                    // The setting can change while the screen is paused
+                    window.removeEventListener('settingsUpdated', _state.onPauseSetting);
+                    _state.onPauseSetting = () => {
+                        if (_state.paused) showPauseIndicator();
+                    };
+                    window.addEventListener('settingsUpdated', _state.onPauseSetting);
 
                     const setPaused = paused => {
                         _state.paused = paused;
@@ -714,12 +757,24 @@
                                 }
                             },
                             // One particular film, for the preview in the admin
-                            show: id => {
+                            show: film => {
+                                const name = item => item?.key ?? item?.id ?? item?.posterUrl;
+                                if (!name(film)) return;
                                 const items = window.mediaQueue || [];
-                                const at = (_state.order || []).findIndex(
-                                    index => items[index]?.id === id
+                                const order =
+                                    _state.order?.length === items.length
+                                        ? [..._state.order]
+                                        : items.map((_, i) => i);
+                                let at = order.findIndex(
+                                    index => name(items[index]) === name(film)
                                 );
-                                if (at < 0) return;
+                                // Only some titles of a large library are here
+                                if (at < 0) {
+                                    window.mediaQueue = [...items, film];
+                                    at = _state.idx + 1;
+                                    order.splice(at, 0, items.length);
+                                }
+                                _state.order = order;
                                 setPaused(false);
                                 _state.idx = at;
                                 api.showNextBackground({ keepIndex: true, forceNext: true });
@@ -842,14 +897,13 @@
                 const periodMs = Number(tick?.periodMs);
                 const nextAt = Number(tick?.nextAt);
                 if (!_state.started || !(periodMs > 0) || !(nextAt > 0)) return;
-                if (config.syncEnabled === false) return;
+                if (config.syncEnabled === false || config.syncEnabled === 'different') return;
                 if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
                 // A screen with an interval of its own (device profile) keeps its own pace
                 if (periodMs !== getIntervalMs()) return;
 
                 // Measured on the server's clock, as the clock of a display can be off
                 const delay = Math.max(0, nextAt - Number(tick.serverTime || Date.now()));
-                if (delay > Number(config.syncAlignMaxDelayMs ?? 1200)) return;
 
                 const slot = Math.round(nextAt / periodMs);
                 if (slot === _state.syncedSlot) return;
@@ -937,10 +991,20 @@
                     const itemAt = i =>
                         items[_state.order && _state.order.length === total ? _state.order[i] : i];
                     const wrap = i => ((i % total) + total) % total;
+                    // This title, or the nearest one that no other screen shows
+                    const notElsewhere = (index, by) => {
+                        const { apart } = window.PosterramaCore;
+                        if (!apart) return index;
+                        const field = items.some(item => isUsableUrl(item?.backgroundUrl))
+                            ? 'backgroundUrl'
+                            : 'posterUrl';
+                        const all = items.map((_, i) => itemAt(i));
+                        return apart.pick(all, index, by, item => isUsableUrl(item[field]));
+                    };
                     // The title before an own poster is still the current one
                     const back = step < 0 && window.PosterramaCore.isOwnPosterShown?.();
                     const startIdx = step
-                        ? wrap(_state.idx + (back ? 0 : step))
+                        ? notElsewhere(wrap(_state.idx + (back ? 0 : step)), step)
                         : Math.max(0, Math.min(_state.idx, total - 1));
                     let nextUrl = null;
                     for (const field of ['backgroundUrl', 'posterUrl']) {
@@ -955,16 +1019,21 @@
                     }
                     if (!nextUrl) return;
                     const nextItem = itemAt(_state.idx);
+                    window.PosterramaCore.apart?.claim(nextItem);
 
                     // Expose current media EARLY (before image load) for accurate initial heartbeat
                     try {
                         window.__posterramaCurrentMedia = nextItem;
                         window.__posterramaCurrentMediaId =
-                            nextItem?.id || nextItem?.title || nextItem?.posterUrl || null;
+                            nextItem?.key ||
+                            nextItem?.id ||
+                            nextItem?.title ||
+                            nextItem?.posterUrl ||
+                            null;
                         window.__posterramaPaused = !!_state.paused;
 
                         // Track display for KPI dashboard (fire-and-forget)
-                        if (nextItem?.key && nextItem?.title) {
+                        if (nextItem?.key && nextItem?.title && !window.appConfig?.isPublicSite) {
                             fetch('/api/v1/metrics/track-display', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
@@ -1057,7 +1126,6 @@
                     // Preload next image before switching
                     const loadToken = ++_state.loadToken;
                     _state.loadingSince = Date.now();
-                    const img = new Image();
                     const skip = () => {
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1070,7 +1138,18 @@
                                 step: opts.step || 1,
                                 retry,
                             });
+                        } else if (!la.style.backgroundImage && !lb.style.backgroundImage) {
+                            show(); // Better its text and poster than an empty screen
                         }
+                    };
+                    // Without its own artwork a title gets its poster as background
+                    const loadBackground = async () => {
+                        const urls = [nextUrl, nextItem?.posterUrl].filter(isUsableUrl);
+                        for (const url of new Set(urls)) {
+                            if (await window.PosterramaCore.loadImage(screenImage(url))) return url;
+                            if (loadToken !== _state.loadToken) return null;
+                        }
+                        return null;
                     };
                     const show = () => {
                         // A newer request has replaced this one
@@ -1106,6 +1185,9 @@
                             // Prepare inactive background
                             inactive.style.backgroundImage = cssUrl(screenImage(nextUrl));
 
+                            active.style.zIndex = '0';
+                            inactive.style.zIndex = '1';
+
                             // Fast path: first paint or forced immediate
                             if (opts.immediate) {
                                 active.style.opacity = '0';
@@ -1135,14 +1217,15 @@
                             const halfOutMs = Math.max(160, Math.floor(effectMs / 2));
                             const halfInMs = Math.max(160, effectMs - halfOutMs);
 
-                            // Background transition
+                            // Background transition: the new one appears over the old one, which stays
+                            // as it is until it is covered. Fading both lets the dark page through.
+                            active.style.transition = 'none';
+                            active.style.opacity = '1';
                             if (bgEffect === 'fade' || bgEffect === 'none') {
                                 inactive.style.opacity = '0';
                                 inactive.style.transition = `opacity ${effectMs}ms ease-in-out`;
-                                active.style.transition = `opacity ${effectMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
                                     inactive.style.opacity = '1';
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: fade-out then fade-in
@@ -1172,18 +1255,15 @@
                                     _state.isTransitioning = false;
                                 }, effectMs + 50);
                             } else if (bgEffect === 'slide') {
-                                // Background: slide left as new slides in from right
+                                // Background: the new one slides in from the right over the old one.
+                                // As much larger as it is shifted, so its own edge never shows.
                                 inactive.style.opacity = '0';
-                                inactive.style.transform = `translate3d(${slideOffsetPx}px,0,0)`;
-                                active.style.opacity = '1';
-                                active.style.transform = 'translate3d(0,0,0)';
+                                inactive.style.transform = 'translate3d(4%,0,0) scale(1.08)';
+                                void inactive.offsetWidth; // Start from there
                                 inactive.style.transition = `transform ${effectMs}ms ease-in-out, opacity ${effectMs}ms ease-in-out`;
-                                active.style.transition = `transform ${effectMs}ms ease-in-out, opacity ${effectMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
-                                    inactive.style.transform = 'translate3d(0,0,0)';
+                                    inactive.style.transform = 'translate3d(0,0,0) scale(1)';
                                     inactive.style.opacity = '1';
-                                    active.style.transform = `translate3d(-${slideOffsetPx}px,0,0)`;
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: slide-out left, jump right, slide-in
@@ -1226,27 +1306,30 @@
                                 const crossfadeMs = clamp(Math.round(intervalMs * 0.16), 650, 1600);
                                 const safeCrossfadeMs = clamp(crossfadeMs, 350, intervalMs - 400);
 
-                                // Pan ranges (vw/vh) are small; scale ensures no edge reveal.
+                                // Pan as far as the scale leaves room, so no edge comes into view
                                 const zoomIn = Math.random() < 0.75;
                                 const fromScale = zoomIn ? rand(1.03, 1.08) : rand(1.1, 1.17);
                                 const toScale = zoomIn ? rand(1.1, 1.17) : rand(1.03, 1.08);
 
-                                const fromX = rand(-4, 4);
-                                const fromY = rand(-3, 3);
-                                const toX = rand(-4, 4);
-                                const toY = rand(-3, 3);
+                                const room = scale => (scale - 1) * 50 - 0.1;
+                                const pan = (most, scale) =>
+                                    rand(-1, 1) * Math.min(most, room(scale));
+                                const fromX = pan(4, fromScale);
+                                const fromY = pan(3, fromScale);
+                                const toX = pan(4, toScale);
+                                const toY = pan(3, toScale);
 
                                 inactive.setAttribute('data-ss-kenburns', 'true');
                                 inactive.style.setProperty(
                                     '--ss-kb-from-x',
-                                    `${fromX.toFixed(2)}vw`
+                                    `${fromX.toFixed(2)}%`
                                 );
                                 inactive.style.setProperty(
                                     '--ss-kb-from-y',
-                                    `${fromY.toFixed(2)}vh`
+                                    `${fromY.toFixed(2)}%`
                                 );
-                                inactive.style.setProperty('--ss-kb-to-x', `${toX.toFixed(2)}vw`);
-                                inactive.style.setProperty('--ss-kb-to-y', `${toY.toFixed(2)}vh`);
+                                inactive.style.setProperty('--ss-kb-to-x', `${toX.toFixed(2)}%`);
+                                inactive.style.setProperty('--ss-kb-to-y', `${toY.toFixed(2)}%`);
                                 inactive.style.setProperty(
                                     '--ss-kb-from-scale',
                                     String(fromScale.toFixed(3))
@@ -1259,10 +1342,8 @@
                                 inactive.style.opacity = '0';
                                 inactive.style.animation = `ss-kenburns ${intervalMs}ms ease-in-out forwards`;
                                 inactive.style.transition = `opacity ${crossfadeMs}ms ease-in-out`;
-                                active.style.transition = `opacity ${crossfadeMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
                                     inactive.style.opacity = '1';
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: keep stable (ensure fully visible)
@@ -1301,7 +1382,11 @@
                             try {
                                 window.__posterramaCurrentMedia = nextItem;
                                 window.__posterramaCurrentMediaId =
-                                    nextItem?.id || nextItem?.title || nextItem?.posterUrl || null;
+                                    nextItem?.key ||
+                                    nextItem?.id ||
+                                    nextItem?.title ||
+                                    nextItem?.posterUrl ||
+                                    null;
                                 window.__posterramaPaused = !!_state.paused;
                             } catch (_) {
                                 /* noop */
@@ -1311,8 +1396,10 @@
                             /* noop */
                         }
                     };
-                    img.onerror = skip;
-                    img.onload = async () => {
+                    loadBackground().then(async background => {
+                        if (loadToken !== _state.loadToken) return;
+                        if (!background) return skip();
+                        nextUrl = background;
                         // The small poster changes at the same moment, so it has to be there too.
                         // The first time it may follow later: there is nothing on screen yet.
                         const url =
@@ -1329,8 +1416,7 @@
                             _state.loadedPoster = url;
                         }
                         show();
-                    };
-                    img.src = screenImage(nextUrl);
+                    });
                 } catch (_) {
                     /* noop */
                 }
@@ -1403,6 +1489,8 @@
                     } catch (e) {
                         console.error('[Screensaver.ensureVisibility] UI scaling error:', e);
                     }
+
+                    fitTitle();
 
                     // Toggle clearlogo - respect both setting and URL availability
                     if (clearlogoEl) {
@@ -1626,6 +1714,7 @@
             const token = ++_state.loadToken;
             const wanted = () => token === _state.loadToken;
             _state.loadingSince = Date.now();
+            window.PosterramaCore.apart?.claim(item);
             const shown = await window.PosterramaCore.showOwnPoster(item, wanted);
             if (!wanted()) return;
             _state.loadingSince = 0;
@@ -1656,22 +1745,12 @@
                 _state.syncOrder = items
                     .map((item, i) => {
                         const key = String(item?.key || item?.id || item?.posterUrl || '');
-                        return { i, key, rank: hash(`${round}:${key}`) };
+                        return { i, key, rank: window.PosterramaCore.hashOf(`${round}:${key}`) };
                     })
                     .sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : 1))
                     .map(entry => entry.i);
             }
             return _state.order.indexOf(_state.syncOrder[slot % total]);
-        }
-
-        // FNV-1a with a final mix, so that similar keys end up far apart
-        function hash(text) {
-            let h = 0x811c9dc5;
-            for (let i = 0; i < text.length; i++) {
-                h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-            }
-            h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-            return (h ^ (h >>> 13)) >>> 0;
         }
 
         window.__posterramaOnSyncTick = tick => api.onSyncTick(tick);

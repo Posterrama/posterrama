@@ -8,14 +8,23 @@ const { getPlaylistMedia, resetPreviousItems } = require('../../lib/media-aggreg
 // Mock all source dependencies
 jest.mock('../../sources/plex.js');
 jest.mock('../../sources/jellyfin.js');
-jest.mock('../../sources/tmdb.js');
 jest.mock('../../sources/romm.js');
 jest.mock('../../lib/plex-helpers.js');
 jest.mock('../../lib/jellyfin-helpers.js');
 
 const PlexSource = require('../../sources/plex.js');
 const JellyfinSource = require('../../sources/jellyfin.js');
-const TMDBSource = require('../../sources/tmdb.js');
+
+/** Your own files: two posters, or a folder that cannot be read */
+const ownFiles = message => ({
+    fetchMedia: jest.fn(async (_libraries, type) => {
+        if (message) throw new Error(message);
+        return type === 'poster'
+            ? [1, 2].map(id => ({ id: `own-${id}`, title: `Own Poster ${id}`, type }))
+            : [];
+    }),
+    getMetrics: jest.fn(() => ({ lastScan: new Date().toISOString() })),
+});
 
 describe('Media Aggregator - Graceful Degradation (#97)', () => {
     let mockLogger;
@@ -40,9 +49,7 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
         mockConfig = {
             mediaServers: [],
             rottenTomatoesMinimumScore: 7,
-            tmdbSource: null,
             localDirectory: null,
-            streamingSources: [],
         };
     });
 
@@ -105,18 +112,13 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
             });
         });
 
-        test('should continue when TMDB fails but Plex succeeds', async () => {
+        test('should continue when your own files fail but Plex succeeds', async () => {
             PlexSource.mockImplementation(() => ({
                 fetchMedia: jest.fn(async (_libraries, type) =>
                     type === 'movie' ? [{ id: 'plex-movie-1', title: 'Plex Movie' }] : []
                 ),
                 getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
             }));
-
-            // Mock TMDB constructor to throw - simulating complete TMDB failure
-            TMDBSource.mockImplementation(() => {
-                throw new Error('TMDB rate limit exceeded');
-            });
 
             mockConfig.mediaServers = [
                 {
@@ -128,17 +130,13 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 },
             ];
 
-            mockConfig.tmdbSource = {
-                enabled: true,
-                apiKey: 'test-key',
-                name: 'TMDB',
-            };
+            mockConfig.localDirectory = { enabled: true, rootPath: '/made-up' };
 
             const result = await getPlaylistMedia({
                 config: mockConfig,
                 processPlexItem: mockProcessPlexItem,
                 shuffleArray: mockShuffleArray,
-                localDirectorySource: null,
+                localDirectorySource: ownFiles('The folder is gone'),
                 logger: mockLogger,
                 isDebug: false,
             });
@@ -147,20 +145,20 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
             expect(result.media.length).toBe(1);
             expect(result.media[0].id).toBe('plex-movie-1');
 
-            // Should track TMDB error
+            // Should track the error of the folder
             expect(result.errors.length).toBe(1);
             expect(result.errors[0]).toMatchObject({
-                source: 'TMDB',
-                type: 'tmdb',
+                source: 'Local Directory',
+                type: 'local',
                 operation: 'fetchMedia',
-                message: expect.stringContaining('rate limit'),
+                message: expect.stringContaining('folder is gone'),
             });
 
             // Should log warning about partial failure
             expect(mockLogger.warn).toHaveBeenCalledWith(
                 expect.stringContaining('Completed with'),
                 expect.objectContaining({
-                    errorSources: 'TMDB',
+                    errorSources: 'Local Directory',
                 })
             );
         });
@@ -175,17 +173,6 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
             JellyfinSource.mockImplementation(() => {
                 throw new Error('Jellyfin authentication failed');
             });
-
-            // TMDB returns both movies and tv results
-            TMDBSource.mockImplementation(() => ({
-                fetchMedia: jest.fn(async type =>
-                    type === 'movie'
-                        ? [{ id: 'tmdb-movie-1', title: 'TMDB Movie' }]
-                        : [{ id: 'tmdb-tv-1', title: 'TMDB TV Show' }]
-                ),
-                getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
-                cleanupCache: jest.fn(),
-            }));
 
             mockConfig.mediaServers = [
                 {
@@ -204,22 +191,18 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 },
             ];
 
-            mockConfig.tmdbSource = {
-                enabled: true,
-                apiKey: 'test-key',
-                name: 'TMDB',
-            };
+            mockConfig.localDirectory = { enabled: true, rootPath: '/made-up' };
 
             const result = await getPlaylistMedia({
                 config: mockConfig,
                 processPlexItem: mockProcessPlexItem,
                 shuffleArray: mockShuffleArray,
-                localDirectorySource: null,
+                localDirectorySource: ownFiles(),
                 logger: mockLogger,
                 isDebug: false,
             });
 
-            // Should have media from Plex (1) and TMDB (2: movie + tv)
+            // Should have media from Plex (1) and your own files (2)
             expect(result.media.length).toBeGreaterThanOrEqual(3);
 
             // Should track Jellyfin error
@@ -242,17 +225,6 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 throw new Error('Jellyfin timeout');
             });
 
-            // TMDB returns both movies and tv
-            TMDBSource.mockImplementation(() => ({
-                fetchMedia: jest.fn(async type =>
-                    type === 'movie'
-                        ? [{ id: 'tmdb-movie-1', title: 'TMDB Movie' }]
-                        : [{ id: 'tmdb-tv-1', title: 'TMDB TV' }]
-                ),
-                getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
-                cleanupCache: jest.fn(),
-            }));
-
             mockConfig.mediaServers = [
                 {
                     type: 'plex',
@@ -270,22 +242,18 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 },
             ];
 
-            mockConfig.tmdbSource = {
-                enabled: true,
-                apiKey: 'test-key',
-                name: 'TMDB',
-            };
+            mockConfig.localDirectory = { enabled: true, rootPath: '/made-up' };
 
             const result = await getPlaylistMedia({
                 config: mockConfig,
                 processPlexItem: mockProcessPlexItem,
                 shuffleArray: mockShuffleArray,
-                localDirectorySource: null,
+                localDirectorySource: ownFiles(),
                 logger: mockLogger,
                 isDebug: false,
             });
 
-            // Should still have TMDB media (movies + tv)
+            // Should still have your own files
             expect(result.media.length).toBeGreaterThanOrEqual(2);
 
             // Should track both errors
@@ -320,10 +288,6 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 throw new Error('Plex down');
             });
 
-            TMDBSource.mockImplementation(() => {
-                throw new Error('TMDB down');
-            });
-
             mockConfig.mediaServers = [
                 {
                     type: 'plex',
@@ -334,17 +298,13 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 },
             ];
 
-            mockConfig.tmdbSource = {
-                enabled: true,
-                apiKey: 'test-key',
-                name: 'TMDB',
-            };
+            mockConfig.localDirectory = { enabled: true, rootPath: '/made-up' };
 
             const result = await getPlaylistMedia({
                 config: mockConfig,
                 processPlexItem: mockProcessPlexItem,
                 shuffleArray: mockShuffleArray,
-                localDirectorySource: null,
+                localDirectorySource: ownFiles('The folder is gone'),
                 logger: mockLogger,
                 isDebug: false,
             });
@@ -409,17 +369,6 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
             }));
 
-            // TMDB returns both movies and tv
-            TMDBSource.mockImplementation(() => ({
-                fetchMedia: jest.fn(async type =>
-                    type === 'movie'
-                        ? [{ id: 'tmdb-movie-1', title: 'TMDB Movie' }]
-                        : [{ id: 'tmdb-tv-1', title: 'TMDB TV' }]
-                ),
-                getMetrics: jest.fn(() => ({ lastFetch: new Date().toISOString() })),
-                cleanupCache: jest.fn(),
-            }));
-
             mockConfig.mediaServers = [
                 {
                     type: 'plex',
@@ -430,17 +379,13 @@ describe('Media Aggregator - Graceful Degradation (#97)', () => {
                 },
             ];
 
-            mockConfig.tmdbSource = {
-                enabled: true,
-                apiKey: 'test-key',
-                name: 'TMDB',
-            };
+            mockConfig.localDirectory = { enabled: true, rootPath: '/made-up' };
 
             const result = await getPlaylistMedia({
                 config: mockConfig,
                 processPlexItem: mockProcessPlexItem,
                 shuffleArray: mockShuffleArray,
-                localDirectorySource: null,
+                localDirectorySource: ownFiles(),
                 logger: mockLogger,
                 isDebug: false,
             });

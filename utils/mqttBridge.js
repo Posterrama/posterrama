@@ -52,6 +52,31 @@ class MqttBridge extends EventEmitter {
         this.startTime = Date.now();
     }
 
+    /**
+     * Both are on unless they are turned off: a configuration made in the admin holds only the
+     * settings that were changed
+     */
+    _discoveryEnabled() {
+        return this.config?.discovery?.enabled !== false;
+    }
+
+    _availabilityEnabled() {
+        return this.config?.availability?.enabled !== false;
+    }
+
+    /**
+     * Address at which Home Assistant reaches Posterrama
+     */
+    _publicUrl() {
+        const config = require('../config/');
+        // Earlier versions put the example text in every new configuration
+        const text = [this.config?.externalUrl, config.config?.baseUrl]
+            .map(url => String(url || '').trim())
+            .find(url => url && url !== 'your-server-address');
+        if (!text) return `http://${getLocalIPAddress()}:${config.port}`;
+        return (/^https?:\/\//i.test(text) ? text : `http://${text}`).replace(/\/+$/, '');
+    }
+
     _getSelectOptions(device, capability) {
         let options = capability.options;
         if (typeof capability.optionsGetter === 'function') {
@@ -86,6 +111,27 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
+     * Home Assistant only sends values that it was offered, other senders can send anything
+     */
+    _checkValue(device, capability, value) {
+        if (capability.entityType === 'number') {
+            const min = capability.min || 0;
+            const max = capability.max || 100;
+            const number = ['number', 'string'].includes(typeof value) ? Number(value) : NaN;
+            if (String(value).trim() === '' || !(number >= min && number <= max)) {
+                throw new Error(`${capability.name} must be a number from ${min} to ${max}`);
+            }
+        }
+        // Lists that are made on the spot (texts, users) are only suggestions
+        if (capability.entityType === 'select' && !capability.optionsGetter) {
+            const options = this._getSelectOptions(device, capability);
+            if (!options.includes(this._toHaOption(capability, value))) {
+                throw new Error(`${capability.name} must be one of: ${options.join(', ')}`);
+            }
+        }
+    }
+
+    /**
      * Initialize MQTT connection and setup
      */
     async init() {
@@ -98,7 +144,7 @@ class MqttBridge extends EventEmitter {
             const { host, port } = this._brokerAddress();
             logger.info('🔌 Initializing MQTT bridge...', {
                 broker: `${host}:${port}`,
-                discovery: this.config.discovery?.enabled || false,
+                discovery: this._discoveryEnabled(),
             });
 
             // Initialize capability registry
@@ -387,8 +433,24 @@ class MqttBridge extends EventEmitter {
             }
 
             // Execute command handler
+            this._checkValue(device, capability, value);
             value = this._fromHaOption(capability, value);
-            await capability.commandHandler(deviceId, value);
+            const done = await capability.commandHandler(deviceId, value);
+
+            // Setting handlers save the value and give no answer; false means nothing was sent
+            if (done === false) {
+                this._addToCommandHistory({
+                    timestamp: new Date().toISOString(),
+                    deviceId,
+                    deviceName: device.name || deviceId,
+                    capabilityId: capabilityId,
+                    capabilityName: capability.name,
+                    payload: value,
+                    error: 'Screen is not connected',
+                    success: false,
+                });
+                return;
+            }
 
             this.stats.commandsExecuted++;
 
@@ -511,13 +573,13 @@ class MqttBridge extends EventEmitter {
      */
     async publishDeviceAvailability(device) {
         if (!this.client || !this.connected) return;
-        if (!this.config.availability?.enabled) return;
+        if (!this._availabilityEnabled()) return;
 
         try {
             const prefix = this.config.topicPrefix || 'posterrama';
             const availTopic = `${prefix}/device/${device.id}/availability`;
 
-            const timeout = this.config.availability.timeout || 60;
+            const timeout = this.config.availability?.timeout || 60;
             const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt) : null;
             const now = new Date();
 
@@ -586,9 +648,7 @@ class MqttBridge extends EventEmitter {
             if (posterUrl.startsWith('/')) {
                 // Local path - fetch from localhost for binary, use external URL for HA
                 const localUrl = `http://localhost:${config.port}${posterUrl}`;
-                const baseUrl =
-                    this.config.externalUrl || `http://${getLocalIPAddress()}:${config.port}`;
-                imageUrl = `${baseUrl}${posterUrl}`;
+                imageUrl = `${this._publicUrl()}${posterUrl}`;
 
                 // Fetch image for MQTT camera publishing (base64)
                 logger.debug('📷 Fetching camera image for thumbnail...', {
@@ -668,17 +728,16 @@ class MqttBridge extends EventEmitter {
      */
     async publishDiscovery(device) {
         if (!this.client || !this.connected) return;
-        if (!this.config.discovery?.enabled) {
-            logger.debug('⏭️  Skipping discovery - discovery.enabled is false or undefined', {
+        if (!this._discoveryEnabled()) {
+            logger.debug('⏭️  Skipping discovery - discovery.enabled is false', {
                 deviceId: device.id,
-                discoveryEnabled: this.config.discovery?.enabled,
             });
             return;
         }
 
         try {
             const topicPrefix = this.config.topicPrefix || 'posterrama';
-            const discoveryPrefix = this.config.discovery.prefix || 'homeassistant';
+            const discoveryPrefix = this.config.discovery?.prefix || 'homeassistant';
 
             const allCapabilities = capabilityRegistry.getAllCapabilities();
             const availableCapabilities = capabilityRegistry.getAvailableCapabilities(device);
@@ -686,9 +745,10 @@ class MqttBridge extends EventEmitter {
             const skippedCount = allCapabilities.length - availableCapabilities.length;
 
             // Compute a lightweight fingerprint so we can republish only when
-            // (a) availability changes or (b) dynamic option lists change.
+            // (a) availability changes, (b) dynamic option lists change or (c) it gets another name.
             const mode = device.clientInfo?.mode || device.currentState?.mode || null;
             const fingerprintObj = {
+                name: device.name || null,
                 mode,
                 available: availableCapabilities.map(cap => {
                     if (cap.entityType === 'select') {
@@ -801,33 +861,63 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
+     * Remove every entity of a device from Home Assistant: an empty retained message does that
+     */
+    async _withdrawEntities(deviceId) {
+        const discoveryPrefix = this.config.discovery?.prefix || 'homeassistant';
+        // All at once: waiting for each answer takes too long with a broker far away
+        await Promise.all(
+            capabilityRegistry.getAllCapabilities().map(cap => {
+                const component = this.getHomeAssistantComponent(cap.entityType);
+                const objectId = cap.id.replace(/\./g, '_');
+                return this.publish(
+                    `${discoveryPrefix}/${component}/posterrama_${deviceId}/${objectId}/config`,
+                    '',
+                    { qos: 1, retain: true }
+                );
+            })
+        );
+    }
+
+    /**
+     * Remove what this connection announced, after discovery is turned off
+     */
+    async _withdrawAnnounced() {
+        await Promise.allSettled([...this.publishing.values()]);
+        await Promise.all([...this.discoveryPublished].map(id => this._withdrawEntities(id)));
+        this.discoveryPublished.clear();
+    }
+
+    /**
+     * A broker that does not answer may not hold up a restart. Answers whether the work was done.
+     */
+    async _inTime(work) {
+        let timer;
+        const limit = new Promise(resolve => {
+            timer = setTimeout(resolve, require('../config/').getTimeout('mqttDisconnect'), false);
+        });
+        const done = work.then(
+            () => true,
+            () => false
+        );
+        const inTime = await Promise.race([done, limit]);
+        clearTimeout(timer);
+        return inTime;
+    }
+
+    /**
      * Unpublish ALL capabilities for a device, so that a republish starts from scratch
      */
     async unpublishAllCapabilities(device) {
         if (!this.client || !this.connected) return;
-        if (!this.config.discovery?.enabled) return;
+        if (!this._discoveryEnabled()) return;
 
         try {
-            const allCapabilities = capabilityRegistry.getAllCapabilities();
-            const discoveryPrefix = this.config.discovery.prefix || 'homeassistant';
-
             logger.debug('🗑️  Unpublishing all capabilities for mode change', {
                 deviceId: device.id,
-                capabilityCount: allCapabilities.length,
             });
 
-            // Send empty payload to each discovery topic to remove entities
-            for (const cap of allCapabilities) {
-                const component = this.getHomeAssistantComponent(cap.entityType);
-                const objectId = cap.id.replace(/\./g, '_');
-                const discoveryTopic = `${discoveryPrefix}/${component}/posterrama_${device.id}/${objectId}/config`;
-
-                // Empty payload with retain flag removes the entity from Home Assistant
-                await this.publish(discoveryTopic, '', {
-                    qos: 1,
-                    retain: true,
-                });
-            }
+            await this._withdrawEntities(device.id);
 
             logger.debug('✅ All capabilities unpublished', {
                 deviceId: device.id,
@@ -844,35 +934,14 @@ class MqttBridge extends EventEmitter {
      */
     async unpublishDiscovery(device) {
         if (!this.client || !this.connected) return;
-        if (!this.config.discovery?.enabled) return;
 
+        // Also when discovery is off: the entities may be from the time that it was on
         try {
-            const capabilities = capabilityRegistry.getAvailableCapabilities(device);
-            const discoveryPrefix = this.config.discovery.prefix || 'homeassistant';
-
             logger.info('🗑️  Removing Home Assistant discovery for deleted device', {
                 deviceId: device.id,
-                capabilities: capabilities.length,
             });
 
-            // Send empty payload to each discovery topic to remove entities
-            for (const cap of capabilities) {
-                const component = this.getHomeAssistantComponent(cap.entityType);
-                const objectId = cap.id.replace(/\./g, '_');
-                const discoveryTopic = `${discoveryPrefix}/${component}/posterrama_${device.id}/${objectId}/config`;
-
-                // Empty payload with retain flag removes the entity from Home Assistant
-                await this.publish(discoveryTopic, '', {
-                    qos: 1,
-                    retain: true,
-                });
-
-                logger.debug('🗑️  Removed discovery config', {
-                    deviceId: device.id,
-                    capability: cap.id,
-                    topic: discoveryTopic,
-                });
-            }
+            await this._withdrawEntities(device.id);
 
             // Remove from tracking
             this.discoveryPublished.delete(device.id);
@@ -926,7 +995,7 @@ class MqttBridge extends EventEmitter {
         // 'mode' and 'camera' categories get no entity_category = they appear as main controls
 
         // Add availability topic if enabled
-        if (this.config.availability?.enabled) {
+        if (this._availabilityEnabled()) {
             baseConfig.availability = [
                 { topic: `${topicPrefix}/device/${device.id}/availability` },
                 { topic: this._bridgeAvailabilityTopic() },
@@ -1215,8 +1284,10 @@ class MqttBridge extends EventEmitter {
 
     /**
      * Shutdown MQTT bridge
+     * @param {Object} [options]
+     * @param {boolean} [options.withdraw] - Also remove the screens from Home Assistant
      */
-    async shutdown() {
+    async shutdown({ withdraw = false } = {}) {
         logger.info('🔌 Shutting down MQTT bridge...');
 
         if (this.publishTimer) {
@@ -1224,16 +1295,24 @@ class MqttBridge extends EventEmitter {
             this.publishTimer = null;
         }
 
+        if (withdraw && this.client && this.connected) {
+            const done = await this._inTime(this._withdrawAnnounced());
+            if (!done) logger.warn('Could not remove all screens from Home Assistant');
+        }
+
         if (this.client) {
-            if (this.connected) {
-                // A clean disconnect does not trigger the will; end() below waits for delivery
-                this.publish(this._bridgeAvailabilityTopic(), 'offline', {
-                    qos: 1,
-                    retain: true,
-                }).catch(() => {});
-            }
+            // A clean disconnect does not trigger the will
+            const answers =
+                this.connected &&
+                (await this._inTime(
+                    this.publish(this._bridgeAvailabilityTopic(), 'offline', {
+                        qos: 1,
+                        retain: true,
+                    })
+                ));
             await new Promise(resolve => {
-                this.client.end(false, {}, () => {
+                // Without force, end() waits for every answer of the broker, however long
+                this.client.end(!answers, {}, () => {
                     logger.info('✅ MQTT client disconnected');
                     resolve();
                 });

@@ -22,7 +22,6 @@ beforeAll(async () => {
     dir = createAppFolder({
         config: {
             mediaServers: [PLEX],
-            tmdbSource: {},
             siteServer: { enabled: true, port: sitePort },
         },
     });
@@ -72,7 +71,7 @@ test('displays can still tell which poster they show', async () => {
 });
 
 test('the address of the Plex server is for admins', async () => {
-    const shape = server => ({ plex: { server, token: true }, tmdb: { enabled: false } });
+    const shape = server => ({ plex: { server, token: true } });
     expect(JSON.parse((await ask('/api/config')).body)).toEqual(shape(null));
     const headers = { Authorization: `Bearer ${ADMIN.token}` };
     expect(JSON.parse((await ask('/api/config', { headers })).body)).toEqual(
@@ -130,9 +129,22 @@ test('the public page shows the displays, and the admin only to who is logged in
         fs.readFileSync(`${dir}/public/index.html`, 'utf8'),
     ]);
     expect((await site('/cinema')).status).toBe(200);
-    expect((await site('/admin-ui/app.js')).headers.get('cache-control')).toContain('no-store');
+    const { headers } = await site('/cinema/?a=1');
+    expect(new URL(headers.get('location'), 'http://made-up.test/cinema/').href).toBe(
+        'http://made-up.test/cinema?a=1'
+    );
+    expect((await site('/device-mgmt.js')).headers.get('cache-control')).toContain('no-store');
     expect((await site('/favicon.ico?cb=1')).headers.get('cache-control')).toContain('no-store');
-    for (const path of ['/admin/login', '/api/devices', '/health']) {
+    for (const path of [
+        '/admin/login',
+        '/api/devices',
+        '/health',
+        '/admin.html',
+        '/login.html',
+        '/setup.html',
+        '/2fa-verify.html',
+        '/admin-ui/app.js',
+    ]) {
         const answer = await site(path);
         expect([answer.status, answer.headers.get('location')]).toEqual([302, '/']);
     }

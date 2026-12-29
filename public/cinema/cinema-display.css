@@ -233,6 +233,15 @@ body[data-orientation='portrait-flipped'] #poster {
     padding: 0 0 0.25em 0.05em;
     line-height: 1;
 }
+/* Lower case letters: the line stays clear of the tails of g and y */
+.cinema-header.decoration-underline.font-system,
+.cinema-header.decoration-underline.font-classic,
+.cinema-header.decoration-underline.font-elegant,
+.cinema-header.decoration-underline.font-modern {
+    height: 1.4em !important;
+    margin-top: calc(var(--poster-top, 3rem) / 2 - 0.7em);
+    padding-bottom: 0.35em;
+}
 .cinema-header.decoration-underline::after {
     content: '';
     position: absolute;
@@ -532,7 +541,9 @@ body[data-orientation='portrait-flipped'] #poster {
     position: static; /* inside .cinema-footer band */
     overflow: hidden;
     width: 100%;
-    padding: 0;
+    /* Room for the shadow of the text, which would be cut off otherwise */
+    padding: 1.5rem 0;
+    margin: -1.5rem 0;
     background: none;
 }
 
@@ -600,10 +611,10 @@ body[data-orientation='portrait-flipped'] #poster {
     color: inherit;
 }
 
-/* Separator dots between items */
+/* Separator dots between items. The gap inside an item (0.25) comes on top of the margin */
 .cinema-detail-item:not(:last-child)::after {
     content: '•';
-    margin-left: calc(0.75 * var(--fu));
+    margin-left: calc(0.5 * var(--fu));
     opacity: 0.4;
 }
 
@@ -619,6 +630,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .cinema-detail-item.rating i {
+    /* Not every font has a star, and one from elsewhere can be tiny */
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: #ffc107;
     font-style: normal;
 }
@@ -699,7 +712,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-compact .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(0.4 * var(--fu));
+    margin-left: calc(0.15 * var(--fu));
 }
 
 .layout-compact .cinema-movie-genres {
@@ -746,7 +759,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-comfortable .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(0.6 * var(--fu));
+    margin-left: calc(0.35 * var(--fu));
 }
 
 .layout-comfortable .cinema-movie-genres {
@@ -792,7 +805,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-spacious .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(1 * var(--fu));
+    margin-left: calc(0.75 * var(--fu));
 }
 
 .layout-spacious .cinema-movie-genres {
@@ -888,8 +901,27 @@ html:not(.has-material-icons)
 /* Style variations for spec items */
 
 /* Dark Glass - text only, dark blurred background */
+.cinema-footer-specs.dark-glass .cinema-spec-item {
+    background: rgba(0, 0, 0, 0.7);
+    color: inherit;
+    backdrop-filter: blur(0.5rem);
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
+}
 
 /* Glass - text only, light frosted background */
+.cinema-footer-specs.glass .cinema-spec-item {
+    background: rgba(255, 255, 255, 0.15);
+    color: inherit;
+    backdrop-filter: blur(0.5rem);
+    border: 0.0625rem solid rgba(255, 255, 255, 0.2);
+}
+
+.cinema-footer-specs.dark-glass .cinema-spec-item i,
+.cinema-footer-specs.dark-glass .cinema-spec-item .material-symbols-rounded,
+.cinema-footer-specs.glass .cinema-spec-item i,
+.cinema-footer-specs.glass .cinema-spec-item .material-symbols-rounded {
+    display: none;
+}
 
 /* Icons Only - icons without text, no background */
 .cinema-footer-specs.icons-only .cinema-spec-item {
@@ -1365,6 +1397,7 @@ body.cinema-poster-framed #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: var(--cinema-frame-width) solid var(--cinema-frame-color);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
@@ -1394,6 +1427,7 @@ body.cinema-poster-polaroid #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     background-color: #fdfcf8;
     /* A border, because the poster image also covers the padding */
@@ -1415,6 +1449,7 @@ body.cinema-poster-shadowBox #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: var(--cinema-frame-width) solid var(--cinema-frame-color);
     box-shadow:
@@ -1430,6 +1465,7 @@ body.cinema-poster-neon #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 0.375) solid var(--cinema-neon-color);
     box-shadow:
@@ -1463,6 +1499,7 @@ body.cinema-poster-doubleBorder #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 0.625) solid var(--cinema-line-color);
     outline: calc(var(--cinema-frame-width) * 0.625) solid var(--cinema-line-color);
@@ -1477,12 +1514,18 @@ body.cinema-poster-ornate #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 1.5) solid var(--cinema-frame-color);
     box-shadow:
         0 0.9375rem 2.8125rem rgba(0, 0, 0, 0.4),
         inset 0 0 0 0.125rem #c9a227;
     position: relative;
+}
+
+/* The square cover of an album or a wide scene stays whole in every frame */
+body.cinema-whole-picture #poster {
+    background-size: contain !important;
 }
 /* The corners are a background of the wrapper: overlays use the pseudo-elements of the poster,
    and the curtain and film gate transitions those of the wrapper. Per corner there is a
@@ -1649,8 +1692,32 @@ body.cinema-overlay-monochrome::before {
 body.cinema-overlay-monochrome.cinema-bg-blurred::before {
     filter: grayscale(1) blur(var(--cinema-bg-blur)) brightness(0.4) !important;
 }
-body.cinema-overlay-monochrome.cinema-bg-gradient {
+body.cinema-overlay-monochrome.cinema-bg-gradient,
+body.cinema-overlay-vintage.cinema-bg-gradient {
     background: linear-gradient(180deg, #1a1a1a 0%, #333333 50%, #0a0a0a 100%) !important;
+}
+body.cinema-overlay-monochrome.cinema-bg-spotlight,
+body.cinema-overlay-vintage.cinema-bg-spotlight {
+    background: radial-gradient(
+        ellipse 75% 65% at 50% 45%,
+        rgb(74, 74, 74) 0%,
+        rgb(29, 29, 29) 60%,
+        rgb(0, 0, 0) 100%
+    );
+}
+body.cinema-overlay-monochrome.cinema-bg-curtain,
+body.cinema-overlay-vintage.cinema-bg-curtain {
+    background: linear-gradient(180deg, #0f0f0f 0%, #171717 100%);
+}
+body.cinema-overlay-monochrome .cinema-ambilight,
+body.cinema-overlay-vintage .cinema-ambilight,
+body.cinema-overlay-monochrome.cinema-bg-curtain::after,
+body.cinema-overlay-vintage.cinema-bg-curtain::after {
+    filter: grayscale(1);
+}
+body.cinema-overlay-monochrome.cinema-bg-ambient::after,
+body.cinema-overlay-vintage.cinema-bg-ambient::after {
+    filter: grayscale(1) blur(80px);
 }
 
 /* Scanlines - CRT monitor effect */
@@ -1942,7 +2009,8 @@ body.cinema-anim-lightFlare #poster {
     overflow: hidden;
 }
 
-body.cinema-anim-lightFlare #poster::after {
+/* On ::before, because the finishes use ::after */
+body.cinema-anim-lightFlare #poster::before {
     content: '';
     position: absolute;
     top: -50%;
@@ -1960,6 +2028,8 @@ body.cinema-anim-lightFlare #poster::after {
     transform: skewX(-20deg);
     animation: lightFlareSweep var(--cinema-poster-transition) ease-out forwards;
     pointer-events: none;
+    z-index: 11;
+    mix-blend-mode: normal;
 }
 
 @keyframes cinemaLightFlare {
@@ -2645,59 +2715,9 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
 
 /* Only the poster */
 body.cinema-poster-only .cinema-rating-badge,
-body.cinema-poster-only .cinema-watch-providers,
 body.cinema-poster-only .cinema-awards-badge,
 body.cinema-poster-only .cinema-qr-code {
     display: none !important;
-}
-
-/* Watch Providers */
-.cinema-watch-providers {
-    position: fixed;
-    bottom: calc(var(--poster-bottom, 0) + 1.5rem);
-    left: 2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    background: rgba(0, 0, 0, 0.85);
-    border-radius: 0.5rem;
-    box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.5);
-    z-index: 100;
-}
-
-.cinema-watch-providers .providers-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.7);
-    font-family: var(--cinema-font-family, sans-serif);
-}
-
-.cinema-watch-providers .providers-list {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-}
-
-.cinema-watch-providers .provider-item {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.cinema-watch-providers .provider-item img {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.375rem;
-    object-fit: contain;
-    background: white;
-}
-
-.cinema-watch-providers .providers-source {
-    font-size: 0.65rem;
-    color: rgba(255, 255, 255, 0.55);
-    font-family: var(--cinema-font-family, sans-serif);
 }
 
 /* Awards Badge */
@@ -2777,6 +2797,23 @@ body.cinema-poster-only .cinema-qr-code {
     left: 2rem;
 }
 
+/* The badge in the same corner makes room: the code with its edge (1.5rem), and 1rem in between */
+body.cinema-qr-at-topLeft .cinema-rating-badge,
+body.cinema-qr-at-topRight .cinema-awards-badge {
+    top: calc(var(--poster-top, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
+}
+/* Next to it on a low screen */
+@media (max-height: 600px) and (orientation: landscape) {
+    body.cinema-qr-at-topLeft .cinema-rating-badge {
+        top: calc(var(--poster-top, 0) + 2rem);
+        left: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
+    }
+    body.cinema-qr-at-topRight .cinema-awards-badge {
+        top: calc(var(--poster-top, 0) + 2rem);
+        right: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
+    }
+}
+
 /* Trailer overlay - positioned at bottom of poster */
 .cinema-trailer-overlay {
     position: fixed;
@@ -2849,6 +2886,16 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     height: 56.25vw; /* This ensures video fills width */
     min-height: 100%;
     border: none;
+}
+
+/* A trailer of the own library: other shapes than 16:9 get black edges */
+.cinema-trailer-overlay .trailer-video {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
 /* Announcement banner */
@@ -3070,12 +3117,17 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     -webkit-text-stroke: 0.04em currentColor;
     -webkit-text-fill-color: transparent;
     paint-order: stroke fill;
+    /* A text shadow would show through the letters */
+    text-shadow: none;
+    filter: var(--text-shadow-filter, none);
 }
 
 .cinema-header-text.text-effect-outline-thick {
     -webkit-text-stroke: 0.08em currentColor;
     -webkit-text-fill-color: transparent;
     paint-order: stroke fill;
+    text-shadow: none;
+    filter: var(--text-shadow-filter, none);
 }
 
 .cinema-header-text.text-effect-outline-double {
@@ -3392,7 +3444,6 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 /* Letter Spacing Animation */
 .entrance-letter-spread {
     animation: letterSpread 1s ease-out forwards;
-    letter-spacing: 0;
 }
 
 @keyframes letterSpread {
@@ -3400,8 +3451,8 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
         letter-spacing: -0.5em;
         opacity: 0;
     }
+    /* Ends at the spacing of the letters themselves, which is what the text is made to fit with */
     to {
-        letter-spacing: 0.1em;
         opacity: 1;
     }
 }
@@ -3497,7 +3548,8 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 }
 
 /* Animation Classes */
-.anim-pulse {
+/* On the text itself, so that the bar around it can still slide or zoom in */
+.anim-pulse > .cinema-header-text {
     animation: textPulse 2s ease-in-out infinite !important;
 }
 
@@ -3613,8 +3665,9 @@ body {
     filter: var(--cinema-global-filter);
 }
 
-/* Tint overlay - applied via pseudo-element for better blending */
-body.cinema-tint-active::after {
+/* Tint overlay - applied via pseudo-element for better blending. On html, because the backgrounds
+   use the pseudo-elements of body */
+html.cinema-tint-active::after {
     content: '';
     position: fixed;
     top: 0;
@@ -4137,6 +4190,23 @@ body.cinema-tint-active::after {
     display: block;
 }
 
+/* On a phone the header starts where the mark is */
+@media (max-width: 480px) {
+    .cinema-pin-indicator {
+        top: auto;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        left: calc(8px + env(safe-area-inset-left, 0px));
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+    }
+
+    .cinema-pin-indicator .pin-svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
 /* =================================================================
    REDUCED MOTION
    Posters keep rotating, but without movement or flicker.
@@ -4147,7 +4217,7 @@ body.cinema-tint-active::after {
         animation: cinemaFade var(--cinema-poster-transition) ease-in-out forwards !important;
     }
 
-    body.cinema-anim-lightFlare #poster::after,
+    body.cinema-anim-lightFlare #poster::before,
     body.cinema-anim-curtainReveal #poster-wrapper::before,
     body.cinema-anim-curtainReveal #poster-wrapper::after,
     body.cinema-anim-filmGate #poster-wrapper::before,
@@ -4155,12 +4225,16 @@ body.cinema-tint-active::after {
         content: none !important;
     }
 
+    body.cinema-poster-neon #poster {
+        animation: none;
+    }
+
     /* Continuous effects */
     .cinema-header,
     .cinema-header::after,
     .text-effect-fire,
     .text-effect-gradient-rainbow,
-    .anim-pulse,
+    .anim-pulse > .cinema-header-text,
     .anim-glow,
     .anim-flicker,
     .anim-slide,
@@ -4181,9 +4255,13 @@ body.cinema-tint-active::after {
         filter: none !important;
     }
 
-    .anim-marquee,
+    /* The header stays a flex box, which keeps its text in the middle of the bar */
     .cinema-footer-marquee-content {
         display: block;
+    }
+
+    .anim-marquee,
+    .cinema-footer-marquee-content {
         animation: none !important;
         transform: none !important;
         white-space: normal;

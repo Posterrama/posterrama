@@ -17,7 +17,8 @@ import {
     poster,
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
-import { fields, getPath, setPath, describe, select, askText } from './fields.js';
+import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
+import { askPlayers, playerChips } from './player-choice.js';
 import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -61,7 +62,9 @@ function complete(stored) {
     for (const { field } of FIELDS)
         if (getPath(config, field.key) === undefined) setPath(config, field.key, clone(field.def));
     MOMENTS.forEach((one, i) => {
-        if (getPath(config, MOMENT_KEYS[i]) === undefined) setPath(config, MOMENT_KEYS[i], one.def);
+        const text = getPath(config, MOMENT_KEYS[i]);
+        if (text === undefined || (one.was && text === one.was))
+            setPath(config, MOMENT_KEYS[i], one.def);
     });
     const order = 'cinema.header.contextHeaders.priorityOrder';
     if (getPath(config, order)?.length !== MOMENTS.length)
@@ -77,22 +80,30 @@ function complete(stored) {
     return config;
 }
 
-const changedKeys = () =>
-    state.draft
-        ? KEYS.filter(key => !same(getPath(state.base, key), getPath(state.draft, key)))
-        : [];
+const differing = (one, other) => KEYS.filter(key => !same(getPath(one, key), getPath(other, key)));
+const changedKeys = () => (state.draft ? differing(state.base, state.draft) : []);
+
+/** What the server has now, for every screen or for one profile */
+async function read(target) {
+    const { config, env } = await loadSettings(true);
+    const list = await get('/api/profiles').catch(() => []);
+    const profiles = Array.isArray(list) ? list : [];
+    const profile = profiles.find(one => one.id === target);
+    return {
+        about: { config, env: env || {}, profiles },
+        target: profile ? target : '',
+        base: complete(profile ? profile.settings : config),
+    };
+}
 
 async function load(target = state.target) {
-    const { config, env } = await loadSettings(true);
-    state.config = config;
-    state.env = env || {};
-    state.profiles = await get('/api/profiles').catch(() => []);
-    if (!Array.isArray(state.profiles)) state.profiles = [];
-    const profile = state.profiles.find(one => one.id === target);
-    state.target = profile ? target : '';
-    state.base = complete(profile ? profile.settings : config);
-    state.draft = clone(state.base);
-    state.history = [];
+    const next = await read(target);
+    Object.assign(state, next.about, {
+        target: next.target,
+        base: next.base,
+        draft: clone(next.base),
+        history: [],
+    });
 }
 
 export async function show(root, app, path) {
@@ -108,8 +119,9 @@ export async function show(root, app, path) {
     const v = key => {
         const known = FIELDS.find(one => one.field.key === key)?.field;
         const stored = getPath(state.draft, key);
-        return known?.read ? known.read(stored) : stored;
+        return known?.read ? known.read(stored, v) : stored;
     };
+    v.saved = key => getPath(state.base, key);
 
     /* ---- Head ---- */
     const status = h('span', { class: 'soft', role: 'status' });
@@ -160,7 +172,7 @@ export async function show(root, app, path) {
                         type: 'button',
                         title: film.title,
                         'aria-label': film.title,
-                        onClick: () => play('show', '', film.id),
+                        onClick: () => play('show', '', film),
                     },
                     poster(film, 160, { alt: '' })
                 )
@@ -190,10 +202,10 @@ export async function show(root, app, path) {
     const portrait = () => {
         const mode = modeOf(state.draft);
         if (mode === 'cinema' || quarter()) return true;
-        const set = v(
-            mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation'
-        );
-        return set === 'auto' ? state.direction === 'portrait' : set.includes('portrait');
+        // These two follow the shape of the screen, so here both shapes can be tried
+        if (state.direction) return state.direction === 'portrait';
+        const key = mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation';
+        return String(getPath(state.draft, key)).includes('portrait');
     };
     const place = () => {
         const mode = modeOf(state.draft);
@@ -204,6 +216,11 @@ export async function show(root, app, path) {
         const scale = document.fullscreenElement
             ? Math.min(window.innerWidth / base[0], window.innerHeight / base[1])
             : Math.min((box.width - 14) / base[0], (box.height - 14) / base[1]);
+        // Full screen the browser stretches the box itself, so the picture goes to the middle of it
+        const middle = (room, size) =>
+            document.fullscreenElement ? `${(room - size * scale) / 2}px` : '';
+        frame.style.left = middle(window.innerWidth, base[0]);
+        frame.style.top = middle(window.innerHeight, base[1]);
         screen.style.width = `${base[0] * scale}px`;
         screen.style.height = `${base[1] * scale}px`;
         frame.style.width = `${base[0]}px`;
@@ -213,8 +230,7 @@ export async function show(root, app, path) {
         ];
         const turned = String(v(`${key}.orientation`)).endsWith('-flipped');
         frame.style.transform = `scale(${scale})${turned ? ` translate(${base[0]}px, ${base[1]}px) rotate(180deg)` : ''}`;
-        const auto = mode !== 'cinema' && !quarter() && v(`${key}.orientation`) === 'auto';
-        direction.hidden = !auto;
+        direction.hidden = mode === 'cinema' || quarter();
         direction.set(upright ? 'portrait' : 'landscape');
         caption.textContent = v('displayRotation')
             ? 'Shown as the screen hangs'
@@ -245,14 +261,14 @@ export async function show(root, app, path) {
         setTimeout(send, 900);
         setTimeout(send, 2500);
     });
-    const play = (what, effect, id) => {
+    const play = (what, effect, film) => {
         if (effect)
             return frame.contentWindow?.postMessage(
                 { type: 'CINEMA_PREVIEW_TRANSITION', transition: effect },
                 location.origin
             );
         const player = frame.contentWindow?.__posterramaPlayback;
-        if (player?.[what]) player[what](id);
+        if (player?.[what]) player[what](film);
         else warn('The preview is still starting');
     };
 
@@ -260,6 +276,11 @@ export async function show(root, app, path) {
     const panel = h('section', { class: 'look-panel', 'aria-label': 'Settings' });
     const invalid = new Map();
     let drawn = null; // the fields on screen
+    // What is wrong in a field that does not matter now is not in the way
+    const wrong = () =>
+        [...invalid.keys()]
+            .map(key => FIELDS.find(one => one.field.key === key)?.field)
+            .filter(field => field && (!field.when || field.when(v)));
 
     const change = (key, value, field) => {
         const before = clone(state.draft);
@@ -267,6 +288,8 @@ export async function show(root, app, path) {
         for (const to of field?.copies || [])
             setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
         if (field?.clears && value) setPath(state.draft, field.clears, false);
+        for (const [to, start] of Object.entries((value && field?.starts?.(v)) || {}))
+            setPath(state.draft, to, start);
         if (same(before, state.draft)) return;
         const last = state.history.at(-1);
         // Dragging a slider or typing is one step
@@ -276,7 +299,7 @@ export async function show(root, app, path) {
         changed();
     };
     const changeAll = (set, exact) => {
-        state.history.push({ key: null, at: 0, draft: clone(state.draft) });
+        const before = clone(state.draft);
         for (const [key, value] of Object.entries(set)) {
             setPath(state.draft, key, clone(value));
             const field = !exact && FIELDS.find(one => one.field.key === key)?.field;
@@ -284,12 +307,22 @@ export async function show(root, app, path) {
             for (const to of field.copies || [])
                 setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
         }
+        // The same again is not a step
+        if (!same(before, state.draft)) state.history.push({ key: null, at: 0, draft: before });
         changed();
         draw();
     };
+    /** Another mode takes two settings, and is one step */
+    const setMode = mode => {
+        if (mode === modeOf(state.draft)) return false;
+        state.history.push({ key: 'mode', at: 0, draft: clone(state.draft) });
+        setPath(state.draft, 'cinemaMode', mode === 'cinema');
+        setPath(state.draft, 'wallartMode.enabled', mode === 'wallart');
+        return true;
+    };
     const back = () => {
         // What was typed wrong was never a step
-        if (!invalid.size) {
+        if (!wrong().length) {
             const step = state.history.pop();
             if (!step) return;
             state.draft = step.draft;
@@ -297,6 +330,7 @@ export async function show(root, app, path) {
         invalid.clear();
         changed();
         draw();
+        catchUp();
     };
     // Another mode is a big step: say what saving does, also when search opened that mode
     const going = () => {
@@ -311,16 +345,14 @@ export async function show(root, app, path) {
         const count =
             keys.length -
             (keys.includes('cinemaMode') && keys.includes('wallartMode.enabled') ? 1 : 0);
-        const wrong = [...invalid.keys()].map(
-            key => FIELDS.find(one => one.field.key === key)?.field.label
-        )[0];
-        status.textContent = invalid.size
-            ? `“${wrong}” is not right yet`
+        const [problem] = wrong();
+        status.textContent = problem
+            ? `“${problem.label}” is not right yet`
             : count
               ? `${plural(count, 'change')} not saved${going()}`
               : 'Everything is saved';
-        undo.disabled = !state.history.length && !invalid.size;
-        save.disabled = !count && !invalid.size;
+        undo.disabled = !state.history.length && !problem;
+        save.disabled = !count && !problem;
         app.badge('look', count, `${plural(count, 'change')} not saved`);
         drawn?.refresh();
         place();
@@ -424,8 +456,12 @@ export async function show(root, app, path) {
                 drawList();
                 return list;
             },
-            foot: close => button('Done', { go: true, onClick: () => close() }),
+            foot: close => button('Done', { go: true, autofocus: true, onClick: () => close() }),
         });
+    // Players and libraries come in one answer
+    let playersAsked;
+    let hasLibraries = false;
+    const players = () => (playersAsked ||= askPlayers());
     const special = field => {
         if (field.type === 'text-choice')
             return {
@@ -450,6 +486,41 @@ export async function show(root, app, path) {
                         return input;
                     },
                 })),
+            };
+        if (field.type === 'players')
+            return {
+                ...field,
+                type: 'custom',
+                draw: (value, set) =>
+                    playerChips(value, set, { label: field.label, asked: players() }),
+            };
+        if (field.type === 'libraries')
+            return {
+                ...field,
+                type: 'custom',
+                // With one library there is nothing to choose
+                when: value => field.when(value) && (hasLibraries || value(field.key)?.length > 0),
+                draw: (value, set) => {
+                    const box = h('div');
+                    let shown = value;
+                    let list;
+                    box.set = next => {
+                        shown = next;
+                        list?.set(next);
+                    };
+                    players().then(({ libraries }) => {
+                        hasLibraries = libraries.length > 1;
+                        list = multi(
+                            libraries.map(name => [name, name]),
+                            shown,
+                            set,
+                            field
+                        );
+                        fill(box, list);
+                        if (box.isConnected) drawn?.refresh();
+                    });
+                    return box;
+                },
             };
         if (field.type === 'viewer')
             return {
@@ -483,7 +554,7 @@ export async function show(root, app, path) {
                                     h(
                                         'p',
                                         { class: 'soft small' },
-                                        answer?.error || 'Plex knows no users'
+                                        answer?.error || 'No users found'
                                     )
                             );
                         },
@@ -505,7 +576,10 @@ export async function show(root, app, path) {
             (state.config.mediaServers || []).some(
                 one => one.type === 'plex' && one.enabled && one.musicLibraryNames?.length
             ),
-        tmdb: () => !!(state.config.tmdbSource?.apiKey || state.env.TMDB_API_KEY),
+        // Plex has trailers too, but not at an address that a phone can open
+        youtube: () =>
+            !!state.config.comingSoon?.enabled ||
+            (state.config.mediaServers || []).some(one => one.type === 'jellyfin' && one.enabled),
     };
     const NEEDS = {
         romm: ['Games come from RomM, which is not set up yet.', 'library/romm', 'Set up RomM'],
@@ -514,10 +588,8 @@ export async function show(root, app, path) {
             'library/plex',
             'Set up Plex',
         ],
-        tmdb: [
-            'This needs a free key of TMDB, and there is none yet.',
-            'library/tmdb',
-            'Add a key',
+        youtube: [
+            'Only Jellyfin, Emby and Radarr tell where a trailer is on YouTube. For other titles there is no code: with Plex, let it open IMDb.',
         ],
     };
     const needs = h('div', { style: { display: 'grid', gap: '10px' } });
@@ -525,7 +597,12 @@ export async function show(root, app, path) {
         const topic = topics().find(one => one.id === state.topic);
         const missing = new Set(
             (topic?.fields || [])
-                .filter(field => field.needs && v(field.key) && !has[field.needs]())
+                .filter(
+                    field =>
+                        field.needs &&
+                        (field.needsWhen ? field.needsWhen(v) : v(field.key)) &&
+                        !has[field.needs]()
+                )
                 .map(field => field.needs)
         );
         fill(
@@ -533,24 +610,30 @@ export async function show(root, app, path) {
             [...missing].map(id =>
                 note(NEEDS[id][0], {
                     kind: 'warn',
-                    action: button(NEEDS[id][2], {
-                        small: true,
-                        onClick: () => app.go(NEEDS[id][1]),
-                    }),
+                    action:
+                        NEEDS[id][1] &&
+                        button(NEEDS[id][2], {
+                            small: true,
+                            onClick: () => app.go(NEEDS[id][1]),
+                        }),
                 })
             )
         );
     };
 
     const topics = () => TOPICS[modeOf(state.draft)].filter(topic => !topic.when || topic.when(v));
+    /** Some settings are the same for every screen, so a profile cannot have its own */
+    const offered = topic => topic.fields.filter(field => !(state.target && field.everywhere));
     const summary = topic => {
         if (topic.summary) return topic.summary(v);
         const parts = [];
-        for (const field of topic.fields) {
+        for (const field of offered(topic)) {
             if (parts.length === 3) break;
             if (field.when && !field.when(v)) continue;
             const value = v(field.key);
-            if (field.type === 'switch') {
+            // Some values say nothing without what they are about, and some not enough to name
+            if (field.brief) parts.push(...[field.brief(value)].filter(Boolean));
+            else if (field.type === 'switch') {
                 if (value) parts.push(field.label);
             } else if (['select', 'choice', 'range'].includes(field.type)) {
                 if (value !== field.def || parts.length < 2) parts.push(describe(field, value));
@@ -575,7 +658,8 @@ export async function show(root, app, path) {
             changed();
         }
         if (topic) {
-            drawn = fields(topic.fields.map(special), ctx);
+            playersAsked = undefined; // One that was turned on just now is there too
+            drawn = fields(offered(topic).map(special), ctx);
             const lead = h(
                 'div',
                 { class: 'topic-head' },
@@ -622,9 +706,7 @@ export async function show(root, app, path) {
                     MODES.map(([id, label]) => [id, label]),
                     mode,
                     next => {
-                        state.history.push({ key: 'mode', at: 0, draft: clone(state.draft) });
-                        setPath(state.draft, 'cinemaMode', next === 'cinema');
-                        setPath(state.draft, 'wallartMode.enabled', next === 'wallart');
+                        if (!setMode(next)) return;
                         changed();
                         draw();
                         panel.querySelector('.seg [aria-pressed=true]').focus();
@@ -779,7 +861,7 @@ export async function show(root, app, path) {
 
     /* ---- Save ---- */
     async function store() {
-        if (invalid.size) return void drawn?.wrong();
+        if (wrong().length) return void drawn?.wrong();
         const keys = changedKeys();
         if (!keys.length) return;
         // A text that was typed can be chosen again later
@@ -794,10 +876,16 @@ export async function show(root, app, path) {
             setPath(state.draft, LISTS[1], texts);
             keys.push(LISTS[0], LISTS[1]);
         }
+        // What is changed while this is on its way is not in it, and stays a change
+        const sent = clone(state.draft);
+        const was = state.base;
+        const where = state.target && name();
+        const done = new Set(state.history);
+        if (state.history.length) state.history.at(-1).at = 0;
         if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
             const settings = clone(profile.settings) || {};
-            for (const key of KEYS) setPath(settings, key, clone(getPath(state.draft, key)));
+            for (const key of KEYS) setPath(settings, key, clone(getPath(sent, key)));
             await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { settings });
             profile.settings = settings;
         } else {
@@ -806,24 +894,25 @@ export async function show(root, app, path) {
             const send = {};
             for (const top of new Set(keys.map(key => key.split('.')[0])))
                 send[top] = clone(config[top]);
-            for (const key of keys) setPath(send, key, clone(getPath(state.draft, key)));
+            for (const key of keys) setPath(send, key, clone(getPath(sent, key)));
             // A setting that was never stored gets its usual value along with its neighbours
             for (const key of KEYS) {
                 const top = key.split('.')[0];
                 if (top in send && getPath(send, key) === undefined)
-                    setPath(send, key, clone(getPath(state.draft, key)));
+                    setPath(send, key, clone(getPath(sent, key)));
             }
             await saveSettings(send);
         }
-        state.base = clone(state.draft);
-        state.history = [];
-        changed();
-        draw();
-        toast(
-            state.target
-                ? `Saved in “${name()}”`
-                : 'Saved. Your screens follow within a few seconds.'
-        );
+        // Unless other settings were opened in the meantime
+        if (state.base === was) {
+            state.base = sent;
+            state.history = state.history.filter(step => !done.has(step));
+            changed();
+            // Drawing again would take away what somebody is typing
+            if (!wrong().length && !(drawn && changedKeys().length)) draw();
+        }
+        await catchUp();
+        toast(where ? `Saved in “${where}”` : 'Saved. Your screens follow within a few seconds.');
     }
 
     /* ---- For which screens ---- */
@@ -921,22 +1010,36 @@ export async function show(root, app, path) {
     const resize = new ResizeObserver(place);
     resize.observe(stage);
     document.addEventListener('fullscreenchange', place);
-    const stop = on('config-updated', () => {
-        // Saved elsewhere: show it, unless there is work here that is not saved
-        if (changedKeys().length) return;
-        busy(save, async () => {
-            const before = JSON.stringify(state.base);
-            await load();
-            if (JSON.stringify(state.base) === before) return;
-            changed();
-            draw();
+    // Saved elsewhere: show it, unless there is work here that is not saved
+    const busyHere = () => changedKeys().length || wrong().length;
+    let missed = false; // something was saved while there was
+    const follow = async () => {
+        missed = busyHere();
+        if (missed) return;
+        const { base, target: whose } = state;
+        const next = await read(whose);
+        missed = busyHere();
+        if (missed || state.base !== base || state.target !== whose) return;
+        Object.assign(state, next.about);
+        if (!differing(next.base, base).length) return;
+        Object.assign(state, {
+            target: next.target,
+            base: next.base,
+            draft: clone(next.base),
+            history: [],
         });
+        titles();
+        changed();
+        draw();
+    };
+    const catchUp = async () => missed && follow().catch(() => {});
+    const stop = on('config-updated', () => {
+        if (busyHere()) missed = true;
+        else busy(save, follow);
     });
     /** A search result can be in another mode: #look/<topic>/<mode> */
     const toMode = mode => {
-        if (!MODES.some(one => one[0] === mode) || mode === modeOf(state.draft)) return;
-        change('cinemaMode', mode === 'cinema');
-        change('wallartMode.enabled', mode === 'wallart');
+        if (MODES.some(one => one[0] === mode) && setMode(mode)) changed();
     };
     return {
         shown() {

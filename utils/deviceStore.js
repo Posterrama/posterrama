@@ -559,6 +559,7 @@ async function updateHeartbeat(
     id,
     { clientInfo, currentState, installId, browserIds = [], hardwareId, address } = {}
 ) {
+    const removed = [];
     const updated = await mutate(async all => {
         const device = all.find(d => d.id === id);
         if (!device) return null;
@@ -581,7 +582,8 @@ async function updateHeartbeat(
         if (installId && device.installId !== installId) {
             device.installId = installId;
             const kept = all.filter(d => d === device || d.installId !== installId);
-            if (kept.length !== all.length) all.splice(0, all.length, ...kept);
+            removed.push(...all.filter(d => !kept.includes(d)));
+            if (removed.length) all.splice(0, all.length, ...kept);
         }
         // It has the secret, so this browser is the device. Earlier versions did not store that when
         // a screen was connected with a code.
@@ -601,6 +603,7 @@ async function updateHeartbeat(
         return describe(device);
     });
 
+    removed.forEach(announceRemoval);
     // Emit device update event for MQTT and other listeners
     if (updated) deviceEvents.emit('device:updated', updated);
 
@@ -621,33 +624,81 @@ async function deleteDevice(id) {
     });
     if (!device) return false;
 
-    // Clear any queued commands for this device
-    commandQueue.delete(id);
-    // Emit deletion event for MQTT cleanup
-    deviceEvents.emit('device:deleted', device);
+    announceRemoval(device);
     return true;
 }
 
+/** To call for every device that has left the list, also when another device took its place */
+function announceRemoval(device) {
+    // Clear any queued commands for this device
+    commandQueue.delete(device.id);
+    // Emit deletion event for MQTT cleanup
+    deviceEvents.emit('device:deleted', device);
+}
+
+const isConnected = device => !!require('./wsHub').isConnected(device.id);
+
+/** What belongs to the browser of a screen, and not to the choices somebody made for it */
+const ofBrowser = ({
+    id,
+    secretHash,
+    installId = null,
+    hardwareId = null,
+    lastAddress = null,
+    lastSeenAt = null,
+    status,
+    clientInfo = {},
+    currentState = {},
+    pairing = {},
+}) => ({
+    id,
+    secretHash,
+    installId,
+    hardwareId,
+    lastAddress,
+    lastSeenAt,
+    status,
+    clientInfo,
+    currentState,
+    pairing,
+});
+
 /**
- * Merge multiple devices into a target device record.
- * - Keeps target id and secretHash intact
- * - Merges name/location if target fields are empty
+ * Merge multiple devices into one.
+ * - Keeps the name, place, look and settings of the target, and fills empty ones from the others
  * - Unions tags (unique)
- * - Copies non-null installId/hardwareId if target missing
- * - Preserves the newest timestamps (createdAt lowest, updatedAt/lastSeenAt highest)
- * - Deletes source device records after merge
+ * - Keeps the id and secret of the record that was in use last: the browser of that screen goes on
+ *   with those, and would not be let in with any others
+ * - Deletes the other records
+ * Refuses when more than one is connected: those are different screens, and only one could go on.
+ * @param {string} targetId
+ * @param {string[]} sourceIds
+ * @returns {Promise<{ok: boolean, merged: number, reason?: string, target?: any, removedIds: string[]}>}
  */
 async function mergeDevices(targetId, sourceIds = []) {
     if (!targetId || !Array.isArray(sourceIds) || sourceIds.length === 0)
-        return { ok: false, merged: 0 };
-    return mutate(all => mergeLocked(all, targetId, sourceIds));
+        return { ok: false, merged: 0, removedIds: [] };
+    const { removed, ...result } = await mutate(all => mergeLocked(all, targetId, sourceIds));
+    // MQTT has the id in its topics
+    for (const device of removed) {
+        announceRemoval(device);
+    }
+    if (result.target) deviceEvents.emit('device:patched', result.target);
+    return { ...result, removedIds: removed.map(d => d.id) };
 }
 
 async function mergeLocked(all, targetId, sourceIds) {
     const existing = all.find(d => d.id === targetId);
-    if (!existing) return { ok: false, merged: 0 };
+    if (!existing) return { ok: false, merged: 0, removed: [] };
+    const together = [existing, ...all.filter(d => d !== existing && sourceIds.includes(d.id))];
+    if (together.filter(isConnected).length > 1)
+        return { ok: false, merged: 0, reason: 'more_than_one_connected', removed: [] };
+    // The target itself, unless another one is connected or was seen later
+    const inUse =
+        together.find(isConnected) ||
+        together.reduce((last, d) => (lastSeenMs(d) > lastSeenMs(last) ? d : last));
     const nowIso = new Date().toISOString();
-    const target = { ...existing };
+    let target = { ...existing };
     let mergedCount = 0;
 
     const uniq = arr => Array.from(new Set((arr || []).filter(Boolean)));
@@ -697,11 +748,17 @@ async function mergeLocked(all, targetId, sourceIds) {
         mergedCount++;
     }
 
+    if (inUse !== existing) target = { ...target, ...ofBrowser(inUse) };
     target.updatedAt = nowIso;
     // Removing sources shifts the list, so look the target up again
     all[all.findIndex(d => d.id === targetId)] = target;
     await writeAll(all);
-    return { ok: true, merged: mergedCount, target };
+    return {
+        ok: true,
+        merged: mergedCount,
+        target: describe(target),
+        removed: together.filter(d => d !== inUse),
+    };
 }
 
 async function findByInstallId(installId) {
@@ -837,6 +894,7 @@ function popCommands(id) {
 module.exports = {
     plainAddress,
     seenAt,
+    isInUse,
     storePath,
     getAll,
     getById,

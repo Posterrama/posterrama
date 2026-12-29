@@ -610,10 +610,11 @@
 
         let opacity = _config.opacity || 0.6;
         let direction = -1;
-        const minOpacity = 0.15;
         const maxOpacity = _config.opacity || 0.6;
-        // Slower, more gentle pulsing (was 0.02)
-        const step = 0.008;
+        // Always below the maximum, or the line would flicker between the two
+        const minOpacity = Math.min(0.15, maxOpacity / 2);
+        // Slow and gentle, also when there is little between the two
+        const step = Math.min(0.008, (maxOpacity - minOpacity) / 56);
 
         function pulse() {
             opacity += step * direction;

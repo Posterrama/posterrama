@@ -19,9 +19,12 @@ if (chosen) process.env.POSTERRAMA_DATA_DIR = DATA_DIR;
 /** Whether this runs in the container image, where an update is a new image */
 const IN_CONTAINER = process.env.POSTERRAMA_IN_CONTAINER === 'true';
 
-/** For the server: makes the chosen folder and works in it, so that relative paths end up there */
+/**
+ * For the server: works in the folder, so that relative paths end up there wherever it is started
+ * from. A chosen folder is made first.
+ */
 function useDataDir() {
-    if (!chosen) return;
+    if (!chosen) return process.chdir(DATA_DIR);
     try {
         fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.accessSync(DATA_DIR, fs.constants.W_OK);

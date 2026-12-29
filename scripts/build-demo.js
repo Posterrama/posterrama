@@ -97,7 +97,6 @@ const REPLACED = [
     'express',
     'crypto',
     'utils/logger.js',
-    'utils/tmdb-request.js',
     'utils/fileLocks.js',
     'utils/wsHub.js',
     'utils/own-posters.js',

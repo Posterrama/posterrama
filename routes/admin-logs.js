@@ -457,7 +457,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                 lines.push(`Working Directory:     ${process.cwd()}`);
                 lines.push(`Environment:           ${process.env.NODE_ENV || 'production'}`);
                 lines.push(`Debug Mode:            ${config.isDebug || false}`);
-                lines.push(`Log Level:             ${process.env.LOG_LEVEL || 'info'}`);
+                lines.push(`Log Level:             ${logger.level}`);
                 lines.push('');
 
                 // Resource Usage
@@ -583,12 +583,6 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                 if (config.localDirectory?.enabled) {
                     const rootPath = config.localDirectory.rootPath || 'media';
                     lines.push(`Local Directory:       enabled (${rootPath})`);
-                }
-
-                if (config.tmdbSource?.enabled && config.tmdbSource.apiKey) {
-                    const key = config.tmdbSource.apiKey;
-                    const maskedKey = key.substring(0, 3) + '...' + key.substring(key.length - 3);
-                    lines.push(`TMDB Integration:      enabled (${maskedKey})`);
                 }
 
                 if (config.mqtt?.enabled) {

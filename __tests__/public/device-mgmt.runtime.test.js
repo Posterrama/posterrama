@@ -259,3 +259,116 @@ describe('live connection', () => {
         expect(sockets).toHaveLength(before + 1);
     });
 });
+
+describe('what the admin asks of a connected screen', () => {
+    let sockets;
+    const HOUR = 3600000;
+    const start = async () => {
+        sockets = [];
+        await startDevice({
+            socket: class {
+                static CONNECTING = 0;
+                static OPEN = 1;
+                constructor() {
+                    this.readyState = 1;
+                    this.sent = [];
+                    sockets.push(this);
+                }
+                close() {}
+                send(text) {
+                    this.sent.push(JSON.parse(text));
+                }
+            },
+        });
+        sockets[0].onopen?.({});
+        await jest.advanceTimersByTimeAsync(7000);
+    };
+    const hear = message => sockets.at(-1).onmessage({ data: JSON.stringify(message) });
+    const beats = () => bodies('/api/devices/heartbeat').length;
+    const hide = isHidden =>
+        Object.defineProperty(win.document, 'hidden', { value: isHidden, configurable: true });
+
+    test.each(['prev', 'next', 'pause', 'resume'])('%s is reported at once', async name => {
+        await start();
+        win.__posterramaPlayback = { [name]: jest.fn() };
+        const before = beats();
+        hear({ kind: 'command', type: `playback.${name}` });
+        await jest.advanceTimersByTimeAsync(400);
+        expect(win.__posterramaPlayback[name]).toHaveBeenCalledTimes(1);
+        expect(beats()).toBe(before + 1);
+    });
+
+    test('a reload soon after another one is done later, not dropped', async () => {
+        await start();
+        win.Date = Date; // With the time of the test
+        const last = () => Number(win.localStorage.getItem('pr_last_reload_ts'));
+        const now = Date.now();
+        win.localStorage.setItem('pr_last_reload_ts', String(now - 3000));
+        win.PosterramaDevice.debugHandle({ type: 'core.mgmt.reload' });
+        await jest.advanceTimersByTimeAsync(4000);
+        expect(last()).toBe(now - 3000);
+        await jest.advanceTimersByTimeAsync(1500);
+        expect(last()).toBeGreaterThan(now);
+    });
+
+    test('a tab nobody sees leaves the connection to the one that took over', async () => {
+        await start();
+        hide(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose({ code: 4001, reason: 'Replaced' });
+        await jest.advanceTimersByTimeAsync(HOUR);
+        expect(sockets).toHaveLength(1);
+        hide(false);
+        Object.defineProperty(win.document, 'visibilityState', { value: 'visible' });
+        win.document.dispatchEvent(new win.Event('visibilitychange'));
+        expect(sockets).toHaveLength(2);
+    });
+
+    test('two tabs that are both seen do not take over all the time', async () => {
+        await start();
+        hide(false);
+        sockets[0].readyState = 3;
+        sockets[0].onclose({ code: 4001, reason: 'Replaced' });
+        await jest.advanceTimersByTimeAsync(20000);
+        expect(sockets).toHaveLength(1);
+        await jest.advanceTimersByTimeAsync(20000);
+        expect(sockets).toHaveLength(2);
+    });
+
+    test('a screen that was removed asks at once whether it still belongs', async () => {
+        await start();
+        const before = beats();
+        sockets[0].readyState = 3;
+        sockets[0].onclose({ code: 1008, reason: 'Device removed' });
+        await jest.advanceTimersByTimeAsync(100);
+        expect(beats()).toBe(before + 1);
+    });
+});
+
+test('the live log leaves out the colours of the console', async () => {
+    await startDevice();
+    win.__posterramaRemoteLogSink('info', ['%cHello%c there', 'color: red', 'color: blue', 5]);
+    win.__posterramaRemoteLogSink('info', ['100% plain', 'color: red']);
+    expect(win.__posterramaRemoteLogHistory.map(one => one.message)).toEqual([
+        'Hello there 5',
+        '100% plain color: red',
+    ]);
+});
+
+test('a pairing code can be typed as the admin shows it, with a space', async () => {
+    win = createWindow();
+    const sent = [];
+    win.fetch = jest.fn(async (url, options) => {
+        if (url === '/api/devices/pair') sent.push(JSON.parse(options.body).code);
+        return { ok: true, status: 200, json: async () => ({}) };
+    });
+    win.eval(source);
+    win.PosterramaDevice.init({});
+    await jest.advanceTimersByTimeAsync(3000);
+    const field = win.document.getElementById('pr-pair-code');
+    expect(field.maxLength).toBeGreaterThanOrEqual(7);
+    field.value = '123 456';
+    win.document.getElementById('pr-do-pair').click();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(sent).toEqual(['123456']);
+});

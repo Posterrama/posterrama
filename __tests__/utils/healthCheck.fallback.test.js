@@ -64,7 +64,7 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
             readConfig.mockResolvedValue({
                 mediaServers: [
                     { name: 'disabled-plex', type: 'plex', enabled: false },
-                    { name: 'tmdb', type: 'tmdb', enabled: true },
+                    { name: 'games', type: 'romm', enabled: true },
                 ],
             });
 
@@ -164,7 +164,6 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
             // Mock a scenario that would trigger status logic
             readConfig.mockResolvedValue({
                 mediaServers: [],
-                tmdbApiKey: 'test-key',
             });
 
             const result = await healthCheck.getDetailedHealth();
@@ -193,7 +192,6 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
                         port: 32400,
                     },
                 ],
-                tmdbApiKey: 'test-key',
             });
 
             const result = await healthCheck.getDetailedHealth();
@@ -208,7 +206,6 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
         test('should handle empty media servers array', async () => {
             readConfig.mockResolvedValue({
                 mediaServers: [],
-                tmdbApiKey: 'test-key',
             });
 
             const result = await healthCheck.getDetailedHealth();
@@ -218,9 +215,7 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
         });
 
         test('should handle missing mediaServers property', async () => {
-            readConfig.mockResolvedValue({
-                tmdbApiKey: 'test-key',
-            });
+            readConfig.mockResolvedValue({});
 
             const result = await healthCheck.getDetailedHealth();
 
@@ -231,7 +226,6 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
         test('should handle null config values', async () => {
             readConfig.mockResolvedValue({
                 mediaServers: null,
-                tmdbApiKey: null,
             });
 
             const result = await healthCheck.getDetailedHealth();
@@ -243,7 +237,6 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
         test('should handle basic health check', async () => {
             readConfig.mockResolvedValue({
                 mediaServers: [],
-                tmdbApiKey: 'test-key',
             });
 
             const result = await healthCheck.getBasicHealth();
@@ -260,9 +253,7 @@ describe('HealthCheck Fallback and Error Path Coverage', () => {
         });
 
         test('should handle configuration check', async () => {
-            readConfig.mockResolvedValue({
-                tmdbApiKey: 'test-key',
-            });
+            readConfig.mockResolvedValue({});
 
             const result = await healthCheck.checkConfiguration();
 

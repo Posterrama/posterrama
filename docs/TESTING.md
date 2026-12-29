@@ -1,7 +1,5 @@
 # Testing Guide
 
-**Version:** 3.0.0
-**Last Updated:** 2025-12-14
 **Test runner:** Jest
 
 This document covers how to run Posterrama’s tests and validation scripts.

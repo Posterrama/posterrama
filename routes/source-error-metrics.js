@@ -80,7 +80,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *   get:
      *     summary: Get error metrics for a specific media source
      *     description: |
-     *       Returns error metrics for a single media source (plex, jellyfin, tmdb, romm).
+     *       Returns error metrics for a single media source (plex, jellyfin, romm).
      *       Useful for targeted monitoring and debugging of specific integrations.
      *     tags: ['Source Metrics']
      *     security:
@@ -91,7 +91,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *         required: true
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, romm, local]
+     *           enum: [plex, jellyfin, romm, local]
      *         description: Source identifier
      *     responses:
      *       200:
@@ -100,18 +100,24 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *           application/json:
      *             schema:
      *               type: object
-     *               properties:
-     *                 totalAttempts:
-     *                   type: number
-     *                 successfulRetries:
-     *                   type: number
-     *                 failedOperations:
-     *                   type: number
-     *                 lastError:
-     *                   type: object
-     *                   nullable: true
-     *                 errorsByType:
-     *                   type: object
+     *               description: One entry per operation of the source
+     *               additionalProperties:
+     *                 type: object
+     *                 properties:
+     *                   total:
+     *                     type: number
+     *                     description: Total operations attempted
+     *                   errors:
+     *                     type: number
+     *                     description: Number of failed operations
+     *                   retries:
+     *                     type: number
+     *                     description: Number of retry attempts
+     *             example:
+     *               fetchMedia:
+     *                 total: 10
+     *                 errors: 2
+     *                 retries: 3
      *       404:
      *         description: Source not found or no metrics available
      *       401:
@@ -148,7 +154,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *         required: true
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, romm, local]
+     *           enum: [plex, jellyfin, romm, local]
      *         description: Source identifier to reset
      *     responses:
      *       200:
@@ -171,7 +177,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
         const { source } = req.params;
 
         // Validate source parameter
-        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm', 'local', 'radarr', 'sonarr'];
+        const validSources = ['plex', 'jellyfin', 'romm', 'local', 'radarr', 'sonarr'];
         if (!validSources.includes(source)) {
             return res.status(400).json({
                 error: 'Bad Request',

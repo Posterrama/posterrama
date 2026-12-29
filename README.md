@@ -43,13 +43,13 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 
 <table>
 <tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Eight frame styles, film grain, velvet curtains, starfields and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
-<tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex or Jellyfin, and goes back to your own posters when the film ends.</td></tr>
-<tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen, or let visitors open it on their phone.</td></tr>
+<tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi or a media player in Home Assistant, and goes back to your own posters when the film ends. Choose which players count, for every screen or for one.</td></tr>
+<tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen when your media server or Radarr has one, or let visitors open it on their phone.</td></tr>
 <tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move.</td></tr>
 <tr><td><b>Music</b></td><td>Album covers from Plex, edge to edge or one artist at a time. Mix recent, popular and random albums.</td></tr>
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
-<tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby, RomM and TMDB. Choose the libraries, and filter by genre, rating or quality.</td></tr>
+<tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby and RomM. Choose the libraries, or only some collections and playlists, and filter by genre, rating or quality.</td></tr>
 <tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
@@ -59,6 +59,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
 <tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
 <tr><td><b>On and off times</b></td><td>Screens go dark at night and come back in the morning, by themselves. With other times per day, profile or screen.</td></tr>
+<tr><td><b>Several screens</b></td><td>The same poster on every screensaver at the same moment, or always another poster on every screen.</td></tr>
 <tr><td><b>OLED care</b></td><td>Optional burn-in protection shifts the picture by a few pixels.</td></tr>
 <tr><td><b>Under the hood</b></td><td>Backups of your settings, a cache in memory and on disk, logs and metrics, and a documented API. Works behind a reverse proxy.</td></tr>
 </table>
@@ -145,7 +146,7 @@ Staying on one version, going back, and building the image yourself are in the [
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.
 
-Posterrama uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with Plex, Jellyfin, Emby, RomM, Radarr, Sonarr or Home Assistant.
+Posterrama is not affiliated with Plex, Jellyfin, Emby, Kodi, RomM, Radarr, Sonarr or Home Assistant.
 
 [Documentation](docs/INDEX.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Posterrama/posterrama/releases)
 

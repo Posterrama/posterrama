@@ -1,5 +1,5 @@
 /**
- * Playback session routes: what is playing on Plex and Jellyfin/Emby right now
+ * Playback session routes: what is playing on Plex, Jellyfin/Emby and other players right now
  */
 
 const express = require('express');
@@ -27,7 +27,7 @@ function hasCredentials(req) {
  * @param {Function} deps.asyncHandler - Async error wrapper
  * @param {Object} deps.deviceStore - Device storage
  * @param {Object} deps.profilesStore - Profiles storage
- * @param {(source: 'plex'|'jellyfin') => Object|null} deps.getPoller - Returns the running poller
+ * @param {(source: 'plex'|'jellyfin'|'players') => Object|null} deps.getPoller - Returns the running poller
  * @returns {express.Router} Router
  */
 module.exports = function createSessionsRouter({
@@ -59,8 +59,9 @@ module.exports = function createSessionsRouter({
 
             const poller = getPoller(source);
             if (!poller) {
+                const name = { plex: 'Plex', jellyfin: 'Jellyfin', players: 'Player' }[source];
                 return res.status(503).json({
-                    error: `${source === 'plex' ? 'Plex' : 'Jellyfin'} sessions poller not initialized`,
+                    error: `${name} sessions poller not initialized`,
                     sessions: [],
                     lastUpdate: null,
                     isActive: false,
@@ -77,10 +78,18 @@ module.exports = function createSessionsRouter({
             ]);
             const access = getDisplayAccess({ config, profiles, devices });
             const enabled = access.enabled || !!filmNight()?.needsSessions();
-            const { usernames } = access;
+            const { usernames, chosen } = access;
+            if (chosen.libraries.size) poller.wantsLibraries = true;
             res.json({
                 sessions: enabled
-                    ? (data.sessions || []).map(s => toPublicSession(s, source, usernames))
+                    ? (data.sessions || []).map(s =>
+                          toPublicSession(
+                              s,
+                              source === 'players' ? s._source : source,
+                              usernames,
+                              chosen
+                          )
+                      )
                     : [],
                 lastUpdate: data.lastUpdate ?? null,
                 isActive: Boolean(data.isActive),
@@ -127,6 +136,22 @@ module.exports = function createSessionsRouter({
      *                 type: string
      *                 nullable: true
      *                 description: Without an admin login only filled for users a display filters on
+     *               playerId:
+     *                 type: string
+     *                 description: Without an admin login only there for players a display filters on
+     *               library:
+     *                 type: string
+     *                 description: Without an admin login only there for libraries a display filters on
+     *               posterUrl:
+     *                 type: string
+     *                 description: Kodi and Home Assistant only
+     *               song:
+     *                 type: string
+     *                 nullable: true
+     *                 description: The song and who makes it, for music on Kodi or in Home Assistant
+     *               isStill:
+     *                 type: boolean
+     *                 description: The picture is the one of the player, and no poster
      *         lastUpdate:
      *           type: number
      *           nullable: true
@@ -192,6 +217,31 @@ module.exports = function createSessionsRouter({
      *         description: Sessions poller not initialized
      */
     router.get('/api/jellyfin/sessions', requestLimiter, identify, sendSessions('jellyfin'));
+
+    /**
+     * @swagger
+     * /api/players/sessions:
+     *   get:
+     *     summary: Get what is playing on Kodi and in Home Assistant
+     *     description: |
+     *       Empty when neither is connected. Updated every 10 seconds via background polling.
+     *
+     *       Displays can call this without a login, with the same limits as /api/plex/sessions.
+     *     tags: ['Admin']
+     *     security:
+     *       - {}
+     *       - bearerAuth: []
+     *     responses:
+     *       200:
+     *         description: Current sessions, with a ready address for the poster
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/PlaybackSessions'
+     *       503:
+     *         description: Sessions poller not initialized
+     */
+    router.get('/api/players/sessions', requestLimiter, identify, sendSessions('players'));
 
     return router;
 };

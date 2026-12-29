@@ -125,6 +125,53 @@
     background: #1b1613;
 }
 
+/* The screensaver has its poster and title in the same corner. Next to each other when there is
+   room, otherwise only the card. */
+@media (max-width: 1439px) {
+    body.promo-site[data-mode='screensaver'] #info-container > * {
+        visibility: hidden;
+    }
+}
+
+@media (min-width: 1440px) {
+    body.promo-site[data-mode='screensaver'] #promo-card {
+        right: clamp(16px, 4vw, 56px);
+        left: auto;
+    }
+
+    /* Ends before the card, also at a larger scale */
+    body.promo-site[data-mode='screensaver'] #text-wrapper {
+        max-width: min(
+            max(33vw / var(--screen-scale), 560px),
+            calc(
+                (100vw - 620px - 50px * var(--screen-scale) - 220px * var(--content-scale)) /
+                    var(--content-scale)
+            )
+        ) !important;
+    }
+
+    /* As in style.css, for the room that is left here */
+    body.promo-site[data-mode='screensaver'] #text-wrapper #title {
+        font-size: min(
+            3.2em,
+            max(
+                1.4em,
+                calc(
+                    (
+                            (
+                                    100vw - 620px - 50px * var(--screen-scale) - 220px *
+                                        var(--content-scale)
+                                ) /
+                                var(--content-scale) - 30px * var(--content-scale) /
+                                var(--screen-scale)
+                        ) /
+                        6.2
+                )
+            )
+        );
+    }
+}
+
 /* Nobody operates the posters here */
 body.promo-site #controls-container,
 body.promo-site #pr-setup-btn {

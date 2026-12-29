@@ -9,7 +9,7 @@ body:
       id: version
       attributes:
           label: Posterrama version
-          placeholder: 4.9.0
+          placeholder: 5.0.0
       validations:
           required: true
     - type: dropdown
@@ -37,7 +37,6 @@ body:
               - Plex
               - Jellyfin
               - Emby
-              - TMDB
               - RomM
               - Local library
     - type: textarea

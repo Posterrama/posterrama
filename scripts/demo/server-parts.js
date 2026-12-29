@@ -27,9 +27,6 @@ module.exports = {
             window.crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     },
     'utils/logger.js': logger,
-    'utils/tmdb-request.js': {
-        findTmdbKey: config => (config.tmdbSource?.apiKey ? 'demo' : null),
-    },
     'utils/fileLocks.js': { configFile: { run: work => work() } },
     'utils/wsHub.js': {
         isConnected: id => state.screens.some(one => one.id === id && !one.by.isAway),

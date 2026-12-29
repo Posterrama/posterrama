@@ -7,6 +7,7 @@ const live = require('./live');
 const library = require('./library');
 const deepMerge = require('../../utils/deep-merge');
 const { scheduleAt, nextOn, clockText } = require('../../public/display-schedule');
+const { postersYaml } = require('../../utils/ha-posters');
 const { START } = require('./data');
 
 const VERSION = '{{APP_VERSION}}';
@@ -115,6 +116,8 @@ function sessions(type) {
             duration: film.runtimeMs,
             viewOffset: (31 * 60 * 1000 + Date.now() - START) % film.runtimeMs,
             username: 'Robin',
+            playerId: 'plex:film-room',
+            library: 'Films',
             playerState: 'playing',
             state: 'playing',
             posterUrl: film.posterUrl,
@@ -254,6 +257,14 @@ Object.assign(routes, {
         success: true,
         users: ['Robin', 'Sam', 'Charlie'].map(username => ({ username })),
     }),
+    'GET /api/players': () => ({
+        players: [
+            { id: 'plex:film-room', name: 'Film room', source: 'plex', playing: true },
+            { id: 'plex:bedroom', name: 'Bedroom', source: 'plex', playing: false },
+            { id: 'jellyfin:tablet', name: 'Tablet', source: 'jellyfin', playing: false },
+        ],
+        libraries: ['Films', 'Series', 'Music'],
+    }),
     'GET /api/:type/sessions': ({ params }) => ({
         sessions: sessions(params.type),
         isActive: true,
@@ -289,15 +300,12 @@ Object.assign(routes, {
         if (!found) throw new Refusal('This title is not found', 404);
         return found;
     },
-    // The films do not exist, so there is nothing to find about them
-    'GET /get-trailer': () => ({ success: false, trailer: null }),
-    'GET /get-watch-providers': () => ({ success: false, providers: null }),
     'GET /api/admin/media/search': ({ query }) => {
         const from = query.source;
         const all = from === 'romm' ? state.games : library.titles();
         return {
             results: all
-                .filter(one => ['any', 'tmdb', one.source].includes(from || 'any'))
+                .filter(one => ['any', one.source].includes(from || 'any'))
                 .filter(isFound(query.q || ''))
                 .slice(0, Number(query.limit) || 24)
                 .map(({ key, title, year, type, source, posterUrl, backgroundUrl }) => ({
@@ -334,7 +342,6 @@ Object.assign(routes, {
             plex: one(server('plex')?.enabled),
             jellyfin: one(server('jellyfin')?.enabled),
             romm: one(server('romm')?.enabled),
-            tmdb: one(state.config.tmdbSource?.enabled),
         };
     },
     'GET /api/admin/:type-server-status': ({ params }) => {
@@ -346,8 +353,16 @@ Object.assign(routes, {
             serverName: server?.name,
         };
     },
-    'POST /api/admin/test-tmdb': () => ({ success: true, totalResults: 412 }),
     'POST /api/admin/test-arr': () => done('It answers'),
+    'POST /api/admin/test-player': ({ body }) => ({
+        ...done(`${body.type === 'kodi' ? 'Kodi' : 'Home Assistant'} answers`),
+        ...(body.type !== 'kodi' && {
+            players: [
+                { id: 'media_player.kitchen', name: 'Kitchen speaker' },
+                { id: 'media_player.living_room', name: 'Living room TV' },
+            ],
+        }),
+    }),
     'POST /api/admin/test-:type': ({ params }) =>
         done(`${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[params.type]} answers`),
     'POST /api/admin/:type-libraries': ({ params }) => ({
@@ -367,6 +382,7 @@ Object.assign(routes, {
                     : library.of(params.type, [one.name]).length,
         })),
     }),
+    'POST /api/admin/:type-collections': ({ params }) => library.groups(params.type),
     'GET /api/admin/:type-genres-with-counts': ({ params }) => genres(params.type),
     'POST /api/admin/:type-genres-with-counts': ({ params }) => genres(params.type),
     'GET /api/admin/:type-qualities-with-counts': ({ params }) => ({
@@ -385,9 +401,6 @@ Object.assign(routes, {
         [...new Set(state.albums.flatMap(one => one.genres))].map(tag => ({ tag })),
     'GET /api/admin/plex/music-artists': () => ({
         artists: [...new Set(state.albums.map(one => one.artist))].map(title => ({ title })),
-    }),
-    'GET /api/admin/tmdb-genres': () => ({
-        genres: ['Adventure', 'Comedy', 'Drama', 'Family', 'Mystery', 'Science Fiction'],
     }),
     'POST /api/admin/romm-platforms': () => ({
         platforms: [...new Set(state.games.map(one => one.platform))].map(label => ({
@@ -680,23 +693,6 @@ const ORDERS = {
     smallest: (a, b) => a.size - b.size,
 };
 
-const dashboard = ids => {
-    const cards = ids.map(id => {
-        const { name } = known(id);
-        const entity = `posterrama_${id.replace(/-/g, '_')}`;
-        return [
-            '- type: entities',
-            `  title: ${name}`,
-            '  entities:',
-            `    - switch.${entity}_power`,
-            `    - select.${entity}_mode`,
-            `    - button.${entity}_next`,
-            `    - button.${entity}_previous`,
-        ].join('\n');
-    });
-    return `type: grid\ncards:\n${cards.join('\n').replace(/^/gm, '  ')}\n`;
-};
-
 Object.assign(routes, {
     'GET /health': () => ({
         status: 'ok',
@@ -835,7 +831,7 @@ Object.assign(routes, {
     'POST /api/admin/mqtt/test-connection': () => done('The broker answers'),
     'POST /api/admin/mqtt/generate-dashboard': ({ body }) => ({
         success: true,
-        yaml: dashboard(body.deviceIds || []),
+        yaml: postersYaml((body.deviceIds || []).map(known)),
     }),
 
     'GET /api/admin/api-key/status': () => ({ hasKey: state.hasKey }),

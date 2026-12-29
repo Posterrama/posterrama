@@ -183,7 +183,7 @@ module.exports = function createFilmNightRouter({
      * /api/film-night/start:
      *   post:
      *     summary: Plan or start an evening
-     *     description: Plans an evening on the chosen screens, in the place of the one there was. The screens get their own settings back when it is over, when it is stopped, and when the server restarts during the evening.
+     *     description: Plans an evening on the chosen screens, in the place of the one there was. The screens get their own settings back when it is over and when it is stopped. A restart of the server does not end it.
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []

@@ -27,6 +27,7 @@ function parseConfig(text) {
 }
 
 function listBackups(configPath) {
+    // Only for tests, see utils/configBackup.js
     const root = process.env.POSTERRAMA_BACKUP_ROOT
         ? path.resolve(process.env.POSTERRAMA_BACKUP_ROOT)
         : path.dirname(configPath);

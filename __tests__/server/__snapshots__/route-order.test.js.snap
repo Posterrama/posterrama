@@ -29,6 +29,7 @@ GET /performance [requestLimiter] [IsAuthenticated]
 GET /preview
 GET /admin or /admin.html [requestLimiter]
 GET / or /index.html [requestLimiter]
+GET /^\\/(cinema|wallart|screensaver)\\/$/i
 GET /cinema or /cinema.html
 GET /wallart or /wallart.html
 GET /screensaver or /screensaver.html
@@ -99,6 +100,8 @@ POST /api/admin/romm-platforms [IsAuthenticated]
 GET /api/admin/plex-qualities-with-counts [IsAuthenticated]
 GET /api/admin/jellyfin-qualities-with-counts [IsAuthenticated]
 POST /api/admin/jellyfin-libraries [IsAuthenticated]
+POST /api/admin/plex-collections [IsAuthenticated]
+POST /api/admin/jellyfin-collections [IsAuthenticated]
 GET /api/admin/plex-genres [IsAuthenticated]
 GET /api/admin/plex-genres-with-counts [IsAuthenticated]
 POST /api/admin/plex-genres-test [IsAuthenticated]
@@ -190,10 +193,9 @@ GET /get-media
 GET /get-music-artists
 GET /get-media-by-key/:key
 GET /image
-GET /get-trailer
-GET /get-watch-providers
 GET /api/media/fallback-metrics [IsAuthenticated]
 GET /fallback-poster.png
+GET /trailer
 GET /api/qr [requestLimiter]
 GET /api/admin/logs/level [IsAuthenticated]
 POST /api/admin/logs/level [IsAuthenticated]
@@ -237,11 +239,6 @@ GET /api/local/jobs [IsAuthenticated]
 POST /api/local/jobs/:jobId/cancel [IsAuthenticated]
 GET /api/local/metadata [IsAuthenticated]
 GET /api/local/stats [IsAuthenticated]
-POST /api/admin/test-tmdb [IsAuthenticated]
-GET /api/admin/tmdb-genres [IsAuthenticated]
-POST /api/admin/tmdb-genres-test [IsAuthenticated]
-GET /api/admin/tmdb-total [IsAuthenticated]
-GET /api/admin/tmdb-cache-stats [IsAuthenticated]
 POST /api/admin/change-password [authLimiter] [IsAuthenticated]
 GET /api/admin/status [IsAuthenticated]
 GET /api/admin/version [IsAuthenticated]
@@ -275,7 +272,10 @@ POST /api/admin/api-key/generate [IsAuthenticated]
 POST /api/admin/api-key/revoke [IsAuthenticated]
 GET /api/plex/sessions [requestLimiter]
 GET /api/jellyfin/sessions [requestLimiter]
+GET /api/players/sessions [requestLimiter]
 GET /api/plex/users [IsAuthenticated]
+GET /api/players [IsAuthenticated]
+POST /api/admin/test-player [IsAuthenticated]
 GET /admin/debug [IsAuthenticated]
 GET /api/admin/events
 -- notFoundHandler

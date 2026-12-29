@@ -1,4 +1,4 @@
-// The pages of the sources: Plex, Jellyfin, RomM and TMDB with the streaming services.
+// The pages of the sources: Plex, Jellyfin and RomM.
 import { h, fill, button, note, toast, warn, plural, debounce, confirm } from './ui.js';
 import { get, post, loadSettings, saveSettings, restart } from './api.js';
 import { finish, howMany, limitsOf, limitsButton } from './reading.js';
@@ -32,14 +32,17 @@ export const tidyYears = text =>
 /** Something is wrong with one field: said next to it */
 export const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
 
-const gone = name => `not found in ${name} any more`;
+const UNREADABLE = 'Cannot be read now';
+const INCOMPLETE = 'Some libraries cannot be read now, so more can be missing here';
+export const gone = name => `not found in ${name} any more`;
 
 /**
  * Choices that come from the server; while they load, or when that fails, the chosen ones stay.
  * load() returns the choices, or { options, sure } when it knows that there are no others: then a
- * chosen one that is not among them is marked with the text in `gone`.
+ * chosen one that is not among them is marked with the text in `gone`. With `problem` it says that
+ * something could not be read. `told` says whether the page already tells why.
  */
-function live({ load, empty, gone: lost, ...field }) {
+export function live({ load, empty, gone: lost, told = () => false, ...field }) {
     return {
         ...field,
         type: 'custom',
@@ -48,7 +51,7 @@ function live({ load, empty, gone: lost, ...field }) {
             let chosen = value || [];
             let inner;
             let fit;
-            const draw = ({ options, sure }, problem) => {
+            const draw = ({ options, sure, problem }) => {
                 // The sources do not look at capitals either
                 const small = new Map(options.map(([id]) => [String(id).toLowerCase(), id]));
                 const exact = new Set(options.map(([id]) => id));
@@ -63,9 +66,15 @@ function live({ load, empty, gone: lost, ...field }) {
                         chosen = next;
                         set(next);
                     },
-                    { label: field.label, empty, gone: sure && lost }
+                    {
+                        label: field.label,
+                        empty: problem || (typeof empty === 'function' ? empty() : empty),
+                        gone: sure && lost,
+                    }
                 );
-                fill(box, problem && h('p', { class: 'soft small' }, problem), inner);
+                // Without any choice the problem takes their place
+                const said = problem && options.length + chosen.length > 0;
+                fill(box, said && h('p', { class: 'soft small' }, problem), inner);
             };
             box.set = next => {
                 if (JSON.stringify(next || []) === JSON.stringify(chosen)) return;
@@ -78,7 +87,10 @@ function live({ load, empty, gone: lost, ...field }) {
                     const answer = await load();
                     draw(Array.isArray(answer) ? { options: answer } : answer);
                 } catch (error) {
-                    draw({ options: chosen.map(id => [id, id]) }, error.message);
+                    draw({
+                        options: chosen.map(id => [id, id]),
+                        problem: told() ? UNREADABLE : error.message,
+                    });
                 }
             };
             box.reload();
@@ -88,7 +100,11 @@ function live({ load, empty, gone: lost, ...field }) {
 }
 
 /** Filters: an empty list, or one from only a part of the library, does not tell what is gone */
-const known = (options, partial) => ({ options, sure: options.length > 0 && !partial });
+const known = (options, partial) => ({
+    options,
+    sure: options.length > 0 && !partial,
+    problem: partial && (options.length ? INCOMPLETE : UNREADABLE),
+});
 
 /** The genres of the libraries in use, with how many titles have them */
 const askGenres = type =>
@@ -97,7 +113,7 @@ const askGenres = type =>
         : get('/api/admin/plex-genres-with-counts');
 export const genresOf = async type => (await askGenres(type)).genres || [];
 
-const FILTER_FIELDS = ({ type, has, name }) =>
+const FILTER_FIELDS = ({ type, has, name, told }) =>
     [
         { type: 'note', text: 'Choose nothing to show everything.' },
         live({
@@ -105,6 +121,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
             label: 'Genres',
             empty: has ? 'No genres found' : 'Connect first',
             gone: gone(name),
+            told,
             load: async () => {
                 if (!has) return [];
                 const { genres = [], partial } = await askGenres(type);
@@ -119,6 +136,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
             label: 'Age ratings',
             empty: has ? 'No age ratings found' : 'Connect first',
             gone: gone(name),
+            told,
             load: async () => {
                 if (!has) return [];
                 const { data, partial } = await get(`/api/sources/${type}/ratings-with-counts`);
@@ -142,6 +160,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
                 label: 'Picture quality',
                 empty: has ? 'No qualities found' : 'Connect first',
                 gone: gone(name),
+                told,
                 load: async () => {
                     if (!has) return [];
                     const { qualities, partial } = await get(
@@ -205,6 +224,9 @@ export async function useNow(name, test, { text } = {}) {
 
 /* ---- Plex and Jellyfin ---- */
 
+/** Choices that a server may not have at all */
+const GROUPS = ['collections', 'playlists', 'musicPlaylists'];
+
 const SERVERS = {
     plex: {
         name: 'Plex',
@@ -250,7 +272,10 @@ export async function mediaServer(box, type, { changed, counted }) {
         // The example settings name a library that nobody has
         movies: (host && source.movieLibraryNames) || [],
         shows: (host && source.showLibraryNames) || [],
+        collections: source.collectionNames || [],
+        playlists: source.playlistNames || [],
         music: source.musicLibraryNames || [],
+        musicPlaylists: source.musicFilters?.playlists || [],
         musicGenres: csv(source.musicFilters?.genres),
         musicArtists: csv(source.musicFilters?.artists),
         genres: csv(source.genreFilter),
@@ -301,6 +326,36 @@ export async function mediaServer(box, type, { changed, counted }) {
             }
         ));
     };
+    /* Collections and playlists: { collections, playlists, musicPlaylists, partial } */
+    let groups;
+    // Whether the server has any of them; a choice without anything to choose is not on the page
+    let offers = {};
+    const offer = has => {
+        offers = Object.fromEntries(GROUPS.map(key => [key, has(key)]));
+        form?.node.refresh();
+    };
+    const askGroups = () => {
+        if (!canAsk()) {
+            offer(() => false);
+            return Promise.resolve({});
+        }
+        return (groups ||= post(`/api/admin/${type}-collections`, typed()).then(
+            answer => {
+                offer(key => !!answer[key]?.length || !!answer.partial);
+                return answer;
+            },
+            error => {
+                groups = undefined;
+                offer(() => false);
+                throw error;
+            }
+        ));
+    };
+    // With the saved connection the note at the top says why something cannot be read
+    const explained = () =>
+        source.enabled &&
+        !form?.value('secret') &&
+        ['hostname', 'port', 'insecure'].every(key => !form || form.value(key) === stored[key]);
     const canAsk = () => !!typed().hostname && !!(has || form?.value('secret'));
     const libraryField = (key, label, kind, help) =>
         live({
@@ -309,6 +364,7 @@ export async function mediaServer(box, type, { changed, counted }) {
             help,
             empty: 'None found',
             gone: gone(about.name),
+            told: explained,
             load: async () => {
                 const list = await askLibraries();
                 const chosen = (form ? form.value(key) : stored[key]) || [];
@@ -323,8 +379,27 @@ export async function mediaServer(box, type, { changed, counted }) {
                 };
             },
         });
-    const state = h('span');
-    const match = h('span');
+    const groupField = (key, label, help) =>
+        live({
+            key,
+            label,
+            help,
+            empty: 'There are no others',
+            gone: gone(about.name),
+            told: explained,
+            when: v => offers[key] !== false || !!v(key)?.length,
+            load: async () => {
+                const answer = await askGroups();
+                return {
+                    sure: canAsk() && !answer.partial,
+                    options: (answer[key] || []).map(one => [one.name, one.name, one.count]),
+                    problem: answer.partial && 'Not everything can be read now',
+                };
+            },
+        });
+    // Something is there at once, so that the page does not jump when the answers come
+    const state = h('span', {}, `Looking for ${about.name}.`);
+    const match = h('span', {}, 'Counting the titles that are left with these choices.');
     const told = note(h('span', {}, state, ' ', match));
     told.hidden = !source.enabled;
     const lost = note(
@@ -332,6 +407,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         { kind: 'warn' }
     );
     lost.hidden = true;
+    const bare = note(h('span', {}), { kind: 'warn' });
+    bare.hidden = true;
 
     const connection = [
         {
@@ -369,6 +446,16 @@ export async function mediaServer(box, type, { changed, counted }) {
             'show',
             'With no films and no series chosen, everything is used.'
         ),
+        groupField(
+            'collections',
+            'Only these collections',
+            'For example only Christmas films. Choose nothing to use everything from the libraries above.'
+        ),
+        groupField(
+            'playlists',
+            'Only these playlists',
+            'A series comes by when one of its episodes is in it. If you also choose collections, you get the titles of both.'
+        ),
     ];
     // Genres and artists are asked per library, by its number
     const musicKeys = async () => {
@@ -391,10 +478,16 @@ export async function mediaServer(box, type, { changed, counted }) {
                       'artist',
                       'Choose nothing to use all of them.'
                   ),
+                  groupField(
+                      'musicPlaylists',
+                      'Only these music playlists',
+                      'An album comes by when one of its songs is in it. Choose nothing to use everything.'
+                  ),
                   live({
                       key: 'musicGenres',
                       label: 'Music genres',
                       empty: ready && source.enabled ? 'None found' : 'Connect and save first',
+                      told: explained,
                       load: async () => {
                           const all = new Set();
                           for (const library of await musicKeys())
@@ -409,6 +502,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                       key: 'musicArtists',
                       label: 'Artists',
                       empty: ready && source.enabled ? 'None found' : 'Connect and save first',
+                      told: explained,
                       load: async () => {
                           const all = new Set();
                           for (const library of await musicKeys())
@@ -424,7 +518,12 @@ export async function mediaServer(box, type, { changed, counted }) {
                   }),
               ]
             : [];
-    const filters = FILTER_FIELDS({ type, has: ready && source.enabled, name: about.name });
+    const filters = FILTER_FIELDS({
+        type,
+        has: ready && source.enabled,
+        name: about.name,
+        told: explained,
+    });
 
     form = settingsForm({
         sections: [
@@ -468,6 +567,8 @@ export async function mediaServer(box, type, { changed, counted }) {
                 tokenEnvVar: secretKey,
                 movieLibraryNames: draft.movies,
                 showLibraryNames: draft.shows,
+                collectionNames: draft.collections,
+                playlistNames: draft.playlists,
                 genreFilter: draft.genres.join(','),
                 ratingFilter: draft.ratings,
                 includeUnrated: draft.includeUnrated,
@@ -485,6 +586,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                     ...next.musicFilters,
                     genres: draft.musicGenres,
                     artists: draft.musicArtists,
+                    playlists: draft.musicPlaylists,
                 };
             }
             if (at >= 0) servers[at] = next;
@@ -513,7 +615,7 @@ export async function mediaServer(box, type, { changed, counted }) {
             if (!typed().hostname) throw new Error('Type the address first');
             const answer = await post(`/api/admin/test-${type}`, typed());
             if (answer?.success === false) throw new Error(answer.message || answer.error);
-            libraries = undefined;
+            libraries = groups = undefined;
             await form.reload();
             look();
             if (form.value('enabled'))
@@ -529,12 +631,39 @@ export async function mediaServer(box, type, { changed, counted }) {
     });
     form.section(0).append(h('div', { class: 'group' }, connect));
 
+    /* Whether all that is chosen of these is known to be gone or empty */
+    async function isBare(...keys) {
+        const picked = () => keys.flatMap(key => form.value(key).map(name => [key, name]));
+        if (!picked().length || !canAsk()) return false;
+        const all = await askGroups().catch(() => null);
+        if (!all || all.partial) return false;
+        const titlesIn = ([key, name]) => {
+            const like = text => text.toLowerCase() === name.toLowerCase();
+            const one =
+                all[key]?.find(one => one.name === name) || all[key]?.find(one => like(one.name));
+            return one ? (one.count ?? 1) : 0;
+        };
+        return picked().length > 0 && !picked().some(titlesIn);
+    }
+
     /* Whether anything that was chosen is still there */
     async function look() {
         const list = canAsk() ? await askLibraries().catch(() => null) : null;
         const chosen = [...form.value('movies'), ...form.value('shows')];
         const there = new Set([...(list || []).map(one => one.name), ...others]);
         lost.hidden = !list || !chosen.length || chosen.some(one => there.has(one));
+
+        const said = [
+            (await isBare('collections', 'playlists')) &&
+                `Nothing is shown from ${about.name}, because the collections and playlists you chose are empty or gone.`,
+            type === 'plex' &&
+                (await isBare('musicPlaylists')) &&
+                'The music wall has no albums, because the music playlists you chose are empty or gone.',
+        ].filter(Boolean);
+        bare.hidden = !said.length;
+        bare.querySelector('span').textContent = said
+            .map(one => `${one} Choose others below, or none at all to show everything.`)
+            .join(' ');
     }
 
     /* How many titles are left with these choices */
@@ -544,7 +673,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         if (!ready || !source.enabled) return (match.textContent = '');
         const mine = (counting = {});
         const list = await askLibraries().catch(() => null);
-        if (!list || mine !== counting) return;
+        if (mine !== counting) return;
+        if (!list) return (match.textContent = '');
         const v = form.value;
         const every = !v('movies').length && !v('shows').length;
         const pick = (key, kind) =>
@@ -554,6 +684,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         for (const key in picked)
             all[key] = picked[key].reduce((sum, one) => sum + (one.itemCount || 0), 0);
         const rules = {
+            collections: v('collections'),
+            playlists: v('playlists'),
             years: yearProblem(v('yearFilter')) ? '' : v('yearFilter'),
             genres: v('genres').join(','),
             ratings: v('ratings').join(','),
@@ -563,13 +695,20 @@ export async function mediaServer(box, type, { changed, counted }) {
             recentDays: v('recentlyAddedDays'),
         };
         const some =
-            rules.years || rules.genres || rules.ratings || rules.qualities || rules.recentOnly;
+            rules.collections.length ||
+            rules.playlists.length ||
+            rules.years ||
+            rules.genres ||
+            rules.ratings ||
+            rules.qualities ||
+            rules.recentOnly;
+        const none = await isBare('collections', 'playlists');
         // Films and series apart, because each has its own maximum
         const left = some
             ? Object.fromEntries(
                   await Promise.all(
                       Object.keys(all).map(async key => {
-                          if (!picked[key].length) return [key, 0];
+                          if (none || !picked[key].length) return [key, 0];
                           const chosen = {
                               movies: [],
                               shows: [],
@@ -605,22 +744,23 @@ export async function mediaServer(box, type, { changed, counted }) {
     if (source.enabled)
         get(`/api/admin/${type}-server-status`).then(
             answer => {
-                if (answer.configured === false) return;
+                if (answer.configured === false) return (state.textContent = '');
                 told.classList.toggle('bad', !answer.connected);
                 state.textContent = answer.connected
                     ? `Connected to ${answer.serverName || about.name}.`
-                    : `${about.name} does not answer: ${answer.error || 'check the address'}`;
+                    : answer.error || `${about.name} does not answer. Check the address.`;
             },
             error => (state.textContent = error.message)
         );
-    fill(box, told, lost, form.node, form.bar);
+    fill(box, told, lost, bare, form.node, form.bar);
     form.section(1).append(h('div', { class: 'group' }, limitsButton(counted)));
     look();
     count();
     /** After reading the library again: the numbers can be different */
     form.counted = async () => {
         limits = limitsOf((await loadSettings()).config);
-        libraries = undefined;
+        libraries = groups = undefined;
+        look();
         await count();
     };
     return form;
@@ -806,336 +946,9 @@ export async function romm(box, { app, changed, counted }) {
     return form;
 }
 
-/* ---- TMDB and streaming services ---- */
-
-const REGIONS =
-    'US NL GB DE FR CA AU ES IT BR MX AR JP KR IN CN RU BE AT CH SE NO DK FI PL CZ HU PT GR TR IL ZA EG SA AE TH SG MY ID PH VN TW HK NZ CL CO PE VE UY EC BO PY';
-const SERVICES = [
-    ['netflix', 'Netflix'],
-    ['disney', 'Disney+'],
-    ['prime', 'Prime Video'],
-    ['hbo', 'HBO Max'],
-    ['hulu', 'Hulu'],
-    ['apple', 'Apple TV+'],
-    ['paramount', 'Paramount+'],
-    ['crunchyroll', 'Crunchyroll'],
-];
-const CATEGORIES = [
-    {
-        group: 'Films',
-        options: [
-            ['popular', 'Popular films'],
-            ['top_rated', 'Best rated films'],
-            ['now_playing', 'In the cinema now'],
-            ['upcoming', 'Coming to the cinema'],
-            ['latest', 'Newest films'],
-            ['discover_movie', 'All kinds of films'],
-        ],
-    },
-    {
-        group: 'Series',
-        options: [
-            ['tv_popular', 'Popular series'],
-            ['tv_top_rated', 'Best rated series'],
-            ['tv_on_the_air', 'Series that are running'],
-            ['tv_airing_today', 'On television today'],
-            ['tv_latest', 'Newest series'],
-            ['discover_tv', 'All kinds of series'],
-        ],
-    },
-    {
-        group: 'Talked about',
-        options: [
-            ['trending_all_day', 'Everything, today'],
-            ['trending_movie_day', 'Films, today'],
-            ['trending_tv_day', 'Series, today'],
-            ['trending_all_week', 'Everything, this week'],
-            ['trending_movie_week', 'Films, this week'],
-            ['trending_tv_week', 'Series, this week'],
-        ],
-    },
-];
-
-export async function tmdb(box, { changed, counted }) {
-    const { config, env } = await loadSettings(true);
-    const source = config.tmdbSource || {};
-    const streaming = config.streamingSources || {};
-    let has = !!(source.apiKey || env.TMDB_API_KEY);
-    const names = new Intl.DisplayNames(['en'], { type: 'region' });
-    const regions = REGIONS.split(' ')
-        .map(id => [id, names.of(id) || id])
-        .sort((a, b) => a[1].localeCompare(b[1]));
-    const rating = v => (v ? `${v} of 10` : 'Every rating');
-    const form = settingsForm({
-        sections: [
-            {
-                title: 'Key',
-                list: [
-                    {
-                        key: 'secret',
-                        label: 'Key of TMDB',
-                        type: 'secret',
-                        help: [
-                            'Free, after you make an account: the API Key or the API Read Access Token, both work. Also used for trailers and where to watch. ',
-                            h(
-                                'a',
-                                {
-                                    href: 'https://www.themoviedb.org/settings/api',
-                                    target: '_blank',
-                                    rel: 'noopener',
-                                },
-                                'Get a key'
-                            ),
-                        ],
-                    },
-                ],
-            },
-            {
-                title: 'Films and series from TMDB',
-                list: [
-                    {
-                        key: 'enabled',
-                        label: 'Show posters from TMDB',
-                        help: 'Also of films you do not have yourself',
-                        type: 'switch',
-                        def: false,
-                    },
-                    {
-                        key: 'category',
-                        label: 'Which ones',
-                        type: 'select',
-                        options: CATEGORIES,
-                        def: 'popular',
-                    },
-                    {
-                        key: 'minRating',
-                        label: 'Only from a rating of',
-                        type: 'range',
-                        min: 0,
-                        max: 10,
-                        step: 0.5,
-                        def: 0,
-                        show: rating,
-                    },
-                    {
-                        key: 'yearFilter',
-                        label: 'Release years',
-                        type: 'text',
-                        placeholder: '1995, 2010-2020',
-                        def: '',
-                        check: yearProblem,
-                        maxlength: 200,
-                    },
-                    live({
-                        key: 'genres',
-                        label: 'Genres',
-                        help: 'Choose nothing for all genres.',
-                        empty: 'Save a key first',
-                        gone: gone('TMDB'),
-                        load: async () =>
-                            has
-                                ? known(
-                                      ((await get('/api/admin/tmdb-genres')).genres || []).map(
-                                          one =>
-                                              typeof one === 'string'
-                                                  ? [one, one]
-                                                  : [one.name, one.name]
-                                      )
-                                  )
-                                : [],
-                    }),
-                ],
-            },
-            {
-                title: 'Streaming services',
-                list: [
-                    {
-                        key: 'streaming.enabled',
-                        label: 'Show what is on streaming services',
-                        type: 'switch',
-                        def: false,
-                    },
-                    {
-                        key: 'streaming.region',
-                        label: 'Country',
-                        help: 'Also for “Where to watch” in cinema',
-                        type: 'select',
-                        options: regions,
-                        def: 'US',
-                    },
-                    {
-                        key: 'streaming.services',
-                        label: 'Services',
-                        type: 'multi',
-                        options: SERVICES,
-                        def: [],
-                    },
-                    {
-                        key: 'streaming.newReleases',
-                        label: 'New on all services',
-                        type: 'switch',
-                        def: false,
-                    },
-                    {
-                        key: 'streaming.minRating',
-                        label: 'Only from a rating of',
-                        type: 'range',
-                        min: 0,
-                        max: 10,
-                        step: 0.5,
-                        def: 0,
-                        show: rating,
-                    },
-                ],
-            },
-        ],
-        stored: {
-            enabled: !!source.enabled,
-            category: source.category || 'popular',
-            minRating: Number(source.minRating) || 0,
-            yearFilter: source.yearFilter ? String(source.yearFilter) : '',
-            genres: csv(source.genreFilter),
-            streaming: {
-                enabled: !!streaming.enabled,
-                region: streaming.region || 'US',
-                minRating: Number(streaming.minRating) || 0,
-                newReleases: !!streaming.newReleases,
-                services: SERVICES.map(([id]) => id).filter(id => streaming[id]),
-            },
-        },
-        secrets: { secret: has },
-        save: async draft => {
-            const on = draft.enabled || draft.streaming.enabled;
-            if (on && !has && !draft.secret) throw wrong('secret', 'Type the key of TMDB first');
-            if (
-                draft.streaming.enabled &&
-                !draft.streaming.services.length &&
-                !draft.streaming.newReleases
-            )
-                throw wrong('streaming.services', 'Choose at least one streaming service');
-            let problem;
-            if (!on && !has && draft.secret) {
-                // A first key: it can be only for trailers, or also for posters
-                const answer = await post('/api/admin/test-tmdb', {
-                    apiKey: draft.secret,
-                    category: draft.category,
-                }).catch(error => ({ error: error.message }));
-                if (answer?.success)
-                    draft.enabled = await confirm({
-                        title: 'The key works. Show posters from TMDB?',
-                        text: 'Also of films and series you do not have yourself. Without this the key is only used for trailers and where to watch.',
-                        yes: 'Show them',
-                        no: 'Only use the key',
-                    });
-                else problem = `Saved, but TMDB does not work yet. ${answer?.error || ''}`.trim();
-            }
-            const fresh = (await loadSettings(true)).config;
-            const { services, ...rest } = draft.streaming;
-            const answer = await saveSettings({
-                tmdbSource: {
-                    ...fresh.tmdbSource,
-                    enabled: draft.enabled,
-                    category: draft.category,
-                    minRating: draft.minRating,
-                    // Not left out: null makes the stored one empty
-                    yearFilter: tidyYears(draft.yearFilter) || null,
-                    genreFilter: draft.genres.join(','),
-                    // null keeps the stored key
-                    apiKey: draft.secret?.trim() || null,
-                },
-                streamingSources: {
-                    ...rest,
-                    ...Object.fromEntries(SERVICES.map(([id]) => [id, services.includes(id)])),
-                },
-            });
-            has ||= !!draft.secret;
-            await finish(answer, 'It continues with the new choices.', counted);
-            if (problem) warn(problem);
-            await form.reload();
-            changed();
-        },
-    });
-    form.section(0).append(
-        h(
-            'div',
-            { class: 'group' },
-            button('Try the key', {
-                icon: 'check',
-                onClick: async () => {
-                    const key = form.value('secret');
-                    if (!key && !has) throw new Error('Type the key first');
-                    const answer = await post('/api/admin/test-tmdb', {
-                        apiKey: key || 'stored_key',
-                        category: form.value('category'),
-                    });
-                    if (!answer.success) throw new Error(answer.error || answer.message);
-                    toast('The key works');
-                },
-            }),
-            button('Try the streaming services', {
-                onClick: async () => {
-                    const key = form.value('secret');
-                    if (!key && !has) throw new Error('Type the key first');
-                    const answer = await post('/api/admin/test-tmdb', {
-                        apiKey: key || 'stored_key',
-                        testType: 'streaming',
-                        region: form.value('streaming.region'),
-                    });
-                    if (!answer.success) throw new Error(answer.error || answer.message);
-                    toast(
-                        `This works: ${plural(answer.totalResults || 0, 'title')} in this country`
-                    );
-                },
-            })
-        )
-    );
-    fill(box, form.node, form.bar);
-    return form;
-}
-
-/* What was on when TMDB was turned off as a whole, so that the same comes back */
-const TMDB_PARTS = 'posterrama-tmdb-parts';
-const rememberParts = parts => {
-    try {
-        localStorage.setItem(TMDB_PARTS, JSON.stringify(parts));
-    } catch (_) {
-        /* without it the posters of TMDB itself come back */
-    }
-};
-const storedParts = () => {
-    try {
-        const parts = JSON.parse(localStorage.getItem(TMDB_PARTS)) || {};
-        if (parts.tmdb || parts.streaming) return parts;
-    } catch (_) {
-        /* as if there was nothing */
-    }
-    return { tmdb: true };
-};
-
 /** The switch in the list of sources: on only works when it is set up */
 export async function turn(type, on, app, counted) {
     const { config, env } = await loadSettings(true);
-    if (type === 'tmdb') {
-        if (on && !(config.tmdbSource?.apiKey || env.TMDB_API_KEY)) {
-            app.go('library/tmdb');
-            warn('TMDB needs a key first');
-            return false;
-        }
-        const was = {
-            tmdb: !!config.tmdbSource?.enabled,
-            streaming: !!config.streamingSources?.enabled,
-        };
-        if (!on) rememberParts(was);
-        const parts = on ? storedParts() : {};
-        const answer = await saveSettings({
-            tmdbSource: { ...config.tmdbSource, enabled: !!parts.tmdb, apiKey: null },
-            ...((was.streaming || parts.streaming) && {
-                streamingSources: { enabled: !!parts.streaming },
-            }),
-        });
-        await finish(answer, undefined, counted);
-        return true;
-    }
     if (type === 'coming') {
         const comingSoon = turnedComing(config.comingSoon, on);
         if (!comingSoon) {

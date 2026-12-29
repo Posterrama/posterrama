@@ -44,9 +44,10 @@ describe('Root route redirect behavior', () => {
         expect(res.headers['location']).toBeUndefined();
     });
 
-    test('redirects to configured mode when behavior=redirect', async () => {
+    test('redirects to the mode of Look, whatever older settings say', async () => {
         withTempConfig({
-            rootRoute: { behavior: 'redirect', defaultMode: 'cinema', statusCode: 302 },
+            cinemaMode: true,
+            rootRoute: { behavior: 'redirect', defaultMode: 'wallart', statusCode: 302 },
         });
         jest.resetModules();
         Object.keys(require.cache).forEach(k => {
@@ -82,7 +83,9 @@ describe('Root route redirect behavior', () => {
 
     test('honors X-Forwarded-Prefix for subpath-safe redirect', async () => {
         withTempConfig({
-            rootRoute: { behavior: 'redirect', defaultMode: 'wallart', statusCode: 307 },
+            cinemaMode: false,
+            wallartMode: { ...JSON.parse(originalConfig).wallartMode, enabled: true },
+            rootRoute: { behavior: 'redirect', statusCode: 307 },
         });
         jest.resetModules();
         Object.keys(require.cache).forEach(k => {

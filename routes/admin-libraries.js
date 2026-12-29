@@ -21,7 +21,22 @@ module.exports = function createAdminLibrariesRouter({
     const express = require('express');
     const config = require('../config/');
     const { connectionProblem } = require('../lib/connection-problem');
+    const { describeGroups } = require('../utils/title-groups');
+    const { listPlexGroups } = require('../utils/plex-groups');
+    const { jellyfinGroups } = require('../utils/jellyfin-groups');
     const router = express.Router();
+
+    /** Where a server is and its key: what was typed, or what is stored */
+    const connectionOf = (serverType, currentConfig, requestBody) => {
+        const { hostname, port, token } = require('../lib/config-helpers').getServerConfig({
+            config: currentConfig,
+            serverType,
+            requestBody: requestBody || {},
+        });
+        if (!hostname || !port || !token)
+            throw new ApiError(400, 'Fill in the address, the port and the key first.');
+        return { hostname, port, token };
+    };
 
     /**
      * @swagger
@@ -221,6 +236,139 @@ module.exports = function createAdminLibrariesRouter({
                 return res.json(responsePayload);
             } catch (error) {
                 logger.error('[Admin API] Failed to fetch Jellyfin libraries:', error?.message);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Jellyfin',
+                        secret: 'API key',
+                        address: hostname,
+                        port,
+                        canTrust: true,
+                    })
+                );
+            }
+        })
+    );
+
+    /**
+     * @swagger
+     * /api/admin/plex-collections:
+     *   post:
+     *     summary: Collections and playlists of Plex
+     *     description: What there is to choose from as "only these titles", also the smart ones. Nothing is changed in Plex.
+     *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
+     *     requestBody:
+     *       description: Optional connection details. If not provided, the configured values will be used.
+     *       content:
+     *         application/json:
+     *           schema:
+     *             $ref: '#/components/schemas/PlexConnectionRequest'
+     *     responses:
+     *       200:
+     *         description: The collections and playlists by name
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/CollectionsResponse'
+     *       400:
+     *         description: Could not reach the server
+     */
+    router.post(
+        '/api/admin/plex-collections',
+        isAuthenticated,
+        asyncHandler(async (req, res) => {
+            const { hostname, port, token } = connectionOf('plex', await readConfig(), req.body);
+            try {
+                const { createPlexClient } = require('../lib/plex-helpers');
+                const plex = await createPlexClient({ hostname, port, token });
+                const sections = await plex.query('/library/sections');
+                res.json(
+                    await describeGroups(
+                        await listPlexGroups(plex, sections?.MediaContainer?.Directory || [], [
+                            'collection',
+                            'playlist',
+                            'musicPlaylist',
+                        ])
+                    )
+                );
+            } catch (error) {
+                logger.warn('[Admin API] Failed to list Plex collections:', error?.message);
+                throw new ApiError(
+                    400,
+                    connectionProblem(error, {
+                        name: 'Plex',
+                        secret: 'token',
+                        address: hostname,
+                        port,
+                    })
+                );
+            }
+        })
+    );
+
+    /**
+     * @swagger
+     * /api/admin/jellyfin-collections:
+     *   post:
+     *     summary: Collections and playlists of Jellyfin or Emby
+     *     description: What there is to choose from as "only these titles". Nothing is changed on the server.
+     *     tags: ['Admin']
+     *     security:
+     *       - bearerAuth: []
+     *     requestBody:
+     *       description: Optional connection details. If not provided, the configured values will be used.
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             properties:
+     *               hostname:
+     *                 type: string
+     *               port:
+     *                 type: number
+     *               apiKey:
+     *                 type: string
+     *               insecureHttps:
+     *                 type: boolean
+     *     responses:
+     *       200:
+     *         description: The collections and playlists by name
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/CollectionsResponse'
+     *       400:
+     *         description: Could not reach the server
+     */
+    router.post(
+        '/api/admin/jellyfin-collections',
+        isAuthenticated,
+        asyncHandler(async (req, res) => {
+            const {
+                hostname,
+                port,
+                token: apiKey,
+            } = connectionOf('jellyfin', await readConfig(), req.body);
+            try {
+                const client = await createJellyfinClient({
+                    hostname,
+                    port,
+                    apiKey,
+                    timeout: 30000,
+                    insecureHttps:
+                        typeof req.body?.insecureHttps !== 'undefined'
+                            ? !!req.body.insecureHttps
+                            : process.env.JELLYFIN_INSECURE_HTTPS === 'true',
+                    retryMaxRetries: 0,
+                });
+                const listing = await jellyfinGroups(client).list(['collection', 'playlist']);
+                // Neither of the two could be read
+                if (listing.errors.length === 2) throw listing.errors[0];
+                res.json(await describeGroups(listing));
+            } catch (error) {
+                logger.warn('[Admin API] Failed to list Jellyfin collections:', error?.message);
                 throw new ApiError(
                     400,
                     connectionProblem(error, {
@@ -870,9 +1018,9 @@ module.exports = function createAdminLibrariesRouter({
                 }
 
                 const client = await createJellyfinClient({
-                    hostname: (jellyfinServerConfig?.hostname || '')
-                        .trim()
-                        .replace(/^https?:\/\//, ''),
+                    hostname: require('../lib/config-helpers').cleanServerAddress(
+                        jellyfinServerConfig?.hostname
+                    ),
                     port: jellyfinServerConfig?.port,
                     apiKey:
                         require('../lib/config-helpers').getStoredSecret(jellyfinServerConfig) ||

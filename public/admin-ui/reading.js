@@ -49,16 +49,27 @@ export function countsOf(answer) {
     return { available: sum('available'), used: sum('used') };
 }
 
-const SOURCES = {
-    'Local Directory': 'your own files',
-    'Streaming Sources': 'the streaming services',
-};
+const SOURCES = { 'Local Directory': 'your own files' };
 const SERVERS = { plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' };
+
+/** What the titles are: the ones of the media servers, and how many came from somewhere else */
+function partsOf(total, { available, used }) {
+    const parts = howMany(available, used);
+    const known = Object.keys(LIMITS).reduce(
+        (sum, key) =>
+            sum + Math.min(used?.[key] ?? available?.[key] ?? 0, available?.[key] ?? Infinity),
+        0
+    );
+    if (!parts || known === total) return parts;
+    // Limited to fewer titles: the parts would not add up
+    if (known > total) return '';
+    return `${parts.replace(' and ', ', ')} and ${number(total - known)} from elsewhere`;
+}
 
 /** What a reading of the library gave: { text, bad } */
 export function outcome(answer) {
     const total = Number(answer?.itemCount) || 0;
-    const parts = howMany(...Object.values(countsOf(answer)));
+    const parts = partsOf(total, countsOf(answer));
     const now = total
         ? `There ${total === 1 ? 'is' : 'are'} now ${number(total)} ${total === 1 ? 'title' : 'titles'}${parts ? `: ${parts}` : ''}.`
         : 'There are no titles now.';

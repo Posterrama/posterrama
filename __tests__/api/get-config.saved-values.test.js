@@ -6,16 +6,7 @@ const schema = require('../../config.schema.json');
 const createConfigPublicRouter = require('../../routes/config-public');
 
 // Not for displays: server settings, secrets, and fields the display gets in another form
-const NOT_PUBLIC = [
-    'backups',
-    'baseUrl',
-    'cache',
-    'cinemaMode',
-    'port',
-    'previewOrientation',
-    'serverName',
-    'serverPort',
-];
+const NOT_PUBLIC = ['backups', 'baseUrl', 'cache', 'cinemaMode', 'serverPort'];
 
 /** A valid value that differs from both the saved one and the default */
 function otherValue(property, current) {
@@ -106,5 +97,40 @@ test('one screen can be turned and the others not', async () => {
         expect(await turnOf('stairs')).toBe(270);
     } finally {
         config.config = before;
+    }
+});
+
+test('a screen gets the players that count by their id, and whether there are others to ask', async () => {
+    const before = config.config;
+    const app = express();
+    app.use(
+        '/get-config',
+        createConfigPublicRouter({
+            config,
+            validateGetConfigQuery: (req, res, next) => next(),
+            cacheMiddleware: () => (req, res, next) => next(),
+            isDebug: false,
+            deviceStore: { getAll: async () => [], getById: async () => null },
+            profilesStore: { getAll: async () => [], getById: async () => null },
+        })
+    );
+    const ask = async players => {
+        const nowPlaying = { enabled: true, players: [{ id: 'plex:abc', name: 'Room of Ada' }] };
+        config.config = { ...before, cinema: { ...before.cinema, nowPlaying }, players };
+        config.syncBackingFields();
+        return (await request(app).get('/get-config').expect(200)).body;
+    };
+    try {
+        const plain = await ask(undefined);
+        expect(plain.cinema.nowPlaying).toEqual({ enabled: true, players: ['plex:abc'] });
+        const kodi = { enabled: true, hostname: 'private-attic', username: 'private-lamp' };
+        const more = await ask({ kodi });
+        expect(more.cinema.nowPlaying.otherPlayers).toBe(true);
+        expect(JSON.stringify(more)).not.toMatch(/private-|Room of Ada/);
+        // The settings themselves stay as they are
+        expect(config.cinema.nowPlaying.players[0].name).toBe('Room of Ada');
+    } finally {
+        config.config = before;
+        config.syncBackingFields();
     }
 });

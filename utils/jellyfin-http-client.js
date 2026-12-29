@@ -569,11 +569,14 @@ class JellyfinHttpClient extends BaseHttpClient {
      * @param {Array<string>} libraryIds
      * @param {string} field - The item field to ask for
      * @param {(item: any) => string[]} valuesOf - The values of an item
-     * @returns {Promise<Map<string, number>>} Number of titles per value
+     * @param {() => void} [onPartial] - Called when only a part of the libraries could be read
+     * @returns {Promise<Map<string, number>>} Number of titles per value. Rejects when nothing could
+     *   be read: that is not the same as nothing found
      */
-    async countTitlesBy(libraryIds, field, valuesOf) {
+    async countTitlesBy(libraryIds, field, valuesOf, onPartial = () => {}) {
         const pageSize = 2000;
         const counts = new Map();
+        let failure = null;
         await Promise.all(
             libraryIds.map(async libraryId => {
                 try {
@@ -603,6 +606,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         total = items.length > 0 ? Number(data.TotalRecordCount) || 0 : 0;
                     }
                 } catch (error) {
+                    failure = error;
                     this.warnThrottled(
                         `counts:${field}:${libraryId}`,
                         `Failed to count ${field} of library ${libraryId}:`,
@@ -611,6 +615,8 @@ class JellyfinHttpClient extends BaseHttpClient {
                 }
             })
         );
+        if (failure && !counts.size) throw failure;
+        if (failure) onPartial();
         return counts;
     }
 
@@ -627,16 +633,20 @@ class JellyfinHttpClient extends BaseHttpClient {
      * Get all unique genres with counts from specified libraries
      * @param {Array<string>} libraryIds - Array of library IDs to scan
      * @returns {Promise<{genres: Array<{genre: string, count: number}>, partial: boolean}>}
-     *   Genre counts. `partial` is always false: every title is counted
+     *   Genre counts, and whether some libraries could not be read
      */
     async getGenresWithCounts(libraryIds) {
-        const counts = await this.countTitlesBy(libraryIds, 'Genres', item =>
-            Array.isArray(item.Genres) ? item.Genres : []
+        let partial = false;
+        const counts = await this.countTitlesBy(
+            libraryIds,
+            'Genres',
+            item => (Array.isArray(item.Genres) ? item.Genres : []),
+            () => (partial = true)
         );
         const genres = Array.from(counts, ([genre, count]) => ({ genre, count })).sort((a, b) =>
             a.genre.localeCompare(b.genre)
         );
-        return { genres, partial: false };
+        return { genres, partial };
     }
 
     /**
@@ -648,11 +658,16 @@ class JellyfinHttpClient extends BaseHttpClient {
 
     /**
      * Get all unique official ratings with their counts from specified libraries
+     * @param {Array<string>} libraryIds
+     * @param {() => void} [onPartial] - Called when only a part of the libraries could be read
      */
-    async getRatingsWithCounts(libraryIds) {
-        const counts = await this.countTitlesBy(libraryIds, 'OfficialRating', item => [
-            item.OfficialRating,
-        ]);
+    async getRatingsWithCounts(libraryIds, onPartial) {
+        const counts = await this.countTitlesBy(
+            libraryIds,
+            'OfficialRating',
+            item => [item.OfficialRating],
+            onPartial
+        );
         return Array.from(counts, ([rating, count]) => ({ rating, count })).sort((a, b) =>
             a.rating.localeCompare(b.rating)
         );

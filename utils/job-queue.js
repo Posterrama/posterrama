@@ -14,6 +14,7 @@ try {
 }
 const logger = require('./logger');
 const { createExportLogger } = require('./export-logger');
+const { recentTester } = require('./recently-added');
 const { getJellyfinClient } = require('../lib/jellyfin-helpers');
 
 function isProbablyImageBuffer(buf) {
@@ -411,6 +412,7 @@ class JobQueue extends EventEmitter {
             }
 
             // Mark job as completed
+            if (job.stopped) return await this.endStopped(job);
             job.status = 'completed';
             job.progress = 100;
             job.completed = new Date();
@@ -434,22 +436,9 @@ class JobQueue extends EventEmitter {
 
             this.emit('jobCompleted', job);
 
-            // Best-effort cache refresh for jobs that create media artifacts.
-            try {
-                if (job.type === 'motion-posterpack' || job.type === 'posterpack-generation') {
-                    const cm = this.cacheHooks?.cacheManager;
-                    const rpc = this.cacheHooks?.refreshPlaylistCache;
-                    if (cm && typeof cm.clear === 'function') {
-                        cm.clear('media');
-                    }
-                    if (typeof rpc === 'function') {
-                        Promise.resolve(rpc()).catch(() => {});
-                    }
-                }
-            } catch (_) {
-                // non-fatal
-            }
+            this.refreshCaches(job);
         } catch (error) {
+            if (job.cancelRequested) return await this.endStopped(job);
             // Mark job as failed
             job.status = 'failed';
             job.error = error.message;
@@ -486,6 +475,42 @@ class JobQueue extends EventEmitter {
                 setTimeout(() => this.processNextJob(), nextDelayMs);
             }
         }
+    }
+
+    /**
+     * Best-effort cache refresh for jobs that create media artifacts.
+     * @param {Object} job
+     */
+    refreshCaches(job) {
+        try {
+            if (job.type === 'motion-posterpack' || job.type === 'posterpack-generation') {
+                const cm = this.cacheHooks?.cacheManager;
+                const rpc = this.cacheHooks?.refreshPlaylistCache;
+                if (cm && typeof cm.clear === 'function') {
+                    cm.clear('media');
+                }
+                if (typeof rpc === 'function') {
+                    Promise.resolve(rpc()).catch(() => {});
+                }
+            }
+        } catch (_) {
+            // non-fatal
+        }
+    }
+
+    /**
+     * A running job that was asked to stop has come to its end
+     * @param {Object} job
+     */
+    async endStopped(job) {
+        job.status = 'cancelled';
+        job.completed = new Date();
+        job.logs.push('Stopped');
+        logger.info(`JobQueue: Job ${job.id} stopped`);
+        if (job.exportLogger) await job.exportLogger.info('Job stopped', { jobId: job.id });
+        this.emit('jobCancelled', job);
+        // What was ready stays, and may be shown
+        if (job.results?.totalGenerated) this.refreshCaches(job);
     }
 
     /**
@@ -596,11 +621,15 @@ class JobQueue extends EventEmitter {
                 });
         } else {
             for (const libraryId of libraryIds) {
+                if (job.cancelRequested) break;
                 try {
                     job.logs.push(`Fetching items from library: ${libraryId}`);
                     this.emit('jobProgress', job);
 
-                    const fetched = await sourceAdapter.fetchLibraryItems(libraryId);
+                    const fetched = await sourceAdapter.fetchLibraryItems(
+                        libraryId,
+                        () => !!job.cancelRequested
+                    );
                     const items = fetched.filter(
                         item => !['artist', 'album', 'track'].includes(item?.type)
                     );
@@ -633,6 +662,10 @@ class JobQueue extends EventEmitter {
         }
 
         logger.debug(`JobQueue: Total items fetched from all libraries: ${allItems.length}`);
+        if (job.cancelRequested) {
+            job.stopped = true;
+            return;
+        }
 
         // Apply optional filtering based on options (mirrors Admin filter logic)
         const parseCsv = v =>
@@ -676,6 +709,7 @@ class JobQueue extends EventEmitter {
         const filtersJellyfin = options?.filtersJellyfin || {};
         const allowedGenresP = parseCsv(filtersPlex.genres);
         const allowedRatingsP = parseCsv(filtersPlex.ratings).map(r => r.toUpperCase());
+        const recent = recentTester(sourceType === 'jellyfin' ? filtersJellyfin : filtersPlex);
         const allowedQualP = parseCsv(filtersPlex.qualities);
         const allowedGenresJ = parseCsv(filtersJellyfin.genres);
         const allowedRatingsJ = parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase());
@@ -683,6 +717,7 @@ class JobQueue extends EventEmitter {
         const excludeCounters = {
             mediaType: 0,
             year: 0,
+            recent: 0,
             plex_genre: 0,
             plex_rating: 0,
             plex_quality: 0,
@@ -709,6 +744,10 @@ class JobQueue extends EventEmitter {
                           excludeCounters.year++;
                           return false;
                       }
+                  }
+                  if (recent && !recent(it.addedAtMs)) {
+                      excludeCounters.recent++;
+                      return false;
                   }
                   // Source-specific filters
                   if (sourceType === 'plex') {
@@ -824,7 +863,7 @@ class JobQueue extends EventEmitter {
         const runWithLimit = async (arr, limit, worker) => {
             const queue = arr.slice();
             const runners = new Array(Math.min(limit, queue.length)).fill(0).map(async () => {
-                while (queue.length) {
+                while (queue.length && !job.cancelRequested) {
                     const item = queue.shift();
                     const idx = ++processedSoFar; // 1-based
                     try {
@@ -949,7 +988,8 @@ class JobQueue extends EventEmitter {
         });
 
         // Set final results
-        job.processedItems = allItems.length;
+        job.stopped = results.length + errors.length < itemsToProcess.length;
+        if (!job.stopped) job.processedItems = allItems.length;
         job.results = {
             successful: results,
             failed: errors,
@@ -1038,6 +1078,8 @@ class JobQueue extends EventEmitter {
         };
 
         const update = (pct, msg) => {
+            // Every step begins here, so this is where it can stop
+            if (job.cancelRequested && pct < 95) throw new Error('Stopped');
             if (Number.isFinite(pct)) job.progress = Math.max(0, Math.min(100, pct));
             if (msg) job.logs.push(String(msg));
             this.emit('jobProgress', job);
@@ -1219,7 +1261,6 @@ class JobQueue extends EventEmitter {
             const s = String(st || '').toLowerCase();
             if (s === 'jellyfin') return 'jellyfin-emby-export';
             if (s === 'plex') return 'plex-export';
-            if (s === 'tmdb') return 'tmdb-export';
             if (s === 'romm') return 'romm-export';
             return `${s}-export`;
         };
@@ -2090,8 +2131,6 @@ class JobQueue extends EventEmitter {
                   tagline: item.tagline || null,
                   platform: item.platform || null,
                   providerIds: item.providerIds || null,
-                  tmdbId: item.tmdbId || null,
-                  tmdbMediaType: item.tmdbMediaType || null,
                   clearlogoPath: assets.clearlogo ? 'clearlogo.png' : null,
                   cast: castWithThumbs,
                   directors: item.directors || [],
@@ -2323,8 +2362,8 @@ class JobQueue extends EventEmitter {
         // Configurable retry params
         const maxRetries = Number(
             process.env.POSTERPACK_DOWNLOAD_RETRIES ||
-                this.config?.localDirectory?.posterpackGeneration?.retryMaxRetries ||
-                2
+                // 0 is a choice too: do not try again
+                (this.config?.localDirectory?.posterpackGeneration?.retryMaxRetries ?? 4)
         );
         const baseDelay = Number(
             process.env.POSTERPACK_DOWNLOAD_BASE_DELAY_MS ||
@@ -2515,9 +2554,9 @@ class JobQueue extends EventEmitter {
     }
 
     /**
-     * Cancel a queued job
+     * Cancel a job. One that runs stops after what it is doing now, see endStopped.
      * @param {string} jobId - Job ID
-     * @returns {boolean} True if cancelled
+     * @returns {boolean} True if cancelled, or about to stop
      */
     cancelJob(jobId) {
         const job = this.jobs.get(jobId);
@@ -2534,6 +2573,12 @@ class JobQueue extends EventEmitter {
             logger.info(`JobQueue: Job ${jobId} cancelled`);
             this.emit('jobCancelled', job);
 
+            return true;
+        }
+
+        if (job.status === 'running') {
+            job.cancelRequested = true;
+            job.logs.push('Asked to stop');
             return true;
         }
 

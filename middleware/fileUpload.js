@@ -2,8 +2,9 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs-extra');
 const mimeTypes = require('mime-types');
-const { detectExtension } = require('../utils/file-signature');
+const { detectExtension, PLAYABLE_VIDEOS } = require('../utils/file-signature');
 const AdmZip = require('adm-zip');
+const { titleFromName } = require('../utils/file-title');
 const logger = require('../utils/logger');
 
 /**
@@ -17,7 +18,8 @@ const logger = require('../utils/logger');
  * @returns {string} Clean filename
  */
 function generateCleanFilename(originalName) {
-    const parsed = path.parse(originalName);
+    // A Mac can send 'e' and its accent as two characters: the same name has to stay the same name
+    const parsed = path.parse(originalName.normalize('NFC'));
     const nameWithoutExt = parsed.name;
     const ext = parsed.ext;
 
@@ -249,7 +251,7 @@ function createFileFilter(config, only) {
                 backgrounds: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 own: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
                 // Motion supports raw video uploads AND motion posterpack ZIPs
-                motion: ['gif', 'mp4', 'webm', 'avi', 'mov', 'mkv', 'zip'],
+                motion: ['gif', ...PLAYABLE_VIDEOS, 'zip'],
                 complete: ['zip'],
             };
             const fallbackFormats = ld.supportedFormats || [
@@ -269,11 +271,21 @@ function createFileFilter(config, only) {
             // Extract file extension
             const ext = path.extname(file.originalname).toLowerCase().slice(1);
 
+            if (file.originalname.startsWith('.')) {
+                const error = /** @type {any} */ (
+                    new Error('This is a hidden file: its name starts with a dot')
+                );
+                error.code = 'INVALID_FILE_TYPE';
+                return cb(error, false);
+            }
+
             // Check if extension is supported
             if (!supportedFormats.includes(ext)) {
                 const error = /** @type {any} */ (
                     new Error(
-                        `File type .${ext} not supported for ${targetDirectory}. Supported: ${supportedFormats.join(', ')}`
+                        targetDirectory === 'motion' && VIDEO_NAMES.includes(ext)
+                            ? `Screens cannot play .${ext} videos. Use mp4 or webm.`
+                            : `File type .${ext} not supported for ${targetDirectory}. Supported: ${supportedFormats.join(', ')}`
                     )
                 );
                 error.code = 'INVALID_FILE_TYPE';
@@ -314,7 +326,13 @@ function createUploadMiddleware(config, only) {
 
     const upload = multer({
         storage: storage,
-        fileFilter: fileFilter,
+        fileFilter: (req, file, cb) => {
+            // The errors of multer do not say what the limit is
+            /** @type {any} */ (req).uploadLimits = { maxFileSize, maxConcurrentUploads };
+            fileFilter(req, file, cb);
+        },
+        // What browsers send; without this 'é' arrives as two other characters
+        defParamCharset: 'utf8',
         limits: {
             fileSize: maxFileSize,
             files: maxConcurrentUploads,
@@ -588,7 +606,7 @@ async function handleUploadComplete(req, res, _next) {
                     await fs.remove(file.path);
                     errors.push({
                         originalName: originalName,
-                        error: 'This is not a picture, video or zip, whatever its name says',
+                        error: `This is not a picture${targetDir === 'own' ? '' : ', video or zip'}, whatever its name says`,
                     });
                     continue;
                 }
@@ -732,15 +750,15 @@ async function validateUploadedFile(filePath) {
  * @returns {Promise<Object>} Generated metadata
  */
 async function generateFileMetadata(file, originalName, req) {
-    const nameWithoutExt = path.parse(originalName).name;
+    const nameWithoutExt = path.parse(originalName.normalize('NFC')).name;
 
     // Try to parse title and year from filename
     const yearMatch = nameWithoutExt.match(/\((\d{4})\)/);
-    const title = nameWithoutExt.replace(/\s*\(\d{4}\)\s*$/, '').trim() || nameWithoutExt;
+    const title = titleFromName(nameWithoutExt);
     const year = yearMatch ? parseInt(yearMatch[1]) : null;
 
-    // Generate clean title
-    const cleanTitle = generateCleanFilename(nameWithoutExt);
+    // Tells the titles apart, so a copy with a number behind its name needs its own
+    const cleanTitle = path.parse(file.filename || generateCleanFilename(originalName)).name;
 
     // Extract username from auth context
     const uploadedBy = req?.session?.username || req?.user?.username || 'admin';
@@ -791,6 +809,7 @@ function getMetadataPath(filePath) {
  */
 function handleUploadError(error, req, res, _next) {
     const err = /** @type {any} */ (error);
+    const limits = req.uploadLimits;
     if (err.code === 'FILE_EXISTS') {
         return res.status(409).json({ success: false, error: error.message, code: 'exists' });
     }
@@ -802,7 +821,9 @@ function handleUploadError(error, req, res, _next) {
         return res.status(413).json({
             success: false,
             error: 'File too large',
-            message: `Maximum file size exceeded. Limit: ${Math.round(err.limit / 1024 / 1024)}MB`,
+            message: limits
+                ? `This file is larger than ${Number((limits.maxFileSize / 1024 / 1024).toPrecision(3))} MB`
+                : 'This file is too large',
         });
     }
 
@@ -810,7 +831,9 @@ function handleUploadError(error, req, res, _next) {
         return res.status(413).json({
             success: false,
             error: 'Too many files',
-            message: `Maximum ${err.limit} files allowed per upload`,
+            message: limits
+                ? `No more than ${limits.maxConcurrentUploads} files at a time`
+                : 'Too many files at a time',
         });
     }
 

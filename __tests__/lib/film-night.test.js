@@ -2,7 +2,7 @@
  * An evening of film night, with a clock that we turn ourselves. The runner and the calculations
  * are the real ones; only the media server, the storage and the screens are made up.
  */
-const { createFilmNight, FilmNightError } = require('../../lib/film-night-runner');
+const { createFilmNight, FilmNightError, playingNow } = require('../../lib/film-night-runner');
 const { settingsOf, timesOf, startAt, problemIn, DEFAULTS } = require('../../lib/film-night');
 const schema = require('../../config.schema.json');
 const example = require('../../config.example.json');
@@ -31,7 +31,6 @@ const open = () => {
         },
         getSessions: () => playing,
         getTitles: () => titles,
-        hasTrailers: () => true,
         wsHub: {
             isConnected: id => id !== 'attic',
             sendToDevice: (id, message) => told.push([id, message.kind]),
@@ -224,6 +223,18 @@ describe('what is not possible is skipped and told', () => {
         expect(skipped().film).toBeUndefined();
     });
 
+    test('a trailer is offered when a title has one, also while the playlist is made', () => {
+        const offers = list => {
+            titles = list;
+            return night.status().possible.trailer;
+        };
+        const [title] = titles;
+        expect(offers(null)).toBe(true);
+        expect(offers([title])).toBe(false);
+        expect(offers([title, { ...title, trailerUrl: '/trailer?key=plex-Den-7' }])).toBe(true);
+        expect(offers([{ ...title, youtubeTrailerId: 'madeUpFilm1' }])).toBe(true);
+    });
+
     test('nothing that is coming; a playlist that is not there yet says nothing', async () => {
         titles = null;
         await plan();
@@ -398,6 +409,24 @@ describe('what the screens show', () => {
     });
 });
 
+test('another id for a screen, after merging it with its double', async () => {
+    await plan();
+    stepAt('20:00');
+    await night.replaceScreen('hall', 'new-hall');
+    expect(night.status().settings.screens).toContain('new-hall');
+    expect(night.status().settings.screens).not.toContain('hall');
+    expect(told.map(([id]) => id)).toContain('new-hall');
+});
+
+test('coming soon has to begin before the trailer, but old numbers can stay', async () => {
+    await expect(night.change({ comingMinutes: 10 })).rejects.toThrow('has to begin earlier');
+    await expect(night.change({ comingMinutes: 5, before: false })).resolves.toBeTruthy();
+    await expect(night.change({ before: true })).rejects.toThrow('has to begin earlier');
+    config.filmNight.before = true; // As an earlier version stored it
+    await expect(night.change({ comingMinutes: 5, viewer: 'ada' })).resolves.toBeTruthy();
+    await expect(night.change({ beforeMinutes: 4 })).resolves.toBeTruthy();
+});
+
 describe('storage', () => {
     describe('a restart in the middle', () => {
         const step = () => night.status().evening?.step ?? null;
@@ -543,4 +572,22 @@ describe('storage', () => {
         expect(problemIn(DEFAULTS)).toBe(null);
         expect(settingsOf({})).toEqual(DEFAULTS);
     });
+});
+
+test('what plays on a player that does not count is not the film of the evening', () => {
+    const poller = (...ids) => ({
+        getSessions: () => ({ sessions: ids.map(playerId => ({ playerId })) }),
+    });
+    global.__posterramaSessionsPoller = poller('plex:film', 'plex:bed');
+    global.__posterramaPlayerSessions = poller('kodi:player');
+    const ids = nowPlaying => playingNow({ cinema: { nowPlaying } }).map(one => one.playerId);
+    try {
+        expect(ids(undefined)).toEqual(['plex:film', 'plex:bed', 'kodi:player']);
+        const players = [{ id: 'plex:film', name: 'Film room' }];
+        expect(ids({ enabled: true, players })).toEqual(['plex:film']);
+        expect(ids({ enabled: false, players })).toHaveLength(3);
+    } finally {
+        delete global.__posterramaSessionsPoller;
+        delete global.__posterramaPlayerSessions;
+    }
 });

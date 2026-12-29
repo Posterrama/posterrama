@@ -280,6 +280,24 @@ echo "NODE_ENV=development" > .env
 pm2 start ecosystem.config.js
 ```
 
+### 4. Settings That Are Only in `config.json`
+
+Most settings are in the admin panel. A few filters for a media server are not: add them to that server
+in `mediaServers` and restart Posterrama.
+
+| Server   | Setting                            | Shows only                                      |
+| -------- | ---------------------------------- | ----------------------------------------------- |
+| Jellyfin | `ratingFilters.minCommunityRating` | Titles with this community rating or more, 0-10 |
+| RomM     | `filters.favouritesOnly`           | Your favourite games                            |
+| RomM     | `filters.playableOnly`             | Games that RomM can play in the browser         |
+| RomM     | `filters.excludeUnidentified`      | Games that RomM has recognised                  |
+
+```json
+{ "name": "RomM", "type": "romm", "filters": { "favouritesOnly": true } }
+```
+
+Titles without a community rating stay.
+
 ---
 
 ## Memory
@@ -366,11 +384,11 @@ lines `* soft core 0` and `* hard core 0` from `/etc/security/limits.conf` and
 
 ### Server Serves Wrong Directory
 
-**Check current mode:**
+**Check which folder is served:**
 
 ```bash
-pm2 logs posterrama --lines 5 | grep "Static files"
-# Should show:
+pm2 logs posterrama --lines 1000 --nostream | grep "Static files"
+# Written at every start. Should show:
 # [Server] Static files served from: /var/www/posterrama/public
 ```
 
@@ -403,16 +421,9 @@ pm2 start ecosystem.config.js
 
 **Solutions:**
 
-1. Check you're in development mode:
+1. Clear browser cache (Ctrl+Shift+R)
 
-```bash
-pm2 logs posterrama --lines 5 | grep NODE_ENV
-# Should show: NODE_ENV=development
-```
-
-2. Clear browser cache (Ctrl+Shift+R)
-
-3. Check file was saved:
+2. Check file was saved:
 
 ```bash
 ls -lh public/admin.html
@@ -425,7 +436,7 @@ ls -lh public/admin.html
 
 | Task                  | Command                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
-| Check current mode    | `pm2 logs posterrama \| grep "Static files"`                                                    |
+| Check current mode    | `pm2 env 0 \| grep NODE_ENV`                                                                    |
 | Switch to development | Edit `.env` → `NODE_ENV=development` → `pm2 delete posterrama && pm2 start ecosystem.config.js` |
 | Switch to production  | Edit `.env` → `NODE_ENV=production` → `pm2 delete posterrama && pm2 start ecosystem.config.js`  |
 | Deploy to production  | `./scripts/deploy-production.sh`                                                                |

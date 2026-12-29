@@ -75,7 +75,7 @@
             if (wrong.validity.valueMissing) text = 'Fill this in';
             else if (wrong.validity.tooShort || wrong.minLength > wrong.value.length)
                 text = 'At least ' + wrong.minLength + ' characters';
-            else if (wrong.validity.patternMismatch) text = 'Six numbers';
+            else if (wrong.validity.patternMismatch) text = 'Six digits';
             problem(form, (label ? label + ': ' : '') + text);
             wrong.focus();
         },
@@ -113,8 +113,13 @@
         var data = await response.json().catch(function () {
             return null;
         });
-        if (!response.ok || !data)
-            throw new Error((data && data.error) || 'It did not work (' + response.status + ')');
+        if (!response.ok || !data) {
+            var error = new Error(
+                (data && data.error) || 'It did not work (' + response.status + ')'
+            );
+            error.status = response.status;
+            throw error;
+        }
         return data;
     }
 

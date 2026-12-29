@@ -609,7 +609,9 @@ class RommSource {
             this.metrics.itemsFiltered = 0;
 
             // Process ROMs to Posterrama format
-            let processedItems = allRoms.map(rom => this.processRomItem(rom));
+            let processedItems = allRoms
+                .map(rom => this.processRomItem(rom))
+                .filter(item => item.posterUrl); // Without box art there is nothing to show
 
             // Shuffle and limit
             processedItems = this.shuffleArray(processedItems);

@@ -253,6 +253,7 @@ export async function changePhoto() {
                     icon: 'upload',
                     onClick: () => file.click(),
                 });
+                const here = box.contains(document.activeElement);
                 fill(
                     box,
                     url
@@ -278,6 +279,8 @@ export async function changePhoto() {
                     ),
                     file
                 );
+                // The dialog was open before there was anything in it to start at
+                if (!here && !document.activeElement?.matches('.sheet-head *')) pick.focus();
             };
             const send = async chosen => {
                 const part = await cutOut(chosen);
@@ -339,7 +342,6 @@ export async function report(app) {
             const sources = (config.mediaServers || [])
                 .filter(one => one.enabled)
                 .map(one => one.type);
-            if (config.tmdbSource?.enabled) sources.push('tmdb');
             parts.push(
                 `## System\n\n- Posterrama ${app.version}\n- Browser: ${navigator.userAgent}\n- Sources: ${sources.join(', ') || 'none'}`
             );
@@ -368,7 +370,7 @@ export async function report(app) {
             'label',
             { class: 'check' },
             box,
-            h('span', {}, label, h('span', { class: 'help soft small' }, ` ${help}`))
+            h('span', {}, label, h('span', { class: 'help soft small' }, help))
         );
     };
     story.addEventListener('input', () => show());

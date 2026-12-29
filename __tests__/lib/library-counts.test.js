@@ -22,7 +22,8 @@ const titles = {
         ...Array.from({ length: 700 }, (_, i) => ({
             ratingKey: 100 + i,
             contentRating: 'G',
-            Media: media('sd'),
+            // Of the last one Plex does not know the size; the filter shows it as SD
+            Media: media(i < 699 ? 'sd' : undefined),
         })),
     ],
     2: [{ ratingKey: 3, contentRating: 'PG' }],
@@ -77,6 +78,32 @@ describe('Plex', () => {
         expect(await count()).toContainEqual({ quality: '720p', count: 1 });
     });
 
+    test('say so when a library cannot be read', async () => {
+        const broken = {
+            query: async path => {
+                if (/sections\/1\//.test(path)) throw new Error('500');
+                return plex.query(path);
+            },
+        };
+        const { genres, partial } = await getPlexGenresWithCounts(
+            server({ ...chosen, _directClient: broken })
+        );
+        expect(genres).toEqual([{ genre: 'Drama', count: 1 }]);
+        expect(partial).toBe(true);
+        expect(
+            await getPlexQualitiesWithCounts(server({ ...chosen, _directClient: broken }))
+        ).toEqual({ qualities: [], partial: true });
+        expect((await getPlexGenresWithCounts(server(chosen))).partial).toBe(false);
+    });
+
+    test('age ratings that cannot be read are not an empty list', async () => {
+        const count = query => new PlexHttpClient({ query }, server(chosen)).getRatingsWithCounts();
+        await expect(count(() => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
+        await expect(
+            count(path => (/all/.test(path) ? Promise.reject(new Error('500')) : plex.query(path)))
+        ).rejects.toThrow('500');
+    });
+
     test('age ratings, without music', async () => {
         const count = extra => new PlexHttpClient(plex, server(extra)).getRatingsWithCounts();
         expect(await count(chosen)).toEqual([
@@ -108,6 +135,14 @@ describe('Jellyfin', () => {
         jellyfin.http = { get };
         return { jellyfin, get };
     }
+
+    test('what cannot be read is not an empty list', async () => {
+        const { jellyfin } = client();
+        jellyfin.warnThrottled = () => {};
+        jellyfin.http = { get: () => Promise.reject(new Error('gone')) };
+        await expect(jellyfin.getGenresWithCounts(['a', 'c'])).rejects.toThrow('gone');
+        await expect(jellyfin.getRatingsWithCounts(['a'])).rejects.toThrow('gone');
+    });
 
     test('genres come from every title, not from the first fifty', async () => {
         const { jellyfin, get } = client();

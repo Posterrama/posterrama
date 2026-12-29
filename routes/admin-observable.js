@@ -25,6 +25,7 @@ const express = require('express');
  * @param {Function} deps.isAuthenticated - Authentication middleware
  * @param {Function} deps.asyncHandler - Async error handler middleware
  * @param {Object} deps.logger - Logger instance
+ * @param {Function} [deps.writeEnvFile] - Stores values in .env
  * @param {Function} deps.broadcastAdminEvent - Broadcast admin event function (optional)
  * @param {Function} deps.sseDbg - SSE debug logger (optional)
  * @returns {Object} Router and adminSseClients set
@@ -33,6 +34,7 @@ module.exports = function createAdminObservableRouter({
     isAuthenticated,
     asyncHandler,
     logger,
+    writeEnvFile,
     broadcastAdminEvent,
     sseDbg,
 }) {
@@ -79,7 +81,7 @@ module.exports = function createAdminObservableRouter({
      *                     type: string
      *   post:
      *     summary: Update log level configuration
-     *     description: Changes the Winston log level at runtime without restarting the server
+     *     description: Changes what is written in the log, at once and also after a restart (LOG_LEVEL in .env)
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []
@@ -109,6 +111,9 @@ module.exports = function createAdminObservableRouter({
      *                   type: string
      *                 newLevel:
      *                   type: string
+     *                 stored:
+     *                   type: boolean
+     *                   description: Whether the level is still used after a restart
      *       400:
      *         description: Invalid log level
      *       500:
@@ -137,7 +142,7 @@ module.exports = function createAdminObservableRouter({
      * /api/admin/logs/level:
      *   post:
      *     summary: Update the server log level
-     *     description: Changes the Winston logger level dynamically (error, warn, info, http, verbose, debug, silly)
+     *     description: Changes what is written in the log, at once and also after a restart (LOG_LEVEL in .env)
      *     tags: ['Admin']
      *     security:
      *       - sessionAuth: []
@@ -166,6 +171,9 @@ module.exports = function createAdminObservableRouter({
      *                   type: string
      *                 newLevel:
      *                   type: string
+     *                 stored:
+     *                   type: boolean
+     *                   description: Whether the level is still used after a restart
      *       400:
      *         description: Invalid log level
      *       500:
@@ -175,7 +183,7 @@ module.exports = function createAdminObservableRouter({
         '/api/admin/logs/level',
         // @ts-ignore - Express router overload issue with isAuthenticated middleware
         isAuthenticated,
-        (/** @type {ObservableRequest} */ req, res) => {
+        async (/** @type {ObservableRequest} */ req, res) => {
             try {
                 const { level } = req.body;
 
@@ -205,10 +213,20 @@ module.exports = function createAdminObservableRouter({
                     adminUser: observableReq.session?.user?.username || 'unknown',
                 });
 
+                let stored = false;
+                try {
+                    await writeEnvFile?.({ LOG_LEVEL: level });
+                    // DEBUG=true goes before LOG_LEVEL at the start
+                    stored = process.env.DEBUG !== 'true' || level === 'debug';
+                } catch (error) {
+                    logger.warn('Log level not stored', { error: error.message });
+                }
+
                 res.json({
                     success: true,
                     oldLevel,
                     newLevel: level,
+                    stored,
                 });
             } catch (error) {
                 const observableReq = /** @type {ObservableRequest} */ (req);

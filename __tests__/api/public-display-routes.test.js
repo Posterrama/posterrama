@@ -120,6 +120,8 @@ describe('playback sessions', () => {
         Player: { address: '192.168.1.20', title: 'Living room' },
         User: { id: 7, title: 'alice' },
         ipAddress: '192.168.1.20',
+        playerId: 'plex:film-room',
+        library: 'Films',
     };
     const build = ({ nowPlaying, mediaServers, poller = true, devices = [] }) => {
         const app = express();
@@ -168,6 +170,24 @@ describe('playback sessions', () => {
             const res = await request(app).get('/api/plex/sessions');
             expect(res.body.sessions[0].username).toBe('alice');
         }
+    });
+
+    test('a player and a library are only told to displays that filter on them', async () => {
+        const ask = async (nowPlaying, override) =>
+            (
+                await request(
+                    build({
+                        nowPlaying: { enabled: true, ...nowPlaying },
+                        devices: [{ settingsOverride: { cinema: { nowPlaying: override } } }],
+                    })
+                ).get('/api/plex/sessions')
+            ).body.sessions[0];
+        const other = await ask({ players: [{ id: 'plex:bedroom' }], libraries: ['Series'] });
+        expect(other).not.toHaveProperty('playerId');
+        expect(other).not.toHaveProperty('library');
+        const chosen = await ask({}, { players: [{ id: 'plex:film-room', name: 'Film room' }] });
+        expect(chosen.playerId).toBe('plex:film-room');
+        expect((await ask({ libraries: ['Films'] })).library).toBe('Films');
     });
 
     test('nothing is shown when Now Playing is off', async () => {

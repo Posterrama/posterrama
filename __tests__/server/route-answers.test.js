@@ -2,20 +2,27 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const AdmZip = require('adm-zip');
 const { ALBUMS, FILMS, startFakePlex } = require('../../test-support/fakePlex');
-const { RELEASE, TMDB_KEY, startFakeInternet } = require('../../test-support/fakeInternet');
+const { RELEASE, startFakeInternet } = require('../../test-support/fakeInternet');
 const { ADMIN, createAppFolder, startServer } = require('../../test-support/runningServer');
 
 const { version } = require('../../package.json');
+const TRAILER = Buffer.from('made-up video of a paper moon');
 let dir, internet, plex, server;
 
 beforeAll(async () => {
-    [plex, internet] = await Promise.all([startFakePlex(), startFakeInternet()]);
+    [plex, internet] = await Promise.all([
+        startFakePlex({ trailer: TRAILER }),
+        startFakeInternet(),
+    ]);
     dir = createAppFolder({
         env: { ...plex.env, DEBUG: 'true' },
         config: {
             mediaServers: [plex.server],
-            tmdbSource: { enabled: true, apiKey: TMDB_KEY, category: 'popular', movieCount: 1 },
+            // Of an earlier version
+            tmdbSource: { enabled: true, apiKey: 'made-up', category: 'popular', movieCount: 1 },
+            streamingSources: [{ enabled: true, category: 'streaming_netflix' }],
             localDirectory: { enabled: true, rootPath: './made-up-media' },
         },
     });
@@ -25,6 +32,12 @@ beforeAll(async () => {
         `require('fs').writeFileSync(__dirname + '/started.json',
             JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));`
     );
+    const pack = new AdmZip();
+    pack.addFile('poster.jpg', Buffer.from('made-up poster'));
+    pack.addFile('trailer.mp4', TRAILER);
+    pack.addFile('metadata.json', Buffer.from('{"title":"Paper Moonlight","year":2019}'));
+    fs.mkdirSync(path.join(dir, 'made-up-media/complete/manual'), { recursive: true });
+    pack.writeZip(path.join(dir, 'made-up-media/complete/manual/Paper Moonlight (2019).zip'));
     server = await startServer(dir, { env: internet.env });
 }, 60000);
 afterAll(async () => {
@@ -57,11 +70,6 @@ describe('without a login', () => {
         GET /api/admin/plex/music-artists
         GET /api/admin/cache/stats
         POST /api/admin/restart-app
-        POST /api/admin/test-tmdb
-        GET /api/admin/tmdb-genres
-        POST /api/admin/tmdb-genres-test
-        GET /api/admin/tmdb-total
-        GET /api/admin/tmdb-cache-stats
         POST /api/admin/change-password
         GET /api/admin/status
         GET /api/admin/version
@@ -289,7 +297,6 @@ describe('what the admin asks', () => {
         expect(await get('/api/admin/source-status')).toMatchObject({
             plex: { enabled: true, configured: true, lastFetchMs: expect.any(Number) },
             jellyfin: { enabled: false, configured: false },
-            tmdb: { enabled: true, configured: true },
         });
     });
 
@@ -307,37 +314,54 @@ describe('what the admin asks', () => {
     });
 });
 
-describe('TMDB', () => {
-    const tryKey = (apiKey, more) => post('/api/admin/test-tmdb', { apiKey, ...more });
+test('the trailer that Plex has with a film passes through, in parts, without the token', async () => {
+    const titles = await (await visit('/get-media')).json();
+    // The films come in any order
+    const films = titles.filter(one => one.key?.startsWith('plex-'));
+    const withTrailer = films.find(one => one.trailerUrl);
+    const without = films.find(one => !one.trailerUrl);
+    expect(titles.filter(one => /^\/trailer\?/.test(one.trailerUrl))).toHaveLength(1);
+    expect(withTrailer.trailerUrl).toBe(`/trailer?key=${encodeURIComponent(withTrailer.key)}`);
+    expect(JSON.stringify(titles)).not.toContain('made-up-plex-token');
 
-    test('trying a key', async () => {
-        expect(await tryKey(TMDB_KEY)).toEqual({
-            success: true,
-            count: 1,
-            message: 'Successfully connected to TMDB and fetched popular movies',
-        });
-        expect(await tryKey(TMDB_KEY, { testType: 'streaming', region: 'NL' })).toMatchObject({
-            success: true,
-            region: 'NL',
-            totalResults: 60,
-        });
-        for (const testType of ['normal', 'streaming']) {
-            const { success, error } = await tryKey('wrong', { testType });
-            expect({ success, error }).toEqual({
-                success: false,
-                error: expect.stringContaining('TMDB does not accept this key'),
-            });
-        }
-    });
+    const whole = await visit(withTrailer.trailerUrl);
+    expect([whole.status, whole.headers.get('content-type')]).toEqual([200, 'video/mp4']);
+    expect(await whole.text()).toBe(TRAILER.toString());
+    const part = await visit(withTrailer.trailerUrl, { headers: { Range: 'bytes=8-12' } });
+    expect([part.status, await part.text()]).toEqual([206, 'video']);
+    expect(part.headers.get('content-range')).toBe(`bytes 8-12/${TRAILER.length}`);
 
-    test('genres and numbers', async () => {
-        const { genres } = await get('/api/admin/tmdb-genres');
-        expect(genres).toContain('Drama');
-        expect(await post('/api/admin/tmdb-genres-test', { apiKey: TMDB_KEY })).toEqual({ genres });
-        expect((await ask('/api/admin/tmdb-genres-test', 'POST', {})).status).toBe(400);
-        expect(await get('/api/admin/tmdb-total')).toMatchObject({ enabled: true, movies: 60 });
-        expect(await get('/api/admin/tmdb-cache-stats')).toHaveProperty('enabled');
-    });
+    for (const key of [without.key, 'plex-Home-1', 'plex-Other-101', 'nothing', ''])
+        expect((await visit(`/trailer?key=${encodeURIComponent(key)}`)).status).toBe(404);
+});
+
+test('so does the trailer in a posterpack of your own', async () => {
+    const titles = await (await visit('/get-media')).json();
+    const { trailerUrl } = titles.find(one => one.title === 'Paper Moonlight');
+    const part = await visit(trailerUrl, { headers: { Range: 'bytes=8-12' } });
+    expect([part.status, await part.text()]).toEqual([206, 'video']);
+    expect(part.headers.get('content-type')).toBe('video/mp4');
+});
+
+test('the online catalogue is gone: its routes are not there and nothing is asked from it', async () => {
+    for (const [method, route] of [
+        ['GET', '/get-trailer?tmdbId=1&type=movie'],
+        ['GET', '/get-watch-providers?tmdbId=1&type=movie'],
+        ['POST', '/api/admin/test-tmdb'],
+        ['GET', '/api/admin/tmdb-genres'],
+        ['POST', '/api/admin/tmdb-genres-test'],
+        ['GET', '/api/admin/tmdb-total'],
+        ['GET', '/api/admin/tmdb-cache-stats'],
+    ])
+        expect([route, (await ask(route, method)).status]).toEqual([route, 404]);
+    const { config } = await get('/api/admin/config');
+    expect(JSON.stringify(config)).not.toContain('tmdb');
+    const status = await get('/api/admin/source-status');
+    expect(Object.keys(status)).not.toContain('tmdb');
+    const titles = await (await visit('/get-media')).json();
+    expect(titles.length).toBeGreaterThan(0);
+    expect(new Set(titles.map(one => one.source))).not.toContain('tmdb');
+    expect(internet.asked.filter(one => !one.startsWith('api.github.com/'))).toEqual([]);
 });
 
 describe('new versions', () => {
@@ -476,6 +500,20 @@ describe('getting in', () => {
         expect((await withKey('/api/admin/api-key/revoke', 'POST')).status).toBe(200);
         expect((await withKey('/api/admin/api-key/status')).status).toBe(401);
         expect(envFile()).not.toContain(apiKey);
+    });
+
+    test('a refusal does not tell whether the name exists', async () => {
+        const refused = async (username, password) => {
+            const answer = await visit('/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password }),
+            });
+            return [answer.status, await answer.json()];
+        };
+        const said = [401, { error: 'This name or password is not right.' }];
+        expect(await refused('nobody', ADMIN.password)).toEqual(said);
+        expect(await refused(ADMIN.username, 'wrong')).toEqual(said);
     });
 
     test('a new password ends the login', async () => {

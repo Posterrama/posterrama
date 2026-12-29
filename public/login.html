@@ -52,7 +52,9 @@
                         const answer = await entry.send('/admin/login', new FormData(form));
                         // The part of the admin that was asked for, such as #library, stays
                         const next = answer.redirectTo || '/admin';
-                        location.href = next === '/admin' ? next + location.hash : next;
+                        // also past the page that asks for the code
+                        location.href =
+                            next === '/admin' || next === '/admin/2fa-verify' ? next + location.hash : next;
                     } catch (error) {
                         entry.problem(form, error.message);
                         form.password.select();

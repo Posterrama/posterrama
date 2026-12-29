@@ -13,15 +13,22 @@ const profilesStore = require('../utils/profilesStore');
 const deviceStore = require('../utils/deviceStore');
 const wsHub = require('../utils/wsHub');
 const logger = require('../utils/logger');
+const { commandFor } = require('../lib/device-operations');
 
-/** Say what is wrong with the name or settings in a request, or return null */
-function findInputError({ name, settings } = /** @type {any} */ ({})) {
+/** Say what is wrong with what a request sends, or return null */
+function findInputError({ name, description, settings } = /** @type {any} */ ({})) {
     if (name != null && typeof name !== 'string') return 'name must be text';
+    if (description != null && typeof description !== 'string') return 'description must be text';
     if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) {
         return 'settings must be an object';
     }
     return null;
 }
+
+/** Only for a new profile: one that an earlier version stored can still be changed and removed */
+const isUsableId = id =>
+    id == null || id === '' || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
+
 // const deepMerge = require('../utils/deep-merge'); // Reserved for future use
 
 /**
@@ -147,6 +154,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
      *         content:
      *           application/json:
      *             schema: { $ref: '#/components/schemas/Profile' }
+     *       400:
+     *         description: The name or description is not text, the settings are not an object, or the id is not 1 to 64 letters, digits, hyphens or underscores
      *       401:
      *         description: Unauthorized
      *       409:
@@ -157,7 +166,9 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
     router.post('/', adminAuth, express.json(), async (req, res) => {
         try {
             const { id, name, description, settings } = req.body || {};
-            const problem = findInputError(req.body);
+            const problem =
+                findInputError(req.body) ||
+                (!isUsableId(id) && 'id must be 1 to 64 letters, digits, hyphens or underscores');
             if (problem) return res.status(400).json({ error: problem });
             const profile = await profilesStore.createProfile({
                 id,
@@ -219,7 +230,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
 
             clearCachedConfig();
 
-            // Live-apply: if settings updated, push merged settings to connected devices with this profile
+            // Other settings: connected devices with this profile ask for theirs again. They get no
+            // settings here, as their own ones go before those of the profile.
             try {
                 logger.info('[Profiles] Checking live-apply conditions', {
                     hasProfile: !!profile,
@@ -251,11 +263,10 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                             connectedCount.matched++;
                             if (wsHub.isConnected(dev.id)) {
                                 connectedCount.total++;
-                                // Send the profile settings to the device
-                                const sent = wsHub.sendApplySettings(
-                                    dev.id,
-                                    profile.settings || {}
-                                );
+                                const sent = wsHub.sendToDevice(dev.id, {
+                                    kind: 'config-updated',
+                                    payload: {},
+                                });
                                 logger.info(
                                     `[Profiles] Live-apply to device ${dev.id}: ${sent ? 'sent' : 'failed'}`,
                                     {
@@ -412,10 +423,11 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                 const results = [];
                 await Promise.all(
                     members.map(async d => {
+                        const command = await commandFor(deviceStore, d, { type, payload });
                         if (wsHub.isConnected(d.id)) {
                             try {
                                 const ack = await wsHub
-                                    .sendCommandAwait(d.id, { type, payload, timeoutMs: 3000 })
+                                    .sendCommandAwait(d.id, { ...command, timeoutMs: 3000 })
                                     .catch(err => {
                                         throw err;
                                     });
@@ -427,7 +439,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                                     live++;
                                     results.push({ deviceId: d.id, status: 'timeout' });
                                 } else if (msg === 'not_connected') {
-                                    deviceStore.queueCommand(d.id, { type, payload });
+                                    deviceStore.queueCommand(d.id, command);
                                     queued++;
                                     results.push({ deviceId: d.id, status: 'queued' });
                                 } else {
@@ -435,7 +447,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                                 }
                             }
                         } else {
-                            deviceStore.queueCommand(d.id, { type, payload });
+                            deviceStore.queueCommand(d.id, command);
                             queued++;
                             results.push({ deviceId: d.id, status: 'queued' });
                         }
@@ -446,10 +458,11 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
 
             // no-wait: fire-and-forget
             for (const d of members) {
-                const sent = wsHub.sendCommand(d.id, { type, payload });
+                const command = await commandFor(deviceStore, d, { type, payload });
+                const sent = wsHub.sendCommand(d.id, command);
                 if (sent) live++;
                 else {
-                    deviceStore.queueCommand(d.id, { type, payload });
+                    deviceStore.queueCommand(d.id, command);
                     queued++;
                 }
             }
