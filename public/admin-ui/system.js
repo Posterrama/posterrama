@@ -1294,7 +1294,6 @@ async function makeDashboard() {
     });
 }
 
-/** How to update in a container, where a new version is a new image */
 /** In a container or as a program, the app does not replace its own files */
 const asWhole = answer => !!(answer?.container || answer?.program);
 
@@ -1307,6 +1306,7 @@ const newProgram = ({ currentVersion }) => [
     h('p', { class: 'soft' }, 'Your settings, screens and posters stay.'),
 ];
 
+/** How to update in a container, where a new version is a new image */
 const newImage = ({ currentVersion }) => [
     h(
         'p',
