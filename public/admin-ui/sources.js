@@ -34,7 +34,7 @@ export const wrong = (field, message) => Object.assign(new Error(message), { bod
 
 const UNREADABLE = 'Cannot be read now';
 const INCOMPLETE = 'Some libraries cannot be read now, so more can be missing here';
-const gone = name => `not found in ${name} any more`;
+export const gone = name => `not found in ${name} any more`;
 
 /**
  * Choices that come from the server; while they load, or when that fails, the chosen ones stay.
@@ -42,7 +42,7 @@ const gone = name => `not found in ${name} any more`;
  * chosen one that is not among them is marked with the text in `gone`. With `problem` it says that
  * something could not be read. `told` says whether the page already tells why.
  */
-function live({ load, empty, gone: lost, told = () => false, ...field }) {
+export function live({ load, empty, gone: lost, told = () => false, ...field }) {
     return {
         ...field,
         type: 'custom',

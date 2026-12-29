@@ -7,6 +7,7 @@ import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading
 import { local } from './local.js';
 import { ownPosters, ownPostersLine } from './own-posters.js';
 import { coming } from './coming.js';
+import { otherPlayers, otherPlayersLine } from './other-players.js';
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -21,11 +22,17 @@ const SOURCES = [
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
 // Not a source: these are no titles, and they do not count as such
+const PLAYERS = {
+    id: 'players',
+    title: 'Other players',
+    help: 'What plays on Kodi, or on a player that Home Assistant knows, comes on your screens too',
+};
 const BETWEEN = {
     id: 'announcements',
     title: 'Announcements',
     help: 'Your own poster once every so many titles',
 };
+const PARTS = [...SOURCES, BETWEEN, PLAYERS];
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
@@ -169,7 +176,8 @@ export async function show(root, app, path) {
                 link.classList.toggle('off', !active);
                 return link;
             }),
-            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell')
+            line(BETWEEN.id, BETWEEN.title, ownPostersLine(config), 'bell'),
+            line(PLAYERS.id, PLAYERS.title, otherPlayersLine(config), 'link')
         );
     }
 
@@ -189,7 +197,7 @@ export async function show(root, app, path) {
     }
 
     async function open(next, force) {
-        const id = [...SOURCES, BETWEEN].some(one => one.id === next[0]) ? next[0] : 'titles';
+        const id = PARTS.some(one => one.id === next[0]) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -203,7 +211,7 @@ export async function show(root, app, path) {
         for (const link of list.querySelectorAll('a'))
             if (link.dataset.id === id) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
-        const source = [...SOURCES, BETWEEN].find(one => one.id === id);
+        const source = PARTS.find(one => one.id === id);
         app.title('library', source?.title);
         const box = h('div', { class: id === 'titles' ? '' : 'side-content' });
         fill(content, loading());
@@ -213,7 +221,9 @@ export async function show(root, app, path) {
             // A server shows other choices after saving; your files stay as you were looking at them
             // What was changed while saving would be lost by drawing the page again.
             changed: () =>
-                ['local', BETWEEN.id].includes(id) || form?.ahead?.() ? read() : refresh(),
+                ['local', BETWEEN.id, PLAYERS.id].includes(id) || form?.ahead?.()
+                    ? read()
+                    : refresh(),
             counted: recount,
         };
         const made = await PAGES[id](box, options);
@@ -242,6 +252,7 @@ export async function show(root, app, path) {
         coming,
         local,
         [BETWEEN.id]: ownPosters,
+        [PLAYERS.id]: otherPlayers,
     };
 
     /** The wall with everything that may be shown */
