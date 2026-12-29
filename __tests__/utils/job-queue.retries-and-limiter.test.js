@@ -30,6 +30,20 @@ describe('JobQueue download retry/backoff and global limiter', () => {
         expect(calls).toBeGreaterThanOrEqual(3);
     });
 
+    test.each([
+        [0, 1],
+        [1, 2],
+        [undefined, 5],
+    ])('retryMaxRetries %s asks %s times', async (retryMaxRetries, times) => {
+        const get = jest.fn().mockRejectedValue({ response: { status: 500 }, message: 'broken' });
+        const jq = new JobQueue({
+            localDirectory: { posterpackGeneration: { retryMaxRetries, retryBaseDelay: 1 } },
+        });
+        jq.httpClients = { plex: { get } };
+        await jq.downloadAsset('/image?x=1', 'plex').catch(() => {});
+        expect(get).toHaveBeenCalledTimes(times);
+    });
+
     test('global inflight limiter caps parallelism', async () => {
         const jq = new JobQueue({
             localDirectory: { posterpackGeneration: { maxInflightDownloads: 2 } },

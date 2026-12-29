@@ -37,7 +37,7 @@ const open = async (part, config, answers = {}, env = { PLEX_TOKEN: true }) => {
     });
     app = { go: jest.fn(), title: jest.fn(), badge() {} };
     const root = document.getElementById('main');
-    const view = await library.show(root, app, part ? [part] : []);
+    const view = await library.show(root, app, part ? part.split('/') : []);
     leave = view.leave;
     await flush();
     return view;
@@ -504,6 +504,39 @@ describe('your own files', () => {
         await flush();
         expect(document.querySelector('.files').textContent).toBe('Posters');
         expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(false);
+    });
+
+    test('a job that is stopping says so, and what was ready by then', async () => {
+        const job = {
+            id: 'one',
+            type: 'posterpack-generation',
+            sourceType: 'plex',
+            status: 'running',
+            created: '2026-01-02',
+            totalItems: 9,
+            processedItems: 4,
+        };
+        let now = job;
+        await open(
+            'local/make',
+            { localDirectory: { enabled: true } },
+            {
+                '/api/local/jobs/one/cancel': () => {
+                    now = { ...job, cancelRequested: true };
+                    return { success: true };
+                },
+                '/api/local/jobs': () => ({ jobs: [now] }),
+            }
+        );
+        const line = () => document.querySelector('.job').textContent;
+        expect(line()).toContain('4 of 9');
+        await press('Stop');
+        expect(line()).toContain('Stopping');
+        expect(find('Stop')).toBeUndefined();
+        now = { ...job, status: 'cancelled', results: { totalGenerated: 4, totalFailed: 0 } };
+        await new Promise(done => setTimeout(done, 1600));
+        await flush();
+        expect(line()).toContain('Stopped, 4 posterpacks ready');
     });
 
     test('only the videos that a browser can play are taken', async () => {

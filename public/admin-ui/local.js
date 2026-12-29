@@ -937,13 +937,19 @@ function follow(box, changed) {
             const failed = job.results?.totalFailed;
             const text = {
                 queued: 'Waiting',
-                running: job.totalItems > 1 ? `${job.processedItems} of ${job.totalItems}` : 'Busy',
+                running: job.cancelRequested
+                    ? 'Stopping'
+                    : job.totalItems > 1
+                      ? `${job.processedItems} of ${job.totalItems}`
+                      : 'Busy',
                 completed:
                     job.results?.totalGenerated !== undefined
                         ? `${plural(job.results.totalGenerated, 'posterpack')} ready${failed ? `, ${failed} failed` : ''}`
                         : 'Ready',
                 failed: job.error || 'Failed',
-                cancelled: 'Stopped',
+                cancelled: job.results?.totalGenerated
+                    ? `Stopped, ${plural(job.results.totalGenerated, 'posterpack')} ready`
+                    : 'Stopped',
             }[job.status];
             return h(
                 'div',
@@ -953,6 +959,7 @@ function follow(box, changed) {
                     { class: 'title' },
                     h('span', {}, h('b', {}, name), h('span', { class: 'soft' }, ` ${text}`)),
                     active &&
+                        !job.cancelRequested &&
                         button('Stop', {
                             small: true,
                             onClick: async () => {

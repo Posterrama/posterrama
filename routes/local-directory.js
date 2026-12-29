@@ -36,6 +36,7 @@ module.exports = function createLocalDirectoryRouter({
     const router = express.Router();
 
     const { shuffleArray } = require('../utils/array-utils');
+    const { recentTester } = require('../utils/recently-added');
     const debugEnabled = Boolean(isDebug);
 
     // Allow the shared JobQueue to refresh UI/media caches after background jobs finish.
@@ -1608,7 +1609,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/motion-jobs/{jobId}/cancel:
      *   post:
      *     summary: Cancel a motion posterpack job
-     *     description: Cancels a motion posterpack job that is still queued.
+     *     description: Cancels a motion posterpack job that waits or runs. It ends with the status cancelled.
      *     tags: ['Local Directory']
      *     parameters:
      *       - in: path
@@ -1621,7 +1622,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: Job cancelled
      *       400:
-     *         description: Job cannot be cancelled
+     *         description: The job has ended already
      *       404:
      *         description: Job not found or job queue not available
      */
@@ -1753,6 +1754,7 @@ module.exports = function createLocalDirectoryRouter({
                         qualities: parseCsv(filtersPlex.qualities),
                     };
                     const yearOk = yearTester(f.years);
+                    const recent = recentTester(filtersPlex);
                     for (const id of libraryIds) {
                         try {
                             // For estimation respecting filters, we need to scan items (shallow) and apply filters
@@ -1785,6 +1787,8 @@ module.exports = function createLocalDirectoryRouter({
                                   )
                                 : candidates;
                             for (const it of items) {
+                                // Plex counts in seconds
+                                if (recent && !recent(Number(it.addedAt) * 1000)) continue;
                                 // Years
                                 if (yearOk) {
                                     let y = undefined;
@@ -1885,6 +1889,7 @@ module.exports = function createLocalDirectoryRouter({
                         ratings: parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase()),
                     };
                     const yearOk = yearTester(f.years);
+                    const recent = recentTester(filtersJellyfin);
                     for (const id of libraryIds) {
                         try {
                             // Page and apply filters to estimate count
@@ -1906,6 +1911,7 @@ module.exports = function createLocalDirectoryRouter({
                                         'OfficialRating',
                                         'ProductionYear',
                                         'PremiereDate',
+                                        'DateCreated',
                                     ],
                                     sortBy: [],
                                     limit: pageSize,
@@ -1915,6 +1921,7 @@ module.exports = function createLocalDirectoryRouter({
                                 fetched = items.length;
                                 startIndex += fetched;
                                 for (const it of items) {
+                                    if (recent && !recent(it.DateCreated)) continue;
                                     // Year
                                     if (yearOk) {
                                         let y = undefined;
@@ -2431,8 +2438,10 @@ module.exports = function createLocalDirectoryRouter({
      * @swagger
      * /api/local/jobs/{jobId}/cancel:
      *   post:
-     *     summary: Cancel a queued job
-     *     description: Cancel a job that is currently in the queue (not yet running)
+     *     summary: Cancel a job
+     *     description: >
+     *       A job that waits is cancelled right away. A running job finishes the title it is busy
+     *       with, keeps the posterpacks that are ready, and then gets the status cancelled.
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -2447,7 +2456,7 @@ module.exports = function createLocalDirectoryRouter({
      *       200:
      *         description: Job cancelled successfully
      *       400:
-     *         description: Job cannot be cancelled (not queued)
+     *         description: The job has ended already
      *       404:
      *         description: Job not found
      */
