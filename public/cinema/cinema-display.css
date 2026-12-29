@@ -122,6 +122,55 @@ body[data-orientation='portrait-flipped'] #poster {
     max-height: 75vh;
 }
 
+/* The title of something without a poster, as a poster of its own */
+#poster-title {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(100%, var(--poster-width, 100%));
+    max-height: var(--poster-height, 100%);
+    padding: 0 7%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--poster-width, 60vmin) * 0.05);
+    overflow: hidden;
+    border-radius: inherit;
+    text-align: center;
+    color: var(--cinema-title-color);
+    font-family: var(--cinema-font-family);
+    background:
+        radial-gradient(90% 45% at 50% 0%, rgba(255, 236, 200, 0.22), transparent 100%),
+        radial-gradient(120% 60% at 50% 110%, rgba(120, 90, 200, 0.28), transparent 100%),
+        linear-gradient(180deg, #1b1a24 0%, #0b0a10 100%);
+    animation: poster-title-in 1.2s ease both;
+}
+#poster-title strong {
+    font-size: calc(var(--poster-width, 60vmin) * var(--title-size, 0.12));
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: 0.02em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    text-shadow: 0 0.04em 0.4em rgba(0, 0, 0, 0.6);
+}
+#poster-title span {
+    padding-top: calc(var(--poster-width, 60vmin) * 0.045);
+    border-top: max(1px, 0.12vmin) solid rgba(255, 236, 200, 0.45);
+    font-size: calc(var(--poster-width, 60vmin) * 0.055);
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    opacity: 0.75;
+}
+@keyframes poster-title-in {
+    from {
+        opacity: 0;
+        transform: scale(1.03);
+    }
+}
+
 /* =================================================================
    CINEMA HEADER (dynamically inserted by cinema-display.js)
    ================================================================= */

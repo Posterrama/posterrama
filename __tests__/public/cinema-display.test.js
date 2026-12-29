@@ -322,6 +322,92 @@ describe('several viewers', () => {
     });
 });
 
+describe('a film that ends', () => {
+    const nowPlaying = { enabled: true, updateIntervalSeconds: 5, priority: 'first' };
+
+    test('leaves the screen, also when the library has nothing to follow it', async () => {
+        media = [];
+        sessions = [session(4)];
+        await start({ nowPlaying, footer: { enabled: true, type: 'metadata' } });
+        expect(poster()).toBe(4);
+        expect(win.document.querySelector('.cinema-footer')).not.toBeNull();
+        sessions = [];
+        await later(15000);
+        expect(poster()).toBeNaN();
+        expect(win.document.querySelector('.cinema-footer')).toBeNull();
+        expect(win.__posterramaCurrentMedia).toBeNull();
+        expect(header().textContent).toBe('Now Playing');
+
+        media = movies(1);
+        await later(2 * MINUTE);
+        expect(poster()).toBe(0);
+        // And a next film
+        sessions = [session(6)];
+        await later(6000);
+        expect(poster()).toBe(6);
+    });
+
+    test('of a player that does not count any more makes room at once', async () => {
+        sessions = [session(4, 0, { player: 'Hall', playerId: 'hall' })];
+        await start({ nowPlaying });
+        expect(poster()).toBe(4);
+        await change({ nowPlaying: { ...nowPlaying, players: ['plex:den'] } });
+        await later(3000);
+        expect(win.__posterramaCurrentMedia.title).toMatch(/^Movie/);
+    });
+
+    test('at the moment that somebody changes how often to look, twice', async () => {
+        sessions = [session(4)];
+        await start({ nowPlaying });
+        sessions = [];
+        win.cinemaDisplay.updateConfig({
+            cinema: { nowPlaying: { ...nowPlaying, updateIntervalSeconds: 7 } },
+        });
+        await change({ nowPlaying: { ...nowPlaying, updateIntervalSeconds: 9 } });
+        await later(3000);
+        expect(win.__posterramaCurrentMedia.title).toMatch(/^Movie/);
+    });
+});
+
+test('a chosen poster that is let go makes room, also with Now Playing on', async () => {
+    const nowPlaying = { enabled: true, updateIntervalSeconds: 5 };
+    await start({ nowPlaying, pinnedMediaKey: 'plex-m3', rotationIntervalMinutes: 0 });
+    // Something of its own, so that it is not chosen by chance
+    win.cinemaDisplay.update({ key: 'x', title: 'Chosen', posterUrl: '/image?path=/p99' });
+    await later(1000);
+    expect(poster()).toBe(99);
+    await change({ pinnedMediaKey: null });
+    await later(3000);
+    expect(poster()).toBeLessThan(5);
+});
+
+describe('something without a poster', () => {
+    const nowPlaying = { enabled: true, updateIntervalSeconds: 5, priority: 'first' };
+    const card = () => win.document.getElementById('poster-title');
+
+    test('has its title there, and nothing of the one before it', async () => {
+        const title = 'Home <img src=x onerror=alert(1)> Video';
+        await start({ nowPlaying, background: { mode: 'blurred' } });
+        expect(poster()).toBeLessThan(5);
+        expect(card()).toBeNull();
+        const { style } = win.document.documentElement;
+        expect(style.getPropertyValue('--cinema-poster-url')).toContain('image');
+
+        sessions = [session(4, 0, { title, thumb: null, year: 1998 })];
+        await later(6000);
+        expect(card().querySelector('strong').textContent).toBe(title);
+        expect(card().querySelector('span').textContent).toBe('1998');
+        expect(card().querySelector('img')).toBeNull();
+        expect(win.document.getElementById('poster').style.backgroundImage).toBe('none');
+        expect(style.getPropertyValue('--cinema-poster-url')).toBe('');
+
+        sessions = [session(6)];
+        await later(6000);
+        expect(card()).toBeNull();
+        expect(poster()).toBe(6);
+    });
+});
+
 describe('games instead of films', () => {
     const games = async () => {
         win.PosterramaCore.leaveWithoutMedia = jest.fn();
@@ -362,6 +448,36 @@ describe('games instead of films', () => {
         media = { status: 'building' };
         expect(await games()).not.toHaveBeenCalled();
     });
+});
+
+test('a screen that is turned on again plays no trailer over an own poster', async () => {
+    media = [{ ...movies(1)[0], trailerUrl: '/trailer?key=plex-Home-7' }];
+    const pictures = [{ title: 'A', url: '/own-posters/A.jpg' }];
+    const loading = start(
+        { promotional: { trailer: { enabled: true, delay: 1 } } },
+        { ownPosters: { enabled: true, every: 2, order: 'in-turn', pictures } }
+    );
+    const { prototype } = win.HTMLMediaElement;
+    prototype.play = jest.fn(async () => {});
+    prototype.pause = prototype.load = jest.fn();
+    await loading;
+    const trailer = () => win.document.querySelector('.cinema-trailer-overlay');
+    const power = async off => {
+        win.__posterramaPoweredOff = off;
+        win.dispatchEvent(new win.Event('posterrama:power'));
+        await later(5000);
+    };
+    expect(trailer()).not.toBeNull();
+    await power(true);
+    expect(trailer()).toBeNull();
+    await power(false);
+    expect(trailer()).not.toBeNull();
+
+    for (let i = 0; i < 4 && !win.PosterramaCore.isOwnPosterShown(); i++) await later(5 * MINUTE);
+    expect(win.PosterramaCore.isOwnPosterShown()).toBe(true);
+    await power(true);
+    await power(false);
+    expect(trailer()).toBeNull();
 });
 
 describe('changing posters', () => {
