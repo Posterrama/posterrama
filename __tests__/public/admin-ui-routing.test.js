@@ -8,13 +8,14 @@ const babel = require('@babel/core');
 const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admin-page');
 
 const FILE = path.join(__dirname, '../../public/admin-ui/app.js');
+const opens = {}; // name: what a part of that page does
 const pages = {}; // name: ms until it has loaded
 let ui;
 const main = () => document.getElementById('main');
 const page = name => ({
     show(root) {
         root.textContent = `The page ${name}`;
-        return {};
+        return { open: parts => opens[name]?.(parts) };
     },
 });
 const go = hash => {
@@ -66,4 +67,32 @@ test('Back closes the dialog of the page that is left, as a no', async () => {
     await shows('The page library');
     expect(document.querySelector('dialog')).toBeNull();
     expect(await answer).toBe(false);
+});
+
+test('a part of a page that cannot be opened says so, and can be tried again', async () => {
+    const problem = jest.spyOn(console, 'error').mockImplementation(() => {});
+    go('screens');
+    await shows('The page screens');
+    opens.screens = async () => {
+        throw new Error('Posterrama does not answer');
+    };
+    go('screens/film-night');
+    await shows('Screens could not be openedPosterrama does not answerTry again');
+    opens.screens = undefined;
+    main().querySelector('button').click();
+    await shows('The page screens');
+    problem.mockRestore();
+});
+
+test('a percent sign in the address is a percent sign', async () => {
+    go('library');
+    await shows('The page library');
+    const asked = (opens.library = jest.fn());
+    go('library/titles/100% Wolf');
+    await flush(20);
+    expect(asked).toHaveBeenCalledWith(['titles', expect.stringMatching(/^100%/)]);
+    go(`library/titles/${encodeURIComponent('100% Wolf')}`);
+    await flush(20);
+    expect(asked).toHaveBeenLastCalledWith(['titles', '100% Wolf']);
+    opens.library = undefined;
 });
