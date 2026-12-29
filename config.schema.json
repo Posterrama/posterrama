@@ -2735,10 +2735,9 @@
                     "default": "landing"
                 },
                 "defaultMode": {
-                    "description": "Target mode for redirect when behavior is 'redirect'. Optional; if omitted, the active Display Settings mode will be used.",
+                    "description": "No longer used, kept for older settings: a redirect always goes to the active mode of the Display Settings.",
                     "type": "string",
-                    "enum": ["screensaver", "wallart", "cinema"],
-                    "default": "screensaver"
+                    "enum": ["screensaver", "wallart", "cinema"]
                 },
                 "statusCode": {
                     "description": "HTTP status code to use for redirect (temporary only).",
@@ -2756,7 +2755,6 @@
             "additionalProperties": false,
             "default": {
                 "behavior": "landing",
-                "defaultMode": "screensaver",
                 "statusCode": 302,
                 "bypassParam": "landing"
             }

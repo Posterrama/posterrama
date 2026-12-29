@@ -388,7 +388,6 @@
     },
     "rootRoute": {
         "behavior": "landing",
-        "defaultMode": "screensaver",
         "statusCode": 302,
         "bypassParam": "landing"
     },

@@ -434,7 +434,7 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            // null removes the key: the entry route then follows the active display mode
+            // null removes this key of older settings, which has no use any more
             if (mergedConfig.rootRoute?.defaultMode === null) {
                 delete mergedConfig.rootRoute.defaultMode;
             }
@@ -549,28 +549,6 @@ module.exports = function createAdminConfigRouter({
                     logger.debug('[Admin API] No mode change detected', {
                         mode: oldMode,
                     });
-                }
-
-                // Also check rootRoute.defaultMode changes (Entry Route setting)
-                const oldDefaultMode = existingConfig.rootRoute?.defaultMode || '';
-                const newDefaultMode = mergedConfig.rootRoute?.defaultMode || '';
-                const behavior = mergedConfig.rootRoute?.behavior || 'landing';
-
-                if (
-                    behavior === 'redirect' &&
-                    oldDefaultMode &&
-                    newDefaultMode &&
-                    oldDefaultMode !== newDefaultMode &&
-                    ['screensaver', 'wallart', 'cinema'].includes(newDefaultMode)
-                ) {
-                    broadcastModeChange = newDefaultMode;
-                    logger.info(
-                        '[Admin API] Entry Route defaultMode changed, will broadcast navigation',
-                        {
-                            from: oldDefaultMode,
-                            to: newDefaultMode,
-                        }
-                    );
                 }
             } catch (e) {
                 logger.warn('[Admin API] Mode change detection failed:', e?.message || e);

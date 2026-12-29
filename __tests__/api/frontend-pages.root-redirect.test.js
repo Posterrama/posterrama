@@ -24,7 +24,8 @@ describe('frontend-pages root redirect', () => {
                 },
                 publicDir: path.join(process.cwd(), 'public'),
                 getConfig: () => ({
-                    rootRoute: { behavior: 'redirect', defaultMode: 'cinema', statusCode: 307 },
+                    cinemaMode: true,
+                    rootRoute: { behavior: 'redirect', statusCode: 307 },
                 }),
             })
         );

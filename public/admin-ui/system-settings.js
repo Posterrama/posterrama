@@ -4,7 +4,16 @@ import { timesInput, timesInWords } from './times.js';
 const on = key => v => !!v(key);
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(\/([12]?\d|3[0-2]))?$/;
-export const isAddress = text => IPV4.test(text) && !/(^|\.)0\d/.test(text);
+const isIPv6 = text => {
+    const [, address, range] = /^([\da-f:.]+)(?:\/(\d{1,3}))?$/i.exec(text) || [];
+    if (!address?.includes(':') || Number(range) > 128) return false;
+    try {
+        return !!new URL(`http://[${address}]/`);
+    } catch (_) {
+        return false;
+    }
+};
+export const isAddress = text => (IPV4.test(text) && !/(^|\.)0\d/.test(text)) || isIPv6(text);
 
 /** Topics without fields draw themselves in system.js */
 export const TOPICS = [
@@ -60,7 +69,7 @@ export const TOPICS = [
             {
                 key: 'pauseIndicator.enabled',
                 label: 'Show that a screen is paused',
-                help: 'A small sign in the corner',
+                help: 'A sign in the middle of the screen',
                 type: 'switch',
                 def: true,
             },
@@ -131,19 +140,6 @@ export const TOPICS = [
                 ],
                 def: 'landing',
                 help: 'With “Posters at once” a TV only needs the address, without anything behind it.',
-            },
-            {
-                key: 'rootRoute.defaultMode',
-                label: 'Show',
-                type: 'select',
-                options: [
-                    [null, 'As chosen under Look'],
-                    ['screensaver', 'Always screensaver'],
-                    ['wallart', 'Always wallart'],
-                    ['cinema', 'Always cinema'],
-                ],
-                def: null,
-                when: v => v('rootRoute.behavior') === 'redirect',
             },
             {
                 key: 'rootRoute.statusCode',
@@ -217,7 +213,9 @@ export const TOPICS = [
                 help: 'Addresses in your network that show posters without being in your list of screens, unless you connect one with a code. One address, or a range such as 192.168.1.0/24.',
                 type: 'addresses',
                 validate: text =>
-                    isAddress(text) ? '' : 'Type an address such as 192.168.1.25 or 192.168.0.0/16',
+                    isAddress(text)
+                        ? ''
+                        : 'Type an address such as 192.168.1.25, 192.168.0.0/16 or fe80::1',
                 def: [],
             },
         ],

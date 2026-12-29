@@ -432,18 +432,11 @@ module.exports = function createFrontendPagesRouter({
                 }
 
                 if (behavior === 'redirect' && !wantsBypass) {
-                    let mode = rr.defaultMode;
-                    if (!mode) {
-                        const ds = cfg || {};
-                        mode =
-                            (ds.cinemaMode && 'cinema') ||
-                            (ds.wallartMode && (ds.wallartMode.enabled ? 'wallart' : null)) ||
-                            'screensaver';
-                    }
-                    mode = mode || 'screensaver';
+                    // The mode of Look. The displays go there themselves when they are at another
+                    // page, so rootRoute.defaultMode of older settings has no use any more.
                     let targetPath = '/screensaver';
-                    if (mode === 'wallart') targetPath = '/wallart';
-                    else if (mode === 'cinema') targetPath = '/cinema';
+                    if (cfg?.cinemaMode) targetPath = '/cinema';
+                    else if (cfg?.wallartMode?.enabled) targetPath = '/wallart';
 
                     // Keep the query: it can hold a pairing code
                     const query = String(req.originalUrl || '').match(/\?.*$/)?.[0] || '';
