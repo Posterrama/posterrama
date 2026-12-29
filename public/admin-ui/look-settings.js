@@ -170,6 +170,8 @@ const zone = stored =>
 
 const seconds = v => (v >= 120 && v % 60 === 0 ? `${v / 60} minutes` : `${v} seconds`);
 const percent = v => `${v}%`;
+// One that was added by hand can be without a name
+const namesOf = players => players.map(one => one.name || one.id).join(', ');
 const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
 const isWall = v => !v('wallartMode.musicMode.enabled');
@@ -1552,9 +1554,27 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.enabled',
                     label: 'Show what is playing',
-                    help: 'As long as something plays on your media server',
+                    help: 'As long as something is playing',
                     type: 'switch',
                     def: false,
+                },
+                {
+                    key: 'cinema.nowPlaying.players',
+                    label: 'Players that count',
+                    help: 'For example only the one in the film room. Choose nothing to count them all',
+                    type: 'players',
+                    def: [],
+                    words: value => (value.length ? namesOf(value) : 'All players'),
+                    brief: value => (value.length ? `Only ${namesOf(value)}` : ''),
+                },
+                {
+                    key: 'cinema.nowPlaying.libraries',
+                    label: 'Libraries that count',
+                    help: 'Choose nothing to count them all',
+                    type: 'libraries',
+                    def: [],
+                    words: value => (value.length ? value.join(', ') : 'All libraries'),
+                    brief: value => (value.length ? `From ${value.join(', ')}` : ''),
                 },
                 {
                     key: 'cinema.nowPlaying.priority',
@@ -1577,10 +1597,27 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.takeTurns',
                     label: 'Take turns',
-                    help: 'All films that are playing come by, as often as posters change. The choice above says which one is first. Off: only that one',
+                    help: 'All films that are playing come by. The choice above says which one is first. Off: only that one',
                     type: 'switch',
                     def: true,
-                    when: v => v('cinema.rotationIntervalMinutes') !== 0,
+                },
+                {
+                    key: 'cinema.nowPlaying.turnSeconds',
+                    label: 'Each film stays',
+                    help: 'Your posters never change, so choose a time here to let them take turns',
+                    helpWhen: v => v('cinema.rotationIntervalMinutes') === 0,
+                    type: 'select',
+                    options: [
+                        [0, 'As long as other posters'],
+                        [15, '15 seconds'],
+                        [30, '30 seconds'],
+                        [60, '1 minute'],
+                        [120, '2 minutes'],
+                        [300, '5 minutes'],
+                        [600, '10 minutes'],
+                    ],
+                    def: 0,
+                    when: v => v('cinema.nowPlaying.takeTurns') !== false,
                 },
                 {
                     key: 'cinema.nowPlaying.updateIntervalSeconds',

@@ -267,6 +267,7 @@ describe('settings for one screen or several', () => {
         asked = serve({
             '/api/admin/config': { body: { config: { mediaServers }, env: {} } },
             '/api/plex/users': { body: { users } },
+            '/api/players': { body: { players: [{ id: 'plex:hall', name: 'Hall TV' }] } },
             '/api/devices': { body: {} },
         });
         tools().own(screens);
@@ -338,6 +339,51 @@ describe('settings for one screen or several', () => {
         await choose(3, 'Everyone');
         expect(await save()).toEqual([]);
         expect(dialog().textContent).toContain('person');
+    });
+
+    test('one screen follows the player in its own room, or all of them', async () => {
+        const hall = players =>
+            screen(
+                'Hall',
+                players && { settingsOverride: { cinema: { nowPlaying: { players } } } }
+            );
+        const room = { id: 'plex:hall', name: 'Hall TV' };
+        const send = async (one, text) => {
+            await openOwn([one]);
+            const list = lists().find(node =>
+                node.parentElement.textContent.startsWith('Players that count')
+            );
+            await choose(lists().indexOf(list), text);
+            return save();
+        };
+        // Nothing chosen says so instead of showing nothing
+        expect(await send(hall(), 'Only these')).toEqual([]);
+        expect(dialog().textContent).toContain('Choose a player first');
+        dialog()?.remove();
+        const [kept] = await send(hall([room]), 'Only these');
+        expect(kept.settingsOverride.cinema.nowPlaying.players).toEqual([room]);
+        dialog()?.remove();
+        const [all] = await send(hall([room]), 'All players');
+        expect(all.settingsOverride.cinema.nowPlaying.players).toEqual([]);
+        dialog()?.remove();
+        const [again] = await send(hall([room]), 'As under Look');
+        expect(again.settingsOverride).toEqual({});
+        expect(tools().ownSettings(hall([room]))).toEqual(['its own players']);
+    });
+
+    test('screens with other players stay different until somebody chooses', async () => {
+        const one = (id, players, takeTurns) =>
+            screen(id, {
+                settingsOverride: { cinema: { nowPlaying: { players, takeTurns } } },
+            });
+        await openOwn([
+            one('Hall', [{ id: 'plex:a', name: 'A' }], true),
+            one('Attic', [{ id: 'plex:b', name: 'B' }], false),
+        ]);
+        expect((await save()).map(({ settingsOverride: own }) => own.cinema.nowPlaying)).toEqual([
+            { players: [{ id: 'plex:a', name: 'A' }], takeTurns: true },
+            { players: [{ id: 'plex:b', name: 'B' }], takeTurns: false },
+        ]);
     });
 
     test('resetting also removes the person', async () => {

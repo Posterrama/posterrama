@@ -2488,6 +2488,27 @@
                                     "type": "string",
                                     "nullable": true,
                                     "description": "Without an admin login only filled for users a display filters on"
+                                },
+                                "playerId": {
+                                    "type": "string",
+                                    "description": "Without an admin login only there for players a display filters on"
+                                },
+                                "library": {
+                                    "type": "string",
+                                    "description": "Without an admin login only there for libraries a display filters on"
+                                },
+                                "posterUrl": {
+                                    "type": "string",
+                                    "description": "Kodi and Home Assistant only"
+                                },
+                                "song": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "The song and who makes it, for music on Kodi or in Home Assistant"
+                                },
+                                "isStill": {
+                                    "type": "boolean",
+                                    "description": "The picture is the one of the player, and no poster"
                                 }
                             }
                         }
@@ -15461,6 +15482,210 @@
                 }
             }
         },
+        "/api/players": {
+            "get": {
+                "summary": "Get the players that Now playing can follow (admin)",
+                "description": "Players that show something now or did so lately, with the libraries of the media servers.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Players by name; the last used one first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "players": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "description": "Stays the same when the player gets another name",
+                                                        "example": "homeassistant:media_player.film_room"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "source": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "plex",
+                                                            "jellyfin",
+                                                            "kodi",
+                                                            "homeassistant"
+                                                        ]
+                                                    },
+                                                    "detail": {
+                                                        "type": "string",
+                                                        "description": "The app or kind of device"
+                                                    },
+                                                    "playing": {
+                                                        "type": "boolean"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "libraries": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/test-player": {
+            "post": {
+                "summary": "Test the connection with Kodi or Home Assistant",
+                "description": "Only reads. What is left out is taken from the stored settings, so a stored password or token does not have to be sent again. Home Assistant also gives its media players.\n",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["type"],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": ["kodi", "homeassistant"]
+                                    },
+                                    "hostname": {
+                                        "type": "string",
+                                        "description": "Kodi",
+                                        "example": "192.168.1.20"
+                                    },
+                                    "port": {
+                                        "type": "integer",
+                                        "description": "Kodi",
+                                        "example": 8080
+                                    },
+                                    "username": {
+                                        "type": "string",
+                                        "description": "Kodi"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "description": "Kodi"
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "description": "Home Assistant",
+                                        "example": "http://homeassistant.local:8123"
+                                    },
+                                    "token": {
+                                        "type": "string",
+                                        "description": "Home Assistant"
+                                    },
+                                    "insecureHttps": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "It answers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Kodi 21.0 answers"
+                                        },
+                                        "players": {
+                                            "type": "array",
+                                            "description": "Only for Home Assistant",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Something is missing or the connection failed; the message says what"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/profile/photo": {
             "get": {
                 "summary": "Get current user's profile photo",
@@ -16668,6 +16893,67 @@
                 "responses": {
                     "200": {
                         "description": "Current Jellyfin sessions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PlaybackSessions"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Sessions poller not initialized"
+                    }
+                }
+            }
+        },
+        "/api/players/sessions": {
+            "get": {
+                "summary": "Get what is playing on Kodi and in Home Assistant",
+                "description": "Empty when neither is connected. Updated every 10 seconds via background polling.\n\nDisplays can call this without a login, with the same limits as /api/plex/sessions.\n",
+                "tags": ["Admin"],
+                "security": [
+                    {},
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current sessions, with a ready address for the poster",
                         "content": {
                             "application/json": {
                                 "schema": {

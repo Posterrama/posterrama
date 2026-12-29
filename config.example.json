@@ -122,6 +122,9 @@
             "enabled": false,
             "priority": "first",
             "takeTurns": true,
+            "turnSeconds": 0,
+            "players": [],
+            "libraries": [],
             "filterUser": "",
             "updateIntervalSeconds": 15,
             "timelineBorder": {
@@ -286,6 +289,21 @@
         "daysAhead": 60,
         "maxItems": 20,
         "sources": []
+    },
+    "players": {
+        "kodi": {
+            "enabled": false,
+            "hostname": "",
+            "port": 8080,
+            "username": "",
+            "insecureHttps": false
+        },
+        "homeAssistant": {
+            "enabled": false,
+            "url": "",
+            "entities": [],
+            "insecureHttps": false
+        }
     },
     "siteServer": {
         "enabled": false,

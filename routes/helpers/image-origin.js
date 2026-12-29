@@ -8,6 +8,8 @@
 const https = require('https');
 const nodeFetch = require('node-fetch');
 const { comingSoonSources } = require('../../lib/coming-soon');
+const { KODI, HOME_ASSISTANT, playerServers } = require('../../lib/players');
+const { originalImage } = require('../../lib/playing-images');
 
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -37,7 +39,7 @@ const HTTPS_PORTS = {
 // Radarr and Sonarr: covers of a title, nothing else
 const ARR_COVERS = /^\/api\/v3\/mediacover\/\d+\/[\w-]+\.(jpg|png|gif)$/i;
 // These have one address, such as http://192.168.1.10:7878; the others a hostname and a port
-const HAS_URL = ['romm', 'radarr', 'sonarr'];
+const HAS_URL = ['romm', 'radarr', 'sonarr', HOME_ASSISTANT];
 
 // Only image endpoints: the request carries the server's token, and media servers also act on
 // plain GET requests (library scans, watched state, ...).
@@ -47,7 +49,11 @@ const IMAGE_PATHS = {
     romm: /^\/(assets|api\/raw\/assets)\//i,
     radarr: ARR_COVERS,
     sonarr: ARR_COVERS,
+    [KODI]: /^\/image\/image%3A%2F%2F/i,
+    [HOME_ASSISTANT]: /^\/api\/media_player_proxy\/media_player\.[a-z0-9_]+$/,
 };
+// Only pictures of what is playing, by the number they were given
+const ONLY_PLAYING = [KODI, HOME_ASSISTANT];
 const PLEX_ACTIONS =
     /\/(refresh|analyze|match|unmatch|merge|split|rate|scrobble|unscrobble|progress|timeline)(\/|$)/i;
 
@@ -122,6 +128,8 @@ function secretFor(server) {
             ? process.env[server.passwordEnvVar]
             : server.password;
     }
+    if (server.type === KODI) return server.password;
+    if (server.type === HOME_ASSISTANT) return server.token;
     if (HAS_URL.includes(server.type)) return server.apiKey;
     return server.token || process.env[server.tokenEnvVar];
 }
@@ -133,7 +141,10 @@ function authHeaders(server) {
         // Jellyfin 12 only accepts the first, Emby only the second
         return { Authorization: `MediaBrowser Token="${secret}"`, 'X-Emby-Token': secret };
     }
-    if (server.type !== 'romm') return { 'X-Api-Key': secret };
+    if (server.type === HOME_ASSISTANT) return { Authorization: `Bearer ${secret}` };
+    // Kodi can be used without a password
+    if (server.type === KODI && !server.username && !secret) return {};
+    if (!['romm', KODI].includes(server.type)) return { 'X-Api-Key': secret };
     const basic = Buffer.from(`${server.username}:${secret}`).toString('base64');
     return { Authorization: `Basic ${basic}` };
 }
@@ -156,13 +167,18 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
     }
     const base = resolveServerBase(server);
     const portKnown = HAS_URL.includes(server.type) || server.port;
-    if (!base || !portKnown || !secretFor(server)) {
+    if (!base || !portKnown || (server.type !== KODI && !secretFor(server))) {
         throw new ImageProxyError(
             incomplete[server.type] || 'unsupportedServer',
             'Connection details incomplete'
         );
     }
 
+    if (ONLY_PLAYING.includes(server.type)) {
+        const original = originalImage(server.type, imagePath);
+        if (!original) throw new ImageProxyError('blocked', 'This is not playing');
+        imagePath = original;
+    }
     if (!imagePath.startsWith('/') || /^\/[/\\]/.test(imagePath) || imagePath.includes('\\')) {
         throw new ImageProxyError('blocked', 'Image path must be an absolute path');
     }
@@ -251,13 +267,13 @@ function isArtworkUrl(rawUrl, servers = []) {
 }
 
 /**
- * Every server that images may come from: the media servers, and Radarr and Sonarr.
+ * Every server that images may come from: the media servers, Radarr and Sonarr, and the players.
  * @param {any} config
  * @returns {Array<any>}
  */
 function imageServers(config) {
     const servers = Array.isArray(config?.mediaServers) ? config.mediaServers : [];
-    return [...servers, ...comingSoonSources(config)];
+    return [...servers, ...comingSoonSources(config), ...playerServers(config)];
 }
 
 /**
@@ -280,6 +296,7 @@ function buildDirectImageRequest(rawUrl, servers) {
         const pattern = IMAGE_PATHS[match.server.type];
         if (
             !pattern?.test(serverPath) ||
+            ONLY_PLAYING.includes(match.server.type) ||
             (match.server.type === 'plex' && PLEX_ACTIONS.test(serverPath))
         ) {
             throw new ImageProxyError('blocked', 'Not an image path', { host: url.hostname });

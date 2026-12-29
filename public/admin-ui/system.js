@@ -241,14 +241,15 @@ export async function show(root, app, path) {
             };
             const readWall = async () => {
                 const quiet = promise => promise.catch(() => ({}));
-                const [figures, plex, jellyfin] = await Promise.all([
+                const [figures, ...playing] = await Promise.all([
                     quiet(get('/api/v1/metrics/dashboard-kpi')),
                     quiet(get('/api/plex/sessions')),
                     quiet(get('/api/jellyfin/sessions')),
+                    quiet(get('/api/players/sessions')),
                 ]);
                 return {
                     figures: figures.kpi || {},
-                    watching: [...(plex.sessions || []), ...(jellyfin.sessions || [])],
+                    watching: playing.flatMap(one => one.sessions || []),
                 };
             };
             const draw = (now, load) =>

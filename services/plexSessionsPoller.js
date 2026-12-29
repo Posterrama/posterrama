@@ -5,6 +5,7 @@
 
 const logger = require('../utils/logger');
 const EventEmitter = require('events');
+const { playerId } = require('../lib/players');
 
 const MAX_BACKOFF_MS = 5 * 60 * 1000;
 
@@ -255,7 +256,13 @@ class PlexSessionsPoller extends EventEmitter {
                     username: session.User?.title || 'Unknown',
                     userThumb: session.User?.thumb,
 
+                    library: session.librarySectionTitle || null,
+
                     // Player info
+                    playerId: playerId('plex', {
+                        id: session.Player?.machineIdentifier,
+                        name: session.Player?.title,
+                    }),
                     playerState: session.Player?.state || 'unknown', // playing, paused, buffering
                     playerTitle: session.Player?.title || 'Unknown Player',
                     playerDevice: session.Player?.device,
@@ -269,6 +276,18 @@ class PlexSessionsPoller extends EventEmitter {
                     serverName: plexServer.name,
                 };
             });
+
+            this.emit(
+                'players',
+                processedSessions
+                    .filter(one => one.playerId)
+                    .map(one => ({
+                        id: one.playerId,
+                        name: one.playerTitle,
+                        source: 'plex',
+                        detail: one.playerProduct,
+                    }))
+            );
 
             // Check if sessions changed
             const sessionsChanged =

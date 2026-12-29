@@ -794,3 +794,83 @@ describe('Coming soon, from Radarr and Sonarr', () => {
         expect(app.go).toHaveBeenCalledWith('library/coming');
     });
 });
+
+describe('Other players, Kodi and Home Assistant', () => {
+    const HOME = [
+        { id: 'media_player.film_room', name: 'Film room' },
+        { id: 'media_player.kitchen', name: 'Kitchen' },
+    ];
+    const answers = {
+        '/api/admin/test-player': sent =>
+            sent.type === 'kodi'
+                ? { success: true, message: 'Kodi 21.1 answers' }
+                : { success: true, message: 'Home Assistant answers', players: HOME },
+    };
+    const connect = async name => {
+        document.querySelector(`#main [aria-label="Connect ${name}"]`).click();
+        await flush();
+    };
+    const tested = () =>
+        asked.filter(([, url]) => url === '/api/admin/test-player').map(([, , sent]) => sent);
+
+    test('connecting Kodi turns it on; the password goes where the tokens are', async () => {
+        await open('players', {}, answers, {});
+        expect(notes().join()).toContain('It is off now');
+        type('kodi.hostname', '192.168.1.20');
+        type('kodi.username', 'lamp');
+        type('kodi.password', 'fresh-password');
+        await connect('Kodi');
+        expect(tested()).toEqual([
+            {
+                type: 'kodi',
+                hostname: '192.168.1.20',
+                port: 8080,
+                username: 'lamp',
+                insecureHttps: false,
+                password: 'fresh-password',
+            },
+        ]);
+        expect(messages().join()).toContain('Kodi 21.1 answers, and is turned on');
+        // Only something to choose with https
+        expect(at('kodi.insecureHttps').hidden).toBe(true);
+        void press('Save and restart', document.querySelector('.savebar'));
+        await flush();
+        expect(saved().env).toEqual({ KODI_PASSWORD: 'fresh-password' });
+        expect(saved().config.players.kodi).toEqual({
+            enabled: true,
+            hostname: '192.168.1.20',
+            port: 8080,
+            username: 'lamp',
+            insecureHttps: false,
+        });
+        expect(JSON.stringify(saved().config)).not.toContain('fresh-password');
+        expect(dialogs()[0].textContent).toContain('Posterrama restarts');
+    });
+
+    test('Home Assistant gives its players to choose from', async () => {
+        const players = { homeAssistant: { url: 'http://ha:8123', entities: [] } };
+        await open('players', { players }, answers, { HOME_ASSISTANT_TOKEN: true });
+        const chips = [...at('home.entities').querySelectorAll('.chip')];
+        expect(chips.map(one => one.textContent)).toEqual(['Film room', 'Kitchen']);
+        at('home.enabled').querySelector('[role="switch"]').click();
+        await save();
+        expect(saved()).toBeUndefined();
+        expect(at('home.entities').textContent).toContain('Choose a player first');
+        chips[0].click();
+        await save();
+        expect(saved().config.players.homeAssistant).toMatchObject({
+            enabled: true,
+            entities: ['media_player.film_room'],
+        });
+        // Without a new token there is no restart
+        expect(saved().env).toEqual({});
+        expect(dialogs()).toEqual([]);
+        expect(messages().join()).toContain('Saved');
+    });
+
+    test('the list says what is in use', async () => {
+        await open('', { players: { kodi: { enabled: true, hostname: 'attic' } } });
+        const line = document.querySelector('.side-list [data-id="players"]');
+        expect(line.textContent).toBe('Other playersKodi');
+    });
+});

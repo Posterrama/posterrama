@@ -115,6 +115,8 @@ function sessions(type) {
             duration: film.runtimeMs,
             viewOffset: (31 * 60 * 1000 + Date.now() - START) % film.runtimeMs,
             username: 'Robin',
+            playerId: 'plex:film-room',
+            library: 'Films',
             playerState: 'playing',
             state: 'playing',
             posterUrl: film.posterUrl,
@@ -254,6 +256,14 @@ Object.assign(routes, {
         success: true,
         users: ['Robin', 'Sam', 'Charlie'].map(username => ({ username })),
     }),
+    'GET /api/players': () => ({
+        players: [
+            { id: 'plex:film-room', name: 'Film room', source: 'plex', playing: true },
+            { id: 'plex:bedroom', name: 'Bedroom', source: 'plex', playing: false },
+            { id: 'jellyfin:tablet', name: 'Tablet', source: 'jellyfin', playing: false },
+        ],
+        libraries: ['Films', 'Series', 'Music'],
+    }),
     'GET /api/:type/sessions': ({ params }) => ({
         sessions: sessions(params.type),
         isActive: true,
@@ -343,6 +353,15 @@ Object.assign(routes, {
         };
     },
     'POST /api/admin/test-arr': () => done('It answers'),
+    'POST /api/admin/test-player': ({ body }) => ({
+        ...done(`${body.type === 'kodi' ? 'Kodi' : 'Home Assistant'} answers`),
+        ...(body.type !== 'kodi' && {
+            players: [
+                { id: 'media_player.kitchen', name: 'Kitchen speaker' },
+                { id: 'media_player.living_room', name: 'Living room TV' },
+            ],
+        }),
+    }),
     'POST /api/admin/test-:type': ({ params }) =>
         done(`${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[params.type]} answers`),
     'POST /api/admin/:type-libraries': ({ params }) => ({

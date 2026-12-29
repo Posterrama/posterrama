@@ -15,7 +15,7 @@ This folder contains Posterrama’s developer documentation.
 
 - `server.js` starts, connects and stops the parts
 - `routes/`: the pages and the API. Most files export a function that gets what it needs, such as the settings and the logger
-- `sources/`: one adapter for each place titles come from. `services/` asks Plex and Jellyfin / Emby what is playing
+- `sources/`: one adapter for each place titles come from. `services/` asks Plex, Jellyfin / Emby, Kodi and Home Assistant what is playing
 - `lib/`: the work itself, such as collecting titles, devices, film night and MQTT
 - `utils/`: shared tools, such as the log, the cache, stored files and the WebSocket connection with the screens
 - `middleware/`: what happens around a request, such as logging in, limits and errors

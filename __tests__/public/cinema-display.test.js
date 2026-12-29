@@ -30,6 +30,7 @@ const session = (id, percent = 0, more = {}) => ({
 let win;
 let media;
 let sessions;
+let others;
 let hasCode;
 
 async function start(cinema, more = {}) {
@@ -65,6 +66,7 @@ async function start(cinema, more = {}) {
         let body = config;
         if (address.includes('/get-media')) body = media;
         else if (address.includes('plex/sessions')) body = { sessions };
+        else if (address.includes('players/sessions')) body = { sessions: others };
         return {
             ok: code ? hasCode : true,
             status: 200,
@@ -107,6 +109,7 @@ beforeEach(() => {
     jest.useFakeTimers();
     media = movies(5);
     sessions = [];
+    others = [];
     hasCode = true;
 });
 afterEach(() => {
@@ -153,6 +156,115 @@ describe('several viewers', () => {
         await later(6000);
         expect(poster()).toBe(6);
         expect(border.at(-1)).toBe('6');
+    });
+
+    /** Every poster that comes by in these minutes */
+    const comeBy = async (minutes, seconds = 30) => {
+        const seen = new Set();
+        for (let i = 0; i < (minutes * 60) / seconds; i++) {
+            seen.add(poster());
+            await later(seconds * 1000);
+        }
+        return [...seen].sort();
+    };
+    const on = (id, player, more) => session(id, 0, { playerId: `plex:${player}`, ...more });
+
+    test('only the chosen players count, also when the choice changes', async () => {
+        sessions = [on(4, 'bedroom'), on(6, 'film'), on(8, 'attic')];
+        await start({ nowPlaying: { ...playing, players: ['plex:film'] } });
+        expect(await comeBy(20)).toEqual([6]);
+        // The preview in the admin has the names with them
+        await change({ nowPlaying: { players: [{ id: 'plex:attic', name: 'Attic' }] } });
+        expect(await comeBy(1)).toEqual([8]);
+        // The chosen player is off: the other posters, not somebody else's film
+        sessions = [on(4, 'bedroom')];
+        await later(6000);
+        expect(
+            decodeURIComponent(win.document.getElementById('poster').style.backgroundImage)
+        ).toMatch(/path=\/p\d/);
+        await change({ nowPlaying: { players: [] } });
+        expect(await comeBy(1)).toEqual([4]);
+    });
+
+    test('only the chosen libraries count; other players have none', async () => {
+        sessions = [on(4, 'a', { library: 'Series' }), on(6, 'b', { library: 'Films' })];
+        others = [session(8, 0, { _source: 'kodi', posterUrl: '/film8' })];
+        await start({ nowPlaying: { ...playing, libraries: ['Films'], otherPlayers: true } });
+        expect(await comeBy(15)).toEqual([6, 8]);
+    });
+
+    test('Kodi and Home Assistant are only asked when the server says so', async () => {
+        const asked = () => win.fetch.mock.calls.filter(([url]) => /players/.test(url)).length;
+        others = [session(8, 0, { _source: 'kodi', posterUrl: '/film8' })];
+        await start({ nowPlaying: playing });
+        expect(asked()).toBe(0);
+        await change({ nowPlaying: { otherPlayers: true } });
+        await later(6000);
+        expect(asked()).toBeGreaterThan(0);
+        expect(poster()).toBe(8);
+    });
+
+    test('the same film from Home Assistant and Plex is there once', async () => {
+        sessions = [session(4)];
+        const from = (id, title) =>
+            session(id, 0, { _source: 'homeassistant', title, posterUrl: `/film${id}` });
+        others = [from(6, 'film 4'), from(8, 'Song'), from(9, 'Song')];
+        await start({ nowPlaying: { ...playing, otherPlayers: true } });
+        expect(await comeBy(25)).toEqual([4, 8]);
+    });
+
+    test('of music it shows the whole cover, the song and who makes it', async () => {
+        const song = { type: 'track', song: 'Slow Rain · The Paper Boats', posterUrl: '/film8' };
+        others = [session(8, 0, { _source: 'homeassistant', ...song })];
+        await start({
+            nowPlaying: { ...playing, otherPlayers: true },
+            footer: { enabled: true, type: 'metadata' },
+            metadata: { showGenre: true },
+        });
+        expect(body().contains('cinema-whole-picture')).toBe(true);
+        expect(win.document.querySelector('.cinema-footer').textContent).toBe(song.song);
+        others = [];
+        await later(6000);
+        expect(body().contains('cinema-whole-picture')).toBe(false);
+    });
+
+    test('a scene of the film itself is not cut off by a frame', async () => {
+        const still = { _source: 'homeassistant', posterUrl: '/film8', isStill: true };
+        others = [session(8, 0, still)];
+        await start({ nowPlaying: { ...playing, otherPlayers: true } });
+        expect(body().contains('cinema-whole-picture')).toBe(true);
+        others = [session(8, 0, { ...still, posterUrl: '/better', isStill: undefined })];
+        await later(6000);
+        expect(body().contains('cinema-whole-picture')).toBe(false);
+    });
+
+    test('a better poster for the same film comes in', async () => {
+        others = [session(8, 0, { _source: 'homeassistant', posterUrl: '/film8' })];
+        await start({ nowPlaying: { ...playing, otherPlayers: true } });
+        expect(poster()).toBe(8);
+        others = [{ ...others[0], posterUrl: '/film9' }];
+        await later(6000);
+        expect(poster()).toBe(9);
+    });
+
+    test('how long each one stays can be chosen, also when posters never change', async () => {
+        sessions = [session(4), session(6)];
+        await start({
+            rotationIntervalMinutes: 0,
+            nowPlaying: { ...playing, turnSeconds: 30 },
+        });
+        expect(await comeBy(1, 10)).toEqual([4, 6]);
+        await change({ nowPlaying: { turnSeconds: 0 } });
+        await later(6000);
+        // As before: nothing changes on this screen
+        expect(await comeBy(20)).toHaveLength(1);
+        await change({ nowPlaying: { turnSeconds: 60 } });
+        await later(6000);
+        const first = poster();
+        await later(50000);
+        expect(poster()).toBe(first);
+        await later(10000);
+        expect(poster()).not.toBe(first);
     });
 
     test('two people with the same film do not keep the others away', async () => {

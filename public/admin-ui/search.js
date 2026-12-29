@@ -26,6 +26,8 @@ const ALSO = {
         'own files local directory upload posterpack folder motion video backup export download',
     'library/announcements':
         'announcement own poster custom picture house rules cinema night message between titles every order random upload',
+    'library/players':
+        'kodi xbmc home assistant now playing media player apple tv chromecast sonos speaker music token watching',
     screens: 'devices displays tv pair register pairing code power remote reload mode override',
     'screens/profiles': 'profiles groups rooms',
     'screens/film-night':
@@ -48,6 +50,7 @@ const PAGES = [
         'Library',
         'library',
     ],
+    ['library/players', 'Other players: Kodi and Home Assistant', 'Library', 'library'],
 ];
 
 const ACTIONS = [
