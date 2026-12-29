@@ -286,6 +286,10 @@ module.exports = function createMediaRouter({
     // Games of the last successful answer of RomM
     const GAMES_FRESH_MS = 60 * 1000;
     let lastGames = { key: '', items: [], at: 0 };
+    const FILM_CARDS_FRESH_MS = 30 * 60 * 1000; // The content of a library rarely changes
+    /** Films for the film cards by server settings and number: each screen can ask for its own */
+    /** @type {Map<string, {at: number, films: Promise<object[]>}>} */
+    const filmCards = new Map();
 
     // Displays ask for these modes on every refresh, also when there is only Jellyfin
     const missingPlexNoted = new Set();
@@ -1535,13 +1539,15 @@ module.exports = function createMediaRouter({
                                 logger.warn(`[Games Mode] RomM is not available: ${error.message}`);
                                 return [];
                             });
-                        if (fetched.length || !rommSource.metrics.errorCount) {
-                            games = fetched;
-                            lastGames = { key: gamesKey, items: fetched, at: Date.now() };
-                        } else if (known) {
-                            // Do not make every display wait for a server that is down
-                            known.at = Date.now();
-                        }
+                        const failed = rommSource.metrics?.errorCount > 0;
+                        // One platform that fails keeps the games it had
+                        const received = new Set(fetched.map(game => game.key));
+                        games = fetched.concat(
+                            failed ? games.filter(game => !received.has(game.key)) : []
+                        );
+                        // Also when RomM is down: not every display has to wait for that
+                        if (games.length || !failed)
+                            lastGames = { key: gamesKey, items: games, at: Date.now() };
                     }
 
                     // Also include locally generated RomM posterpacks (complete/romm-export and manual)
@@ -1755,30 +1761,18 @@ module.exports = function createMediaRouter({
 
                     const count = parseInt(req.query?.count, 10) || 1000;
 
-                    // Film Cards cache: 30 minute TTL (library content rarely changes)
-                    // Cache key based on libraries + count for proper invalidation
-                    global.__filmCardsCache = global.__filmCardsCache || {
-                        ts: 0,
-                        data: null,
-                        key: '',
-                    };
                     const cacheKey = JSON.stringify([plexServer, count]);
-                    const cacheTTL = 30 * 60 * 1000; // 30 minutes
-                    const now = Date.now();
-
-                    // Check cache validity
-                    if (
-                        global.__filmCardsCache.key === cacheKey &&
-                        global.__filmCardsCache.data &&
-                        now - global.__filmCardsCache.ts < cacheTTL
-                    ) {
-                        const cacheAge = Math.round((now - global.__filmCardsCache.ts) / 1000);
+                    const known = filmCards.get(cacheKey);
+                    if (known && Date.now() - known.at < FILM_CARDS_FRESH_MS) {
+                        const cacheAge = Math.round((Date.now() - known.at) / 1000);
+                        const films = await known.films;
+                        if (!films.length) return next();
                         logger.info(
-                            `[Film Cards Mode] Returning ${global.__filmCardsCache.data.length} cached movies (age: ${cacheAge}s)`
+                            `[Film Cards Mode] Returning ${films.length} cached movies (age: ${cacheAge}s)`
                         );
                         res.set('X-Cache', 'HIT');
                         res.set('X-Cache-Age', `${cacheAge}s`);
-                        return res.json(global.__filmCardsCache.data);
+                        return res.json(films);
                     }
 
                     // Cache miss - fetch from Plex
@@ -1797,20 +1791,31 @@ module.exports = function createMediaRouter({
                         isDebug
                     );
 
-                    const movies = await plexSource.fetchMedia(movieLibraries, 'movie', count);
+                    // Screens that ask at the same time share one answer
+                    const entry = {
+                        at: Date.now(),
+                        films: plexSource.fetchMedia(movieLibraries, 'movie', count),
+                    };
+                    filmCards.delete(cacheKey);
+                    filmCards.set(cacheKey, entry);
+                    const [oldest] = filmCards.keys();
+                    if (filmCards.size > 5) filmCards.delete(oldest);
+
+                    let complete = false;
+                    let movies;
+                    try {
+                        movies = await entry.films;
+                        // A few titles without details are no reason to read everything again
+                        complete =
+                            movies.length > 0 && plexSource.fetchErrors.every(({ minor }) => minor);
+                    } finally {
+                        if (!complete && filmCards.get(cacheKey) === entry)
+                            filmCards.delete(cacheKey);
+                    }
                     // Plex is down, or nothing passes the filters
                     if (!movies.length) return next();
 
-                    logger.info(
-                        `[Film Cards Mode] Returning ${movies.length} movies (cached for 30min)`
-                    );
-
-                    // Update cache
-                    global.__filmCardsCache = {
-                        ts: now,
-                        data: movies,
-                        key: cacheKey,
-                    };
+                    logger.info(`[Film Cards Mode] Returning ${movies.length} movies`);
 
                     res.set('X-Cache', 'MISS');
                     return res.json(movies);

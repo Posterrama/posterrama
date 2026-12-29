@@ -7,10 +7,6 @@ const { processPlexItem } = require('../../lib/plex-helpers');
 const { validateGetMediaQuery, validateMediaKeyParam } = require('../../middleware/validate');
 const { compressionMiddleware } = require('../../middleware');
 
-afterEach(() => {
-    delete global.__filmCardsCache;
-});
-
 const pass = (req, res, next) => next();
 class HttpError extends Error {
     constructor(status, message) {
@@ -120,6 +116,63 @@ describe('/get-media', () => {
         const { body } = await request(app).get('/get-media').query({ filmCards: value });
         expect(body).toEqual([{ title: 'Another film' }]);
         films.mockRestore();
+    });
+
+    describe('film cards', () => {
+        const ask = (app, count = 1000) =>
+            request(app)
+                .get('/get-media')
+                .query({ filmCards: '1', count })
+                .then(({ body }) => body.map(({ title }) => title));
+        let films;
+        beforeEach(() => {
+            films = jest.spyOn(PlexSource.prototype, 'fetchMedia');
+        });
+        afterEach(() => films.mockRestore());
+        const answer = (titles, errors = []) =>
+            films.mockImplementationOnce(async function () {
+                this.fetchErrors = errors;
+                await new Promise(resolve => setTimeout(resolve, 20));
+                return titles.map(title => ({ title }));
+            });
+
+        test('screens that ask at the same time share one answer', async () => {
+            answer(['One']);
+            const app = createApp({ items: [film] });
+            const answers = await Promise.all([ask(app), ask(app), ask(app)]);
+            expect(answers).toEqual([['One'], ['One'], ['One']]);
+            expect(await ask(app)).toEqual(['One']);
+            expect(films).toHaveBeenCalledTimes(1);
+        });
+
+        test('screens that want another number do not push each other out', async () => {
+            answer(['One']);
+            answer(['One', 'Two']);
+            const app = createApp({ items: [film] });
+            for (let i = 0; i < 3; i++) {
+                expect(await ask(app, 10)).toEqual(['One']);
+                expect(await ask(app, 20)).toEqual(['One', 'Two']);
+            }
+            expect(films).toHaveBeenCalledTimes(2);
+        });
+
+        test('half an answer is not kept', async () => {
+            answer(['One'], [{ type: 'movie', message: 'Kids: down' }]);
+            answer(['One', 'Two'], [{ type: 'movie', message: 'One title', minor: true }]);
+            const app = createApp({ items: [film] });
+            expect(await ask(app)).toEqual(['One']);
+            expect(await ask(app)).toEqual(['One', 'Two']);
+            expect(await ask(app)).toEqual(['One', 'Two']);
+            expect(films).toHaveBeenCalledTimes(2);
+        });
+
+        test('Plex that is down is asked again', async () => {
+            answer([], [{ type: 'movie', message: 'down' }]);
+            answer(['One']);
+            const app = createApp({ items: [film] });
+            expect(await ask(app)).toEqual([film.title]);
+            expect(await ask(app)).toEqual(['One']);
+        });
     });
 });
 
