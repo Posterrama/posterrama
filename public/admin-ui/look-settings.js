@@ -102,7 +102,7 @@ export const MOMENTS = [
         id: 'newArrival',
         label: 'New in your library',
         def: 'New Arrival',
-        help: 'Added in the past week',
+        help: 'Added in the past two weeks',
     },
     {
         id: 'lateNight',
@@ -268,10 +268,9 @@ export const TOPICS = {
                 {
                     key: 'showMetadata',
                     label: 'Title and details',
-                    help: 'Year, length and genres next to the poster',
+                    help: 'Title, tagline, year, rating and age rating',
                     type: 'switch',
                     def: true,
-                    off: v => !v('showPoster'),
                 },
                 { key: 'showClearLogo', label: 'Logo of the film', type: 'switch', def: true },
                 {
@@ -615,12 +614,12 @@ export const TOPICS = {
         },
         {
             id: 'light',
-            title: 'Background light',
-            when: isWall,
+            title: 'Coloured light',
+            when: isTiled,
             fields: [
                 {
                     key: 'wallartMode.ambientGradient',
-                    label: 'Coloured light behind the posters',
+                    label: 'Coloured light over the posters',
                     type: 'switch',
                     def: true,
                 },
@@ -1236,7 +1235,7 @@ export const TOPICS = {
                     ['showDirector', 'Director', false],
                     ['showCast', 'Cast', false],
                     ['showPlot', 'Short plot', false],
-                    ['showStudioLogo', 'Logo of the studio', false],
+                    ['showStudioLogo', 'Studio', false],
                     ['specs.showResolution', 'Resolution', true],
                     ['specs.showAudio', 'Sound', true],
                     ['specs.showHDR', 'HDR', true],
@@ -1320,7 +1319,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.promotional.trailer.enabled',
                     label: 'Trailer',
-                    help: 'From YouTube, in place of the poster',
+                    help: 'From YouTube, over the lower part of the poster',
                     type: 'switch',
                     def: false,
                     needs: 'tmdb',
@@ -1581,7 +1580,7 @@ export const TOPICS = {
                         min: 1,
                         max: 10,
                         def: 3,
-                        show: v => `${v} pixels`,
+                        show: v => (v === 1 ? '1 pixel' : `${v} pixels`),
                     },
                     {
                         key: 'style',
