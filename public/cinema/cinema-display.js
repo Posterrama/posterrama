@@ -4795,7 +4795,7 @@
             if (priority === 'random') {
                 // Stay with the session on screen instead of picking again on every poll
                 const current = list.find(s => sessionIdOf(s) === lastSessionId);
-                return current || list[Math.floor(Math.random() * list.length)];
+                return current || list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
             }
             return list[0];
         }

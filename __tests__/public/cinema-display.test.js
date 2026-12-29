@@ -267,6 +267,20 @@ describe('several viewers', () => {
         expect(poster()).not.toBe(first);
     });
 
+    test('a film chosen at random stays until it ends', async () => {
+        sessions = [session(4), session(6)];
+        await start({
+            rotationIntervalMinutes: 0,
+            nowPlaying: { ...playing, priority: 'random' },
+        });
+        const first = poster();
+        expect([4, 6]).toContain(first);
+        expect(await comeBy(5)).toEqual([first]);
+        sessions = [session(first === 4 ? 6 : 4)];
+        await later(20000);
+        expect(poster()).toBe(first === 4 ? 6 : 4);
+    });
+
     test('two people with the same film do not keep the others away', async () => {
         sessions = [session(4), session(4, 50), session(6)];
         await start({ nowPlaying: playing });
