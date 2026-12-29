@@ -841,13 +841,21 @@ input[type='checkbox']:disabled {
     font-weight: 600;
 }
 
-.row > .input,
-.row > .select {
+.row > .input {
     flex: 0 1 220px;
+}
+
+.row > .select {
+    flex: 0 1 240px;
 }
 
 .row > .stepper {
     flex: none;
+}
+
+/* Room for the usual words, so that numbers below each other are in one line */
+.row > .unit {
+    min-width: 64px;
 }
 
 .field {
@@ -891,7 +899,7 @@ input[type='checkbox']:disabled {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
 }
 
 .swatches button {
@@ -935,7 +943,7 @@ input[type='checkbox']:disabled {
     align-items: center;
     gap: 7px;
     min-height: 40px;
-    padding: 0 14px;
+    padding: 4px 14px;
     border: 1px solid var(--line);
     border-radius: 20px;
     background: transparent;
@@ -1570,9 +1578,26 @@ dialog.sheet::backdrop {
         gap: 14px;
     }
 
-    .row > .select,
     .row > .input {
         flex: 0 1 48%;
+    }
+
+    /* On a line of its own, or the choice would be cut off */
+    .row:has(> .select) {
+        flex-wrap: wrap;
+        gap: 8px 14px;
+    }
+
+    .row > .select {
+        flex: 1 1 100%;
+    }
+
+    .row > .unit {
+        min-width: 58px;
+    }
+
+    .row > .unit:empty {
+        display: none;
     }
 
     .toasts {
