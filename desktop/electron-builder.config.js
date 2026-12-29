@@ -109,6 +109,8 @@ module.exports = {
             },
         }),
     },
+    // The usual maker of installers does not run on a Mac with Apple silicon. On Windows it does.
+    ...(process.platform === 'darwin' && { toolsets: { nsis: '1.2.1' } }),
     nsis: {
         // For this user only: no password of an administrator, and an update asks nothing
         oneClick: true,
