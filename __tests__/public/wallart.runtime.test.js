@@ -351,6 +351,68 @@ describe('wallart grid', () => {
     });
 });
 
+describe('order of the music wall', () => {
+    const albums = count => films(count, { type: 'music', artist: 'Artist' });
+    const wall = (media, layoutVariant = 'classic') => {
+        createPage({ media, wallartMode: { layoutVariant, musicMode: { enabled: true } } });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        return [...win.document.querySelectorAll('.wallart-poster-item')].map(
+            tile => tile.dataset.posterId
+        );
+    };
+
+    test('the covers follow the order of the server, then the rest of it, and start again', () => {
+        const media = albums(60);
+        const order = media.map(album => album.id);
+        const shown = wall(media);
+        expect(shown.length).toBeLessThan(50);
+        expect(shown).toEqual(order.slice(0, shown.length));
+
+        const next = [];
+        win.animatePosterChange = (_el, album) => next.push(album.id);
+        for (let i = 0; next.length < 200 && i < 2000; i++) jest.advanceTimersByTime(5000);
+        expect(next.slice(0, 60 - shown.length)).toEqual(order.slice(shown.length));
+        // All of them come round again, and not only the first few
+        expect(new Set(next.slice(60)).size).toBe(60);
+    });
+
+    test('the newest album gets the large cover', () => {
+        const [large] = wall(albums(60), 'heroGrid');
+        expect(large).toBe('f0');
+        expect(win.document.querySelector('[data-hero]').dataset.posterId).toBe('f0');
+    });
+
+    test('a refresh does not go back to the beginning, unless there is something new', () => {
+        const media = albums(200);
+        const shown = wall([...media]);
+        const next = [];
+        win.animatePosterChange = (_el, album) => next.push(album.id);
+        const more = count => {
+            next.length = 0;
+            while (next.length < count) jest.advanceTimersByTime(5000);
+        };
+        win.PosterramaWallart.updateMediaQueue([...media]);
+        more(1);
+        expect(next[0]).toBe(media[shown.length].id);
+
+        win.PosterramaWallart.updateMediaQueue([{ ...media[0], id: 'new' }, ...media]);
+        more(1);
+        expect(next[0]).toBe('new');
+    });
+
+    test('a small library is repeated without equal covers next to each other', () => {
+        const ids = wall(albums(16));
+        const { columns } = win.PosterramaWallart.calculateLayout('medium');
+        expect(ids.length).toBeGreaterThan(30);
+        ids.forEach((id, i) => {
+            if ((i + 1) % columns) expect(id).not.toBe(ids[i + 1]);
+            expect(id).not.toBe(ids[i + columns]);
+        });
+    });
+});
+
 describe('poster replacement', () => {
     function tile() {
         const el = win.document.createElement('div');

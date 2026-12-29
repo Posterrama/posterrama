@@ -196,6 +196,7 @@
             running: false,
             cells: [],
             cards: null,
+            nextAlbum: 0, // Place in the media list from where the music wall goes on
         };
 
         const prefersReducedMotion = () => {
@@ -547,6 +548,13 @@
             updateMediaQueue(items) {
                 if (!Array.isArray(items) || items.length === 0) return;
                 const queue = _state.mediaQueue;
+                // The music wall goes on where it was in the order, or starts again when there is
+                // something new at the beginning
+                const known = new Set(queue.map(posterId));
+                const last = posterId(queue[_state.nextAlbum - 1]);
+                _state.nextAlbum = known.has(posterId(items[0]))
+                    ? items.findIndex(item => posterId(item) === last) + 1
+                    : 0;
                 queue.length = 0;
                 items.forEach(item => queue.push(item));
                 window.mediaQueue = queue;
@@ -672,6 +680,7 @@
 
                     // Reset per-start one-shot signals (e.g., loader hide on first poster)
                     _state.__contentReadySignaled = false;
+                    _state.nextAlbum = 0;
 
                     window.debugLog &&
                         window.debugLog('WALLART_START_CALLED', {
@@ -2232,8 +2241,19 @@
 
                         if (pool.length === 0) pool = mediaQueue.slice();
 
-                        const idx = Math.floor(Math.random() * pool.length);
-                        const selected = pool[idx];
+                        let selected = pool[Math.floor(Math.random() * pool.length)];
+                        // Albums come in the order that was chosen in the settings: take the next
+                        // one, and start again after the last
+                        if (selected.type === 'music') {
+                            const choices = new Set(pool);
+                            const start = _state.nextAlbum % mediaQueue.length;
+                            const at = [...mediaQueue.keys()].find(i =>
+                                choices.has(mediaQueue[(start + i) % mediaQueue.length])
+                            );
+                            const place = (start + at) % mediaQueue.length;
+                            selected = mediaQueue[place];
+                            _state.nextAlbum = place + 1;
+                        }
                         const selId = selected?.id || selected?.title || selected?.posterUrl;
                         if (selId && usedPosters && typeof usedPosters.add === 'function') {
                             usedPosters.add(selId);
