@@ -65,6 +65,7 @@ async function start(cinema, more = {}) {
         let body = config;
         if (address.includes('/get-media')) body = media;
         else if (address.includes('plex/sessions')) body = { sessions };
+        else if (address.includes('/get-trailer')) body = { success: true, trailer: { key: 'a' } };
         return {
             ok: code ? hasCode : true,
             status: 200,
@@ -236,6 +237,32 @@ describe('changing posters', () => {
             seen.push(win.PosterramaCore.isOwnPosterShown());
         }
         expect(seen.filter(Boolean)).toHaveLength(2);
+    });
+
+    test.each([
+        // At 1 minute it is there, at 11 it has gone, at 16 a turn has passed
+        ['never', [true, false, true]],
+        ['30min', [true, false, false]],
+    ])('the trailer of the only title keeps its times, back: %s', async (reshow, expected) => {
+        media = [{ ...movies(1)[0], tmdbId: 7 }];
+        const trailer = { enabled: true, delay: 1, autohide: '10min', reshow };
+        const loading = start({ promotional: { trailer } });
+        win.YT = {
+            PlayerState: { ENDED: 0 },
+            Player: function (id, { events }) {
+                ['playVideo', 'pauseVideo', 'seekTo', 'destroy'].forEach(name => {
+                    this[name] = () => {};
+                });
+                global.setTimeout(() => events.onReady({ target: this }), 100);
+            },
+        };
+        await loading;
+        const seen = [];
+        for (const minutes of [1, 10, 5]) {
+            await later(minutes * MINUTE);
+            seen.push(win.document.querySelector('.cinema-trailer-overlay.visible') !== null);
+        }
+        expect(seen).toEqual(expected);
     });
 
     test('the effect goes away once the poster is there, for its own look', async () => {

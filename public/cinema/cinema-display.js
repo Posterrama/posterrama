@@ -4564,6 +4564,13 @@
         );
     }
 
+    // A trailer that has gone comes back at every turn, unless it has a time of its own for that.
+    // One that still plays goes on.
+    function bringTrailerBack(media) {
+        if (trailerReshowTimer || (trailerEl && !trailerHidden)) return;
+        createTrailerOverlay(mapMediaToCinemaFormat(media));
+    }
+
     function showNextPoster() {
         try {
             if (pinnedByConfig) {
@@ -4607,8 +4614,7 @@
             });
 
             if (isAlreadyShown(nextMedia)) {
-                // A trailer that has gone comes back at every turn
-                createTrailerOverlay(mapMediaToCinemaFormat(nextMedia));
+                bringTrailerBack(nextMedia);
                 return;
             }
 
@@ -4650,7 +4656,7 @@
             });
 
             if (isAlreadyShown(prevMedia)) {
-                createTrailerOverlay(mapMediaToCinemaFormat(prevMedia));
+                bringTrailerBack(prevMedia);
                 return;
             }
 
