@@ -867,6 +867,17 @@
         });
     }
 
+    let setupButtonGuard = null; // Puts the button back when the page takes it away
+
+    /** True when it was there */
+    function removeSetupButton() {
+        setupButtonGuard?.disconnect();
+        setupButtonGuard = null;
+        const btn = document.getElementById('pr-setup-btn');
+        btn?.remove();
+        return !!btn;
+    }
+
     // Add a subtle setup button to the runtime interface for skipped devices
     function addSetupButton() {
         // Only add if not already present
@@ -920,8 +931,7 @@
                 /* ignore localStorage errors */
             }
 
-            // Remove the button
-            btn.remove();
+            removeSetupButton();
 
             // Show setup overlay
             await showWelcomeOverlay();
@@ -950,7 +960,7 @@
         }, 1000);
 
         // Watch for the button being removed or hidden
-        const observer = new MutationObserver(() => {
+        setupButtonGuard = new MutationObserver(() => {
             if (!document.getElementById('pr-setup-btn') || !btn.parentElement) {
                 // Button was removed, add it back
                 if (document.body) {
@@ -958,7 +968,7 @@
                 }
             }
         });
-        observer.observe(document.body, { childList: true, subtree: false });
+        setupButtonGuard.observe(document.body, { childList: true, subtree: false });
     }
 
     // --- WebSocket live control with reliability (Q2 2026 optimization) ---
@@ -2943,11 +2953,13 @@
             try {
                 // Remove skip flag if set
                 localStorage.removeItem('posterrama-skip-device-setup');
-                // Remove setup button if present
-                const btn = document.getElementById('pr-setup-btn');
-                if (btn) btn.remove();
+                const hadButton = removeSetupButton();
                 // Show setup overlay
-                return showWelcomeOverlay();
+                return showWelcomeOverlay().then(done => {
+                    // Closed without connecting
+                    if (hadButton && !state.deviceId) addSetupButton();
+                    return done;
+                });
             } catch (_) {
                 // ignore showSetup errors
             }

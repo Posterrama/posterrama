@@ -2,11 +2,15 @@ const os = require('os');
 const process = require('process');
 const promClient = require('prom-client');
 
+// The last hour of a very busy home fits in this many times. Older ones make room.
+const MAX_HISTORY = 100000;
+const TRIM_INTERVAL_MS = 60000;
+
 class MetricsManager {
     constructor(startTime) {
         // Allow injection of startTime for deterministic tests; fallback to Date.now()
         this.startTime = typeof startTime === 'number' ? startTime : Date.now();
-        this.requestMetrics = new Map(); // endpoint -> { count, totalTime, errors, responses }
+        this.requestMetrics = new Map(); // endpoint -> { count, totalTime, errors }
         this.systemMetrics = {
             totalRequests: 0,
             totalErrors: 0,
@@ -14,6 +18,7 @@ class MetricsManager {
             errorHistory: [],
             cacheStats: { hits: 0, misses: 0 },
         };
+        this.lastTrim = 0;
         this.endpointStats = new Map();
         this.historicalData = [];
         this.config = {
@@ -102,14 +107,12 @@ class MetricsManager {
                 count: 0,
                 totalTime: 0,
                 errors: 0,
-                responses: [],
             });
         }
 
         const endpointData = this.requestMetrics.get(endpoint);
         endpointData.count++;
         endpointData.totalTime += responseTime;
-        endpointData.responses.push({ time: Date.now(), responseTime, statusCode, cached });
 
         if (isError) {
             endpointData.errors++;
@@ -139,8 +142,13 @@ class MetricsManager {
             this.systemMetrics.cacheStats.misses++;
         }
 
-        // Keep history manageable
-        this.trimHistory();
+        // Keep history manageable. Not at every request: it goes through the whole history.
+        if (
+            Date.now() - this.lastTrim >= TRIM_INTERVAL_MS ||
+            this.systemMetrics.responseTimeHistory.length > MAX_HISTORY * 1.1
+        ) {
+            this.trimHistory();
+        }
     }
 
     // Record cache events
@@ -777,21 +785,19 @@ class MetricsManager {
     trimHistory() {
         const maxAge = this.config.retentionPeriod;
         const cutoff = Date.now() - maxAge;
+        this.lastTrim = Date.now();
 
         // Trim response time history
-        this.systemMetrics.responseTimeHistory = this.systemMetrics.responseTimeHistory.filter(
-            r => r.timestamp > cutoff
-        );
+        const history = this.systemMetrics.responseTimeHistory
+            .filter(r => r.timestamp > cutoff)
+            .slice(-MAX_HISTORY);
+        this.systemMetrics.responseTimeHistory = history;
 
-        // Trim error history
+        // Trim error history, to the same period: the error rate compares the two
+        const oldest = history.length ? history[0].timestamp : 0;
         this.systemMetrics.errorHistory = this.systemMetrics.errorHistory.filter(
-            e => e.timestamp > cutoff
+            e => e.timestamp > cutoff && e.timestamp >= oldest
         );
-
-        // Trim endpoint response history
-        for (const [, data] of this.requestMetrics.entries()) {
-            data.responses = data.responses.filter(r => r.time > cutoff);
-        }
     }
 
     startMetricsCollection() {

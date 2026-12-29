@@ -125,6 +125,27 @@ async function ensureConfig() {
     }
 }
 
+/** Whether this screen shows games instead of films and series */
+function isGamesOnly() {
+    return (window.appConfig || window.__serverConfig)?.wallartMode?.gamesOnly === true;
+}
+
+/**
+ * Other titles as soon as games are turned on or off, not at the next refresh
+ */
+function followGamesOnly() {
+    let current = isGamesOnly();
+    window.addEventListener('settingsUpdated', async () => {
+        const wanted = isGamesOnly();
+        if (wanted === current) return;
+        current = wanted;
+        const items = await window.PosterramaCore.waitForServer(fetchMediaItems);
+        if (wanted !== current) return; // Changed again in the meantime
+        if (items.length) window.PosterramaScreensaver.updateMediaQueue(items);
+        else window.PosterramaCore.leaveWithoutMedia();
+    });
+}
+
 /**
  * Fetch the media list. Resolves to null when the server has no answer (yet).
  */
@@ -132,10 +153,6 @@ async function fetchMediaItems() {
     try {
         const count = 12; // fetch multiple items so screensaver can rotate
         const type = (window.appConfig && window.appConfig.type) || 'movies';
-
-        // Check if games mode is active in config
-        const wallartMode = window.__serverConfig?.wallartMode || {};
-        const isGamesOnly = wallartMode.gamesOnly === true;
 
         // Build absolute URL for better Safari/iOS compatibility
         const baseUrl = window.location.origin;
@@ -145,7 +162,7 @@ async function fetchMediaItems() {
         url += `&nocache=1&cb=${Date.now()}`;
 
         // Add appropriate parameter based on games mode
-        if (isGamesOnly) {
+        if (isGamesOnly()) {
             url += '&gamesOnly=true';
         } else {
             url += '&excludeGames=1';
@@ -285,9 +302,11 @@ export async function startScreensaver() {
 
         // Pick up library changes on displays that stay on for weeks
         if (window.PosterramaCore && window.PosterramaCore.startMediaRefresh) {
+            followGamesOnly();
             window.PosterramaCore.startMediaRefresh(async () => {
+                const games = isGamesOnly();
                 const items = await fetchMediaItems();
-                if (!items || !items.length) return false;
+                if (!items || !items.length || games !== isGamesOnly()) return false;
                 window.PosterramaScreensaver.updateMediaQueue(items);
                 return true;
             });

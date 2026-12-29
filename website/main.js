@@ -443,6 +443,14 @@ window.addEventListener('scroll', sweep, { passive: true });
 window.addEventListener('resize', sweep);
 sweep();
 
+/* Front Row: the clip plays while it is seen */
+
+const clip = $('.front-row video');
+new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting && !still.matches) clip.play().catch(() => {});
+    else clip.pause();
+}).observe(clip);
+
 /* Clock on the screensaver, and the copy buttons */
 
 const time = $('time', onSleep);

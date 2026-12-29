@@ -182,7 +182,7 @@ POST /api/devices/register [limit 10/60000]
 POST /api/devices/check
 POST /api/devices/heartbeat
 GET /api/devices/bypass-check
-POST /api/devices/pair [limit 10/60000]
+POST /api/devices/pair [limit 10/60000] [limit 30/60000]
 POST /api/devices/:id/pairing-code [AdminAuth]
 GET /api/devices/pairing-codes/active [AdminAuth]
 GET /api/devices/ [AdminAuthDevices]

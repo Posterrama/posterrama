@@ -286,21 +286,127 @@ describe('a mistake in the extras', () => {
         });
     });
 
-    test('that takes Posterrama down twice keeps this version off, until there is another', () => {
-        turnedOn().stop();
-        // Posterrama is gone at once each time: nobody takes the mark away
+    describe('that takes Posterrama down', () => {
+        const HOUR = 60 * 60 * 1000;
+        let now, booted;
+        // Posterrama is gone at once each time: nobody says that it ended well
         const start = () => {
             const frontRow = make();
             frontRow.begin();
             return frontRow;
         };
-        expect(start().status().state).toBe('on');
-        expect(start().status().state).toBe('on');
-        const third = start();
-        expect(third.status()).toMatchObject({ state: 'off' });
-        expect(third.status().problem).toMatch(/stopped twice/);
-        third.setPackage(makePackage(keys.pack, { version: '1.0.1' }));
-        expect(third.status().state).toBe('on');
+        beforeEach(() => {
+            now = Date.now();
+            booted = now - 100 * HOUR;
+            jest.spyOn(Date, 'now').mockImplementation(() => now);
+            jest.spyOn(os, 'uptime').mockImplementation(() => (now - booted) / 1000);
+            turnedOn().stop();
+        });
+        afterEach(() => jest.restoreAllMocks());
+
+        test('three times keeps this version off, until there is another', () => {
+            // Not only at once: also after twenty minutes each time it would go on for ever
+            for (let i = 0; i < 3; i++) {
+                expect(start().status().state).toBe('on');
+                now += 19 * 60 * 1000;
+            }
+            const last = start();
+            expect(last.status()).toMatchObject({ state: 'off' });
+            expect(last.status().problem).toMatch(/three times/);
+            last.setPackage(makePackage(keys.pack, { version: '1.0.1' }));
+            expect(last.status().state).toBe('on');
+        });
+
+        test('long ago does not count any more', () => {
+            for (let i = 0; i < 3; i++) start();
+            expect(start().status().state).toBe('off');
+            now += HOUR + 1;
+            expect(start().status().state).toBe('on');
+        });
+
+        test('does not count when the power went off', () => {
+            for (let i = 0; i < 5; i++) {
+                now += 60000;
+                booted = now - 30000;
+                expect(start().status().state).toBe('on');
+            }
+        });
+
+        test('does not count when Posterrama itself stopped, as with a port that is taken', () => {
+            for (let i = 0; i < 5; i++) {
+                const frontRow = start();
+                expect(frontRow.status().state).toBe('on');
+                frontRow.leaving();
+            }
+        });
+
+        test('does count when an error came first that nobody knows', () => {
+            for (let i = 0; i < 3; i++) {
+                const frontRow = start();
+                expect(frontRow.blame(new Error('from somewhere'))).toBe(false);
+                frontRow.leaving();
+            }
+            expect(start().status().state).toBe('off');
+        });
+
+        test('goes back to the version before it, also after another restart', () => {
+            const frontRow = start();
+            frontRow.setPackage(makePackage(keys.pack, { version: '1.1.0' }));
+            // That one was the first
+            for (let i = 0; i < 2; i++) expect(start().status().version).toBe('1.1.0');
+            const back = start();
+            expect(back.status()).toEqual(
+                expect.objectContaining({
+                    state: 'on',
+                    version: '1.0.0',
+                    problem: 'Version 1.1.0 did not work on your server, so version 1.0.0 stays on',
+                })
+            );
+            back.stop();
+            expect(start().status().version).toBe('1.0.0');
+        });
+    });
+
+    test('that comes late or twice never takes Posterrama down', async () => {
+        const server = `exports.start = (host, { version }) => host.routes.screens.get('/error',
+            (req, res) => res.json({ message: 'late', stack: new Error('late').stack }));`;
+        const frontRow = turnedOn(server);
+        const { body: error } = await serve(frontRow).get('/api/front-row/error');
+        // From the version before this one: this one stays on
+        frontRow.setPackage(makePackage(keys.pack, { version: '1.1.0' }));
+        expect(frontRow.blame(error)).toBe(true);
+        expect(frontRow.status()).toMatchObject({ state: 'on', version: '1.1.0' });
+        frontRow.removeLicence();
+        expect(frontRow.blame(error)).toBe(true);
+    });
+
+    test('in the cause of an error only, as with fetch(), is known too', async () => {
+        const frontRow = turnedOn(`exports.start = host => host.routes.screens.get('/error',
+            (req, res) => res.json({ message: 'x', stack: 'x', cause: { stack: new Error('y').stack } }));`);
+        const { body: error } = await serve(frontRow).get('/api/front-row/error');
+        expect(frontRow.blame(error)).toBe(true);
+        expect(frontRow.status().state).toBe('off');
+    });
+
+    test('in a new version puts the one of before back at once', async () => {
+        const frontRow = turnedOn();
+        const server = `exports.start = host => host.routes.screens.get('/error',
+            (req, res) => res.json({ message: 'oops', stack: new Error('oops').stack }));`;
+        frontRow.setPackage(makePackage(keys.pack, { server, version: '1.1.0' }));
+        const { body: error } = await serve(frontRow).get('/api/front-row/error');
+        expect(frontRow.blame(error)).toBe(true);
+        expect(frontRow.status()).toMatchObject({ state: 'on', version: '1.0.0' });
+        expect(frontRow.status().problem).toMatch(/^Version 1.1.0 did not work/);
+        await serve(frontRow).get('/api/front-row/now').expect({ version: '1.0.0' });
+    });
+
+    test('that says "no such file" is a mistake, and not a file that has yet to come', () => {
+        const frontRow = make();
+        frontRow.setLicence({ licence, ...BUYER });
+        const server = `exports.start = () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); };`;
+        expect(() => frontRow.setPackage(makePackage(keys.pack, { server }))).toThrow(
+            'Front Row could not start'
+        );
     });
 
     test('ordinary restarts are not counted', () => {
@@ -312,6 +418,70 @@ describe('a mistake in the extras', () => {
             frontRow.stop();
             expect(fs.existsSync(mark())).toBe(false);
         }
+    });
+});
+
+describe('a disk that does not work', () => {
+    /** Writing here fails, as on a full disk; half of it may be there */
+    const full = part => {
+        const write = fs.writeFileSync;
+        jest.spyOn(fs, 'writeFileSync').mockImplementation((name, ...more) => {
+            if (!String(name).includes(part)) return write(name, ...more);
+            write(name, 'half');
+            throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+        });
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    test('the extras start, also when it cannot be written down that they do', () => {
+        turnedOn().stop();
+        full('front-row.starting');
+        const frontRow = make();
+        frontRow.begin();
+        expect(frontRow.status()).toMatchObject({ state: 'on', version: '1.0.0' });
+    });
+
+    test('a newer version that cannot be saved does not run either, and it says why', () => {
+        const frontRow = turnedOn();
+        const before = fs.readFileSync(file());
+        full('.prpack');
+        expect(() => frontRow.setPackage(makePackage(keys.pack, { version: '1.1.0' }))).toThrow(
+            /could not be saved on your server. Look whether its disk is full/
+        );
+        expect(frontRow.status()).toMatchObject({ state: 'on', version: '1.0.0' });
+        expect(fs.readFileSync(file())).toEqual(before);
+        expect(fs.existsSync(`${file()}.tmp`)).toBe(false);
+    });
+
+    test('a damaged file gives way to the version of before', () => {
+        const frontRow = turnedOn();
+        frontRow.setPackage(makePackage(keys.pack, { version: '1.1.0' }));
+        frontRow.stop();
+        fs.truncateSync(file(), 200);
+        const later = make();
+        later.begin();
+        expect(later.status()).toMatchObject({ state: 'on', version: '1.0.0' });
+    });
+
+    test('settings that nobody can read are kept, and it says so without a detail of the buyer', () => {
+        turnedOn().stop();
+        const settings = path.join(dir, 'front-row.json');
+        const damaged = fs
+            .readFileSync(settings, 'utf8')
+            .replace(`"${BUYER.mail}"`, `${BUYER.mail}"`);
+        fs.writeFileSync(settings, damaged);
+        const frontRow = make();
+        frontRow.begin();
+        expect(frontRow.status()).toMatchObject({
+            state: 'none',
+            problem: expect.stringMatching(/^Your licence and settings could not be read/),
+        });
+        expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(/robin/i);
+        frontRow.setLicence({ licence, ...BUYER });
+        expect(frontRow.status()).toMatchObject({ state: 'on' });
+        expect(frontRow.status().problem).toBeUndefined();
+        const kept = fs.readdirSync(dir).find(name => /^front-row\.json\.damaged-\d+$/.test(name));
+        expect(fs.readFileSync(path.join(dir, kept), 'utf8')).toBe(damaged);
     });
 });
 

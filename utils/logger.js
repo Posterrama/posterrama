@@ -2,6 +2,7 @@ const winston = require('winston');
 const { logTime } = require('./logTime');
 const Transport = require('winston-transport');
 const { EventEmitter } = require('events');
+const { types } = require('util');
 const path = require('path');
 const { DATA_DIR } = require('../config/paths');
 const fs = require('fs');
@@ -13,6 +14,7 @@ const events = new EventEmitter();
 
 // Logs directory path
 const logsDir = path.join(DATA_DIR, 'logs');
+const ERROR_LOG = 'error.log';
 
 let logsDirReadyPromise = null;
 function ensureLogsDirReady() {
@@ -39,7 +41,7 @@ function addFileTransports(inst) {
 
     inst.add(
         new winston.transports.File({
-            filename: path.join(logsDir, 'error.log'),
+            filename: path.join(logsDir, ERROR_LOG),
             level: 'error',
             maxsize: 5242880,
             maxFiles: 5,
@@ -73,29 +75,82 @@ function scheduleDiskLogging(inst) {
 }
 
 // Redaction patterns (case-insensitive) for sensitive tokens/keys
+const HIDDEN = '***REDACTED***';
 const REDACTION_PATTERNS = [
-    /X-Plex-Token=([A-Za-z0-9]+)/gi,
-    /X_PLEX_TOKEN=([A-Za-z0-9]+)/gi,
-    /PLEX_TOKEN=([A-Za-z0-9]+)/gi,
-    /JELLYFIN_API_KEY=([A-Za-z0-9]+)/gi,
-    /Authorization:\s*Bearer\s+([A-Za-z0-9._-]+)/gi,
+    /((?:X[-_]Plex[-_]Token|PLEX_TOKEN|JELLYFIN_API_KEY|api_?key)=)[^&\s"'<>,;]+/gi,
+    /(Authorization:\s*Bearer\s+)[^\s"'<>,;]+/gi,
 ];
+// Names of details that hold a secret, such as X-Plex-Token, apiKey and passwordHash
+const SECRET_NAME = /(token|authorization|api[-_]?key|password|password[-_]?hash|secret|cookie)$/i;
+// What an HTTP client adds to an error: the whole request with its keys, and the connection
+const HTTP_ERROR_DETAILS = ['config', 'request', 'response'];
 
 function redact(str) {
     if (typeof str !== 'string') return str;
     let out = str;
     for (const re of REDACTION_PATTERNS) {
-        out = out.replace(re, (match, p1) => match.replace(p1, '***REDACTED***'));
+        out = out.replace(re, `$1${HIDDEN}`);
     }
     return out;
 }
 
+const isPlainObject = value => {
+    const parent = Object.getPrototypeOf(value);
+    return parent === null || Object.getPrototypeOf(parent) === null;
+};
+const isError = value => value instanceof Error || types.isNativeError(value);
+
+/**
+ * A copy of the details of a log line without secrets, also in objects within objects. The original
+ * belongs to the caller and stays as it is.
+ * @param {any} value
+ * @param {Map<object, any>} [done] - Copies so far, for objects that refer to each other
+ */
+function withoutSecrets(value, done = new Map()) {
+    if (typeof value === 'string') return redact(value);
+    if (typeof value !== 'object' || value === null || ArrayBuffer.isView(value)) return value;
+    if (done.has(value)) return done.get(value);
+    done.set(value, '[Circular]');
+
+    let copy = value;
+    if (Array.isArray(value)) {
+        copy = value.map(item => withoutSecrets(item, done));
+    } else if (isError(value)) {
+        copy = { message: redact(value.message), ...cleanDetails(value, HTTP_ERROR_DETAILS, done) };
+    } else if (typeof value.toJSON === 'function') {
+        // Written like this anyway, such as a date, an address or the headers of a request
+        try {
+            copy = withoutSecrets(value.toJSON(), done);
+        } catch (_) {
+            // A log line must never stop what it is about
+            copy = '[Unserializable Object]';
+        }
+    } else if (isPlainObject(value)) {
+        copy = cleanDetails(value, [], done);
+    }
+    done.set(value, copy);
+    return copy;
+}
+
+function cleanDetails(source, leaveOut, done) {
+    const copy = {};
+    for (const [name, value] of Object.entries(source)) {
+        if (leaveOut.includes(name)) continue;
+        const secret = typeof value === 'string' && value !== '' && SECRET_NAME.test(name);
+        copy[name] = secret ? HIDDEN : withoutSecrets(value, done);
+    }
+    return copy;
+}
+
 // Format messages to handle objects and arrays + redact sensitive substrings
-const formatMessage = winston.format(info => {
+const formatMessage = winston.format(given => {
+    // An error that is logged on its own is the line itself, and belongs to the caller too
+    const { message, stack } = given;
+    const info = { ...given, message, ...(isError(given) && { stack }) };
     if (typeof info.message === 'object' && info.message !== null) {
         try {
             info.message = JSON.stringify(
-                info.message,
+                withoutSecrets(info.message),
                 (key, value) => {
                     if (key === '_raw' && value) return '[Raw Data Hidden]';
                     return value;
@@ -109,11 +164,10 @@ const formatMessage = winston.format(info => {
     if (typeof info.message === 'string') {
         info.message = redact(info.message);
     }
-    // Redact top-level string props commonly used for logging tokens
-    for (const k of Object.keys(info)) {
-        if (typeof info[k] === 'string') info[k] = redact(info[k]);
-    }
-    return info;
+    // winston spreads an error that is logged over the line itself
+    if (isError(given) || isError(/** @type {any} */ (given)[Symbol.for('splat')]?.[0]))
+        for (const name of HTTP_ERROR_DETAILS) delete info[name];
+    return Object.assign(info, cleanDetails(info, [], new Map()));
 });
 
 function buildBaseFormat() {
@@ -203,6 +257,7 @@ function buildTransports(inst, { forTest = false } = {}) {
  *   __diskLoggingScheduled?: boolean,
  *   shouldExcludeFromAdmin?: (message: string) => boolean,
  *   getRecentLogs?: (level?: string | null, limit?: number, offset?: number, testOnly?: boolean) => LogEntry[],
+ *   setLevel?: (level: string) => void,
  *   updateLogLevelFromDebug?: () => void
  * }} ExtendedLogger
  */
@@ -399,6 +454,14 @@ baseLogger.getRecentLogs = (level = null, limit = 500, offset = 0, testOnly = fa
 };
 baseLogger._computeRecentLogs = computeRecentLogs;
 
+/** Change what is written from now on, everywhere except in error.log: that is only for errors */
+logger.setLevel = level => {
+    logger.level = level;
+    logger.transports.forEach(transport => {
+        if (/** @type {any} */ (transport).filename !== ERROR_LOG) transport.level = level;
+    });
+};
+
 // The level of LOG_LEVEL, unless DEBUG is on. A typing error in it must not silence the log.
 baseLogger.updateLogLevelFromDebug = () => {
     const isDebugEnabled = process.env.DEBUG === 'true';
@@ -409,12 +472,7 @@ baseLogger.updateLogLevelFromDebug = () => {
     const previousLevel = logger.level;
 
     if (previousLevel !== newLevel) {
-        logger.level = newLevel;
-
-        // Update all transports
-        logger.transports.forEach(transport => {
-            transport.level = newLevel;
-        });
+        logger.setLevel(newLevel);
 
         logger.info('🔧 Log level updated via DEBUG or LOG_LEVEL', {
             previousLevel,

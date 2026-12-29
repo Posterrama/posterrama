@@ -158,7 +158,9 @@ export async function frontRow(box, app) {
                                 next.problem
                                     ? `${next.problem}.`
                                     : next.version === now.version
-                                      ? 'You have the newest version'
+                                      ? now.licence.updatesUntil
+                                          ? 'You have the newest version that belongs to your licence'
+                                          : 'You have the newest version'
                                       : `Version ${next.version} is here`,
                                 next.problem ? { kind: 'warn', time: 7000 } : {}
                             )
@@ -169,7 +171,7 @@ export async function frontRow(box, app) {
                 !now.fetches &&
                 ui.row(
                     'Newer file',
-                    'If you received one by hand',
+                    now.problem ? `${now.problem}.` : 'If you received one by hand',
                     fileButton('Choose file', { icon: 'upload' })
                 )
         );

@@ -781,6 +781,18 @@ const devicePairClaimLimiter = createRateLimiter(
     10,
     'Too many pairing attempts from this IP, please try again later.'
 );
+// Second line of defence that ignores X-Forwarded-For, which anybody at home can make up: counts wrong
+// codes per network connection. All screens behind one proxy share it, so it is wide and soon over.
+const failedPairLimiter = createRateLimiter(
+    60 * 1000,
+    30,
+    'Too many wrong pairing codes, please try again in a minute.',
+    {
+        skipSuccessfulRequests: true,
+        standardHeaders: false,
+        keyGenerator: req => String(req.socket?.remoteAddress || 'unknown'),
+    }
+);
 
 const createDevicesRouter = require('./routes/devices');
 app.use(
@@ -793,7 +805,7 @@ app.use(
         testSessionShim,
         deviceBypassMiddleware,
         deviceRegisterLimiter,
-        devicePairClaimLimiter,
+        devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
         asyncHandler,
         ApiError,
         logger,

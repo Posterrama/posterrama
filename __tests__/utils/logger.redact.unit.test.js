@@ -21,6 +21,19 @@ describe('logger.redact (pure function)', () => {
         expect(out).toMatch(/X-Plex-Token=\*\*\*REDACTED\*\*\*/i);
     });
 
+    test.each(['X-Plex-Token', 'PLEX_TOKEN', 'JELLYFIN_API_KEY', 'api_key', 'ApiKey'])(
+        'hides the whole value of %s, also with - and _ in it',
+        name => {
+            expect(redact(`GET /a?${name}=abc-DEF_123&b=1 failed`)).toBe(
+                `GET /a?${name}=***REDACTED***&b=1 failed`
+            );
+        }
+    );
+
+    test('a value that is also in the name', () => {
+        expect(redact('X-Plex-Token=X')).toBe('X-Plex-Token=***REDACTED***');
+    });
+
     test('redacts X_PLEX_TOKEN env style', () => {
         const input = 'Using X_PLEX_TOKEN=PLEXSECRETTOKEN for auth';
         const out = redact(input);

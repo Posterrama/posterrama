@@ -9,8 +9,10 @@ const { requestLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
 const fs = require('fs').promises;
 const path = require('path');
+const { pipeline } = require('stream');
 const { DATA_DIR } = require('../config/paths');
 const logger = require('../utils/logger');
+const { isOutdatedLogin } = require('../middleware/password-session');
 
 const MAX_LOGS_LIMIT = 1000;
 
@@ -234,7 +236,16 @@ router.get('/logs/stream', (req, res) => {
         TRACE: 5,
     };
 
+    // The login was checked when the stream was opened; changing the password has to end it too
+    const endWhenLoggedOut = () => {
+        if (!isOutdatedLogin(/** @type {any} */ (req).session?.user)) return false;
+        stop();
+        res.end();
+        return true;
+    };
+
     const onLog = entry => {
+        if (endWhenLoggedOut()) return;
         try {
             // Apply level filter if specified
             if (level) {
@@ -265,6 +276,7 @@ router.get('/logs/stream', (req, res) => {
 
     // Send heartbeat every 30 seconds to keep connection alive
     const heartbeatInterval = setInterval(() => {
+        if (endWhenLoggedOut()) return;
         try {
             res.write('data: {"type":"heartbeat"}\n\n');
         } catch (error) {
@@ -272,10 +284,14 @@ router.get('/logs/stream', (req, res) => {
         }
     }, 30000);
 
-    // Cleanup on client disconnect
-    req.on('close', () => {
+    function stop() {
         logEvents.removeListener('log', onLog);
         clearInterval(heartbeatInterval);
+    }
+
+    // Cleanup on client disconnect
+    req.on('close', () => {
+        stop();
         res.end();
     });
 });
@@ -373,7 +389,7 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
             // Security check: ensure path is within logs directory
             const realPath = await fs.realpath(filePath).catch(() => null);
             const realLogsDir = await fs.realpath(logsDir);
-            if (!realPath || !realPath.startsWith(realLogsDir)) {
+            if (!realPath || !realPath.startsWith(realLogsDir + path.sep)) {
                 return res.status(403).json({
                     success: false,
                     error: 'Access denied',
@@ -389,11 +405,12 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                 });
             }
 
-            // Stream file to client
+            // Stream file to client. Opened first, so that a file that cannot be read gives an error
+            // to the browser; an error in the stream itself only ends the download.
+            const file = await fs.open(realPath);
+            res.attachment(path.basename(filename));
             res.setHeader('Content-Type', 'text/plain');
-            res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-            const fileStream = require('fs').createReadStream(filePath);
-            fileStream.pipe(res);
+            pipeline(file.createReadStream(), res, () => {});
         } else {
             // Export current memory logs
             const logs = logger.getRecentLogs(null, 1000, 0, false);

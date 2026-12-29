@@ -12,6 +12,7 @@ const { normalizeCinematicTransitions } = require('../utils/cinema-transition-co
 const { filmNight } = require('../lib/film-night-runner');
 const { ownPostersForScreen } = require('../utils/own-posters');
 const { chosenPlayers, playerServers } = require('../lib/players');
+const { version } = require('../package.json');
 
 /**
  * @typedef {Object} ConfigRequestExtensions
@@ -726,6 +727,7 @@ module.exports = function createConfigPublicRouter({
             // Build final payload and ensure it's safe to stringify
             const finalPayload = {
                 ...merged,
+                version, // A screen with the scripts of another version loads its page again
                 _debug: isDebug
                     ? {
                           isMobile,

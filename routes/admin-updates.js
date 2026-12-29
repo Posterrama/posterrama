@@ -22,6 +22,9 @@ const fsp = fs.promises;
  */
 module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandler, isDebug }) {
     const router = express.Router();
+    // From the request until the updater has ended. It only reports its status after a moment, and a
+    // second updater in that time would work in the same folders.
+    let updaterStarted = false;
 
     /**
      * @swagger
@@ -388,8 +391,14 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                 if (autoUpdater.refusal)
                     return res.status(409).json({ error: autoUpdater.refusal });
 
+                if (updaterStarted) {
+                    return res.status(400).json({ error: 'Update already in progress' });
+                }
+                updaterStarted = true;
+
                 // The update runs in another process, so ask the status it reports
                 if ((await autoUpdater.readStatus()).isUpdating) {
+                    updaterStarted = false;
                     return res.status(400).json({ error: 'Update already in progress' });
                 }
 
@@ -421,6 +430,11 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         detached: true,
                         stdio: 'ignore',
                     });
+                    child.once('exit', () => (updaterStarted = false));
+                    child.once('error', error => {
+                        updaterStarted = false;
+                        logger.error('The updater process did not start', { error: error.message });
+                    });
                     child.unref();
                     logger.info('Updater process started via detached spawn', {
                         runner,
@@ -430,6 +444,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         deferStop: underPM2,
                     });
                 } catch (spawnError) {
+                    updaterStarted = false;
                     logger.error('Failed to start updater process (detached spawn)', {
                         error: spawnError.message,
                     });
@@ -443,6 +458,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     updateId: Date.now().toString(),
                 });
             } catch (error) {
+                updaterStarted = false;
                 logger.error('Failed to start update process', { error: error.message });
                 res.status(500).json({ error: 'Failed to start update process' });
             }
@@ -550,7 +566,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     return res.status(409).json({ error: autoUpdater.refusal });
 
                 // The update runs in another process, so ask the status it reports
-                if ((await autoUpdater.readStatus()).isUpdating) {
+                if (updaterStarted || (await autoUpdater.readStatus()).isUpdating) {
                     return res
                         .status(400)
                         .json({ error: 'Cannot rollback while update is in progress' });

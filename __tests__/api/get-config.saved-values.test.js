@@ -54,6 +54,8 @@ test('/get-config returns the saved value of every simple setting, not its defau
         const { body } = await request(app).get('/get-config').expect(200);
         const received = Object.fromEntries(Object.keys(saved).map(key => [key, body[key]]));
         expect(received).toEqual(saved);
+        // So that a screen notices an update of the server
+        expect(body.version).toBe(require('../../package.json').version);
     } finally {
         config.config = before;
         config.syncBackingFields();
