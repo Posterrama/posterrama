@@ -478,6 +478,7 @@ export const TOPICS = {
                     key: 'wallartMode.layoutSettings.filmCards.groupBy',
                     label: 'A card for every',
                     type: 'select',
+                    tall: true,
                     options: [
                         ['director', 'Director'],
                         ['genre', 'Genre'],
