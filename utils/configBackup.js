@@ -33,8 +33,7 @@ async function ensureDir(dir) {
     }
 }
 
-function nowId() {
-    const d = new Date();
+function nowId(d = new Date()) {
     const pad = n => String(n).padStart(2, '0');
     const id = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
     return id;
@@ -214,6 +213,33 @@ async function assertUsableConfig(file) {
     }
 }
 
+// The safety copy that was made last. The admin puts a backup back file by file, and what those
+// files replace belongs together in one folder.
+let lastSafety = { dir: '', backupId: '', at: 0 };
+
+/** Folder for a safety copy of a file. Never one that holds that file already. */
+async function safetyCopyDir(backupId, fileName) {
+    const now = Date.now();
+    const sameAction =
+        lastSafety.backupId === String(backupId) && Math.abs(now - lastSafety.at) < 60 * 1000;
+    if (
+        sameAction &&
+        (await statIfExists(lastSafety.dir)) &&
+        !(await statIfExists(path.join(lastSafety.dir, fileName)))
+    ) {
+        return lastSafety.dir;
+    }
+    let dir;
+    let at = now;
+    do {
+        dir = path.join(BACKUP_DIR, `${nowId(new Date(at))}-pre-restore`);
+        at += 1000;
+    } while (await statIfExists(dir));
+    await ensureDir(dir);
+    lastSafety = { dir, backupId: String(backupId), at: now };
+    return dir;
+}
+
 async function restoreFile(backupId, fileName, auditContext) {
     const lock = { 'config.json': fileLocks.configFile, '.env': fileLocks.envFile }[fileName];
     const restore = () => restoreFileNow(backupId, fileName, auditContext);
@@ -234,9 +260,8 @@ async function restoreFileNow(backupId, fileName, auditContext) {
     // Make an implicit safety copy of current file if exists
     const curSt = await statIfExists(dst);
     if (curSt && curSt.isFile()) {
-        const safedir = path.join(BACKUP_DIR, `${backupId}-pre-restore`);
-        await ensureDir(safedir);
         try {
+            const safedir = await safetyCopyDir(backupId, fileName);
             await fsp.copyFile(dst, path.join(safedir, fileName));
             await restrictFile(path.join(safedir, fileName));
         } catch (_) {

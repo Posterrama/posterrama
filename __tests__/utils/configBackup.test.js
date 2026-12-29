@@ -76,14 +76,67 @@ describe('configBackup utilities', () => {
         expect(await fs.readFile(profilesPath, 'utf8')).toBe(original);
 
         // The overwritten version is kept as a safety copy
-        const safetyCopy = path.join(
-            root,
-            'backups',
-            'config',
-            `${meta.id}-pre-restore`,
-            'profiles.json'
+        const folder = path.join(root, 'backups', 'config');
+        const [safetyCopy] = (await fs.readdir(folder)).filter(id => id.endsWith('-pre-restore'));
+        expect(await fs.readFile(path.join(folder, safetyCopy, 'profiles.json'), 'utf8')).toBe(
+            changed
         );
-        expect(await fs.readFile(safetyCopy, 'utf8')).toBe(changed);
+    });
+
+    describe('safety copies of what a backup replaces', () => {
+        const OLD = '20240301-120000';
+        const folder = () => path.join(root, 'backups', 'config');
+        const safetyCopies = async () =>
+            (await fs.readdir(folder())).filter(id => id.endsWith('-pre-restore')).sort();
+        const setTo = value =>
+            fs.writeFile(path.join(root, 'devices.json'), JSON.stringify({ value }));
+        const valueIn = async id =>
+            JSON.parse(await fs.readFile(path.join(folder(), id, 'devices.json'), 'utf8')).value;
+
+        beforeEach(async () => {
+            await fs.mkdir(path.join(folder(), OLD), { recursive: true });
+            await fs.writeFile(path.join(folder(), OLD, 'devices.json'), '{"value":1}');
+            await fs.writeFile(path.join(folder(), OLD, 'profiles.json'), '[]');
+            await fs.writeFile(path.join(root, 'profiles.json'), '[]');
+        });
+
+        test('putting back the same backup twice keeps both', async () => {
+            const { restoreFile } = require('../../utils/configBackup');
+            await setTo(33);
+            await restoreFile(OLD, 'devices.json');
+            await setTo(44);
+            await restoreFile(OLD, 'devices.json');
+
+            const kept = await Promise.all((await safetyCopies()).map(valueIn));
+            expect(kept).toEqual([33, 44]);
+        });
+
+        test('the files of one backup that are put back together share a folder', async () => {
+            const { restoreFile } = require('../../utils/configBackup');
+            await restoreFile(OLD, 'devices.json');
+            await restoreFile(OLD, 'profiles.json');
+
+            const [only, ...others] = await safetyCopies();
+            expect(others).toEqual([]);
+            expect((await fs.readdir(path.join(folder(), only))).sort()).toEqual([
+                'devices.json',
+                'profiles.json',
+            ]);
+        });
+
+        test('a fresh one of an old backup counts as recent when old backups are removed', async () => {
+            const { restoreFile, cleanupOldBackups } = require('../../utils/configBackup');
+            for (const id of ['20250101-000000', '20250201-000000']) {
+                await fs.mkdir(path.join(folder(), id));
+                await fs.writeFile(path.join(folder(), id, 'devices.json'), '{}');
+            }
+            await setTo(55);
+            await restoreFile(OLD, 'devices.json');
+            await cleanupOldBackups(2);
+
+            const [kept] = await safetyCopies();
+            expect(await valueIn(kept)).toBe(55);
+        });
     });
 
     test('device-presets.json from an older backup can still be listed and restored', async () => {
