@@ -272,7 +272,10 @@ POST /api/admin/api-key/generate [IsAuthenticated]
 POST /api/admin/api-key/revoke [IsAuthenticated]
 GET /api/plex/sessions [requestLimiter]
 GET /api/jellyfin/sessions [requestLimiter]
+GET /api/players/sessions [requestLimiter]
 GET /api/plex/users [IsAuthenticated]
+GET /api/players [IsAuthenticated]
+POST /api/admin/test-player [IsAuthenticated]
 GET /admin/debug [IsAuthenticated]
 GET /api/admin/events
 -- notFoundHandler
