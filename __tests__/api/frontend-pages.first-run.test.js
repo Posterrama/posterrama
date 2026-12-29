@@ -78,6 +78,15 @@ describe('the files of a display page', () => {
     const { getAssetVersions, refreshAssetVersions } = require('../../lib/init');
     const root = path.join(__dirname, '../..');
 
+    test.each(SCREENS)('%s/ goes on to the address without the slash', async page => {
+        const answer = await open({ admin: true }).get(`${page}/?preview=1&a=b`);
+        expect(answer.status).toBe(302);
+        // Relative, so also right behind a proxy that puts a folder before it
+        const to = from => new URL(answer.headers.location, `http://attic.test${from}/`).href;
+        expect(to(page)).toBe(`http://attic.test${page}?preview=1&a=b`);
+        expect(to(`/wall${page}`)).toBe(`http://attic.test/wall${page}?preview=1&a=b`);
+    });
+
     test.each(SCREENS)('%s asks for a changed file under another address', async page => {
         await refreshAssetVersions(root);
         const before = getAssetVersions(root);
