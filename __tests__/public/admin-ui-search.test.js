@@ -4,7 +4,7 @@
  */
 const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admin-page');
 
-let search, system, api, view;
+let search, system, api, ui, view;
 const app = {
     title() {},
     badge() {},
@@ -38,6 +38,7 @@ beforeAll(() => {
     search = load('search');
     system = load('system');
     api = load('api');
+    ui = load('ui');
 });
 afterAll(closeAdmin);
 
@@ -57,6 +58,28 @@ test('a hidden one leads to the switch that shows it, and says so', async () => 
     expect(said()).toEqual([
         expect.stringMatching(/^Turn “.+” on first to see “Port of the public page”$/),
     ]);
+});
+
+test('nothing is said while a question about leaving is open, nor when the answer is to stay', async () => {
+    await start({ siteServer: { enabled: false } });
+    window.history.replaceState(null, '', '#library/plex');
+    const { go } = app;
+    app.go = async path => {
+        window.history.replaceState(null, '', `#${path}`);
+        if (await ui.confirm({ title: 'Leave without saving?', text: 'Sure?' })) return;
+        window.history.replaceState(null, '', '#library/plex');
+    };
+    try {
+        await choose('port of the public', 'Port of the public page');
+        await flush(1700);
+        expect(document.querySelector('dialog h2').textContent).toBe('Leave without saving?');
+        document.querySelector('dialog [autofocus]').click();
+        await flush(1700);
+        expect(said()).toEqual([]);
+        expect(location.hash).toBe('#library/plex');
+    } finally {
+        app.go = go;
+    }
 });
 
 describe('what hides a setting', () => {

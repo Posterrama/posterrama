@@ -195,15 +195,26 @@ export function blocker(list, item, config) {
 
 /** Go to a setting, or to the one that hides it. The page may still have to load. */
 function goTo(app, item, list, config) {
+    const from = location.hash;
     app.go(item.path);
+    const there = location.hash;
     let tries = 0;
     let hidden = 0;
+    let asked = false;
+    let waited = 0;
     const wait = setInterval(() => {
+        // Somebody went on to another page, or this one does not open
+        if (location.hash !== there || ++waited > 600) return clearInterval(wait);
+        // First the answer to the question about changes that are not saved
+        if (document.querySelector('dialog[open]')) return void (asked = true);
         if (reveal(item.key)) return clearInterval(wait);
+        if (document.querySelector('#main .loading')) return;
         if (document.querySelector(`#main [data-key="${CSS.escape(item.key)}"]`)) hidden++;
         const why = blocker(list, item, config);
         if (hidden < 3 && ++tries < (why ? 12 : 30)) return;
         clearInterval(wait);
+        // The answer was to stay
+        if (asked && from === there) return;
         const name = `“${item.label}”`;
         if (!why) return void toast(`${name} belongs to another choice, so it is not shown now`);
         const first = `“${why.item.label}”`;
