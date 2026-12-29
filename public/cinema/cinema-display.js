@@ -3130,17 +3130,17 @@
             case 'tint':
                 // Tint is applied via a pseudo-element overlay, not filter
                 root.style.setProperty('--cinema-tint-color', effects.tintColor);
-                document.body.classList.add('cinema-tint-active');
+                root.classList.add('cinema-tint-active');
                 break;
             default:
                 // 'none' - remove tint class if present
-                document.body.classList.remove('cinema-tint-active');
+                root.classList.remove('cinema-tint-active');
                 break;
         }
 
         // Remove tint class if not using tint filter
         if (effects.colorFilter !== 'tint') {
-            document.body.classList.remove('cinema-tint-active');
+            root.classList.remove('cinema-tint-active');
         }
 
         document.body.classList.toggle('cinema-poster-only', posterOnly());

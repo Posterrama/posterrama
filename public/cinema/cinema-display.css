@@ -3632,8 +3632,9 @@ body {
     filter: var(--cinema-global-filter);
 }
 
-/* Tint overlay - applied via pseudo-element for better blending */
-body.cinema-tint-active::after {
+/* Tint overlay - applied via pseudo-element for better blending. On html, because the backgrounds
+   use the pseudo-elements of body */
+html.cinema-tint-active::after {
     content: '';
     position: fixed;
     top: 0;
