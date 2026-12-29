@@ -249,6 +249,12 @@ PLEX_TOKEN=your_token_here
 the app. Start Posterrama with the environment variable `POSTERRAMA_DATA_DIR=/some/folder` to keep them
 elsewhere, as the Docker image does. It has no effect in `.env`, because that file is in the folder too.
 
+**An installation that may not replace its own files:** the program for macOS and Windows starts
+Posterrama with the environment variable `POSTERRAMA_IN_PROGRAM=true`, and the Docker image with
+`POSTERRAMA_IN_CONTAINER=true`. The updater then refuses to install or go back to another version, and the
+admin explains how a new version gets there. With `POSTERRAMA_IN_PROGRAM` the server also stops in an
+orderly way when the process that started it sends the message `stop` or is gone.
+
 ### 2. Version Control Strategy
 
 **Commit to Git:**

@@ -1,2 +1,5 @@
+# The program for macOS and Windows is no part of the archives that installations are updated from
+/desktop export-ignore
+
 # Signed: every byte counts, so no other line endings
 test-support/countersign-download/* -text

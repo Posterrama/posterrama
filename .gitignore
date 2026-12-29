@@ -17,6 +17,7 @@ config.json.*
 # Node dependencies
 # These are installed via `npm install`
 /node_modules
+/desktop/node_modules/
 
 # Build outputs
 dist/

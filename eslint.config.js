@@ -170,6 +170,7 @@ module.exports = [
             'public/assets/',
             'public/vendor/',
             'dist/',
+            'desktop/dist/',
             'build/',
             'website/demo/',
             'coverage/lcov-report/*.js',

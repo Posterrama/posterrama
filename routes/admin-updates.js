@@ -6,7 +6,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const env = require('../config/environment');
-const { APP_DIR, IN_CONTAINER } = require('../config/paths');
+const { APP_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
 const githubService = require('../utils/github');
 const logger = require('../utils/logger');
 const autoUpdater = require('../utils/updater');
@@ -83,6 +83,10 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                   type: boolean
      *                   description: Posterrama runs in a container, where an update is a new image
      *                   example: false
+     *                 program:
+     *                   type: boolean
+     *                   description: Posterrama runs as a program for macOS or Windows, which updates as a whole
+     *                   example: false
      *                 error:
      *                   type: string
      *                   description: Only when GitHub could not be asked
@@ -120,7 +124,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     });
                 }
 
-                res.json({ ...updateInfo, container: IN_CONTAINER });
+                res.json({ ...updateInfo, container: IN_CONTAINER, program: IN_PROGRAM });
             } catch (error) {
                 logger.debug('Failed to check for updates', { error: error.message });
 
@@ -141,6 +145,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         publishedAt: null,
                         releaseName: null,
                         container: IN_CONTAINER,
+                        program: IN_PROGRAM,
                         error: 'Could not connect to GitHub to check for updates',
                     });
                 } catch (fallbackError) {
@@ -367,7 +372,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *       400:
      *         description: Update already in progress or invalid request
      *       409:
-     *         description: Posterrama runs in a container, where the image has to be updated
+     *         description: Posterrama runs in a container or as a program, which are updated as a whole
      *       500:
      *         description: Failed to start update process
      */
@@ -536,7 +541,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *       400:
      *         description: An update is in progress
      *       409:
-     *         description: Posterrama runs in a container, where the image has to be updated
+     *         description: Posterrama runs in a container or as a program, which are updated as a whole
      *       500:
      *         description: The rollback could not start, for example because there is no backup
      */

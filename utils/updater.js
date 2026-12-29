@@ -11,7 +11,7 @@ const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
-const { APP_DIR, DATA_DIR, IN_CONTAINER } = require('../config/paths');
+const { APP_DIR, DATA_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
 
 // The installer makes the app folder the home folder of the service user. What other programs keep
 // there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
@@ -38,6 +38,18 @@ const USER_DATA = [
 
 const EVERYBODY_MAY_WRITE = 0o666;
 
+/** Why the files of the app are not replaced here, or null where that is fine */
+function whyNotHere() {
+    // The code of a container belongs to its image: whatever is changed in it is gone with the
+    // next container
+    if (IN_CONTAINER)
+        return 'Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run: docker compose pull && docker compose up -d. Your settings stay. If you built the image yourself, the README shows how to update it.';
+    // The files of a signed program may not change: the system refuses to open it afterwards
+    if (IN_PROGRAM)
+        return 'Posterrama runs as a program here, and that updates as a whole. Choose "Check for a newer version" in the menu of the Posterrama icon. Your settings stay.';
+    return null;
+}
+
 class AutoUpdater {
     constructor() {
         this.updateInProgress = false;
@@ -55,11 +67,7 @@ class AutoUpdater {
         this.tempDir = path.resolve(this.appRoot, 'temp');
         this.statusFile = path.resolve(this.appRoot, 'logs', 'updater-status.json');
         this.deferStop = false;
-        // The code of a container belongs to its image: whatever is changed in it is gone with the
-        // next container
-        this.refusal = IN_CONTAINER
-            ? 'Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run: docker compose pull && docker compose up -d. Your settings stay. If you built the image yourself, the README shows how to update it.'
-            : null;
+        this.refusal = whyNotHere();
         // True from the moment services stop or files change: only then there is something to undo
         this.installTouched = false;
         // Whether PM2 took care of the last (re)start

@@ -1,6 +1,6 @@
 // First: explains an unsupported Node.js version before a dependency fails on it
 require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
-const { DATA_DIR, CONFIG_FILE, useDataDir } = require('./config/paths');
+const { DATA_DIR, CONFIG_FILE, IN_PROGRAM, useDataDir } = require('./config/paths');
 useDataDir();
 
 const logger = require('./utils/logger');
@@ -22,7 +22,7 @@ const {
 } = require('./lib/config-helpers');
 const { sseDbg, getLocalIPAddress, getAvatarPath } = require('./lib/utils-helpers');
 const { cleanup: cleanupHelper } = require('./lib/server-helpers');
-const { createShutdownHandler } = require('./lib/graceful-shutdown');
+const { createShutdownHandler, stopWithProgram } = require('./lib/graceful-shutdown');
 const { initializeWebSocketServer, initializeSSEServer } = require('./lib/realtime-server');
 const {
     asyncHandler,
@@ -1274,6 +1274,7 @@ if (!__isJestRun && require.main === module) {
     });
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
+    if (IN_PROGRAM) stopWithProgram(shutdown);
 }
 
 // --- Admin SSE: /api/admin/events (logs + alerts) ---

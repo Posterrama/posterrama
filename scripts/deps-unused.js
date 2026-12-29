@@ -20,7 +20,7 @@ const ALLOW_UNUSED = new Set([
 const IGNORE_MISSING = new Set([]);
 
 const options = {
-    ignorePatterns: ['coverage', 'logs', 'cache', 'image_cache', 'sessions', 'backups'],
+    ignorePatterns: ['coverage', 'logs', 'cache', 'image_cache', 'sessions', 'backups', 'desktop'],
     ignoreMatches: [
         // Glob patterns to skip (none yet)
     ],

@@ -1,0 +1,72 @@
+# The program for macOS and Windows
+
+Electron with an icon in the menu bar or the tray, that runs the ordinary server of Posterrama as a process
+of its own. For users there is [docs/DESKTOP-APP.md](../docs/DESKTOP-APP.md).
+
+## How it works
+
+- `src/main.js`: the icon, the menu, the questions, and starting and ending everything.
+- `src/server-keeper.js`: starts the server, brings it back, and gives up after five failures in a row.
+- `src/posters.js`: the windows with posters.
+- `src/take-over.js`: takes over settings with `utils/configBackup.js` of the server, in a process of its own.
+- `src/updates.js`: newer versions of the program, with electron-updater.
+- The other files in `src` are small and need no window. Their tests are in `__tests__/desktop`.
+
+The server runs in the Node.js of Electron (`ELECTRON_RUN_AS_NODE`), with `POSTERRAMA_DATA_DIR` for the
+folder of the user and `POSTERRAMA_IN_PROGRAM=true`. That second one turns off the updater of the server,
+because the files of a signed program may not change. The server stops when it gets the message `stop`, and
+also when the program itself is suddenly gone.
+
+`POSTERRAMA_PROGRAM_DIR` moves all files of the program to another folder, to try something without touching
+your own Posterrama.
+
+## Try it and build it
+
+```bash
+cd desktop
+npm ci
+npm start           # from the source, with files in "Posterrama development"
+npm run build:mac   # on a Mac
+npm run build:win   # on Windows
+node scripts/check-program.js
+```
+
+The files end up in `dist/out`. The program has the version of the `package.json` in the main folder. A folder
+in iCloud marks files in a way that macOS refuses to sign; then build elsewhere with
+`POSTERRAMA_BUILD_DIR=/some/folder`.
+
+`desktop/` is not in the Docker image, nor in the archives that installations are updated from.
+
+## The workflow
+
+`.github/workflows/desktop.yml` builds both, checks that the server in the program runs, and keeps the files
+with the run for two weeks. It publishes nothing. To let programs find a newer version, attach **all** files
+of both artifacts to the release on GitHub, the `latest*.yml` and `.blockmap` files too.
+
+## Signing
+
+Without secrets everything is built unsigned. Then macOS and Windows warn people who download it, and on a Mac
+the program cannot install a newer version by itself: it opens the download page.
+
+Make an environment `desktop-signing` in the settings of the repository, only for the branch `main` and with
+yourself as reviewer. Put this in it, and start the workflow by hand with **Sign the files**:
+
+| Secret                     | What                                                        |
+| -------------------------- | ----------------------------------------------------------- |
+| `MAC_CERTIFICATE`          | Developer ID Application certificate (`.p12`), in base64    |
+| `MAC_CERTIFICATE_PASSWORD` | The password of that file                                   |
+| `APPLE_API_KEY`            | The contents of the `.p8` key of App Store Connect          |
+| `APPLE_API_KEY_ID`         | The ID of that key                                          |
+| `APPLE_API_ISSUER`         | The issuer ID of App Store Connect                          |
+| `AZURE_TENANT_ID`          | Of the app registration that may sign with Artifact Signing |
+| `AZURE_CLIENT_ID`          | Idem                                                        |
+| `AZURE_CLIENT_SECRET`      | Idem                                                        |
+
+| Variable                  | What                                          |
+| ------------------------- | --------------------------------------------- |
+| `AZURE_SIGNING_ENDPOINT`  | Such as `https://weu.codesigning.azure.net/`  |
+| `AZURE_SIGNING_ACCOUNT`   | Name of the signing account                   |
+| `AZURE_SIGNING_PROFILE`   | Name of the certificate profile               |
+| `AZURE_SIGNING_PUBLISHER` | The name in the certificate, exactly the same |
+
+The first signed version cannot be reached from an unsigned one on a Mac: people download that one once.

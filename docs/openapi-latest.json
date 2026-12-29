@@ -4449,6 +4449,11 @@
                                             "description": "Posterrama runs in a container, where an update is a new image",
                                             "example": false
                                         },
+                                        "program": {
+                                            "type": "boolean",
+                                            "description": "Posterrama runs as a program for macOS or Windows, which updates as a whole",
+                                            "example": false
+                                        },
                                         "error": {
                                             "type": "string",
                                             "description": "Only when GitHub could not be asked"
@@ -4843,7 +4848,7 @@
                         }
                     },
                     "409": {
-                        "description": "Posterrama runs in a container, where the image has to be updated"
+                        "description": "Posterrama runs in a container or as a program, which are updated as a whole"
                     },
                     "500": {
                         "description": "Failed to start update process"
@@ -5008,7 +5013,7 @@
                         }
                     },
                     "409": {
-                        "description": "Posterrama runs in a container, where the image has to be updated"
+                        "description": "Posterrama runs in a container or as a program, which are updated as a whole"
                     },
                     "500": {
                         "description": "The rollback could not start, for example because there is no backup"

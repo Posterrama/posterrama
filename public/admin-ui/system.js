@@ -438,13 +438,14 @@ export async function show(root, app, path) {
                         ? [
                               h('h3', { class: 'big' }, `Version ${answer.latestVersion}`),
                               answer.container && newImage(answer),
-                              !answer.container &&
+                              answer.program && newProgram(answer),
+                              !asWhole(answer) &&
                                   h(
                                       'p',
                                       {},
                                       `You use ${answer.currentVersion}. A copy of it is kept, so that you can go back. Screens lose their connection for a moment while Posterrama restarts.`
                                   ),
-                              !answer.container &&
+                              !asWhole(answer) &&
                                   h(
                                       'div',
                                       { class: 'group' },
@@ -488,7 +489,7 @@ export async function show(root, app, path) {
                             )
                         )
                 );
-                return !!answer?.container;
+                return asWhole(answer);
             };
             const copies = async () => {
                 const kept = await get('/api/admin/update/backups').catch(() => []);
@@ -557,9 +558,9 @@ export async function show(root, app, path) {
                 );
             };
             const now = await get('/api/admin/update/status').catch(() => null);
-            const container = await (now?.isUpdating ? follow() : start(now));
-            // A container has no copies: there you go back by naming an older image
-            if (!container) await copies();
+            const whole = await (now?.isUpdating ? follow() : start(now));
+            // No copies then: with a container you go back by naming an older image
+            if (!whole) await copies();
         },
 
         async behaviour(box, topic) {
@@ -1292,6 +1293,18 @@ async function makeDashboard() {
 }
 
 /** How to update in a container, where a new version is a new image */
+/** In a container or as a program, the app does not replace its own files */
+const asWhole = answer => !!(answer?.container || answer?.program);
+
+const newProgram = ({ currentVersion }) => [
+    h(
+        'p',
+        {},
+        `You use ${currentVersion}. On the computer that runs Posterrama, click the Posterrama icon in the menu bar or the taskbar, and choose “Check for a newer version”.`
+    ),
+    h('p', { class: 'soft' }, 'Your settings, screens and posters stay.'),
+];
+
 const newImage = ({ currentVersion }) => [
     h(
         'p',

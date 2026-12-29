@@ -27,6 +27,7 @@ test('without a choice, everything stays in the folder of the app', () => {
         CONFIG_FILE: path.join(root, 'config.json'),
         ENV_FILE: path.join(root, '.env'),
         IN_CONTAINER: false,
+        IN_PROGRAM: false,
     });
 });
 
