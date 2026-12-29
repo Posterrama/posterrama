@@ -441,9 +441,11 @@ module.exports = function createAdminConfigRouter({
 
             // Convert streamingSources object back to array if needed (admin UI sends object)
             if (mergedConfig.streamingSources && !Array.isArray(mergedConfig.streamingSources)) {
-                mergedConfig.streamingSources = streamingObjectToArray(
-                    mergedConfig.streamingSources
-                );
+                // What is not sent stays, as with the other settings
+                mergedConfig.streamingSources = streamingObjectToArray({
+                    ...streamingArrayToObject(existingConfig.streamingSources || []),
+                    ...mergedConfig.streamingSources,
+                });
             }
 
             // TMDB API key handling:
