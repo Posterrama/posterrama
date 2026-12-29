@@ -466,6 +466,11 @@ code,
     flex-wrap: wrap;
 }
 
+.seg.pairs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
 .sw {
     display: flex;
     flex: none;
@@ -673,6 +678,11 @@ input[type='number'].input {
 .schedule {
     display: grid;
     gap: 12px;
+}
+
+.together {
+    display: grid;
+    gap: 8px;
 }
 
 .period {

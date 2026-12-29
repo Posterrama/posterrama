@@ -12,7 +12,7 @@ const HELP = {
     false: 'Every screen chooses its own posters. Now and then two of them can show the same one.',
     true: 'Screensavers show the same poster and change at the same moment. Screens with Cinema or Wallart go their own way.',
     different:
-        'No two screens in your list show the same poster at the same time. With Wallart this is about the large poster. When there are fewer titles than screens, a poster can still be on two of them.',
+        'No two of your screens show the same poster at the same time. With Wallart only the large poster counts. With fewer titles than screens, a poster can still be on two of them.',
 };
 
 const LIKE = 'like';
@@ -39,9 +39,10 @@ export function togetherInput(value, onChange, { like, usual } = {}) {
         },
         { 'aria-label': 'Posters on several screens' }
     );
-    kind.classList.add('wrap');
+    // Four choices: two by two
+    kind.classList.add(like ? 'pairs' : 'wrap');
     tell(shown(value));
-    const node = h('div', { class: 'schedule' }, kind, hint);
+    const node = h('div', { class: 'together' }, kind, hint);
     node.set = next => {
         kind.set(shown(next));
         tell(shown(next));

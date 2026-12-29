@@ -182,6 +182,34 @@ test('without this setting they do, now and then', async () => {
     expect(await watch(600)).toBeGreaterThan(0);
 });
 
+test('chosen while the screens are on, it works at once', async () => {
+    const media = films(6);
+    for (let i = 0; i < 3; i++)
+        await open('screensaver', { media, every: 600, together: i ? false : true });
+    await watch(2);
+    const choose = syncEnabled => {
+        for (const { win } of screens) {
+            win.appConfig = { ...win.appConfig, syncEnabled };
+            win.dispatchEvent(new win.Event('settingsUpdated'));
+        }
+    };
+    // Also the second time
+    for (const press of ['next', 'prev']) {
+        choose(false);
+        await watch(1);
+        for (const one of screens) {
+            for (let i = 0; i < 9 && poster(one) !== 'Film 1'; i++) {
+                one.win.__posterramaPlayback[press]();
+                await watch(1);
+            }
+        }
+        expect(screens.map(poster)).toEqual(Array(3).fill('Film 1'));
+        choose('different');
+        await watch(3);
+        expect(new Set(screens.map(poster)).size).toBe(3);
+    }
+});
+
 test('with one title more than there are screens they still change, and never the same', async () => {
     const media = films(5);
     for (let i = 0; i < 4; i++) await open('screensaver', { media });

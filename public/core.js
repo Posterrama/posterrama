@@ -714,6 +714,17 @@
         });
     }
 
+    function tellOthers() {
+        clearTimeout(beatSoon);
+        beatSoon = setTimeout(() => window.PosterramaDevice?.beat?.(), 30);
+    }
+
+    // Chosen while the screen is on: not only at the next heartbeat
+    window.addEventListener?.('settingsUpdated', () => {
+        if (!isApart()) otherScreens = null;
+        else if (!otherScreens && page) tellOthers();
+    });
+
     Core.apart = {
         /**
          * A page that shows one title at a time, or one large one, takes part
@@ -776,9 +787,7 @@
             if (mark === showing) return;
             shownBefore = showing;
             showing = mark;
-            if (!isApart()) return;
-            clearTimeout(beatSoon);
-            beatSoon = setTimeout(() => window.PosterramaDevice?.beat?.(), 30);
+            if (isApart()) tellOthers();
         },
 
         /** Whether another screen shows this one now */
@@ -794,11 +803,11 @@
 
         /** The server tells what the other screens show */
         heard(answer) {
-            if (!answer?.me || !Array.isArray(answer.screens)) return;
+            if (!isApart() || !answer?.me || !Array.isArray(answer.screens)) return;
             otherScreens = { ...answer, ahead: answer.now - Date.now(), at: Date.now() };
             whenHeard?.();
             // Two screens chose the same one at the same moment: the last one takes another
-            if (!isApart() || !showing || answer.shows !== showing) return;
+            if (!showing || answer.shows !== showing) return;
             if (!page || page.stays() || window.__posterramaPoweredOff) return;
             // At about the same moment it is a draw that both screens make in the same way, so that
             // with few titles it is not the same one that waits every time
@@ -814,8 +823,9 @@
             // Unless there are too few titles for all screens
             const { taken } = shownElsewhere(answer.now);
             const all = new Set(choices);
-            if (all.size <= present.length + 1) return;
-            if (![...all].some(mark => mark !== showing && !taken.has(mark))) return;
+            const isFree = mark => mark !== showing && !taken.has(mark);
+            // Not known yet when this was chosen just now
+            if (all.size && (all.size <= present.length + 1 || ![...all].some(isFree))) return;
             notBack = shownBefore;
             page.next();
             notBack = null;

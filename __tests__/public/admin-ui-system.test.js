@@ -210,7 +210,7 @@ test('screens on their own, the same or always different is one choice of three'
     expect(chosen()).toBe('Each on its own');
 
     await press('Always different', line());
-    expect(line().textContent).toContain('No two screens in your list show the same poster');
+    expect(line().textContent).toContain('No two of your screens show the same poster');
     await press('Save');
     expect(saved.pop().syncEnabled).toBe('different');
     await press('The same together', line());
