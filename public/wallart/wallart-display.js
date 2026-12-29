@@ -452,7 +452,18 @@
                       img.src = url;
                   });
 
-        const posterId = poster => poster && (poster.id || poster.title || poster.posterUrl);
+        // Remakes have the same title and another year, and albums can share one too. A film that is
+        // in two libraries has two keys, and is still the same film.
+        const posterId = poster => {
+            if (!poster) return poster;
+            const { id, title, year, artist, key, posterUrl } = poster;
+            return (
+                id ||
+                [title, title && year, title && artist].filter(Boolean).join(' · ') ||
+                key ||
+                posterUrl
+            );
+        };
 
         // Give a tile another poster. When its image cannot be loaded the old poster stays on
         // screen, and stays registered as the one that is shown.
@@ -575,7 +586,7 @@
 
                 _state.usedPosters.clear();
                 _state.currentPosters.forEach(poster => {
-                    const id = poster && (poster.id || poster.title || poster.posterUrl);
+                    const id = poster && posterId(poster);
                     if (id) _state.usedPosters.add(id);
                 });
 
@@ -1182,9 +1193,7 @@
                                         if (!targetElement) return;
                                         const currentPosterAtPosition = currentPosters[idx];
                                         const currentPosterId = currentPosterAtPosition
-                                            ? currentPosterAtPosition.id ||
-                                              currentPosterAtPosition.title ||
-                                              currentPosterAtPosition.posterUrl
+                                            ? posterId(currentPosterAtPosition)
                                             : null;
                                         const next = getUnique(currentPosterId, idx);
                                         if (!next) return;
@@ -1274,9 +1283,7 @@
                             window.lastWallartPosition = randomPosition;
                             const currentPosterAtPosition = currentPosters[randomPosition];
                             const currentPosterId = currentPosterAtPosition
-                                ? currentPosterAtPosition.id ||
-                                  currentPosterAtPosition.title ||
-                                  currentPosterAtPosition.posterUrl
+                                ? posterId(currentPosterAtPosition)
                                 : null;
                             const next = getUnique(currentPosterId, randomPosition);
                             if (!next) {
@@ -1756,9 +1763,7 @@
                                                 return;
                                             const currentHero = currentPosters[0];
                                             const excludeId = currentHero
-                                                ? currentHero.id ||
-                                                  currentHero.title ||
-                                                  currentHero.posterUrl
+                                                ? posterId(currentHero)
                                                 : null;
                                             const next = pickUnique(excludeId, cells[0]);
                                             if (!next) return;
@@ -2083,7 +2088,7 @@
                         const posterItem = document.createElement('div');
                         posterItem.className = 'wallart-poster-item';
                         posterItem.dataset.originalIndex = index;
-                        posterItem.dataset.posterId = item.id || item.title || index;
+                        posterItem.dataset.posterId = posterId(item);
                         posterItem.dataset.tileSize = tileSize;
                         posterItem.dataset.posterWidth = posterWidth;
 
@@ -2194,7 +2199,7 @@
                         try {
                             (currentPosters || []).forEach(p => {
                                 if (!p) return;
-                                const id = p.id || p.title || p.posterUrl;
+                                const id = posterId(p);
                                 if (id) visibleIds.add(id);
                             });
                         } catch (_) {
@@ -2202,7 +2207,7 @@
                         }
 
                         let pool = mediaQueue.filter(item => {
-                            const id = item.id || item.title || item.posterUrl;
+                            const id = posterId(item);
                             if (!id) return false;
                             if (excludePosterId && id === excludePosterId) return false;
                             if (visibleIds.has(id)) return false;
@@ -2217,7 +2222,7 @@
 
                         if (pool.length === 0) {
                             pool = mediaQueue.filter(item => {
-                                const id = item.id || item.title || item.posterUrl;
+                                const id = posterId(item);
                                 if (!id) return false;
                                 if (excludePosterId && id === excludePosterId) return false;
                                 if (visibleIds.has(id)) return false;
@@ -2260,7 +2265,7 @@
                             selected = mediaQueue[place];
                             _state.nextAlbum = place + 1;
                         }
-                        const selId = selected?.id || selected?.title || selected?.posterUrl;
+                        const selId = posterId(selected);
                         if (selId && usedPosters && typeof usedPosters.add === 'function') {
                             usedPosters.add(selId);
                         }
@@ -2736,7 +2741,7 @@
                 const request = {};
                 element._pendingPoster = request;
                 const url = sizedPoster(newItem.posterUrl, newItem, element.offsetWidth);
-                const id = newItem.id || newItem.title || newItem.posterUrl;
+                const id = posterId(newItem);
                 loadImage(url).then(loaded => {
                     if (element._pendingPoster !== request || !element.isConnected) return;
                     element._pendingPoster = null;
@@ -3086,7 +3091,7 @@
                     }
 
                     // Update dataset
-                    element.dataset.posterId = newItem.id || newItem.title || newItem.posterUrl;
+                    element.dataset.posterId = posterId(newItem);
                 } catch (e) {
                     console.warn('[animatePosterChange] Error:', e);
                 }

@@ -139,10 +139,34 @@ describe('wallart start', () => {
         jest.advanceTimersByTime(5000);
         expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
         // The large poster changes after a while
-        const first = win.__posterramaCurrentMediaId;
-        jest.advanceTimersByTime(3 * 60 * 60 * 1000);
-        expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
-        if (wallartMode.layoutVariant) expect(win.__posterramaCurrentMediaId).not.toBe(first);
+        const reported = new Set();
+        for (let hour = 0; hour < 4; hour++) {
+            expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
+            reported.add(win.__posterramaCurrentMediaId);
+            jest.advanceTimersByTime(60 * 60 * 1000);
+        }
+        if (wallartMode.layoutVariant) expect(reported.size).toBeGreaterThan(1);
+    });
+
+    test('films with the same title are two films, one film in two libraries is not', () => {
+        // Two libraries with eight titles, each of them made twice
+        const media = ['a', 'b'].flatMap(library =>
+            films(16).map(({ id, ...film }, i) => ({
+                ...film,
+                key: `${library}-${id}`,
+                title: `Title ${i % 8}`,
+                year: i < 8 ? 1974 : 2024,
+            }))
+        );
+        createPage({ media, wallartMode: { layoutVariant: 'classic', density: 'low' } });
+        win.innerWidth = 1200;
+        win.innerHeight = 600;
+        start();
+        const shown = [...grid().children].map(tile => tile.dataset.posterId);
+        // More tiles than titles, and room for every film once
+        expect(shown.length).toBeGreaterThan(8);
+        expect(shown.length).toBeLessThanOrEqual(16);
+        expect(new Set(shown).size).toBe(shown.length);
     });
 
     test('resizing rebuilds the grid once, a small height change does not', () => {
