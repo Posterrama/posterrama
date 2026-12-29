@@ -951,6 +951,9 @@
     }
 
     // --- WebSocket live control with reliability (Q2 2026 optimization) ---
+    // The server closes a socket with this code when the same device connected again
+    const REPLACED = 4001;
+
     // Reconnection state management
     const reconnection = {
         attempts: 0,
@@ -1489,11 +1492,10 @@
     }
 
     // Schedule reconnection with exponential backoff
-    function scheduleReconnect() {
+    function scheduleReconnect(delay = getReconnectDelay()) {
         if (reconnection.reconnectTimer) return; // Already scheduled
 
         // Never give up: a display has nobody to reload it after a long outage
-        const delay = getReconnectDelay();
         liveDbg('[Live] Scheduling reconnect', {
             attempt: reconnection.attempts + 1,
             delay: `${delay}ms`,
@@ -2032,6 +2034,15 @@
                 } catch (_) {
                     // ignore parse or handling errors
                 }
+
+                // Another tab of this browser has the connection now. Taking it back at once would go on
+                // forever, so a tab that nobody sees waits until it is looked at again.
+                if (ev?.code === REPLACED) {
+                    if (!document.hidden) scheduleReconnect(reconnection.maxDelay);
+                    return;
+                }
+                // Removed in the admin: the answer to a heartbeat makes this screen let go
+                if (ev?.reason === 'Device removed') sendHeartbeat();
 
                 // Schedule reconnect with exponential backoff
                 scheduleReconnect();
