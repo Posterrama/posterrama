@@ -10,10 +10,16 @@ const REMOVED = {
     testKeyConfig: 'fromConfig',
     someInt: 42,
     dashboardCards: ['media-items', 'now-playing'],
+    serverName: 'Your Server Name',
+    port: 4000,
+    previewOrientation: 'landscape',
 };
 
 test('they are gone', () => {
-    for (const key of Object.keys(REMOVED)) expect(schema.properties).not.toHaveProperty(key);
+    for (const key of Object.keys(REMOVED)) {
+        expect(schema.properties).not.toHaveProperty(key);
+        expect(example).not.toHaveProperty(key);
+    }
     expect(schema.properties.cinema.properties).not.toHaveProperty('selectedPreset');
 });
 
@@ -27,6 +33,7 @@ test('a config.json with all of them still starts, and can be saved', async () =
         const { selectedPreset, ...rest } = stored().cinema;
         expect(selectedPreset).toBeUndefined();
         expect(rest.footer).toEqual(example.cinema.footer);
+        expect(stored().serverName).toBe(REMOVED.serverName);
 
         // The old value comes back in when a page that was open during the update saves
         const answer = await server.admin('/api/admin/config', {

@@ -280,6 +280,25 @@ echo "NODE_ENV=development" > .env
 pm2 start ecosystem.config.js
 ```
 
+### 4. Settings That Are Only in `config.json`
+
+Most settings are in the admin panel. A few filters for a media server are not: add them to that server
+in `mediaServers` and restart Posterrama.
+
+| Server   | Setting                                | Shows only                                      |
+| -------- | -------------------------------------- | ----------------------------------------------- |
+| Jellyfin | `ratingFilters.minCommunityRating`     | Titles with this community rating or more, 0-10 |
+| Jellyfin | `ratingFilters.allowedOfficialRatings` | Titles with these age ratings, a list           |
+| RomM     | `filters.favouritesOnly`               | Your favourite games                            |
+| RomM     | `filters.playableOnly`                 | Games that RomM can play in the browser         |
+| RomM     | `filters.excludeUnidentified`          | Games that RomM has recognised                  |
+
+```json
+{ "name": "RomM", "type": "romm", "filters": { "favouritesOnly": true } }
+```
+
+Titles without a community rating stay.
+
 ---
 
 ## Memory

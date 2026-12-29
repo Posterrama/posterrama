@@ -60,7 +60,7 @@
         }
     },
     "cinemaMode": false,
-    "cinemaOrientation": "portrait-flipped",
+    "cinemaOrientation": "auto",
     "cinema": {
         "orientation": "auto",
         "header": {
@@ -111,7 +111,7 @@
                 "showAudio": true,
                 "showAspectRatio": true,
                 "showHDR": true,
-                "style": "badges",
+                "style": "icons-text",
                 "iconSet": "tabler"
             }
         },
@@ -235,7 +235,7 @@
             "hostname": "your-server-address",
             "port": 32400,
             "tokenEnvVar": "PLEX_TOKEN",
-            "movieLibraryNames": ["Certified Fresh"],
+            "movieLibraryNames": [],
             "showLibraryNames": [],
             "musicLibraryNames": [],
             "musicFilters": {
@@ -253,8 +253,7 @@
             "ratingFilter": [],
             "includeUnrated": true,
             "genreFilter": "",
-            "qualityFilter": "",
-            "libraries": ["Certified Fresh"]
+            "qualityFilter": ""
         },
         {
             "name": "Jellyfin Server",
@@ -362,8 +361,6 @@
     "cache": {
         "maxSizeGB": 2
     },
-    "serverName": "Your Server Name",
-    "port": 4000,
     "syncEnabled": true,
     "syncAlignMaxDelayMs": 1200,
     "serverPort": 4000,
@@ -391,7 +388,6 @@
         "statusCode": 302,
         "bypassParam": "landing"
     },
-    "previewOrientation": "landscape",
     "mqtt": {
         "enabled": false,
         "broker": {

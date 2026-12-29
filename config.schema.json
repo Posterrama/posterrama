@@ -2432,7 +2432,7 @@
             "properties": {
                 "enabled": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable MQTT integration"
                 },
                 "broker": {
@@ -2538,7 +2538,7 @@
             },
             "additionalProperties": false,
             "default": {
-                "enabled": true,
+                "enabled": false,
                 "broker": {
                     "host": "your-server-address",
                     "port": 1883,
@@ -2648,7 +2648,7 @@
             }
         },
         "streamingSources": {
-            "description": "List of additional streaming sources (reserved for future use).",
+            "description": "Popular titles of streaming services such as Netflix, looked up at TMDB.",
             "type": "array",
             "items": {
                 "type": "object"
@@ -2667,21 +2667,10 @@
                 }
             }
         },
-        "serverName": {
-            "description": "Friendly name for this Posterrama instance.",
-            "type": "string",
-            "default": "Your Server Name"
-        },
         "baseUrl": {
             "description": "Address at which Posterrama is reached from outside, such as https://posters.example.com. Home Assistant gets it for the posters, unless mqtt.externalUrl is set.",
             "type": "string",
             "default": ""
-        },
-        "port": {
-            "description": "Optional explicit port override for integrations/tests.",
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
         },
         "serverPort": {
             "description": "The port that the server listens on for HTTP connections.",
@@ -2767,7 +2756,7 @@
                 "enabled": {
                     "description": "Enable local directory as a media source.",
                     "type": "boolean",
-                    "default": true
+                    "default": false
                 },
                 "rootPath": {
                     "description": "Root path for local media directory. Must be an absolute path.",
@@ -2826,11 +2815,6 @@
                 }
             },
             "additionalProperties": true
-        },
-        "previewOrientation": {
-            "type": "string",
-            "default": "landscape",
-            "description": "Default orientation for preview mode (landscape or portrait)"
         }
     },
     "required": [

@@ -1,6 +1,9 @@
 /** What somebody gets who installs Posterrama today */
 const example = require('../../config.example.json');
-const schema = require('../../config.schema.json').properties;
+const fullSchema = require('../../config.schema.json');
+const { migrateConfig, removeUnknownProperties } = require('../../config/config-repair');
+
+const schema = fullSchema.properties;
 
 test('nothing is open or left out that nobody asked for', () => {
     expect(example.siteServer.enabled).toBe(false);
@@ -16,4 +19,25 @@ test('the schema names the same defaults', () => {
     expect(schema.siteServer.properties.enabled.default).toBe(false);
     expect(schema.tmdbSource.properties.minRating.default).toBe(0);
     expect(schema.cinema.default.header.text).toBe('Now Playing');
+    for (const part of ['mqtt', 'localDirectory']) {
+        expect([part, example[part].enabled]).toEqual([part, false]);
+        expect([part, schema[part].properties.enabled.default]).toEqual([part, false]);
+    }
+    expect(schema.mqtt.default).toEqual(example.mqtt);
+});
+
+test('the first start has nothing to repair', () => {
+    const config = structuredClone(example);
+    removeUnknownProperties(config, fullSchema, { persist: false });
+    migrateConfig(config, { persist: false });
+    expect(config).toEqual(example);
+});
+
+test('there is nothing in it that belongs to somebody else', () => {
+    expect(example.mqtt).not.toHaveProperty('externalUrl');
+    const known = Object.keys(schema.mediaServers.items.properties);
+    for (const server of example.mediaServers) {
+        expect(Object.keys(server).filter(key => !known.includes(key))).toEqual([]);
+        expect(server.movieLibraryNames || []).toEqual([]);
+    }
 });

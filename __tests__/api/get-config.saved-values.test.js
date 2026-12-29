@@ -6,16 +6,7 @@ const schema = require('../../config.schema.json');
 const createConfigPublicRouter = require('../../routes/config-public');
 
 // Not for displays: server settings, secrets, and fields the display gets in another form
-const NOT_PUBLIC = [
-    'backups',
-    'baseUrl',
-    'cache',
-    'cinemaMode',
-    'port',
-    'previewOrientation',
-    'serverName',
-    'serverPort',
-];
+const NOT_PUBLIC = ['backups', 'baseUrl', 'cache', 'cinemaMode', 'serverPort'];
 
 /** A valid value that differs from both the saved one and the default */
 function otherValue(property, current) {
