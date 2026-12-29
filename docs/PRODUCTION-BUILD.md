@@ -58,7 +58,6 @@ npm run release:ready:fast
 These scripts hit a running Posterrama server. Set `TEST_URL` if it’s not `http://localhost:4000`.
 
 ```bash
-npm run health
 TEST_URL=http://localhost:4000 npm run test:contract:live
 TEST_URL=http://localhost:4000 npm run test:performance
 ```
