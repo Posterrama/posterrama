@@ -1504,11 +1504,46 @@ function generateSwaggerSpec(req = null) {
                     MissingLibrary: {
                         type: 'object',
                         description:
-                            'A library that is chosen in the settings but that was renamed or removed on the server.',
+                            'A library that is chosen in the settings but that was renamed or removed on the server. With `kind` it is a collection or playlist.',
                         properties: {
                             server: { type: 'string', example: 'Home' },
                             type: { type: 'string', example: 'plex' },
                             name: { type: 'string', example: 'Old films' },
+                            kind: { type: 'string', enum: ['collection', 'playlist'] },
+                        },
+                    },
+                    CollectionChoice: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', example: 'Christmas' },
+                            count: {
+                                type: 'integer',
+                                description:
+                                    'Films, series or albums in it. Left out when that took too long.',
+                                example: 24,
+                            },
+                        },
+                    },
+                    CollectionsResponse: {
+                        type: 'object',
+                        properties: {
+                            collections: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            playlists: {
+                                type: 'array',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            musicPlaylists: {
+                                type: 'array',
+                                description: 'Only Plex.',
+                                items: { $ref: '#/components/schemas/CollectionChoice' },
+                            },
+                            partial: {
+                                type: 'boolean',
+                                description: 'Something could not be read, so more can be missing.',
+                            },
                         },
                     },
                     MediaPlaylistState: {

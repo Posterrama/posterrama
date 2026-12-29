@@ -1673,7 +1673,7 @@
             },
             "MissingLibrary": {
                 "type": "object",
-                "description": "A library that is chosen in the settings but that was renamed or removed on the server.",
+                "description": "A library that is chosen in the settings but that was renamed or removed on the server. With `kind` it is a collection or playlist.",
                 "properties": {
                     "server": {
                         "type": "string",
@@ -1686,6 +1686,52 @@
                     "name": {
                         "type": "string",
                         "example": "Old films"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["collection", "playlist"]
+                    }
+                }
+            },
+            "CollectionChoice": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Christmas"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Films, series or albums in it. Left out when that took too long.",
+                        "example": 24
+                    }
+                }
+            },
+            "CollectionsResponse": {
+                "type": "object",
+                "properties": {
+                    "collections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CollectionChoice"
+                        }
+                    },
+                    "playlists": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CollectionChoice"
+                        }
+                    },
+                    "musicPlaylists": {
+                        "type": "array",
+                        "description": "Only Plex.",
+                        "items": {
+                            "$ref": "#/components/schemas/CollectionChoice"
+                        }
+                    },
+                    "partial": {
+                        "type": "boolean",
+                        "description": "Something could not be read, so more can be missing."
                     }
                 }
             },
@@ -7641,6 +7687,160 @@
                     },
                     "400": {
                         "description": "Could not fetch libraries (e.g., incorrect credentials)."
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/plex-collections": {
+            "post": {
+                "summary": "Collections and playlists of Plex",
+                "description": "What there is to choose from as \"only these titles\", also the smart ones. Nothing is changed in Plex.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "description": "Optional connection details. If not provided, the configured values will be used.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlexConnectionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The collections and playlists by name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CollectionsResponse"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Could not reach the server"
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/jellyfin-collections": {
+            "post": {
+                "summary": "Collections and playlists of Jellyfin or Emby",
+                "description": "What there is to choose from as \"only these titles\". Nothing is changed on the server.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "description": "Optional connection details. If not provided, the configured values will be used.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "hostname": {
+                                        "type": "string"
+                                    },
+                                    "port": {
+                                        "type": "number"
+                                    },
+                                    "apiKey": {
+                                        "type": "string"
+                                    },
+                                    "insecureHttps": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The collections and playlists by name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CollectionsResponse"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Could not reach the server"
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",

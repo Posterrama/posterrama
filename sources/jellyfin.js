@@ -9,6 +9,8 @@ const { logSourceError, metadataExtractors } = require('../utils/source-error-co
 const { executeWithRetry } = require('../utils/source-error-handler');
 const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
 const { rememberTitles } = require('../lib/coming-soon');
+const { jellyfinGroups } = require('../utils/jellyfin-groups');
+const { chosenGroups, titlesInChosen, within } = require('../utils/title-groups');
 
 // Initialize deduplicator for Jellyfin requests. The HTTP client enforces the timeout of each
 // attempt; this one spans all retries together, so it only guards against a request that hangs.
@@ -19,6 +21,9 @@ const checkedPage = page => {
     if (!Array.isArray(page?.Items)) throw new Error('Unreadable answer from Jellyfin');
     return page;
 };
+
+// How long the titles wait for the names of their collections, once they are there themselves
+const COLLECTIONS_WAIT_MS = 10000;
 
 // Optional item fields to request; the same list for every page of a library
 const ITEM_FIELDS = [
@@ -81,9 +86,18 @@ class JellyfinSource {
         // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
         /** @type {Array<{type: string, message: string, minor?: boolean}>} */
         this.fetchErrors = [];
-        // Chosen libraries that the server does not have (any more)
-        /** @type {Array<{type: string, name: string}>} */
+        // Chosen libraries, collections and playlists that the server does not have (any more)
+        /** @type {Array<{type: string, name: string, kind?: string}>} */
         this.missingLibraries = [];
+        // Collections and playlists: asked once for films and series together
+        /** @type {ReturnType<typeof jellyfinGroups>|null} */
+        this.groups = null;
+        /** @type {ReturnType<typeof titlesInChosen>|null} */
+        this.chosen = null;
+        // Set by who shows the titles: whether to tell in which collections each one is
+        this.wantsCollections = false;
+        /** @type {ReturnType<ReturnType<typeof jellyfinGroups>['byTitle']>|null} */
+        this.collections = null;
         // Libraries that answered without a single title; the caller knows if they had any before
         /** @type {Array<{type: string, name: string, scanning: boolean}>} */
         this.emptyLibraries = [];
@@ -231,6 +245,10 @@ class JellyfinSource {
             // Fetch ALL items for selected libraries (paginated), then filter across the full set
             let allItems = [];
 
+            const groups = (this.groups ||= jellyfinGroups(client));
+            this.chosen ||= titlesInChosen(chosenGroups(this.server), groups.list);
+            if (this.wantsCollections) this.collections ||= groups.byTitle();
+
             const libraryOf = new Map();
 
             // Parallelize library fetching for better performance
@@ -376,6 +394,20 @@ class JellyfinSource {
             const libraryResults = await Promise.all(libraryPromises);
             allItems = libraryResults.flat();
             rememberTitles(this.listed, allItems, type);
+
+            const chosen = await this.chosen;
+            if (chosen) {
+                allItems = allItems.filter(item => chosen.ids.has(String(item.Id)));
+                for (const { kind, name } of chosen.missing) {
+                    logger.warn(
+                        `[JellyfinSource:${this.server.name}] Chosen ${kind} "${name}" not found.`
+                    );
+                    this.missingLibraries.push({ type, name, kind });
+                }
+                for (const error of chosen.errors) {
+                    this.fetchErrors.push({ type, message: error.message });
+                }
+            }
 
             if (this.isDebug) {
                 logger.debug(
@@ -712,6 +744,14 @@ class JellyfinSource {
                     return processed;
                 })
             );
+
+            if (this.collections && selectedItems.length > 0) {
+                await within(this.collections.done, COLLECTIONS_WAIT_MS);
+                processedItems.forEach((processed, i) => {
+                    const own = this.collections?.names.get(String(selectedItems[i].Id));
+                    if (processed && own) processed.collections = own;
+                });
+            }
 
             // Filter out null results
             const validItems = processedItems.filter(item => item !== null);

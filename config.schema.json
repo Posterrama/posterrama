@@ -1824,6 +1824,22 @@
                             "type": "string"
                         }
                     },
+                    "collectionNames": {
+                        "type": "array",
+                        "description": "Only titles in these collections or in playlistNames, by name, from the libraries above (Plex, Jellyfin and Emby). Nothing in both = everything.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": []
+                    },
+                    "playlistNames": {
+                        "type": "array",
+                        "description": "Only titles in these playlists or in collectionNames, by name. A series counts when one of its episodes is in it.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": []
+                    },
                     "musicLibraryNames": {
                         "type": "array",
                         "description": "List of Plex music library names to include for Music Mode (Plex only).",
@@ -1847,6 +1863,14 @@
                             "artists": {
                                 "type": "array",
                                 "description": "List of specific artists to include (empty = all artists).",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "default": []
+                            },
+                            "playlists": {
+                                "type": "array",
+                                "description": "Only albums with a song in one of these Plex playlists, by name (empty = all albums).",
                                 "items": {
                                     "type": "string"
                                 },

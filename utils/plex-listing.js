@@ -7,17 +7,19 @@ const PAGE_SIZE = 500;
 const PAGES_AT_ONCE = 3;
 
 /**
+ * Every item of a list that Plex gives in pages.
  * @param {{query: (path: string) => Promise<any>}} plex
- * @param {string|number} sectionKey - Library section
+ * @param {string} path - Such as /playlists
  * @param {(request: () => Promise<any>, start: number) => Promise<any>} [attempt] - Runs the
  *   request of one page, for a caller that wants to try more than once
  * @returns {Promise<any[]>} Plex items, each title once
  */
-async function listLibrary(plex, sectionKey, attempt = request => request()) {
+async function listAll(plex, path, attempt = request => request()) {
+    const list = `${path}${path.includes('?') ? '&' : '?'}`;
     const getPage = start =>
         attempt(async () => {
             const content = await plex.query(
-                `/library/sections/${sectionKey}/all?X-Plex-Container-Start=${start}&X-Plex-Container-Size=${PAGE_SIZE}`
+                `${list}X-Plex-Container-Start=${start}&X-Plex-Container-Size=${PAGE_SIZE}`
             );
             // An error page or a cut-off answer must not pass for an empty library
             if (!content?.MediaContainer) throw new Error('Unreadable answer from Plex');
@@ -43,4 +45,8 @@ async function listLibrary(plex, sectionKey, attempt = request => request()) {
     });
 }
 
-module.exports = { listLibrary, PAGE_SIZE };
+/** Every title of a library section, see listAll */
+const listLibrary = (plex, sectionKey, attempt) =>
+    listAll(plex, `/library/sections/${sectionKey}/all`, attempt);
+
+module.exports = { listAll, listLibrary, PAGE_SIZE };

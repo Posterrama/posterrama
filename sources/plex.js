@@ -11,6 +11,8 @@ const { ratingsOf, rottenTomatoesPercentage } = require('../utils/plex-ratings')
 const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
 const { rememberTitles } = require('../lib/coming-soon');
 const { listLibrary } = require('../utils/plex-listing');
+const { listPlexGroups } = require('../utils/plex-groups');
+const { chosenGroups, namesIn, titlesInChosen } = require('../utils/title-groups');
 const { mapLimit } = require('../utils/map-limit');
 
 // Initialize deduplicator for Plex requests
@@ -53,9 +55,12 @@ class PlexSource {
         // Failures that fetchMedia survived; lets the caller tell "failed" from "empty"
         /** @type {Array<{type: string, message: string, titlesComplete?: boolean, minor?: boolean}>} */
         this.fetchErrors = [];
-        // Chosen libraries that the server does not have (any more)
-        /** @type {Array<{type: string, name: string}>} */
+        // Chosen libraries, collections and playlists that the server does not have (any more)
+        /** @type {Array<{type: string, name: string, kind?: string}>} */
         this.missingLibraries = [];
+        // The titles of the chosen collections and playlists: asked once for films and series
+        /** @type {ReturnType<typeof titlesInChosen>|null} */
+        this.chosen = null;
         // Libraries that answered without a single title; the caller knows if they had any before
         /** @type {Array<{type: string, name: string, scanning: boolean}>} */
         this.emptyLibraries = [];
@@ -173,6 +178,7 @@ class PlexSource {
         });
         if (allLibraries.size === 0) throw new Error('The server lists no libraries');
         let allItems = [];
+        this.chosen ||= this.readChosen(chosenGroups(this.server), allLibraries);
 
         // Parallelize library queries for better performance
         const libraryPromises = libraryNames.map(async name => {
@@ -255,7 +261,17 @@ class PlexSource {
         }
 
         // Apply content filtering
-        const filteredItems = this.applyContentFiltering(allItems);
+        const chosen = await this.chosen;
+        const filteredItems = this.applyContentFiltering(
+            chosen ? allItems.filter(item => chosen.ids.has(String(item.ratingKey))) : allItems
+        );
+        for (const { kind, name } of chosen?.missing || []) {
+            logger.warn(`[PlexSource:${this.server.name}] Chosen ${kind} "${name}" not found.`);
+            this.missingLibraries.push({ type, name, kind });
+        }
+        for (const error of chosen?.errors || []) {
+            this.fetchErrors.push({ type, message: error.message });
+        }
         this.metrics.itemsProcessed += allItems.length;
         this.metrics.itemsFiltered += Math.max(0, allItems.length - filteredItems.length);
         if (this.isDebug) {
@@ -274,6 +290,25 @@ class PlexSource {
         }
 
         return filteredItems;
+    }
+
+    /**
+     * The titles in the chosen collections and playlists.
+     * @param {Array<{kind: string, name: string}>} chosen
+     * @param {Map<string, any>} libraries - From getPlexLibraries
+     * @returns {ReturnType<typeof titlesInChosen>}
+     * @private
+     */
+    readChosen(chosen, libraries) {
+        return titlesInChosen(chosen, kinds =>
+            listPlexGroups(this.plex, libraries.values(), kinds, request =>
+                executeWithRetry(request, {
+                    source: 'plex',
+                    operation: 'fetchCollections',
+                    params: { serverName: this.server.name },
+                })
+            )
+        );
     }
 
     /**
@@ -629,8 +664,22 @@ class PlexSource {
                 );
             }
 
+            // Only the albums that have a song in one of the chosen playlists
+            const chosen = await this.readChosen(
+                namesIn(filters.playlists).map(name => ({ kind: 'musicPlaylist', name })),
+                allLibraries
+            );
+            for (const error of chosen?.errors || []) {
+                logger.warn(`[PlexSource:${this.server.name}] Music playlists: ${error.message}`);
+            }
+
             // Apply music-specific filtering
-            const filteredAlbums = this.applyMusicFiltering(allAlbums, filters);
+            const filteredAlbums = this.applyMusicFiltering(
+                chosen
+                    ? allAlbums.filter(album => chosen.ids.has(String(album.ratingKey)))
+                    : allAlbums,
+                filters
+            );
             this.metrics.itemsProcessed += allAlbums.length;
             this.metrics.itemsFiltered += Math.max(0, allAlbums.length - filteredAlbums.length);
 
