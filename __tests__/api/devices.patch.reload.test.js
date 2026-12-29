@@ -1,6 +1,12 @@
 const { createDeviceRouteTestContext } = require('../test-utils/route-test-helpers');
 
 describe('Device PATCH triggers reload (Isolated)', () => {
+    beforeEach(() => {
+        const profiles = require('../../utils/profilesStore');
+        jest.spyOn(profiles, 'getById').mockImplementation(async id => ({ id }));
+    });
+    afterEach(() => jest.restoreAllMocks());
+
     test('changing profileId sends live reload when connected', async () => {
         const context = createDeviceRouteTestContext({ authenticated: true, isDebug: true });
 

@@ -14,14 +14,19 @@ const deviceStore = require('../utils/deviceStore');
 const wsHub = require('../utils/wsHub');
 const logger = require('../utils/logger');
 
-/** Say what is wrong with the name or settings in a request, or return null */
-function findInputError({ name, settings } = /** @type {any} */ ({})) {
+/** Say what is wrong with what a request sends, or return null */
+function findInputError({ name, description, settings } = /** @type {any} */ ({})) {
     if (name != null && typeof name !== 'string') return 'name must be text';
+    if (description != null && typeof description !== 'string') return 'description must be text';
     if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) {
         return 'settings must be an object';
     }
     return null;
 }
+
+/** Only for a new profile: one that an earlier version stored can still be changed and removed */
+const isUsableId = id => id == null || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
+
 // const deepMerge = require('../utils/deep-merge'); // Reserved for future use
 
 /**
@@ -147,6 +152,8 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
      *         content:
      *           application/json:
      *             schema: { $ref: '#/components/schemas/Profile' }
+     *       400:
+     *         description: The name or description is not text, the settings are not an object, or the id is not 1 to 64 letters, digits, hyphens or underscores
      *       401:
      *         description: Unauthorized
      *       409:
@@ -157,7 +164,9 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
     router.post('/', adminAuth, express.json(), async (req, res) => {
         try {
             const { id, name, description, settings } = req.body || {};
-            const problem = findInputError(req.body);
+            const problem =
+                findInputError(req.body) ||
+                (!isUsableId(id) && 'id must be 1 to 64 letters, digits, hyphens or underscores');
             if (problem) return res.status(400).json({ error: problem });
             const profile = await profilesStore.createProfile({
                 id,

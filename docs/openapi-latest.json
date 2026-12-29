@@ -11468,7 +11468,7 @@
                         "description": "Device updated successfully"
                     },
                     "400": {
-                        "description": "Invalid request (e.g., legacy fields not supported)"
+                        "description": "A name or location that is not text or is longer than 100 characters, a profile that does not exist, or legacy fields"
                     },
                     "401": {
                         "description": "Unauthorized"
@@ -16104,18 +16104,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
+                        "description": "The name or description is not text, the settings are not an object, or the id is not 1 to 64 letters, digits, hyphens or underscores"
                     },
                     "401": {
                         "description": "Unauthorized"

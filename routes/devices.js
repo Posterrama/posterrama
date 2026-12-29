@@ -5,6 +5,8 @@
 
 const express = require('express');
 const deviceOps = require('../lib/device-operations');
+const profilesStore = require('../utils/profilesStore');
+const { filmNight } = require('../lib/film-night-runner');
 
 const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -566,14 +568,14 @@ module.exports = function createDevicesRouter({
                 return res.status(400).json({ error: 'invalid_code_format' });
             }
 
-            const text = value => (typeof value === 'string' ? value.trim() : '');
+            const text = value => (typeof value === 'string' ? value.trim().slice(0, 256) : '');
             // Returns the device and its new secret. The same browser asking again gets the same
             // answer until the code expires.
             const result = await deviceStore.claimByPairingCode({
                 code,
                 token: req.body.token || null, // Only for codes made with requireToken
-                name: text(req.body.name),
-                location: text(req.body.location),
+                name: text(req.body.name).slice(0, deviceOps.NAME_MAX),
+                location: text(req.body.location).slice(0, deviceOps.NAME_MAX),
                 browserIds: [...deviceOps.getBrowserIds(req.headers), text(req.body.installId)],
                 hardwareId: (text(req.headers['x-hardware-id']) || text(req.body.hardwareId)).slice(
                     0,
@@ -1038,7 +1040,7 @@ module.exports = function createDevicesRouter({
      *       200:
      *         description: Device updated successfully
      *       400:
-     *         description: Invalid request (e.g., legacy fields not supported)
+     *         description: A name or location that is not text or is longer than 100 characters, a profile that does not exist, or legacy fields
      *       404:
      *         description: Device not found
      *       401:
@@ -1051,6 +1053,10 @@ module.exports = function createDevicesRouter({
             const beforeDevice = await deviceStore.getById(deviceId);
             const beforeProfileId = beforeDevice?.profileId ?? null;
             const beforeOverrideWasEmpty = isEmptyOverride(beforeDevice?.settingsOverride);
+            const { profileId } = req.body || {};
+            if (beforeDevice && profileId && !(await profilesStore.getById(profileId))) {
+                return res.status(400).json({ error: 'profile_not_found' });
+            }
             const updatedDevice = await deviceOps.processDeviceUpdate(
                 deviceStore,
                 deviceId,
@@ -1092,7 +1098,7 @@ module.exports = function createDevicesRouter({
                 return res.status(404).json({ error: e.message });
             }
 
-            if (e.message === 'groups_not_supported') {
+            if (e.message === 'groups_not_supported' || e instanceof deviceOps.DeviceInputError) {
                 return res.status(400).json({ error: e.message });
             }
 
