@@ -151,6 +151,50 @@ describe('the evening in order', () => {
         expect(stepAt('20:50')).toBe('after');
     });
 
+    describe('a film that is ready on pause', () => {
+        beforeEach(async () => {
+            await plan();
+            playing = plays({ playerState: 'paused' });
+        });
+
+        test('is no intermission, also when the guests are late', async () => {
+            expect(stepAt('20:10')).toBe('coming');
+            expect(stepAt('20:20')).toBe('before');
+            const { steps } = night.status().evening;
+            expect(steps.find(one => one.id === 'film').at).toBe(at('2026-01-16T20:30:00+01:00'));
+            open(); // The server starts again
+            expect(stepAt('20:30')).toBe('before');
+            expect(stepAt('20:44')).toBe('before');
+            playing = plays();
+            expect(stepAt('20:45')).toBe('film');
+            playing = plays({ playerState: 'paused' });
+            expect(stepAt('20:46')).toBe('paused');
+        });
+
+        test('after it played, a pause before the start is one', async () => {
+            stepAt('20:20');
+            playing = plays();
+            expect(stepAt('20:22')).toBe('film');
+            playing = plays({ playerState: 'paused' });
+            expect(stepAt('20:23')).toBe('paused');
+            open();
+            expect(stepAt('20:24')).toBe('paused');
+        });
+
+        test('is not seen when it goes away, and begins when it plays', async () => {
+            stepAt('20:00');
+            playing = [];
+            expect(stepAt('20:20')).toBe('before');
+            playing = plays({ playerState: 'paused' });
+            stepAt('20:21');
+            playing = plays();
+            stepAt('20:32');
+            playing = [];
+            // Two minutes of film, not thirteen
+            expect(stepAt('20:34')).toBe('before');
+        });
+    });
+
     test('two films after each other', async () => {
         await plan();
         playing = plays();
