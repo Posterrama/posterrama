@@ -31,6 +31,16 @@ describe('login sessions and the admin password', () => {
         expect(userAfterRequest({ user: { username: 'admin' } })).toBeUndefined();
     });
 
+    test('changing the password also ends a login that still waits for its 2FA code', () => {
+        process.env.ADMIN_PASSWORD_HASH = 'hash-1';
+        const session = { tfa_required: true, tfa_user: createSessionUser('admin') };
+        userAfterRequest(session);
+        expect(session.tfa_required).toBe(true);
+        process.env.ADMIN_PASSWORD_HASH = 'hash-2';
+        userAfterRequest(session);
+        expect(session).toEqual({});
+    });
+
     test('requests without a login or a session pass', () => {
         expect(userAfterRequest({})).toBeUndefined();
         expect(userAfterRequest(undefined)).toBeUndefined();
