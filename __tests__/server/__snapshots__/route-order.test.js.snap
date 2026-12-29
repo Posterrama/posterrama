@@ -178,7 +178,7 @@ GET /logout
 POST /api/admin/2fa/generate [authLimiter] [IsAuthenticated]
 POST /api/admin/2fa/verify [authLimiter] [IsAuthenticated]
 POST /api/admin/2fa/disable [authLimiter] [IsAuthenticated]
-POST /api/devices/register [limit 10/60000]
+POST /api/devices/register [limit 60/60000]
 POST /api/devices/check
 POST /api/devices/heartbeat
 GET /api/devices/bypass-check
