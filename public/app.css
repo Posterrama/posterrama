@@ -1092,7 +1092,7 @@ input[type='checkbox']:disabled {
 /* The cross has no letters to line up with, so it keeps its place next to the first line */
 .toast .link + button {
     align-self: flex-start;
-    margin-top: 2px;
+    margin-top: 4px;
 }
 
 .toast.warn {
