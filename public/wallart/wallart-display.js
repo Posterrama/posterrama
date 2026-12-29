@@ -682,10 +682,14 @@
                     builtSize = { w: window.innerWidth, h: window.innerHeight };
 
                     // Parallax depth has its own runtime. It consists of nothing but movement, so
-                    // with reduced motion the regular grid is shown instead.
+                    // with reduced motion the regular grid is shown instead. The music wall and
+                    // the film cards have their own movement.
                     const isParallax =
                         String(wallartConfig.animationType || '').toLowerCase() ===
-                            'parallaxdepth' && !prefersReducedMotion();
+                            'parallaxdepth' &&
+                        appConfig.wallartMode?.musicMode?.enabled !== true &&
+                        wallartConfig.layoutVariant !== 'filmCards' &&
+                        !prefersReducedMotion();
                     if (isParallax && window.ParallaxScrolling) {
                         _state.running = true;
                         _state.layoutVariant = wallartConfig.layoutVariant || 'classic';

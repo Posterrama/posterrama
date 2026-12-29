@@ -364,6 +364,26 @@ describe('parallax depth', () => {
         expect(offset()).toBe(before);
     });
 
+    test('leaves the music wall and the film cards alone', () => {
+        const music = films(60, { type: 'music', artist: 'Artist' });
+        createPage({ media: music, wallartMode: { ...wallartMode, musicMode: { enabled: true } } });
+        start();
+        expect(layers()).toHaveLength(0);
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
+
+        createPage({
+            media: films(20, { genres: ['Drama'] }),
+            wallartMode: {
+                ...wallartMode,
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre' } },
+            },
+        });
+        start();
+        expect(layers()).toHaveLength(0);
+        expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
+    });
+
     test('shows the regular grid with reduced motion', () => {
         createPage({ wallartMode, reducedMotion: true });
         start();
