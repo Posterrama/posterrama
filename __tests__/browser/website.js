@@ -223,6 +223,43 @@ test('the admin page can be tried from here, also straight from the menu', async
     await page.close();
 });
 
+test('the arrow keys move the line between light and dark', async () => {
+    const { page, problems } = await openSite(1280, 720, { still: false });
+    await page.$eval('.stage', part => part.scrollIntoView({ behavior: 'instant' }));
+    await page.focus('#day-night');
+    const at = () =>
+        page.evaluate(() => {
+            const value = Number(/** @type {any} */ (document.querySelector('#day-night')).value);
+            const line = document.querySelector('.stage').style.getPropertyValue('--line');
+            return { value, line: parseFloat(line) };
+        });
+    await page.keyboard.press('ArrowRight');
+    const { value: start } = await at();
+    for (const [key, step] of /** @type {[any, number][]} */ ([
+        ['ArrowLeft', -5],
+        ['ArrowDown', -10],
+        ['ArrowUp', -5],
+        ['ArrowRight', 0],
+    ])) {
+        await page.keyboard.press(key);
+        const { value, line } = await at();
+        assert.ok(Math.abs(value - start - step) < 0.11, `${key}: from ${start} to ${value}`);
+        assert.ok(Math.abs(value - line) < 0.11, `${key}: the line is at ${line}`);
+    }
+    // It stays where it was put, also after scrolling, and within its ends
+    await page.evaluate(() => window.scrollBy({ top: 120, behavior: 'instant' }));
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.ok(Math.abs((await at()).value - start) < 0.11);
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
+    assert.strictEqual((await at()).value, 100);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowLeft');
+    assert.strictEqual((await at()).value, 0);
+    assert.deepStrictEqual(problems, []);
+    await page.close();
+});
+
 for (const [width, height] of [...SIZES, [1024, 768], [900, 700]]) {
     test(`the ticket for film night fits in a window of ${width} by ${height}`, async () => {
         const { page, problems } = await openSite(width, height);

@@ -429,6 +429,14 @@ line.addEventListener('input', () => {
     held = true;
     setLine(line.value);
 });
+// The steps of the slider are tiny, for a line that follows a finger; a key moves it further
+line.addEventListener('keydown', e => {
+    const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+    if (!way || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    held = true;
+    setLine(clamp(Number(line.value) + way * 5, 0, 100));
+});
 window.addEventListener('scroll', sweep, { passive: true });
 window.addEventListener('resize', sweep);
 sweep();
