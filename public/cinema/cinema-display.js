@@ -136,7 +136,6 @@
         // === NEW: Promotional features ===
         promotional: {
             showRating: false,
-            showWatchProviders: false,
             showAwardsBadge: false,
             trailer: {
                 enabled: false,
@@ -1314,14 +1313,11 @@
     let qrCodeEl = null;
     let qrToken = 0; // Identifies the latest request, so a slow lookup cannot add a second code
 
-    // TMDB ID can be in different fields or in the guids array
-    function getTmdbRef(media) {
-        const id =
-            media.tmdbId ||
-            media.tmdb_id ||
-            (Array.isArray(media.guids) ? media.guids.find(g => g.source === 'tmdb')?.id : null);
-        if (!id) return null;
-        return { id, type: media.type === 'show' || media.type === 'episode' ? 'tv' : 'movie' };
+    // The trailer that came with a title: on YouTube, or a video from our own server. Null: none.
+    function trailerOf(media) {
+        const { youtubeTrailerId, trailerUrl } = media || {};
+        if (youtubeTrailerId) return { key: youtubeTrailerId, youtube: youtubeTrailerId };
+        return trailerUrl ? { key: trailerUrl, url: trailerUrl } : null;
     }
 
     // The badge in the same corner moves aside for the code. No position: there is no code.
@@ -1349,35 +1345,19 @@
             return;
         }
 
-        // Determine URL based on urlType setting
-        const urlType = qrConfig.urlType || 'trailer';
+        // Determine URL based on urlType setting. A type that is not known counts as the default.
+        const urlType = ['imdb', 'custom'].includes(qrConfig.urlType)
+            ? qrConfig.urlType
+            : 'trailer';
         let targetUrl = null;
 
         switch (urlType) {
-            case 'trailer':
-                // Fetch actual YouTube trailer URL from backend
-                if (currentMedia) {
-                    const tmdb = getTmdbRef(currentMedia);
-                    if (tmdb) {
-                        try {
-                            const response = await fetch(
-                                `/get-trailer?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
-                            );
-                            if (response.ok) {
-                                const data = await response.json();
-                                if (data.success && data.trailer?.key) {
-                                    // Create YouTube watch URL from video key
-                                    targetUrl = `https://www.youtube.com/watch?v=${data.trailer.key}`;
-                                }
-                            }
-                        } catch (err) {
-                            log('Failed to fetch trailer for QR code', { error: err.message });
-                        }
-                        // Another poster (or config) took over while waiting
-                        if (token !== qrToken) return;
-                    }
-                }
+            case 'trailer': {
+                // A phone can open a trailer on YouTube, not a video of our own server
+                const id = trailerOf(currentMedia)?.youtube;
+                if (id) targetUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
                 break;
+            }
             case 'imdb':
                 // Use IMDb URL from media metadata
                 if (currentMedia) {
@@ -1388,24 +1368,10 @@
                     }
                 }
                 break;
-            case 'tmdb':
-                // Use TMDB URL
-                if (currentMedia) {
-                    const tmdb = getTmdbRef(currentMedia);
-                    if (tmdb) {
-                        targetUrl = `https://www.themoviedb.org/${tmdb.type}/${tmdb.id}`;
-                    }
-                }
-                break;
             case 'custom':
                 // Use custom URL from config
                 targetUrl = qrConfig.url || null;
                 break;
-            default:
-                // Fallback to IMDb for backwards compatibility
-                if (currentMedia) {
-                    targetUrl = currentMedia.imdbUrl || null;
-                }
         }
 
         if (!targetUrl) {
@@ -1480,7 +1446,7 @@
     // ===== Trailer Overlay (Promotional) =====
     let trailerEl = null;
     let currentTrailerKey = null; // Track current trailer to avoid reloading
-    let ytPlayer = null; // YouTube Player instance
+    let trailerPlayer = null; // The player of YouTube, or our own with the same functions
     let ytApiPromise = null; // Pending or finished load of the YouTube API
     let trailerToken = 0; // Identifies the latest trailer request
     let trailerDelayTimer = null; // Timer for delayed trailer start
@@ -1509,8 +1475,39 @@
         return ytApiPromise;
     }
 
-    function getTrailerKey(tmdb) {
-        return tmdb ? `${tmdb.id}-${tmdb.type}` : null;
+    // A video in the page, to be used like the player of YouTube. It has a size and a picture once
+    // `onReady` is called; a video that cannot be played calls `onError` and is never seen.
+    function createVideoPlayer(place, { url, muted, onReady, onError, onEnded }) {
+        const video = document.createElement('video');
+        video.className = 'trailer-video';
+        video.playsInline = true;
+        video.muted = muted;
+        const player = {
+            playVideo() {
+                Promise.resolve(video.play()).catch(err => {
+                    // Without a click some browsers only allow a video without sound
+                    if (err?.name !== 'NotAllowedError' || video.muted) return;
+                    video.muted = true;
+                    Promise.resolve(video.play()).catch(() => {});
+                });
+            },
+            pauseVideo: () => video.pause(),
+            seekTo: seconds => (video.currentTime = seconds),
+            destroy() {
+                video.onloadeddata = video.onerror = video.onended = null;
+                video.pause();
+                // Also stops the download
+                video.removeAttribute('src');
+                video.load();
+            },
+        };
+        // Of some files a browser can only play the sound
+        video.onloadeddata = () => (video.videoWidth ? onReady(player) : onError());
+        video.onerror = onError;
+        video.onended = () => onEnded(player);
+        video.src = url;
+        place.replaceWith(video);
+        return player;
     }
 
     async function createTrailerOverlay(media) {
@@ -1543,7 +1540,7 @@
         }
 
         // Do not keep playing the trailer of the previous title over a new poster
-        if (trailerEl && currentTrailerKey !== getTrailerKey(getTmdbRef(media))) {
+        if (trailerEl && currentTrailerKey !== trailerOf(media)?.key) {
             fadeOutTrailerElement();
         }
 
@@ -1570,11 +1567,11 @@
             // Fade out smoothly
             trailerEl.classList.remove('visible');
         }
-        if (ytPlayer) {
+        if (trailerPlayer) {
             try {
                 // Pause video after fade completes
                 setTimeout(() => {
-                    if (ytPlayer) ytPlayer.pauseVideo();
+                    if (trailerPlayer) trailerPlayer.pauseVideo();
                 }, 800);
             } catch (e) {
                 // Player may not be ready
@@ -1592,10 +1589,10 @@
         // Fade in smoothly
         trailerEl.classList.add('visible');
 
-        if (ytPlayer) {
+        if (trailerPlayer) {
             try {
-                ytPlayer.seekTo(0);
-                ytPlayer.playVideo();
+                trailerPlayer.seekTo(0);
+                trailerPlayer.playVideo();
             } catch (e) {
                 // Player may not be ready
             }
@@ -1682,15 +1679,15 @@
     }
 
     async function startTrailerPlayback(media, trailerConfig, token) {
-        const tmdb = getTmdbRef(media);
-        if (!tmdb) {
-            log('Trailer skipped - no TMDB ID', { title: media.title });
+        const trailer = trailerOf(media);
+        if (!trailer) {
+            log('This title has no trailer', { title: media.title });
             removeTrailerOverlay();
             return;
         }
 
         // Check if we already have this trailer loaded
-        const trailerKey = getTrailerKey(tmdb);
+        const trailerKey = trailer.key;
         if (currentTrailerKey === trailerKey && trailerEl) {
             log('Trailer already loaded for this media');
             if (trailerEl.classList.contains('visible')) {
@@ -1703,27 +1700,8 @@
         }
 
         try {
-            // Fetch trailer URL from backend
-            const response = await fetch(
-                `/get-trailer?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
-            );
-            if (token !== trailerToken) return;
-            if (!response.ok) {
-                log('Trailer fetch failed', { status: response.status, title: media.title });
-                removeTrailerOverlay();
-                return;
-            }
-
-            const data = await response.json();
-            if (token !== trailerToken) return;
-            if (!data.success || !data.trailer) {
-                log('No trailer available', { title: media.title });
-                removeTrailerOverlay();
-                return;
-            }
-
             // Load YouTube API if needed
-            await loadYouTubeAPI();
+            if (trailer.youtube) await loadYouTubeAPI();
             if (token !== trailerToken) return;
 
             debug('Trailer DOM state (before remove)', {
@@ -1823,11 +1801,57 @@
                 false;
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
 
+            const onReady = player => {
+                log('Trailer ready');
+                player.playVideo();
+                // Fade in the trailer overlay smoothly
+                if (token === trailerToken && trailerEl) {
+                    // Small delay to ensure video frame is rendered
+                    setTimeout(() => {
+                        if (token === trailerToken && trailerEl) {
+                            trailerEl.classList.add('visible');
+                        }
+                    }, 100);
+                }
+                // Setup time-based autohide timer
+                setupAutohideTimer(trailerConfig);
+            };
+            const onEnded = player => {
+                // Handle loop-based autohide
+                handleTrailerLoopEnd(trailerConfig);
+
+                // Loop video (if enabled and not hidden)
+                if (shouldLoop && !trailerHidden) {
+                    player.seekTo(0);
+                    player.playVideo();
+                } else if (!shouldLoop && !trailerHidden) {
+                    // Played once: show the poster again, not YouTube's end screen
+                    hideTrailer();
+                    setupReshowTimer(trailerConfig);
+                }
+            };
+            // Remove the trailer overlay on any error
+            const onError = () => {
+                if (token === trailerToken) removeTrailerOverlay();
+            };
+
+            currentTrailerKey = trailerKey;
+            if (trailer.url) {
+                trailerPlayer = createVideoPlayer(playerDiv, {
+                    url: trailer.url,
+                    muted: shouldMute,
+                    onReady,
+                    onError,
+                    onEnded,
+                });
+                return;
+            }
+
             // Create YouTube player using the API with unique player ID
             // Note: Autoplay with sound requires browser flag: chrome://flags/#autoplay-policy → "No user gesture is required"
             debug('Trailer creating YouTube player', { playerId });
-            ytPlayer = new window.YT.Player(playerId, {
-                videoId: data.trailer.key,
+            trailerPlayer = new window.YT.Player(playerId, {
+                videoId: trailer.youtube,
                 playerVars: {
                     autoplay: 1,
                     mute: shouldMute ? 1 : 0, // Respect muted setting
@@ -1842,36 +1866,7 @@
                     origin: window.location.origin,
                 },
                 events: {
-                    onReady: event => {
-                        debug('Trailer YouTube onReady', {
-                            playerState: event.target.getPlayerState?.(),
-                            videoUrl: event.target.getVideoUrl?.(),
-                            trailerElExists: !!trailerEl,
-                            trailerElVisible: trailerEl?.classList.contains('visible'),
-                            trailerElsInDom:
-                                document.querySelectorAll('.cinema-trailer-overlay').length,
-                        });
-                        log('YouTube player ready');
-                        event.target.playVideo();
-                        // Fade in the trailer overlay smoothly
-                        if (token === trailerToken && trailerEl) {
-                            // Small delay to ensure video frame is rendered
-                            setTimeout(() => {
-                                debug('Trailer adding visible class', {
-                                    trailerElExists: !!trailerEl,
-                                    trailerElsInDom:
-                                        document.querySelectorAll('.cinema-trailer-overlay').length,
-                                });
-                                if (token === trailerToken && trailerEl) {
-                                    trailerEl.classList.add('visible');
-                                }
-                            }, 100);
-                        } else {
-                            warn('Trailer trailerEl is NULL in onReady callback');
-                        }
-                        // Setup time-based autohide timer
-                        setupAutohideTimer(trailerConfig);
-                    },
+                    onReady: event => onReady(event.target),
                     onError: event => {
                         const errorCodes = {
                             2: 'Invalid video ID',
@@ -1884,8 +1879,7 @@
                             code: event.data,
                             message: errorCodes[event.data] || 'Unknown error',
                         });
-                        // Remove the trailer overlay on any error
-                        if (token === trailerToken) removeTrailerOverlay();
+                        onError();
                     },
                     onStateChange: event => {
                         const stateNames = {
@@ -1903,30 +1897,13 @@
                             trailerElVisible: trailerEl?.classList.contains('visible'),
                         });
 
-                        // Video ended
-                        if (event.data === window.YT.PlayerState.ENDED) {
-                            // Handle loop-based autohide
-                            handleTrailerLoopEnd(trailerConfig);
-
-                            // Loop video (if enabled and not hidden)
-                            if (shouldLoop && !trailerHidden) {
-                                event.target.seekTo(0);
-                                event.target.playVideo();
-                            } else if (!shouldLoop && !trailerHidden) {
-                                // Played once: show the poster again, not YouTube's end screen
-                                hideTrailer();
-                                setupReshowTimer(trailerConfig);
-                            }
-                        }
+                        if (event.data === window.YT.PlayerState.ENDED) onEnded(event.target);
                     },
                 },
             });
 
-            currentTrailerKey = trailerKey;
-
             log('Trailer overlay created (YouTube API)', {
                 title: media.title,
-                trailerName: data.trailer.name,
                 muted: trailerConfig.muted,
                 loop: shouldLoop,
             });
@@ -1940,7 +1917,7 @@
         trailerToken++; // Cancel a trailer that is still loading
         debug('Trailer removeTrailerOverlay called', {
             hasTrailerEl: !!trailerEl,
-            hasYtPlayer: !!ytPlayer,
+            hasPlayer: !!trailerPlayer,
             currentTrailerKey,
             trailerElInDom: document.querySelectorAll('.cinema-trailer-overlay').length,
             ytPlayerDivInDom: document.querySelectorAll('#yt-trailer-player').length,
@@ -1965,15 +1942,15 @@
 
     // Destroy the player and fade out the current trailer element
     function fadeOutTrailerElement() {
-        // Destroy YouTube player if exists
-        if (ytPlayer) {
+        // Destroy the player if there is one
+        if (trailerPlayer) {
             try {
                 debug('Trailer destroying YouTube player');
-                ytPlayer.destroy();
+                trailerPlayer.destroy();
             } catch (e) {
                 warn('Trailer error destroying YouTube player', { message: e?.message });
             }
-            ytPlayer = null;
+            trailerPlayer = null;
         }
         if (trailerEl) {
             // Fade out before removing
@@ -2001,7 +1978,7 @@
     function removeTrailerOverlaySync() {
         debug('Trailer removeTrailerOverlaySync called', {
             hasTrailerEl: !!trailerEl,
-            hasYtPlayer: !!ytPlayer,
+            hasPlayer: !!trailerPlayer,
             currentTrailerKey,
             trailerElInDom: document.querySelectorAll('.cinema-trailer-overlay').length,
         });
@@ -2020,15 +1997,15 @@
             trailerReshowTimer = null;
         }
 
-        // Destroy YouTube player if exists
-        if (ytPlayer) {
+        // Destroy the player if there is one
+        if (trailerPlayer) {
             try {
                 debug('Trailer destroying YouTube player (sync)');
-                ytPlayer.destroy();
+                trailerPlayer.destroy();
             } catch (e) {
                 warn('Trailer error destroying YouTube player (sync)', { message: e?.message });
             }
-            ytPlayer = null;
+            trailerPlayer = null;
         }
 
         // Remove element IMMEDIATELY (no fade-out delay) to prevent duplicate IDs
@@ -2096,74 +2073,6 @@
 
         document.body.appendChild(ratingBadgeEl);
         log('Rating badge created', { rtScore, imdbRating, title: media.title });
-    }
-
-    // ===== Watch Providers (Promotional) =====
-    let watchProvidersEl = null;
-    let watchProvidersToken = 0;
-    async function createWatchProviders(media) {
-        const token = ++watchProvidersToken;
-        const promo = cinemaConfig.promotional || {};
-
-        // Remove existing element
-        if (watchProvidersEl) {
-            watchProvidersEl.remove();
-            watchProvidersEl = null;
-        }
-
-        if (!promo.showWatchProviders || !media) {
-            return;
-        }
-
-        const tmdb = getTmdbRef(media);
-        if (!tmdb) return;
-
-        let providers;
-        try {
-            const response = await fetch(
-                `/get-watch-providers?tmdbId=${encodeURIComponent(tmdb.id)}&type=${tmdb.type}`
-            );
-            providers = (await response.json()).providers;
-        } catch (e) {
-            log('Watch providers fetch failed', { error: e.message });
-        }
-        // Another poster has come on screen in the meantime
-        if (token !== watchProvidersToken || !providers?.length) return;
-
-        watchProvidersEl = document.createElement('div');
-        watchProvidersEl.className = 'cinema-watch-providers';
-
-        const label = document.createElement('span');
-        label.className = 'providers-label';
-        label.textContent = 'Available on';
-        watchProvidersEl.appendChild(label);
-
-        const providersList = document.createElement('div');
-        providersList.className = 'providers-list';
-
-        providers.slice(0, 4).forEach(provider => {
-            const providerEl = document.createElement('span');
-            providerEl.className = 'provider-item';
-            if (provider.logo) {
-                const img = document.createElement('img');
-                img.src = provider.logo;
-                img.alt = provider.name;
-                providerEl.appendChild(img);
-            } else {
-                providerEl.textContent = provider.name;
-            }
-            providersList.appendChild(providerEl);
-        });
-
-        watchProvidersEl.appendChild(providersList);
-
-        // TMDB requires this credit wherever the data is shown
-        const source = document.createElement('span');
-        source.className = 'providers-source';
-        source.textContent = 'Source: JustWatch';
-        watchProvidersEl.appendChild(source);
-        document.body.appendChild(watchProvidersEl);
-        log('Watch providers created', { count: providers.length });
     }
 
     // ===== Awards Badge (Promotional) =====
@@ -3626,7 +3535,7 @@
             posterEl.style.filter = '';
         }
 
-        // Map Plex/Jellyfin/TMDB properties to cinema format
+        // Map Plex/Jellyfin properties to cinema format
         const cinemaMedia = mapMediaToCinemaFormat(media);
 
         // Update background with media info (for blurred/gradient/ambient modes)
@@ -3645,7 +3554,6 @@
         // Create/update promotional elements
         createQRCode(cinemaMedia);
         createRatingBadge(cinemaMedia);
-        createWatchProviders(cinemaMedia);
         createAwardsBadge(cinemaMedia);
         createTrailerOverlay(cinemaMedia);
 
@@ -3978,7 +3886,6 @@
             }
             if (changed.promoBadges) {
                 createRatingBadge(media);
-                createWatchProviders(media);
                 createAwardsBadge(media);
             }
             if (changed.trailer) {

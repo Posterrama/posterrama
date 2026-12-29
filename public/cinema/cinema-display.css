@@ -2704,59 +2704,9 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
 
 /* Only the poster */
 body.cinema-poster-only .cinema-rating-badge,
-body.cinema-poster-only .cinema-watch-providers,
 body.cinema-poster-only .cinema-awards-badge,
 body.cinema-poster-only .cinema-qr-code {
     display: none !important;
-}
-
-/* Watch Providers */
-.cinema-watch-providers {
-    position: fixed;
-    bottom: calc(var(--poster-bottom, 0) + 1.5rem);
-    left: 2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    background: rgba(0, 0, 0, 0.85);
-    border-radius: 0.5rem;
-    box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.5);
-    z-index: 100;
-}
-
-.cinema-watch-providers .providers-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: rgba(255, 255, 255, 0.7);
-    font-family: var(--cinema-font-family, sans-serif);
-}
-
-.cinema-watch-providers .providers-list {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-}
-
-.cinema-watch-providers .provider-item {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.cinema-watch-providers .provider-item img {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.375rem;
-    object-fit: contain;
-    background: white;
-}
-
-.cinema-watch-providers .providers-source {
-    font-size: 0.65rem;
-    color: rgba(255, 255, 255, 0.55);
-    font-family: var(--cinema-font-family, sans-serif);
 }
 
 /* Awards Badge */
@@ -2841,9 +2791,6 @@ body.cinema-qr-at-topLeft .cinema-rating-badge,
 body.cinema-qr-at-topRight .cinema-awards-badge {
     top: calc(var(--poster-top, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
 }
-body.cinema-qr-at-bottomLeft .cinema-watch-providers {
-    bottom: calc(var(--poster-bottom, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
-}
 /* Next to it on a low screen */
 @media (max-height: 600px) and (orientation: landscape) {
     body.cinema-qr-at-topLeft .cinema-rating-badge {
@@ -2853,10 +2800,6 @@ body.cinema-qr-at-bottomLeft .cinema-watch-providers {
     body.cinema-qr-at-topRight .cinema-awards-badge {
         top: calc(var(--poster-top, 0) + 2rem);
         right: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
-    }
-    body.cinema-qr-at-bottomLeft .cinema-watch-providers {
-        bottom: calc(var(--poster-bottom, 0) + 2rem);
-        left: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
     }
 }
 
@@ -2932,6 +2875,16 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     height: 56.25vw; /* This ensures video fills width */
     min-height: 100%;
     border: none;
+}
+
+/* A trailer of the own library: other shapes than 16:9 get black edges */
+.cinema-trailer-overlay .trailer-video {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
 /* Announcement banner */

@@ -65,7 +65,6 @@ async function start(cinema, more = {}) {
         let body = config;
         if (address.includes('/get-media')) body = media;
         else if (address.includes('plex/sessions')) body = { sessions };
-        else if (address.includes('/get-trailer')) body = { success: true, trailer: { key: 'a' } };
         return {
             ok: code ? hasCode : true,
             status: 200,
@@ -244,7 +243,7 @@ describe('changing posters', () => {
         ['never', [true, false, true]],
         ['30min', [true, false, false]],
     ])('the trailer of the only title keeps its times, back: %s', async (reshow, expected) => {
-        media = [{ ...movies(1)[0], tmdbId: 7 }];
+        media = [{ ...movies(1)[0], youtubeTrailerId: 'madeUpFilm1' }];
         const trailer = { enabled: true, delay: 1, autohide: '10min', reshow };
         const loading = start({ promotional: { trailer } });
         win.YT = {
@@ -263,6 +262,94 @@ describe('changing posters', () => {
             seen.push(win.document.querySelector('.cinema-trailer-overlay.visible') !== null);
         }
         expect(seen).toEqual(expected);
+    });
+
+    describe('a trailer from our own server', () => {
+        const trailerUrl = '/trailer?key=plex-Home-7';
+        const box = () => win.document.querySelector('.cinema-trailer-overlay');
+        let video;
+        const play = async (about, trailer) => {
+            media = movies(1).map(one => ({ ...one, ...about }));
+            const loading = start({
+                promotional: { trailer: { enabled: true, delay: 1, ...trailer } },
+            });
+            const { prototype } = win.HTMLMediaElement;
+            prototype.play = jest.fn(async () => {});
+            prototype.pause = jest.fn();
+            prototype.load = jest.fn();
+            await loading;
+            video = win.document.querySelector('.cinema-trailer-overlay video');
+        };
+        const tell = async (name, videoWidth = 1280) => {
+            Object.defineProperty(video, 'videoWidth', { value: videoWidth });
+            video.dispatchEvent(new win.Event(name));
+            await later(1000);
+        };
+
+        test('is a video in the page, that shows once there is a picture', async () => {
+            await play({ trailerUrl });
+            expect(video.getAttribute('src')).toBe(trailerUrl);
+            expect(video.muted).toBe(true);
+            expect(box().classList.contains('visible')).toBe(false);
+            await tell('loadeddata');
+            expect(box().classList.contains('visible')).toBe(true);
+            expect(video.play).toHaveBeenCalledTimes(1);
+            // Again, until the next title
+            await tell('ended');
+            expect(video.play).toHaveBeenCalledTimes(2);
+            // Nothing is asked from YouTube
+            expect(win.document.querySelector('script[src*="youtube"]')).toBeNull();
+        });
+
+        test('played once gives the poster back', async () => {
+            await play({ trailerUrl }, { loop: false });
+            await tell('loadeddata');
+            await tell('ended');
+            expect(box()?.classList.contains('visible') || false).toBe(false);
+        });
+
+        test.each([
+            ['cannot be loaded', 'error', 1280],
+            ['has only sound for this browser', 'loadeddata', 0],
+        ])('that %s leaves nothing behind', async (_, event, width) => {
+            await play({ trailerUrl });
+            await tell(event, width);
+            await later(MINUTE);
+            expect(box()).toBeNull();
+        });
+
+        test('that is not there is no empty box, also with an old number', async () => {
+            await play({ tmdbId: 7, guids: [{ source: 'tmdb', id: '7' }] });
+            expect(box()).toBeNull();
+            const asked = win.fetch.mock.calls.map(([url]) => String(url));
+            expect(asked.filter(url => /trailer|provider/.test(url))).toEqual([]);
+        });
+    });
+
+    test.each([
+        [
+            'trailer',
+            { youtubeTrailerId: 'madeUpFilm1' },
+            'https://www.youtube.com/watch?v=madeUpFilm1',
+        ],
+        // Of an earlier version: opens the trailer now
+        [
+            'tmdb',
+            { youtubeTrailerId: 'madeUpFilm1' },
+            'https://www.youtube.com/watch?v=madeUpFilm1',
+        ],
+        ['trailer', { trailerUrl: '/trailer?key=plex-Home-7' }, null],
+        ['trailer', {}, null],
+        ['imdb', { imdbUrl: 'https://www.imdb.com/title/tt1/' }, 'https://www.imdb.com/title/tt1/'],
+    ])('a code for %s with %j opens %s', async (urlType, about, address) => {
+        media = movies(1).map(one => ({ ...one, ...about }));
+        await start({ promotional: { qrCode: { enabled: true, urlType } } });
+        const asked = win.fetch.mock.calls
+            .map(([url]) => String(url))
+            .filter(url => url.includes('/api/qr'))
+            .map(url => new URL(url, 'https://example.test').searchParams.get('text'));
+        expect(asked.at(-1) ?? null).toBe(address);
+        expect(win.document.querySelector('.cinema-qr-code') !== null).toBe(!!address);
     });
 
     test('the effect goes away once the poster is there, for its own look', async () => {

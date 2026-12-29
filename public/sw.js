@@ -117,13 +117,13 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // Skip /get-media, /get-config and the TMDB lookups - always fetch fresh from network (no SW interference)
-    // These endpoints return dynamic JSON that should never be cached by SW
+    // Skip /get-media, /get-config and trailers - always fetch fresh from network (no SW interference)
+    // These endpoints return dynamic JSON or video that should never be cached by SW
     if (
         url.pathname === '/get-media' ||
         url.pathname === '/get-config' ||
-        url.pathname === '/get-trailer' ||
-        url.pathname === '/get-watch-providers' ||
+        url.pathname === '/trailer' ||
+        url.pathname === '/local-posterpack' ||
         url.pathname.startsWith('/get-media-by-key/')
     ) {
         return;
