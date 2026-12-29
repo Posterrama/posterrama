@@ -599,7 +599,11 @@ export async function show(root, app, path) {
             changed();
         }
         if (topic) {
-            drawn = fields(topic.fields.map(special), ctx);
+            drawn = fields(
+                // Some settings are the same for every screen, so a profile cannot have its own
+                topic.fields.filter(field => !(state.target && field.everywhere)).map(special),
+                ctx
+            );
             const lead = h(
                 'div',
                 { class: 'topic-head' },
