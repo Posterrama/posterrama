@@ -458,7 +458,7 @@ code,
     color: var(--soft);
 }
 
-.seg button:not(:disabled):hover {
+.seg button:not(:disabled, [aria-pressed='true']):hover {
     color: var(--ink);
 }
 

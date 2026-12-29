@@ -259,6 +259,14 @@ test('a chosen mode stays chosen while the screen is still busy with it', async 
     // What it does later is shown again
     await reports('wallart');
     await until('wallart');
+    // And its name can be read with the mouse on it
+    await page.hover('.control .seg [aria-pressed=true]');
+    await pause(300);
+    const [ink, ground] = await page.$eval('.control .seg [aria-pressed=true]', one => {
+        const { color, backgroundColor } = getComputedStyle(one);
+        return [color, backgroundColor];
+    });
+    assert.notEqual(ink, ground);
 });
 
 test('the start page tells once when the posters start', async () => {
