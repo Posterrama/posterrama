@@ -18,6 +18,7 @@ const { normalizeCinematicTransitions } = require('../utils/cinema-transition-co
 const {
     assertEnvValues,
     getServerConfig,
+    cleanServerAddress,
     getStoredSecret,
     isSecretPlaceholder,
     resolveSecret,
@@ -842,10 +843,7 @@ module.exports = function createAdminConfigRouter({
                 throw new ApiError(400, 'Type the address and the port first');
             }
 
-            // Sanitize hostname to remove http(s):// prefix
-            hostname = String(hostname)
-                .trim()
-                .replace(/^https?:\/\//, '');
+            hostname = cleanServerAddress(hostname);
 
             // Without a new token, test with the stored one (server enabled or disabled)
             const token = resolveSecret(
@@ -1200,10 +1198,7 @@ module.exports = function createAdminConfigRouter({
                 throw new ApiError(400, 'Type the address and the port first');
             }
 
-            // Sanitize hostname to remove http(s):// prefix
-            if (hostname) {
-                hostname = hostname.trim().replace(/^https?:\/\//, '');
-            }
+            hostname = cleanServerAddress(hostname);
 
             // Without a new API key, test with the stored one (server enabled or disabled)
             const jellyfinServer = config.mediaServers.find(s => s.type === 'jellyfin');
