@@ -418,7 +418,8 @@ module.exports = function createPublicApiRouter({
 
                 res.json(publicInfo);
             } catch (error) {
-                logger.error('Failed to check for latest release', { error: error.message });
+                // Not reaching GitHub is already in the log
+                logger.debug('Failed to check for latest release', { error: error.message });
 
                 // Fallback response when GitHub is unavailable
                 try {

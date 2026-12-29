@@ -34,7 +34,17 @@ export const NAMES = {
     local: 'Your own files',
 };
 
-const SERVERS = ['plex', 'jellyfin', 'romm'];
+/** Where a source that can fail is set up, and what it is called there */
+const FAILING = {
+    plex: ['plex', NAMES.plex],
+    jellyfin: ['jellyfin', NAMES.jellyfin],
+    romm: ['romm', NAMES.romm],
+    radarr: ['coming', 'Radarr'],
+    sonarr: ['coming', 'Sonarr'],
+    tmdb: ['tmdb', NAMES.tmdb],
+    streaming: ['tmdb', NAMES.tmdb],
+    local: ['local', NAMES.local],
+};
 
 let update; // asked once per visit: it is a question to GitHub
 const askUpdate = () => (update ||= get('/api/admin/update-check').catch(() => (update = null)));
@@ -72,22 +82,39 @@ export async function notices() {
                 label: `Set up ${NAMES[type]}`,
             });
     }
+    // TMDB and every streaming service ask the same server: together they are one notice
+    const failures = new Map();
     for (const { source, type, since } of reading?.failures || []) {
-        const what = NAMES[type] || (type === 'streaming' ? NAMES.tmdb : '');
+        const [page, what] = FAILING[type] || [];
         // Not set up yet is a notice of its own
-        if (sources?.[type]?.configured === false) continue;
-        list.push({
-            id: `source-${source}-${since}`,
-            kind: 'bad',
-            title:
-                what && type !== 'local'
-                    ? `${what} does not answer`
-                    : `${what || 'The library'} cannot be read`,
-            text: `${SERVERS.includes(type) && what !== source ? `“${source}” cannot be read. ` : ''}The titles it had stay, and Posterrama keeps trying.`,
-            open: what ? `library/${type === 'streaming' ? 'tmdb' : type}` : 'library',
-            label: what ? `Check ${what}` : 'Open the library',
+        if (sources?.[page]?.configured === false) continue;
+        const isTmdb = page === 'tmdb';
+        const key = isTmdb ? page : `${type}-${source}`;
+        const earlier = failures.get(key)?.since ?? Infinity;
+        failures.set(key, {
+            page,
+            what,
+            name: isTmdb || page === 'local' || !what || what === source ? '' : source,
+            since: Math.min(since, earlier),
         });
     }
+    for (const [key, { page, what, name, since }] of failures)
+        list.push({
+            id: `source-${key}-${since}`,
+            kind: 'bad',
+            title:
+                what && page !== 'local'
+                    ? `${what} does not answer`
+                    : `${what || 'The library'} cannot be read`,
+            text: `${name ? `“${name}” cannot be read. ` : ''}The titles it had stay, and Posterrama keeps trying.`,
+            open: page ? `library/${page}` : 'library',
+            label:
+                page === 'coming'
+                    ? 'Check Coming soon'
+                    : what
+                      ? `Check ${what}`
+                      : 'Open the library',
+        });
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);
         if (screen.wsConnected || !seen || screen.status !== 'offline') continue;
