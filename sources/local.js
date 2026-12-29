@@ -3,14 +3,12 @@ const fs = require('fs-extra');
 const chokidar = require('chokidar');
 const { EventEmitter } = require('events');
 const mimeTypes = require('mime-types');
-const { detectExtension } = require('../utils/file-signature');
+const { detectExtension, PLAYABLE_VIDEOS } = require('../utils/file-signature');
 const AdmZip = require('adm-zip');
 const { titleFromName } = require('../utils/file-title');
 const logger = require('../utils/logger');
 
 const PICTURES = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'];
-// The ones a browser can play
-const PLAYABLE_VIDEOS = ['mp4', 'webm', 'm4v', 'mov'];
 
 /**
  * Local Directory Source Adapter

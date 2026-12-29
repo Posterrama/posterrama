@@ -54,7 +54,7 @@ const INSIDE = {
 };
 const IMAGE = /\.(jpe?g|png|webp|gif|bmp)$/i;
 // The ones a browser can play
-const VIDEO = /\.(mp4|webm|mov)$/i;
+const VIDEO = /\.(mp4|webm|m4v|mov)$/i;
 const ZIP = /\.zip$/i;
 const TABS = [
     ['files', 'Files'],
@@ -176,7 +176,7 @@ export async function local(box, { app, sub, changed, counted }) {
         const list = h('ul', { class: 'files' });
         const drop = dropZone(inner, {
             help: 'Pictures, videos (mp4, webm) and posterpacks (zip)',
-            accept: 'image/*,.mp4,.webm,.mov,.zip',
+            accept: 'image/*,.mp4,.webm,.m4v,.mov,.zip',
             onFiles: picked => upload(picked),
         });
         const bar = h('div', { class: 'savebar', hidden: true });

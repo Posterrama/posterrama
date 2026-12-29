@@ -41,4 +41,7 @@ function detectExtension(buffer) {
     return null;
 }
 
-module.exports = { detectExtension };
+// The video files that a browser can play
+const PLAYABLE_VIDEOS = ['mp4', 'webm', 'm4v', 'mov'];
+
+module.exports = { detectExtension, PLAYABLE_VIDEOS };
