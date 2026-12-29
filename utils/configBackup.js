@@ -23,6 +23,8 @@ const FILE_WHITELIST = [
     // User data mappings
     'devices.json',
     'profiles.json',
+    // The licence of Front Row and what was chosen for it
+    'front-row.json',
     // Secrets and API keys
     '.env',
 ];

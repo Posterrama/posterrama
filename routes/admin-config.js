@@ -14,6 +14,7 @@ const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
 const { PLAYER_SECRETS } = require('../lib/players');
+const { isForSale } = require('../lib/front-row/keys');
 const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -177,6 +178,9 @@ module.exports = function createAdminConfigRouter({
      *                   type: object
      *                 env:
      *                   type: object
+     *                 frontRow:
+     *                   type: boolean
+     *                   description: There when this Posterrama knows Front Row
      */
     router.get(
         '/api/admin/config',
@@ -258,6 +262,7 @@ module.exports = function createAdminConfigRouter({
                 env: envVarsToExpose,
                 security: { is2FAEnabled: !!(process.env.ADMIN_2FA_SECRET || '').trim() },
                 server: { ipAddress: serverIPAddress },
+                ...(isForSale() && { frontRow: true }),
             });
         })
     );

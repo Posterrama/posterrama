@@ -4,6 +4,9 @@ __tests__/utils/devices.prune*.json
 devices.json
 device-presets.json
 profiles.json
+front-row.json
+front-row.prpack
+front-row-keys.local.json
 # Environment variables and config files
 # Prevent sensitive data from being committed to Git
 .env

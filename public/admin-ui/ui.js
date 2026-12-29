@@ -32,6 +32,7 @@ const ICONS = {
     upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',
     download: 'M12 4v12M7 11l5 5 5-5M4 16v4h16v-4',
     folder: 'M3 6h6l2 2h10v11H3z',
+    seat: 'M7 13V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7M4 10v7h16v-7M7 13h10M6 17v3M18 17v3',
     film: 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4',
     lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
     pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',

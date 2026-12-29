@@ -725,6 +725,17 @@ app.use('/api/profiles', createProfilesRouter({ adminAuth, cacheManager }));
 // An evening at the cinema on the chosen screens
 app.use(require('./routes/film-night')({ config, isAuthenticated, asyncHandler, cacheManager }));
 
+// Posterrama Front Row: extras in a signed file of their own, for who has a licence
+const frontRow = require('./lib/front-row/start')({
+    config,
+    isAuthenticated,
+    cacheManager,
+    getTitles: () => getPlaylistCache().cache,
+    onRefresh: onPlaylistRefresh,
+});
+app.use(require('./routes/front-row')({ frontRow, isAuthenticated }));
+app.use(frontRow.router);
+
 // Public configuration route (modularized)
 const createConfigPublicRouter = require('./routes/config-public');
 const profilesStore = require('./utils/profilesStore');
@@ -737,6 +748,7 @@ app.use(
         isDebug,
         deviceStore,
         profilesStore,
+        frontRow,
     })
 );
 
@@ -860,6 +872,7 @@ const prepareRestore = createRestorePreparer({
     schedulePlaylistRefresh: schedulePlaylistBackgroundRefresh,
     refreshPlaylist: () => refreshPlaylistCache({ reason: 'settings' }),
     restartMqtt: restartMqttBridge,
+    restartFrontRow: () => frontRow.begin({ atStart: false }),
     reloadDisplays: () =>
         wsHub.broadcast({ kind: 'command', type: 'core.mgmt.reload', payload: {} }),
 });
@@ -1215,6 +1228,14 @@ if (require.main === module) {
 
     // Note: The rest of the startup logic (intervals, cleanup) will be moved inside the app.listen callback
 
+    frontRow.begin();
+    process.on('uncaughtException', error => {
+        if (frontRow.blame(error)) return;
+        // As Node.js does without this handler
+        console.error(error);
+        process.exit(1);
+    });
+
     startSiteServer({ config, port, publicDir, isDebug, runningServers });
 }
 
@@ -1240,6 +1261,7 @@ if (!__isJestRun && require.main === module) {
             stopRefreshRetries,
             clearPlaylistRefreshInterval,
             () => localDirectorySource?.stopFileWatcher(),
+            () => frontRow.stop(),
         ],
         flush: [
             () => deviceStore.flush?.(),

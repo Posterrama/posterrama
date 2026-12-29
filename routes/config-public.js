@@ -41,6 +41,7 @@ const playingFor = (nowPlaying, config) => ({
  * @param {boolean} deps.isDebug - Debug mode flag
  * @param {Object} deps.deviceStore - Device storage
  * @param {Object} [deps.profilesStore] - Profiles storage
+ * @param {{forScreens: () => any}} [deps.frontRow] - The paid extras
  * @returns {express.Router} Configured router
  */
 module.exports = function createConfigPublicRouter({
@@ -50,6 +51,7 @@ module.exports = function createConfigPublicRouter({
     isDebug,
     deviceStore,
     profilesStore,
+    frontRow,
 }) {
     const router = express.Router();
 
@@ -710,6 +712,10 @@ module.exports = function createConfigPublicRouter({
             } catch (_) {
                 // best-effort; never block /get-config
             }
+
+            // Whether there are extras of Front Row for this screen to load
+            const extras = frontRow?.forScreens();
+            if (extras) merged = { ...merged, frontRow: extras };
 
             merged.ownPosters = await ownPostersForScreen(config, merged.ownPosters);
 

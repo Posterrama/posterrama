@@ -1,7 +1,7 @@
 // Search through every setting, action and title, by what it is called and what it does.
 import { h, fill, icon, dialog, toast } from './ui.js';
 import { allLookFields, MODES } from './look-settings.js';
-import { allSystemFields, TOPICS as SYSTEM } from './system-settings.js';
+import { allSystemFields, topicsOf } from './system-settings.js';
 import { getPath, describe } from './fields.js';
 import { get, loadSettings } from './api.js';
 import * as account from './account.js';
@@ -75,11 +75,11 @@ const choices = ({ options }) =>
         .map(([, label]) => label)
         .join(' ');
 
-function all(config) {
+function all({ config, ...about }) {
     const list = [];
     for (const [path, label, where, glyph] of PAGES)
         list.push({ label, where, glyph, text: words(`${label} ${ALSO[path]}`), path, main: true });
-    for (const topic of SYSTEM)
+    for (const topic of topicsOf(about))
         list.push({
             label: topic.title,
             where: 'System',
@@ -236,8 +236,9 @@ function goTo(app, item, list, config) {
 }
 
 export async function openSearch(app) {
-    const { config } = await loadSettings().catch(() => ({ config: {} }));
-    const list = all(config);
+    const settings = await loadSettings().catch(() => ({ config: {} }));
+    const { config } = settings;
+    const list = all(settings);
     let titles = [];
     let found = [];
     let at = 0;

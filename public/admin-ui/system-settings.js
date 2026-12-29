@@ -347,6 +347,15 @@ export const TOPICS = [
         ],
     },
     {
+        id: 'front-row',
+        title: 'Front Row',
+        help: 'Extras for your own cinema',
+        also: 'licence license key buy bought order paid extras cinema opening countdown lights',
+        glyph: 'seat',
+        only: 'frontRow',
+        fields: [],
+    },
+    {
         id: 'access',
         title: 'Your account',
         help: 'Password, two-step login and a key for other programs',
@@ -379,6 +388,9 @@ export const TOPICS = [
         glyph: 'help',
     },
 ];
+
+/** The topics that this Posterrama has. `only` names something in the answer with the settings. */
+export const topicsOf = settings => TOPICS.filter(({ only }) => !only || settings?.[only]);
 
 export const allSystemFields = () =>
     TOPICS.flatMap(topic => (topic.fields || []).map(field => ({ topic, field })));

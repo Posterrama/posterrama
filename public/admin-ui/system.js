@@ -24,20 +24,22 @@ import {
 import { get, post, patch, del, loadSettings, saveSettings, restart, on } from './api.js';
 import { getPath, setPath, select } from './fields.js';
 import { settingsForm } from './form.js';
-import { TOPICS } from './system-settings.js';
+import { topicsOf } from './system-settings.js';
 import * as account from './account.js';
 import { openSearch } from './search.js';
 import { sayOutcome } from './reading.js';
 import { logs, performance, pictures } from './reports.js';
+import { frontRow } from './front-row.js';
 
 const block = (title, ...rest) =>
     h('section', { class: 'block' }, h('div', { class: 'title' }, h('h2', {}, title)), rest);
 
 export async function show(root, app, path) {
+    const topics = topicsOf(await loadSettings().catch(() => null));
     const list = h(
         'nav',
         { class: 'side-list', 'aria-label': 'System' },
-        TOPICS.map(topic =>
+        topics.map(topic =>
             h(
                 'a',
                 { href: `#system/${topic.id}`, 'data-id': topic.id },
@@ -79,7 +81,7 @@ export async function show(root, app, path) {
     let at;
 
     async function open(next) {
-        const id = TOPICS.some(topic => topic.id === next[0]) ? next[0] : '';
+        const id = topics.some(topic => topic.id === next[0]) ? next[0] : '';
         // Stored pictures are a page of their own below the storage settings
         const deeper = id === 'storage' && next[1] === 'pictures' ? 'pictures' : '';
         const where = deeper ? `${id}/${deeper}` : id;
@@ -91,7 +93,7 @@ export async function show(root, app, path) {
         for (const end of stop) end();
         stop = [];
         root.classList.toggle('sub', !!id);
-        const topic = TOPICS.find(one => one.id === (id || 'overview'));
+        const topic = topics.find(one => one.id === (id || 'overview'));
         app.title('system', deeper ? 'Stored pictures' : id && topic.title);
         for (const link of list.children)
             if (link.dataset.id === topic.id) link.setAttribute('aria-current', 'page');
@@ -720,6 +722,10 @@ export async function show(root, app, path) {
         performance: report(performance),
         pictures: report(pictures),
 
+        async 'front-row'(box) {
+            stop.push(await frontRow(box, app));
+        },
+
         async storage(box, topic) {
             const mine = await settings(topic);
             const facts = h('dl', { class: 'facts even' });
@@ -1112,6 +1118,7 @@ const FILES = {
     'config.json': 'Settings',
     'devices.json': 'Screens',
     'profiles.json': 'Profiles',
+    'front-row.json': 'Front Row',
     'device-presets.json': 'Starting values for new screens',
     '.env': 'Passwords and keys',
 };

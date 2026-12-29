@@ -47,6 +47,7 @@
         // Turned another way: the page starts again, so nothing may go on with this answer
         if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
         if (followFilmNight(config)) await new Promise(() => {});
+        followFrontRow(config);
         return config;
     };
 
@@ -62,6 +63,56 @@
         window.location.replace(Core.buildUrlForMode(Core.getActiveMode(config)));
         return true;
     }
+
+    // ----- Posterrama Front Row -----
+    // The extras draw in a layer of their own above the page, which goes on below it. Whatever goes
+    // wrong in there: the layer goes away and the posters are there.
+    let extras = null; // { version, layer, part }
+    function dropExtras(error) {
+        if (error) console.warn('[Front Row]', error);
+        extras?.part?.stop?.();
+        extras?.layer.remove();
+        if (extras) extras = { version: extras.version, failed: true };
+    }
+    async function followFrontRow(config) {
+        const version = config?.frontRow?.version;
+        if (!version) {
+            if (extras?.layer) dropExtras();
+            extras = null;
+            return;
+        }
+        if (Core.isPreviewMode() || !/\/(cinema|wallart|screensaver)\b/.test(location.pathname))
+            return;
+        if (extras?.version === version) {
+            try {
+                extras.part?.update?.(config);
+            } catch (error) {
+                dropExtras(error);
+            }
+            return;
+        }
+        if (extras?.layer) dropExtras();
+        const layer = document.createElement('div');
+        layer.id = 'front-row';
+        layer.style.cssText = 'position:fixed;inset:0;z-index:8000;pointer-events:none';
+        const mine = (extras = { version, layer });
+        try {
+            const { start } = await import(
+                `/front-row/display.js?v=${encodeURIComponent(version)}`
+            );
+            if (extras !== mine) return;
+            document.body.appendChild(layer);
+            extras.part = start({ layer, config, fail: dropExtras });
+        } catch (error) {
+            if (extras === mine) dropExtras(error);
+        }
+    }
+    window.addEventListener('error', event => {
+        if (/\/front-row\//.test(event.filename || '')) dropExtras(event.error || event.message);
+    });
+    window.addEventListener('unhandledrejection', event => {
+        if (/\/front-row\//.test(event.reason?.stack || '')) dropExtras(event.reason);
+    });
 
     // ----- Waiting for the server -----
     const WAITING_TEXT = 'Waiting for Posterrama';
