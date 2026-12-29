@@ -369,8 +369,8 @@ lines `* soft core 0` and `* hard core 0` from `/etc/security/limits.conf` and
 **Check which folder is served:**
 
 ```bash
-pm2 logs posterrama --lines 5 | grep "Static files"
-# Should show:
+pm2 logs posterrama --lines 1000 --nostream | grep "Static files"
+# Written at every start. Should show:
 # [Server] Static files served from: /var/www/posterrama/public
 ```
 
