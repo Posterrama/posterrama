@@ -5309,7 +5309,7 @@
         "/api/admin/update/rollback": {
             "post": {
                 "summary": "Rollback to previous version",
-                "description": "Rollback to the most recent backup created during an update. This is useful if an update causes issues.\n",
+                "description": "Rollback to the most recent backup created during an update. This is useful if an update causes issues. Settings, screens and passwords stay. The answer comes when it has started: /api/admin/update/status tells how it goes.\n",
                 "tags": ["Auto-Update"],
                 "security": [
                     {
@@ -5318,7 +5318,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Rollback completed successfully",
+                        "description": "Rollback started",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5340,7 +5340,7 @@
                         }
                     },
                     "400": {
-                        "description": "No backup available for rollback"
+                        "description": "An update is in progress"
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",
@@ -5361,7 +5361,7 @@
                         "description": "Posterrama runs in a container, where the image has to be updated"
                     },
                     "500": {
-                        "description": "Rollback failed"
+                        "description": "The rollback could not start, for example because there is no backup"
                     }
                 }
             }

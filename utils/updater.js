@@ -11,11 +11,29 @@ const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
-const { IN_CONTAINER } = require('../config/paths');
+const { APP_DIR, DATA_DIR, IN_CONTAINER } = require('../config/paths');
 
 // The installer makes the app folder the home folder of the service user. What other programs keep
 // there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
 const HOME_FOLDERS = ['.pm2', '.npm', '.cache', '.config', '.local', '.node-gyp', '.ssh', '.gnupg'];
+
+// What belongs to the user in the app folder. Another version never replaces it. Leaving it in
+// place also keeps large folders such as the image cache out of memory.
+const USER_DATA = [
+    'node_modules',
+    'config.json',
+    '.env',
+    'devices.json',
+    'profiles.json',
+    'image_cache',
+    'sessions',
+    'logs',
+    'cache',
+    'media',
+    'backups',
+];
+
+const EVERYBODY_MAY_WRITE = 0o666;
 
 class AutoUpdater {
     constructor() {
@@ -83,7 +101,11 @@ class AutoUpdater {
      */
     async readStatus() {
         if (this.updateInProgress) return { status: this.getStatus(), isUpdating: true };
+        return this.readSavedStatus();
+    }
 
+    /** What the last process that updated something wrote down */
+    async readSavedStatus() {
         let saved;
         try {
             saved = JSON.parse(await fs.readFile(this.statusFile, 'utf8'));
@@ -138,10 +160,12 @@ class AutoUpdater {
     }
 
     async pathExists(target) {
-        return fs.access(target).then(
-            () => true,
-            () => false
-        );
+        try {
+            await fs.access(target);
+            return true;
+        } catch (_) {
+            return false;
+        }
     }
 
     /**
@@ -659,6 +683,7 @@ class AutoUpdater {
         // Extract the update
         const zip = new AdmZip(downloadPath);
         zip.extractAllTo(extractPath, true);
+        await this.setPermissions(zip, extractPath);
 
         // Find the actual source directory (might be nested in a folder)
         const extracted = await fs.readdir(extractPath);
@@ -672,23 +697,8 @@ class AutoUpdater {
             }
         }
 
-        // A release never replaces user data. Leaving it in place also keeps large folders such as
-        // the image cache out of memory.
-        const userData = [
-            'node_modules',
-            'config.json',
-            '.env',
-            'devices.json',
-            'profiles.json',
-            'image_cache',
-            'sessions',
-            'logs',
-            'cache',
-            'media',
-            'backups',
-        ];
         for (const item of await fs.readdir(sourceDir)) {
-            if (userData.includes(item)) continue;
+            if (USER_DATA.includes(item)) continue;
             const from = path.join(sourceDir, item);
             const to = path.join(this.appRoot, item);
             if ((await fs.stat(from)).isDirectory()) {
@@ -699,6 +709,47 @@ class AutoUpdater {
         }
 
         logger.info('Update applied successfully');
+    }
+
+    /**
+     * The zip library makes every file writable for all users of the machine and forgets which ones
+     * are programs. Give the extracted files the permissions they have in the release.
+     */
+    async setPermissions(zip, extractPath) {
+        for (const entry of zip.getEntries()) {
+            if (entry.isDirectory) continue;
+            const file = path.resolve(extractPath, entry.entryName);
+            if (!file.startsWith(extractPath + path.sep)) continue;
+            const isProgram = (entry.header.attr >>> 16) & 0o111;
+            await fs.chmod(file, isProgram ? 0o755 : 0o644);
+        }
+    }
+
+    /**
+     * Up to version 4.9.0 an update left all files of the app writable for every user of the machine.
+     * Repairs that, and only touches files with exactly those permissions.
+     * @returns {Promise<number>} number of repaired files
+     */
+    async repairPermissions() {
+        const isOpen = stats => (stats.mode & 0o777) === EVERYBODY_MAY_WRITE;
+        if (process.platform === 'win32') return 0;
+        if (!isOpen(await fs.lstat(path.join(this.appRoot, 'server.js')))) return 0;
+
+        let repaired = 0;
+        const visit = async (dir, skip = ['node_modules']) => {
+            for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+                const target = path.join(dir, entry.name);
+                if (skip.includes(entry.name) || target === DATA_DIR) continue;
+                if (entry.isDirectory()) await visit(target);
+                else if (entry.isFile() && isOpen(await fs.lstat(target))) {
+                    await fs.chmod(target, entry.name.endsWith('.sh') ? 0o755 : 0o644);
+                    repaired++;
+                }
+            }
+        };
+        await visit(this.appRoot, [...USER_DATA, ...HOME_FOLDERS, '.git', 'temp']);
+        logger.info('Files of the app are no longer writable for every user', { repaired });
+        return repaired;
     }
 
     /**
@@ -810,7 +861,9 @@ class AutoUpdater {
      * @returns {Promise<boolean>}
      */
     async waitForApp(version, timeoutMs = require('../config/').getTimeout('serviceHealthy')) {
-        const read = file => fs.readFile(path.join(this.appRoot, file), 'utf8').catch(() => '');
+        // The settings can be in a folder of their own, see config/paths.js
+        const folder = DATA_DIR === APP_DIR ? this.appRoot : DATA_DIR;
+        const read = file => fs.readFile(path.join(folder, file), 'utf8').catch(() => '');
         const config = JSON.parse((await read('config.json')) || '{}');
         const port = dotenv.parse(await read('.env')).SERVER_PORT || config.serverPort || 4000;
 
@@ -860,37 +913,71 @@ class AutoUpdater {
      * Rollback to previous version
      */
     async rollback() {
+        await this.beginRollback();
+        await this.finishRollback();
+    }
+
+    /**
+     * First step of a rollback: look which version to go back to, and report that it has started
+     */
+    async beginRollback() {
         if (this.refusal) throw new Error(this.refusal);
-        if (!this.updateStatus.backupPath) {
-            // The update ran in another process: use the backup it made, or else the newest one
-            const { status } = await this.readStatus();
-            const [newest] = await this.listBackups();
-            const known = status.backupPath && (await this.pathExists(status.backupPath));
-            const backupPath = known ? status.backupPath : newest?.path;
-            if (!backupPath) {
-                throw new Error('No backup available for rollback');
+        if (this.updateInProgress) throw new Error('Update already in progress');
+        this.updateInProgress = true;
+        try {
+            if (!this.updateStatus.backupPath) {
+                // The update ran in another process: use the backup it made, or else the newest one
+                const { status } = await this.readSavedStatus();
+                const [newest] = await this.listBackups();
+                const known = status.backupPath && (await this.pathExists(status.backupPath));
+                const backupPath = known ? status.backupPath : newest?.path;
+                if (!backupPath) {
+                    throw new Error('No backup available for rollback');
+                }
+                this.updateStatus.backupPath = backupPath;
             }
-            this.updateStatus.backupPath = backupPath;
+        } catch (error) {
+            this.updateInProgress = false;
+            throw error;
         }
         // Inside the PM2 process itself, "pm2 stop" would end the rollback halfway
         if (process.env.pm_id !== undefined) this.deferStop = true;
 
         logger.info('Starting rollback', { backupPath: this.updateStatus.backupPath });
 
-        this.updateStatus.phase = 'rollback';
-        this.updateStatus.progress = 50;
-        this.updateStatus.message = 'Rolling back to previous version...';
+        Object.assign(this.updateStatus, {
+            phase: 'rollback',
+            progress: 50,
+            message: 'Rolling back to previous version...',
+            error: null,
+            startTime: new Date(),
+        });
         await this.writeStatus();
+    }
 
+    /**
+     * The rollback itself, after beginRollback(). The status tells how it ended.
+     */
+    async finishRollback() {
         try {
+            const { backupPath } = this.updateStatus;
+            await this.keepSettings(backupPath);
+
             // Stop services
             await this.stopServices();
 
-            // Restore from backup
-            await this.copyDirectory(this.updateStatus.backupPath, this.appRoot, [
-                'backup-manifest.json',
-                ...HOME_FOLDERS,
-            ]);
+            // Restore the code. The settings, screens and passwords of now stay, unless one of these
+            // files is gone.
+            const mine = [];
+            for (const name of USER_DATA)
+                if (await this.pathExists(path.join(this.appRoot, name))) mine.push(name);
+            await this.copyDirectory(
+                backupPath,
+                this.appRoot,
+                ['backup-manifest.json', ...HOME_FOLDERS],
+                mine
+            );
+            await this.repairPermissions().catch(() => {});
 
             // Reinstall dependencies
             await this.updateDependencies();
@@ -904,10 +991,41 @@ class AutoUpdater {
             await this.startServices();
 
             logger.info('Rollback completed successfully');
-            this.updateStatus.message = 'Rollback completed successfully';
+            this.updateStatus.phase = 'completed';
+            this.updateStatus.progress = 100;
+            this.updateStatus.message = this.servicesStarted
+                ? 'Rollback completed successfully'
+                : 'The previous version is back. Restart Posterrama to use it.';
+            await this.writeStatus();
         } catch (error) {
             logger.error('Rollback failed', { error: error.message });
+            this.updateStatus.phase = 'error';
+            this.updateStatus.error = error.message;
+            this.updateStatus.message = `Rollback failed: ${error.message}`;
+            await this.writeStatus();
             throw new Error(`Rollback failed: ${error.message}`);
+        } finally {
+            this.updateInProgress = false;
+        }
+    }
+
+    /**
+     * An older version can drop settings it does not know. Keep a backup of them, which can be put
+     * back under System > Backups.
+     */
+    async keepSettings(backupPath) {
+        try {
+            const manifest = await fs.readFile(
+                path.join(backupPath, 'backup-manifest.json'),
+                'utf8'
+            );
+            await require('./configBackup').createBackup({
+                label: `Before going back to version ${JSON.parse(manifest).version}`,
+            });
+        } catch (error) {
+            logger.warn('No backup of the settings was made before the rollback', {
+                error: error.message,
+            });
         }
     }
 
@@ -941,17 +1059,23 @@ class AutoUpdater {
     /**
      * Utility: Copy directory with exclusions. Only files and folders: a socket, pipe or device
      * cannot be copied, and a link to nothing has no content.
+     * @param {string} source
+     * @param {string} destination
+     * @param {string[]} [exclude] - Names to leave out, at every depth
+     * @param {string[]} [excludeOnTop] - Names to leave out in the folder itself
      */
-    async copyDirectory(source, destination, exclude = []) {
+    async copyDirectory(source, destination, exclude = [], excludeOnTop = []) {
         await fs.mkdir(destination, { recursive: true });
 
         const items = await fs.readdir(source);
 
         for (const item of items) {
-            if (exclude.includes(item)) continue;
+            if (exclude.includes(item) || excludeOnTop.includes(item)) continue;
 
             const sourcePath = path.join(source, item);
             const destPath = path.join(destination, item);
+            // The folder of the user can be inside the one of the app
+            if (sourcePath === DATA_DIR || destPath === DATA_DIR) continue;
 
             let stats;
             try {
@@ -1013,10 +1137,23 @@ class AutoUpdater {
         }
     }
 
+    /** Size of all files in a folder, without following links */
+    async folderSize(dir) {
+        let total = 0;
+        for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+            const target = path.join(dir, entry.name);
+            if (entry.isDirectory()) total += await this.folderSize(target);
+            else if (entry.isFile()) total += (await fs.lstat(target)).size;
+        }
+        return total;
+    }
+
     /**
      * List available backups
+     * @param {Object} [options]
+     * @param {boolean} [options.sizes] - Also add up the size of each backup, which takes a while
      */
-    async listBackups() {
+    async listBackups({ sizes = false } = {}) {
         try {
             const backups = [];
             const backupExists = await fs
@@ -1043,7 +1180,7 @@ class AutoUpdater {
                         path: backupPath,
                         version: manifest.version,
                         timestamp: manifest.timestamp,
-                        size: stats.size,
+                        ...(sizes && { size: await this.folderSize(backupPath) }),
                         created: stats.birthtime,
                     });
                 } catch (error) {

@@ -1105,6 +1105,15 @@ if (require.main === module) {
                 logger.warn('Failed to initialize config backup scheduler:', e?.message || e);
             }
 
+            // Files that updates up to version 4.9.0 left writable for every user
+            require('./utils/updater')
+                .repairPermissions()
+                .catch(error =>
+                    logger.warn('Permissions of the app files not repaired', {
+                        error: error.message,
+                    })
+                );
+
             // Set up automatic cache cleanup - use configurable interval
             // @ts-ignore - Config.cache exists at runtime
             if (config.cache?.autoCleanup !== false) {

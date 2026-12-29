@@ -239,12 +239,13 @@ describe('AutoUpdater - Advanced Operations', () => {
 
             await expect(AutoUpdater.rollback()).resolves.toBeUndefined();
 
-            expect(AutoUpdater.updateStatus.phase).toBe('rollback');
+            expect(AutoUpdater.updateStatus.phase).toBe('completed');
             expect(AutoUpdater.stopServices).toHaveBeenCalled();
             expect(AutoUpdater.copyDirectory).toHaveBeenCalledWith(
                 'backups/test-backup',
                 expect.any(String),
-                expect.arrayContaining(['backup-manifest.json'])
+                expect.arrayContaining(['backup-manifest.json']),
+                expect.any(Array)
             );
             expect(AutoUpdater.updateDependencies).toHaveBeenCalled();
             expect(AutoUpdater.startServices).toHaveBeenCalled();

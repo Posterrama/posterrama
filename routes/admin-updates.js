@@ -500,13 +500,14 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *     summary: Rollback to previous version
      *     description: >
      *       Rollback to the most recent backup created during an update.
-     *       This is useful if an update causes issues.
+     *       This is useful if an update causes issues. Settings, screens and passwords stay.
+     *       The answer comes when it has started: /api/admin/update/status tells how it goes.
      *     tags: ['Auto-Update']
      *     security:
      *       - bearerAuth: []
      *     responses:
      *       200:
-     *         description: Rollback completed successfully
+     *         description: Rollback started
      *         content:
      *           application/json:
      *             schema:
@@ -517,11 +518,11 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                 message:
      *                   type: string
      *       400:
-     *         description: No backup available for rollback
+     *         description: An update is in progress
      *       409:
      *         description: Posterrama runs in a container, where the image has to be updated
      *       500:
-     *         description: Rollback failed
+     *         description: The rollback could not start, for example because there is no backup
      */
     router.post(
         '/api/admin/update/rollback',
@@ -543,12 +544,13 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     user: /** @type {any} */ (req).user?.username,
                 });
 
-                await autoUpdater.rollback();
-
-                res.json({
-                    success: true,
-                    message: 'Rollback completed successfully',
+                await autoUpdater.beginRollback();
+                // It takes minutes and ends with a restart: the status tells how it goes
+                autoUpdater.finishRollback().catch(error => {
+                    logger.error('Failed to rollback', { error: error.message });
                 });
+
+                res.json({ success: true, message: 'Rollback started' });
             } catch (error) {
                 logger.error('Failed to rollback', { error: error.message });
                 res.status(500).json({ error: error.message });
@@ -596,7 +598,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
         isAuthenticated,
         asyncHandler(async (req, res) => {
             try {
-                const backups = await autoUpdater.listBackups();
+                const backups = await autoUpdater.listBackups({ sizes: true });
                 res.json(backups);
             } catch (error) {
                 logger.error('Failed to list backups', { error: error.message });
