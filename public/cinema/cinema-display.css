@@ -1680,8 +1680,32 @@ body.cinema-overlay-monochrome::before {
 body.cinema-overlay-monochrome.cinema-bg-blurred::before {
     filter: grayscale(1) blur(var(--cinema-bg-blur)) brightness(0.4) !important;
 }
-body.cinema-overlay-monochrome.cinema-bg-gradient {
+body.cinema-overlay-monochrome.cinema-bg-gradient,
+body.cinema-overlay-vintage.cinema-bg-gradient {
     background: linear-gradient(180deg, #1a1a1a 0%, #333333 50%, #0a0a0a 100%) !important;
+}
+body.cinema-overlay-monochrome.cinema-bg-spotlight,
+body.cinema-overlay-vintage.cinema-bg-spotlight {
+    background: radial-gradient(
+        ellipse 75% 65% at 50% 45%,
+        rgb(74, 74, 74) 0%,
+        rgb(29, 29, 29) 60%,
+        rgb(0, 0, 0) 100%
+    );
+}
+body.cinema-overlay-monochrome.cinema-bg-curtain,
+body.cinema-overlay-vintage.cinema-bg-curtain {
+    background: linear-gradient(180deg, #0f0f0f 0%, #171717 100%);
+}
+body.cinema-overlay-monochrome .cinema-ambilight,
+body.cinema-overlay-vintage .cinema-ambilight,
+body.cinema-overlay-monochrome.cinema-bg-curtain::after,
+body.cinema-overlay-vintage.cinema-bg-curtain::after {
+    filter: grayscale(1);
+}
+body.cinema-overlay-monochrome.cinema-bg-ambient::after,
+body.cinema-overlay-vintage.cinema-bg-ambient::after {
+    filter: grayscale(1) blur(80px);
 }
 
 /* Scanlines - CRT monitor effect */
