@@ -1,6 +1,7 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { DATA_DIR } = require('../config/paths');
+const logger = require('./logger');
 
 // Max total size for all export logs combined (250 MB)
 const MAX_TOTAL_BYTES = 250 * 1024 * 1024;
@@ -121,15 +122,23 @@ function createExportLogger(config, jobId) {
 
     const protectedFiles = new Set([jobFile]);
 
+    let isBroken = false;
     async function write(level, msg, meta) {
-        await ensureDir(logsDir);
-        // Combined rotation
-        await rotateIfNeeded(combinedPath);
-        const line = `${level.toUpperCase()} ${msg}${stringifyMeta(meta)}`;
-        await appendLine(jobFile, line);
-        await appendLine(combinedPath, line);
-        // Best-effort prune after each write
-        await pruneLogsDir(logsDir, protectedFiles, MAX_TOTAL_BYTES);
+        try {
+            await ensureDir(logsDir);
+            // Combined rotation
+            await rotateIfNeeded(combinedPath);
+            const line = `${level.toUpperCase()} ${msg}${stringifyMeta(meta)}`;
+            await appendLine(jobFile, line);
+            await appendLine(combinedPath, line);
+            // Best-effort prune after each write
+            await pruneLogsDir(logsDir, protectedFiles, MAX_TOTAL_BYTES);
+            isBroken = false;
+        } catch (error) {
+            // A full or read-only disk may cost the log, but never the job. Say so once.
+            if (!isBroken) logger.warn('The log of an export cannot be written', error.message);
+            isBroken = true;
+        }
     }
 
     return {
