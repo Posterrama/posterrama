@@ -46,6 +46,7 @@
         "coverage",
         "public",
         "website",
+        "desktop",
         "__tests__",
         "scripts",
         "private",

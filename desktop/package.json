@@ -1,0 +1,28 @@
+{
+    "name": "posterrama-desktop",
+    "productName": "Posterrama",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Posterrama as a program for macOS and Windows",
+    "license": "GPL-3.0-or-later",
+    "author": "Posterrama Team",
+    "homepage": "https://posterrama.app",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/Posterrama/posterrama.git"
+    },
+    "main": "src/main.js",
+    "scripts": {
+        "start": "electron .",
+        "prepare-server": "node scripts/prepare-server.js",
+        "build:mac": "node scripts/prepare-server.js darwin && electron-builder --mac --publish never --config electron-builder.config.js && node scripts/check-program.js darwin",
+        "build:win": "node scripts/prepare-server.js win32 && electron-builder --win --publish never --config electron-builder.config.js && node scripts/check-program.js win32"
+    },
+    "dependencies": {
+        "electron-updater": "6.8.11"
+    },
+    "devDependencies": {
+        "electron": "45.8.2",
+        "electron-builder": "26.18.0"
+    }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:" />
+        <title>Posterrama on a TV</title>
+        <link rel="stylesheet" href="address.css" />
+        <script src="address.js" defer></script>
+    </head>
+    <body>
+        <main class="found">
+            <h1>Posterrama on a TV</h1>
+            <p>Open this address in the browser of the TV. It has to be on the same network as this computer.</p>
+            <p class="address" id="address"></p>
+            <img id="qr" alt="QR code with the address" />
+            <p class="soft">For a phone or tablet: point the camera at the code.</p>
+            <button type="button" id="copy">Copy the address</button>
+            <p class="soft small" id="others"></p>
+        </main>
+        <main class="missing">
+            <h1>No network</h1>
+            <p>This computer is not connected to a network, so a TV cannot reach it. Connect it and open this window again.</p>
+        </main>
+    </body>
+</html>

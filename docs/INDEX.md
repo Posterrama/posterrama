@@ -7,6 +7,7 @@ This folder contains Posterrama’s developer documentation.
 - **Testing & quality:** `TESTING.md`
 - **Scripts overview:** `SCRIPTS-OVERVIEW.md`
 - **Deployment:** `DEPLOYMENT-GUIDE.md`
+- **The program for Mac and Windows, for users:** `DESKTOP-APP.md`; for developers: `../desktop/README.md`
 - **OpenAPI workflow:** `OPENAPI-WORKFLOW.md`
 - **Running it in production:** `PRODUCTION-BUILD.md`
 - **Adding a new media source:** `ADDING-A-SOURCE.md`
@@ -21,6 +22,7 @@ This folder contains Posterrama’s developer documentation.
 - `middleware/`: what happens around a request, such as logging in, limits and errors
 - `config/`: reading, checking and repairing the settings
 - `public/`: everything a browser gets
+- `desktop/`: the program for macOS and Windows, with packages of its own
 
 Posterrama keeps what it knows in the memory of one process and in files next to it. Run one process
 for each installation.

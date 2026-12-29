@@ -19,6 +19,8 @@ test('an update or rollback is refused in a container', async () => {
     updater.refusal = ask({ POSTERRAMA_IN_CONTAINER: 'true' });
     expect(updater.refusal).toContain('docker compose pull && docker compose up -d');
 
+    expect(ask({ POSTERRAMA_IN_PROGRAM: 'true' })).toContain('Check for a newer version');
+
     const looked = jest.spyOn(updater, 'checkForUpdates');
     await expect(updater.startUpdate()).rejects.toThrow('a new version is a new image');
     await expect(updater.rollback()).rejects.toThrow('a new version is a new image');

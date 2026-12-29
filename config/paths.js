@@ -19,6 +19,9 @@ if (chosen) process.env.POSTERRAMA_DATA_DIR = DATA_DIR;
 /** Whether this runs in the container image, where an update is a new image */
 const IN_CONTAINER = process.env.POSTERRAMA_IN_CONTAINER === 'true';
 
+/** Whether the program for macOS or Windows started this: that updates as a whole, see desktop/ */
+const IN_PROGRAM = process.env.POSTERRAMA_IN_PROGRAM === 'true';
+
 /**
  * For the server: works in the folder, so that relative paths end up there wherever it is started
  * from. A chosen folder is made first.
@@ -44,5 +47,6 @@ module.exports = {
     CONFIG_FILE: path.join(DATA_DIR, 'config.json'),
     ENV_FILE: path.join(DATA_DIR, '.env'),
     IN_CONTAINER,
+    IN_PROGRAM,
     useDataDir,
 };

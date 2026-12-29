@@ -16,6 +16,15 @@ updates:
           - dependency-name: jsdom
             versions: ['>=30']
 
+    # The program for macOS and Windows
+    - package-ecosystem: npm
+      directory: /desktop
+      schedule:
+          interval: monthly
+      groups:
+          desktop:
+              patterns: ['*']
+
     - package-ecosystem: github-actions
       directory: /
       schedule:

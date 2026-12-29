@@ -1,0 +1,122 @@
+/* The colours and letters of the admin, see public/app.css */
+
+@font-face {
+    font-family: 'League Gothic';
+    src: url('fonts/league-gothic.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: Archivo;
+    src: url('fonts/archivo.woff2') format('woff2');
+    font-weight: 100 900;
+}
+
+:root {
+    color-scheme: dark light;
+
+    --bg: #0c0a09;
+    --panel: #161210;
+    --line: #352d27;
+    --ink: #f5eee1;
+    --soft: #b8ad9d;
+    --glow: #ff8a5c;
+}
+
+@media (prefers-color-scheme: light) {
+    :root {
+        --bg: #fff;
+        --panel: #f4f1ec;
+        --line: #d8d0c3;
+        --ink: #17120e;
+        --soft: #5f564a;
+        --glow: #b93f16;
+    }
+}
+
+body {
+    display: grid;
+    align-items: center;
+    height: 100vh;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font:
+        400 16px/1.45 Archivo,
+        system-ui,
+        sans-serif;
+    text-align: center;
+    user-select: none;
+}
+
+main {
+    display: none;
+    justify-items: center;
+    gap: 16px;
+    padding: 28px 40px;
+}
+
+[data-found='true'] .found,
+[data-found='false'] .missing {
+    display: grid;
+}
+
+h1 {
+    margin: 0;
+    font:
+        400 44px/1 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+}
+
+p {
+    margin: 0;
+}
+
+.address {
+    padding: 10px 18px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--glow);
+    font-size: 24px;
+    font-weight: 600;
+    user-select: text;
+}
+
+img {
+    width: 220px;
+    height: 220px;
+    border-radius: 6px;
+}
+
+.soft {
+    color: var(--soft);
+}
+
+.small {
+    font-size: 14px;
+}
+
+.small:empty {
+    display: none;
+}
+
+button {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+}
+
+button:hover {
+    border-color: var(--soft);
+}
+
+button:focus-visible {
+    outline: 2px solid var(--glow);
+    outline-offset: 2px;
+}
