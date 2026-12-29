@@ -253,6 +253,9 @@ function looksLikeContentIsReady(onChange) {
         if (images.length ? images.some(isLoaded) : id === 'wallart-grid') return true;
     }
 
+    // The preview says that nothing fits the settings: nothing is on its way
+    if (document.getElementById('wallart-empty')) return true;
+
     // Any explicitly-marked readiness
     if (document.documentElement?.classList?.contains('posterrama-ready')) return true;
 

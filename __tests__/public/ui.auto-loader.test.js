@@ -227,4 +227,24 @@ describe('public/ui/auto-loader.js', () => {
         jest.advanceTimersByTime(300);
         expect(window.document.getElementById('posterrama-loader')).toBeNull();
     });
+
+    test('wallart mode: hides loader when the preview says that nothing fits', async () => {
+        jest.useFakeTimers();
+        const { window } = new JSDOM(
+            '<!doctype html><body data-mode="wallart"><div id="wallart-grid"></div></body>',
+            { url: 'https://example.test/wallart?preview=1', pretendToBeVisual: true }
+        );
+        const { initAutoLoader } = await loadModuleIntoContext({
+            window,
+            document: window.document,
+        });
+        initAutoLoader({ enableBusyDetector: false });
+        jest.advanceTimersByTime(3000);
+        expect(window.document.getElementById('posterrama-loader')).not.toBeNull();
+        const line = window.document.createElement('div');
+        line.id = 'wallart-empty';
+        window.document.body.appendChild(line);
+        jest.advanceTimersByTime(1100);
+        expect(window.document.getElementById('posterrama-loader')).toBeNull();
+    });
 });
