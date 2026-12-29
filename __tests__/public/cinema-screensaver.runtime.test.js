@@ -779,6 +779,8 @@ describe('screensaver', () => {
         test('a pinned item stays until it is unpinned or skipped', async () => {
             await startScreen();
             const pinned = current();
+            // The key, as in cinema: not every title has an id of its own
+            expect(pinned).toMatch(/^plex-m\d$/);
             win.__posterramaPlayback.pin();
             expect(win.__posterramaPinned).toBe(true);
             expect(win.__posterramaPinnedMediaId).toBe(pinned);
