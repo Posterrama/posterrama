@@ -64,6 +64,8 @@ class AutoUpdater {
         this.installTouched = false;
         // Whether PM2 took care of the last (re)start
         this.servicesStarted = false;
+        // What a rollback has to say about packages that could not be installed again
+        this.packagesProblem = null;
         this.targetUid = null;
         this.targetGid = null;
     }
@@ -426,6 +428,7 @@ class AutoUpdater {
                 try {
                     await this.rollback({ partOfUpdate: true });
                     outcome = 'Rolled back to previous version';
+                    if (this.packagesProblem) outcome += `, but ${this.packagesProblem}`;
                     if (
                         this.servicesStarted &&
                         !(await this.waitForApp(updateInfo.currentVersion))
@@ -1000,12 +1003,23 @@ class AutoUpdater {
             );
             await this.repairPermissions().catch(() => {});
 
-            // Reinstall dependencies
-            await this.updateDependencies();
+            // Reinstall dependencies. The code is back, and the packages of before can still be there:
+            // without internet this fails, and then Posterrama must not stay off as well.
+            this.packagesProblem = null;
+            let npmError = null;
+            try {
+                await this.updateDependencies();
+            } catch (error) {
+                npmError = error.message;
+                logger.warn('Rollback without new packages', { error: error.message });
+                this.packagesProblem =
+                    'npm could not install its packages. If Posterrama does not work, run "npm install" in its folder and restart it';
+            }
+            const problem = this.packagesProblem ? `, but ${this.packagesProblem}` : '';
 
             // Recorded first: restarting may end this very process
             this.updateStatus.progress = 90;
-            this.updateStatus.message = 'Previous version restored';
+            this.updateStatus.message = `Previous version restored${problem}`;
             await this.writeStatus();
 
             // Start services
@@ -1018,6 +1032,11 @@ class AutoUpdater {
             this.updateStatus.message = this.servicesStarted
                 ? 'Rollback completed successfully'
                 : 'The previous version is back. Restart Posterrama to use it.';
+            if (npmError) {
+                this.updateStatus.phase = 'error';
+                this.updateStatus.error = npmError;
+                this.updateStatus.message = `The previous version is back${problem}`;
+            }
             this.updateStatus.needsRestart = !this.servicesStarted;
             await this.writeStatus();
         } catch (error) {

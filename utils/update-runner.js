@@ -45,7 +45,23 @@ async function flushLogs() {
 // check that the new version starts, and the rollback when it does not, come after that.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
 
+/**
+ * Two updaters work in the same folders and remove each other's files, so only one at a time, also
+ * when somebody starts one by hand. The lock of an updater that was killed is free after a minute.
+ */
+async function lockUpdater() {
+    const folder = path.join(appRoot, 'logs');
+    await fsp.mkdir(folder, { recursive: true });
+    return require('proper-lockfile').lock(folder, {
+        lockfilePath: path.join(folder, 'updater.lock'),
+        stale: 60000,
+        // By default this ends the process, which would be halfway the update
+        onCompromised: error => void log('warn', 'lost the lock', { error: error.message }),
+    });
+}
+
 async function main() {
+    let unlock = null;
     try {
         // Parse args: support --version X or -v X
         const args = process.argv.slice(2);
@@ -70,13 +86,22 @@ async function main() {
         }
 
         await log('info', 'update-runner starting', { targetVersion, dryRun, force, deferStop });
+        try {
+            unlock = await lockUpdater();
+        } catch (error) {
+            // Not being able to make the lock is no reason to refuse the update
+            if (error.code === 'ELOCKED') throw new Error('Another update is in progress');
+            await log('warn', 'no lock', { error: error.message });
+        }
         const autoUpdater = require('./updater');
 
         await autoUpdater.startUpdate(targetVersion, { dryRun, force, deferStop });
+        await unlock?.().catch(() => {});
         await log('info', 'update-runner completed successfully');
         await flushLogs();
         process.exit(0);
     } catch (err) {
+        await unlock?.().catch(() => {});
         await log('error', 'update-runner failed', { error: err && err.message });
         await flushLogs();
         // Best effort exit; rollback handled inside updater

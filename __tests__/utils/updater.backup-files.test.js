@@ -180,6 +180,21 @@ test('going back after an update that failed is not reported as a success on the
     );
 });
 
+test('an update without internet for npm still starts the old version again', async () => {
+    jest.spyOn(updater, 'downloadUpdate').mockResolvedValue('made-up.zip');
+    jest.spyOn(updater, 'validateDownload').mockResolvedValue();
+    jest.spyOn(updater, 'applyUpdate').mockResolvedValue();
+    skipServices();
+    updater.updateDependencies.mockRejectedValue(new Error('no internet'));
+
+    await expect(updater.startUpdate('2.0.0')).rejects.toThrow('no internet');
+    expect(updater.startServices).toHaveBeenCalledTimes(1);
+    const { message } = (await updater.readStatus()).status;
+    expect(message).toContain(
+        'Update failed: no internet (Rolled back to previous version, but npm'
+    );
+});
+
 describe('going back from the admin', () => {
     const app = express().use(
         createAdminUpdatesRouter({
@@ -229,12 +244,26 @@ describe('going back from the admin', () => {
     test('a failure ends with the reason, after which an update can start', async () => {
         await updater.createBackup();
         skipServices();
-        updater.updateDependencies.mockRejectedValue(new Error('npm is not there'));
+        updater.stopServices.mockRejectedValue(new Error('no permission'));
 
         expect((await request(app).post('/api/admin/update/rollback')).status).toBe(200);
         const end = await until(now => !now.isUpdating);
-        expect(end).toMatchObject({ phase: 'error', message: 'Rollback failed: npm is not there' });
+        expect(end).toMatchObject({ phase: 'error', message: 'Rollback failed: no permission' });
         expect(updater.isUpdating()).toBe(false);
+    });
+
+    test('without npm the old version is back and started, and the status says what is missing', async () => {
+        await updater.createBackup();
+        write(inApp('lib', 'code.js'), 'new');
+        skipServices();
+        updater.updateDependencies.mockRejectedValue(new Error('no internet'));
+
+        expect((await request(app).post('/api/admin/update/rollback')).status).toBe(200);
+        const end = await until(now => !now.isUpdating);
+        expect(fs.readFileSync(inApp('lib', 'code.js'), 'utf8')).toBe('old');
+        expect(updater.startServices).toHaveBeenCalled();
+        expect(end).toMatchObject({ phase: 'error', error: 'no internet' });
+        expect(end.message).toContain('The previous version is back, but npm could not install');
     });
 });
 
