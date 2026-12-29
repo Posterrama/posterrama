@@ -949,6 +949,31 @@ describe('screensaver', () => {
         expect(sizedImage('/local-posterpack?entry=1', 194)).toBe('/local-posterpack?entry=1');
     });
 
+    test('posters of TMDB are as large as the screen needs', () => {
+        createPage('cinema', '', {});
+        const size = (width, ratio = 1, height) => {
+            win.devicePixelRatio = ratio;
+            return win.PosterramaCore.sizedImage(
+                'https://image.tmdb.org/t/p/w500/a.jpg',
+                width,
+                height
+            ).slice(27, -6);
+        };
+        expect([size(120), size(400), size(400, 2), size(900)]).toEqual([
+            'w342',
+            'w500',
+            'w780',
+            'w780',
+        ]);
+        expect([size(1080), size(720, 2), size(300, 1, 1500)]).toEqual([
+            'original',
+            'original',
+            'original',
+        ]);
+        const picture = 'https://image.tmdb.org/t/p/original/b.jpg';
+        expect(win.PosterramaCore.sizedImage(picture, 300)).toBe(picture);
+    });
+
     test('the page is only marked as in use after mouse movement or touch', () => {
         createPage('screensaver', '', {});
         const active = () => win.document.body.classList.contains('pointer-active');
