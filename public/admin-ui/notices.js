@@ -76,25 +76,15 @@ export async function notices() {
                 open: `library/${type}`,
                 label: `Set up ${NAMES[type]}`,
             });
-        else if (one.lastError) {
-            const empty = /^(.+): suddenly empty/.exec(one.lastError);
-            const why = empty
-                ? `“${empty[1]}” is suddenly empty. Its titles stay for now.`
-                : plain(one.lastError);
+        else if (one.lastError || one.error)
             list.push({
-                // The moment it began: when it happens again later, that is a new notice
-                id: `source-${type}-${one.lastErrorMs}`,
+                id: `source-${type}-${one.lastErrorMs || one.lastError || one.error}`,
                 kind: 'bad',
-                title:
-                    empty || type === 'local'
-                        ? `${NAMES[type]} could not be read`
-                        : `${NAMES[type]} does not answer`,
-                // With more than one server it matters which
-                text: one.failedServer ? `${one.failedServer}: ${why}` : why,
+                title: `${NAMES[type]} does not answer`,
+                text: plain(String(one.lastError?.message || one.lastError || one.error)),
                 open: `library/${type}`,
                 label: `Check ${NAMES[type]}`,
             });
-        }
     }
     for (const screen of Array.isArray(devices) ? devices : []) {
         const seen = Date.parse(screen.lastSeenAt);
