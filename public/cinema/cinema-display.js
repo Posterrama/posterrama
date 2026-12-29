@@ -1315,6 +1315,15 @@
         return { id, type: media.type === 'show' || media.type === 'episode' ? 'tv' : 'movie' };
     }
 
+    // The badge in the same corner moves aside for the code. No position: there is no code.
+    function makeRoomForQRCode(position, sizeInRem) {
+        ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].forEach(corner =>
+            document.body.classList.toggle(`cinema-qr-at-${corner}`, corner === position)
+        );
+        if (position)
+            document.documentElement.style.setProperty('--cinema-qr-size', `${sizeInRem}rem`);
+    }
+
     async function createQRCode(currentMedia) {
         const token = ++qrToken;
         const promo = cinemaConfig.promotional || {};
@@ -1327,6 +1336,7 @@
         }
 
         if (!qrConfig.enabled) {
+            makeRoomForQRCode(null);
             return;
         }
 
@@ -1391,8 +1401,13 @@
 
         if (!targetUrl) {
             log('QR Code skipped - no URL available');
+            makeRoomForQRCode(null);
             return;
         }
+        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
+        const sizeInRem = (qrConfig.size || 100) / 16;
+        const position = qrConfig.position || 'bottomRight';
+        makeRoomForQRCode(position, sizeInRem);
 
         // Determine QR code colors - always use ton-sur-ton (never plain white/black)
         const footerTypo = cinemaConfig.footer?.typography || {};
@@ -1422,7 +1437,8 @@
             log('Failed to load QR code', { error: err.message });
         }
         // Another poster (or config) took over while waiting
-        if (token !== qrToken || !svg.includes('<svg')) return;
+        if (token !== qrToken) return;
+        if (!svg.includes('<svg')) return makeRoomForQRCode(null);
         svg = svg.replace(/#ffffff/gi, lightTon).replace(/#000000/g, darkTon);
 
         const img = new Image();
@@ -1432,15 +1448,15 @@
         });
         img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
         img.alt = 'QR Code';
-        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
-        const sizeInRem = (qrConfig.size || 100) / 16;
         img.style.width = `${sizeInRem}rem`;
         img.style.height = `${sizeInRem}rem`;
-        if (!(await loaded) || token !== qrToken) return;
+        const isLoaded = await loaded;
+        if (token !== qrToken) return;
+        if (!isLoaded) return makeRoomForQRCode(null);
 
         // Set background color on container to match QR background (light tone as border)
         qrCodeEl = document.createElement('div');
-        qrCodeEl.className = `cinema-qr-code position-${qrConfig.position || 'bottomRight'}`;
+        qrCodeEl.className = `cinema-qr-code position-${position}`;
         qrCodeEl.style.backgroundColor = lightTon;
         qrCodeEl.appendChild(img);
         document.body.appendChild(qrCodeEl);

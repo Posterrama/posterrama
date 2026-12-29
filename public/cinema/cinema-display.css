@@ -2835,6 +2835,30 @@ body.cinema-poster-only .cinema-qr-code {
     left: 2rem;
 }
 
+/* The badge in the same corner makes room: the code with its edge (1.5rem), and 1rem in between */
+body.cinema-qr-at-topLeft .cinema-rating-badge,
+body.cinema-qr-at-topRight .cinema-awards-badge {
+    top: calc(var(--poster-top, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
+}
+body.cinema-qr-at-bottomLeft .cinema-watch-providers {
+    bottom: calc(var(--poster-bottom, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
+}
+/* Next to it on a low screen */
+@media (max-height: 600px) and (orientation: landscape) {
+    body.cinema-qr-at-topLeft .cinema-rating-badge {
+        top: calc(var(--poster-top, 0) + 2rem);
+        left: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
+    }
+    body.cinema-qr-at-topRight .cinema-awards-badge {
+        top: calc(var(--poster-top, 0) + 2rem);
+        right: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
+    }
+    body.cinema-qr-at-bottomLeft .cinema-watch-providers {
+        bottom: calc(var(--poster-bottom, 0) + 2rem);
+        left: calc(4.5rem + var(--cinema-qr-size, 6.25rem));
+    }
+}
+
 /* Trailer overlay - positioned at bottom of poster */
 .cinema-trailer-overlay {
     position: fixed;
