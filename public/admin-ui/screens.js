@@ -451,6 +451,7 @@ export async function show(root, app, path) {
         node.setAttribute('aria-pressed', String(keep.chosen.includes(screen.id)));
         node.parts.name.textContent = nameOf(screen);
         const [text, kind] = words(screen);
+        node.setAttribute('aria-label', `${nameOf(screen)}, ${text}`);
         node.parts.status.textContent = text;
         node.parts.status.className = `state ${kind}`;
         // Only drawn again when something else is on it, or it would blink
@@ -1169,6 +1170,7 @@ export async function show(root, app, path) {
         stopFilmNight = null;
         // Not still there for a moment the next time
         fill(other);
+        if (page) window.scrollTo(0, 0);
         if (page) return next[0] === 'profiles' ? drawProfiles() : drawFilmNight();
         if (next[0] === 'add') {
             history.replaceState(null, '', '#screens');

@@ -816,7 +816,7 @@
 }
 
 /* Nothing chosen or found yet: no gap for it either */
-.film-picker > :empty {
+.film-picker > :empty:not(input) {
     display: none;
 }
 
@@ -1156,6 +1156,12 @@ a.file {
     text-decoration: none;
 }
 
+.file.busy,
+.link.busy {
+    cursor: progress;
+    opacity: 0.6;
+}
+
 .job {
     display: grid;
     gap: 10px;
@@ -1193,7 +1199,8 @@ a.file {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    min-height: 32px;
+    margin-bottom: 4px;
     color: var(--soft);
     text-decoration: none;
 }

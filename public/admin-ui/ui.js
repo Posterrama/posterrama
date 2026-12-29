@@ -71,8 +71,14 @@ function append(node, children) {
 }
 
 export function fill(node, ...children) {
+    const was = node.contains(document.activeElement) && document.activeElement;
     node.replaceChildren();
     append(node, children);
+    // What had the focus is away now: the keyboard goes on in this page, not at the top of it all
+    if (was && was !== node && document.activeElement === document.body) {
+        const next = node.contains(was) ? was : node.closest('.main');
+        next?.focus({ preventScroll: true });
+    }
     return node;
 }
 

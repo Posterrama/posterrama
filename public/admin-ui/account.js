@@ -280,7 +280,7 @@ export async function changePhoto() {
                     file
                 );
                 // The dialog was open before there was anything in it to start at
-                if (!here && !document.activeElement?.matches('.sheet-head *')) pick.focus();
+                if (here || !document.activeElement?.matches('.sheet-head *')) pick.focus();
             };
             const send = async chosen => {
                 const part = await cutOut(chosen);
@@ -356,7 +356,13 @@ export async function report(app) {
         return parts.join('\n\n');
     };
     const preview = h('pre', { class: 'mono pre' });
-    const show = async () => (preview.textContent = await text());
+    let turn = 0;
+    const show = async () => {
+        const mine = ++turn;
+        const now = await text();
+        // Reading the warnings takes longer: they may be unticked again by now
+        if (mine === turn) preview.textContent = now;
+    };
     const check = (key, label, help) => {
         const box = h('input', {
             type: 'checkbox',

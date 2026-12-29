@@ -682,6 +682,35 @@ describe('notices', () => {
     });
 });
 
+describe('the keyboard', () => {
+    test('goes on in the page when what was pressed is drawn again', () => {
+        const { h, fill, button } = ui;
+        const main = h('main', { class: 'main', tabindex: '-1' });
+        const box = h('div');
+        main.append(box);
+        document.body.append(main);
+        const stays = button('Stays');
+        const goes = button('Goes');
+        fill(box, stays, goes);
+
+        stays.focus();
+        fill(box, stays);
+        expect(document.activeElement).toBe(stays);
+
+        fill(box, goes);
+        expect(document.activeElement).toBe(main);
+
+        // Elsewhere: that stays where it is
+        const other = button('Other');
+        document.body.append(other);
+        other.focus();
+        fill(box);
+        expect(document.activeElement).toBe(other);
+        main.remove();
+        other.remove();
+    });
+});
+
 describe('small rules', () => {
     test('release years', () => {
         expect(sources.yearProblem('1995, 2010 - 2020')).toBe('');

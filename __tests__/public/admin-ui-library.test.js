@@ -681,6 +681,12 @@ describe('your own files', () => {
         expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(false);
     });
 
+    test('while they are off the server is not asked what it is making', async () => {
+        await open('local/make', { localDirectory: { enabled: false } });
+        expect(document.querySelector('#main').textContent).toContain('Turn on your own files');
+        expect(asked.some(one => JSON.stringify(one).includes('/api/local/jobs'))).toBe(false);
+    });
+
     test('a job that is stopping says so, and what was ready by then', async () => {
         const job = {
             id: 'one',

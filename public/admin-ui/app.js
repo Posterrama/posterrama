@@ -155,6 +155,9 @@ async function route() {
         try {
             await view.open(rest);
             here = location.hash;
+            // What was pressed is gone now: the keyboard goes on in the new part
+            if (current?.view === view && document.activeElement === document.body)
+                main.focus({ preventScroll: true });
         } catch (error) {
             // Somebody can have gone on to another page by now
             if (current?.view !== view || location.hash !== asked) return;

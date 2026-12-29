@@ -119,7 +119,7 @@ const FILTER_FIELDS = ({ type, has, name, told }) =>
         live({
             key: 'genres',
             label: 'Genres',
-            empty: has ? 'No genres found' : 'Connect first',
+            empty: has ? 'No genres found' : 'Connect and save first',
             gone: gone(name),
             told,
             load: async () => {
@@ -134,7 +134,7 @@ const FILTER_FIELDS = ({ type, has, name, told }) =>
         live({
             key: 'ratings',
             label: 'Age ratings',
-            empty: has ? 'No age ratings found' : 'Connect first',
+            empty: has ? 'No age ratings found' : 'Connect and save first',
             gone: gone(name),
             told,
             load: async () => {
@@ -158,7 +158,7 @@ const FILTER_FIELDS = ({ type, has, name, told }) =>
             live({
                 key: 'qualities',
                 label: 'Picture quality',
-                empty: has ? 'No qualities found' : 'Connect first',
+                empty: has ? 'No qualities found' : 'Connect and save first',
                 gone: gone(name),
                 told,
                 load: async () => {

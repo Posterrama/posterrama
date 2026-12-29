@@ -264,6 +264,11 @@ code,
     flex-direction: column;
 }
 
+/* Only so that the keyboard goes on from here */
+.main:focus {
+    outline: 0;
+}
+
 .head {
     display: flex;
     flex-wrap: wrap;

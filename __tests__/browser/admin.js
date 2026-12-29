@@ -207,6 +207,18 @@ test('Look: messages leave the buttons free, and Large is in the middle', async 
     await page.evaluate(() => document.exitFullscreen());
 });
 
+test('the film of tonight can be searched, and is shown when it is chosen', async () => {
+    await go(page, 'screens/film-night', '.film-picker');
+    const input = await page.waitForSelector('.film-picker input', { visible: true });
+    const title = 'Seven Quiet Trains';
+    await input.type('quiet');
+    await (await page.waitForSelector('.film-picker .pick button', { visible: true })).click();
+    const chosen = await page.waitForSelector('.film-picker .chip', { visible: true });
+    assert.equal(await chosen.evaluate(node => node.textContent.trim()), title);
+    await chosen.click();
+    await go(page, 'screens', '.screen');
+});
+
 test('a chosen mode stays chosen while the screen is still busy with it', async () => {
     const reports = async mode => {
         const answer = await fetch(`${server.url}/api/devices/heartbeat`, {
