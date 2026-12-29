@@ -180,6 +180,13 @@ export const TOPICS = [
                 restart: true,
             },
             {
+                key: 'announce.enabled',
+                label: 'Let TVs find Posterrama',
+                help: 'The app for TVs then finds this address by itself. Only on your own network',
+                type: 'switch',
+                def: true,
+            },
+            {
                 key: 'siteServer.enabled',
                 label: 'Public page on another port',
                 help: 'A presentation page without access to the settings',

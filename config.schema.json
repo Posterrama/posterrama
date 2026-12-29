@@ -2101,6 +2101,17 @@
             },
             "required": ["enabled", "port"]
         },
+        "announce": {
+            "description": "Lets the apps for TVs find this Posterrama on the network at home, with mDNS.",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Answer apps on the network that look for Posterrama"
+                }
+            }
+        },
         "deviceMgmt": {
             "description": "Feature flag for device management UI and APIs.",
             "type": "object",

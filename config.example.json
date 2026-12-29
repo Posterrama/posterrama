@@ -309,6 +309,9 @@
         "enabled": false,
         "port": 4001
     },
+    "announce": {
+        "enabled": true
+    },
     "deviceMgmt": {
         "enabled": true,
         "bypass": {
