@@ -399,71 +399,49 @@ class TMDBSource {
             const itemsPerPage = 20; // TMDB returns max 20 per page
             const pagesToFetch = Math.ceil(count / itemsPerPage);
 
-            // Special handling for latest endpoint (returns single item)
-            if (category === 'latest' || category === 'tv_latest') {
-                const endpoint = this.getEndpoint(type, 1);
+            let failuresInARow = 0;
+            for (let page = 1; page <= pagesToFetch && page <= 500; page++) {
+                const endpoint = this.getEndpoint(type, page);
                 const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
 
                 try {
                     const data = await this.cachedApiRequest(url);
-                    if (data && data.id) {
-                        // Latest returns a single object, with full genres instead of ids
-                        allItems = [
-                            { genre_ids: (data.genres || []).map(genre => genre.id), ...data },
-                        ];
+
+                    if (data.results && Array.isArray(data.results)) {
+                        // Filter results by media type for cross-category endpoints
+                        let results = data.results;
+                        if (
+                            category.startsWith('trending_all') ||
+                            category.startsWith('discover_')
+                        ) {
+                            results = results.filter(item => {
+                                if (type === 'movie') {
+                                    return item.media_type === 'movie' || !item.media_type;
+                                } else if (type === 'tv') {
+                                    return (
+                                        item.media_type === 'tv' ||
+                                        (!item.media_type && item.first_air_date)
+                                    );
+                                }
+                                return true;
+                            });
+                        }
+                        allItems = allItems.concat(results);
                     }
+
+                    failuresInARow = 0;
+                    // Stop if we have enough items
+                    if (allItems.length >= count) break;
+                    if (page >= data.total_pages) break;
                 } catch (error) {
                     logger.debug(
-                        `[TMDBSource:${this.source.name}] Failed to fetch latest: ${error.message}`
+                        `[TMDBSource:${this.source.name}] Failed to fetch page ${page}: ${error.message}`
                     );
                     this.fetchErrors.push({ type, message: error.message });
-                }
-            } else {
-                // Fetch multiple pages for other endpoints
-                let failuresInARow = 0;
-                for (let page = 1; page <= pagesToFetch && page <= 500; page++) {
-                    const endpoint = this.getEndpoint(type, page);
-                    const url = `${this.baseUrl}${endpoint}&api_key=${this.source.apiKey}`;
-
-                    try {
-                        const data = await this.cachedApiRequest(url);
-
-                        if (data.results && Array.isArray(data.results)) {
-                            // Filter results by media type for cross-category endpoints
-                            let results = data.results;
-                            if (
-                                category.startsWith('trending_all') ||
-                                category.startsWith('discover_')
-                            ) {
-                                results = results.filter(item => {
-                                    if (type === 'movie') {
-                                        return item.media_type === 'movie' || !item.media_type;
-                                    } else if (type === 'tv') {
-                                        return (
-                                            item.media_type === 'tv' ||
-                                            (!item.media_type && item.first_air_date)
-                                        );
-                                    }
-                                    return true;
-                                });
-                            }
-                            allItems = allItems.concat(results);
-                        }
-
-                        failuresInARow = 0;
-                        // Stop if we have enough items
-                        if (allItems.length >= count) break;
-                        if (page >= data.total_pages) break;
-                    } catch (error) {
-                        logger.debug(
-                            `[TMDBSource:${this.source.name}] Failed to fetch page ${page}: ${error.message}`
-                        );
-                        this.fetchErrors.push({ type, message: error.message });
-                        // Continue with next page instead of failing completely, unless TMDB
-                        // seems to be unreachable
-                        failuresInARow++;
-                        if (failuresInARow >= 2) break;
-                    }
+                    // Continue with next page instead of failing completely, unless TMDB
+                    // seems to be unreachable
+                    failuresInARow++;
+                    if (failuresInARow >= 2) break;
                 }
             }
 
@@ -474,7 +452,11 @@ class TMDBSource {
             }
 
             // Apply content filtering with genre mapping
-            const filteredItems = this.applyContentFiltering(allItems, type, genreMap);
+            const filteredItems = this.applyContentFiltering(
+                allItems.filter(item => item.poster_path), // Without one there is nothing to show
+                type,
+                genreMap
+            );
             if (this.isDebug) {
                 logger.debug(
                     `[TMDBSource:${this.source.name}] After filtering: ${filteredItems.length} items remaining.`
@@ -565,7 +547,7 @@ class TMDBSource {
                 case 'airing_today':
                     return `/tv/airing_today?page=${page}`;
                 case 'latest':
-                    return `/tv/latest?page=${page}`;
+                    return this.newestEndpoint('tv', page, today);
                 // New streaming-specific endpoints
                 case 'streaming_netflix':
                     return `/discover/tv?page=${page}&with_watch_providers=8&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
@@ -603,7 +585,7 @@ class TMDBSource {
                         case 'upcoming':
                             return `/tv/on_the_air?page=${page}`;
                         case 'latest':
-                            return `/tv/latest?page=${page}`;
+                            return this.newestEndpoint('tv', page, today);
                         // New streaming categories for TV
                         case 'streaming_netflix':
                             return `/discover/tv?page=${page}&with_watch_providers=8&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
@@ -646,7 +628,7 @@ class TMDBSource {
             case 'upcoming':
                 return `/movie/upcoming?page=${page}`;
             case 'latest':
-                return `/movie/latest?page=${page}`;
+                return this.newestEndpoint('movie', page, today);
             // New streaming categories for movies
             case 'streaming_netflix':
                 return `/discover/movie?page=${page}&with_watch_providers=8&watch_region=${this.getWatchRegion()}&sort_by=popularity.desc`;
@@ -675,6 +657,19 @@ class TMDBSource {
             default:
                 return `/movie/popular?page=${page}`;
         }
+    }
+
+    /**
+     * The newest titles that are out. TMDB's own "latest" is only the last record that somebody
+     * added, mostly without a poster; a few votes leave such records out.
+     * @param {string} type - The media type ('movie' or 'tv').
+     * @param {number} page - The page number.
+     * @param {string} today - Date in YYYY-MM-DD format.
+     * @returns {string} The API endpoint.
+     */
+    newestEndpoint(type, page, today) {
+        const date = type === 'tv' ? 'first_air_date' : 'primary_release_date';
+        return `/discover/${type}?page=${page}&sort_by=${date}.desc&${date}.lte=${today}&vote_count.gte=20`;
     }
 
     /**
@@ -952,7 +947,9 @@ class TMDBSource {
             posterUrl: item.poster_path ? `${this.imageBaseUrl}w500${item.poster_path}` : null,
             thumbnailUrl: item.poster_path ? `${this.imageBaseUrl}w500${item.poster_path}` : null,
             clearLogoUrl: null, // TMDB doesn't provide clear logos
-            tagline: item.overview || '',
+            overview: item.overview || '',
+            // The lists of TMDB have no tagline: the first sentence of the story takes its place
+            tagline: (item.overview || '').trim().split(/(?<=[.!?])\s/)[0],
             rating: item.vote_average || 0,
             year: year,
             genres: genres, // Add genre information
@@ -961,6 +958,7 @@ class TMDBSource {
             source: this.source.name || 'tmdb', // Use source name for better identification
             category: this.source.category, // Add category for provider detection
             tmdbId: item.id,
+            type: type === 'tv' ? 'show' : 'movie', // As the other sources call it
             mediaType: type, // Add media type for streaming queries
             _raw: item,
         };

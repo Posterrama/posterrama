@@ -336,7 +336,10 @@ describe('TMDB Source High-Impact Coverage Tests', () => {
             fetch.mockReset();
             fetch.mockResolvedValue({
                 ok: true,
-                json: async () => ({ genres: [], results: [{ id: 1, media_type: type }] }),
+                json: async () => ({
+                    genres: [],
+                    results: [{ id: 1, media_type: type, poster_path: '/a.jpg' }],
+                }),
             });
             const items = await source.fetchMedia(type, 1);
             return {
