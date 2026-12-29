@@ -89,6 +89,7 @@ export function twins(screen, all) {
 /** Tell screens to do something and say in one message how that went */
 export async function command(screens, type, { payload = {}, done } = {}) {
     const wait = !type.startsWith('playback.');
+    let isServerGone = null;
     const results = await Promise.all(
         screens.map(async screen => {
             try {
@@ -100,6 +101,7 @@ export async function command(screens, type, { payload = {}, done } = {}) {
                 return answer?.ack?.status === 'timeout' ? 'silent' : 'ok';
             } catch (error) {
                 console.error(error);
+                if (error.status === 0) isServerGone = error;
                 return 'failed';
             }
         })
@@ -107,6 +109,8 @@ export async function command(screens, type, { payload = {}, done } = {}) {
     const count = kind => results.filter(one => one === kind).length;
     const many = screens.length > 1;
     const who = many ? n => plural(n, 'screen') : () => nameOf(screens[0]);
+    // Not the fault of the screen
+    if (isServerGone) throw isServerGone;
     if (count('failed')) throw new Error(`${who(count('failed'))} could not be reached`);
     if (count('silent')) warn(`${who(count('silent'))} did not answer in time`);
     else if (count('later'))

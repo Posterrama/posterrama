@@ -1378,7 +1378,8 @@ a.file {
 
 /* ---- Film night: the evening in order ---- */
 
-.evening-now {
+.evening-now,
+.no-answer {
     padding: 0 var(--side) 20px;
 }
 

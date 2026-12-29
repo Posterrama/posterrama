@@ -132,7 +132,8 @@ export async function show(root, app, path) {
     const profiles = { list: [] };
     let defaults = {};
     const load = async () => {
-        const list = await get('/api/devices');
+        // Without an answer it would wait for minutes
+        const list = await get('/api/devices', { signal: AbortSignal.timeout?.(15000) });
         keep.screens = Array.isArray(list) ? list : [];
         const ids = new Set(keep.screens.map(one => one.id));
         keep.chosen = keep.chosen.filter(id => ids.has(id));
@@ -166,8 +167,26 @@ export async function show(root, app, path) {
                 })
         );
     };
+    const gone = h('div', { class: 'no-answer', role: 'status', hidden: true });
+    let missed = 0;
+    /** Once without an answer can be a restart */
+    const count = next => {
+        missed = next;
+        if (gone.hidden === missed < 2) return;
+        gone.hidden = missed < 2;
+        fill(
+            gone,
+            !gone.hidden && note('Posterrama does not answer. Trying again.', { kind: 'warn' })
+        );
+    };
     const refresh = async () => {
-        await Promise.all([load(), loadEvening()]);
+        try {
+            await Promise.all([load(), loadEvening()]);
+        } catch (error) {
+            count(missed + 1);
+            throw error;
+        }
+        count(0);
         draw();
     };
     /** Do something with the chosen screens and show the result soon after */
@@ -866,7 +885,7 @@ export async function show(root, app, path) {
             library
         )
     );
-    const main = h('div', { class: 'contents' }, head, evening, wall, panel, body);
+    const main = h('div', { class: 'contents' }, head, gone, evening, wall, panel, body);
     const other = h('div', { class: 'contents' });
     fill(root, main, other);
 
