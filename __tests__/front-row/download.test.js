@@ -293,6 +293,23 @@ describe('fetching by itself', () => {
         expect(one.status()).toMatchObject({ version: '1.1.0', busy: false });
     });
 
+    test('a newer one that the key of the licence does not open: it says so', async () => {
+        const one = make();
+        const until = month => makeLicence(keys.sale, { download: downloadOf(keys, month) });
+        expect((await fillIn(one, until('2027-01'))).problem).toBeUndefined();
+        folder = makeFolder(keys, [ONE, TWO]);
+        await one.look();
+        const problem =
+            'Version 1.1.0 is there, but your licence does not open it. Please ask for a new licence';
+        expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0', problem });
+        // And when there is nothing else
+        one.removeLicence();
+        fs.rmSync(path.join(dir, 'front-row.prpack'));
+        folder = makeFolder(keys, [TWO], { serial: 2 });
+        expect(await fillIn(one, until('2027-01'))).toMatchObject({ state: 'no-file', problem });
+        expect((await fillIn(one, until('2027-03'))).problem).toBeUndefined();
+    });
+
     test('a newer file by hand in the meantime stays', async () => {
         const one = make();
         await fillIn(one);
