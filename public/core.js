@@ -256,6 +256,13 @@
     };
     Core.trackPointer();
 
+    // The version of this script, for files that are loaded later. A new address for every load
+    // would fill the offline storage of the browser with copies.
+    Core.fileVersion = function fileVersion() {
+        const own = document.querySelector('script[src*="core.js"]');
+        return /\?.*$/.exec(own?.getAttribute('src') || '')?.[0] || '';
+    };
+
     Core.loadPromoOverlay = function loadPromoOverlay(cfg) {
         // Only load promo overlay if config flag is set (typically on port 4001 promo site)
         if (!cfg || cfg.promoBoxEnabled !== true) return;
@@ -266,12 +273,12 @@
         // Load CSS
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/promo/promo-box.css?v=' + Date.now();
+        link.href = '/promo/promo-box.css' + Core.fileVersion();
         document.head.appendChild(link);
 
         // Load JS
         const script = document.createElement('script');
-        script.src = '/promo/promo-box-overlay.js?v=' + Date.now();
+        script.src = '/promo/promo-box-overlay.js' + Core.fileVersion();
         script.async = true;
         document.body.appendChild(script);
     };
@@ -1053,7 +1060,7 @@
 
             // Dynamically load the burn-in prevention script
             const script = document.createElement('script');
-            script.src = '/burn-in-prevention.js?v=' + Date.now();
+            script.src = '/burn-in-prevention.js' + Core.fileVersion();
             script.async = true;
 
             script.onload = () => {

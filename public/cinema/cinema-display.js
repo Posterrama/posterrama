@@ -4003,7 +4003,8 @@
         // Load and initialize timeline border with demo progress
         if (!window.PosterramaTimelineBorder) {
             const script = document.createElement('script');
-            script.src = '/cinema/timeline-border.js?v=' + Date.now();
+            script.src =
+                '/cinema/timeline-border.js' + (window.PosterramaCore?.fileVersion?.() || '');
             script.async = true;
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {
@@ -5218,7 +5219,8 @@
         // Dynamically load the timeline border script if not loaded
         if (!window.PosterramaTimelineBorder) {
             const script = document.createElement('script');
-            script.src = '/cinema/timeline-border.js?v=' + Date.now();
+            script.src =
+                '/cinema/timeline-border.js' + (window.PosterramaCore?.fileVersion?.() || '');
             script.async = true;
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {

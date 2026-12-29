@@ -124,3 +124,27 @@ describe('service worker', () => {
         );
     });
 });
+test('files that are loaded later have the same address every time', () => {
+    const win = page('<script src="/wall/core.js?v=4.2-abc"></script>');
+    win.eval(read('core.js'));
+    const load = async () => {
+        await win.PosterramaCore.initBurnInPrevention({ burnInPrevention: { enabled: true } });
+        win.__promoBoxInjected = false;
+        win.PosterramaCore.loadPromoOverlay({ promoBoxEnabled: true });
+    };
+    return load()
+        .then(load)
+        .then(() => {
+            const added = [...win.document.querySelectorAll('script, link')]
+                .map(el => el.getAttribute('src') || el.getAttribute('href'))
+                .filter(address => /burn-in|promo/.test(address));
+            // Or the browser keeps another copy for offline of each load
+            expect(added).toHaveLength(6);
+            expect([...new Set(added)].sort()).toEqual([
+                '/burn-in-prevention.js?v=4.2-abc',
+                '/promo/promo-box-overlay.js?v=4.2-abc',
+                '/promo/promo-box.css?v=4.2-abc',
+            ]);
+        });
+});
+
