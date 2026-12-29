@@ -62,18 +62,25 @@ export function summary(screens) {
     return `${say(lit)} ${lit === 1 ? 'screen' : 'screens'} on, ${others.join(', ')}`;
 }
 
-/** The same browser on the same screen that registered twice */
+/**
+ * The same browser on the same screen that registered twice. Two TVs of one model look alike as well,
+ * so that only counts at the same address, and not when both are connected.
+ */
 export function twins(screen, all) {
     const print = one =>
         one.clientInfo?.userAgent && one.clientInfo?.screen?.w
             ? `${one.clientInfo.userAgent}|${one.clientInfo.screen.w}x${one.clientInfo.screen.h}|${one.name}`
             : null;
+    const mayBe = one =>
+        !(screen.wsConnected && one.wsConnected) &&
+        (!screen.lastAddress || !one.lastAddress || one.lastAddress === screen.lastAddress);
     return all.filter(
         one =>
             one.id !== screen.id &&
-            ((screen.hardwareId && one.hardwareId === screen.hardwareId) ||
-                (screen.installId && one.installId === screen.installId) ||
-                (print(screen) && print(screen) === print(one)))
+            ((screen.installId && one.installId === screen.installId) ||
+                (mayBe(one) &&
+                    ((screen.hardwareId && one.hardwareId === screen.hardwareId) ||
+                        (print(screen) && print(screen) === print(one)))))
     );
 }
 
@@ -289,9 +296,12 @@ export async function remove(screens) {
     return true;
 }
 
+/** Returns the id the screen has from then on */
 export async function merge(target, all) {
     const same = twins(target, all);
-    const chosen = new Set(same.map(one => one.id));
+    // One that is connected now can be another screen after all, so somebody has to choose it
+    const chosen = new Set(same.filter(one => !one.wsConnected).map(one => one.id));
+    const isOther = one => target.wsConnected && one.wsConnected;
     const others = [...same, ...all.filter(one => one.id !== target.id && !same.includes(one))];
     return formDialog({
         title: `Merge with ${nameOf(target)}`,
@@ -306,6 +316,7 @@ export async function merge(target, all) {
                 const box = h('input', {
                     type: 'checkbox',
                     checked: chosen.has(one.id),
+                    disabled: isOther(one),
                     onChange: () => (box.checked ? chosen.add(one.id) : chosen.delete(one.id)),
                 });
                 const size = one.clientInfo?.screen;
@@ -320,7 +331,7 @@ export async function merge(target, all) {
                         h(
                             'span',
                             { class: 'soft small' },
-                            ` ${[size?.w && `${size.w} × ${size.h}`, `seen: ${ago(one.lastSeenAt).toLowerCase()}`].filter(Boolean).join(', ')}`
+                            ` ${[size?.w && `${size.w} × ${size.h}`, isOther(one) ? 'connected as well, so it is another screen' : `seen: ${ago(one.lastSeenAt).toLowerCase()}`].filter(Boolean).join(', ')}`
                         )
                     )
                 );
@@ -328,8 +339,9 @@ export async function merge(target, all) {
         ],
         submit: async () => {
             if (!chosen.size) throw new Error('Choose at least one screen');
-            await post(`${api(target.id)}/merge`, { sourceIds: [...chosen] });
+            const answer = await post(`${api(target.id)}/merge`, { sourceIds: [...chosen] });
             toast('Merged');
+            return answer?.deviceId || target.id;
         },
     });
 }

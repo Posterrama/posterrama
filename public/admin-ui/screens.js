@@ -589,7 +589,12 @@ export async function show(root, app, path) {
                 keep.screens.length > 1 && {
                     label: same ? 'Merge with its double' : 'Merge with another',
                     icon: 'copy',
-                    run: async () => (await tools.merge(one, keep.screens)) && refresh(),
+                    run: async () => {
+                        const id = await tools.merge(one, keep.screens);
+                        if (!id) return;
+                        keep.chosen = [id];
+                        await refresh();
+                    },
                 },
             {
                 label: one ? 'Remove screen' : `Remove ${list.length} screens`,
