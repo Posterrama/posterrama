@@ -29,6 +29,7 @@ GET /performance [requestLimiter] [IsAuthenticated]
 GET /preview
 GET /admin or /admin.html [requestLimiter]
 GET / or /index.html [requestLimiter]
+GET /^\\/(cinema|wallart|screensaver)\\/$/i
 GET /cinema or /cinema.html
 GET /wallart or /wallart.html
 GET /screensaver or /screensaver.html

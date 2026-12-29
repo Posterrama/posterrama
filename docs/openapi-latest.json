@@ -1167,6 +1167,11 @@
                                 "description": "The corresponding RT freshness icon.",
                                 "example": "certified-fresh"
                             },
+                            "certified": {
+                                "type": "boolean",
+                                "description": "True when the media server itself says that the title is Certified Fresh. Missing otherwise.",
+                                "example": true
+                            },
                             "originalScore": {
                                 "type": "number",
                                 "description": "The original score from the source before conversion to 0-100 scale.",
@@ -1334,6 +1339,7 @@
                     "rottenTomatoes": {
                         "score": 88,
                         "icon": "certified-fresh",
+                        "certified": true,
                         "originalScore": 8.8
                     },
                     "extras": [

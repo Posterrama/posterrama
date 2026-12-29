@@ -5,6 +5,7 @@
 
 const express = require('express');
 const { requestLimiter } = require('../middleware/rateLimiter');
+const { DISPLAY_WITH_SLASH, withoutSlash } = require('../middleware/static-files');
 const fs = require('fs');
 const path = require('path');
 
@@ -496,6 +497,8 @@ module.exports = function createFrontendPagesRouter({
             });
         }
     );
+
+    router.get(DISPLAY_WITH_SLASH, withoutSlash);
 
     /**
      * @swagger

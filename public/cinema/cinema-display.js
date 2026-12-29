@@ -3470,7 +3470,7 @@
             };
 
             // Track display for KPI dashboard (fire-and-forget, don't await)
-            if (media.key && media.title) {
+            if (media.key && media.title && !window.appConfig?.isPublicSite) {
                 fetch('/api/v1/metrics/track-display', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -4038,7 +4038,8 @@
         // Load and initialize timeline border with demo progress
         if (!window.PosterramaTimelineBorder) {
             const script = document.createElement('script');
-            script.src = '/cinema/timeline-border.js?v=' + Date.now();
+            script.src =
+                '/cinema/timeline-border.js' + (window.PosterramaCore?.fileVersion?.() || '');
             script.async = true;
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {
@@ -5311,7 +5312,8 @@
         // Dynamically load the timeline border script if not loaded
         if (!window.PosterramaTimelineBorder) {
             const script = document.createElement('script');
-            script.src = '/cinema/timeline-border.js?v=' + Date.now();
+            script.src =
+                '/cinema/timeline-border.js' + (window.PosterramaCore?.fileVersion?.() || '');
             script.async = true;
             script.onload = () => {
                 if (window.PosterramaTimelineBorder) {

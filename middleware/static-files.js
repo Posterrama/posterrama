@@ -71,6 +71,17 @@ function publicFiles(publicDir) {
 }
 
 /**
+ * A display page with a slash at the end would look for its style and scripts in a folder of that
+ * name. The address is relative, so it is also right behind a proxy that puts a folder before it.
+ */
+const DISPLAY_WITH_SLASH = /^\/(cinema|wallart|screensaver)\/$/i;
+function withoutSlash(req, res) {
+    const query = req.originalUrl.match(/\?.*$/)?.[0] || '';
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, `../${req.params[0].toLowerCase()}${query}`);
+}
+
+/**
  * Block Next.js routes early to prevent MIME type errors from JSON 404 responses
  * These routes are injected by browser extensions, service workers, or stale caches
  */
@@ -85,4 +96,11 @@ function blockNextJs() {
     };
 }
 
-module.exports = { assetVersionQuery, freshAdminFiles, publicFiles, blockNextJs };
+module.exports = {
+    DISPLAY_WITH_SLASH,
+    assetVersionQuery,
+    blockNextJs,
+    freshAdminFiles,
+    publicFiles,
+    withoutSlash,
+};

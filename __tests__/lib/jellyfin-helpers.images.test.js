@@ -32,6 +32,21 @@ const imageOf = url => {
     };
 };
 
+test.each([
+    [97, 'fresh'],
+    [60, 'fresh'],
+    [59, 'rotten'],
+])('a critic score of %i is %s, and never called certified', async (CriticRating, icon) => {
+    const film = { Id: 'abc', Name: 'Film', Type: 'Movie', ImageTags: { Primary: 'p1' } };
+    const { rottenTomatoes } = await helpers.processJellyfinItem(
+        { ...film, CriticRating },
+        server,
+        await helpers.createJellyfinClient(server)
+    );
+    expect(rottenTomatoes).toMatchObject({ score: CriticRating, icon });
+    expect(rottenTomatoes.certified).toBeUndefined();
+});
+
 describe('Jellyfin image URLs', () => {
     const item = {
         Id: 'abc',

@@ -1014,6 +1014,12 @@ function generateSwaggerSpec(req = null) {
                                         description: 'The corresponding RT freshness icon.',
                                         example: 'certified-fresh',
                                     },
+                                    certified: {
+                                        type: 'boolean',
+                                        description:
+                                            'True when the media server itself says that the title is Certified Fresh. Missing otherwise.',
+                                        example: true,
+                                    },
                                     originalScore: {
                                         type: 'number',
                                         description:
@@ -1182,6 +1188,7 @@ function generateSwaggerSpec(req = null) {
                             rottenTomatoes: {
                                 score: 88,
                                 icon: 'certified-fresh',
+                                certified: true,
                                 originalScore: 8.8,
                             },
                             extras: [

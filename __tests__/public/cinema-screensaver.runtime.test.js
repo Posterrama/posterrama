@@ -144,6 +144,15 @@ describe('cinema', () => {
     });
 
     test.each([
+        ['at home', {}, true],
+        ['on the public page', { isPublicSite: true }, false],
+    ])('counts the poster %s: %j', async (_name, more, counts) => {
+        await startCinema({}, () => Object.assign(win.appConfig, more));
+        const counted = win.fetch.mock.calls.some(([url]) => /track-display/.test(url));
+        expect(counted).toBe(counts);
+    });
+
+    test.each([
         ['emptied on purpose', { header: { text: '' }, footer: { marqueeText: '' } }, '', ''],
         [
             'emptied, with texts for the moment',
@@ -741,6 +750,84 @@ describe('screensaver', () => {
         expect(poster().match(/p\d/)[0]).toBe(name);
     });
 
+    describe('changing the background', () => {
+        const layer = id => win.document.getElementById(id);
+        const start = async transitionEffect => {
+            createPage(
+                'screensaver',
+                '<div id="layer-a" class="screensaver-layer"></div>' +
+                    '<div id="layer-b" class="screensaver-layer"></div>',
+                {}
+            );
+            win.appConfig = { transitionIntervalSeconds: 600, transitionEffect };
+            win.mediaQueue = movies(5);
+            win.eval(read('screensaver/screensaver.js'));
+            win.PosterramaScreensaver.start();
+            await jest.advanceTimersByTimeAsync(5000);
+        };
+        const next = () => win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+
+        test.each(['fade', 'slide', 'kenburns'])(
+            '%s: the old one stays whole under the new one until that covers it',
+            async effect => {
+                await start(effect);
+                for (let round = 0; round < 3; round++) {
+                    const old = win.activeLayer;
+                    const picture = old.style.backgroundImage;
+                    next();
+                    // Halfway, and the same when somebody already asks for another one
+                    for (const again of [false, true]) {
+                        if (again) next();
+                        await jest.advanceTimersByTimeAsync(300);
+                        const coming =
+                            old === layer('layer-a') ? layer('layer-b') : layer('layer-a');
+                        expect(coming.style.opacity).toBe('1');
+                        expect(old.style.opacity).toBe('1');
+                        expect(old.style.backgroundImage).toBe(picture);
+                        expect(old.style.transform).not.toMatch(/translate3d\(-?[1-9]/);
+                        expect(Number(coming.style.zIndex)).toBeGreaterThan(
+                            Number(old.style.zIndex)
+                        );
+                    }
+                    await jest.advanceTimersByTimeAsync(3000);
+                    expect(win.activeLayer).not.toBe(old);
+                    expect(win.activeLayer.style.opacity).toBe('1');
+                    expect(old.style.opacity).toBe('0');
+                }
+            }
+        );
+
+        test('slow zoom never moves further than its scale leaves room for', async () => {
+            await start('kenburns');
+            for (let round = 0; round < 40; round++) {
+                next();
+                await jest.advanceTimersByTimeAsync(3000);
+                const value = name =>
+                    win.activeLayer.style.getPropertyValue(`--ss-kb-${name}`).trim();
+                for (const end of ['from', 'to'])
+                    for (const axis of ['x', 'y']) {
+                        const pan = value(`${end}-${axis}`);
+                        expect(pan).toMatch(/%$/);
+                        const room = (Number(value(`${end}-scale`)) - 1) * 50;
+                        expect(Math.abs(parseFloat(pan))).toBeLessThan(room);
+                    }
+            }
+        });
+
+        test.each([
+            [undefined, true],
+            [true, false],
+        ])('counts what it shows, but not on the public page: %s', async (isPublicSite, counts) => {
+            await start('fade');
+            win.fetch.mockClear();
+            win.appConfig.isPublicSite = isPublicSite;
+            next();
+            await jest.advanceTimersByTimeAsync(3000);
+            const counted = win.fetch.mock.calls.some(([url]) => /track-display/.test(url));
+            expect(counted).toBe(counts);
+        });
+    });
+
     describe('item details', () => {
         async function show(item) {
             createPage(
@@ -762,7 +849,10 @@ describe('screensaver', () => {
 
         test.each([
             [{ rating: '93%', icon: 'fresh' }, 'rt-fresh.svg'],
-            [{ score: 90, icon: 'certified-fresh' }, 'rt-certified-fresh.svg'],
+            [{ score: 90, icon: 'certified-fresh', certified: true }, 'rt-certified-fresh.svg'],
+            // Guessed from the score, in posterpacks of an older version
+            [{ score: 90, icon: 'certified-fresh' }, 'rt-fresh.svg'],
+            [{ rating: 97 }, 'rt-fresh.svg'],
             [{ score: 35, icon: 'rotten' }, 'rt-rotten.svg'],
             [{ rating: 70 }, 'rt-fresh.svg'],
         ])('Rotten Tomatoes %j shows %s', async (rottenTomatoes, icon) => {

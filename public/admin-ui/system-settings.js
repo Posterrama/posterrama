@@ -101,7 +101,7 @@ export const TOPICS = [
             },
             {
                 key: 'burnInPrevention.elementCycling.enabled',
-                label: 'Hide clock and texts now and then',
+                label: 'Move clock, logo and texts now and then',
                 type: 'switch',
                 def: true,
                 when: on('burnInPrevention.enabled'),
