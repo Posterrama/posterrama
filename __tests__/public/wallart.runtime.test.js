@@ -783,6 +783,50 @@ describe('film and artist cards', () => {
     });
 });
 
+describe('what is on a film card', () => {
+    const card = (group, groupBy) => {
+        createPage();
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        return win.FilmCards.createFilmCard(
+            { films: films(4), genres: new Set(), backdrop: '/wide', ...group },
+            groupBy
+        );
+    };
+
+    test('games are called games', () => {
+        const count = (list, name = 'Platform') => card({ name, films: list }, 'genre').textContent;
+        const games = films(3, { type: 'game' });
+        expect(count(games)).toContain('3 Games');
+        expect(count(games.slice(0, 1))).toContain('1 Game"');
+        expect(count(films(3))).toContain('3 Films');
+        expect(count([...games, film(9)])).toContain('4 Films');
+    });
+
+    test('the name leaves room for the photo, with smaller letters for a long word', () => {
+        const name = (text, photo = '/photo') => {
+            const el = [...card({ name: text, photo }, 'director').querySelectorAll('div')].find(
+                one => one.textContent === text
+            );
+            const { paddingRight } = el.parentElement.style;
+            return { size: parseFloat(el.style.fontSize), room: parseFloat(paddingRight) };
+        };
+        // The photo reaches 5.5vw into the text
+        expect(name('Bo Lindqvist')).toEqual({ size: 4, room: 7 });
+        expect(name('Bo Lindqvist', null)).toEqual({ size: 4, room: 3 });
+        const long = name('Marta Oyelaran-Featherstonehaugh');
+        expect(long.size).toBeLessThan(3);
+        expect(long.size).toBeGreaterThan(2);
+    });
+
+    test('both halves show the same part of the background', () => {
+        const pictures = [...card({ name: 'Drama' }, 'genre').querySelectorAll('img')].filter(img =>
+            img.classList.contains('film-card-backdrop')
+        );
+        expect(pictures.map(img => img.style.objectPosition)).toEqual(['center', 'center']);
+    });
+});
+
 describe('settings that change while the wall is running', () => {
     const music = films(40).map((f, i) => ({ ...f, type: 'music', artist: `Artist ${i % 2}` }));
     const change = musicMode => {

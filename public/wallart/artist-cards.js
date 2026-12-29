@@ -342,7 +342,7 @@
                         width: 250%;
                         height: 100%;
                         object-fit: cover;
-                        object-position: left center;
+                        object-position: center;
                         filter: grayscale(100%) contrast(1.1);
                     `;
                     blueContainer.appendChild(bluePhoto);

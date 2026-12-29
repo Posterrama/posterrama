@@ -713,7 +713,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                         width: 250%;
                         height: 100%;
                         object-fit: cover;
-                        object-position: left center;
+                        object-position: center;
                         ${isPreview ? '' : 'filter: grayscale(100%) contrast(1.2) brightness(0.9);'}
                     `;
                     redContainer.appendChild(redPhoto);
@@ -774,6 +774,10 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             `;
             card.appendChild(vignette);
 
+            // On a landscape screen the round photo lies over the right side of the text
+            const hasPhoto = (groupBy === 'actor' || groupBy === 'director') && groupData.photo;
+            const paddingRight = hasPhoto ? 7 : 3; // vw
+
             // INFO SECTION - Adapts to portrait/landscape
             const infoSection = document.createElement('div');
             infoSection.style.cssText = isPortrait
@@ -790,13 +794,21 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 : `
                 width: 40%;
                 height: 100%;
-                padding: 3vh 3vw;
+                padding: 3vh ${paddingRight}vw 3vh 3vw;
                 display: flex;
                 flex-direction: column;
                 justify-content: flex-start;
                 position: relative;
                 z-index: 1;
             `;
+
+            // Letters small enough for the longest word: a letter is about 0.6 times as wide as high
+            const longestWord = Math.max(...groupData.name.split(/[\s-]+/).map(w => w.length), 1);
+            const cardWidth = 100 - (5 * window.innerHeight) / window.innerWidth; // vw
+            const nameSize = Math.min(
+                4,
+                (cardWidth * 0.4 - 3 - paddingRight) / (longestWord * 0.6)
+            );
 
             // Group Name - responsive font size
             const groupName = document.createElement('div');
@@ -814,7 +826,8 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 z-index: 2;
             `
                 : `
-                font-size: 4vw;
+                font-size: ${nameSize.toFixed(2)}vw;
+                overflow-wrap: anywhere;
                 font-weight: 900;
                 color: #d4af37;
                 line-height: 1;
@@ -903,8 +916,9 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 color: rgba(255,255,255,0.7);
                 font-weight: 500;
             `;
-            const filmWord = groupData.films.length === 1 ? 'Film' : 'Films';
-            filmCountRow.textContent = `${groupData.films.length} ${filmWord}`;
+            const word = groupData.films.every(film => film.type === 'game') ? 'Game' : 'Film';
+            const count = groupData.films.length;
+            filmCountRow.textContent = `${count} ${word}${count === 1 ? '' : 's'}`;
             metadata.appendChild(filmCountRow);
 
             // Film list (landscape only, skip on portrait)
@@ -916,7 +930,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     line-height: 1.6;
                     font-style: italic;
                     margin-top: 1vh;
-                    padding-right: 2vw;
+                    padding-right: ${hasPhoto ? 0 : 2}vw;
                     word-wrap: break-word;
                     overflow-wrap: break-word;
                 `;
@@ -950,7 +964,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             // Person Photo (circular, for actor/director grouping)
             // On landscape: positioned centered on dividing line at top
             // On portrait: positioned centered on dividing line between top and bottom sections
-            if ((groupBy === 'actor' || groupBy === 'director') && groupData.photo) {
+            if (hasPhoto) {
                 const actorPhoto = document.createElement('img');
                 actorPhoto.src = sized(groupData.photo, window.innerWidth * 0.24);
                 if (isPortrait) {
