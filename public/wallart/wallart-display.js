@@ -498,6 +498,14 @@
             _state.mediaFetchPromise = promise;
         };
 
+        // Which albums the server selects, and in what order
+        const musicSelection = mode => {
+            const { enabled, minRating, sortMode, sortWeights } = mode?.musicMode || {};
+            if (enabled !== true) return '';
+            const { recent, popular, random } = sortWeights || {};
+            return [minRating || 0, sortMode, recent, popular, random].join();
+        };
+
         // Identifies where the media comes from, to discard a refresh that a settings change overtook
         const mediaSourceKey = () => {
             const mode = window.appConfig?.wallartMode || {};
@@ -506,6 +514,7 @@
                 mode.musicMode?.enabled === true,
                 mode.musicMode?.displayStyle,
                 mode.layoutVariant,
+                musicSelection(mode),
             ]);
         };
 
@@ -2401,7 +2410,8 @@
                             oldLayoutVariant !== newLayoutVariant ||
                             // artist-cards uses a different endpoint
                             (oldMusicStyle === 'artist-cards') !==
-                                (newMusicStyle === 'artist-cards');
+                                (newMusicStyle === 'artist-cards') ||
+                            musicSelection(oldConfig) !== musicSelection(mergedWallartConfig);
 
                         // Separate layout changes (require restart) from config-only changes
                         const layoutKeys = ['density', 'layoutVariant', 'gamesOnly'];
@@ -2438,6 +2448,20 @@
                                     needsLayoutRebuild = true;
                                     break;
                                 }
+                            }
+
+                            // Artist cards read their times when they are built. The color can
+                            // change on the card that is shown.
+                            if (newMusicEnabled && newMusicStyle === 'artist-cards') {
+                                if (
+                                    newMusic.artistRotationSeconds !==
+                                        oldMusic.artistRotationSeconds ||
+                                    newMusic.albumRotationSeconds !== oldMusic.albumRotationSeconds
+                                )
+                                    needsLayoutRebuild = true;
+                                window.ArtistCards?.setAccentColor(
+                                    newMusic.artistCards?.accentColor
+                                );
                             }
 
                             // Display style and animation changes should update existing posters, not rebuild

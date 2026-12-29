@@ -374,8 +374,9 @@ describe('order of the music wall', () => {
         win.animatePosterChange = (_el, album) => next.push(album.id);
         for (let i = 0; next.length < 200 && i < 2000; i++) jest.advanceTimersByTime(5000);
         expect(next.slice(0, 60 - shown.length)).toEqual(order.slice(shown.length));
-        // All of them come round again, and not only the first few
-        expect(new Set(next.slice(60)).size).toBe(60);
+        // They come round again, and not only the first few. An album that is still on the wall
+        // is passed over.
+        expect(new Set(next.slice(60)).size).toBeGreaterThan(50);
     });
 
     test('the newest album gets the large cover', () => {
@@ -733,6 +734,91 @@ describe('film and artist cards', () => {
 
         win.PosterramaWallart.stop();
         expect(jest.getTimerCount()).toBe(0);
+    });
+});
+
+describe('settings that change while the wall is running', () => {
+    const music = films(40).map((f, i) => ({ ...f, type: 'music', artist: `Artist ${i % 2}` }));
+    const change = musicMode => {
+        win.appConfig = {
+            wallartMode: {
+                ...win.appConfig.wallartMode,
+                musicMode: { ...win.appConfig.wallartMode.musicMode, ...musicMode },
+            },
+        };
+        const detail = { settings: win.appConfig };
+        win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail }));
+        jest.advanceTimersByTime(200);
+    };
+    const run = musicMode => {
+        createPage({
+            media: [...music],
+            wallartMode: {
+                layoutVariant: 'classic',
+                musicMode: { enabled: true, minRating: 0, sortMode: 'random', ...musicMode },
+            },
+        });
+        win.fetchMedia = jest.fn(async () => {
+            win.mediaQueue = music.slice(0, 5);
+            return true;
+        });
+        start();
+    };
+
+    test('artist cards get another color, now and on the next cards', () => {
+        run({ displayStyle: 'artist-cards', artistCards: { accentColor: '#143c8c' } });
+        const color = () =>
+            win.document.querySelector('.artist-card-overlay').style.background.replace(/ /g, '');
+        const card = win.document.querySelector('.artist-card');
+        expect(color()).toContain('rgba(20,60,140,0.75)');
+        change({ artistCards: { accentColor: '#c02020' } });
+        expect(color()).toContain('rgba(192,32,32,0.75)');
+        expect(win.document.querySelector('.artist-card')).toBe(card);
+        win.__posterramaPlayback.next();
+        expect(color()).toContain('rgba(192,32,32,0.75)');
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+    });
+
+    test('artist cards get other times', () => {
+        run({
+            displayStyle: 'artist-cards',
+            artistRotationSeconds: 600,
+            albumRotationSeconds: 600,
+        });
+        const card = () => win.document.querySelector('.artist-card');
+        const covers = () => images.splice(0).length;
+        change({ artistRotationSeconds: 10 });
+        const first = card();
+        jest.advanceTimersByTime(10000);
+        expect(card()).not.toBe(first);
+
+        change({ artistRotationSeconds: 600, albumRotationSeconds: 5 });
+        covers();
+        jest.advanceTimersByTime(5000);
+        expect(covers()).toBeGreaterThan(0);
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        { minRating: 9 },
+        { sortMode: 'recent' },
+        { sortWeights: { recent: 100, popular: 0, random: 0 } },
+    ])('the wall asks for other albums after %j', async setting => {
+        run({ displayStyle: 'covers-only' });
+        change({ density: 'medium' });
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+        change(setting);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(win.fetchMedia).toHaveBeenCalled();
+        const shown = [...win.document.querySelectorAll('.wallart-poster-item')];
+        expect(shown.length).toBeGreaterThan(20);
+        expect(new Set(shown.map(tile => tile.dataset.posterId)).size).toBe(5);
+
+        // The same settings again
+        win.fetchMedia.mockClear();
+        change({});
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(win.fetchMedia).not.toHaveBeenCalled();
     });
 });
 

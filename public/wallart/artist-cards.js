@@ -3,8 +3,6 @@
  * Shows artist photos with metadata and rotating album covers
  */
 
-console.log('[Artist Cards] Script loaded - setting up message listener');
-
 (function () {
     'use strict';
 
@@ -30,11 +28,14 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                   img.src = url;
               });
 
+    const DEFAULT_COLOR = '#143c8c'; // Deep blue
+
     window.ArtistCards = {
         _artistRotationIntervalId: null,
         _albumRotationIntervalId: null,
         _next: null,
         _updateMedia: null,
+        _accentColor: DEFAULT_COLOR,
 
         // Show the next artist right away (remote control)
         next() {
@@ -76,12 +77,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 return { currentPosters: [], usedPosters: new Set() };
             }
 
-            // Extract accent color from config (default Deep Blue)
-            const accentColor =
-                appConfig?.wallartMode?.musicMode?.artistCards?.accentColor || '#143c8c';
-            console.log('[Artist Cards] Config:', {
-                accentColor: accentColor,
-            });
+            this.setAccentColor(appConfig?.wallartMode?.musicMode?.artistCards?.accentColor);
 
             // Group albums by artist, and shuffle artists randomly so we see different ones each session
             const buildArtists = queue =>
@@ -130,7 +126,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                 const artistData = artists[currentArtistIndex];
                 console.log('[Artist Cards] Creating card for artist:', artistData.name);
-                currentCard = this.createArtistCard(artistData, accentColor);
+                currentCard = this.createArtistCard(artistData, this._accentColor);
                 container.appendChild(currentCard);
 
                 // Start album rotation for this artist's card
@@ -246,15 +242,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
          * @param {string} accentColor - Hex color for overlay (default #143c8c)
          * @returns {HTMLElement} Card element
          */
-        createArtistCard(artistData, accentColor = '#143c8c') {
-            // Convert hex to RGB for gradient
-            const rgb = this.hexToRgb(accentColor);
-            const darkRgb = {
-                r: Math.floor(rgb.r * 0.67),
-                g: Math.floor(rgb.g * 0.67),
-                b: Math.floor(rgb.b * 0.67),
-            };
-
+        createArtistCard(artistData, accentColor = DEFAULT_COLOR) {
             // Detect portrait orientation (9:16 or similar)
             const isPortrait = window.innerHeight > window.innerWidth;
 
@@ -311,7 +299,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     blueOverlay.style.cssText = `
                         position: absolute;
                         inset: 0;
-                        background: linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80));
+                        background: ${this.overlayGradient(accentColor)};
                         mix-blend-mode: multiply;
                         pointer-events: none;
                     `;
@@ -365,7 +353,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     blueOverlay.style.cssText = `
                         position: absolute;
                         inset: 0;
-                        background: linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80));
+                        background: ${this.overlayGradient(accentColor)};
                         mix-blend-mode: multiply;
                         pointer-events: none;
                     `;
@@ -744,6 +732,23 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
         },
 
         /**
+         * Set the color of the card that is shown and of the ones that follow
+         * @param {string} [color] - Hex color string
+         */
+        setAccentColor(color) {
+            this._accentColor = color || DEFAULT_COLOR;
+            document.querySelectorAll('.artist-card-overlay').forEach(overlay => {
+                overlay.style.background = this.overlayGradient(this._accentColor);
+            });
+        },
+
+        overlayGradient(color) {
+            const { r, g, b } = this.hexToRgb(color);
+            const dark = [r, g, b].map(value => Math.floor(value * 0.67)).join(', ');
+            return `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.75), rgba(${dark}, 0.80))`;
+        },
+
+        /**
          * Convert hex color to RGB object
          * @param {string} hex - Hex color string (e.g. '#143c8c')
          * @returns {object} RGB object with r, g, b properties
@@ -802,26 +807,4 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
         }
     `;
     document.head.appendChild(style);
-
-    // Listen for live accent color updates from admin interface
-    console.log('[Artist Cards] Registering message listener for accent color updates');
-    window.addEventListener('message', event => {
-        console.log('[Artist Cards] Received message:', event.data);
-        if (event.data && event.data.type === 'ARTISTCARDS_ACCENT_COLOR_UPDATE') {
-            const newColor = event.data.color;
-            console.log('[Artist Cards] Received live color update:', newColor);
-
-            // Update all overlay elements with new gradient
-            const overlays = document.querySelectorAll('.artist-card-overlay');
-            overlays.forEach(overlay => {
-                const rgb = window.ArtistCards.hexToRgb(newColor);
-                const darkRgb = {
-                    r: Math.floor(rgb.r * 0.67),
-                    g: Math.floor(rgb.g * 0.67),
-                    b: Math.floor(rgb.b * 0.67),
-                };
-                overlay.style.background = `linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80))`;
-            });
-        }
-    });
 })();
