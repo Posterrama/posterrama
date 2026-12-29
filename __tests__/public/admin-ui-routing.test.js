@@ -10,6 +10,7 @@ const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admi
 const FILE = path.join(__dirname, '../../public/admin-ui/app.js');
 const opens = {}; // name: what a part of that page does
 const pages = {}; // name: ms until it has loaded
+const away = new Set(); // names of pages that the server does not give
 let ui;
 const main = () => document.getElementById('main');
 const page = name => ({
@@ -38,6 +39,8 @@ beforeAll(async () => {
     const openPage = async file => {
         const name = /(\w+)\.js$/.exec(file)[1];
         await flush(pages[name] || 0);
+        if (away.has(name))
+            throw new TypeError(`Failed to fetch dynamically imported module: ${file}`);
         return page(name);
     };
     location.hash = '#screens';
@@ -95,4 +98,17 @@ test('a percent sign in the address is a percent sign', async () => {
     await flush(20);
     expect(asked).toHaveBeenLastCalledWith(['titles', '100% Wolf']);
     opens.library = undefined;
+});
+
+test('a page that cannot be loaded says why in plain words, and can be tried again', async () => {
+    const told = jest.spyOn(console, 'error').mockImplementation(() => {});
+    away.add('library');
+    go('#library');
+    for (let i = 0; i < 100 && !main().querySelector('.empty'); i++) await flush(20);
+    expect(main().textContent).toContain('Posterrama does not answer. Is it running?');
+    expect(main().textContent).not.toContain('module');
+    away.clear();
+    main().querySelector('button').click();
+    await shows('The page library');
+    told.mockRestore();
 });

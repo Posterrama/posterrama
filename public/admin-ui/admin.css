@@ -94,6 +94,16 @@
     margin-top: -16px;
 }
 
+/* Beside a list there is no room for an explanation: it would be a column of a few words wide */
+.look-panel .row:has(> .what > .help):has(> .select) {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.look-panel .row:has(> .what > .help) > .select {
+    flex: 1 1 100%;
+}
+
 .topics {
     display: grid;
 }
@@ -617,6 +627,7 @@
 }
 
 .pic {
+    isolation: isolate;
     position: relative;
     width: 100%;
     height: 100%;
@@ -628,6 +639,42 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+/* Until it is there: a soft light that passes, and then the picture comes up */
+.pic img {
+    transition: opacity 0.35s;
+}
+
+.pic img.wait {
+    opacity: 0;
+}
+
+.pic:has(> .wait) {
+    background: linear-gradient(110deg, #14101b 35%, #2b2437 50%, #14101b 65%) 0 0 / 300% 100%;
+    animation: pic-wait 1.8s linear infinite;
+}
+
+@keyframes pic-wait {
+    from {
+        background-position: 100% 0;
+    }
+
+    to {
+        background-position: 0 0;
+    }
+}
+
+/* The next poster lies on the one before, until it can be seen */
+.frame > .pic.next {
+    position: absolute;
+    inset: 0;
+    animation: none;
+    background: none;
+}
+
+.pic.next::after {
+    display: none;
 }
 
 .pic.off {
@@ -761,6 +808,16 @@
 .pad .icon {
     width: 30px;
     height: 30px;
+}
+
+.film-picker {
+    display: grid;
+    gap: 10px;
+}
+
+/* Nothing chosen or found yet: no gap for it either */
+.film-picker > :empty:not(input) {
+    display: none;
 }
 
 .pick {
@@ -907,6 +964,10 @@
 
 .finder .input {
     flex: 1 1 260px;
+}
+
+.side-content > .finder {
+    margin-bottom: 0;
 }
 
 .side-body .chips + .chips {
@@ -1095,6 +1156,12 @@ a.file {
     text-decoration: none;
 }
 
+.file.busy,
+.link.busy {
+    cursor: progress;
+    opacity: 0.6;
+}
+
 .job {
     display: grid;
     gap: 10px;
@@ -1132,7 +1199,8 @@ a.file {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    min-height: 32px;
+    margin-bottom: 4px;
     color: var(--soft);
     text-decoration: none;
 }
