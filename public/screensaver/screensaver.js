@@ -1107,6 +1107,9 @@
                             // Prepare inactive background
                             inactive.style.backgroundImage = cssUrl(screenImage(nextUrl));
 
+                            active.style.zIndex = '0';
+                            inactive.style.zIndex = '1';
+
                             // Fast path: first paint or forced immediate
                             if (opts.immediate) {
                                 active.style.opacity = '0';
@@ -1136,14 +1139,15 @@
                             const halfOutMs = Math.max(160, Math.floor(effectMs / 2));
                             const halfInMs = Math.max(160, effectMs - halfOutMs);
 
-                            // Background transition
+                            // Background transition: the new one appears over the old one, which stays
+                            // as it is until it is covered. Fading both lets the dark page through.
+                            active.style.transition = 'none';
+                            active.style.opacity = '1';
                             if (bgEffect === 'fade' || bgEffect === 'none') {
                                 inactive.style.opacity = '0';
                                 inactive.style.transition = `opacity ${effectMs}ms ease-in-out`;
-                                active.style.transition = `opacity ${effectMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
                                     inactive.style.opacity = '1';
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: fade-out then fade-in
@@ -1173,18 +1177,15 @@
                                     _state.isTransitioning = false;
                                 }, effectMs + 50);
                             } else if (bgEffect === 'slide') {
-                                // Background: slide left as new slides in from right
+                                // Background: the new one slides in from the right over the old one.
+                                // As much larger as it is shifted, so its own edge never shows.
                                 inactive.style.opacity = '0';
-                                inactive.style.transform = `translate3d(${slideOffsetPx}px,0,0)`;
-                                active.style.opacity = '1';
-                                active.style.transform = 'translate3d(0,0,0)';
+                                inactive.style.transform = 'translate3d(4%,0,0) scale(1.08)';
+                                void inactive.offsetWidth; // Start from there
                                 inactive.style.transition = `transform ${effectMs}ms ease-in-out, opacity ${effectMs}ms ease-in-out`;
-                                active.style.transition = `transform ${effectMs}ms ease-in-out, opacity ${effectMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
-                                    inactive.style.transform = 'translate3d(0,0,0)';
+                                    inactive.style.transform = 'translate3d(0,0,0) scale(1)';
                                     inactive.style.opacity = '1';
-                                    active.style.transform = `translate3d(-${slideOffsetPx}px,0,0)`;
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: slide-out left, jump right, slide-in
@@ -1227,27 +1228,30 @@
                                 const crossfadeMs = clamp(Math.round(intervalMs * 0.16), 650, 1600);
                                 const safeCrossfadeMs = clamp(crossfadeMs, 350, intervalMs - 400);
 
-                                // Pan ranges (vw/vh) are small; scale ensures no edge reveal.
+                                // Pan as far as the scale leaves room, so no edge comes into view
                                 const zoomIn = Math.random() < 0.75;
                                 const fromScale = zoomIn ? rand(1.03, 1.08) : rand(1.1, 1.17);
                                 const toScale = zoomIn ? rand(1.1, 1.17) : rand(1.03, 1.08);
 
-                                const fromX = rand(-4, 4);
-                                const fromY = rand(-3, 3);
-                                const toX = rand(-4, 4);
-                                const toY = rand(-3, 3);
+                                const room = scale => (scale - 1) * 50 - 0.1;
+                                const pan = (most, scale) =>
+                                    rand(-1, 1) * Math.min(most, room(scale));
+                                const fromX = pan(4, fromScale);
+                                const fromY = pan(3, fromScale);
+                                const toX = pan(4, toScale);
+                                const toY = pan(3, toScale);
 
                                 inactive.setAttribute('data-ss-kenburns', 'true');
                                 inactive.style.setProperty(
                                     '--ss-kb-from-x',
-                                    `${fromX.toFixed(2)}vw`
+                                    `${fromX.toFixed(2)}%`
                                 );
                                 inactive.style.setProperty(
                                     '--ss-kb-from-y',
-                                    `${fromY.toFixed(2)}vh`
+                                    `${fromY.toFixed(2)}%`
                                 );
-                                inactive.style.setProperty('--ss-kb-to-x', `${toX.toFixed(2)}vw`);
-                                inactive.style.setProperty('--ss-kb-to-y', `${toY.toFixed(2)}vh`);
+                                inactive.style.setProperty('--ss-kb-to-x', `${toX.toFixed(2)}%`);
+                                inactive.style.setProperty('--ss-kb-to-y', `${toY.toFixed(2)}%`);
                                 inactive.style.setProperty(
                                     '--ss-kb-from-scale',
                                     String(fromScale.toFixed(3))
@@ -1260,10 +1264,8 @@
                                 inactive.style.opacity = '0';
                                 inactive.style.animation = `ss-kenburns ${intervalMs}ms ease-in-out forwards`;
                                 inactive.style.transition = `opacity ${crossfadeMs}ms ease-in-out`;
-                                active.style.transition = `opacity ${crossfadeMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
                                     inactive.style.opacity = '1';
-                                    active.style.opacity = '0';
                                 });
 
                                 // Foreground: keep stable (ensure fully visible)
