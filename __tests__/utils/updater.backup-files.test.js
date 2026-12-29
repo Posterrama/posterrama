@@ -153,6 +153,33 @@ test('going back brings a settings file back that is gone', async () => {
     expect(fs.readFileSync(inApp('config.json'), 'utf8')).toBe('{"mine":true}');
 });
 
+test('going back after an update that failed is not reported as a success on the way', async () => {
+    skipServices();
+    jest.spyOn(updater, 'checkForUpdates').mockResolvedValue({
+        hasUpdate: true,
+        currentVersion: '1.0.0',
+        latestVersion: '2.0.0',
+    });
+    jest.spyOn(updater, 'downloadUpdate').mockResolvedValue('');
+    jest.spyOn(updater, 'validateDownload').mockResolvedValue();
+    jest.spyOn(updater, 'applyUpdate').mockRejectedValue(new Error('disk full'));
+    const phases = [];
+    const write = updater.writeStatus.bind(updater);
+    jest.spyOn(updater, 'writeStatus').mockImplementation(() => {
+        phases.push(updater.updateStatus.phase);
+        return write();
+    });
+
+    await expect(updater.startUpdate()).rejects.toThrow('disk full');
+
+    // A page that follows the update would stop at "completed"
+    expect(phases).toContain('rollback');
+    expect(phases).not.toContain('completed');
+    expect((await updater.readStatus()).status.message).toBe(
+        'Update failed: disk full (Rolled back to previous version)'
+    );
+});
+
 describe('going back from the admin', () => {
     const app = express().use(
         createAdminUpdatesRouter({

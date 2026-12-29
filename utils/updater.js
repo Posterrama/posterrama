@@ -411,7 +411,7 @@ class AutoUpdater {
             if (!dryRun && this.installTouched && this.updateStatus.backupPath) {
                 let outcome;
                 try {
-                    await this.rollback();
+                    await this.rollback({ partOfUpdate: true });
                     outcome = 'Rolled back to previous version';
                     if (
                         this.servicesStarted &&
@@ -742,8 +742,13 @@ class AutoUpdater {
                 if (skip.includes(entry.name) || target === DATA_DIR) continue;
                 if (entry.isDirectory()) await visit(target);
                 else if (entry.isFile() && isOpen(await fs.lstat(target))) {
-                    await fs.chmod(target, entry.name.endsWith('.sh') ? 0o755 : 0o644);
-                    repaired++;
+                    try {
+                        await fs.chmod(target, entry.name.endsWith('.sh') ? 0o755 : 0o644);
+                        repaired++;
+                    } catch (error) {
+                        // A file of another user must not keep the others from being repaired
+                        logger.debug('Permissions not repaired', { target, error: error.message });
+                    }
                 }
             }
         };
@@ -911,10 +916,12 @@ class AutoUpdater {
 
     /**
      * Rollback to previous version
+     * @param {{partOfUpdate?: boolean}} [options] - partOfUpdate: after an update that failed, which
+     *   reports how it ended itself
      */
-    async rollback() {
+    async rollback(options) {
         await this.beginRollback();
-        await this.finishRollback();
+        await this.finishRollback(options);
     }
 
     /**
@@ -957,8 +964,9 @@ class AutoUpdater {
 
     /**
      * The rollback itself, after beginRollback(). The status tells how it ended.
+     * @param {{partOfUpdate?: boolean}} [options] - See rollback()
      */
-    async finishRollback() {
+    async finishRollback({ partOfUpdate = false } = {}) {
         try {
             const { backupPath } = this.updateStatus;
             await this.keepSettings(backupPath);
@@ -991,6 +999,7 @@ class AutoUpdater {
             await this.startServices();
 
             logger.info('Rollback completed successfully');
+            if (partOfUpdate) return;
             this.updateStatus.phase = 'completed';
             this.updateStatus.progress = 100;
             this.updateStatus.message = this.servicesStarted
