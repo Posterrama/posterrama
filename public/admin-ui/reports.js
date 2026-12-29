@@ -223,8 +223,8 @@ export async function logs(box) {
                         : [...WRITES, [currentLevel, currentLevel]],
                     currentLevel,
                     async next => {
-                        await post('/api/admin/logs/level', { level: next });
-                        toast('Saved');
+                        const done = await post('/api/admin/logs/level', { level: next });
+                        toast(done?.stored === false ? 'Until Posterrama restarts' : 'Saved');
                     },
                     { 'aria-label': 'What Posterrama writes down' }
                 )

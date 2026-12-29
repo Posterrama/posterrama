@@ -9090,7 +9090,7 @@
             },
             "post": {
                 "summary": "Update the server log level",
-                "description": "Changes the Winston logger level dynamically (error, warn, info, http, verbose, debug, silly)",
+                "description": "Changes what is written in the log, at once and also after a restart (LOG_LEVEL in .env)",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -9139,6 +9139,10 @@
                                         },
                                         "newLevel": {
                                             "type": "string"
+                                        },
+                                        "stored": {
+                                            "type": "boolean",
+                                            "description": "Whether the level is still used after a restart"
                                         }
                                     }
                                 },

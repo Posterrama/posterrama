@@ -217,9 +217,9 @@ const ratingCache = require('./utils/rating-cache.js');
 // Device management bypass (IP allow list)
 const { deviceBypassMiddleware } = require('./middleware/deviceBypass');
 
-// Use environment configuration with fallback to config.json
+// Without SERVER_PORT the port in config.json counts
 // @ts-ignore - Config.serverPort exists at runtime
-const port = env.server.port || config.serverPort || 4000;
+const port = Number(process.env.SERVER_PORT) || config.serverPort || 4000;
 const isDebug = env.server.debug;
 
 // Wrapper for isAuthenticated that passes isDebug
@@ -836,6 +836,7 @@ const adminObservable = createAdminObservableRouter({
     isAuthenticated,
     asyncHandler,
     logger,
+    writeEnvFile,
     broadcastAdminEvent: null, // Will be set after initialization
     sseDbg,
 });
@@ -1137,7 +1138,9 @@ if (require.main === module) {
                         });
                     }
                 }, cacheCleanupInterval);
-                logger.debug('Automatic cache cleanup scheduled every 30 minutes.');
+                logger.debug(
+                    `Automatic cache cleanup scheduled every ${cleanupIntervalMinutes} minutes.`
+                );
             }
 
             // Initialize WebSocket hub once server is listening

@@ -399,12 +399,16 @@ baseLogger.getRecentLogs = (level = null, limit = 500, offset = 0, testOnly = fa
 };
 baseLogger._computeRecentLogs = computeRecentLogs;
 
-// Method to update logger level based on DEBUG environment variable
+// The level of LOG_LEVEL, unless DEBUG is on. A typing error in it must not silence the log.
 baseLogger.updateLogLevelFromDebug = () => {
     const isDebugEnabled = process.env.DEBUG === 'true';
-    const newLevel = isDebugEnabled ? 'debug' : 'info';
+    const chosen = String(process.env.LOG_LEVEL || '')
+        .trim()
+        .toLowerCase();
+    const newLevel = isDebugEnabled ? 'debug' : chosen in logger.levels ? chosen : 'info';
+    const previousLevel = logger.level;
 
-    if (logger.level !== newLevel) {
+    if (previousLevel !== newLevel) {
         logger.level = newLevel;
 
         // Update all transports
@@ -412,9 +416,8 @@ baseLogger.updateLogLevelFromDebug = () => {
             transport.level = newLevel;
         });
 
-        logger.info('🔧 Log level updated via DEBUG toggle', {
-            previousLevel:
-                logger.level === newLevel ? 'unknown' : isDebugEnabled ? 'info' : 'debug',
+        logger.info('🔧 Log level updated via DEBUG or LOG_LEVEL', {
+            previousLevel,
             newLevel,
             debugEnabled: isDebugEnabled,
             source: 'debug_toggle',
