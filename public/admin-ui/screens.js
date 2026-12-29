@@ -994,6 +994,12 @@ export async function show(root, app, path) {
                                 onClick: async () =>
                                     (await tools.profileTimes(one)) && drawProfiles(),
                             }),
+                            // Only means something for more than one screen
+                            (used.length > 1 || one.settings?.syncEnabled !== undefined) &&
+                                button('Same or different posters', {
+                                    onClick: async () =>
+                                        (await tools.profileTogether(one)) && drawProfiles(),
+                                }),
                             button('Choose screens', { onClick: () => whoUses(one) }),
                             button(`Remove ${one.name}`, {
                                 square: true,

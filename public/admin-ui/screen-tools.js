@@ -22,6 +22,7 @@ import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
 import { TURNS, TURN_HELP } from './look-settings.js';
 import { timesInput } from './times.js';
+import { togetherInput } from './together.js';
 
 const api = id => `/api/devices/${encodeURIComponent(id)}`;
 export const nameOf = screen => screen.name || 'Screen without a name';
@@ -242,6 +243,25 @@ export async function profileTimes(profile) {
             if (value) settings.displaySchedule = value;
             else delete settings.displaySchedule;
             await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+        },
+    });
+}
+
+/** Whether the screens with this profile show the same poster */
+export async function profileTogether(profile) {
+    const { config } = await loadSettings(true);
+    let next = profile.settings?.syncEnabled;
+    return formDialog({
+        title: `Posters on screens with “${profile.name}”`,
+        content: () =>
+            togetherInput(next, chosen => (next = chosen), {
+                like: 'As all screens',
+                usual: config.syncEnabled,
+            }),
+        submit: async () => {
+            const settings = { ...profile.settings, syncEnabled: next };
+            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+            toast('Saved');
         },
     });
 }
