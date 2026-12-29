@@ -16,6 +16,8 @@ const TYPES = {
     '.css': 'text/css',
     '.svg': 'image/svg+xml',
     '.webp': 'image/webp',
+    '.jpg': 'image/jpeg',
+    '.mp4': 'video/mp4',
     '.png': 'image/png',
     '.woff2': 'font/woff2',
 };
@@ -41,7 +43,7 @@ let server, url, browser;
 before(async () => {
     server = http.createServer((req, res) => {
         const { pathname } = new URL(String(req.url), 'http://site');
-        const file = path.join(SITE, pathname === '/' ? 'index.html' : pathname);
+        const file = path.join(SITE, pathname, pathname.endsWith('/') ? 'index.html' : '');
         if (!file.startsWith(SITE) || !fs.existsSync(file)) return res.writeHead(404).end();
         res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
         fs.createReadStream(file).pipe(res);
@@ -63,7 +65,7 @@ after(async () => {
 });
 
 /** The site in a window, and everything that went wrong in it */
-async function openSite(width, height, { still = true } = {}) {
+async function openSite(width, height, { still = true, part = '/' } = {}) {
     const page = await browser.newPage();
     const problems = [];
     page.on('console', message => {
@@ -81,7 +83,7 @@ async function openSite(width, height, { still = true } = {}) {
     if (still)
         await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await page.setViewport({ width, height, isMobile: width < 800, hasTouch: width < 800 });
-    await page.goto(url, { waitUntil: 'load' });
+    await page.goto(url + part, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready.then(() => {}));
     return { page, problems };
 }
@@ -292,6 +294,55 @@ for (const [width, height] of [...SIZES, [1024, 768], [900, 700]]) {
         await page.close();
     });
 }
+
+for (const [width, height] of SIZES) {
+    test(`the pages of Front Row fit in a window of ${width} by ${height}`, async () => {
+        for (const part of ['/front-row/', '/thanks/']) {
+            const { page, problems } = await openSite(width, height, { part });
+            const seen = await page.evaluate(async () => {
+                for (const picture of document.images) picture.loading = 'eager';
+                await Promise.all([...document.images].map(one => one.decode()));
+                const inside = one => {
+                    const { left, right } = one.getBoundingClientRect();
+                    return left >= -1 && right <= window.innerWidth + 1;
+                };
+                const words = [...document.querySelectorAll('h1, h2, h3, p, .button, summary')];
+                return {
+                    sideways: document.documentElement.scrollWidth > window.innerWidth,
+                    cutOff: words.filter(one => !inside(one)).map(one => one.textContent),
+                    // Nothing plays for who does not want movement
+                    playing: [...document.querySelectorAll('video')].filter(one => !one.paused)
+                        .length,
+                };
+            });
+            assert.deepEqual(seen, { sideways: false, cutOff: [], playing: 0 }, part);
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+    });
+}
+
+test('the clips of Front Row play while they are seen, and can be stopped', async () => {
+    const { page, problems } = await openSite(1280, 720, { still: false, part: '/front-row/' });
+    const playing = () =>
+        page.$$eval('video', all => all.filter(one => !one.paused).map(one => one.poster));
+    const until = many =>
+        page.waitForFunction(
+            wanted =>
+                [...document.querySelectorAll('video')].filter(one => !one.paused).length > 0 ===
+                wanted,
+            { timeout: 5000 },
+            many
+        );
+    await until(true);
+    assert.match((await playing())[0], /house\.jpg$/);
+    await page.click('.still');
+    await until(false);
+    await page.click('.still');
+    await until(true);
+    assert.deepEqual(problems, []);
+    await page.close();
+});
 
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);

@@ -1163,6 +1163,33 @@ fieldset input:focus-visible + i {
     text-transform: uppercase;
 }
 
+/* Front Row: the house as one cinema */
+
+.front-row {
+    margin-top: clamp(5rem, 14vh, 9rem);
+    background: var(--dark);
+    text-align: center;
+    scroll-margin-top: 8vh;
+}
+
+.front-row video {
+    display: block;
+    width: 100%;
+    max-width: 130rem;
+    height: auto;
+    margin: auto;
+}
+
+.front-row div {
+    padding: clamp(1.5rem, 4vh, 3rem) var(--edge) clamp(3rem, 8vh, 5rem);
+}
+
+.front-row p {
+    max-width: 36rem;
+    margin: 1.2rem auto 1.8rem;
+    text-wrap: pretty;
+}
+
 /* The desk: the admin page, by day and by night */
 
 .desk {

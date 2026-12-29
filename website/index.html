@@ -24,8 +24,8 @@
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=11" />
-        <script type="module" src="main.js?v=7"></script>
+        <link rel="stylesheet" href="style.css?v=12" />
+        <script type="module" src="main.js?v=8"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -37,6 +37,7 @@
                 <a href="#modes">Modes</a>
                 <a href="#wall">On your wall</a>
                 <a href="#film-night">Film night</a>
+                <a href="front-row/">Front Row</a>
                 <a href="#questions">Questions</a>
                 <a href="https://github.com/Posterrama/posterrama">GitHub</a>
                 <a class="live" href="demo/">Live demo</a>
@@ -260,6 +261,28 @@
                     </div>
                 </section>
 
+                <section class="front-row" id="front-row" aria-labelledby="front-row-title">
+                    <video
+                        src="front-row/house.mp4"
+                        poster="front-row/house.jpg"
+                        width="1600"
+                        height="640"
+                        muted
+                        loop
+                        playsinline
+                        preload="none"
+                        aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."
+                    ></video>
+                    <div>
+                        <h2 id="front-row-title">Or go all the&nbsp;way</h2>
+                        <p>
+                            With Front Row all your screens play together. A light leads your guests to
+                            the film, they have tickets, and afterwards they are in the credits.
+                        </p>
+                        <a class="button" href="front-row/">See Front Row</a>
+                    </div>
+                </section>
+
                 <section class="billing" aria-labelledby="billing-title">
                     <h2 id="billing-title">Starring the library you already have</h2>
                     <dl>
@@ -374,8 +397,9 @@
                         <details name="faq">
                             <summary>Is it free?</summary>
                             <p>
-                                Yes, all of it. Posterrama is open source under the GPL 3.0. There is no paid
-                                version, and nothing to sign up for.
+                                Yes. Everything on this page but Front Row is free and open source, under the
+                                GPL 3.0, with nothing to sign up for. Front Row is an extra for home
+                                cinemas that you buy once. What is free stays free.
                             </p>
                         </details>
                         <details name="faq">

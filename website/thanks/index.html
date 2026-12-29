@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Thank you: Posterrama Front Row</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <meta name="theme-color" content="#060607" />
+        <link rel="icon" href="../img/icon.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="../front-row/front-row.css?v=1" />
+        <style>
+            .thanks {
+                display: grid;
+                grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+                align-items: center;
+                gap: 3rem clamp(2rem, 6vw, 6rem);
+                max-width: 100rem;
+                min-height: calc(100svh - 6rem);
+                margin: auto;
+                padding: 2rem var(--edge) 5rem;
+            }
+            .thanks ol {
+                margin: 2.2rem 0;
+                padding: 0;
+                list-style: none;
+                counter-reset: step;
+            }
+            .thanks li {
+                position: relative;
+                padding: 1.1rem 0 1.1rem 4rem;
+                border-top: 1px solid rgb(245 238 225 / 0.2);
+                color: var(--soft);
+                counter-increment: step;
+            }
+            .thanks li::before {
+                content: counter(step);
+                position: absolute;
+                left: 0.2rem;
+                top: 1rem;
+                font: 400 2.6rem/1 var(--display);
+                color: var(--gold);
+            }
+            .thanks li b {
+                display: block;
+                color: var(--ivory);
+                font-weight: 600;
+            }
+            @media (max-width: 860px) {
+                .thanks {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+                .thanks .film {
+                    order: -1;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header class="bar">
+            <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
+        </header>
+        <main class="thanks">
+            <div>
+                <h1>Your seat is taken</h1>
+                <ol>
+                    <li><b>Look in your mail</b>Your licence is made by hand and comes by mail, within a day. Not there? Look between the unwanted mail too.</li>
+                    <li><b>Paste it in Posterrama</b>In the admin, under System, Front Row, with your name, your mail address and your order number exactly as in the mail.</li>
+                    <li><b>Give your cinema a name</b>Front Row fetches itself. Then press Show it now, and go and stand in front of a screen.</li>
+                </ol>
+                <p>No Posterrama yet? <a href="../#install">Install it first</a>, that takes a few minutes.</p>
+            </div>
+            <div class="film">
+                <img src="../front-row/opening-end.webp" width="1600" height="900" alt="A cinema screen that says: Welcome to The Orion" />
+            </div>
+        </main>
+    </body>
+</html>
