@@ -177,7 +177,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             const others = modes.filter(mode => mode !== preferred);
             const buildGroups = queue =>
                 modes.includes(groupBy)
-                    ? // Jellyfin gives no collections, for one: then cards by genre
+                    ? // A library without collections, for one: then cards by genre
                       largestGroups(queue, [preferred]) ||
                       largestGroups(queue, ['genre', ...others.filter(mode => mode !== 'genre')])
                     : largestGroups(queue, [preferred, ...others]);

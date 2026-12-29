@@ -49,6 +49,19 @@ const SECTIONS = [
 /** The plain colour of a poster, to recognise it in a picture of a page */
 const posterColor = id => ({ r: (Number(id) * 47) % 200, g: 90, b: (Number(id) * 83) % 200 });
 
+/** What a playlist has of a title: a film itself, two episodes of a series, two songs of an album */
+const partsOf = item => {
+    const parts = { show: 'episode', album: 'track' }[item.type];
+    if (!parts) return [item];
+    const parent = parts === 'track' ? 'parentRatingKey' : 'grandparentRatingKey';
+    return [1, 2].map(n => ({
+        ratingKey: `${item.ratingKey}00${n}`,
+        type: parts,
+        title: `Part ${n}`,
+        [parent]: item.ratingKey,
+    }));
+};
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -58,10 +71,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
  *
  * For a test that takes long: other `sections`, `jpeg(id, wide)` for posters that are sent as they
  * are, and `keepAsked: false` to not remember every request. With `setTrouble` the server gets
- * problems: `{ slowMs }` answers late, `{ status }` answers with an error, `{ silent: true }` never
- * answers. disconnect() and connect() make it disappear and return at the same address.
+ * problems: `{ slowMs }` answers late, `{ status }` answers with an error (with `only` for some
+ * addresses), `{ silent: true }` never answers. disconnect() and connect() make it disappear and return at the same address.
  * `trailer` is a video that the first film has with it.
- * @param {{films?: any[], sections?: any[], picture?: Function, jpeg?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean, trailer?: Buffer}} [options]
+ *
+ * `collections` are { id, title, section, items, smart }, with the titles themselves as items, and
+ * `playlists` { id, title, items, smart, type }: of a series they have two episodes, of an album two
+ * songs. Both can be changed afterwards in what this returns.
+ * @param {{collections?: any[], playlists?: any[], films?: any[], sections?: any[], picture?: Function, jpeg?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean, trailer?: Buffer}} [options]
  */
 async function startFakePlex({
     films = FILMS,
@@ -70,6 +87,8 @@ async function startFakePlex({
     jpeg,
     keepAsked = true,
     trailer,
+    collections = [],
+    playlists = [],
 } = {}) {
     const EXTRA = '/library/metadata/900';
     if (trailer)
@@ -94,14 +113,15 @@ async function startFakePlex({
         return (posters[`${id}${wide}`] ||= await sharp({ create }).jpeg().toBuffer());
     };
     const asked = [];
-    /** @type {{ slowMs?: number, status?: number, silent?: boolean } | null} */
+    /** @type {{ slowMs?: number, status?: number, silent?: boolean, only?: RegExp } | null} */
     let trouble = null;
     const listener = http.createServer(async (req, res) => {
         const { pathname, searchParams } = new URL(String(req.url), 'http://plex');
         if (keepAsked) asked.push(req.url);
         if (trouble?.silent) return;
         if (trouble?.slowMs) await wait(trouble.slowMs);
-        if (trouble?.status) return res.writeHead(trouble.status).end('Made-up problem');
+        if (trouble?.status && (!trouble.only || trouble.only.test(pathname)))
+            return res.writeHead(trouble.status).end('Made-up problem');
         const container = more => {
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ MediaContainer: { machineIdentifier: 'made-up', ...more } }));
@@ -135,8 +155,52 @@ async function startFakePlex({
             });
             return res.end(part);
         }
+        /** A list in pages, as Plex gives any list */
+        const paged = all => {
+            const start = Number(searchParams.get('X-Plex-Container-Start')) || 0;
+            const size = Number(searchParams.get('X-Plex-Container-Size') || 1000);
+            const Metadata = all.slice(start, start + size);
+            return container({ size: Metadata.length, totalSize: all.length, Metadata });
+        };
+        const listed = /^\/(library\/collections|playlists)\/(\w+)\/(children|items)$/.exec(
+            pathname
+        );
+        if (listed) {
+            const all = listed[1] === 'playlists' ? playlists : collections;
+            const list = all.find(one => one.id === listed[2]);
+            if (!list) return res.writeHead(404).end();
+            return paged(all === playlists ? list.items.flatMap(partsOf) : list.items);
+        }
+        if (pathname === '/playlists')
+            return paged(
+                playlists
+                    .filter(({ type = 'video' }) => type === searchParams.get('playlistType'))
+                    .map(({ id, title, items, smart = false, type = 'video' }) => ({
+                        ratingKey: id,
+                        key: `/playlists/${id}/items`,
+                        type: 'playlist',
+                        playlistType: type,
+                        title,
+                        smart,
+                        leafCount: items.flatMap(partsOf).length,
+                    }))
+            );
         const [, sectionKey, what] = /^\/library\/sections\/(\d+)\/(\w+)/.exec(pathname) || [];
         const section = sections.find(one => one.key === sectionKey);
+        if (section && what === 'collections')
+            return paged(
+                collections
+                    .filter(one => (one.section || '1') === sectionKey)
+                    .map(({ id, title, items, smart = false }) => ({
+                        ratingKey: id,
+                        key: `/library/collections/${id}/children`,
+                        type: 'collection',
+                        subtype: section.type,
+                        title,
+                        smart,
+                        childCount: items.length,
+                    }))
+            );
         if (section && what === 'genre') {
             const tags = [...new Set(section.items.map(item => item.Genre[0].tag))];
             return container({
@@ -146,10 +210,7 @@ async function startFakePlex({
         if (section) {
             const genre = searchParams.get('genre');
             const all = section.items.filter(item => !genre || item.Genre[0].tag === genre);
-            const start = Number(searchParams.get('X-Plex-Container-Start')) || 0;
-            const size = Number(searchParams.get('X-Plex-Container-Size') || 1000);
-            const Metadata = all.slice(start, start + size);
-            return container({ size: Metadata.length, totalSize: all.length, Metadata });
+            return paged(all);
         }
         if (pathname.startsWith('/library/sections'))
             return container({
@@ -179,6 +240,8 @@ async function startFakePlex({
     return {
         url: `http://127.0.0.1:${port}`,
         asked,
+        collections,
+        playlists,
         server: {
             name: 'Home',
             type: 'plex',

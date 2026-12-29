@@ -49,7 +49,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Music</b></td><td>Album covers from Plex, edge to edge or one artist at a time. Mix recent, popular and random albums.</td></tr>
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
-<tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby and RomM. Choose the libraries, and filter by genre, rating or quality.</td></tr>
+<tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby and RomM. Choose the libraries, or only some collections and playlists, and filter by genre, rating or quality.</td></tr>
 <tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>

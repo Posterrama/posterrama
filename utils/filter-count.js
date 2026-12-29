@@ -4,6 +4,7 @@
  */
 const PlexSource = require('../sources/plex');
 const JellyfinSource = require('../sources/jellyfin');
+const { namesIn } = require('./title-groups');
 
 const list = value =>
     String(value || '')
@@ -15,6 +16,9 @@ const list = value =>
 function withFilters(server, filters = {}) {
     return {
         ...server,
+        // Lists, as a name can have a comma
+        collectionNames: namesIn(filters.collections),
+        playlistNames: namesIn(filters.playlists),
         yearFilter: String(filters.years || '').trim(),
         genreFilter: list(filters.genres).join(','),
         ratingFilter: list(filters.ratings),
@@ -37,7 +41,8 @@ const names = value => (Array.isArray(value) ? value : []);
 /**
  * @param {object} server - Plex server from the configuration
  * @param {{movies?: string[], shows?: string[]}} libraries - Selected library names
- * @param {object} filters - years, genres, ratings, qualities, recentOnly, recentDays, includeUnrated
+ * @param {object} filters - collections, playlists, years, genres, ratings, qualities, recentOnly,
+ *   recentDays, includeUnrated
  * @param {{getClient: Function, getLibraries: Function, rtMinScore?: number}} deps
  * @returns {Promise<number>} Rejects when a library could not be read
  */

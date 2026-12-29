@@ -236,10 +236,13 @@
             "tokenEnvVar": "PLEX_TOKEN",
             "movieLibraryNames": [],
             "showLibraryNames": [],
+            "collectionNames": [],
+            "playlistNames": [],
             "musicLibraryNames": [],
             "musicFilters": {
                 "genres": [],
                 "artists": [],
+                "playlists": [],
                 "minRating": 0,
                 "sortWeights": {
                     "recent": 20,
@@ -263,6 +266,8 @@
             "tokenEnvVar": "JELLYFIN_API_KEY",
             "movieLibraryNames": [],
             "showLibraryNames": [],
+            "collectionNames": [],
+            "playlistNames": [],
             "recentlyAddedOnly": false,
             "recentlyAddedDays": 30,
             "ratingFilter": [],
