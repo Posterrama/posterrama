@@ -106,7 +106,7 @@ test('gives up after repeated failure, and can say why', async () => {
     await failed;
     expect(keeper.state).toBe('failed');
     // Once, although it said so three times
-    expect(keeper.lastWords()).toEqual(['Error: the settings are broken']);
+    expect(keeper.lastAttempt()).toEqual(['Error: the settings are broken']);
     expect(fs.readFileSync(path.join(dir, 'logs', 'program.log'), 'utf8')).toContain('broken');
     expect(states.filter(state => state === 'starting')).toHaveLength(1);
 

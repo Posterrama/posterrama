@@ -60,12 +60,16 @@ you remove the program, this folder stays.
 Posterrama looks once a day, and then says in the menu that there is a newer version. It never installs one
 without asking. The admin does not update the program: the menu does.
 
+Do you have Front Row? Fill in your licence in the admin, under System, Front Row. It works here as it does on
+a server, and it renews itself, apart from the program.
+
 ## When something is wrong
 
 - **A TV cannot open the address.** Is the TV on the same network as this computer? On Windows, allow
   Posterrama in the firewall for private networks.
 - **Another port.** If port 4000 is in use by another program, Posterrama takes 4010, 4020 and so on, and says
   so. Open the new address on your TVs.
-- **Posterrama does not start.** After five attempts it stops trying and shows what went wrong. **Show the log**
-  opens the whole story: `Data/logs/program.log`.
+- **Posterrama does not start.** After five attempts it stops trying and shows what went wrong. When a part of
+  the program is missing, download it again and put it in the place of the old one. **Show the log** opens the
+  whole story: `Data/logs/program.log`.
 - **Motion posterpacks** need FFmpeg, which is not part of the program.

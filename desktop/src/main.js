@@ -22,11 +22,13 @@ const {
 } = require('electron');
 const { homeAddresses } = require('./address');
 const data = require('./data-folder');
+const { explain } = require('./explain');
 const { buildMenu } = require('./menu');
 const { findPort, portNews } = require('./ports');
 const { ServerKeeper } = require('./server-keeper');
 const { Settings } = require('./settings');
 const { RESULT } = require('./take-over');
+const { PAGE: DOWNLOAD, createUpdates } = require('./updates');
 
 const isMac = process.platform === 'darwin';
 const serverDir = app.isPackaged
@@ -48,6 +50,16 @@ app.setName('Posterrama');
 
 const AT_LOGIN = '--at-login';
 const logFile = path.join(dataDir, 'logs', 'program.log');
+
+// For tests: every question and page goes to the log, and nothing appears on the screen of
+// somebody who is busy with something else. A question gets the answer that changes nothing.
+const quiet = process.env.POSTERRAMA_PROGRAM_QUIET === 'true';
+function note(text) {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    keeper.keep(`--- ${text}\n`);
+}
+const browse = url => (quiet ? note(`page: ${url}`) : shell.openExternal(url));
+const openFile = file => (quiet ? note(`opened: ${file}`) : shell.openPath(file));
 
 /** @type {Tray} */
 let tray;
@@ -80,6 +92,12 @@ const keeper = new ServerKeeper({
 
 /** A question or message; the answer is the number of the button */
 async function ask({ message, detail = '', buttons = ['OK'], type = 'none', cancelId }) {
+    if (quiet) {
+        note(
+            `question: ${[message, detail, buttons.join(' / ')].join(' | ').replace(/\n+/g, ' ')}`
+        );
+        return cancelId ?? buttons.length - 1;
+    }
     app.focus({ steal: true });
     const { response } = await dialog.showMessageBox({
         type: /** @type {any} */ (type),
@@ -115,7 +133,7 @@ function drawMenu() {
                 },
                 {
                     tryAgain: () => void keeper.start(),
-                    showLog: () => void shell.openPath(logFile),
+                    showLog: () => void openFile(logFile),
                     openAdmin,
                     showAddress,
                     togglePosters: id => posters.toggle(id),
@@ -126,7 +144,7 @@ function drawMenu() {
                         drawMenu();
                     },
                     takeOver: () => void takeOver(),
-                    openFolder: () => void shell.openPath(dataDir),
+                    openFolder: () => void openFile(dataDir),
                     update: () => void updates.check(),
                     quit: () => app.quit(),
                 }
@@ -166,7 +184,7 @@ function stayAwake() {
 }
 
 function openAdmin() {
-    if (keeper.state === 'running') void shell.openExternal(`${keeper.address}/admin`);
+    if (keeper.state === 'running') void browse(`${keeper.address}/admin`);
 }
 
 const tvAddress = () => {
@@ -176,6 +194,7 @@ const tvAddress = () => {
 
 /** The address in large letters, and as a QR code for a phone or tablet */
 async function showAddress() {
+    if (quiet) return note('window: address');
     const [first, ...others] = homeAddresses(os.networkInterfaces()).map(
         address => `http://${address}:${keeper.port}`
     );
@@ -220,6 +239,7 @@ async function showAddress() {
 
 /** Settings of another Posterrama. The server stands still while its files are replaced. */
 async function takeOver({ first = false } = {}) {
+    if (quiet) return false;
     app.focus({ steal: true });
     const { canceled, filePaths } = await dialog.showOpenDialog({
         title: 'Take over from another Posterrama',
@@ -305,14 +325,21 @@ async function afterStart() {
 }
 
 async function explainFailure() {
+    const { text, action } = explain(keeper.lastAttempt());
+    const choices = [
+        ...(action === 'download' ? [['Download it again', () => browse(DOWNLOAD)]] : []),
+        ...(action === 'folder' ? [['Open the folder', () => openFile(dataDir)]] : []),
+        ['Try again', () => keeper.start()],
+        ['Show the log', () => openFile(logFile)],
+        ['Close', () => {}],
+    ];
     const choice = await ask({
         type: 'warning',
         message: 'Posterrama does not start',
-        detail: `It was tried ${keeper.failures} times. This is what it said last:\n\n${keeper.lastWords().join('\n') || 'Nothing'}\n\nYour settings are still there.`,
-        buttons: ['Try again', 'Show the log', 'Close'],
+        detail: `${text}\n\nYour settings are still there.`,
+        buttons: choices.map(([label]) => String(label)),
     });
-    if (choice === 0) await keeper.start();
-    if (choice === 1) await shell.openPath(logFile);
+    await /** @type {Function} */ (choices[choice][1])();
 }
 
 /** Opened from the download itself, it would be gone after a restart and could not be updated */
@@ -344,16 +371,16 @@ async function begin() {
 
     posters = require('./posters').createPosters({
         settings,
-        address: () => (keeper.state === 'running' ? keeper.address : null),
+        address: () => (keeper.state === 'running' && !quiet ? keeper.address : null),
         changed: drawMenu,
     });
     const { posterrama = {} } = require('../package.json');
-    updates = require('./updates').createUpdates({
+    updates = createUpdates({
         updater: require('electron-updater').autoUpdater,
         version,
         canInstall: app.isPackaged && (!isMac || !!posterrama.signed),
         ask,
-        openPage: url => shell.openExternal(url),
+        openPage: browse,
         beforeInstall: async () => {
             quitting = true;
             posters.closeAll();

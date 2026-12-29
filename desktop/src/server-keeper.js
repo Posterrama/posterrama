@@ -83,14 +83,10 @@ class ServerKeeper extends EventEmitter {
         }
     }
 
-    /** What the server said in its last attempt, without what is only for the log */
-    lastWords(count = 6) {
+    /** What the server said in its last attempt */
+    lastAttempt() {
         const start = this.lines.findLastIndex(line => /^--- \S+ start/.test(line));
-        return this.lines
-            .slice(start + 1)
-            .filter(line => !/^---|^\s+at |^(info|debug):/.test(line))
-            .slice(-count)
-            .map(line => line.slice(0, 220));
+        return this.lines.slice(start + 1).filter(line => !line.startsWith('---'));
     }
 
     async start() {

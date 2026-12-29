@@ -15,8 +15,8 @@
     "scripts": {
         "start": "electron .",
         "prepare-server": "node scripts/prepare-server.js",
-        "build:mac": "node scripts/prepare-server.js darwin && electron-builder --mac --publish never --config electron-builder.config.js",
-        "build:win": "node scripts/prepare-server.js win32 && electron-builder --win --publish never --config electron-builder.config.js"
+        "build:mac": "node scripts/prepare-server.js darwin && electron-builder --mac --publish never --config electron-builder.config.js && node scripts/check-program.js darwin",
+        "build:win": "node scripts/prepare-server.js win32 && electron-builder --win --publish never --config electron-builder.config.js && node scripts/check-program.js win32"
     },
     "dependencies": {
         "electron-updater": "6.8.11"

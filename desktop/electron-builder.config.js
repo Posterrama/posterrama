@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Arch } = require('electron-builder');
+const { missingParts } = require('./scripts/packed-server');
 const { version } = require('../package.json');
 
 const { env } = process;
@@ -30,6 +31,9 @@ function addServer({ appOutDir, arch, electronPlatformName, packager }) {
         recursive: true,
         mode: fs.constants.COPYFILE_FICLONE,
     });
+    const missing = missingParts(path.join(resources, 'server'), electronPlatformName);
+    if (missing.length)
+        throw new Error(`The server in the program is not complete: ${missing.join(', ')}`);
 }
 
 module.exports = {

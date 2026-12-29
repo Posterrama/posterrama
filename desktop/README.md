@@ -18,7 +18,8 @@ because the files of a signed program may not change. The server stops when it g
 also when the program itself is suddenly gone.
 
 `POSTERRAMA_PROGRAM_DIR` moves all files of the program to another folder, to try something without touching
-your own Posterrama.
+your own Posterrama. With `POSTERRAMA_PROGRAM_QUIET=true` no window, question or browser page appears: they are
+written in `Data/logs/program.log`, and a question gets the answer that changes nothing. Use both in tests.
 
 ## Try it and build it
 
@@ -28,8 +29,10 @@ npm ci
 npm start           # from the source, with files in "Posterrama development"
 npm run build:mac   # on a Mac
 npm run build:win   # on Windows
-node scripts/check-program.js
 ```
+
+Both builds look whether every package of the server is in the program. On the system that it is for, they then
+open it once and set it up: a program that does not start fails the build.
 
 The files end up in `dist/out`. The program has the version of the `package.json` in the main folder. A folder
 in iCloud marks files in a way that macOS refuses to sign; then build elsewhere with
@@ -39,9 +42,8 @@ in iCloud marks files in a way that macOS refuses to sign; then build elsewhere 
 
 ## The workflow
 
-`.github/workflows/desktop.yml` builds both, checks that the server in the program runs, and keeps the files
-with the run for two weeks. It publishes nothing. To let programs find a newer version, attach **all** files
-of both artifacts to the release on GitHub, the `latest*.yml` and `.blockmap` files too.
+`.github/workflows/desktop.yml` builds both, and keeps the files with the run for two weeks. It
+publishes nothing. To let programs find a newer version, attach **all** files of both artifacts to the release on GitHub, the `latest*.yml` and `.blockmap` files too.
 
 ## Signing
 

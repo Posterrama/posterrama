@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { homeAddresses } = require('../../desktop/src/address');
 const data = require('../../desktop/src/data-folder');
+const { explain } = require('../../desktop/src/explain');
 const { buildMenu } = require('../../desktop/src/menu');
 const { findPort, isFree, portNews } = require('../../desktop/src/ports');
 const { Settings } = require('../../desktop/src/settings');
@@ -145,6 +146,45 @@ describe('menu', () => {
     });
 });
 
+describe('a server that does not start', () => {
+    test('a part of the program is missing: download it again', () => {
+        const { text, action } = explain([
+            'node:internal/modules/cjs/loader:1587',
+            '  throw err;',
+            "Error: Cannot find module 'winston'",
+            'Require stack:',
+            "  code: 'MODULE_NOT_FOUND',",
+        ]);
+        expect(action).toBe('download');
+        expect(text).toContain('missing or damaged');
+        expect(text).not.toMatch(/winston|module/);
+    });
+
+    test('says what is wrong with the settings, once', () => {
+        const damaged = explain([
+            'FATAL ERROR: Could not read or parse config.json.',
+            'Unexpected end of JSON input',
+        ]);
+        expect(damaged).toMatchObject({ action: 'folder' });
+        expect(damaged.text).toContain('is damaged');
+        const value = explain([
+            'error: ❌ Configuration validation failed: {"timestamp":"x"}',
+            'error:   - serverPort: must be a number {"timestamp":"x"}',
+        ]);
+        expect(value.text).toMatch(/cannot be used.\n\nserverPort: must be a number$/);
+    });
+
+    test('a full disk, and everything else with the words of the server', () => {
+        expect(explain(['Error: ENOSPC: no space left on device']).text).toContain('is full');
+        const other = explain(['info: hello', 'error: Strange things {"timestamp":"x"}', 'more']);
+        expect(other).toEqual({
+            text: 'The server of Posterrama stops as soon as it starts. It says:\n\nStrange things',
+            action: null,
+        });
+        expect(explain([]).text).toBe('The server of Posterrama stops as soon as it starts.');
+    });
+});
+
 describe('what goes where', () => {
     test('the program has the same parts of the server as the Docker image', () => {
         const { PARTS } = require('../../desktop/scripts/prepare-server');
@@ -156,6 +196,32 @@ describe('what goes where', () => {
         // Of the scripts only the one for a lost password
         const parts = PARTS.map(part => (part.startsWith('scripts/') ? 'scripts' : part));
         expect([...parts].sort()).toEqual([...image].sort());
+    });
+
+    test.each(['darwin', 'win32'])('a program for %s that is not complete is refused', platform => {
+        const { ARCHS, missingParts } = require('../../desktop/scripts/packed-server');
+        const { dependencies } = require('../../package.json');
+        const names = Object.keys(dependencies);
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies }));
+        // As it was once: the folder with packages was left out without a word
+        expect(missingParts(dir, platform)).toEqual(expect.arrayContaining(names));
+
+        const add = name => fs.mkdirSync(path.join(dir, 'node_modules', name), { recursive: true });
+        for (const name of names) {
+            add(name);
+            fs.writeFileSync(path.join(dir, 'node_modules', name, 'package.json'), '{}');
+        }
+        for (const arch of ARCHS[platform]) {
+            add(`@img/sharp-libvips-${platform}-${arch}`);
+            add(`bcrypt/prebuilds/${platform}-${arch}`);
+        }
+        expect(missingParts(dir, platform)).toEqual(
+            ARCHS[platform].map(arch => `@img/sharp-${platform}-${arch}`)
+        );
+        for (const arch of ARCHS[platform]) add(`@img/sharp-${platform}-${arch}`);
+        expect(missingParts(dir, platform)).toEqual([]);
+        fs.rmSync(path.join(dir, 'node_modules/winston'), { recursive: true });
+        expect(missingParts(dir, platform)).toEqual(['winston']);
     });
 
     test('the workflow uses fixed actions, and has secrets only for a run that signs', () => {

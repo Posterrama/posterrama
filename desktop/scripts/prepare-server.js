@@ -9,6 +9,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { ARCHS } = require('./packed-server');
 
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = path.join(__dirname, '..', 'dist', 'server');
@@ -35,7 +36,6 @@ const PARTS = [
     'utils',
     'scripts/reset-admin-password.js',
 ];
-const ARCHS = { darwin: ['arm64', 'x64'], win32: ['x64'] };
 const ONLY_FOR_BUILDING = ['.npmrc', 'package-lock.json', 'node_modules/.package-lock.json'];
 
 /** Packages can bring compiled parts for every system in folders such as darwin-arm64 */
