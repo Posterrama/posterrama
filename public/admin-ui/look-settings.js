@@ -1557,6 +1557,26 @@ export const TOPICS = {
                     def: false,
                 },
                 {
+                    key: 'cinema.nowPlaying.players',
+                    label: 'Players that count',
+                    help: 'For example only the one in the film room. Choose nothing to count them all',
+                    type: 'players',
+                    def: [],
+                    words: value =>
+                        value.length ? value.map(one => one.name).join(', ') : 'All players',
+                    brief: value =>
+                        value.length ? `Only ${value.map(one => one.name).join(', ')}` : '',
+                },
+                {
+                    key: 'cinema.nowPlaying.libraries',
+                    label: 'Libraries that count',
+                    help: 'Choose nothing to count them all',
+                    type: 'libraries',
+                    def: [],
+                    words: value => (value.length ? value.join(', ') : 'All libraries'),
+                    brief: value => (value.length ? `From ${value.join(', ')}` : ''),
+                },
+                {
                     key: 'cinema.nowPlaying.priority',
                     label: 'With more than one viewer',
                     type: 'select',
@@ -1577,10 +1597,27 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.takeTurns',
                     label: 'Take turns',
-                    help: 'All films that are playing come by, as often as posters change. The choice above says which one is first. Off: only that one',
+                    help: 'All films that are playing come by. The choice above says which one is first. Off: only that one',
                     type: 'switch',
                     def: true,
-                    when: v => v('cinema.rotationIntervalMinutes') !== 0,
+                },
+                {
+                    key: 'cinema.nowPlaying.turnSeconds',
+                    label: 'Each film stays',
+                    help: 'Your posters never change, so choose a time here to let them take turns',
+                    helpWhen: v => v('cinema.rotationIntervalMinutes') === 0,
+                    type: 'select',
+                    options: [
+                        [0, 'As long as other posters'],
+                        [15, '15 seconds'],
+                        [30, '30 seconds'],
+                        [60, '1 minute'],
+                        [120, '2 minutes'],
+                        [300, '5 minutes'],
+                        [600, '10 minutes'],
+                    ],
+                    def: 0,
+                    when: v => v('cinema.nowPlaying.takeTurns') !== false,
                 },
                 {
                     key: 'cinema.nowPlaying.updateIntervalSeconds',

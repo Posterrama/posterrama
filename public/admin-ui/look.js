@@ -17,7 +17,8 @@ import {
     poster,
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
-import { fields, getPath, setPath, describe, select, askText } from './fields.js';
+import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
+import { askPlayers, playerChips } from './player-choice.js';
 import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -457,6 +458,10 @@ export async function show(root, app, path) {
             },
             foot: close => button('Done', { go: true, autofocus: true, onClick: () => close() }),
         });
+    // Players and libraries come in one answer
+    let playersAsked;
+    let hasLibraries = false;
+    const players = () => (playersAsked ||= askPlayers());
     const special = field => {
         if (field.type === 'text-choice')
             return {
@@ -481,6 +486,41 @@ export async function show(root, app, path) {
                         return input;
                     },
                 })),
+            };
+        if (field.type === 'players')
+            return {
+                ...field,
+                type: 'custom',
+                draw: (value, set) =>
+                    playerChips(value, set, { label: field.label, asked: players() }),
+            };
+        if (field.type === 'libraries')
+            return {
+                ...field,
+                type: 'custom',
+                // With one library there is nothing to choose
+                when: value => field.when(value) && (hasLibraries || value(field.key)?.length > 0),
+                draw: (value, set) => {
+                    const box = h('div');
+                    let shown = value;
+                    let list;
+                    box.set = next => {
+                        shown = next;
+                        list?.set(next);
+                    };
+                    players().then(({ libraries }) => {
+                        hasLibraries = libraries.length > 1;
+                        list = multi(
+                            libraries.map(name => [name, name]),
+                            shown,
+                            set,
+                            field
+                        );
+                        fill(box, list);
+                        if (box.isConnected) drawn?.refresh();
+                    });
+                    return box;
+                },
             };
         if (field.type === 'viewer')
             return {
@@ -618,6 +658,7 @@ export async function show(root, app, path) {
             changed();
         }
         if (topic) {
+            playersAsked = undefined; // One that was turned on just now is there too
             drawn = fields(offered(topic).map(special), ctx);
             const lead = h(
                 'div',

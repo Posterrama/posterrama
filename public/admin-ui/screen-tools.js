@@ -20,6 +20,7 @@ import {
 } from './ui.js';
 import { get, post, patch, del, on, loadSettings } from './api.js';
 import { select } from './fields.js';
+import { playerChips } from './player-choice.js';
 import { TURNS, TURN_HELP } from './look-settings.js';
 import { timesInput } from './times.js';
 
@@ -145,6 +146,7 @@ export function ownSettings(screen) {
     if (own.mode) list.push(`always ${MODE_NAMES[own.mode]?.toLowerCase() || own.mode}`);
     if (own.cinema?.pinnedMediaKey) list.push('one fixed film');
     if (screen.plexUsername || own.cinema?.nowPlaying?.filterUser) list.push('one viewer');
+    if (own.cinema?.nowPlaying?.players) list.push('its own players');
     if (own.displayRotation !== undefined) list.push('turned its own way');
     if (own.displaySchedule) list.push('own on and off times');
     const known = [
@@ -659,6 +661,14 @@ export async function own(screens) {
     let person = viewer;
     let priority = shared(priorityOf);
     let source = shared(sourceOf);
+    const playersOf = one => playingOf(one).players;
+    const countOf = one => (!playersOf(one) ? '' : playersOf(one).length ? 'some' : 'all');
+    const turnsOf = one => playingOf(one).takeTurns ?? '';
+    const arePlayersMixed = shared(one => JSON.stringify(playersOf(one) || '')) === MIXED;
+    let count = arePlayersMixed ? MIXED : shared(countOf);
+    let players = (!arePlayersMixed && playersOf(first)) || [];
+    let turns = shared(turnsOf);
+    const playersBox = h('div', { hidden: count !== 'some' });
     let turn = shared(one => one.settingsOverride?.displayRotation ?? '');
     const same = [['', 'As under Look']];
     let howBox;
@@ -717,7 +727,7 @@ export async function own(screens) {
                         priority = value;
                     }
                 )),
-                'When they take turns (under Look), this is the one that comes first.'
+                'When they take turns, this is the one that comes first.'
             ),
             field(
                 'Person',
@@ -749,6 +759,41 @@ export async function own(screens) {
                       }),
                 'Shows what this person is watching. Needs “Now playing” under Look.'
             ),
+            field(
+                'Players that count',
+                select(
+                    [
+                        ...(count === MIXED ? mixed : []),
+                        ...same,
+                        ['some', 'Only these'],
+                        ['all', 'All players'],
+                    ],
+                    count,
+                    value => {
+                        count = value;
+                        playersBox.hidden = value !== 'some';
+                    }
+                ),
+                'For example only the one in the same room. Needs “Now playing” under Look.'
+            ),
+            fill(
+                playersBox,
+                playerChips(players, next => (players = next), { label: 'Players that count' })
+            ),
+            field(
+                'Take turns',
+                select(
+                    [
+                        ...(turns === MIXED ? mixed : []),
+                        ...same,
+                        [true, 'Yes, all that count come by'],
+                        [false, 'No, only one'],
+                    ],
+                    turns,
+                    value => (turns = value)
+                ),
+                'When more than one film is playing.'
+            ),
             (config.mediaServers || []).filter(
                 one => one.enabled && ['plex', 'jellyfin'].includes(one.type)
             ).length > 1 &&
@@ -773,6 +818,7 @@ export async function own(screens) {
                 person: !several || person !== viewer,
                 source: !several || source !== shared(sourceOf),
             };
+            if (count === 'some' && !players.length) throw new Error('Choose a player first');
             const isWithoutPerson = one =>
                 (isNew.priority ? priority : priorityOf(one)) === 'user' &&
                 !(isNew.person ? person : personOf(one));
@@ -801,6 +847,11 @@ export async function own(screens) {
                     if (isNew.person) put(playing, 'filterUser', person);
                     if (isNew.source)
                         put(playing, 'sourcePreference', source === 'auto' ? '' : source);
+                    // An empty list is a choice too: all of them, whatever is chosen under Look
+                    if (count === '') delete playing.players;
+                    else if (count !== MIXED) playing.players = count === 'some' ? players : [];
+                    if (turns === '') delete playing.takeTurns;
+                    else if (turns !== MIXED) playing.takeTurns = turns;
                     if (!Object.keys(playing).length) delete cinema.nowPlaying;
                     if (!Object.keys(cinema).length) delete next.cinema;
                     if (next.wallartMode && !Object.keys(next.wallartMode).length)

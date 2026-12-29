@@ -5,7 +5,11 @@ const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admi
 
 let look, settings, view, stored, hold, tell, app;
 
-const open = async (config = {}, path = [], { films = [], profiles = [], env = {} } = {}) => {
+const open = async (
+    config = {},
+    path = [],
+    { films = [], profiles = [], env = {}, players = {} } = {}
+) => {
     stored = JSON.parse(JSON.stringify(config));
     hold = null;
     serve({
@@ -17,6 +21,7 @@ const open = async (config = {}, path = [], { films = [], profiles = [], env = {
         },
         '/api/profiles': (sent, method) => (method === 'GET' ? profiles : {}),
         '/get-media': { body: films },
+        '/api/players': { body: players },
         '/api/': { body: {} },
     });
     app = { go: jest.fn(), title() {}, badge: jest.fn() };
@@ -486,5 +491,67 @@ describe('the settings themselves', () => {
     test('one pixel is one pixel', () => {
         const { show } = field('cinema.nowPlaying.timelineBorder.thickness');
         expect([show(1), show(2)]).toEqual(['1 pixel', '2 pixels']);
+    });
+});
+
+describe('which players count for Now playing', () => {
+    const KEY = 'cinema.nowPlaying.players';
+    const PLAYERS = [
+        { id: 'plex:film', name: 'TV', source: 'plex', playing: true },
+        { id: 'homeassistant:media_player.bed', name: 'TV', source: 'homeassistant' },
+    ];
+    const chips = key => [...line(key).querySelectorAll('.chip')];
+    const chosen = key =>
+        chips(key)
+            .filter(one => one.getAttribute('aria-pressed') === 'true')
+            .map(one => one.textContent);
+    const openPlaying = (nowPlaying, players) =>
+        open(cinema({ rotationIntervalMinutes: 5, nowPlaying }), ['playing', 'cinema'], {
+            players,
+        });
+
+    test('two with the same name can be told apart, and the id is what is stored', async () => {
+        await openPlaying({ enabled: true }, { players: PLAYERS, libraries: ['Films'] });
+        expect(chips(KEY).map(one => one.textContent)).toEqual([
+            'TV (Plex), playing now',
+            'TV (Home Assistant)',
+        ]);
+        // One library is no choice
+        expect(shows('cinema.nowPlaying.libraries')).toBe(false);
+        chips(KEY)[1].click();
+        head('Save').click();
+        await flush();
+        expect(stored.cinema.nowPlaying.players).toEqual([
+            { id: 'homeassistant:media_player.bed', name: 'TV' },
+        ]);
+    });
+
+    test('a chosen player that is off keeps its name', async () => {
+        const players = [{ id: 'plex:old', name: 'Projector' }];
+        await openPlaying({ enabled: true, players }, { players: PLAYERS });
+        expect(chosen(KEY)).toEqual(['Projector']);
+        await openPlaying({ enabled: true, players }, { players: [] });
+        expect(chosen(KEY)).toEqual(['Projector']);
+    });
+
+    test('libraries are there when there is more than one', async () => {
+        await openPlaying({ enabled: true }, { players: [], libraries: ['Films', 'Series'] });
+        expect(line(KEY).textContent).toContain('No players seen yet');
+        expect(shows('cinema.nowPlaying.libraries')).toBe(true);
+        chips('cinema.nowPlaying.libraries')[1].click();
+        head('Save').click();
+        await flush();
+        expect(stored.cinema.nowPlaying.libraries).toEqual(['Series']);
+    });
+
+    test('how long each film stays; only a question when they take turns', async () => {
+        await openPlaying({ enabled: true }, {});
+        choose('cinema.nowPlaying.turnSeconds', '30 seconds');
+        head('Save').click();
+        await flush();
+        expect(stored.cinema.nowPlaying.turnSeconds).toBe(30);
+        line('cinema.nowPlaying.takeTurns').querySelector('[role=switch]').click();
+        await flush();
+        expect(shows('cinema.nowPlaying.turnSeconds')).toBe(false);
     });
 });
