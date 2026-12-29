@@ -116,3 +116,23 @@ test('the extras come by themselves: it waits for them, and says when they did n
         jest.useRealTimers();
     }
 });
+
+test('a newer version that did not work here: it says so, also after looking again', async () => {
+    const licence = { id: 'PR-2026-000042', name: 'Robin Vale', updatesUntil: '2027-12-29' };
+    const now = { available: true, state: 'on', version: '1.0.0', licence, fetches: true };
+    const problem = 'Version 1.1.0 did not work on your server, so version 1.0.0 stays on';
+    const looked = { ...now, problem };
+    // The settings of the extras are a script of their own, which is not here
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await open(looked, { [`${ADDRESS}/look`]: () => looked });
+    expect(text()).toContain(`${problem}.`);
+    expect(text()).not.toContain('They come by themselves');
+    await press('Look now');
+    expect(document.body.textContent).not.toContain('You have the newest version');
+    delete looked.problem;
+    await press('Look now');
+    expect(document.body.textContent).toContain(
+        'You have the newest version that belongs to your licence'
+    );
+    quiet.mockRestore();
+});
