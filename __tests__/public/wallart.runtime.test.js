@@ -384,6 +384,59 @@ describe('poster replacement', () => {
         expect(el.querySelector('img').getAttribute('src')).toBe(film(2).posterUrl);
     });
 
+    // What the browser works out while an effect runs: only then a style counts as a start position
+    const starts = async (el, effect) => {
+        const seen = [];
+        const img = el.querySelector('img');
+        Object.defineProperty(img, 'offsetHeight', {
+            get: () => seen.push({ src: img.getAttribute('src'), ...styles(img) }),
+        });
+        images.length = 0;
+        win.animatePosterChange(el, film(5), effect);
+        images[0].onload();
+        await jest.advanceTimersByTimeAsync(2000);
+        frame();
+        return seen.filter(one => one.src === film(5).posterUrl && one.transition === 'none');
+    };
+    const styles = ({ style: { transition, transform, filter, animation, opacity } }) => ({
+        transition,
+        transform,
+        filter,
+        animation,
+        opacity,
+    });
+
+    test.each([
+        ['zoom', { transform: 'scale(0.7)' }],
+        ['flip', { transform: 'rotateY(-90deg)' }],
+        ['parallax', { transform: 'scale(1.05) translateZ(50px)' }],
+        ['neonpulse', { filter: 'brightness(1.5) blur(0px)' }],
+        ['mosaicshatter', { filter: 'blur(20px) saturate(0)' }],
+    ])('%s: the new poster starts from its own position', async (effect, expected) => {
+        createPage();
+        const seen = await starts(tile(), effect);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject(expected);
+    });
+
+    test('no effect is in the way of the next one', async () => {
+        createPage();
+        const el = tile();
+        const img = el.querySelector('img');
+        await starts(el, 'chromaticshift');
+        expect(img.style.animation).toContain('chromaticIn');
+        for (const effect of ['slideleft', 'slideup', 'zoom', 'fade']) {
+            images.length = 0;
+            win.animatePosterChange(el, film(6), effect);
+            images[0].onload();
+            await jest.advanceTimersByTimeAsync(2000);
+            frame();
+            expect(img.style.animation).toBe('');
+            expect(img.style.transform).toMatch(/^scale\(1\)/);
+            expect(img.style.opacity).toBe('1');
+        }
+    });
+
     describe('while the server has no images', () => {
         const pictures = selector =>
             [...win.document.querySelectorAll(selector)].map(img => img.getAttribute('src'));

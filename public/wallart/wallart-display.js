@@ -2716,6 +2716,8 @@
                     const img = element.querySelector('img');
                     if (!img) return;
                     img.dataset.replaced = 'true';
+                    // A finished colour shift would keep winning from the styles below
+                    img.style.animation = '';
 
                     // Mobile detection for optimized animations
                     const isMobile =
@@ -2810,7 +2812,7 @@
 
                         // Reset any existing transition first
                         img.style.transition = 'none';
-                        img.style.transform = `${slideScale} translateX(0px)`;
+                        img.style.transform = 'scale(1) translateX(0px)';
                         img.offsetHeight; // Force reflow
 
                         // Step 1: Slide out to the left with fade
@@ -2831,7 +2833,7 @@
                             img.style.transition = `all ${slideTime} ease-out`;
                             setTimeout(() => {
                                 img.style.opacity = '1';
-                                img.style.transform = `${slideScale} translateX(0px)`;
+                                img.style.transform = 'scale(1) translateX(0px)';
                             }, 50);
                         }, waitTime);
                     } else if (anim === 'slideup') {
@@ -2843,7 +2845,7 @@
 
                         // Reset any existing transition first
                         img.style.transition = 'none';
-                        img.style.transform = `${slideScale} translateY(0px)`;
+                        img.style.transform = 'scale(1) translateY(0px)';
                         img.offsetHeight; // Force reflow
 
                         // Step 1: Slide up and fade out
@@ -2864,7 +2866,7 @@
                             img.style.transition = `all ${slideTime} ease-out`;
                             setTimeout(() => {
                                 img.style.opacity = '1';
-                                img.style.transform = `${slideScale} translateY(0px)`;
+                                img.style.transform = 'scale(1) translateY(0px)';
                             }, 50);
                         }, waitTime);
                     } else if (anim === 'zoom') {
@@ -2878,6 +2880,7 @@
                             img.alt = newItem.title || 'Movie Poster';
                             img.style.transform = 'scale(0.7)';
                             img.style.transition = 'none';
+                            img.offsetHeight; // Force reflow
                             requestAnimationFrame(() => {
                                 img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
                                 img.style.transform = 'scale(1)';
@@ -2895,6 +2898,7 @@
                             img.alt = newItem.title || 'Movie Poster';
                             img.style.transform = 'rotateY(-90deg)';
                             img.style.transition = 'none';
+                            img.offsetHeight; // Force reflow
                             requestAnimationFrame(() => {
                                 img.style.transition = `transform ${duration / 2}ms ease`;
                                 img.style.transform = 'rotateY(0deg)';
@@ -2911,6 +2915,7 @@
                             img.alt = newItem.title || 'Movie Poster';
                             img.style.transform = 'scale(1.05) translateZ(50px)';
                             img.style.transition = 'none';
+                            img.offsetHeight; // Force reflow
                             requestAnimationFrame(() => {
                                 img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
                                 img.style.transform = 'scale(1) translateZ(0)';
@@ -2928,6 +2933,7 @@
                             img.alt = newItem.title || 'Movie Poster';
                             img.style.filter = 'brightness(1.5) blur(0px)';
                             img.style.transition = 'none';
+                            img.offsetHeight; // Force reflow
                             requestAnimationFrame(() => {
                                 img.style.transition = `opacity ${duration}ms ease, filter ${duration}ms ease`;
                                 img.style.opacity = '1';
@@ -2981,6 +2987,7 @@
                             img.alt = newItem.title || 'Movie Poster';
                             img.style.filter = 'blur(20px) saturate(0)';
                             img.style.transition = 'none';
+                            img.offsetHeight; // Force reflow
                             requestAnimationFrame(() => {
                                 img.style.transition = `filter ${duration}ms ease, opacity ${duration}ms ease`;
                                 img.style.filter = 'blur(0px) saturate(1)';
