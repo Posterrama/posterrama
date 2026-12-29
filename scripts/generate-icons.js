@@ -65,6 +65,8 @@ async function generateIcons() {
     const ico = [];
     for (const size of FAVICON_ICO_SIZES) ico.push({ size, png: await render(svg, size) });
     await write('public/favicon.ico', toIco(ico));
+    // For services that look there without reading the page
+    await write('website/favicon.ico', toIco(ico));
 
     await write('public/logo.png', await render(svg, 512));
     await write('website/img/icon.svg', svg);
