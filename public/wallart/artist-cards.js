@@ -3,8 +3,6 @@
  * Shows artist photos with metadata and rotating album covers
  */
 
-console.log('[Artist Cards] Script loaded - setting up message listener');
-
 (function () {
     'use strict';
 
@@ -19,12 +17,32 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
     // Width of one of the tiles at the bottom: five on a portrait screen, else eight
     const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth(), tileWidth()); // Covers are square
+    // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
+    const loadImage = url =>
+        window.PosterramaCore?.loadImage
+            ? window.PosterramaCore.loadImage(url)
+            : new Promise(resolve => {
+                  const img = new Image();
+                  img.onload = () => resolve(true);
+                  img.onerror = () => resolve(false);
+                  img.src = url;
+              });
+    // Whether a new card has pictures to show: without its media server it would have none. A few
+    // missing ones are no reason to skip it.
+    const hasPictures = async card => {
+        const images = [...card.querySelectorAll('.artist-album-grid img')];
+        const loaded = await Promise.all(images.map(img => loadImage(img.getAttribute('src'))));
+        return loaded.filter(Boolean).length * 2 >= images.length;
+    };
+
+    const DEFAULT_COLOR = '#143c8c'; // Deep blue
 
     window.ArtistCards = {
         _artistRotationIntervalId: null,
         _albumRotationIntervalId: null,
         _next: null,
         _updateMedia: null,
+        _accentColor: DEFAULT_COLOR,
 
         // Show the next artist right away (remote control)
         next() {
@@ -66,12 +84,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                 return { currentPosters: [], usedPosters: new Set() };
             }
 
-            // Extract accent color from config (default Deep Blue)
-            const accentColor =
-                appConfig?.wallartMode?.musicMode?.artistCards?.accentColor || '#143c8c';
-            console.log('[Artist Cards] Config:', {
-                accentColor: accentColor,
-            });
+            this.setAccentColor(appConfig?.wallartMode?.musicMode?.artistCards?.accentColor);
 
             // Group albums by artist, and shuffle artists randomly so we see different ones each session
             const buildArtists = queue =>
@@ -113,14 +126,17 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             let currentArtistIndex = 0;
             let currentCard = null;
 
-            const showArtist = () => {
+            const createCard = () =>
+                this.createArtistCard(artists[currentArtistIndex], this._accentColor);
+
+            const showArtist = (card = createCard()) => {
                 console.log('[Artist Cards] Showing artist', currentArtistIndex);
                 clearInterval(this._albumRotationIntervalId);
                 container.innerHTML = '';
 
                 const artistData = artists[currentArtistIndex];
                 console.log('[Artist Cards] Creating card for artist:', artistData.name);
-                currentCard = this.createArtistCard(artistData, accentColor);
+                currentCard = card;
                 container.appendChild(currentCard);
 
                 // Start album rotation for this artist's card
@@ -138,10 +154,19 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
             };
             const startArtistRotation = () => {
                 clearInterval(this._artistRotationIntervalId);
-                this._artistRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
-                        showNextArtist();
+                const timer = setInterval(async () => {
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    currentArtistIndex = (currentArtistIndex + 1) % artists.length;
+                    const list = artists;
+                    const card = createCard();
+                    // The old card stays while there are no pictures for a new one
+                    if (!(await hasPictures(card))) return;
+                    if (timer !== this._artistRotationIntervalId || list !== artists) return;
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    showArtist(card);
+                    this.setAccentColor(this._accentColor); // It can have changed in the meantime
                 }, rotationSeconds * 1000);
+                this._artistRotationIntervalId = timer;
             };
             startArtistRotation();
 
@@ -236,15 +261,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
          * @param {string} accentColor - Hex color for overlay (default #143c8c)
          * @returns {HTMLElement} Card element
          */
-        createArtistCard(artistData, accentColor = '#143c8c') {
-            // Convert hex to RGB for gradient
-            const rgb = this.hexToRgb(accentColor);
-            const darkRgb = {
-                r: Math.floor(rgb.r * 0.67),
-                g: Math.floor(rgb.g * 0.67),
-                b: Math.floor(rgb.b * 0.67),
-            };
-
+        createArtistCard(artistData, accentColor = DEFAULT_COLOR) {
             // Detect portrait orientation (9:16 or similar)
             const isPortrait = window.innerHeight > window.innerWidth;
 
@@ -301,7 +318,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     blueOverlay.style.cssText = `
                         position: absolute;
                         inset: 0;
-                        background: linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80));
+                        background: ${this.overlayGradient(accentColor)};
                         mix-blend-mode: multiply;
                         pointer-events: none;
                     `;
@@ -344,7 +361,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                         width: 250%;
                         height: 100%;
                         object-fit: cover;
-                        object-position: left center;
+                        object-position: center;
                         filter: grayscale(100%) contrast(1.1);
                     `;
                     blueContainer.appendChild(bluePhoto);
@@ -355,7 +372,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     blueOverlay.style.cssText = `
                         position: absolute;
                         inset: 0;
-                        background: linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80));
+                        background: ${this.overlayGradient(accentColor)};
                         mix-blend-mode: multiply;
                         pointer-events: none;
                     `;
@@ -700,9 +717,18 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     if (!nextAlbum) return;
 
                     // Load the new image first, so no empty frame fades in
-                    const preload = new Image();
-                    preload.onload = () => {
+                    const url = tileImage(nextAlbum.posterUrl) || '';
+                    loadImage(url).then(loaded => {
+                        if (!loaded) return;
                         setTimeout(() => {
+                            // On a slow connection a later change can have used this album already
+                            if (getCurrentlyVisibleIds().has(nextAlbum.posterUrl)) return;
+                            img.dataset.poster = nextAlbum.posterUrl;
+                            // Its first animation has ended, but would keep the opacity at 1
+                            img.style.transition = 'none';
+                            img.style.opacity = '1';
+                            img.style.animation = 'none';
+                            img.offsetHeight; // Force reflow
                             // Smooth fade out with scale
                             img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
                             img.style.opacity = '0';
@@ -710,8 +736,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                             // Change source and fade in
                             setTimeout(() => {
-                                img.src = preload.src;
-                                img.dataset.poster = nextAlbum.posterUrl || '';
+                                img.src = url;
                                 img.alt = nextAlbum.title || '';
 
                                 // Reset transform and fade in
@@ -721,11 +746,27 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                                 }, 50);
                             }, 400);
                         }, idx * 150); // Stagger by 150ms per cover
-                    };
-                    preload.src = tileImage(nextAlbum.posterUrl) || '';
+                    });
                 });
             }, albumRotationSeconds * 1000); // Use configured interval
             this._albumRotationIntervalId = rotationInterval;
+        },
+
+        /**
+         * Set the color of the card that is shown and of the ones that follow
+         * @param {string} [color] - Hex color string
+         */
+        setAccentColor(color) {
+            this._accentColor = color || DEFAULT_COLOR;
+            document.querySelectorAll('.artist-card-overlay').forEach(overlay => {
+                overlay.style.background = this.overlayGradient(this._accentColor);
+            });
+        },
+
+        overlayGradient(color) {
+            const { r, g, b } = this.hexToRgb(color);
+            const dark = [r, g, b].map(value => Math.floor(value * 0.67)).join(', ');
+            return `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.75), rgba(${dark}, 0.80))`;
         },
 
         /**
@@ -787,26 +828,4 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
         }
     `;
     document.head.appendChild(style);
-
-    // Listen for live accent color updates from admin interface
-    console.log('[Artist Cards] Registering message listener for accent color updates');
-    window.addEventListener('message', event => {
-        console.log('[Artist Cards] Received message:', event.data);
-        if (event.data && event.data.type === 'ARTISTCARDS_ACCENT_COLOR_UPDATE') {
-            const newColor = event.data.color;
-            console.log('[Artist Cards] Received live color update:', newColor);
-
-            // Update all overlay elements with new gradient
-            const overlays = document.querySelectorAll('.artist-card-overlay');
-            overlays.forEach(overlay => {
-                const rgb = window.ArtistCards.hexToRgb(newColor);
-                const darkRgb = {
-                    r: Math.floor(rgb.r * 0.67),
-                    g: Math.floor(rgb.g * 0.67),
-                    b: Math.floor(rgb.b * 0.67),
-                };
-                overlay.style.background = `linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.75), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.80))`;
-            });
-        }
-    });
 })();

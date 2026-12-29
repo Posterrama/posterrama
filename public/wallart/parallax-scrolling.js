@@ -212,7 +212,30 @@
             : url;
     }
 
+    // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
+    function loadImage(url) {
+        if (window.PosterramaCore?.loadImage) return window.PosterramaCore.loadImage(url);
+        return new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => resolve(true);
+            img.onerror = () => resolve(false);
+            img.src = url;
+        });
+    }
+
+    // Give a tile another poster. It keeps the old one until the new one has loaded.
+    function replacePosterImage(img, poster, width) {
+        const shown = img.shownPoster;
+        img.dataset.poster = poster.posterUrl; // Taken, so no other tile chooses it
+        loadImage(thumbnailUrl(poster.posterUrl, width)).then(loaded => {
+            if (img.dataset.poster !== poster.posterUrl) return;
+            if (loaded) setPosterImage(img, poster, width);
+            else img.dataset.poster = shown;
+        });
+    }
+
     function setPosterImage(img, poster, width) {
+        img.shownPoster = poster.posterUrl;
         img.dataset.poster = poster.posterUrl;
         img.src = thumbnailUrl(poster.posterUrl, width);
         img.alt = poster.title || 'Poster';
@@ -401,7 +424,7 @@
             const newPoster = getNextPoster(visiblePosters);
             if (img && newPoster) {
                 visiblePosters.delete(img.dataset.poster);
-                setPosterImage(img, newPoster, layer.imageWidth);
+                replacePosterImage(img, newPoster, layer.imageWidth);
                 visiblePosters.add(newPoster.posterUrl);
             }
             layer.container.appendChild(posterEl);

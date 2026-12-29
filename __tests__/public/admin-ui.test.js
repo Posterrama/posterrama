@@ -114,7 +114,7 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
-            'wallartMode.parallaxDepth.smoothScroll',
+            'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
             'burnInPrevention.pixelShift.intervalMs',

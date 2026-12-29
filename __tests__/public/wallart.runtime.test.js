@@ -162,36 +162,126 @@ describe('wallart start', () => {
     });
 });
 
+// Images come from the server as long as it is there, and a replacement when it has none
+let serverHasImages = true;
 const withCore = options => {
     createPage(options);
-    win.fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
+    serverHasImages = true;
+    win.fetch = jest.fn(async url =>
+        String(url).startsWith('/image?')
+            ? {
+                  ok: true,
+                  url: serverHasImages ? url : 'https://example.test/fallback-poster.png',
+                  blob: async () => ({}),
+              }
+            : { ok: false, json: async () => ({}) }
+    );
     win.eval(read('core.js'));
+};
+// Load every image the page asks for, for so many milliseconds
+const loadFor = async ms => {
+    for (let t = 0; t < ms; t += 100) {
+        images.splice(0).forEach(img => img.onload && img.onload());
+        await jest.advanceTimersByTimeAsync(100);
+    }
 };
 
 describe('image sizes', () => {
-    test('a tile gets a poster of its own size, a larger tile a larger one', () => {
+    test('a tile gets a poster of its own size, a larger tile a larger one', async () => {
         withCore();
         let width = 194;
         Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get: () => width });
         start();
-        jest.advanceTimersByTime(5000);
-        const asked = () => images.splice(0).map(img => img.src);
-        const first = asked();
+        jest.advanceTimersByTime(1100);
+        const first = images.splice(0).map(img => img.src);
         expect(first.length).toBeGreaterThan(20);
         first.forEach(src => expect(src).toMatch(/&width=240$/));
 
+        // The wall itself must not change the same tile
+        win.__posterramaPlayback.pause();
         width = 700;
         const tile = win.document.querySelector('.wallart-poster-item');
         win.animatePosterChange(tile, film(77), 'fade');
-        const [preload] = images;
-        expect(preload.src).toMatch(/&width=720$/);
-        preload.onload();
-        jest.advanceTimersByTime(3000);
-        expect(tile.querySelector('img').getAttribute('src')).toBe(preload.src);
+        await loadFor(2000);
+        expect(tile.querySelector('img').getAttribute('src')).toBe(
+            `${film(77).posterUrl}&width=720`
+        );
         expect(tile.dataset.posterId).toBe('f77');
     });
 
-    test('film cards ask for small posters and still show every film once', () => {
+    test.each([
+        ['film', '.film-poster-grid img', { layoutVariant: 'filmCards' }],
+        [
+            'artist',
+            '.artist-album-grid img',
+            { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+        ],
+    ])('a poster on %s cards fades out before it changes', async (_name, selector, mode) => {
+        withCore({
+            media: films(40, { type: 'music', genres: ['Drama'], artist: 'Artist' }),
+            wallartMode: { ...mode, layoutSettings: { filmCards: { groupBy: 'genre' } } },
+        });
+        start();
+        const img = win.document.querySelector(selector);
+        const before = img.src;
+        // An animation that has ended still wins from the opacity below
+        expect(img.style.animation).toContain('forwards');
+        while (img.style.opacity !== '0' || img.style.animation.includes('forwards')) {
+            expect(img.src).toBe(before);
+            expect(now++).toBeLessThan(300);
+            await loadFor(100);
+        }
+        expect(img.src).toBe(before);
+        await loadFor(1000);
+        expect(img.src).not.toBe(before);
+        expect(img.style.opacity).toBe('1');
+    });
+
+    test('film cards never show the same film twice', async () => {
+        withCore({
+            media: films(10, { genres: ['Drama'] }),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+            },
+        });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        const shown = () =>
+            [...win.document.querySelectorAll('.film-poster-grid img')].map(img => img.alt);
+        const first = shown();
+        for (let i = 0; i < 6; i++) {
+            await loadFor(5000);
+            expect(new Set(shown()).size).toBe(8);
+        }
+        expect(shown()).not.toEqual(first);
+    });
+
+    test('film cards never show the same film twice when images load slowly', async () => {
+        withCore({
+            media: films(10, { genres: ['Drama'] }),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+            },
+        });
+        const { loadImage } = win.PosterramaCore;
+        win.PosterramaCore.loadImage = async url => {
+            await new Promise(resolve => win.setTimeout(resolve, 7000));
+            return loadImage(url);
+        };
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        for (let i = 0; i < 60; i++) {
+            await loadFor(1000);
+            const shown = [...win.document.querySelectorAll('.film-poster-grid img')];
+            expect(new Set(shown.map(img => img.alt)).size).toBe(8);
+        }
+    });
+
+    test('film cards ask for small posters and still show every film once', async () => {
         const media = films(9, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
         withCore({
             media,
@@ -211,10 +301,10 @@ describe('image sizes', () => {
         shown().forEach(src => expect(src).toMatch(/&width=240$/));
         const missing = media.find(f => !shown().includes(`${f.posterUrl}&width=240`));
 
-        images.length = 0;
-        jest.advanceTimersByTime(20000);
+        win.fetch.mockClear();
+        await jest.advanceTimersByTimeAsync(6000);
         // Only the film that is not on screen yet can come next
-        expect(images[0].src).toBe(`${missing.posterUrl}&width=240`);
+        expect(win.fetch.mock.calls[0][0]).toBe(`${missing.posterUrl}&width=240`);
     });
 });
 
@@ -244,6 +334,52 @@ describe('wallart grid', () => {
         });
     });
 
+    const heroWall = (density, width, height) => {
+        createPage({
+            media: films(150),
+            wallartMode: { layoutVariant: 'heroGrid', density },
+        });
+        size(width, height);
+        start();
+        return tiles();
+    };
+
+    test.each([
+        [1920, 1080],
+        [1440, 900],
+        [1024, 768],
+        [3440, 1440],
+        [1080, 1920],
+        [390, 844],
+    ])('one large: every density has more posters than the one before at %ix%i', (w, h) => {
+        const counts = ['low', 'medium', 'high', 'ludicrous'].map(
+            density => heroWall(density, w, h).length
+        );
+        expect(counts).toEqual([...new Set(counts)].sort((a, b) => a - b));
+    });
+
+    test.each(['low', 'medium', 'high'])(
+        'one large: the large poster has the shape of a poster on an upright screen, %s',
+        density => {
+            [
+                [1080, 1920],
+                [390, 844],
+            ].forEach(([width, height]) => {
+                const [large] = heroWall(density, width, height);
+                const [from, to] = large.style.gridRow.split('/').map(Number);
+                expect(to - from).toBe(Number(large.style.gridColumn.split('span')[1]));
+            });
+        }
+    );
+
+    test('few posters: hardly anything is cut off at the bottom of a wide screen', () => {
+        createPage();
+        size(1920, 1080);
+        const { actualPosterWidth: w, actualPosterHeight: h } =
+            win.PosterramaWallart.calculateLayout('low');
+        expect(1 - h / (w * 1.5)).toBeLessThan(0.05);
+    });
+
     test('repeats a small library without equal neighbours, also after refreshes', () => {
         createPage({ media: films(16), wallartMode: { layoutVariant: 'classic' } });
         size(1920, 1080);
@@ -266,11 +402,119 @@ describe('wallart grid', () => {
         expect(win.animatePosterChange.mock.calls.length).toBeGreaterThan(20);
     });
 
+    test.each(['scanline', 'ripple', 'staggered'])(
+        '%s goes over the wall and leaves the large poster alone',
+        animationType => {
+            createPage({
+                media: films(200),
+                wallartMode: {
+                    layoutVariant: 'heroGrid',
+                    animationType,
+                    layoutSettings: { heroGrid: { heroRotationMinutes: 600 } },
+                },
+            });
+            size(1920, 1080);
+            const bursts = [[]];
+            win.animatePosterChange = el => bursts.at(-1).push(el);
+            start();
+            jest.advanceTimersByTime(1100);
+            const place = el => [parseInt(el.style.gridRow) - 1, parseInt(el.style.gridColumn) - 1];
+            const seen = new Set();
+            for (let i = 0; i < 40; i++) {
+                jest.advanceTimersByTime(8000);
+                const burst = bursts.at(-1);
+                if (!burst.length) continue;
+                bursts.push([]);
+                const places = burst.map(place);
+                places.forEach(([row, column]) => seen.add(`${row}/${column}`));
+                burst.forEach(el => expect(el.dataset.hero).toBeUndefined());
+                if (animationType === 'scanline') {
+                    // One row, from one side to the other
+                    expect(new Set(places.map(([row]) => row)).size).toBe(1);
+                    const columns = places.map(([, column]) => column);
+                    const sorted = [...columns].sort((a, b) => a - b);
+                    expect([sorted, [...sorted].reverse()]).toContainEqual(columns);
+                }
+                if (animationType === 'staggered') {
+                    // Along the diagonals. The random part of the delay is less than two of them.
+                    const diagonals = places.map(([row, column]) => row + column);
+                    diagonals.forEach((d, k) =>
+                        expect(d).toBeGreaterThan(Math.max(0, ...diagonals.slice(0, k)) - 2)
+                    );
+                }
+            }
+            if (animationType === 'scanline') expect(seen.size).toBe(tiles().length - 1);
+        }
+    );
+
     test('a single poster still fills the grid', () => {
         createPage({ media: films(1), wallartMode: { layoutVariant: 'classic' } });
         size(1920, 1080);
         start();
         expect(tiles().length).toBeGreaterThan(10);
+    });
+});
+
+describe('order of the music wall', () => {
+    const albums = count => films(count, { type: 'music', artist: 'Artist' });
+    const wall = (media, layoutVariant = 'classic') => {
+        createPage({ media, wallartMode: { layoutVariant, musicMode: { enabled: true } } });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        return [...win.document.querySelectorAll('.wallart-poster-item')].map(
+            tile => tile.dataset.posterId
+        );
+    };
+
+    test('the covers follow the order of the server, then the rest of it, and start again', () => {
+        const media = albums(60);
+        const order = media.map(album => album.id);
+        const shown = wall(media);
+        expect(shown.length).toBeLessThan(50);
+        expect(shown).toEqual(order.slice(0, shown.length));
+
+        const next = [];
+        win.animatePosterChange = (_el, album) => next.push(album.id);
+        for (let i = 0; next.length < 200 && i < 2000; i++) jest.advanceTimersByTime(5000);
+        expect(next.slice(0, 60 - shown.length)).toEqual(order.slice(shown.length));
+        // They come round again, and not only the first few. An album that is still on the wall
+        // is passed over.
+        expect(new Set(next.slice(60)).size).toBeGreaterThan(50);
+    });
+
+    test('the newest album gets the large cover', () => {
+        const [large] = wall(albums(60), 'heroGrid');
+        expect(large).toBe('f0');
+        expect(win.document.querySelector('[data-hero]').dataset.posterId).toBe('f0');
+    });
+
+    test('a refresh does not go back to the beginning, unless there is something new', () => {
+        const media = albums(200);
+        const shown = wall([...media]);
+        const next = [];
+        win.animatePosterChange = (_el, album) => next.push(album.id);
+        const more = count => {
+            next.length = 0;
+            while (next.length < count) jest.advanceTimersByTime(5000);
+        };
+        win.PosterramaWallart.updateMediaQueue([...media]);
+        more(1);
+        expect(next[0]).toBe(media[shown.length].id);
+
+        win.PosterramaWallart.updateMediaQueue([{ ...media[0], id: 'new' }, ...media]);
+        more(1);
+        expect(next[0]).toBe('new');
+    });
+
+    test('a small library is repeated without equal covers next to each other', () => {
+        const ids = wall(albums(16));
+        const { columns } = win.PosterramaWallart.calculateLayout('medium');
+        expect(ids.length).toBeGreaterThan(30);
+        ids.forEach((id, i) => {
+            if ((i + 1) % columns) expect(id).not.toBe(ids[i + 1]);
+            expect(id).not.toBe(ids[i + columns]);
+        });
     });
 });
 
@@ -282,7 +526,7 @@ describe('poster replacement', () => {
         return el;
     }
 
-    test('the old poster stays until the new one has loaded', () => {
+    test('the old poster stays until the new one has loaded', async () => {
         createPage();
         const el = tile();
         images.length = 0;
@@ -291,11 +535,11 @@ describe('poster replacement', () => {
         expect(el.querySelector('img').getAttribute('src')).toBe('/old');
 
         images[0].onload();
-        jest.advanceTimersByTime(5000);
+        await jest.advanceTimersByTimeAsync(5000);
         expect(el.querySelector('img').getAttribute('src')).toBe(film(1).posterUrl);
     });
 
-    test('a late image does not overwrite a newer one', () => {
+    test('a late image does not overwrite a newer one', async () => {
         createPage();
         const el = tile();
         images.length = 0;
@@ -303,8 +547,189 @@ describe('poster replacement', () => {
         win.animatePosterChange(el, film(2), 'fade');
         images[1].onload();
         images[0].onload();
-        jest.advanceTimersByTime(5000);
+        await jest.advanceTimersByTimeAsync(5000);
         expect(el.querySelector('img').getAttribute('src')).toBe(film(2).posterUrl);
+    });
+
+    // What the browser works out while an effect runs: only then a style counts as a start position
+    const starts = async (el, effect) => {
+        const seen = [];
+        const img = el.querySelector('img');
+        Object.defineProperty(img, 'offsetHeight', {
+            get: () => seen.push({ src: img.getAttribute('src'), ...styles(img) }),
+        });
+        images.length = 0;
+        win.animatePosterChange(el, film(5), effect);
+        images[0].onload();
+        await jest.advanceTimersByTimeAsync(2000);
+        frame();
+        return seen.filter(one => one.src === film(5).posterUrl && one.transition === 'none');
+    };
+    const styles = ({ style: { transition, transform, filter, animation, opacity } }) => ({
+        transition,
+        transform,
+        filter,
+        animation,
+        opacity,
+    });
+
+    test.each([
+        ['zoom', { transform: 'scale(0.7)' }],
+        ['flip', { transform: 'rotateY(-90deg)' }],
+        ['parallax', { transform: 'scale(1.05) translateZ(50px)' }],
+        ['neonpulse', { filter: 'brightness(1.5) blur(0px)' }],
+        ['mosaicshatter', { filter: 'blur(20px) saturate(0)' }],
+    ])('%s: the new poster starts from its own position', async (effect, expected) => {
+        createPage();
+        const seen = await starts(tile(), effect);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject(expected);
+    });
+
+    test('no effect is in the way of the next one', async () => {
+        createPage();
+        const el = tile();
+        const img = el.querySelector('img');
+        await starts(el, 'chromaticshift');
+        expect(img.style.animation).toContain('chromaticIn');
+        for (const effect of ['slideleft', 'slideup', 'zoom', 'fade']) {
+            images.length = 0;
+            win.animatePosterChange(el, film(6), effect);
+            images[0].onload();
+            await jest.advanceTimersByTimeAsync(2000);
+            frame();
+            expect(img.style.animation).toBe('');
+            expect(img.style.transform).toMatch(/^scale\(1\)/);
+            expect(img.style.opacity).toBe('1');
+        }
+    });
+
+    describe('while the server has no images', () => {
+        const pictures = selector =>
+            [...win.document.querySelectorAll(selector)].map(img => img.getAttribute('src'));
+
+        test.each(['classic', 'heroGrid'])(
+            'the %s wall keeps its posters, and changes them again later',
+            async layoutVariant => {
+                withCore({
+                    media: films(90),
+                    wallartMode: {
+                        layoutVariant,
+                        refreshRate: 10,
+                        layoutSettings: { heroGrid: { heroRotationMinutes: 1 } },
+                    },
+                });
+                start();
+                await loadFor(1000);
+                const shown = () => pictures('.wallart-poster-item img');
+                const ids = () =>
+                    [...win.document.querySelectorAll('.wallart-poster-item')].map(
+                        tile => tile.dataset.posterId
+                    );
+                const before = [shown(), ids()];
+                serverHasImages = false;
+                await loadFor(150 * 1000);
+                expect([shown(), ids()]).toEqual(before);
+                // What the administration is told is what is on the wall
+                expect(win.__wallartCurrentPosters.map(poster => poster.id)).toEqual(before[1]);
+                if (layoutVariant === 'heroGrid')
+                    expect(win.__posterramaCurrentMediaId).toBe(before[1][0]);
+
+                serverHasImages = true;
+                await loadFor(70 * 1000);
+                expect(shown()).not.toEqual(before[0]);
+                if (layoutVariant === 'heroGrid')
+                    expect(win.__posterramaCurrentMediaId).not.toBe(before[1][0]);
+            }
+        );
+
+        test.each([
+            ['film', '.film-card img', { layoutVariant: 'filmCards' }],
+            [
+                'artist',
+                '.artist-card img',
+                { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+            ],
+        ])('%s cards keep their posters and background', async (_name, selector, wallartMode) => {
+            withCore({
+                media: films(40, {
+                    type: wallartMode.musicMode ? 'music' : 'movie',
+                    genres: ['Drama'],
+                    artist: 'Artist',
+                    backgroundUrl: '/image?server=Plex&path=/b',
+                }),
+                wallartMode: {
+                    ...wallartMode,
+                    layoutSettings: {
+                        filmCards: { groupBy: 'genre', cardRotationSeconds: 3600 },
+                    },
+                },
+            });
+            win.appConfig.wallartMode.musicMode &&= {
+                ...win.appConfig.wallartMode.musicMode,
+                artistRotationSeconds: 3600,
+            };
+            start();
+            await loadFor(1000);
+            const before = pictures(selector);
+            serverHasImages = false;
+            await loadFor(40 * 1000);
+            expect(pictures(selector)).toEqual(before);
+            serverHasImages = true;
+            await loadFor(20 * 1000);
+            expect(pictures(selector)).not.toEqual(before);
+        });
+
+        test.each([
+            ['film', '.film-card', { layoutVariant: 'filmCards' }],
+            [
+                'artist',
+                '.artist-card',
+                { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+            ],
+        ])('no new %s card comes without pictures', async (_name, selector, mode) => {
+            withCore({
+                media: films(40).map((f, i) => ({
+                    ...f,
+                    type: mode.musicMode ? 'music' : 'movie',
+                    genres: [`Genre ${i % 5}`],
+                    artist: `Artist ${i % 5}`,
+                })),
+                wallartMode: { ...mode, layoutSettings: { filmCards: { groupBy: 'genre' } } },
+            });
+            start();
+            await loadFor(1000);
+            const card = win.document.querySelector(selector);
+            serverHasImages = false;
+            await loadFor(150 * 1000);
+            expect(win.document.querySelector(selector)).toBe(card);
+            serverHasImages = true;
+            await loadFor(61 * 1000);
+            expect(win.document.querySelectorAll(selector)).toHaveLength(1);
+            expect(win.document.querySelector(selector)).not.toBe(card);
+        });
+
+        test('scrolling with depth goes on with the posters it has', async () => {
+            withCore({
+                media: films(150),
+                wallartMode: { animationType: 'parallaxDepth', parallaxDepth: { layerCount: 1 } },
+            });
+            start();
+            const shown = () => pictures('.parallax-poster img').sort();
+            const scroll = async () => {
+                const first = layers()[0].firstElementChild;
+                while (layers()[0].firstElementChild === first) frame();
+                await loadFor(500);
+            };
+            const before = shown();
+            serverHasImages = false;
+            await scroll();
+            await scroll();
+            expect(shown()).toEqual(before);
+            serverHasImages = true;
+            await scroll();
+            expect(shown()).not.toEqual(before);
+        });
     });
 });
 
@@ -397,6 +822,26 @@ describe('parallax depth', () => {
         expect(offset()).toBe(before);
     });
 
+    test('leaves the music wall and the film cards alone', () => {
+        const music = films(60, { type: 'music', artist: 'Artist' });
+        createPage({ media: music, wallartMode: { ...wallartMode, musicMode: { enabled: true } } });
+        start();
+        expect(layers()).toHaveLength(0);
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
+
+        createPage({
+            media: films(20, { genres: ['Drama'] }),
+            wallartMode: {
+                ...wallartMode,
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre' } },
+            },
+        });
+        start();
+        expect(layers()).toHaveLength(0);
+        expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
+    });
+
     test('shows the regular grid with reduced motion', () => {
         createPage({ wallartMode, reducedMotion: true });
         start();
@@ -422,7 +867,7 @@ describe('film and artist cards', () => {
         },
     };
 
-    test.each(Object.keys(cases))('%s rotate, pause, skip ahead and stop', name => {
+    test.each(Object.keys(cases))('%s rotate, pause, skip ahead and stop', async name => {
         const { media, wallartMode, selector } = cases[name];
         createPage({ media, wallartMode });
         start();
@@ -439,11 +884,139 @@ describe('film and artist cards', () => {
         const second = card();
         expect(second).not.toBe(first);
 
-        jest.advanceTimersByTime(10 * 60 * 1000);
+        await loadFor(90 * 1000);
         expect(card()).not.toBe(second);
 
         win.PosterramaWallart.stop();
         expect(jest.getTimerCount()).toBe(0);
+    });
+});
+
+describe('what is on a film card', () => {
+    const card = (group, groupBy) => {
+        createPage();
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        return win.FilmCards.createFilmCard(
+            { films: films(4), genres: new Set(), backdrop: '/wide', ...group },
+            groupBy
+        );
+    };
+
+    test('games are called games', () => {
+        const count = (list, name = 'Platform') => card({ name, films: list }, 'genre').textContent;
+        const games = films(3, { type: 'game' });
+        expect(count(games)).toContain('3 Games');
+        expect(count(games.slice(0, 1))).toContain('1 Game"');
+        expect(count(films(3))).toContain('3 Films');
+        expect(count([...games, film(9)])).toContain('4 Films');
+    });
+
+    test('the name leaves room for the photo, with smaller letters for a long word', () => {
+        const name = (text, photo = '/photo') => {
+            const el = [...card({ name: text, photo }, 'director').querySelectorAll('div')].find(
+                one => one.textContent === text
+            );
+            const { paddingRight } = el.parentElement.style;
+            return { size: parseFloat(el.style.fontSize), room: parseFloat(paddingRight) };
+        };
+        // The photo reaches 5.5vw into the text
+        expect(name('Bo Lindqvist')).toEqual({ size: 4, room: 7 });
+        expect(name('Bo Lindqvist', null)).toEqual({ size: 4, room: 3 });
+        const long = name('Marta Oyelaran-Featherstonehaugh');
+        expect(long.size).toBeLessThan(3);
+        expect(long.size).toBeGreaterThan(2);
+    });
+
+    test('both halves show the same part of the background', () => {
+        const pictures = [...card({ name: 'Drama' }, 'genre').querySelectorAll('img')].filter(img =>
+            img.classList.contains('film-card-backdrop')
+        );
+        expect(pictures.map(img => img.style.objectPosition)).toEqual(['center', 'center']);
+    });
+});
+
+describe('settings that change while the wall is running', () => {
+    const music = films(40).map((f, i) => ({ ...f, type: 'music', artist: `Artist ${i % 2}` }));
+    const change = musicMode => {
+        win.appConfig = {
+            wallartMode: {
+                ...win.appConfig.wallartMode,
+                musicMode: { ...win.appConfig.wallartMode.musicMode, ...musicMode },
+            },
+        };
+        const detail = { settings: win.appConfig };
+        win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail }));
+        jest.advanceTimersByTime(200);
+    };
+    const run = musicMode => {
+        createPage({
+            media: [...music],
+            wallartMode: {
+                layoutVariant: 'classic',
+                musicMode: { enabled: true, minRating: 0, sortMode: 'random', ...musicMode },
+            },
+        });
+        win.fetchMedia = jest.fn(async () => {
+            win.mediaQueue = music.slice(0, 5);
+            return true;
+        });
+        start();
+    };
+
+    test('artist cards get another color, now and on the next cards', () => {
+        run({ displayStyle: 'artist-cards', artistCards: { accentColor: '#143c8c' } });
+        const color = () =>
+            win.document.querySelector('.artist-card-overlay').style.background.replace(/ /g, '');
+        const card = win.document.querySelector('.artist-card');
+        expect(color()).toContain('rgba(20,60,140,0.75)');
+        change({ artistCards: { accentColor: '#c02020' } });
+        expect(color()).toContain('rgba(192,32,32,0.75)');
+        expect(win.document.querySelector('.artist-card')).toBe(card);
+        win.__posterramaPlayback.next();
+        expect(color()).toContain('rgba(192,32,32,0.75)');
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+    });
+
+    test('artist cards get other times', async () => {
+        run({
+            displayStyle: 'artist-cards',
+            artistRotationSeconds: 600,
+            albumRotationSeconds: 600,
+        });
+        const card = () => win.document.querySelector('.artist-card');
+        change({ artistRotationSeconds: 10 });
+        const first = card();
+        await loadFor(11000);
+        expect(card()).not.toBe(first);
+
+        change({ artistRotationSeconds: 600, albumRotationSeconds: 5 });
+        const covers = card().querySelector('.artist-album-grid').innerHTML;
+        await loadFor(7000);
+        expect(card().querySelector('.artist-album-grid').innerHTML).not.toBe(covers);
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        { minRating: 9 },
+        { sortMode: 'recent' },
+        { sortWeights: { recent: 100, popular: 0, random: 0 } },
+    ])('the wall asks for other albums after %j', async setting => {
+        run({ displayStyle: 'covers-only' });
+        change({ density: 'medium' });
+        expect(win.fetchMedia).not.toHaveBeenCalled();
+        change(setting);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(win.fetchMedia).toHaveBeenCalled();
+        const shown = [...win.document.querySelectorAll('.wallart-poster-item')];
+        expect(shown.length).toBeGreaterThan(20);
+        expect(new Set(shown.map(tile => tile.dataset.posterId)).size).toBe(5);
+
+        // The same settings again
+        win.fetchMedia.mockClear();
+        change({});
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(win.fetchMedia).not.toHaveBeenCalled();
     });
 });
 
@@ -458,27 +1031,36 @@ describe('a screen that is turned off', () => {
         ['filmCards', genres, { layoutVariant: 'filmCards', layoutSettings: { filmCards: cards } }],
         ['artist cards', music, { musicMode: { enabled: true, displayStyle: 'artist-cards' } }],
         ['parallax', films(60), { animationType: 'parallaxDepth' }],
-    ])('%s: no new posters until it is on again', (_name, media, wallartMode) => {
+    ])('%s: no new posters until it is on again', async (_name, media, wallartMode) => {
         createPage({ media, wallartMode });
         start();
         // Everything that was on screen: by chance the last picture can be the first one again
-        const run = () => {
+        const run = async () => {
             const seen = new Set();
-            for (let i = 0; i < 60; i++) {
-                jest.advanceTimersByTime(20000);
+            for (let i = 0; i < 30; i++) {
+                jest.advanceTimersByTime(18000);
+                await loadFor(2000);
                 for (let j = 0; j < 20; j++) frame();
                 seen.add(win.document.body.innerHTML);
             }
             return seen;
         };
-        run();
+        await run();
         win.__posterramaPoweredOff = true;
+        await loadFor(3000); // Whatever was still changing
         const html = win.document.body.innerHTML;
-        const loaded = images.length;
-        expect([...run()]).toEqual([html]);
-        expect(images).toHaveLength(loaded);
+        const load = jest.fn();
+        const { Image } = win;
+        win.Image = class extends Image {
+            constructor() {
+                super();
+                load();
+            }
+        };
+        expect([...(await run())]).toEqual([html]);
+        expect(load).not.toHaveBeenCalled();
 
         win.__posterramaPoweredOff = false;
-        expect(run().size).toBeGreaterThan(1);
+        expect((await run()).size).toBeGreaterThan(1);
     });
 });

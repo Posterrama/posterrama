@@ -910,7 +910,7 @@ body.wallart-mode #wallart-grid {
 .wallart-poster-item {
     background: #111 !important;
     overflow: hidden !important;
-    opacity: 1 !important;
+    opacity: 1; /* The tiles fade in one by one at the start */
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
