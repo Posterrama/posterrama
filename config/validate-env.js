@@ -240,7 +240,9 @@ function validateEnvironment() {
             required.add('SESSION_SECRET');
         }
 
-        const enabledServers = (appConfig.mediaServers || []).filter(s => s.enabled);
+        const enabledServers = (
+            Array.isArray(appConfig.mediaServers) ? appConfig.mediaServers : []
+        ).filter(s => s?.enabled);
         if (enabledServers.length === 0) {
             console.warn(
                 '\x1b[33m%s\x1b[0m',

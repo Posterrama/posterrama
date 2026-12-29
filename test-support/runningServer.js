@@ -81,10 +81,11 @@ function createAppFolder({ config = {}, env = {}, parent = os.tmpdir() } = {}) {
 /**
  * Start the server in a folder and wait until it answers, or until it has stopped by itself.
  * @param {string} dir - From createAppFolder()
- * @param {{env?: Object<string, string>, port?: number, nodeArgs?: string[], outputFile?: string}} [options]
+ * @param {{env?: Object<string, string>, port?: number, nodeArgs?: string[], outputFile?: string, cwd?: string}} [options]
+ *   cwd: folder to start it from, when that is not the one of the app
  *   outputFile: for what the server prints, instead of keeping it in memory for output()
  */
-async function startServer(dir, { env = {}, port, nodeArgs = [], outputFile } = {}) {
+async function startServer(dir, { env = {}, port, nodeArgs = [], outputFile, cwd = dir } = {}) {
     const usedPort = port || (await freePort());
     const {
         JEST_WORKER_ID: _worker,
@@ -94,8 +95,8 @@ async function startServer(dir, { env = {}, port, nodeArgs = [], outputFile } = 
         ...inherited
     } = process.env;
     const printed = outputFile ? fs.openSync(outputFile, 'a') : 'pipe';
-    const child = spawn(process.execPath, [...nodeArgs, 'server.js'], {
-        cwd: dir,
+    const child = spawn(process.execPath, [...nodeArgs, path.join(dir, 'server.js')], {
+        cwd,
         env: { ...inherited, NODE_ENV: 'production', SERVER_PORT: String(usedPort), ...env },
         stdio: ['ignore', printed, printed],
     });

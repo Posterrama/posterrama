@@ -174,7 +174,8 @@ function migrateConfig(cfg, options = {}) {
         cfg.cinema = {};
         modified = true;
     }
-    const cinema = cfg.cinema;
+    // Leave something else than settings alone: the message about it tells what is wrong
+    const cinema = typeof cfg.cinema === 'object' && !Array.isArray(cfg.cinema) ? cfg.cinema : {};
 
     modified = fixEnum(cinema, 'orientation', VALID.orientation, 'auto', 'cinema') || modified;
 

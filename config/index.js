@@ -223,7 +223,7 @@ class Config {
 
     // Server settings
     get port() {
-        return this.getInt('SERVER_PORT') || this.defaults.serverPort;
+        return this.getInt('SERVER_PORT') || this.config.serverPort || this.defaults.serverPort;
     }
 
     get isDebug() {
