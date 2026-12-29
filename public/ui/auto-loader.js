@@ -39,7 +39,7 @@ body[data-mode='wallart'] {
 
 #posterrama-loader {
     position: fixed;
-    z-index: 9999;
+    z-index: 10001; /* Above the moving wall */
     right: calc(env(safe-area-inset-right) + var(--pl-right));
     bottom: calc(env(safe-area-inset-bottom) + var(--pl-bottom));
     opacity: 0;
@@ -185,7 +185,23 @@ function getBackgroundImageString(el) {
     }
 }
 
-function backgroundHasNonEmptyUrl(el) {
+// The pictures that were asked for, and whether each one has arrived
+const pictures = new Map();
+
+function hasArrived(url, onChange) {
+    let picture = pictures.get(url);
+    if (!picture) {
+        picture = document.createElement('img');
+        picture.onload = onChange;
+        picture.src = url;
+        pictures.set(url, picture);
+    }
+    return isLoaded(picture);
+}
+
+const isLoaded = img => img.complete && img.naturalWidth > 0;
+
+function backgroundHasArrived(el, onChange) {
     const bg = getBackgroundImageString(el);
     if (!bg || bg === 'none') return false;
 
@@ -198,12 +214,13 @@ function backgroundHasNonEmptyUrl(el) {
         if (!raw) continue;
         // Reject empty url("") / url('')
         if (raw === '""' || raw === "''") continue;
-        return true;
+        if (hasArrived(raw, onChange)) return true;
     }
     return false;
 }
 
-function looksLikeContentIsReady() {
+/** Whether there is something to see; `onChange` is called when a picture arrives */
+function looksLikeContentIsReady(onChange) {
     const title = document.getElementById('title');
     if (title && title.textContent && title.textContent.trim().length > 0) return true;
 
@@ -212,25 +229,28 @@ function looksLikeContentIsReady() {
 
     // Common poster targets
     const poster = document.getElementById('poster');
-    if (backgroundHasNonEmptyUrl(poster)) return true;
+    if (backgroundHasArrived(poster, onChange)) return true;
+
+    // A moving poster in Cinema
+    if (document.getElementById('poster-video')?.readyState >= 2) return true;
 
     const posterA = document.getElementById('poster-a');
     const posterB = document.getElementById('poster-b');
-    if (backgroundHasNonEmptyUrl(posterA) || backgroundHasNonEmptyUrl(posterB)) return true;
+    if (backgroundHasArrived(posterA, onChange) || backgroundHasArrived(posterB, onChange))
+        return true;
 
     // Screensaver/wallart background layers
     const layerA = document.getElementById('layer-a');
     const layerB = document.getElementById('layer-b');
-    if (backgroundHasNonEmptyUrl(layerA) || backgroundHasNonEmptyUrl(layerB)) return true;
+    if (backgroundHasArrived(layerA, onChange) || backgroundHasArrived(layerB, onChange))
+        return true;
 
-    // Wallart: treat the first rendered poster tile as "ready".
-    // The wallart UI does not use #poster backgrounds; it builds a grid of <img> tiles.
-    const wallartGrid = document.getElementById('wallart-grid');
-    if (wallartGrid) {
-        const firstImg = wallartGrid.querySelector('.wallart-poster-item img');
-        const src = firstImg && firstImg.getAttribute('src');
-        if (src && String(src).trim().length > 0) return true;
-        if (wallartGrid.children && wallartGrid.children.length > 0) return true;
+    // Wallart: ready with the first picture on the wall, or with tiles that have no pictures.
+    for (const id of ['wallart-grid', 'parallax-perspective-container']) {
+        const wall = document.getElementById(id);
+        if (!wall || !wall.children.length) continue;
+        const images = [...wall.querySelectorAll('img')];
+        if (images.length ? images.some(isLoaded) : id === 'wallart-grid') return true;
     }
 
     // Any explicitly-marked readiness
@@ -293,6 +313,7 @@ export function initAutoLoader(options = {}) {
         observers: [],
         readyObservers: [],
         readyListener: null,
+        imageListener: null,
     };
 
     const api = { show, hide, markReady, destroy };
@@ -358,6 +379,12 @@ export function initAutoLoader(options = {}) {
                 // ignore
             }
             state.readyListener = null;
+        }
+
+        if (state.imageListener) {
+            document.removeEventListener('load', state.imageListener, true);
+            state.imageListener = null;
+            pictures.clear();
         }
 
         if (state.anchorListener) {
@@ -651,12 +678,15 @@ export function initAutoLoader(options = {}) {
     function startWatchers() {
         // Guard: don't keep observers/timers alive forever after the first poster shows.
         // On wallart/screensaver this can cause large mutation storms and make the page unresponsive.
-        state.readyListener = () => handleReadyDetected();
-        window.addEventListener('posterrama:content-ready', state.readyListener);
-
         const check = () => {
-            if (looksLikeContentIsReady()) handleReadyDetected();
+            if (!state.readyDone && looksLikeContentIsReady(check)) handleReadyDetected();
         };
+        state.imageListener = check;
+        document.addEventListener('load', check, true);
+
+        // The wall says so when its tiles are there, their pictures can still be on their way
+        state.readyListener = getMode() === 'wallart' ? check : () => handleReadyDetected();
+        window.addEventListener('posterrama:content-ready', state.readyListener);
 
         // Track window resizes while loading so the loader stays aligned with controls.
         if (!state.anchorListener) {
@@ -719,6 +749,7 @@ export function initAutoLoader(options = {}) {
 
         // If content is already there, don't show initial loader.
         if (!looksLikeContentIsReady()) {
+            pictures.clear();
             show('initial');
             startWatchers();
         }

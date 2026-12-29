@@ -51,6 +51,17 @@ describe('public/ui/auto-loader.js', () => {
         return Promise.resolve(context.window.__autoLoaderTestExports);
     }
 
+    // jsdom loads no pictures: this one arrives when the returned function is called
+    function sizeOf(img) {
+        const state = { complete: false, naturalWidth: 0 };
+        for (const name of Object.keys(state))
+            Object.defineProperty(img, name, { get: () => state[name] });
+        return () => {
+            Object.assign(state, { complete: true, naturalWidth: 400 });
+            img.dispatchEvent(new img.ownerDocument.defaultView.Event('load'));
+        };
+    }
+
     test('does nothing when no data-mode is set', async () => {
         jest.useFakeTimers();
 
@@ -138,7 +149,7 @@ describe('public/ui/auto-loader.js', () => {
         expect(loader.classList.contains('is-active')).toBe(true);
     });
 
-    test('wallart mode: hides loader when first wallart poster tile appears', async () => {
+    test('wallart mode: hides loader when the first picture on the wall has loaded', async () => {
         jest.useFakeTimers();
 
         const dom = new JSDOM(
@@ -172,13 +183,48 @@ describe('public/ui/auto-loader.js', () => {
         const tile = dom.window.document.createElement('div');
         tile.className = 'wallart-poster-item';
         const img = dom.window.document.createElement('img');
+        const loaded = sizeOf(img);
         img.setAttribute('src', '/image/test.jpg');
         tile.appendChild(img);
         grid.appendChild(tile);
+        dom.window.dispatchEvent(new dom.window.Event('posterrama:content-ready'));
 
         // Polling runs every 750ms; removal is delayed ~220ms
         jest.advanceTimersByTime(1100);
+        expect(dom.window.document.getElementById('posterrama-loader')).not.toBeNull();
 
+        loaded();
+        jest.advanceTimersByTime(300);
         expect(dom.window.document.getElementById('posterrama-loader')).toBeNull();
+    });
+
+    test('cinema mode: hides loader when the poster has loaded, not when it is asked for', async () => {
+        jest.useFakeTimers();
+        const { window } = new JSDOM(
+            '<!doctype html><body data-mode="cinema"><div id="poster"></div></body>',
+            { url: 'https://example.test/cinema', pretendToBeVisual: true }
+        );
+        const asked = [];
+        const create = window.document.createElement.bind(window.document);
+        window.document.createElement = name => {
+            const element = create(name);
+            if (name === 'img') asked.push({ element, loaded: sizeOf(element) });
+            return element;
+        };
+        const { initAutoLoader } = await loadModuleIntoContext({
+            window,
+            document: window.document,
+        });
+        initAutoLoader({ enableBusyDetector: false });
+        const poster = window.document.getElementById('poster');
+        poster.style.backgroundImage = 'url("/image?path=1&width=400")';
+        jest.advanceTimersByTime(3000);
+        expect(window.document.getElementById('posterrama-loader')).not.toBeNull();
+        expect(asked).toHaveLength(1);
+        expect(asked[0].element.getAttribute('src')).toBe('/image?path=1&width=400');
+
+        asked[0].loaded();
+        jest.advanceTimersByTime(300);
+        expect(window.document.getElementById('posterrama-loader')).toBeNull();
     });
 });
