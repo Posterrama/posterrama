@@ -1610,6 +1610,7 @@ const saver = (interval, effect) => ({
     transitionEffect: effect,
 });
 
+/** refresh: from 1, the calmest, to 10 */
 const wall = ([
     density,
     variant,
@@ -1686,10 +1687,10 @@ export const LOOKS = {
         },
         { label: 'Hero', set: wall(['medium', 'heroGrid', 'fade', 6, 3, true, true, 'left', 8]) },
         { label: 'Gallery', set: wall(['high', 'classic', 'staggered', 4, 2, false, false]) },
-        { label: 'Museum', set: wall(['low', 'classic', 'fade', 10, 1, true, false]) },
-        { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 8, 4, true, false]) },
+        { label: 'Museum', set: wall(['low', 'classic', 'fade', 1, 1, true, false]) },
+        { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 3, 4, true, false]) },
         { label: 'Neon', set: wall(['low', 'classic', 'neonPulse', 8, 5, true, false]) },
-        { label: 'Busy', set: wall(['ludicrous', 'classic', 'staggered', 3, 8, false, false]) },
+        { label: 'Busy', set: wall(['ludicrous', 'classic', 'staggered', 9, 8, false, false]) },
         {
             label: 'Focus',
             set: wall(['medium', 'heroGrid', 'fade', 7, 1, false, true, 'right', 10]),
