@@ -186,7 +186,11 @@ async function route() {
     // Not over the page of a later turn: another page may be open by then
     const wait = setTimeout(() => mine === turn && fill(main, loading()), 200);
     try {
-        const module = await page.load();
+        const module = await page.load().catch(error => {
+            // The words of the browser are about modules, and differ from one to the next
+            if (!(error instanceof TypeError)) throw error;
+            throw new Error('Posterrama does not answer. Is it running?', { cause: error });
+        });
         if (mine !== turn) return;
         const root = h('div', { style: { display: 'contents' } });
         const view = (await module.show(root, app, rest)) || {};
