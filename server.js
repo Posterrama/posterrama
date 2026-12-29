@@ -196,6 +196,7 @@ const { restartMqttBridge, stopMqttBridge } = require('./lib/mqtt-bridge-manager
 global.__restartMqttBridge = restartMqttBridge;
 global.__stopMqttBridge = stopMqttBridge;
 
+const { createAnnouncer } = require('./lib/announce');
 const { startSessionPollers } = require('./lib/session-pollers');
 const { startSiteServer } = require('./lib/site-server');
 const { startSyncTicker } = require('./lib/sync-ticker');
@@ -1052,6 +1053,8 @@ app.use(
 
 /** HTTP servers to stop on shutdown */
 const runningServers = [];
+/** Tells the apps for TVs where this Posterrama is */
+let announcer = null;
 
 // Start the server only if this script is run directly (e.g., `node server.js`)
 // and not when it's imported by another script (like our tests).
@@ -1249,6 +1252,14 @@ if (require.main === module) {
     });
 
     startSiteServer({ config, port, publicDir, isDebug, runningServers });
+
+    announcer = createAnnouncer({
+        isOn: () => config.toJSON()?.announce?.enabled !== false,
+        port,
+        version: pkg.version,
+        logger,
+    });
+    void announcer.start();
 }
 
 // Cleanup function for proper shutdown and test cleanup
@@ -1274,6 +1285,7 @@ if (!__isJestRun && require.main === module) {
             clearPlaylistRefreshInterval,
             () => localDirectorySource?.stopFileWatcher(),
             () => frontRow.stop(),
+            () => announcer?.stop(),
         ],
         flush: [
             () => deviceStore.flush?.(),

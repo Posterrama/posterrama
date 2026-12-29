@@ -605,8 +605,13 @@
             });
             if (!res.ok) {
                 window.PosterramaCore?.apart?.lost();
-                // If the server says unauthorized or not found, our device was likely deleted.
-                if (res.status === 401 || res.status === 404) {
+                // Only Posterrama itself can say that this screen was deleted. While it is down, a
+                // proxy in front of it may answer with 401 or 404 as well.
+                const { error } =
+                    res.status === 401 || res.status === 404
+                        ? (await res.json().catch(() => null)) || {}
+                        : {};
+                if (error === 'device_not_found' || error === 'invalid_secret') {
                     // Mark this hardware ID as deleted to prevent auto-recovery
                     try {
                         const hwId = state.hardwareId || getHardwareId();

@@ -59,7 +59,13 @@ function createAppFolder({ config = {}, env = {}, parent = os.tmpdir() } = {}) {
     const example = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
     fs.writeFileSync(
         path.join(dir, 'config.json'),
-        JSON.stringify({ ...example, siteServer: { enabled: false, port: 4001 }, ...config })
+        JSON.stringify({
+            ...example,
+            siteServer: { enabled: false, port: 4001 },
+            // Or apps on the network of who runs the tests would find this one
+            announce: { enabled: false },
+            ...config,
+        })
     );
     const values = {
         ADMIN_USERNAME: ADMIN.username,

@@ -65,6 +65,34 @@ test('a display without media still reports its mode', async () => {
     expect(status.title).toBeNull();
 });
 
+describe('a refused heartbeat', () => {
+    const refuse = (status, json) => {
+        const normal = win.fetch;
+        win.fetch = jest.fn(async (url, options) =>
+            url === '/api/devices/heartbeat' ? { ok: false, status, json } : normal(url, options)
+        );
+    };
+    const knowsItself = () => win.localStorage.getItem('posterrama.device.id') === 'd1';
+
+    test('of Posterrama means that the screen was deleted', async () => {
+        await startDevice();
+        refuse(401, async () => ({ error: 'device_not_found' }));
+        await win.PosterramaDevice.beat();
+        expect(knowsItself()).toBe(false);
+    });
+
+    test('of a proxy in front of it does not', async () => {
+        await startDevice();
+        refuse(404, async () => {
+            throw new SyntaxError('404 page not found');
+        });
+        await win.PosterramaDevice.beat();
+        refuse(401, async () => ({ error: 'Unauthorized' }));
+        await win.PosterramaDevice.beat();
+        expect(knowsItself()).toBe(true);
+    });
+});
+
 test('pin and unpin commands reach the display', async () => {
     await startDevice();
     win.__posterramaPlayback = { pin: jest.fn(), unpin: jest.fn() };

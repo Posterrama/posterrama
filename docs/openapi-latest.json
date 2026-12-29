@@ -10536,6 +10536,10 @@
                                             "type": "string",
                                             "description": "Device ID (when device is found)"
                                         },
+                                        "name": {
+                                            "type": "string",
+                                            "description": "Name of the device (only with valid credentials)"
+                                        },
                                         "reason": {
                                             "type": "string",
                                             "description": "Reason code (device_not_found, secret_required, etc.)"
@@ -10561,7 +10565,8 @@
                                             "value": {
                                                 "valid": true,
                                                 "isRegistered": true,
-                                                "deviceId": "dev_abc123"
+                                                "deviceId": "dev_abc123",
+                                                "name": "Living room"
                                             }
                                         }
                                     }
