@@ -98,6 +98,8 @@ function changesMedia(before, after, env = {}) {
     if (MEDIA_CONFIG_KEYS.some(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
         return true;
     }
+    // Games come from another source
+    if (!before.wallartMode?.gamesOnly !== !after.wallartMode?.gamesOnly) return true;
     const secrets = (after.mediaServers || []).flatMap(s => [s?.tokenEnvVar, s?.passwordEnvVar]);
     return secrets.some(key => key && key in env);
 }

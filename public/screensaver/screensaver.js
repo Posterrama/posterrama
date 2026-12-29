@@ -28,6 +28,7 @@
             clockTimer: null,
             keysBound: false,
             appliedSettings: null,
+            shownItem: null,
         };
 
         // Settings that affect timing/cycling and require a restart of the cycler
@@ -929,6 +930,7 @@
                     const target = syncedPosition(slot);
                     if (target === -1) return;
                     _state.idx = target;
+                    if (isAlreadyShown(window.mediaQueue[_state.order[target]])) return;
                     api.showNextBackground({ keepIndex: true, forceNext: true });
                 }, delay);
             },
@@ -1019,6 +1021,8 @@
                     }
                     if (!nextUrl) return;
                     const nextItem = itemAt(_state.idx);
+                    const isTick = !opts.forceNext && !opts.immediate && !opts.keepIndex;
+                    if (isTick && isAlreadyShown(nextItem)) return;
                     window.PosterramaCore.apart?.claim(nextItem);
 
                     // Expose current media EARLY (before image load) for accurate initial heartbeat
@@ -1155,6 +1159,7 @@
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
+                        _state.shownItem = nextItem;
                         window.PosterramaCore.hideOwnPoster?.();
                         const transitionToken = ++_state.transitionToken;
                         const isCurrent = () => transitionToken === _state.transitionToken;
@@ -1708,6 +1713,15 @@
                 _state.idx = merged.index;
             },
         };
+
+        // The only title in the library stays, instead of leaving and coming in again
+        function isAlreadyShown(item) {
+            return (
+                !!item &&
+                !window.PosterramaCore.isOwnPosterShown?.() &&
+                JSON.stringify(item) === JSON.stringify(_state.shownItem)
+            );
+        }
 
         // A picture of the owner between the titles; what is behind it stays as it was
         async function showOwn(item, otherwise) {

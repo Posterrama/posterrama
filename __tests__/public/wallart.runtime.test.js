@@ -1037,13 +1037,19 @@ describe('settings that change while the wall is running', () => {
         [false, undefined],
     ])('albums that all fall away, in the preview: %s', async (preview, text) => {
         run({ displayStyle: 'covers-only' });
-        win.PosterramaCore = { ...win.PosterramaCore, isPreviewMode: () => preview };
+        const leaveWithoutMedia = jest.fn(); // Which does nothing in the preview
+        win.PosterramaCore = {
+            ...win.PosterramaCore,
+            isPreviewMode: () => preview,
+            leaveWithoutMedia,
+        };
         const some = win.fetchMedia;
         win.fetchMedia = jest.fn(async () => false);
         change({ minRating: 9 });
         await jest.advanceTimersByTimeAsync(2000);
         const line = () => win.document.getElementById('wallart-empty')?.textContent;
         expect(line()).toBe(text);
+        expect(leaveWithoutMedia).toHaveBeenCalled();
 
         win.fetchMedia = some;
         change({ minRating: 0 });

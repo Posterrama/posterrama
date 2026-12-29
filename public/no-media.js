@@ -31,7 +31,8 @@
                 '/get-media?mode=cinema&count=1' +
                 (wall.gamesOnly ? '&gamesOnly=true' : '&excludeGames=1')
             );
-        var music = wall.musicMode || {};
+        // Music only comes on a wall
+        var music = (wall.enabled && wall.musicMode) || {};
         if (music.enabled && music.displayStyle === 'artist-cards')
             return '/get-music-artists?count=1';
         return (

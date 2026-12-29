@@ -161,6 +161,41 @@ test.each([
     }
 });
 
+describe('the screensaver when games are turned on while it runs', () => {
+    const turnOnGames = async () => {
+        server = 'up';
+        open('screensaver');
+        const update = (win.PosterramaScreensaver.updateMediaQueue = jest.fn());
+        await wait(2000);
+        const change = () =>
+            win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail: { settings: {} } }));
+        change();
+        await wait(1000);
+        expect(update).not.toHaveBeenCalled();
+        return () => {
+            win.appConfig.wallartMode = { gamesOnly: true };
+            change();
+            return wait(1000).then(() => update);
+        };
+    };
+
+    test('asks for them at once', async () => {
+        const go = await turnOnGames();
+        const update = await go();
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(String(win.fetch.mock.calls.at(-1)[0])).toContain('gamesOnly=true');
+        expect(left).toEqual([]);
+    });
+
+    test('goes to the page without media when there are none', async () => {
+        const go = await turnOnGames();
+        server = 'empty';
+        const update = await go();
+        expect(update).not.toHaveBeenCalled();
+        expect(left).toEqual([expect.stringContaining('navigation')]);
+    });
+});
+
 test('the screensaver waits for its own scripts when the server is quicker', async () => {
     server = 'up';
     const start = START.screensaver;
@@ -242,6 +277,19 @@ describe('the page without media', () => {
             await show({ ...plex, cinemaMode, wallartMode }, onlyMoving);
             await wait(1000);
             expect(left).toHaveLength(cinemaMode ? 1 : 0);
+        }
+    });
+
+    test('music only counts for a wall, or the screensaver and this page take turns', async () => {
+        server = 'up';
+        const onlyMusic = url => [/music/.test(url) ? movies : [], 200];
+        for (const displayStyle of ['artist-cards', 'covers-only']) {
+            for (const enabled of [false, true]) {
+                const wallartMode = { enabled, musicMode: { enabled: true, displayStyle } };
+                await show({ ...plex, wallartMode }, onlyMusic);
+                await wait(1000);
+                expect(left).toHaveLength(enabled ? 1 : 0);
+            }
         }
     });
 });

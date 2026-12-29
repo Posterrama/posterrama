@@ -203,6 +203,39 @@ describe('starting', () => {
     });
 });
 
+describe('the button to connect a screen after all', () => {
+    const button = () => win.document.getElementById('pr-setup-btn');
+    const card = () => win.document.getElementById('pr-welcome-overlay');
+    beforeEach(async () => {
+        win = createWindow();
+        win.localStorage.setItem('posterrama-skip-device-setup', 'true');
+        win.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+        win.eval(source);
+        win.PosterramaDevice.init({});
+        await jest.advanceTimersByTimeAsync(3000);
+    });
+
+    test('comes back when the page takes it away', async () => {
+        button().remove();
+        await jest.advanceTimersByTimeAsync(10);
+        expect(button()).not.toBeNull();
+    });
+
+    test.each([
+        ['a click', () => button().click()],
+        ['a call', () => win.PosterramaDevice.showSetup()],
+    ])('makes room for the card after %s, and is back without a connection', async (_, open) => {
+        open();
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(card()).not.toBeNull();
+        expect(button()).toBeNull();
+        win.document.getElementById('pr-skip-setup').click();
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(card()).toBeNull();
+        expect(win.document.querySelectorAll('#pr-setup-btn')).toHaveLength(1);
+    });
+});
+
 describe('live connection', () => {
     let sockets;
     const closeLast = () => {

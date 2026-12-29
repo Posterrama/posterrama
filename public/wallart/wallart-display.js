@@ -529,7 +529,9 @@
                 .then(found => {
                     if (_state.mediaFetchPromise !== promise) return;
                     _state.mediaFetchPromise = null;
-                    if (found === false) sayEmpty(true);
+                    if (found !== false) return;
+                    sayEmpty(true);
+                    window.PosterramaCore?.leaveWithoutMedia?.();
                 });
             _state.mediaFetchPromise = promise;
         };

@@ -47,6 +47,7 @@
         // Turned another way: the page starts again, so nothing may go on with this answer
         if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
         if (followFilmNight(config)) await new Promise(() => {});
+        if (followVersion(config)) await new Promise(() => {});
         followFrontRow(config);
         return config;
     };
@@ -62,6 +63,48 @@
         if (!/\/(cinema|wallart|screensaver)\b/.test(window.location.pathname)) return false;
         window.location.replace(Core.buildUrlForMode(Core.getActiveMode(config)));
         return true;
+    }
+
+    // ----- A newer version -----
+    // After an update the server answers with another version than this page was loaded with. The
+    // page starts again when nobody notices, and not on all screens at the same moment. Once for
+    // each version, so that an old copy in a cache cannot make it go on. True when it does.
+    const RELOAD_SPREAD_MS = 4 * 60 * 1000;
+    let loadedVersion = null;
+    let reloadAt = 0;
+    function followVersion(config) {
+        const now = config?.version;
+        if (!now || Core.isPreviewMode()) return false;
+        if (!/\/(cinema|wallart|screensaver)\b/.test(window.location.pathname)) return false;
+        if (!loadedVersion) loadedVersion = now;
+        if (now === loadedVersion) {
+            reloadAt = 0;
+            return false;
+        }
+        if (!reloadAt) reloadAt = Date.now() + 15000 + Math.random() * RELOAD_SPREAD_MS;
+        if (Date.now() < reloadAt || isOccupied(config)) return false;
+        try {
+            const key = `posterrama.reloaded.${now}`;
+            if (sessionStorage.getItem(key)) return false;
+            sessionStorage.setItem(key, 'yes');
+        } catch (_) {
+            return false; // Nowhere to keep that it was done
+        }
+        window.location.reload();
+        return true;
+    }
+
+    /** Something is on this screen that somebody chose or watches */
+    function isOccupied(config) {
+        return !!(
+            window.__posterramaPaused ||
+            window.__posterramaPinned ||
+            window.__posterramaPoweredOff || // By hand, that can end with the page
+            window.cinemaDisplay?.isOccupied?.() ||
+            config.filmNight?.evening ||
+            Core.isOwnPosterShown() ||
+            document.querySelector('#pr-welcome-overlay, #front-row video')
+        );
     }
 
     // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
@@ -200,6 +243,14 @@
         if (!res.ok) return [];
         if (Array.isArray(data)) return data;
         return data && Array.isArray(data.results) ? data.results : null;
+    };
+
+    /**
+     * Nothing to show any more: on to the page that says so and looks again, as when a display
+     * starts. Not in the preview, where the next change can bring posters.
+     */
+    Core.leaveWithoutMedia = function leaveWithoutMedia() {
+        if (!Core.isPreviewMode()) window.location.replace('/no-media.html');
     };
 
     // ----- Keep the screen on -----
