@@ -28,6 +28,40 @@ describe('which device registers', () => {
         expect(again).toMatchObject({ id: tv.id, name: 'Living room', installId: 'two' });
     });
 
+    test('a second browser that looks the same is only known when nobody uses the first', async () => {
+        const status = () =>
+            ops.checkDeviceStatus(store, { hardwareId: 'same-tv-model', address: '10.0.0.5' });
+        const tv = await register('one', 'Left');
+        await store.updateHeartbeat(tv.id, { address: '10.0.0.5' });
+        expect((await status()).isRegistered).toBe(false);
+        await store.patchDevice(tv.id, { lastSeenAt: new Date(Date.now() - 61000).toISOString() });
+        expect(await status()).toMatchObject({ isRegistered: true, deviceId: tv.id });
+    });
+
+    test('merging keeps the browser that was seen last, and tells MQTT which one is gone', async () => {
+        const make = async (name, minutes) => {
+            const { device, secret } = await store.registerDevice({ name, installId: name });
+            const lastSeenAt = new Date(Date.now() - minutes * 60000).toISOString();
+            await store.patchDevice(device.id, { lastSeenAt, settingsOverride: { from: name } });
+            return { id: device.id, secret };
+        };
+        const target = await make('Old', 5000);
+        const live = await make('New', 10);
+        const older = await make('Older', 9000);
+        const gone = [];
+        store.deviceEvents.on('device:deleted', one => gone.push(one.id));
+        const { removedIds } = await store.mergeDevices(target.id, [live.id, older.id]);
+        expect(gone.sort()).toEqual([target.id, older.id].sort());
+        expect(removedIds.sort()).toEqual(gone);
+        expect(await store.getAll()).toHaveLength(1);
+        expect(await store.getById(live.id)).toMatchObject({
+            name: 'Old',
+            installId: 'New',
+            settingsOverride: { from: 'Old' },
+        });
+        expect(await store.verifyDevice(live.id, live.secret)).toBe(true);
+    });
+
     test('two TVs of one model each keep their own identity', async () => {
         const first = await register('one', 'Left');
         await store.updateHeartbeat(first.id, {});

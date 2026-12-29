@@ -983,12 +983,8 @@ module.exports = function createDevicesRouter({
             // Delete the device
             await deviceStore.deleteDevice(deviceId);
 
-            // Disconnect WebSocket if connected
-            try {
-                wsHub.disconnectDevice(deviceId);
-            } catch (_) {
-                // Ignore errors (device might not be connected)
-            }
+            // Its display then finds out at once that it is not known any more
+            wsHub.disconnectDevice(deviceId);
 
             res.json({ success: true, message: 'Device deleted' });
 
@@ -1112,7 +1108,7 @@ module.exports = function createDevicesRouter({
      * /api/devices/{id}/merge:
      *   post:
      *     summary: Merge source devices into target device
-     *     description: Merge one or more source devices into a target device, combining their properties, settings, and state
+     *     description: Merge one or more source devices into a target device. The target keeps its name, place and settings. The device keeps the ID of the one that was in use last, so that this display stays connected; see deviceId in the answer.
      *     tags: ['Devices']
      *     security:
      *       - bearerAuth: []
@@ -1150,10 +1146,15 @@ module.exports = function createDevicesRouter({
      *                 merged:
      *                   type: integer
      *                   description: Number of devices merged
+     *                 deviceId:
+     *                   type: string
+     *                   description: ID the device has from now on
      *       400:
      *         description: Invalid request
      *       404:
      *         description: Target device not found
+     *       409:
+     *         description: More than one of the devices is connected
      *       401:
      *         description: Unauthorized
      */
@@ -1181,7 +1182,30 @@ module.exports = function createDevicesRouter({
                 // Perform merge
                 const result = await deviceStore.mergeDevices(targetId, sourceIds);
 
+                if (result.reason === 'more_than_one_connected') {
+                    return res.status(409).json({
+                        ok: false,
+                        merged: 0,
+                        error: result.reason,
+                        message:
+                            'More than one of these screens is connected now, and only one could go on. Close the page on the others first, or remove them.',
+                    });
+                }
+
                 if (result.ok) {
+                    const { id } = result.target;
+                    for (const removed of result.removedIds) wsHub.disconnectDevice(removed);
+                    if (id !== targetId) {
+                        await filmNight()
+                            ?.replaceScreen(targetId, id)
+                            .catch(e =>
+                                logger.warn('[Device Merge] Film night still has the old screen', {
+                                    error: e?.message,
+                                })
+                            );
+                        // This display goes on, now with the settings of the one it was merged with
+                        await requestDeviceReload(id, 'merged');
+                    }
                     if (isDebug) {
                         logger.debug(
                             `[Device Merge] Merged ${result.merged} device(s) into ${targetId}`
@@ -1191,6 +1215,7 @@ module.exports = function createDevicesRouter({
                     res.json({
                         ok: true,
                         merged: result.merged,
+                        deviceId: id,
                         message: `Merged ${result.merged} device(s)`,
                     });
                 } else {

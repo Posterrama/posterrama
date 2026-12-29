@@ -11588,7 +11588,7 @@
         "/api/devices/{id}/merge": {
             "post": {
                 "summary": "Merge source devices into target device",
-                "description": "Merge one or more source devices into a target device, combining their properties, settings, and state",
+                "description": "Merge one or more source devices into a target device. The target keeps its name, place and settings. The device keeps the ID of the one that was in use last, so that this display stays connected; see deviceId in the answer.",
                 "tags": ["Devices"],
                 "security": [
                     {
@@ -11640,6 +11640,10 @@
                                         "merged": {
                                             "type": "integer",
                                             "description": "Number of devices merged"
+                                        },
+                                        "deviceId": {
+                                            "type": "string",
+                                            "description": "ID the device has from now on"
                                         }
                                     }
                                 },
@@ -11658,6 +11662,9 @@
                     },
                     "404": {
                         "description": "Target device not found"
+                    },
+                    "409": {
+                        "description": "More than one of the devices is connected"
                     },
                     "500": {
                         "description": "Internal server error",

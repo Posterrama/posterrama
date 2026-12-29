@@ -277,6 +277,15 @@ function isConnected(deviceId) {
 }
 
 /**
+ * Close the connection of a device that was removed. Its display then finds out at once.
+ * @param {string} deviceId - Device identifier
+ */
+function disconnectDevice(deviceId) {
+    const ws = deviceToSocket.get(deviceId);
+    if (ws) closeSocket(ws, 1008, 'Device removed');
+}
+
+/**
  * Send message to specific device
  * @param {string} deviceId - Target device identifier
  * @param {Object} message - Message object to send
@@ -743,6 +752,7 @@ function getConnectionCount() {
 module.exports = {
     init,
     isConnected,
+    disconnectDevice,
     sendToDevice,
     sendCommand,
     sendCommandAwait,

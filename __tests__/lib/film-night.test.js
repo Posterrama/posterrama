@@ -398,6 +398,23 @@ describe('what the screens show', () => {
     });
 });
 
+test('another id for a screen, after merging it with its double', async () => {
+    await plan();
+    stepAt('20:00');
+    await night.replaceScreen('hall', 'new-hall');
+    expect(night.status().settings.screens).toContain('new-hall');
+    expect(night.status().settings.screens).not.toContain('hall');
+    expect(told.map(([id]) => id)).toContain('new-hall');
+});
+
+test('coming soon has to begin before the trailer, but old numbers can stay', async () => {
+    await expect(night.change({ comingMinutes: 10 })).rejects.toThrow('has to begin earlier');
+    await expect(night.change({ comingMinutes: 5, before: false })).resolves.toBeTruthy();
+    await expect(night.change({ before: true })).resolves.toBeTruthy();
+    await expect(night.change({ comingMinutes: 5, viewer: 'ada' })).resolves.toBeTruthy();
+    await expect(night.change({ beforeMinutes: 4 })).resolves.toBeTruthy();
+});
+
 describe('storage', () => {
     describe('a restart in the middle', () => {
         const step = () => night.status().evening?.step ?? null;
