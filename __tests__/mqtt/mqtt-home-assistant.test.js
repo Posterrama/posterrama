@@ -166,6 +166,18 @@ describe('turning "Screens appear by themselves" off', () => {
     });
 });
 
+test.each([
+    ['Mozilla/5.0 (Windows NT 10.0) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge'],
+    ['Mozilla/5.0 (Windows NT 10.0) Chrome/64.0 Safari/537.36 Edge/17.17134', 'Edge'],
+    ['Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36', 'Chrome'],
+    ['Mozilla/5.0 (Macintosh) Version/17.0 Safari/605.1.15', 'Safari'],
+])('%s is %s', async (userAgent, name) => {
+    await start();
+    await bridge.onDeviceUpdate({ ...mockDevices[0], clientInfo: { userAgent } });
+    const state = JSON.parse(broker.retained.get('posterrama/device/d1/state'));
+    expect(state['device.clientType']).toBe(name);
+});
+
 describe('commands', () => {
     const decoration = style => ({ cinema: { header: { typography: { decoration: style } } } });
     const send = async (what, value) => {
