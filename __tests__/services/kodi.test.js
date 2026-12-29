@@ -103,6 +103,13 @@ test('music has the cover of its album', async () => {
 test('a file outside the library gets its title and year from its name', async () => {
     kodi.playing = { type: 'unknown', label: 'Paper.Lantern.2019.1080p.x265.mkv', title: '' };
     expect(await read()).toMatchObject({ title: 'Paper Lantern', year: 2019, posterUrl: null });
+    // Some versions say -1 instead of nothing: the next film is another one all the same
+    const keys = [];
+    for (const label of ['One.2001.mkv', 'Two.2002.mkv']) {
+        kodi.playing = { id: -1, type: 'unknown', label };
+        keys.push((await read()).ratingKey);
+    }
+    expect(new Set(keys).size).toBe(2);
     expect(titleOfFile('2048 (2016).mp4')).toEqual({ title: '2048', year: 2016 });
     expect(titleOfFile('Holiday')).toEqual({ title: 'Holiday', year: null });
 });

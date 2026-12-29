@@ -9,6 +9,8 @@ const { resolveServerBase, authHeaders, insecureAgent } = require('../routes/hel
 // These are asked every few seconds, so one that hangs is not waited for
 const TIMEOUT_MS = 5000;
 const MAX_REDIRECTS = 2;
+// Everything that a large Home Assistant knows is a few MB
+const MAX_BYTES = 30 * 1024 * 1024;
 
 const failed = (message, more) => Object.assign(new Error(message), more);
 
@@ -35,6 +37,7 @@ async function askPlayer(server, path, { body, timeoutMs = TIMEOUT_MS } = {}) {
                 },
                 body: body && JSON.stringify(body),
                 redirect: 'manual',
+                size: MAX_BYTES,
                 signal,
                 ...(url.protocol === 'https:' && base.insecure ? { agent: insecureAgent } : {}),
             });

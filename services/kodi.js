@@ -113,7 +113,7 @@ function toSession(server, item, properties) {
         : picture(server, art['tvshow.poster'], art['season.poster'], art.poster);
     const isPaused = properties.speed === 0;
     return {
-        ratingKey: `kodi-${item.type}-${item.id || crypto.createHash('sha256').update(title).digest('hex').slice(0, 24)}`,
+        ratingKey: `kodi-${item.type}-${item.id > 0 ? item.id : crypto.createHash('sha256').update(title).digest('hex').slice(0, 24)}`,
         type,
         title,
         year: Number(year) || null,
