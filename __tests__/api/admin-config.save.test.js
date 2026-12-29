@@ -106,6 +106,25 @@ test('streaming choices survive when streaming is turned off', async () => {
     });
 });
 
+test('turning only the switch of streaming off and on keeps every choice', async () => {
+    const { state, load, save } = setup({
+        streamingSources: ['streaming_netflix', 'streaming_apple'].map(category => ({
+            enabled: true,
+            category,
+            watchRegion: 'NL',
+            minRating: 6,
+        })),
+    });
+    const before = await load();
+    await save({ streamingSources: { enabled: false } });
+    expect(state.config.streamingSources.map(one => one.enabled)).toEqual([false, false]);
+    await save({ streamingSources: { enabled: true } });
+    expect((await load()).streamingSources).toEqual(before.streamingSources);
+    // A service that is switched off by name does go
+    await save({ streamingSources: { apple: false } });
+    expect(state.config.streamingSources.map(one => one.category)).toEqual(['streaming_netflix']);
+});
+
 test('rootRoute.defaultMode null removes the stored value', async () => {
     const { state, save } = setup({ rootRoute: { behavior: 'redirect', defaultMode: 'wallart' } });
     await save({ rootRoute: { behavior: 'landing', defaultMode: null } });

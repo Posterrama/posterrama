@@ -28,7 +28,8 @@ function findTmdbKey(config) {
     return (
         [config.tmdbSource?.apiKey, config.tmdb?.apiKey, process.env[envVar]]
             .map(key => (typeof key === 'string' ? key.trim() : ''))
-            .find(Boolean) || null
+            // The example settings have a text instead of a key
+            .find(key => key && !key.startsWith('your-')) || null
     );
 }
 

@@ -688,7 +688,7 @@ async function getPlaylistMediaWrapper({ onlyFailed = false } = {}) {
 
 /**
  * Wrapper for refreshPlaylistCache that injects dependencies.
- * @param {{reason?: 'refresh'|'settings'|'manual'|'retry'}} [options]
+ * @param {{reason?: 'refresh'|'settings'|'files'|'manual'|'retry'}} [options]
  */
 async function refreshPlaylistCache({ reason = 'refresh' } = {}) {
     return refreshPlaylistCacheCore({
@@ -1094,6 +1094,8 @@ if (require.main === module) {
                     );
                 } else {
                     await localDirectorySource.createDirectoryStructure();
+                    // Files that are put in the folder by hand show up by themselves
+                    await localDirectorySource.startFileWatcher();
                     logger.info('Local media directory structure ensured on startup', {
                         rootPath: localDirectorySource.rootPath,
                     });
@@ -1223,6 +1225,7 @@ if (!__isJestRun && require.main === module) {
             () => clearInterval(global.__posterramaSyncTicker),
             stopRefreshRetries,
             clearPlaylistRefreshInterval,
+            () => localDirectorySource?.stopFileWatcher(),
         ],
         flush: [
             () => deviceStore.flush?.(),

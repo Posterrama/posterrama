@@ -569,11 +569,13 @@ class JellyfinHttpClient extends BaseHttpClient {
      * @param {Array<string>} libraryIds
      * @param {string} field - The item field to ask for
      * @param {(item: any) => string[]} valuesOf - The values of an item
-     * @returns {Promise<Map<string, number>>} Number of titles per value
+     * @returns {Promise<Map<string, number>>} Number of titles per value. Rejects when nothing could
+     *   be read: that is not the same as nothing found
      */
     async countTitlesBy(libraryIds, field, valuesOf) {
         const pageSize = 2000;
         const counts = new Map();
+        let failure = null;
         await Promise.all(
             libraryIds.map(async libraryId => {
                 try {
@@ -603,6 +605,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         total = items.length > 0 ? Number(data.TotalRecordCount) || 0 : 0;
                     }
                 } catch (error) {
+                    failure = error;
                     this.warnThrottled(
                         `counts:${field}:${libraryId}`,
                         `Failed to count ${field} of library ${libraryId}:`,
@@ -611,6 +614,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                 }
             })
         );
+        if (failure && !counts.size) throw failure;
         return counts;
     }
 

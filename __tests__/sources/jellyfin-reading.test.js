@@ -52,6 +52,13 @@ test('counts what passes the filters and what cannot be read', async () => {
     expect(source.fetchErrors).toHaveLength(1);
 });
 
+test('titles without a poster are left out before the wanted number is taken', async () => {
+    const items = [1, 2, 3].map(id => film(id, { ImageTags: id === 1 ? {} : { Primary: 'a' } }));
+    const source = createSource(answer(items));
+    expect(titles(await source.fetchMedia(['Films'], 'movie', 1))).toEqual(['Film 2']);
+    expect(source.available.movie).toBe(2);
+});
+
 test('titles without an age rating pass a filter, unless the server says otherwise', async () => {
     const items = [film(1, { OfficialRating: 'PG' }), film(2), film(3, { OfficialRating: 'R' })];
     const keep = async server =>

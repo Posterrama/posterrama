@@ -658,11 +658,7 @@ module.exports = function createMediaRouter({
                 const wantSeries = !type || type === 'all' || type === 'series';
 
                 if (wantTmdb && results.length < limit) {
-                    const apiKey =
-                        currentConfig?.tmdb?.apiKey ||
-                        currentConfig?.tmdbSource?.apiKey ||
-                        process.env.TMDB_API_KEY ||
-                        null;
+                    const apiKey = findTmdbKey(currentConfig);
                     if (apiKey) {
                         try {
                             const wanted = Math.max(
@@ -1101,11 +1097,7 @@ module.exports = function createMediaRouter({
 
             // TMDB details
             if (key.startsWith('tmdb_movie_') || key.startsWith('tmdb_tv_')) {
-                const apiKey =
-                    currentConfig?.tmdb?.apiKey ||
-                    currentConfig?.tmdbSource?.apiKey ||
-                    process.env.TMDB_API_KEY ||
-                    null;
+                const apiKey = findTmdbKey(currentConfig);
                 if (!apiKey) return res.json({ details: null });
 
                 const isMovie = key.startsWith('tmdb_movie_');
@@ -2818,7 +2810,12 @@ module.exports = function createMediaRouter({
             }
 
             const mediaType = type === 'tv' ? 'tv' : 'movie';
-            const region = String(config.tmdbSource?.watchRegion || 'US').toUpperCase();
+            const region = String(
+                config.tmdbSource?.watchRegion ||
+                    // Saved before the country had a place of its own
+                    config.streamingSources?.find?.(one => one?.watchRegion)?.watchRegion ||
+                    'US'
+            ).toUpperCase();
             const cacheKey = `${mediaType}:${tmdbId}:${region}`;
             const cached = watchProvidersCache.get(cacheKey);
             if (cached && cached.expires > Date.now()) {

@@ -5,7 +5,12 @@ const { EventEmitter } = require('events');
 const mimeTypes = require('mime-types');
 const { detectExtension } = require('../utils/file-signature');
 const AdmZip = require('adm-zip');
+const { titleFromName } = require('../utils/file-title');
 const logger = require('../utils/logger');
+
+const PICTURES = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'];
+// The ones a browser can play
+const PLAYABLE_VIDEOS = ['mp4', 'webm', 'm4v', 'mov'];
 
 /**
  * Local Directory Source Adapter
@@ -28,15 +33,10 @@ class LocalDirectorySource {
         this.enabled = !!ld.enabled;
         this.scanInterval = ld.scanInterval ?? 300;
         this.maxFileSize = ld.maxFileSize ?? 104857600; // 100MB
-        this.supportedFormats = ld.supportedFormats || [
-            'jpg',
-            'jpeg',
-            'png',
-            'webp',
-            'gif',
-            'mp4',
-            'zip',
-        ];
+        this.supportedFormats = ld.supportedFormats || [...PICTURES, ...PLAYABLE_VIDEOS, 'zip'];
+        // Settings of an older version can have a list that knows only some of the videos
+        if (this.supportedFormats.includes('mp4'))
+            this.supportedFormats = [...new Set([...this.supportedFormats, ...PLAYABLE_VIDEOS])];
 
         // File system watcher
         this.watcher = null;
@@ -229,25 +229,17 @@ class LocalDirectorySource {
                     );
                 }
 
-                if (Array.isArray(zipFiles) && zipFiles.length) {
-                    const items = zipFiles
-                        .slice(0, count)
-                        .map(f => this.createMotionZipPosterpackMediaItem(f));
-                    this.updateMetrics();
-                    logger.debug(
-                        `LocalDirectorySource: Returned ${items.length} items for type motion (ZIP packs)`
-                    );
-                    return items;
-                }
-
-                // Backward compatibility: folder-based motion packs under motion/<Movie Name>/...
-                const packs = await this.scanMotionPosterpacks();
-                const items = packs
-                    .slice(0, count)
-                    .map(p => this.createMotionPosterpackMediaItem(p));
+                // Folder-based motion packs under motion/<Movie Name>/... only count without ZIP packs
+                const packs = zipFiles.length
+                    ? zipFiles.map(f => this.createMotionZipPosterpackMediaItem(f))
+                    : (await this.scanMotionPosterpacks()).map(p =>
+                          this.createMotionPosterpackMediaItem(p)
+                      );
+                const videos = await this.scanLooseVideos();
+                const items = [...packs, ...videos].slice(0, count);
                 this.updateMetrics();
                 logger.debug(
-                    `LocalDirectorySource: Returned ${items.length} items for type motion (folder packs fallback)`
+                    `LocalDirectorySource: Returned ${items.length} items for type motion (${packs.length} packs, ${videos.length} videos)`
                 );
                 return items;
             }
@@ -260,7 +252,10 @@ class LocalDirectorySource {
             }
 
             // Scan directory for native files (images/videos)
-            const files = await this.scanDirectory(targetDirectory);
+            const files = (await this.scanDirectory(targetDirectory)).filter(
+                // A video is no poster: those belong in the motion folder
+                ({ extension }) => !PLAYABLE_VIDEOS.includes(extension)
+            );
 
             // Augment with ZIP-based poster/background assets from complete/* without extraction
             if (type === 'poster' || type === 'background') {
@@ -309,6 +304,47 @@ class LocalDirectorySource {
     }
 
     /**
+     * Videos that lie in the motion folder as they are, without a posterpack around them. A picture
+     * with the same name beside it, or among the posters, is the still.
+     * @returns {Promise<Array>} Media items, for cinema only
+     */
+    async scanLooseVideos() {
+        const files = await this.scanDirectory(this.directories.motion);
+        const videos = files.filter(({ extension }) => PLAYABLE_VIDEOS.includes(extension));
+        if (!videos.length) return [];
+        const stills = new Map();
+        for (const file of [...files, ...(await this.scanDirectory(this.directories.posters))]) {
+            const name = path.parse(file.name).name.toLowerCase();
+            if (PICTURES.includes(file.extension) && !stills.has(name)) stills.set(name, file);
+        }
+        const address = file =>
+            `/local-media/${[file.directory, file.name].map(encodeURIComponent).join('/')}`;
+        const items = [];
+        for (const file of videos) {
+            const { title, year } = await this.loadOrCreateMetadata(file);
+            const still = stills.get(path.parse(file.name).name.toLowerCase());
+            const posterUrl = still ? address(still) : null;
+            items.push({
+                title,
+                year,
+                poster: posterUrl,
+                posterUrl,
+                motionPosterUrl: address(file),
+                isMotionPoster: true,
+                type: 'motion',
+                source: 'local',
+                sourceId: `motion-file-${file.name}`,
+                key: `motion-file-${file.name}`,
+                usage: { cinema: true, wallart: false, screensaver: false },
+                localPath: file.path,
+                directory: this.directories.motion,
+                extension: file.extension,
+            });
+        }
+        return items;
+    }
+
+    /**
      * Scan directory for supported files
      * @param {string} directoryName - Name of directory to scan
      * @returns {Promise<Array>} Array of file objects
@@ -324,7 +360,8 @@ class LocalDirectorySource {
             try {
                 const files = await fs.readdir(targetPath, { withFileTypes: true });
                 for (const file of files) {
-                    if (file.isFile()) {
+                    // Hidden files are never served, such as the '._Name.jpg' of a Mac
+                    if (file.isFile() && !file.name.startsWith('.')) {
                         const filePath = path.join(targetPath, file.name);
                         const ext = path.extname(file.name).toLowerCase().slice(1);
                         if (this.supportedFormats.includes(ext)) {
@@ -584,7 +621,7 @@ class LocalDirectorySource {
             }
 
             for (const ent of entries) {
-                if (!ent.isFile()) continue;
+                if (!ent.isFile() || ent.name.startsWith('.')) continue;
                 if (!/\.zip$/i.test(ent.name)) continue;
                 const baseName = ent.name.replace(/\.zip$/i, '');
                 if (seen.has(baseName)) continue;
@@ -698,7 +735,7 @@ class LocalDirectorySource {
                     );
                 }
                 for (const ent of entries) {
-                    if (!ent.isFile()) continue;
+                    if (!ent.isFile() || ent.name.startsWith('.')) continue;
                     if (!/\.zip$/i.test(ent.name)) continue;
                     const baseName = ent.name.replace(/\.zip$/i, '');
                     if (seen.has(baseName)) continue; // keep higher-priority one
@@ -1366,7 +1403,7 @@ class LocalDirectorySource {
 
         // Try to parse "Title (Year)" format
         const yearMatch = nameWithoutExt.match(/\((\d{4})\)/);
-        const title = nameWithoutExt.replace(/\s*\(\d{4}\)\s*$/, '').trim() || nameWithoutExt;
+        const title = titleFromName(nameWithoutExt);
         const year = yearMatch ? parseInt(yearMatch[1], 10) : null;
 
         // Generate clean name for internal use
@@ -1398,14 +1435,15 @@ class LocalDirectorySource {
     }
 
     /**
-     * Generate clean, URL-safe name
+     * Generate a clean name, which tells the titles apart
      * @param {string} originalName - Original name
      * @returns {string} Clean name
      */
     generateCleanName(originalName) {
         return originalName
             .toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '') // Remove special chars except spaces and hyphens
+            .normalize('NFC')
+            .replace(/[^\p{L}\p{N}\s-]/gu, '') // Remove special chars except spaces and hyphens
             .replace(/\s+/g, '-') // Replace spaces with hyphens
             .replace(/-+/g, '-') // Replace multiple hyphens with single
             .replace(/^-|-$/g, ''); // Remove leading/trailing hyphens
@@ -1738,14 +1776,19 @@ class LocalDirectorySource {
             // @ts-ignore - chokidar.watch() accepts string[] | string as first argument
             this.watcher = chokidar.watch(watchRoots, {
                 // @ts-ignore - ignored array accepts mixed string[] and RegExp
-                ignored: [
-                    ...watchRoots
-                        .map(watchRoot => [path.join(watchRoot, this.directories.system, '**')])
-                        .flat(),
-                    /\.poster\.json$/, // Ignore metadata files
-                ],
+                // Metadata files and everything that is hidden, such as our own .posterrama folder
+                ignored: file =>
+                    file.endsWith('.poster.json') ||
+                    watchRoots.some(
+                        root =>
+                            file.startsWith(root + path.sep) &&
+                            /(^|[\\/])\./.test(file.slice(root.length + 1))
+                    ),
+                // A large file that is still being copied counts once it is complete
+                awaitWriteFinish: { stabilityThreshold: 1500, pollInterval: 250 },
                 persistent: true,
                 ignoreInitial: true,
+                ignorePermissionErrors: true,
                 depth: 2, // Limit depth to prevent excessive watching
             });
 
@@ -1764,9 +1807,15 @@ class LocalDirectorySource {
                 this.onFileChanged(filePath);
             });
 
-            this.watcher.on('error', error => {
-                logger.error('LocalDirectorySource: File watcher error:', error);
-                this.handleError('fileWatcher', /** @type {Error} */ (error));
+            // Watching is an extra: the files themselves can still be read, so this does not count as
+            // an error of the source. Some systems allow only so many watched folders.
+            this.watcher.on('error', async error => {
+                if (!this.watcher) return;
+                logger.warn(
+                    'LocalDirectorySource: Cannot watch the folder; new files show up after reading it again',
+                    { error: /** @type {Error} */ (error)?.message }
+                );
+                await this.stopFileWatcher();
             });
 
             logger.info('LocalDirectorySource: File watcher started');
@@ -1781,8 +1830,9 @@ class LocalDirectorySource {
      */
     async stopFileWatcher() {
         if (this.watcher) {
-            await this.watcher.close();
+            const watcher = this.watcher;
             this.watcher = null;
+            await watcher.close();
             logger.info('LocalDirectorySource: File watcher stopped');
         }
     }
@@ -1834,12 +1884,8 @@ class LocalDirectorySource {
             // Remove from cache
             this.indexCache.delete(filePath);
 
-            // Remove metadata file if it exists
-            const metadataPath = this.getMetadataPath(filePath);
-            if (await fs.pathExists(metadataPath)) {
-                await fs.remove(metadataPath);
-                logger.debug(`LocalDirectorySource: Removed metadata file: ${metadataPath}`);
-            }
+            // The details beside it stay: the file may only be away for a moment, and come back
+            this.indexCache.delete(this.getMetadataPath(filePath));
             logger.info(`LocalDirectorySource: File removed: ${filePath}`);
             // Notify listeners so the server can refresh playlist/UI promptly
             try {

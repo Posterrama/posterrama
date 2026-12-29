@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const TMDBSource = require('../../sources/tmdb');
-const { tmdbRequest } = require('../../utils/tmdb-request');
+const { tmdbRequest, findTmdbKey } = require('../../utils/tmdb-request');
 
 const LONG = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJtYWRlLXVwIn0.made_up-signature';
 const address = key => `https://api.themoviedb.org/3/movie/7/videos?api_key=${key}&page=2`;
@@ -52,6 +52,19 @@ describe('the TMDB source', () => {
         expect(problems[0]).toContain('API Read Access Token');
         expect(problems[0]).toContain('IMDb');
     });
+});
+
+test('the text of the example settings is no key', () => {
+    process.env.TMDB_API_KEY = '0123abc';
+    try {
+        const settings = apiKey => ({ tmdbSource: { apiKey } });
+        expect(findTmdbKey(settings('your-api-key-here'))).toBe('0123abc');
+        expect(findTmdbKey(settings('of-my-own'))).toBe('of-my-own');
+        delete process.env.TMDB_API_KEY;
+        expect(findTmdbKey(settings('your-api-key-here'))).toBeNull();
+    } finally {
+        delete process.env.TMDB_API_KEY;
+    }
 });
 
 test('nothing asks TMDB without it', () => {

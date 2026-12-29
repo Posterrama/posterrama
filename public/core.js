@@ -189,14 +189,25 @@
     // A few widths only, so that the caches of the server and the browser stay small
     const IMAGE_WIDTHS = [240, 360, 480, 720, 1080, 1440, 1920, 2560, 3840];
 
+    // The posters of TMDB have sizes of their own. The largest one can be several MB, so a poster may
+    // be enlarged a little before that one is asked for.
+    const TMDB_POSTER = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+\//;
+    const TMDB_WIDTHS = [342, 500, 780];
+    const tmdbPoster = (url, width, height = 0) => {
+        const wanted = Math.max(width, height / 1.5) * (window.devicePixelRatio || 1);
+        const step = TMDB_WIDTHS.find(w => w * (w === 780 ? 1.2 : 1) >= Math.floor(wanted));
+        return url.replace(TMDB_POSTER, `$1${step ? `w${step}` : 'original'}/`);
+    };
+
     /**
      * The address of an image that is just large enough for the place where it is shown.
-     * Only the own server can deliver other sizes; other addresses stay as they are.
+     * Only the own server and TMDB can deliver other sizes; other addresses stay as they are.
      * @param {string} url
      * @param {number} width - Width on the page in CSS pixels
      * @param {number} [height] - Height it has to cover, for anything else than a 2:3 poster
      */
     Core.sizedImage = function sizedImage(url, width, height) {
+        if (width > 0 && TMDB_POSTER.test(url || '')) return tmdbPoster(url, width, height);
         if (!/^\/image\?/.test(url || '') || !/[?&]server=/.test(url)) return url;
         if (/[?&]width=/.test(url) || !(width > 0)) return url;
         const step = IMAGE_WIDTHS.find(

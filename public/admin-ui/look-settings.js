@@ -713,6 +713,8 @@ export const TOPICS = {
                     step: 0.5,
                     def: 0,
                     show: v => (v ? `${v} of 10` : 'Every rating'),
+                    // A card shows everything an artist made, and the artists come by at random
+                    when: v => !isCards(v),
                 },
                 {
                     key: 'wallartMode.musicMode.sortMode',
@@ -726,6 +728,7 @@ export const TOPICS = {
                         ['random', 'At random'],
                     ],
                     def: 'weighted-random',
+                    when: v => !isCards(v),
                 },
                 ...[
                     ['recent', 'New albums in the mix', 20],
@@ -740,7 +743,8 @@ export const TOPICS = {
                     step: 5,
                     def,
                     show: percent,
-                    when: v => v('wallartMode.musicMode.sortMode') === 'weighted-random',
+                    when: v =>
+                        !isCards(v) && v('wallartMode.musicMode.sortMode') === 'weighted-random',
                 })),
             ],
         },

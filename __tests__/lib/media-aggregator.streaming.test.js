@@ -19,9 +19,6 @@ function answer(url) {
     if (pathname.endsWith('/genre/movie/list') || pathname.endsWith('/genre/tv/list')) {
         return { genres: [{ id: 18, name: 'Drama' }] };
     }
-    if (pathname.endsWith('/latest')) {
-        return { id: 5, title: 'Newest', genres: [{ id: 18, name: 'Drama' }], vote_average: 6 };
-    }
     if (pathname.endsWith('/watch/providers')) return { results: {} };
     const show = pathname.includes('/tv');
     return {
@@ -31,6 +28,7 @@ function answer(url) {
                 id: 5,
                 genre_ids: [18],
                 vote_average: 8,
+                poster_path: '/five.jpg',
                 ...(show
                     ? { name: 'Show five', first_air_date: '2024-01-01' }
                     : { title: 'Movie five', release_date: '2024-01-01' }),
@@ -84,6 +82,25 @@ test('streaming providers as saved by the admin panel use the TMDB key', async (
     }
 });
 
+test('a key that is only in the environment works for the posters and the services', async () => {
+    process.env.TMDB_API_KEY = 'key-of-env';
+    try {
+        const { media } = await load({
+            tmdbSource: { enabled: true, category: 'popular', apiKey: 'your-api-key-here' },
+            streamingSources: [{ enabled: true, category: 'streaming_netflix' }],
+        });
+        expect(media.map(item => item.source).sort()).toEqual([
+            'TMDB',
+            'TMDB streaming_netflix',
+            'TMDB streaming_netflix',
+        ]);
+        expect(requested.every(url => url.includes('api_key=key-of-env'))).toBe(true);
+        expect(JSON.stringify(media)).not.toContain('key-of-env');
+    } finally {
+        delete process.env.TMDB_API_KEY;
+    }
+});
+
 test('without a TMDB key streaming providers are skipped', async () => {
     const { media } = await load({
         tmdbSource: { enabled: false },
@@ -102,7 +119,7 @@ test('new releases use sort orders that TMDB knows and leave out the future', ()
     expect(source.getEndpoint('tv', 1)).toContain(`first_air_date.lte=${today}`);
 });
 
-test('the genre filter also works for the latest title', async () => {
+test('the genre filter also works for the newest titles', async () => {
     const source = new TMDBSource(
         { category: 'latest', apiKey: 'k', genreFilter: 'Drama' },
         items => items,

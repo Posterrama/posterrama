@@ -3149,22 +3149,20 @@
                                         "success": {
                                             "type": "boolean"
                                         },
-                                        "cached": {
-                                            "type": "boolean"
-                                        },
-                                        "count": {
-                                            "type": "integer"
-                                        },
-                                        "sample": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object"
-                                            }
-                                        },
-                                        "warnings": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "string"
+                                        "counts": {
+                                            "type": "object",
+                                            "description": "Titles per kind of server; 0 when there is none",
+                                            "properties": {
+                                                "plex": {
+                                                    "type": "integer",
+                                                    "nullable": true,
+                                                    "description": "null when the server did not answer in time"
+                                                },
+                                                "jellyfin": {
+                                                    "type": "integer",
+                                                    "nullable": true,
+                                                    "description": "null when the server did not answer in time"
+                                                }
                                             }
                                         }
                                     }
@@ -12361,7 +12359,7 @@
         "/api/local/scan": {
             "post": {
                 "summary": "Scan local media directories",
-                "description": "Rescan posters/backgrounds/motion folders and generate missing metadata files",
+                "description": "Rescan posters/backgrounds/motion folders and generate missing metadata files. Answers when the titles of all sources are read again",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -13559,7 +13557,7 @@
         "/api/local/motion-jobs/{jobId}/cancel": {
             "post": {
                 "summary": "Cancel a motion posterpack job",
-                "description": "Cancels a motion posterpack job that is still queued.",
+                "description": "Cancels a motion posterpack job that waits or runs. It ends with the status cancelled.",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -13582,7 +13580,7 @@
                         "description": "Job cancelled"
                     },
                     "400": {
-                        "description": "Job cannot be cancelled"
+                        "description": "The job has ended already"
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",
@@ -14093,8 +14091,8 @@
         },
         "/api/local/jobs/{jobId}/cancel": {
             "post": {
-                "summary": "Cancel a queued job",
-                "description": "Cancel a job that is currently in the queue (not yet running)",
+                "summary": "Cancel a job",
+                "description": "A job that waits is cancelled right away. A running job finishes the title it is busy with, keeps the posterpacks that are ready, and then gets the status cancelled.\n",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -14117,7 +14115,7 @@
                         "description": "Job cancelled successfully"
                     },
                     "400": {
-                        "description": "Job cannot be cancelled (not queued)"
+                        "description": "The job has ended already"
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",

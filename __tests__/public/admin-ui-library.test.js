@@ -37,7 +37,7 @@ const open = async (part, config, answers = {}, env = { PLEX_TOKEN: true }) => {
     });
     app = { go: jest.fn(), title: jest.fn(), badge() {} };
     const root = document.getElementById('main');
-    const view = await library.show(root, app, part ? [part] : []);
+    const view = await library.show(root, app, part ? part.split('/') : []);
     leave = view.leave;
     await flush();
     return view;
@@ -203,6 +203,103 @@ describe('libraries and filters that are gone', () => {
     });
 });
 
+describe('when Plex cannot be read', () => {
+    const REASON = 'Nothing answers at attic:32400. Is Plex running?';
+    const broken = { status: 400, body: { message: REASON } };
+    const gone = {
+        '/api/admin/plex-server-status': { body: { connected: false, error: REASON } },
+        '/api/admin/plex-libraries': broken,
+        '/api/admin/plex-genres-with-counts': { body: { genres: [], partial: true } },
+        '/api/admin/plex-qualities-with-counts': { body: { qualities: [], partial: true } },
+        '/api/sources/plex/ratings-with-counts': broken,
+    };
+    const page = () => document.querySelector('.side-body').textContent;
+
+    test('the reason is there once, and no list says that there is nothing', async () => {
+        await open('plex', { mediaServers: [plex()] }, gone);
+        expect(page().split(REASON)).toHaveLength(2);
+        expect(page()).not.toContain('does not answer');
+        for (const key of ['movies', 'shows', 'genres', 'ratings', 'qualities', 'music'])
+            expect(at(key).textContent).toContain('Cannot be read now');
+        expect(page()).not.toMatch(/No (genres|qualities|age ratings) found|None found/);
+    });
+
+    test('while connecting for the first time the reason is at the list', async () => {
+        await open('plex', { mediaServers: [plex({ enabled: false })] }, gone);
+        expect(at('movies').textContent).toContain(REASON);
+    });
+
+    test('a count that failed is not 0 titles', async () => {
+        const config = { mediaServers: [plex({ genreFilter: 'Drama' })] };
+        const counts = plex => ({ '/api/admin/filter-preview': { body: { counts: { plex } } } });
+        await open('plex', config, counts(12));
+        expect(notes().join()).toContain('24 titles of 965 left');
+        leave();
+        await open('plex', config, counts(null));
+        expect(notes().join()).toContain('Connected to Attic.');
+        expect(notes().join()).not.toContain('left with these choices');
+    });
+});
+
+describe('TMDB and streaming', () => {
+    const TMDB = { apiKey: 'EXISTING_TOKEN', enabled: false };
+    const genres = body => ({ '/api/admin/tmdb-genres': { body } });
+
+    test('the country is kept without a streaming service', async () => {
+        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'US' } });
+        const country = () => at('streaming.region').querySelector('[role=combobox]');
+        country().click();
+        await flush();
+        [...document.querySelectorAll('[role=option]')]
+            .find(one => one.textContent === 'Netherlands')
+            .click();
+        await save();
+        expect(saved().config.tmdbSource.watchRegion).toBe('NL');
+        const { config } = saved();
+        leave();
+        await open('tmdb', { ...config, streamingSources: { region: 'US' } });
+        expect(country().textContent).toBe('Netherlands');
+    });
+
+    test('a country from before stays', async () => {
+        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'DE' } });
+        expect(at('streaming.region').querySelector('[role=combobox]').textContent).toBe('Germany');
+    });
+
+    test('genres do not ask for a key that is there', async () => {
+        await open('tmdb', { tmdbSource: TMDB }, genres({ genres: [] }), {});
+        expect(at('genres').textContent).toContain('Cannot be read now. Try the key above.');
+        expect(at('genres').textContent).not.toContain('Save a key first');
+        leave();
+        await open('tmdb', {}, genres({ genres: [] }), {});
+        expect(at('genres').textContent).toContain('Save a key first');
+    });
+});
+
+test('all titles: a series of TMDB is a series', async () => {
+    const made = more => ({ title: 'Paper', source: 'TMDB', ...more });
+    await open('titles', {}, { '/get-media': { body: [made(), made({ mediaType: 'tv' })] } });
+    const chips = [...document.querySelectorAll('.chips .chip')].map(one => one.textContent);
+    expect(chips).toEqual(expect.arrayContaining(['Films1', 'Series1']));
+});
+
+test('the day of a coming title is in the language of the page', async () => {
+    const coming = { type: 'movie', source: 'radarr', comingSoon: true, releaseDate: '2027-01-04' };
+    const system = Date.prototype.toLocaleDateString;
+    // A Dutch computer
+    Date.prototype.toLocaleDateString = function (locale, options) {
+        return system.call(this, locale || 'nl-NL', options);
+    };
+    try {
+        await open('titles', {}, { '/get-media': { body: [{ title: 'Tin Kites', ...coming }] } });
+        document.querySelector('[data-tip="Tin Kites"]').click();
+        await flush();
+        expect(dialogs()[0].textContent).toContain('4 January 2027');
+    } finally {
+        Date.prototype.toLocaleDateString = system;
+    }
+});
+
 test('titles without an age rating: asked once a rating is chosen, and saved', async () => {
     await open(
         'plex',
@@ -275,6 +372,17 @@ describe('how many at a time', () => {
                 ],
             }).text
         ).toBe('There are now 420 titles: 325 of 925 films and 95 series.');
+    });
+
+    test.each([
+        [23, 'There are now 23 titles: 16 films, 5 series and 2 from elsewhere.'],
+        [21, 'There are now 21 titles: 16 films and 5 series.'],
+        [12, 'There are now 12 titles.'],
+    ])('%s titles add up', (itemCount, text) => {
+        const libraryCounts = [
+            { movies: { available: 16, used: 16 }, shows: { available: 5, used: 5 } },
+        ];
+        expect(reading.outcome({ itemCount, libraryCounts }).text).toBe(text);
     });
 });
 
@@ -365,6 +473,91 @@ describe('the switches in the list', () => {
         expect(dialogs()).toHaveLength(0);
         expect(saved()).toBeUndefined();
         expect(at('yearFilter').querySelector('input').value).toBe('1999');
+    });
+});
+
+describe('your own files', () => {
+    const show = () =>
+        open(
+            'local',
+            { localDirectory: { enabled: true } },
+            {
+                '/api/local/browse': {
+                    body: {
+                        directories: [
+                            { name: 'jellyfin-emby-export', itemCount: 2, sizeBytes: 2048 },
+                            { name: 'posters', itemCount: 0, sizeBytes: 0 },
+                        ],
+                        files: [],
+                    },
+                },
+                '/api/local/search': {
+                    body: [{ type: 'directory', name: 'posters', path: 'posters' }],
+                },
+            }
+        );
+
+    test('have plain names for the folders, also the one of Jellyfin', async () => {
+        await show();
+        const text = document.querySelector('.files').textContent;
+        expect(text).toContain('Made from Jellyfin2 files. ');
+        expect(text).toContain('PostersEmpty');
+        expect(text).not.toContain('export');
+        expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(true);
+    });
+
+    test('a folder that is found says nothing about files that are not counted', async () => {
+        await show();
+        const search = document.querySelector('[aria-label="Search files"]');
+        search.value = 'post';
+        search.dispatchEvent(new window.Event('input', { bubbles: true }));
+        await new Promise(done => setTimeout(done, 300));
+        await flush();
+        expect(document.querySelector('.files').textContent).toBe('Posters');
+        expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(false);
+    });
+
+    test('a job that is stopping says so, and what was ready by then', async () => {
+        const job = {
+            id: 'one',
+            type: 'posterpack-generation',
+            sourceType: 'plex',
+            status: 'running',
+            created: '2026-01-02',
+            totalItems: 9,
+            processedItems: 4,
+        };
+        let now = job;
+        await open(
+            'local/make',
+            { localDirectory: { enabled: true } },
+            {
+                '/api/local/jobs/one/cancel': () => {
+                    now = { ...job, cancelRequested: true };
+                    return { success: true };
+                },
+                '/api/local/jobs': () => ({ jobs: [now] }),
+            }
+        );
+        const line = () => document.querySelector('.job').textContent;
+        expect(line()).toContain('4 of 9');
+        await press('Stop');
+        expect(line()).toContain('Stopping');
+        expect(find('Stop')).toBeUndefined();
+        now = { ...job, status: 'cancelled', results: { totalGenerated: 4, totalFailed: 0 } };
+        await new Promise(done => setTimeout(done, 1600));
+        await flush();
+        expect(line()).toContain('Stopped, 4 posterpacks ready');
+    });
+
+    test('only the videos that a browser can play are taken', async () => {
+        await show();
+        const picker = document.querySelector('.drop input');
+        expect(picker.accept).not.toContain('mkv');
+        Object.defineProperty(picker, 'files', { value: [{ name: 'Loop.mkv' }] });
+        picker.dispatchEvent(new window.Event('change'));
+        await flush();
+        expect(messages().join()).toContain('1 file skipped: not a picture, video (mp4, webm)');
     });
 });
 

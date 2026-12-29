@@ -2582,8 +2582,12 @@
                 },
                 "apiKey": {
                     "type": "string",
-                    "default": "your-api-key-here",
+                    "default": "",
                     "description": "TMDB API key"
+                },
+                "watchRegion": {
+                    "type": "string",
+                    "description": "Country for \"Where to watch\" in cinema and for the streaming services, such as US or NL."
                 },
                 "genreFilter": {
                     "type": "string",

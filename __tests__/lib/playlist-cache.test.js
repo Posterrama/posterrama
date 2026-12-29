@@ -231,4 +231,23 @@ describe('playlist cache', () => {
             ['settings', true],
         ]);
     });
+
+    test('files that are added while the library is being read are read as well', async () => {
+        const slow = deferred();
+        let files = ['one'];
+        let reads = 0;
+        const read = async () => {
+            const found = files.map(id => ({ id }));
+            if (++reads === 1) await slow.promise;
+            return found;
+        };
+        const first = refresh(read);
+        await Promise.resolve();
+        files = ['one', 'two'];
+        const added = cache.refreshPlaylistCache({ reason: 'files' });
+        slow.resolve();
+        await Promise.all([first, added]);
+        expect(cache.getPlaylistCache().cache).toHaveLength(2);
+        expect(reads).toBe(2);
+    });
 });
