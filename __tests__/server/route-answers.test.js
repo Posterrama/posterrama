@@ -316,8 +316,10 @@ describe('what the admin asks', () => {
 
 test('the trailer that Plex has with a film passes through, in parts, without the token', async () => {
     const titles = await (await visit('/get-media')).json();
-    const [film, other] = titles.filter(one => one.key?.startsWith('plex-'));
-    const [withTrailer, without] = film.trailerUrl ? [film, other] : [other, film];
+    // The films come in any order
+    const films = titles.filter(one => one.key?.startsWith('plex-'));
+    const withTrailer = films.find(one => one.trailerUrl);
+    const without = films.find(one => !one.trailerUrl);
     expect(titles.filter(one => /^\/trailer\?/.test(one.trailerUrl))).toHaveLength(1);
     expect(withTrailer.trailerUrl).toBe(`/trailer?key=${encodeURIComponent(withTrailer.key)}`);
     expect(JSON.stringify(titles)).not.toContain('made-up-plex-token');
