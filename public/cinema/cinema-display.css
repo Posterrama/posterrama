@@ -1397,6 +1397,7 @@ body.cinema-poster-framed #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: var(--cinema-frame-width) solid var(--cinema-frame-color);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
@@ -1426,6 +1427,7 @@ body.cinema-poster-polaroid #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     background-color: #fdfcf8;
     /* A border, because the poster image also covers the padding */
@@ -1447,6 +1449,7 @@ body.cinema-poster-shadowBox #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: var(--cinema-frame-width) solid var(--cinema-frame-color);
     box-shadow:
@@ -1462,6 +1465,7 @@ body.cinema-poster-neon #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 0.375) solid var(--cinema-neon-color);
     box-shadow:
@@ -1495,6 +1499,7 @@ body.cinema-poster-doubleBorder #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 0.625) solid var(--cinema-line-color);
     outline: calc(var(--cinema-frame-width) * 0.625) solid var(--cinema-line-color);
@@ -1509,6 +1514,7 @@ body.cinema-poster-ornate #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
     background-size: cover !important;
+    --poster-fit: cover;
     background-position: center !important;
     border: calc(var(--cinema-frame-width) * 1.5) solid var(--cinema-frame-color);
     box-shadow:

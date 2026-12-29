@@ -3505,8 +3505,9 @@
                             inset: 0;
                             width: 100%;
                             height: 100%;
-                            object-fit: contain;
+                            object-fit: var(--poster-fit, contain); /* As the picture under it */
                             object-position: center;
+                            border-radius: inherit;
                             z-index: 1;
                             pointer-events: none;
                             background: transparent;
