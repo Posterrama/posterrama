@@ -59,6 +59,107 @@ test.each([
     expect(left).toEqual(expected);
 });
 
+describe('a newer version of the server', () => {
+    /** A screen that asks for its settings; `reloads` counts how often it starts again */
+    function screen({ path = '/cinema', stored = {} } = {}) {
+        const env = loadCore({ stored });
+        const { win, clock, context } = env;
+        const state = { reloads: 0, version: '1.0.0', more: {}, stored, win, clock };
+        win.location = new URL(`https://example.test${path}`);
+        win.location.reload = () => state.reloads++;
+        context.fetch = async () => ({
+            ok: true,
+            json: async () => ({ version: state.version, ...state.more }),
+        });
+        // Every 15 seconds. The answer in which the page starts again never comes.
+        state.run = async minutes => {
+            for (let i = 0; i < minutes * 4 && !state.reloads; i++) {
+                env.Core.fetchConfig();
+                await new Promise(resolve => setImmediate(resolve));
+                clock.now += 15000;
+            }
+        };
+        return state;
+    }
+
+    test('starts the page again, at another moment on every screen', async () => {
+        const moments = [];
+        for (let i = 0; i < 12; i++) {
+            const one = screen();
+            await one.run(60);
+            expect(one.reloads).toBe(0);
+            one.version = '1.1.0';
+            const since = one.clock.now;
+            await one.run(6);
+            expect(one.reloads).toBe(1);
+            moments.push(one.clock.now - since);
+        }
+        expect(new Set(moments).size).toBeGreaterThan(2);
+    });
+
+    test.each([
+        ['is paused', s => (s.win.__posterramaPaused = true), s => (s.win.__posterramaPaused = 0)],
+        ['is pinned', s => (s.win.__posterramaPinned = true), s => (s.win.__posterramaPinned = 0)],
+        [
+            'is off',
+            s => (s.win.__posterramaPoweredOff = true),
+            s => (s.win.__posterramaPoweredOff = 0),
+        ],
+        [
+            'plays a film',
+            s => (s.win.cinemaDisplay = { isOccupied: () => true }),
+            s => (s.win.cinemaDisplay = { isOccupied: () => false }),
+        ],
+        [
+            'shows an own poster',
+            s => (s.win.PosterramaCore.isOwnPosterShown = () => true),
+            s => (s.win.PosterramaCore.isOwnPosterShown = () => false),
+        ],
+        [
+            'has film night',
+            s => (s.more = { filmNight: { evening: 'e1' } }),
+            // That starts the page again by itself
+            null,
+        ],
+    ])('waits while the screen %s', async (_name, begin, end) => {
+        const one = screen();
+        begin(one);
+        await one.run(1);
+        one.version = '1.1.0';
+        await one.run(120);
+        expect(one.reloads).toBe(0);
+        if (!end) return;
+        end(one);
+        await one.run(1);
+        expect(one.reloads).toBe(1);
+    });
+
+    test('happens once for each version, whatever the cache gives', async () => {
+        const stored = {};
+        for (const [version, expected] of [
+            ['1.1.0', 1],
+            ['1.1.0', 0], // The old page came back out of a cache
+            ['1.2.0', 1],
+        ]) {
+            const one = screen({ stored });
+            await one.run(1);
+            one.version = version;
+            await one.run(10);
+            expect(one.reloads).toBe(expected);
+        }
+    });
+
+    test('says nothing to the preview and to other pages', async () => {
+        for (const path of ['/cinema?preview=1', '/admin']) {
+            const one = screen({ path });
+            await one.run(1);
+            one.version = '1.1.0';
+            await one.run(10);
+            expect(one.reloads).toBe(0);
+        }
+    });
+});
+
 describe('config polling', () => {
     const config = { cinemaMode: true, cinema: { a: 1, b: 2 } };
 

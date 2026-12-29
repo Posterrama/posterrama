@@ -5502,6 +5502,8 @@
         updateConfig: handleConfigUpdate,
         getConfig: () => ({ ...cinemaConfig }),
         isPinned: () => isPinned,
+        // A film that plays, or a poster that somebody holds: no moment to load the page again
+        isOccupied: () => nowPlayingActive || (isPinned && !pinnedByConfig),
         getPinnedMediaId: () => pinnedMediaId,
         startRotation,
         stopRotation,
