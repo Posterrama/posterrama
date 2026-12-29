@@ -418,6 +418,16 @@ test('another id for a screen, after merging it with its double', async () => {
     expect(told.map(([id]) => id)).toContain('new-hall');
 });
 
+test('a text that is changed alone leaves the other texts', async () => {
+    await night.change({ texts: { before: 'Vanavond', paused: 'Pauze' } });
+    await night.change({ texts: { before: 'Straks' } });
+    expect(night.status().settings.texts).toEqual({
+        ...DEFAULTS.texts,
+        before: 'Straks',
+        paused: 'Pauze',
+    });
+});
+
 test('coming soon has to begin before the trailer, but old numbers can stay', async () => {
     await expect(night.change({ comingMinutes: 10 })).rejects.toThrow('has to begin earlier');
     await expect(night.change({ comingMinutes: 5, before: false })).resolves.toBeTruthy();

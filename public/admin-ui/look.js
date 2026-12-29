@@ -16,7 +16,7 @@ import {
     plural,
     poster,
 } from './ui.js';
-import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
+import { get, post, patch, del, loadSettings, saveSettings, changeProfile, on } from './api.js';
 import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
 import { askPlayers, playerChips } from './player-choice.js';
 import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
@@ -884,10 +884,14 @@ export async function show(root, app, path) {
         if (state.history.length) state.history.at(-1).at = 0;
         if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
-            const settings = clone(profile.settings) || {};
-            for (const key of KEYS) setPath(settings, key, clone(getPath(sent, key)));
-            await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { settings });
-            profile.settings = settings;
+            profile.settings = await changeProfile(profile.id, settings => {
+                // Only what was changed here, and the usual value for what was never stored
+                for (const key of KEYS)
+                    if (keys.includes(key) || getPath(settings, key) === undefined)
+                        setPath(settings, key, clone(getPath(sent, key)));
+            });
+            // Somebody changed something else in it meanwhile: show that too
+            missed ||= !!differing(complete(profile.settings), sent).length;
         } else {
             // On top of what the server has now, so a change made elsewhere is not undone
             const { config } = await loadSettings(true);

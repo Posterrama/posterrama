@@ -82,6 +82,24 @@ test('nothing is said while a question about leaving is open, nor when the answe
     }
 });
 
+test('a title with a percent sign can be opened', async () => {
+    await start({});
+    serve({
+        '/api/admin/config': { body: { config: {}, env: {} } },
+        '/get-media': { body: [{ title: '100% Wolf', year: 2020 }] },
+        '/': { body: {} },
+    });
+    const { go } = app;
+    app.go = jest.fn();
+    try {
+        await choose('wolf', '100% Wolf');
+        const [path] = app.go.mock.calls[0];
+        expect(decodeURIComponent(path)).toBe('library/titles/100% Wolf');
+    } finally {
+        app.go = go;
+    }
+});
+
 describe('what hides a setting', () => {
     const { allLookFields } = require('../../public/admin-ui/look-settings.js');
     const list = allLookFields().map(({ mode, topic, field }) => ({

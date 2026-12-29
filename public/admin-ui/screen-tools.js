@@ -18,7 +18,7 @@ import {
     ago,
     poster,
 } from './ui.js';
-import { get, post, patch, del, on, loadSettings } from './api.js';
+import { get, post, patch, del, on, loadSettings, changeProfile } from './api.js';
 import { select } from './fields.js';
 import { playerChips } from './player-choice.js';
 import { TURNS, TURN_HELP } from './look-settings.js';
@@ -243,12 +243,11 @@ export async function profileTimes(profile) {
         value: profile.settings?.displaySchedule,
         like: 'As all screens',
         usual: config.displaySchedule,
-        save: async value => {
-            const settings = { ...profile.settings };
-            if (value) settings.displaySchedule = value;
-            else delete settings.displaySchedule;
-            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
-        },
+        save: value =>
+            changeProfile(profile.id, settings => {
+                if (value) settings.displaySchedule = value;
+                else delete settings.displaySchedule;
+            }),
     });
 }
 
@@ -264,8 +263,7 @@ export async function profileTogether(profile) {
                 usual: config.syncEnabled,
             }),
         submit: async () => {
-            const settings = { ...profile.settings, syncEnabled: next };
-            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+            await changeProfile(profile.id, settings => (settings.syncEnabled = next));
             toast('Saved');
         },
     });

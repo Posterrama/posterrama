@@ -253,7 +253,7 @@ export async function openSearch(app) {
                         where: 'In your library',
                         glyph: 'library',
                         text: words(`${item.title} ${item.year || ''}`),
-                        path: `library/titles/${item.title.replace(/\//g, ' ')}`,
+                        path: `library/titles/${encodeURIComponent(item.title.replace(/\//g, ' '))}`,
                         value: item.year ? String(item.year) : '',
                     });
             titles = [...known.values()];

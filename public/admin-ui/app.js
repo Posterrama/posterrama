@@ -129,8 +129,18 @@ function accountMenu() {
     ];
 }
 
+/** What is after # in the address; as it is when it cannot be decoded, such as “100% Wolf” */
+function address() {
+    const text = location.hash.slice(1);
+    try {
+        return decodeURIComponent(text);
+    } catch (_) {
+        return text;
+    }
+}
+
 async function route() {
-    const hash = decodeURIComponent(location.hash.slice(1)).replace(/^\/+/, '');
+    const hash = address().replace(/^\/+/, '');
     const [first, ...rest] = hash.split('/');
     const id = PAGES.some(page => page.id === first) ? first : null;
     if (!id) {
@@ -140,8 +150,19 @@ async function route() {
         return route();
     }
     if (current?.page === id && current.view.open) {
-        await current.view.open(rest);
-        here = location.hash;
+        const { view } = current;
+        const asked = location.hash;
+        try {
+            await view.open(rest);
+            here = location.hash;
+        } catch (error) {
+            // Somebody can have gone on to another page by now
+            if (current?.view !== view || location.hash !== asked) return;
+            if (error.silent) return;
+            view.leave?.();
+            current = undefined;
+            notOpened(id, error);
+        }
         return;
     }
     const mine = ++turn;
@@ -176,22 +197,26 @@ async function route() {
     } catch (error) {
         clearTimeout(wait);
         if (mine !== turn || error.silent) return;
-        console.error(error);
-        fill(
-            main,
+        notOpened(id, error);
+    }
+}
+
+function notOpened(id, error) {
+    console.error(error);
+    fill(
+        main,
+        h(
+            'div',
+            { class: 'body' },
             h(
                 'div',
-                { class: 'body' },
-                h(
-                    'div',
-                    { class: 'empty' },
-                    h('h1', {}, `${page.label} could not be opened`),
-                    h('p', { class: 'soft' }, error.message),
-                    button('Try again', { go: true, onClick: () => route() })
-                )
+                { class: 'empty' },
+                h('h1', {}, `${PAGES.find(one => one.id === id).label} could not be opened`),
+                h('p', { class: 'soft' }, error.message),
+                button('Try again', { go: true, onClick: () => route() })
             )
-        );
-    }
+        )
+    );
 }
 
 window.addEventListener('hashchange', () => {
