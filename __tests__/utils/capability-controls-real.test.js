@@ -90,15 +90,24 @@ describe('CapabilityRegistry - Real Control Capabilities', () => {
             expect(wsHub.sendCommand).toHaveBeenCalledWith('dev1', expect.any(Object));
         });
 
-        test('playback capabilities have availableWhen checking mode', () => {
-            const cap = capabilityRegistry.get('playback.pause');
-
-            const screensaverDevice = { clientInfo: { mode: 'screensaver' }, isPoweredOn: true };
-            const cinemaDevice = { clientInfo: { mode: 'cinema' }, isPoweredOn: true };
-
-            expect(cap.availableWhen(screensaverDevice)).toBe(true);
-            expect(cap.availableWhen(cinemaDevice)).toBe(false);
-        });
+        test.each(['screensaver', 'wallart', 'cinema'])(
+            'the dashboard for Home Assistant only has entities that exist in %s',
+            mode => {
+                const id = 'ab12cd34-0000-4000-8000-000000000000';
+                const device = { id, name: 'Hall', clientInfo: { mode }, currentState: {} };
+                const exists = capabilityRegistry
+                    .getAvailableCapabilities(device)
+                    .map(cap =>
+                        `${cap.entityType}.${cap.id.replace(/\./g, '_')}_ab12cd34`.toLowerCase()
+                    );
+                const dashboard = require('../../utils/haDashboardGenerator');
+                const used = dashboard
+                    .generateDashboard([device])
+                    .match(/\b[a-z]+\.[a-z_]+_ab12cd34\b/g);
+                expect(used).toContain('button.playback_next_ab12cd34');
+                expect(used.filter(one => !exists.includes(one))).toEqual([]);
+            }
+        );
     });
 
     describe('power controls', () => {

@@ -294,9 +294,9 @@ describe('Capability Registry', () => {
 
             expect(hasReload).toBe(true);
 
-            // Playback.next requires screensaver mode, so should NOT be available in wallart
+            // A wall can be paused and moved on as well
             const hasNext = available.some(c => c.id === 'playback.next');
-            expect(hasNext).toBe(false);
+            expect(hasNext).toBe(true);
         });
 
         test('filters capabilities based on device state', () => {
@@ -307,7 +307,7 @@ describe('Capability Registry', () => {
 
             const available = capabilityRegistry.getAvailableCapabilities(deviceScreensaver);
 
-            // Pause is only available in screensaver mode
+            // Every mode can be paused
             const hasPause = available.some(c => c.id === 'playback.pause');
             expect(hasPause).toBe(true);
         });
@@ -320,9 +320,9 @@ describe('Capability Registry', () => {
 
             const available = capabilityRegistry.getAvailableCapabilities(deviceWallart);
 
-            // Pause requires screensaver mode
-            const hasPause = available.some(c => c.id === 'playback.pause');
-            expect(hasPause).toBe(false);
+            // Keeping a title on requires screensaver mode
+            const hasPin = available.some(c => c.id === 'pin.current');
+            expect(hasPin).toBe(false);
         });
 
         test('includes pin.unpin only when device is pinned', () => {

@@ -69,7 +69,7 @@ Add the code of your screen to each name.
 | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `button.playback_pause`, `button.playback_resume`, `button.playback_toggle`                                                                       | Pause and continue                                                       |
 | `button.playback_next`, `button.playback_previous`                                                                                                | Another title                                                            |
-| `button.pin_current`, `button.pin_unpin`                                                                                                          | Keep this title on; "unpin" exists while one is pinned                   |
+| `button.pin_current`, `button.pin_unpin`                                                                                                          | Keep this title on (screensaver); "unpin" exists while one is pinned     |
 | `switch.settings_showclock`                                                                                                                       | Clock                                                                    |
 | `switch.settings_showmetadata`                                                                                                                    | Title and details                                                        |
 | `switch.settings_showlogo`                                                                                                                        | Logo of the title                                                        |
@@ -244,7 +244,8 @@ script:
 ### Family evening
 
 Which titles a screen shows cannot be changed over MQTT. Choose genres and ratings in the admin panel, under
-**Library**. What does work is one title that stays on: pin it.
+**Library**. What does work is one title that stays on: pin it on a screensaver, or press
+`button.playback_pause` on a cinema screen or a wall.
 
 ```yaml
 automation:

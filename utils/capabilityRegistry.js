@@ -279,12 +279,12 @@ class CapabilityRegistry {
     registerPlaybackCapabilities() {
         const wsHub = require('./wsHub');
 
+        // The screensaver, the wall and cinema all obey these
         this.register('playback.pause', {
             name: 'Pause',
             category: 'playback',
             entityType: 'button',
             icon: 'mdi:pause',
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
                 return wsHub.sendCommand(deviceId, { type: 'playback.pause', payload: {} });
             },
@@ -295,7 +295,6 @@ class CapabilityRegistry {
             category: 'playback',
             entityType: 'button',
             icon: 'mdi:play',
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
                 return wsHub.sendCommand(deviceId, { type: 'playback.resume', payload: {} });
             },
@@ -306,7 +305,6 @@ class CapabilityRegistry {
             category: 'playback',
             entityType: 'button',
             icon: 'mdi:skip-next',
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
                 return wsHub.sendCommand(deviceId, { type: 'playback.next', payload: {} });
             },
@@ -317,7 +315,6 @@ class CapabilityRegistry {
             category: 'playback',
             entityType: 'button',
             icon: 'mdi:skip-previous',
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
                 return wsHub.sendCommand(deviceId, { type: 'playback.prev', payload: {} });
             },
@@ -328,7 +325,6 @@ class CapabilityRegistry {
             category: 'playback',
             entityType: 'button',
             icon: 'mdi:play-pause',
-            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: deviceId => {
                 return wsHub.sendCommand(deviceId, { type: 'playback.toggle', payload: {} });
             },
