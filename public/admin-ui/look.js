@@ -284,7 +284,7 @@ export async function show(root, app, path) {
         changed();
     };
     const changeAll = (set, exact) => {
-        state.history.push({ key: null, at: 0, draft: clone(state.draft) });
+        const before = clone(state.draft);
         for (const [key, value] of Object.entries(set)) {
             setPath(state.draft, key, clone(value));
             const field = !exact && FIELDS.find(one => one.field.key === key)?.field;
@@ -292,8 +292,18 @@ export async function show(root, app, path) {
             for (const to of field.copies || [])
                 setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
         }
+        // The same again is not a step
+        if (!same(before, state.draft)) state.history.push({ key: null, at: 0, draft: before });
         changed();
         draw();
+    };
+    /** Another mode takes two settings, and is one step */
+    const setMode = mode => {
+        if (mode === modeOf(state.draft)) return false;
+        state.history.push({ key: 'mode', at: 0, draft: clone(state.draft) });
+        setPath(state.draft, 'cinemaMode', mode === 'cinema');
+        setPath(state.draft, 'wallartMode.enabled', mode === 'wallart');
+        return true;
     };
     const back = () => {
         // What was typed wrong was never a step
@@ -630,9 +640,7 @@ export async function show(root, app, path) {
                     MODES.map(([id, label]) => [id, label]),
                     mode,
                     next => {
-                        state.history.push({ key: 'mode', at: 0, draft: clone(state.draft) });
-                        setPath(state.draft, 'cinemaMode', next === 'cinema');
-                        setPath(state.draft, 'wallartMode.enabled', next === 'wallart');
+                        if (!setMode(next)) return;
                         changed();
                         draw();
                         panel.querySelector('.seg [aria-pressed=true]').focus();
@@ -958,9 +966,7 @@ export async function show(root, app, path) {
     });
     /** A search result can be in another mode: #look/<topic>/<mode> */
     const toMode = mode => {
-        if (!MODES.some(one => one[0] === mode) || mode === modeOf(state.draft)) return;
-        change('cinemaMode', mode === 'cinema');
-        change('wallartMode.enabled', mode === 'wallart');
+        if (MODES.some(one => one[0] === mode) && setMode(mode)) changed();
     };
     return {
         shown() {
