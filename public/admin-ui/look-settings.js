@@ -170,6 +170,8 @@ const zone = stored =>
 
 const seconds = v => (v >= 120 && v % 60 === 0 ? `${v / 60} minutes` : `${v} seconds`);
 const percent = v => `${v}%`;
+// One that was added by hand can be without a name
+const namesOf = players => players.map(one => one.name || one.id).join(', ');
 const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
 const isWall = v => !v('wallartMode.musicMode.enabled');
@@ -1552,7 +1554,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.enabled',
                     label: 'Show what is playing',
-                    help: 'As long as something plays on your media server',
+                    help: 'As long as something is playing',
                     type: 'switch',
                     def: false,
                 },
@@ -1562,10 +1564,8 @@ export const TOPICS = {
                     help: 'For example only the one in the film room. Choose nothing to count them all',
                     type: 'players',
                     def: [],
-                    words: value =>
-                        value.length ? value.map(one => one.name).join(', ') : 'All players',
-                    brief: value =>
-                        value.length ? `Only ${value.map(one => one.name).join(', ')}` : '',
+                    words: value => (value.length ? namesOf(value) : 'All players'),
+                    brief: value => (value.length ? `Only ${namesOf(value)}` : ''),
                 },
                 {
                     key: 'cinema.nowPlaying.libraries',

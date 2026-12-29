@@ -91,7 +91,7 @@ export async function otherPlayers(box, { app, changed }) {
                     {
                         key: 'kodi.hostname',
                         label: 'Address',
-                        help: 'Of the computer or box where Kodi runs',
+                        help: 'Of the computer or box where Kodi runs. First turn on “Allow remote control via HTTP” in Kodi, under Settings, Services, Control.',
                         type: 'text',
                         placeholder: '192.168.1.20',
                         trim: true,
@@ -109,7 +109,7 @@ export async function otherPlayers(box, { app, changed }) {
                     {
                         key: 'kodi.username',
                         label: 'User name',
-                        help: 'In Kodi under Settings, Services, Control. Turn on “Allow remote control via HTTP” there first.',
+                        help: 'With the password, as they are there in Kodi',
                         type: 'text',
                         trim: true,
                         maxlength: 200,
