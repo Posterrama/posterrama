@@ -4795,7 +4795,10 @@
             if (priority === 'random') {
                 // Stay with the session on screen instead of picking again on every poll
                 const current = list.find(s => sessionIdOf(s) === lastSessionId);
-                return current || list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
+                if (current) return current;
+                // They draw lots: the highest one is shown, so every one has the same chance
+                const lots = crypto.getRandomValues(new Uint32Array(list.length));
+                return list[lots.indexOf(Math.max(...lots))];
             }
             return list[0];
         }
