@@ -176,6 +176,81 @@ describe('Install Script Integration Tests', () => {
         });
     });
 
+    describe('PM2 that the PATH of the user does not have', () => {
+        /** Run setup_service with stubs, and a temporary folder in place of /usr/local/bin */
+        const runService = async ({ root, works }) => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const service = content
+                .slice(
+                    content.indexOf('# Function to setup PM2 service'),
+                    content.indexOf('# Function to display final information')
+                )
+                .replaceAll('/usr/local/bin', `${testDir}/local`);
+            const stub = async (folder, name, body) => {
+                await fs.mkdir(path.join(testDir, folder), { recursive: true });
+                await fs.writeFile(path.join(testDir, folder, name), `#!/bin/bash\n${body}\n`, {
+                    mode: 0o755,
+                });
+            };
+            await stub(
+                'local',
+                'pm2',
+                `if [ "$1" = --version ]; then
+                    [ "\${WHO:-root}" = root ] || ${works} || exit 1
+                    echo 6.0.13
+                    exit
+                fi
+                echo "\${WHO:-root}: pm2 $*" >> "${testDir}/calls"`
+            );
+            // The user gets a PATH without PM2
+            await stub('user', 'which', 'exit 1');
+            await stub('bin', 'which', `echo "${testDir}/local/$1"`);
+            await stub(
+                'bin',
+                'su',
+                `export WHO="$2" PATH="${testDir}/user:/usr/bin:/bin"; /bin/bash -c "$4"`
+            );
+            await stub('bin', 'systemctl', `echo "systemctl $*" >> "${testDir}/calls"`);
+            const script = path.join(testDir, 'service.sh');
+            await fs.writeFile(
+                script,
+                `set -e
+                for name in status success warning error; do eval "print_$name() { echo \\"\\$1\\"; }"; done
+                PATH="${testDir}/bin:${testDir}/local:/usr/bin:/bin"
+                POSTERRAMA_USER=posterrama POSTERRAMA_DIR="${testDir}" SUDO="" ROOT_INSTALL=${root}
+                ${service}
+                setup_service\n`
+            );
+            const result = spawnSync('bash', [script], { encoding: 'utf8' });
+            const calls = await fs.readFile(path.join(testDir, 'calls'), 'utf8').catch(() => '');
+            return { status: result.status, output: result.stdout + result.stderr, calls };
+        };
+
+        test.each([true, false])('runs as the user by its full path (root: %s)', async root => {
+            const { status, output, calls } = await runService({ root, works: true });
+            expect(output).toMatch(/PM2 accessible via direct path/);
+            expect(calls).toMatch(/^posterrama: pm2 start ecosystem\.config\.js$/m);
+            expect(calls).toMatch(/^posterrama: pm2 save$/m);
+            expect(calls).toMatch(/^systemctl enable pm2-posterrama$/m);
+            expect(calls).not.toMatch(/^root: pm2 start eco/m);
+            expect(status).toBe(0);
+        });
+
+        test('runs as root when the user cannot start it at all', async () => {
+            const { status, calls } = await runService({ root: true, works: false });
+            expect(calls).toMatch(/^root: pm2 start ecosystem\.config\.js$/m);
+            expect(calls).not.toMatch(/^posterrama:/m);
+            expect(status).toBe(0);
+        });
+
+        test('no direct test compares a version number', async () => {
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            const tests = content.split('\n').filter(line => line.includes("'DIRECT_ACCESS_OK'"));
+            expect(tests).toHaveLength(6);
+            for (const line of tests) expect(line).toContain('--version >/dev/null 2>&1 &&');
+        });
+    });
+
     describe('Configuration Management', () => {
         test('script handles config backup properly', async () => {
             const content = await fs.readFile(installScriptPath, 'utf8');

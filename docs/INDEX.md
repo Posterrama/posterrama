@@ -7,10 +7,23 @@ This folder contains Posterrama’s developer documentation.
 - **Testing & quality:** `TESTING.md`
 - **Scripts overview:** `SCRIPTS-OVERVIEW.md`
 - **Deployment:** `DEPLOYMENT-GUIDE.md`
-- **Production readiness checklist:** `API-PRODUCTION-READINESS.md`
 - **OpenAPI workflow:** `OPENAPI-WORKFLOW.md`
-- **Architecture diagrams:** `ARCHITECTURE-DIAGRAMS.md`
+- **Running it in production:** `PRODUCTION-BUILD.md`
 - **Adding a new media source:** `ADDING-A-SOURCE.md`
+
+## Where is what
+
+- `server.js` starts, connects and stops the parts
+- `routes/`: the pages and the API. Most files export a function that gets what it needs, such as the settings and the logger
+- `sources/`: one adapter for each place titles come from. `services/` asks Plex and Jellyfin / Emby what is playing
+- `lib/`: the work itself, such as collecting titles, devices, film night and MQTT
+- `utils/`: shared tools, such as the log, the cache, stored files and the WebSocket connection with the screens
+- `middleware/`: what happens around a request, such as logging in, limits and errors
+- `config/`: reading, checking and repairing the settings
+- `public/`: everything a browser gets
+
+Posterrama keeps what it knows in the memory of one process and in files next to it. Run one process
+for each installation.
 
 ## Frontend
 
@@ -19,7 +32,6 @@ This folder contains Posterrama’s developer documentation.
 ## Reference
 
 - **Performance baseline:** `PERFORMANCE-BASELINE.md`
-- **Dependency graph:** `DEPENDENCY-GRAPH.md`
 - **OpenAPI snapshot:** `openapi-latest.json`
 - **Vendor API specs:** `api-specs/`
 

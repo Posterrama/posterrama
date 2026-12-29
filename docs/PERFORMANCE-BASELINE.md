@@ -1,8 +1,5 @@
 # Performance Baseline
 
-**Version:** 3.0.0
-**Last Updated:** 2025-12-14
-
 This document defines how to capture and track performance baselines for Posterrama.
 
 Posterrama serves frontend assets directly from `public/` (no `dist/` build pipeline).
@@ -52,7 +49,7 @@ When you capture new results, update this document with:
 
 ### 3) Static asset size snapshot
 
-Because there is no bundling/minification step in v3.0.0, tracking the largest raw assets is useful.
+Because there is no bundling/minification step, tracking the largest raw assets is useful.
 
 ```bash
 npm run perf:largest-files

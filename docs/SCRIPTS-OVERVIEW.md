@@ -1,584 +1,75 @@
-# Scripts Overview - Posterrama
+# Scripts overview
 
-Complete guide to all scripts in the `scripts/` directory, what they do, and how they're used.
+What is in `scripts/`, and how to start it. Run everything from the project folder.
 
----
+## Before a release
 
-## Quick Reference
-
-**Total Scripts:** 28 top-level scripts + 9 validation scripts (plus libraries under `scripts/lib/`)
-
-### By Category
-
-| Category                 | Purpose                                 |
-| ------------------------ | --------------------------------------- |
-| **Testing & Validation** | Test execution, API validation, health  |
-| **Configuration**        | Config validation and verification      |
-| **Maintenance**          | MQTT, device management, runtime tasks  |
-| **Build & Deploy**       | Production deployment, icons, secrets   |
-| **Documentation**        | OpenAPI, coverage tables, release notes |
-| **Quality**              | Security audit, git hooks               |
-
----
-
-## Master Script (The Main Entry Point)
-
-### `master-test.sh` ⭐ **PRIMARY RELEASE READINESS CHECK**
-
-**Purpose:** Complete 9-phase pre-release validation with real credentials
-**npm command:** `npm run release:ready`
-**Used by:** Release process, pre-deployment validation
-**Calls these scripts:**
-
-- `scripts/validation/validate-admin-defaults.js`
-- `scripts/validation/test-media-connectivity.js`
-- `scripts/validation/verify-api-docs.js`
-
-**What it does:**
-
-- Phase 0: Environment setup (Node, npm, credentials)
-- Phase 1: Code quality (ESLint, Prettier, hygiene)
-- Phase 2: Configuration validation
-- Phase 3: Dependencies & security
-- Phase 4: Unit & API tests
-- Phase 5: Integration tests (with real Plex/Jellyfin / Emby/TMDB)
-- Phase 6: Regression tests
-- Phase 7: Performance & health
-- Phase 8: Documentation & API
-- Phase 9: File system & cleanup
-
-**Exit codes:**
-
-- `0` = Ready for release
-- `1` = Blocked or failed
-
----
-
-## All Scripts (Alphabetical)
-
-### Testing & Validation (12 scripts)
-
-#### `check-tests-clean.js`
-
-**Purpose:** Detects focused/skipped tests (.only, .skip, xit, test.todo)
-**npm command:** Part of `npm run test:hygiene`
-**Standalone:** Yes
-**Used by:** `test:hygiene` script, quality pipeline
-**Exit:** 1 if any focused/skipped tests found
-
-#### `check-versions.js`
-
-**Purpose:** Every place that names the current version or the oldest supported Node.js has to agree with `package.json`
-**npm command:** `npm run version:check`; `npm run version:set -- 4.7.0` changes the version everywhere, `npm run version:set` writes what is in `package.json`
-**Standalone:** Yes
-**Used by:** CI and `npm test`
-**Exit:** 1 if a place differs, or no longer names it
-
-#### `cleanup-test-artifacts.sh`
-
-**Purpose:** Removes test-generated files (devices.broadcast._.json, etc.)
-**npm command:** `npm run test:cleanup`
-**Standalone:** Yes
-**Used by:** Manual cleanup, test workflows
-**Removes:** `devices.broadcast._.json`, `_.groups.test.json`, `devices.test._.json`
-
-#### `health-check.sh`
-
-**Purpose:** Full system health check (dependencies, config, docs, deployment readiness)
-**npm command:** `npm run health`
-**Standalone:** Yes
-**Used by:** Manual health checks, CI workflows
-**Checks:** 20+ health indicators
-
-#### `health-check-quick.sh`
-
-**Purpose:** Quick health check (essential checks only)
-**npm command:** `npm run health:quick`
-**Standalone:** Yes
-**Used by:** Fast pre-commit checks
-**Checks:** ~10 essential indicators
-
-#### `test-memory.js`
-
-**Purpose:** Automated memory profiling with Puppeteer
-**npm command:** `npm run perf:memory`
-**Standalone:** Yes
-**Used by:** Performance testing
-**Profiles:** Admin, Screensaver, Wallart, Cinema pages
-
-#### `measure-tiered-cache.js`
-
-**Purpose:** Test script to compare cache performance with/without tiering
-**npm command:** None
-**Standalone:** Yes
-**Used by:** Performance testing
-**Simulates:** Hot/warm/cold data patterns
-
-#### `validate-runtime.js`
-
-**Purpose:** Validates runtime environment (Node version, memory, etc.)
-**Command:** `node scripts/validate-runtime.js`
-**Standalone:** Yes
-**Used by:** Startup checks, CI workflows
-
-#### `validation/api-contract-tests.js`
-
-**Purpose:** Validates API endpoints return expected structures on live server
-**npm command:** `npm run test:contract:live`
-**Standalone:** Yes
-**Used by:** Live environment testing
-**Env:** `TEST_URL` (default: http://localhost:4000)
-
-#### `validation/performance-monitor.js`
-
-**Purpose:** Performance regression detection with baseline comparison
-**npm command:** `npm run test:performance`
-**Standalone:** Yes
-**Used by:** Continuous performance monitoring
-**Baseline file:** `__tests__/regression/performance-baseline.json`
-
-#### `validation/smoke-test-live.sh`
-
-**Purpose:** Quick 30-second smoke test on live server
-**npm command:** `npm run test:smoke:live [URL]`
-**Standalone:** Yes
-**Used by:** Post-deployment verification
-**Tests:** Connectivity, API endpoints, static assets, display modes
-
-#### `validation/test-media-connectivity.js`
-
-**Purpose:** Tests connectivity to Plex/Jellyfin / Emby/TMDB sources
-**npm command:** None (called by `master-test.sh`)
-**Standalone:** Yes
-**Used by:** `master-test.sh` (Phase 5)
-**Requires:** Real credentials in `private/test-credentials.json`
-
-#### `validation/verify-api-docs.js`
-
-**Purpose:** Verifies API documentation completeness
-**npm command:** None (called by `master-test.sh`)
-**Standalone:** Yes
-**Used by:** `master-test.sh` (Phase 8)
-**Checks:** Missing routes, undocumented endpoints
-
----
-
-### Configuration (3 scripts)
-
-#### `validate-config.js`
-
-**Purpose:** Validates `config.json` against `config.schema.json`
-**npm command:** `npm run config:validate`
-**Standalone:** Yes
-**Used by:** Quality pipeline, startup validation
-**Validator:** Ajv (JSON Schema)
-
-#### `validate-config-example.js`
-
-**Purpose:** Validates `config.example.json` against schema
-**npm command:** `npm run config:validate:example`
-**Standalone:** Yes
-**Used by:** Quality pipeline, PR checks
-**Ensures:** Example config stays in sync with schema
-
-#### `validation/validate-admin-defaults.js`
-
-**Purpose:** Validates admin defaults for new installations
-**npm command:** None (called by `master-test.sh`)
-**Standalone:** Yes
-**Used by:** `master-test.sh` (Phase 2)
-**Checks:** Default admin username, password hash format
-
----
-
-### Maintenance (4 scripts)
-
-#### `manual-update.sh`
-
-**Purpose:** Manual update script for troubleshooting or failed auto-updates
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `sudo bash scripts/manual-update.sh [version]`
-**Features:** Backups config, preserves data, updates code
-
-#### `mqtt-cleanup-entities.js`
-
-**Purpose:** Removes old/orphaned MQTT entities from Home Assistant
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `node scripts/mqtt-cleanup-entities.js`
-**What it does:** Publishes empty payloads to discovery topics, forces republish
-
-#### `mqtt-republish-discovery.js`
-
-**Purpose:** Force republish MQTT discovery for all devices
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `node scripts/mqtt-republish-discovery.js`
-**What it does:** Updates object_id format, refreshes entity configs
-
-#### `reset-admin-password.js`
-
-**Purpose:** Reset admin password from command line
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `node scripts/reset-admin-password.js <new_password>`
-**Used by:** Emergency access recovery
-
-#### `restart-with-env.sh`
-
-**Purpose:** Restart PM2 with fresh environment variables
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `./scripts/restart-with-env.sh`
-**What it does:** `pm2 delete posterrama && pm2 start ecosystem.config.js`
-
----
-
-### Build & Deploy (4 scripts)
-
-#### `deploy-production.sh`
-
-**Purpose:** Restart PM2 using `ecosystem.config.js` (loads `.env`)
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `./scripts/deploy-production.sh`
-**Steps:**
-
-1. Stop PM2 process (if running)
-2. Delete old PM2 process
-3. Start fresh with `ecosystem.config.js`
-4. Save PM2 configuration
-
-#### `generate-icons.js`
-
-**Purpose:** Generate the app icons, favicon, logo and website icons from `public/icons/posterrama-icon.svg`
-**npm command:** `npm run icons:generate`
-**Standalone:** Yes
-**Used by:** Icon generation workflow
-**Sizes:** 16, 32, 72, 96, 128, 144, 152, 192, 384, 512
-**Requires:** Sharp
-
-#### `generate-secrets.js`
-
-**Purpose:** Generate cryptographically strong secrets for .env
-**npm command:** None
-**Standalone:** Yes
-**Usage:** `node scripts/generate-secrets.js [--hex|--base64|--session|--all]`
-**Examples:**
-
-- `--session` - 64-char hex for SESSION_SECRET
-- `--hex 48` - Custom length hex
-- `--base64 32` - Base64 from 32 bytes
-
----
-
-### Documentation (3 scripts)
-
-#### `export-openapi.js`
-
-**Purpose:** Export OpenAPI spec to `docs/openapi-latest.json`
-**npm command:** `npm run openapi:export`, `npm run openapi:sync`
-**Standalone:** Yes
-**Used by:** Documentation workflow, quality pipeline
-**Source:** `swagger.js`
-
-#### `generate-coverage-table.js`
-
-**Purpose:** Generate per-file coverage table in `coverage/COVERAGE.md`
-**npm command:** `npm run coverage:table`
-**Standalone:** Yes
-**Used by:** Git pre-push hook, manual updates
-**Called by:** `setup-git-hooks.sh` (pre-push hook)
-**Requires:** `coverage/coverage-final.json`, `coverage/lcov.info`
-
-#### `generate-release-summary.js`
-
-**Purpose:** Generate/refresh `private/release-check-summary.md`
-**npm command:** `npm run release:summary`
-**Standalone:** Yes
-**Used by:** Release workflow
-**Data sources:** jest-results.json, coverage-final.json, package.json
-
----
-
-### Quality (2 scripts)
-
-#### `security-audit-filtered.sh`
-
-**Purpose:** Security audit with accepted risks filtered
-**npm command:** `npm run deps:security-audit`, `npm run deps:security-daily`
-**Standalone:** Yes
-**Used by:** Quality pipeline, CI workflows
-**Accepted risks:** Plex API dependencies (breaking changes if updated)
-
-#### `setup-git-hooks.sh`
-
-**Purpose:** Install Git pre-push hook (update badges/coverage)
-**npm command:** `npm run hooks:setup`
-**Standalone:** Yes
-**Used by:** Development setup
-**What it does:** Creates `.git/hooks/pre-push` that calls:
-
-- `update-badges.js`
-- `generate-coverage-table.js`
-
----
-
-### OpenAPI & Validation (3 scripts)
-
-#### `validate-openapi.js`
-
-**Purpose:** Validate OpenAPI spec against OpenAPI 3.0 standards
-**npm command:** `npm run openapi:validate`
-**Standalone:** Yes
-**Used by:** Quality pipeline
-**Checks:** Valid structure, examples, security schemes, no duplicate IDs
-
-#### `verify-swagger-docs.js`
-
-**Purpose:** Verify Swagger docs completeness (CLI wrapper)
-**npm command:** Part of `npm run test:hygiene`
-**Standalone:** Yes
-**Used by:** Quality pipeline
-**Delegates to:** `scripts/lib/swaggerVerifier.js`
-**Checks:** Missing routes, orphaned spec paths
-
-#### `lib/swaggerVerifier.js`
-
-**Purpose:** Core Swagger verification logic
-**npm command:** None (library)
-**Standalone:** No (library)
-**Used by:** `verify-swagger-docs.js`
-**Returns:** `{ missing: [], orphaned: [] }`
-
----
-
-### Dependencies (2 scripts)
-
-#### `deps-unused.js`
-
-**Purpose:** Detect unused dependencies with allowlist
-**npm command:** `npm run deps:unused`
-**Standalone:** Yes
-**Used by:** Quality pipeline
-**Tool:** depcheck wrapper
-**Allowlist:** `audit-ci` (shell-only), `@jellyfin/sdk` (optional)
-
-#### `update-badges.js`
-
-**Purpose:** Update README badges (version; optionally coverage if present)
-**npm command:** `npm run badges:update`
-**Standalone:** Yes
-**Used by:** Git pre-push hook, manual updates
-**Called by:** `setup-git-hooks.sh` (pre-push hook)
-**Updates:**
-
-- Version badge (from package.json)
-
-**Notes:** Coverage badge updates are skipped unless a coverage badge is present in README.
-
----
-
-### Additional Validation Scripts (4 scripts in `validation/`)
-
-#### `validation/validate-api-responses.js`
-
-**Purpose:** Validate API response structures
-**npm command:** None
-**Standalone:** Yes
-**Usage:** Manual validation testing
-
-#### `validation/validate-config-schema.js`
-
-**Purpose:** Validate config schema structure
-**npm command:** None
-**Standalone:** Yes
-**Usage:** Schema validation testing
-
-#### `validation/validate-example-configs.js`
-
-**Purpose:** Validate all example configs
-**npm command:** None
-**Standalone:** Yes
-**Usage:** Example config verification
-
----
-
-## Script Dependencies (What Calls What)
-
-### `master-test.sh` (calls 3 scripts)
-
-```
-master-test.sh
-├── scripts/validation/validate-admin-defaults.js
-├── scripts/validation/test-media-connectivity.js
-└── scripts/validation/verify-api-docs.js
-```
-
-### `setup-git-hooks.sh` (installs hook that calls 2 scripts)
-
-```
-setup-git-hooks.sh
-└── .git/hooks/pre-push (created)
- ├── update-badges.js
- └── generate-coverage-table.js
-```
-
-### `verify-swagger-docs.js` (wrapper for library)
-
-```
-verify-swagger-docs.js
-└── scripts/lib/swaggerVerifier.js
-```
-
----
-
-## Standalone vs. Called Scripts
-
-### Standalone Scripts (24 scripts)
-
-Can be run independently, have clear purposes:
-
-**Testing:**
-
-- check-tests-clean.js
-- cleanup-test-artifacts.sh
-- health-check.sh
-- health-check-quick.sh
-- test-memory.js
-- validation/api-contract-tests.js
-- validation/performance-monitor.js
-- validation/smoke-test-live.sh
-- validation/test-media-connectivity.js
-- validation/verify-api-docs.js
-
-**Configuration:**
-
-- validate-config.js
-- validate-config-example.js
-- validation/validate-admin-defaults.js
-
-**Maintenance:**
-
-- mqtt-cleanup-entities.js
-- mqtt-republish-discovery.js
-- restart-with-env.sh
-
-**Build & Deploy:**
-
-- deploy-production.sh
-- generate-icons.js
-- generate-secrets.js
-
-**Documentation:**
-
-- export-openapi.js
-- generate-coverage-table.js
-- generate-release-summary.js
-
-**Quality:**
-
-- security-audit-filtered.sh
-- setup-git-hooks.sh
-- deps-unused.js
-- update-badges.js
-- validate-openapi.js
-- verify-swagger-docs.js
-
-### Called by Other Scripts (3 scripts)
-
-These are typically invoked by other scripts:
-
-1. **validation/validate-admin-defaults.js**
-
-- Called by: `master-test.sh` (Phase 2)
-
-2. **validation/test-media-connectivity.js**
-
-- Called by: `master-test.sh` (Phase 5)
-
-3. **validation/verify-api-docs.js**
-
-- Called by: `master-test.sh` (Phase 8)
-
-### Library Scripts (1 script)
-
-Not meant to be run directly:
-
-1. **lib/swaggerVerifier.js**
-
-- Used by: `verify-swagger-docs.js`
-
----
-
-## Most Important Scripts
-
-### For Development
-
-1. `master-test.sh` - Complete pre-release check
-2. `health-check.sh` - System health check
-3. `test-memory.js` - Memory profiling
-4. `validate-config.js` - Config validation
-
-### For CI/CD
-
-1. `master-test.sh` - Release readiness
-2. `validation/api-contract-tests.js` - Live API validation
-3. `validation/smoke-test-live.sh` - Quick deployment check
-4. `security-audit-filtered.sh` - Security check
-
-### For Maintenance
-
-1. `cleanup-test-artifacts.sh` - Test cleanup
-2. `mqtt-cleanup-entities.js` - MQTT cleanup
-3. `restart-with-env.sh` - PM2 restart with fresh env
-
-### For Production
-
-1. `deploy-production.sh` - Full deployment
-2. `validation/smoke-test-live.sh` - Post-deploy verification
-3. `restart-with-env.sh` - Quick restart
-
----
-
-## Common Workflows
-
-### Pre-Release Checklist
+`npm run release:ready` runs `master-test.sh`: code quality, settings, packages, tests, health,
+documentation and files, one after the other. It ends with 0 when nothing blocks a release, and lists
+what it found. `npm run release:ready:fast` leaves out the whole test run with
+coverage.
 
 ```bash
 npm run version:set -- 4.7.0 # The new version, everywhere it is named
-npm run release:ready # Master test (all 9 phases)
-# Review output for blockers/failures/warnings
-# Fix any issues
-npm run release:patch # Release and push (needs the maintainer's private/release-push.sh)
+npm run release:ready
+npm run release:patch        # Needs the maintainer's private/release-push.sh
 ```
 
-### Quick Development Check
+## Checks
 
-```bash
-npm run lint # Code quality
-npm test # Unit tests
-npm run health:quick # Quick health check
-```
+| Script                       | Command                            | What it does                                                                                                       |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `master-test.sh`             | `npm run release:ready`            | Everything before a release, see above                                                                             |
+| `health-check.sh`            | `npm run health`                   | Tools, settings, code quality, all tests and the security check. Asks no running server                            |
+| `health-check-quick.sh`      | `npm run health:quick`             | Only the tools, the settings and ESLint                                                                            |
+| `check-tests-clean.js`       | `npm run test:hygiene`             | Finds tests that are skipped, or that keep the others from running                                                 |
+| `verify-swagger-docs.js`     | `npm run test:hygiene`             | Every route is in the API documentation, and the other way round. The work is in `lib/swaggerVerifier.js`          |
+| `check-versions.js`          | `npm run version:check`            | Every place that names the version or the oldest Node.js agrees with `package.json`. `version:set` writes them     |
+| `validate-config.js`         | `npm run config:validate`          | `config.json` fits `config.schema.json`                                                                            |
+| `validate-config-example.js` | `npm run config:validate:example`  | The same for `config.example.json`                                                                                 |
+| `validate-openapi.js`        | `npm run openapi:validate`         | `docs/openapi-latest.json` is a valid OpenAPI 3.0 document                                                         |
+| `validate-runtime.js`        | `node scripts/validate-runtime.js` | The logger, the cache, the errors and the Plex helpers load and work                                               |
+| `deps-unused.js`             | `npm run deps:unused`              | Finds packages that nothing uses                                                                                   |
+| `security-audit-filtered.sh` | `npm run deps:security-audit`      | Fails on packages with a high or critical vulnerability, and when it could not check. Needs a network and `jq`     |
+| `endurance.js`               | `npm run test:endurance`           | A server with made-up titles, screens and faults, for a minute or for days. Reports with `lib/endurance-report.js` |
 
-### After Deployment
+## Checks of a running server
 
-```bash
-npm run test:smoke:live https://your-domain.com # 30-second check
-TEST_URL=https://your-domain.com npm run test:contract:live # API validation
-TEST_URL=https://your-domain.com npm run test:performance # Performance check
-```
+Set `TEST_URL` when it is not `http://localhost:4000`.
 
-### Maintenance Tasks
+| Script                              | Command                            | What it does                                                                       |
+| ----------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `validation/api-contract-tests.js`  | `npm run test:contract:live`       | The endpoints answer in the expected form                                          |
+| `validation/performance-monitor.js` | `npm run test:performance`         | Compares the speed with the baseline. `test:performance:baseline` writes a new one |
+| `validation/smoke-test-live.sh`     | `npm run test:smoke:live -- <url>` | A quick look after an update                                                       |
+| `test-memory.js`                    | `npm run perf:memory`              | Memory of the admin and the displays in a browser, always on `localhost:4000`      |
 
-```bash
-npm run test:cleanup # Remove test artifacts
-node scripts/mqtt-cleanup-entities.js # Remove old/orphaned HA MQTT entities
-node scripts/mqtt-republish-discovery.js # Force republish MQTT discovery
-```
+## Looking after an installation
 
----
+| Script                        | Command                                               | What it does                                                                         |
+| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `manual-update.sh`            | `sudo bash scripts/manual-update.sh [version]`        | Updates by hand when updating from the admin does not work. Keeps settings and media |
+| `reset-admin-password.js`     | `node scripts/reset-admin-password.js [new password]` | A new admin password. Without one it makes one up                                    |
+| `generate-secrets.js`         | `node scripts/generate-secrets.js --session`          | A random secret for `.env`. Also `--hex`, `--base64` and `--all`                     |
+| `deploy-production.sh`        | `./scripts/deploy-production.sh`                      | Starts Posterrama again in PM2 and saves the PM2 list                                |
+| `restart-with-env.sh`         | `./scripts/restart-with-env.sh`                       | Starts Posterrama again in PM2 so that it reads `.env` again                         |
+| `mqtt-republish-discovery.js` | `node scripts/mqtt-republish-discovery.js`            | Offers all screens to Home Assistant again                                           |
+| `mqtt-cleanup-entities.js`    | `node scripts/mqtt-cleanup-entities.js [--dry-run]`   | Removes old entities from Home Assistant. The options are at the top of the file     |
 
-**Last updated:** December 15, 2025
-**Version:** 3.0.0
+## Making files
+
+| Script                        | Command                               | What it does                                                   |
+| ----------------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| `export-openapi.js`           | `npm run openapi:sync`                | Writes `docs/openapi-latest.json`, see `OPENAPI-WORKFLOW.md`   |
+| `generate-icons.js`           | `npm run icons:generate`              | All icons and logos, from `public/icons/posterrama-icon.svg`   |
+| `build-demo.js`               | `node scripts/build-demo.js [folder]` | The online demo, with the made-up library from `scripts/demo/` |
+| `generate-coverage-table.js`  | `npm run coverage:table`              | `coverage/COVERAGE.md`, after `npm run test:coverage`          |
+| `generate-release-summary.js` | `npm run release:summary`             | `private/release-check-summary.md`, from the last test results |
+| `cleanup-test-artifacts.sh`   | `npm run test:cleanup`                | Removes files that tests left behind                           |
+
+## Experiments
+
+| Script                        | Command                                    | What it does                                                      |
+| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
+| `measure-tiered-cache.js`     | `node scripts/measure-tiered-cache.js`     | Compares the cache with and without its tiers                     |
+| `poc-generate-motion-pack.js` | `node scripts/poc-generate-motion-pack.js` | A posterpack with a moving poster. Needs the development packages |

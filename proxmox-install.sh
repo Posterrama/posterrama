@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 🚀 Posterrama LXC Installer for Proxmox
-# License: MIT
+# License: GPL-3.0-or-later
 # Author: Mark Frelink
 
 set -e
@@ -10,7 +10,8 @@ APP="Posterrama"
 # ===== Functies =====
 msg() { echo -e "\e[1;34m$1\e[0m"; }
 error() { echo -e "\e[1;31m$1\e[0m"; exit 1; }
-prompt() { read -rp "$1" input; echo "${input}"; }
+# Stops the script when there is nobody to answer, instead of asking for ever
+prompt() { read -rp "$1" input || return 1; echo "${input}"; }
 
 # ===== Detect next available CTID =====
 # Asks the whole cluster: IDs are shared with virtual machines and other nodes
@@ -75,42 +76,72 @@ done
 bridge=$(prompt "Bridge [vmbr0]: ")
 bridge=${bridge:-vmbr0}
 
-ipv4=$(prompt "IPv4 [dhcp]: ")
-ipv4=${ipv4:-dhcp}
-
-ssh_access="yes"
-msg "🔑 Root SSH access will be enabled automatically."
-
-# ===== List available storages =====
-msg "\n📦 Available storages:"
-mapfile -t storages < <(pvesm status | awk 'NR>1 {print $1}')
-mapfile -t types < <(pvesm status | awk 'NR>1 {print $2}')
-mapfile -t frees < <(pvesm status | awk 'NR>1 {print $6}')
-
-for i in "${!storages[@]}"; do
-    printf "%d.) %s (%s) Free: %sMB\n" "$((i+1))" "${storages[$i]}" "${types[$i]}" "${frees[$i]}"
-done
-
-# Storage selecties (fooproof)
+# A fixed address needs its network size (/24) and a gateway, or the container has no internet
+is_ipv4() {
+    local part parts
+    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    IFS=. read -ra parts <<< "$1"
+    for part in "${parts[@]}"; do (( 10#$part <= 255 )) || return 1; done
+}
 while true; do
-    read -rp "Select storage for template (number): " tmpl_storage_num
-    if ! [[ "$tmpl_storage_num" =~ ^[0-9]+$ ]] || (( tmpl_storage_num < 1 || tmpl_storage_num > ${#storages[@]} )); then
-        echo "⚠️ Invalid selection. Try again."
-        continue
+    ipv4=$(prompt "IPv4, dhcp or an address like 192.168.1.50/24 [dhcp]: ")
+    ipv4=${ipv4:-dhcp}
+    [[ "$ipv4" == "dhcp" ]] && break
+    prefix=${ipv4##*/}
+    if [[ "$ipv4" == */* ]] && is_ipv4 "${ipv4%/*}" && [[ "$prefix" =~ ^[0-9]{1,2}$ ]] \
+        && (( 10#$prefix >= 1 && 10#$prefix <= 32 )); then
+        break
     fi
-    tmpl_storage="${storages[$((tmpl_storage_num-1))]}"
-    break
+    echo "⚠️ Please enter dhcp, or an address with its network size, like 192.168.1.50/24."
 done
+net0="name=eth0,bridge=$bridge,ip=$ipv4"
+if [[ "$ipv4" != "dhcp" ]]; then
+    while true; do
+        gateway=$(prompt "Gateway, usually the address of your router: ")
+        is_ipv4 "$gateway" && break
+        echo "⚠️ Please enter an address like 192.168.1.1."
+    done
+    net0+=",gw=$gateway"
+fi
 
-while true; do
-    read -rp "Select storage for container rootfs (number): " rootfs_storage_num
-    if ! [[ "$rootfs_storage_num" =~ ^[0-9]+$ ]] || (( rootfs_storage_num < 1 || rootfs_storage_num > ${#storages[@]} )); then
-        echo "⚠️ Invalid selection. Try again."
-        continue
-    fi
-    rootfs_storage="${storages[$((rootfs_storage_num-1))]}"
-    break
+ssh_keys=()
+for key in "$HOME/.ssh/id_ed25519.pub" "$HOME/.ssh/id_rsa.pub"; do
+    [[ ! -f "$key" ]] || ssh_keys+=("$key")
 done
+if [[ ${#ssh_keys[@]} -gt 0 ]]; then
+    msg "🔑 This host gets root access to the container over SSH, with: ${ssh_keys[*]}"
+else
+    msg "🔑 This host has no SSH key, so use the root password on the console of the container."
+fi
+
+# ===== Choose storages =====
+# Only list storages that can hold this kind of content. Leaves the choice in $storage
+choose_storage() {
+    local content="$1" purpose="$2" label="$3" name type status free number
+    local names=()
+    msg "\n📦 Storages for the $purpose:"
+    while read -r name type status _ _ free _; do
+        [[ "$status" == "active" ]] || continue
+        names+=("$name")
+        # pvesm counts in KiB
+        printf "%d.) %s (%s) Free: %s GB\n" "${#names[@]}" "$name" "$type" "$(( free / 1048576 ))"
+    done < <(pvesm status --content "$content" | tail -n +2)
+    if [[ ${#names[@]} -eq 0 ]]; then
+        error "No active storage can hold the $purpose. In Proxmox, open Datacenter > Storage and add '$label' to the content of a storage."
+    fi
+    while true; do
+        read -rp "Select storage for the $purpose (number): " number
+        if [[ "$number" =~ ^[0-9]+$ ]] && (( 10#$number >= 1 && 10#$number <= ${#names[@]} )); then
+            storage="${names[$((10#$number-1))]}"
+            return
+        fi
+        echo "⚠️ Invalid selection. Try again."
+    done
+}
+choose_storage vztmpl "container template" "Container template"
+tmpl_storage="$storage"
+choose_storage rootdir "disk of the container" "Container"
+rootfs_storage="$storage"
 
 # ===== Select latest Debian 13 template =====
 msg "\n🔍 Selecting latest Debian 13 template from $tmpl_storage..."
@@ -141,9 +172,10 @@ pct create "$next_ctid" "$tmpl" \
     --hostname "$hostname" \
     --cores "$cpu_cores" \
     --memory "$ram_size" \
-    --net0 name=eth0,bridge="$bridge",ip="$ipv4" \
+    --net0 "$net0" \
     --rootfs "$rootfs_storage":"$disk_size" \
-    --features nesting=1
+    --features nesting=1 \
+    --onboot 1
 
 # ===== Start container =====
 pct start "$next_ctid"
@@ -168,11 +200,11 @@ msg "✅ Container $next_ctid is up and running."
 # Through standard input: a password on the command line shows up in the process list
 printf 'root:%s\n' "$rootpw1" | pct exec "$next_ctid" -- chpasswd
 
-# ===== Enable SSH access =====
-pct exec "$next_ctid" -- bash -c "mkdir -p /root/.ssh && chmod 700 /root/.ssh"
-if [[ -f "$HOME/.ssh/id_rsa.pub" ]]; then
-    pct push "$next_ctid" "$HOME/.ssh/id_rsa.pub" /root/.ssh/authorized_keys
-    pct exec "$next_ctid" -- chmod 600 /root/.ssh/authorized_keys
+# ===== Give this host access over SSH =====
+if [[ ${#ssh_keys[@]} -gt 0 ]]; then
+    # awk also ends the last line of a file that forgot to
+    awk 1 "${ssh_keys[@]}" | pct exec "$next_ctid" -- bash -c \
+        "mkdir -p /root/.ssh && chmod 700 /root/.ssh && cat > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys"
     msg "🔑 SSH key added to container root"
 fi
 

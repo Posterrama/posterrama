@@ -98,18 +98,17 @@ if run_check "Test files exist" "find __tests__ -name '*.test.js' | head -1" tru
     else
         echo -e "    ${RED}❌ Tests FAIL${NC}"
         echo "    Run 'npm test' to see details"
-        return 1
+        exit 1
     fi
 fi
 echo ""
 
 echo -e "${BLUE}🔒 Security${NC}"
-run_check_with_output "Security audit (filtered, excluding accepted risks)" "npm run deps:security-audit"
+run_check_with_output "Security audit" "npm run deps:security-audit"
 echo ""
 
 echo -e "${BLUE}🔧 Git Configuration${NC}"
-run_check "Git repository" "test -d .git" true
-run_check "Pre-commit hook" "test -f .git/hooks/pre-commit" true
+run_check "Git repository" "git rev-parse --git-dir" true
 run_check "GitHub workflows" "test -f .github/workflows/ci.yml" true
 echo ""
 

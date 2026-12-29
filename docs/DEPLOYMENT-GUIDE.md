@@ -384,11 +384,11 @@ lines `* soft core 0` and `* hard core 0` from `/etc/security/limits.conf` and
 
 ### Server Serves Wrong Directory
 
-**Check current mode:**
+**Check which folder is served:**
 
 ```bash
-pm2 logs posterrama --lines 5 | grep "Static files"
-# Should show:
+pm2 logs posterrama --lines 1000 --nostream | grep "Static files"
+# Written at every start. Should show:
 # [Server] Static files served from: /var/www/posterrama/public
 ```
 
@@ -421,16 +421,9 @@ pm2 start ecosystem.config.js
 
 **Solutions:**
 
-1. Check you're in development mode:
+1. Clear browser cache (Ctrl+Shift+R)
 
-```bash
-pm2 logs posterrama --lines 5 | grep NODE_ENV
-# Should show: NODE_ENV=development
-```
-
-2. Clear browser cache (Ctrl+Shift+R)
-
-3. Check file was saved:
+2. Check file was saved:
 
 ```bash
 ls -lh public/admin.html
@@ -443,7 +436,7 @@ ls -lh public/admin.html
 
 | Task                  | Command                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
-| Check current mode    | `pm2 logs posterrama \| grep "Static files"`                                                    |
+| Check current mode    | `pm2 env 0 \| grep NODE_ENV`                                                                    |
 | Switch to development | Edit `.env` → `NODE_ENV=development` → `pm2 delete posterrama && pm2 start ecosystem.config.js` |
 | Switch to production  | Edit `.env` → `NODE_ENV=production` → `pm2 delete posterrama && pm2 start ecosystem.config.js`  |
 | Deploy to production  | `./scripts/deploy-production.sh`                                                                |

@@ -761,11 +761,11 @@ install_posterrama() {
         
         if [[ "$ROOT_INSTALL" == true && -z "$SUDO" ]]; then
             # Running as root, test direct path access
-            NPM_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/npm --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            NPM_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/npm --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         elif [[ -n "$SUDO" ]]; then
-            NPM_DIRECT_TEST=$($SUDO -u $POSTERRAMA_USER bash -c "/usr/local/bin/npm --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            NPM_DIRECT_TEST=$($SUDO -u $POSTERRAMA_USER bash -c "/usr/local/bin/npm --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         else
-            NPM_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/npm --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            NPM_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/npm --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         fi
         
         if [[ "$NPM_DIRECT_TEST" == "DIRECT_ACCESS_OK" ]]; then
@@ -949,11 +949,11 @@ setup_service() {
         print_warning "PM2 not found via which, testing direct path access..."
         
         if [[ "$ROOT_INSTALL" == true && -z "$SUDO" ]]; then
-            PM2_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/pm2 --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            PM2_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/pm2 --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         elif [[ -n "$SUDO" ]]; then
-            PM2_DIRECT_TEST=$($SUDO -u $POSTERRAMA_USER bash -c "/usr/local/bin/pm2 --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            PM2_DIRECT_TEST=$($SUDO -u $POSTERRAMA_USER bash -c "/usr/local/bin/pm2 --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         else
-            PM2_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/pm2 --version 2>/dev/null && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
+            PM2_DIRECT_TEST=$(su - $POSTERRAMA_USER -c "/usr/local/bin/pm2 --version >/dev/null 2>&1 && echo 'DIRECT_ACCESS_OK' || echo 'DIRECT_ACCESS_FAILED'")
         fi
         
         if [[ "$PM2_DIRECT_TEST" != "DIRECT_ACCESS_OK" ]]; then
@@ -1071,7 +1071,7 @@ show_completion_info() {
     echo -e "${YELLOW}📋 Next Steps:${NC}"
     echo "1. Open the admin panel in your browser"
     echo "2. Complete the initial setup wizard"
-    echo "3. Connect your Plex server"
+    echo "3. Connect your media server"
     echo "4. Configure your display settings"
     echo ""
     echo -e "${YELLOW}🔧 Management Commands:${NC}"

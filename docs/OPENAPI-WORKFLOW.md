@@ -102,10 +102,5 @@ Checks for:
 
 - **Always edit `swagger.js`**, never `openapi-latest.json` directly
 - Run `openapi:sync` after changes to keep files in sync
-- The pre-push hook ensures main branch stays synchronized
+- Commit `docs/openapi-latest.json` together with the change itself; nothing does that for you
 - Use `npm run quality:all` before releases to validate everything
-
----
-
-**Last updated:** December 14, 2025
-**Version:** 3.0.0
