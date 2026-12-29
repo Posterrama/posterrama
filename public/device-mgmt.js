@@ -552,6 +552,8 @@
                 pinMediaId: pinned === false ? '' : pinMediaId,
                 poweredOff,
                 offUntil,
+                // For "always another poster on every screen"
+                apart: window.PosterramaCore?.apart?.status() ?? null,
                 // Optional media context (used by admin device list for tiny preview)
                 title: curr && curr.title,
                 year: curr && curr.year,
@@ -597,6 +599,7 @@
                 body: JSON.stringify(payload),
             });
             if (!res.ok) {
+                window.PosterramaCore?.apart?.lost();
                 // If the server says unauthorized or not found, our device was likely deleted.
                 if (res.status === 401 || res.status === 404) {
                     // Mark this hardware ID as deleted to prevent auto-recovery
@@ -627,6 +630,7 @@
                 return;
             }
             const data = await res.json();
+            window.PosterramaCore?.apart?.heard(data.otherScreens);
 
             // Track successful heartbeat time for smart cooldown in screensaver
             if (typeof window !== 'undefined') {
@@ -660,6 +664,7 @@
             }
         } catch (_) {
             // silent; will retry on next tick
+            window.PosterramaCore?.apart?.lost();
         }
     }
 
@@ -1907,6 +1912,8 @@
                         } catch (_) {
                             /* ignore sync handler errors */
                         }
+                    } else if (msg.kind === 'other-screens') {
+                        window.PosterramaCore?.apart?.heard(msg.payload);
                     } else if (msg.kind === 'media-updated') {
                         // The server has a new playlist, e.g. after other libraries were chosen
                         window.PosterramaCore?.refreshMediaSoon?.();
@@ -2025,6 +2032,7 @@
                 if (state.ws && state.ws !== ws) return; // Already replaced by a newer one
                 state.ws = null;
                 stopPingPongCheck(); // Stop health checks
+                window.PosterramaCore?.apart?.lost();
 
                 window.debugLog &&
                     window.debugLog('DEVICE_MGMT_WS_CLOSE', {

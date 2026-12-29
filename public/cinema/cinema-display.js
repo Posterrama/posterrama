@@ -3181,7 +3181,21 @@
 
         // Always fetch media queue for fallback scenarios
         // Even when Now Playing is enabled, we need the queue for when sessions end
-        const queuePromise = ensureMediaQueue();
+        const apart = window.PosterramaCore?.apart;
+        apart?.join({
+            stays: () =>
+                isPinned ||
+                !!window.__posterramaPinned ||
+                nowPlayingActive ||
+                !!window.__posterramaPaused ||
+                !(cinemaConfig.rotationIntervalMinutes > 0),
+            every: () => (cinemaConfig.rotationIntervalMinutes || 0) * 60000,
+            next: () => {
+                showNextPoster();
+                startRotation();
+            },
+        });
+        const queuePromise = Promise.all([ensureMediaQueue(), apart?.ready()]);
 
         // Pinned poster (Cinema only) overrides both rotation and Now Playing
         const pinnedKey = cinemaConfig.pinnedMediaKey;
@@ -3232,6 +3246,7 @@
         const timeSinceLastUpdate = now - lastUpdateTime;
         updateCounter++;
         const updateId = updateCounter;
+        window.PosterramaCore?.apart?.claim(media);
 
         // Get call source from stack trace
         const stackLines = new Error().stack?.split('\n') || [];
@@ -3293,6 +3308,7 @@
                 setTimeout(() => stepPoster(), 1000);
             } else if (!shown) {
                 skippedPosters = 0;
+                window.PosterramaCore?.apart?.claim(currentMedia); // That one stays
             }
         }
     }
@@ -4496,6 +4512,10 @@
         createTrailerOverlay(mapMediaToCinemaFormat(media));
     }
 
+    // The place of this title, or of the nearest one that no other screen shows
+    const notElsewhere = (index, step) =>
+        window.PosterramaCore?.apart?.pick(mediaQueue, index, step) ?? index;
+
     function showNextPoster() {
         try {
             if (pinnedByConfig) {
@@ -4528,6 +4548,7 @@
             } else {
                 currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
             }
+            currentMediaIndex = notElsewhere(currentMediaIndex, 1);
             const nextMedia = mediaQueue[currentMediaIndex];
             stepPoster = showNextPoster;
 
@@ -4570,6 +4591,7 @@
             // The title before an own poster is still the current one
             const back = window.PosterramaCore?.isOwnPosterShown?.() ? 0 : 1;
             currentMediaIndex = (currentMediaIndex - back + mediaQueue.length) % mediaQueue.length;
+            currentMediaIndex = notElsewhere(currentMediaIndex, -1);
             const prevMedia = mediaQueue[currentMediaIndex];
             stepPoster = showPreviousPoster;
 
