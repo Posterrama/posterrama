@@ -174,6 +174,55 @@ describe('image sizes', () => {
         expect(tile.dataset.posterId).toBe('f77');
     });
 
+    test.each([
+        ['film', '.film-poster-grid img', { layoutVariant: 'filmCards' }],
+        [
+            'artist',
+            '.artist-album-grid img',
+            { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+        ],
+    ])('a poster on %s cards fades out before it changes', async (_name, selector, mode) => {
+        withCore({
+            media: films(40, { type: 'music', genres: ['Drama'], artist: 'Artist' }),
+            wallartMode: { ...mode, layoutSettings: { filmCards: { groupBy: 'genre' } } },
+        });
+        start();
+        const img = win.document.querySelector(selector);
+        const before = img.src;
+        // An animation that has ended still wins from the opacity below
+        expect(img.style.animation).toContain('forwards');
+        while (img.style.opacity !== '0' || img.style.animation.includes('forwards')) {
+            expect(img.src).toBe(before);
+            expect(now++).toBeLessThan(300);
+            await loadFor(100);
+        }
+        expect(img.src).toBe(before);
+        await loadFor(1000);
+        expect(img.src).not.toBe(before);
+        expect(img.style.opacity).toBe('1');
+    });
+
+    test('film cards never show the same film twice', async () => {
+        withCore({
+            media: films(10, { genres: ['Drama'] }),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+            },
+        });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        const shown = () =>
+            [...win.document.querySelectorAll('.film-poster-grid img')].map(img => img.alt);
+        const first = shown();
+        for (let i = 0; i < 6; i++) {
+            await loadFor(5000);
+            expect(new Set(shown()).size).toBe(8);
+        }
+        expect(shown()).not.toEqual(first);
+    });
+
     test('film cards ask for small posters and still show every film once', async () => {
         const media = films(9, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
         withCore({

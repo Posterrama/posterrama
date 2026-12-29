@@ -714,6 +714,11 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     loadImage(url).then(loaded => {
                         if (!loaded) return;
                         setTimeout(() => {
+                            // Its first animation has ended, but would keep the opacity at 1
+                            img.style.transition = 'none';
+                            img.style.opacity = '1';
+                            img.style.animation = 'none';
+                            img.offsetHeight; // Force reflow
                             // Smooth fade out with scale
                             img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
                             img.style.opacity = '0';

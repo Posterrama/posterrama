@@ -1123,36 +1123,35 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 if (posterImgs.length === 0) return;
 
                 const visibleUrls = getCurrentlyVisibleIds();
-                const availableFilms = allFilms.filter(film => !visibleUrls.has(film.posterUrl));
+                const availableFilms = allFilms.filter(
+                    (film, i) =>
+                        !visibleUrls.has(film.posterUrl) &&
+                        allFilms.findIndex(other => other.posterUrl === film.posterUrl) === i
+                );
 
                 if (availableFilms.length === 0) {
                     console.log('[Film Cards] All films currently visible, skipping rotation');
                     return;
                 }
 
+                // Give random positions a new film. With only a few other films the remaining
+                // posters stay, so the same film is never shown twice.
+                const shuffle = list =>
+                    list
+                        .map(item => [Math.random(), item])
+                        .sort((a, b) => a[0] - b[0])
+                        .map(entry => entry[1]);
+                const positions = shuffle(Array.from(posterImgs.keys()));
                 const nextFilms = [];
-                const usedInRotation = new Set();
-
-                for (let i = 0; i < posterImgs.length; i++) {
-                    const stillAvailable = availableFilms.filter(
-                        film => !usedInRotation.has(film.posterUrl)
-                    );
-
-                    if (stillAvailable.length > 0) {
-                        const randomIndex = Math.floor(Math.random() * stillAvailable.length);
-                        const chosen = stillAvailable[randomIndex];
-                        nextFilms.push(chosen);
-                        usedInRotation.add(chosen.posterUrl);
-                    } else {
-                        const randomIndex = Math.floor(Math.random() * availableFilms.length);
-                        nextFilms.push(availableFilms[randomIndex]);
-                    }
-                }
+                shuffle(availableFilms)
+                    .slice(0, posterImgs.length)
+                    .forEach((film, i) => {
+                        nextFilms[positions[i]] = film;
+                    });
 
                 posterImgs.forEach((img, idx) => {
-                    if (idx >= nextFilms.length) return;
-
                     const nextFilm = nextFilms[idx];
+                    if (!nextFilm) return;
 
                     // Load the new image first, so no empty frame fades in
                     const url = tileImage(nextFilm.posterUrl) || '';
@@ -1160,6 +1159,11 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                         if (!loaded) return;
                         if (idx === 0) showBackground(nextFilm.backgroundUrl);
                         setTimeout(() => {
+                            // Its first animation has ended, but would keep the opacity at 1
+                            img.style.transition = 'none';
+                            img.style.opacity = '1';
+                            img.style.animation = 'none';
+                            img.offsetHeight; // Force reflow
                             img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
                             img.style.opacity = '0';
                             img.style.transform = 'scale(0.9)';
