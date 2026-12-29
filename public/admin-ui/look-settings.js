@@ -485,6 +485,9 @@ export const TOPICS = {
                         ['random', 'Surprise me'],
                     ],
                     def: 'director',
+                    help: 'Made from the collections in Plex. Without any you see cards by genre.',
+                    helpWhen: v =>
+                        v('wallartMode.layoutSettings.filmCards.groupBy') === 'collection',
                     when: layout('filmCards'),
                 },
                 {

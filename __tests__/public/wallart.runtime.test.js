@@ -892,6 +892,17 @@ describe('film and artist cards', () => {
     });
 });
 
+test.each([
+    ['cards by genre when no film is in a collection', {}, 'Genre 1'],
+    ['cards by collection when there are', { collections: [{ name: 'Set 1' }] }, 'Set 1'],
+])('film cards by collection: %s', (_name, more, name) => {
+    const media = films(12).map(film => ({ ...film, genres: ['Genre 1'], ...more }));
+    const layoutSettings = { filmCards: { groupBy: 'collection' } };
+    createPage({ media, wallartMode: { layoutVariant: 'filmCards', layoutSettings } });
+    start();
+    expect(win.document.querySelector('.film-card').textContent).toContain(name);
+});
+
 describe('what is on a film card', () => {
     const card = (group, groupBy) => {
         createPage();
