@@ -165,3 +165,65 @@ describe('turning "Screens appear by themselves" off', () => {
         expect(broker.end).toHaveBeenCalled();
     });
 });
+
+describe('commands', () => {
+    const decoration = style => ({ cinema: { header: { typography: { decoration: style } } } });
+    const send = async (what, value) => {
+        await bridge.handleDeviceCommand('d1', what, value);
+        return bridge.commandHistory.at(-1);
+    };
+
+    test.each([
+        ['settings_transitionInterval', 'abc'],
+        ['settings_transitionInterval', ''],
+        ['settings_transitionInterval', 'null'],
+        ['settings_transitionInterval', '4'],
+        ['settings_transitionInterval', '99999'],
+        ['settings_transitionEffect', 'bogus'],
+        ['mode_select', 'bogus'],
+        ['mode_select', '{}'],
+    ])('%s does not take "%s"', async (what, value) => {
+        await start();
+        expect(await send(what, value)).toMatchObject({
+            success: false,
+            error: expect.stringMatching(/must be/),
+        });
+        expect(deviceStore.patchDevice).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['settings_transitionInterval', '300', { transitionIntervalSeconds: 300 }],
+        ['settings_transitionInterval', '{"value": 5}', { transitionIntervalSeconds: 5 }],
+        ['settings_transitionEffect', 'fade', { transitionEffect: 'fade' }],
+        // The option none is called off in Home Assistant
+        ['settings_cinema_header_typography_decoration', 'off', decoration('none')],
+        ['settings_cinema_header_typography_decoration', 'none', decoration('none')],
+        ['settings_cinema_header_typography_decoration', 'frame', decoration('frame')],
+        // An own text does not have to be in the list
+        [
+            'settings_cinema_header_text',
+            'Our cinema',
+            { cinema: { header: { text: 'Our cinema' } } },
+        ],
+    ])('%s takes "%s"', async (what, value, saved) => {
+        await start();
+        expect(await send(what, value)).toMatchObject({ success: true });
+        expect(deviceStore.patchDevice).toHaveBeenCalledWith('d1', {
+            settingsOverride: expect.objectContaining(saved),
+        });
+    });
+
+    test('a command for a screen that is not there is not a success', async () => {
+        await start();
+        expect(await send('mgmt_reload', '{}')).toMatchObject({
+            success: false,
+            error: 'Screen is not connected',
+        });
+        expect(bridge.stats.commandsExecuted).toBe(0);
+        expect(bridge.stats.errors).toBe(0);
+
+        wsHub.sendCommand.mockReturnValueOnce(true);
+        expect(await send('mgmt_reload', '{}')).toMatchObject({ success: true });
+        expect(bridge.stats.commandsExecuted).toBe(1);
+    });
+});

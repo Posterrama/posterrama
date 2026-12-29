@@ -98,6 +98,27 @@ class MqttBridge extends EventEmitter {
     }
 
     /**
+     * Home Assistant only sends values that it was offered, other senders can send anything
+     */
+    _checkValue(device, capability, value) {
+        if (capability.entityType === 'number') {
+            const min = capability.min || 0;
+            const max = capability.max || 100;
+            const number = ['number', 'string'].includes(typeof value) ? Number(value) : NaN;
+            if (String(value).trim() === '' || !(number >= min && number <= max)) {
+                throw new Error(`${capability.name} must be a number from ${min} to ${max}`);
+            }
+        }
+        // Lists that are made on the spot (texts, users) are only suggestions
+        if (capability.entityType === 'select' && !capability.optionsGetter) {
+            const options = this._getSelectOptions(device, capability);
+            if (!options.includes(this._toHaOption(capability, value))) {
+                throw new Error(`${capability.name} must be one of: ${options.join(', ')}`);
+            }
+        }
+    }
+
+    /**
      * Initialize MQTT connection and setup
      */
     async init() {
@@ -399,8 +420,24 @@ class MqttBridge extends EventEmitter {
             }
 
             // Execute command handler
+            this._checkValue(device, capability, value);
             value = this._fromHaOption(capability, value);
-            await capability.commandHandler(deviceId, value);
+            const done = await capability.commandHandler(deviceId, value);
+
+            // Setting handlers save the value and give no answer; false means nothing was sent
+            if (done === false) {
+                this._addToCommandHistory({
+                    timestamp: new Date().toISOString(),
+                    deviceId,
+                    deviceName: device.name || deviceId,
+                    capabilityId: capabilityId,
+                    capabilityName: capability.name,
+                    payload: value,
+                    error: 'Screen is not connected',
+                    success: false,
+                });
+                return;
+            }
 
             this.stats.commandsExecuted++;
 
