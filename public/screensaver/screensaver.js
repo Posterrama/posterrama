@@ -335,6 +335,39 @@
             }
         };
 
+        // A long title gets smaller, and then shorter, so that the text does not run off the top
+        const fitTitle = () => {
+            const title = $('title');
+            const text = $('text-wrapper');
+            const box = $('info-container');
+            if (!title || !text || !box) return;
+            const tagline = $('tagline');
+            title.style.cssText = '';
+            tagline?.style.removeProperty('display');
+            const scale = parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
+            );
+            const room =
+                (box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom)) / (scale || 1);
+            const isTooHigh = () => text.offsetHeight > room;
+            if (!(room > 0) || !isTooHigh()) return;
+            const size = parseFloat(getComputedStyle(title).fontSize);
+            for (const part of [0.9, 0.8, 0.7, 0.6]) {
+                title.style.fontSize = `${size * part}px`;
+                if (!isTooHigh()) return;
+            }
+            const linesThatFit = () =>
+                Math.floor(
+                    (room - text.offsetHeight + title.offsetHeight) /
+                        parseFloat(getComputedStyle(title).lineHeight)
+                );
+            if (linesThatFit() < 2) tagline?.style.setProperty('display', 'none', 'important');
+            title.style.display = '-webkit-box';
+            title.style.webkitBoxOrient = 'vertical';
+            title.style.webkitLineClamp = Math.max(1, linesThatFit());
+            title.style.overflow = 'hidden';
+        };
+
         // Global clock update function that can be called from anywhere
         let _clockUpdateFn = null;
 
@@ -1437,6 +1470,8 @@
                     } catch (e) {
                         console.error('[Screensaver.ensureVisibility] UI scaling error:', e);
                     }
+
+                    fitTitle();
 
                     // Toggle clearlogo - respect both setting and URL availability
                     if (clearlogoEl) {
