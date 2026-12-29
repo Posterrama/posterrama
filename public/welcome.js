@@ -11,15 +11,18 @@
 
     function count(left) {
         if (!left) return location.replace(go.href);
+        var text = 'The posters start in ' + left + (left === 1 ? ' second.' : ' seconds.');
         soon.hidden = false;
-        soon.querySelector('span').textContent =
-            'The posters start in ' + left + (left === 1 ? ' second.' : ' seconds.');
+        soon.querySelector('span').textContent = text;
+        // Read aloud once, not every second
+        if (left === SECONDS) document.getElementById('told').textContent = text;
         timer = setTimeout(count, 1000, left - 1);
     }
 
     soon.querySelector('button').addEventListener('click', function () {
         clearTimeout(timer);
         soon.hidden = true;
+        document.getElementById('told').textContent = '';
         go.focus();
     });
 
