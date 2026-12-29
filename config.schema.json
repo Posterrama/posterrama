@@ -303,7 +303,7 @@
                         "smoothScroll": {
                             "type": "boolean",
                             "default": true,
-                            "description": "Enable smooth scroll interpolation for smoother motion"
+                            "description": "No longer used: the motion is always smooth. Accepted so that older configs stay valid."
                         },
                         "perspective": {
                             "type": "integer",

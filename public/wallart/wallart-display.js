@@ -2081,23 +2081,6 @@
                         // Check if this is a music item
                         const isMusicItem = item.type === 'music';
 
-                        // Check if parallaxDepth mode is enabled
-                        const wallartConfig = window.appConfig?.wallartMode || {};
-                        const animationType = wallartConfig.animationType || 'fade';
-                        const isParallaxDepth = animationType.toLowerCase() === 'parallaxdepth';
-
-                        // Assign layer for parallax depth effect
-                        const layerStyle = '';
-                        if (isParallaxDepth) {
-                            const parallaxConfig = wallartConfig.parallaxDepth || {};
-                            const layerCount = parseInt(parallaxConfig.layerCount) || 3;
-
-                            // Distribute posters across layers (0 = background, layerCount-1 = foreground)
-                            // Layers only affect animation SPEED, not visual size
-                            const layer = index % layerCount;
-                            posterItem.dataset.parallaxLayer = layer;
-                        }
-
                         posterItem.style.cssText = `
                             background: #000;
                             overflow: hidden;
@@ -2107,7 +2090,6 @@
                             height: 100%;
                             position: relative;
                             pointer-events: auto;
-                            ${layerStyle}
                             ${isMobile ? 'will-change: opacity;' : ''}
                         `;
 
@@ -2791,42 +2773,7 @@
                     }
 
                     // Apply animation based on type
-                    if (anim === 'parallaxdepth') {
-                        // Parallax depth animation with layer-based movement speed
-                        const parallaxConfig = window.appConfig?.wallartMode?.parallaxDepth || {};
-                        const speed = parseFloat(parallaxConfig.speed) || 1.0;
-                        const smoothScroll = parallaxConfig.smoothScroll !== false;
-                        const layer = parseInt(element.dataset.parallaxLayer) || 0;
-
-                        // Layers move at different speeds and distances (background slower/shorter, foreground faster/longer)
-                        const layerSpeedMultiplier = 1 + layer * 0.5 * speed;
-                        const baseDuration = smoothScroll ? 700 : 500;
-                        const duration = baseDuration / layerSpeedMultiplier;
-                        const fadeTime = `${duration}ms`;
-                        const moveDistance = 40 * layerSpeedMultiplier; // px
-
-                        // Step 1: Fade out and slide down
-                        img.style.transition = `all ${fadeTime} cubic-bezier(0.4, 0, 0.2, 1)`;
-                        img.style.opacity = '0';
-                        img.style.transform = `translateY(${moveDistance}px)`;
-
-                        // Step 2: Change image and position at top
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transition = 'none';
-                            img.style.transform = `translateY(-${moveDistance}px)`;
-                            img.style.opacity = '0';
-                            img.offsetHeight; // Force reflow
-
-                            // Step 3: Fade in and slide to center
-                            img.style.transition = `all ${fadeTime} cubic-bezier(0.4, 0, 0.2, 1)`;
-                            setTimeout(() => {
-                                img.style.opacity = '1';
-                                img.style.transform = 'translateY(0)';
-                            }, 50);
-                        }, duration);
-                    } else if (
+                    if (
                         anim === 'fade' ||
                         anim === 'staggered' ||
                         anim === 'ripple' ||
