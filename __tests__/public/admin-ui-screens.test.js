@@ -261,12 +261,12 @@ describe('settings for one screen or several', () => {
             },
         });
     let asked;
-    const openOwn = async screens => {
+    const openOwn = async (screens, users = [{ username: 'ada' }, { username: 'bo' }]) => {
         await open([]);
         const mediaServers = ['plex', 'jellyfin'].map(type => ({ type, enabled: true }));
         asked = serve({
             '/api/admin/config': { body: { config: { mediaServers }, env: {} } },
-            '/api/plex/users': { body: { users: [{ username: 'ada' }, { username: 'bo' }] } },
+            '/api/plex/users': { body: { users } },
             '/api/devices': { body: {} },
         });
         tools().own(screens);
@@ -316,6 +316,21 @@ describe('settings for one screen or several', () => {
             { priority: 'user', filterUser: 'bo' },
             { priority: 'user', filterUser: 'bo' },
         ]);
+    });
+
+    test('a name that was typed and taken away again changes nobody', async () => {
+        await openOwn([viewer('Hall', 'ada'), viewer('Attic', 'bo')], []);
+        const input = dialog().querySelector('input[placeholder="Different now"]');
+        for (const value of ['cy', '']) {
+            input.value = value;
+            input.dispatchEvent(new window.Event('input'));
+        }
+        const sent = await save();
+        expect(sent.map(one => one.settingsOverride.cinema.nowPlaying.filterUser)).toEqual([
+            'ada',
+            'bo',
+        ]);
+        expect(sent[0]).not.toHaveProperty('plexUsername');
     });
 
     test('following one person needs a person on every screen', async () => {

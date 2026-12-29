@@ -638,8 +638,9 @@ export async function own(screens) {
     const first = screens[0];
     const now = first.settingsOverride?.cinema || {};
     const several = screens.length > 1;
-    /** What they all have, or that it differs: then it stays so until somebody chooses */
-    const MIXED = 'mixed';
+    /** What they all have, or that it differs: then it stays so until somebody chooses. The space
+     *  is there because no name begins with one. */
+    const MIXED = ' mixed';
     const mixed = [[MIXED, 'Different now']];
     const shared = of => (screens.every(one => of(one) === of(first)) ? of(first) : MIXED);
     const playingOf = one => one.settingsOverride?.cinema?.nowPlaying || {};
@@ -741,7 +742,9 @@ export async function own(screens) {
                           class: 'input',
                           value: viewer === MIXED ? '' : viewer,
                           placeholder: viewer === MIXED ? 'Different now' : 'Name of the user',
-                          onInput: event => (person = event.target.value.trim()),
+                          onInput: event =>
+                              (person =
+                                  event.target.value.trim() || (viewer === MIXED ? MIXED : '')),
                       }),
                 'Shows what this person is watching. Needs “Now playing” under Look.'
             ),

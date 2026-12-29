@@ -410,7 +410,8 @@ test('another id for a screen, after merging it with its double', async () => {
 test('coming soon has to begin before the trailer, but old numbers can stay', async () => {
     await expect(night.change({ comingMinutes: 10 })).rejects.toThrow('has to begin earlier');
     await expect(night.change({ comingMinutes: 5, before: false })).resolves.toBeTruthy();
-    await expect(night.change({ before: true })).resolves.toBeTruthy();
+    await expect(night.change({ before: true })).rejects.toThrow('has to begin earlier');
+    config.filmNight.before = true; // As an earlier version stored it
     await expect(night.change({ comingMinutes: 5, viewer: 'ada' })).resolves.toBeTruthy();
     await expect(night.change({ beforeMinutes: 4 })).resolves.toBeTruthy();
 });

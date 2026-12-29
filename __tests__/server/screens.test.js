@@ -41,7 +41,8 @@ const old = makeScreen('Old hallway', {
 const hallway = makeScreen('Hallway 2', { settingsOverride: { showPoster: false } });
 const attic = makeScreen('Attic', { currentState: { mode: 'cinema' } });
 const cellar = makeScreen('Cellar');
-const all = [old, hallway, attic, cellar];
+const orphan = makeScreen('Shed', { profileId: 'long-gone' });
+const all = [old, hallway, attic, cellar, orphan];
 
 let dir, server;
 const sockets = [];
@@ -113,7 +114,7 @@ test('a live screen goes on after it was merged into its old record', async () =
     expect(display.closed).toBeNull();
 
     const screens = (await send('GET', '/api/devices')).body;
-    expect(screens.map(one => one.name).sort()).toEqual(['Attic', 'Cellar', 'Old hallway']);
+    expect(screens.map(one => one.name).sort()).toEqual(['Attic', 'Cellar', 'Old hallway', 'Shed']);
     expect(screens.find(one => one.name === 'Old hallway')).toMatchObject({
         id: hallway.stored.id,
         location: 'Hall',
@@ -185,6 +186,29 @@ test('a profile with an odd id or description is not made', async () => {
         expect([body, (await send('POST', '/api/profiles', body)).status]).toEqual([body, 400]);
 });
 
+test('a profile without an id gets one, and one that is gone does not stop other changes', async () => {
+    const made = await send('POST', '/api/profiles', { id: '', name: 'Guests' });
+    expect([made.status, made.body.id.length > 0]).toEqual([201, true]);
+    const { stored } = orphan;
+    const answer = await send('PATCH', `/api/devices/${stored.id}`, {
+        name: 'Shed 2',
+        profileId: 'long-gone',
+    });
+    expect(answer.status).toBe(200);
+});
+
+test('a name given while connecting with a code is cut as well', async () => {
+    const { body } = await send('POST', `/api/devices/${orphan.stored.id}/pairing-code`, {});
+    const answer = await fetch(`${server.url}/api/devices/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: body.code, token: body.token, name: 'y'.repeat(5000) }),
+    });
+    expect(answer.status).toBe(200);
+    const { name } = (await send('GET', `/api/devices/${orphan.stored.id}`)).body;
+    expect(name).toHaveLength(100);
+});
+
 test('a name is text, and not longer than a name can be', async () => {
     const route = `/api/devices/${cellar.stored.id}`;
     for (const body of [{ name: {} }, { name: 5 }, { location: [1] }, { name: 'x'.repeat(101) }])
@@ -228,6 +252,11 @@ test('mode.cycle goes to the next mode, and the screen stays there', async () =>
         const { cinemaMode, wallartMode } = await configOf(attic, '?nocache=1');
         expect([cinemaMode, wallartMode.enabled]).toEqual([next === 'cinema', next === 'wallart']);
     }
+    // Once more, before the display has reported its new mode
+    display.heard.length = 0;
+    await send('POST', `/api/devices/${stored.id}/command`, { type: 'mode.cycle' });
+    await until(() => display.heard.length);
+    expect(display.heard[0].payload).toEqual({ mode: 'screensaver' });
     display.socket.close();
 });
 

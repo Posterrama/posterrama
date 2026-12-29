@@ -26,7 +26,8 @@ function findInputError({ name, description, settings } = /** @type {any} */ ({}
 }
 
 /** Only for a new profile: one that an earlier version stored can still be changed and removed */
-const isUsableId = id => id == null || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
+const isUsableId = id =>
+    id == null || id === '' || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
 
 // const deepMerge = require('../utils/deep-merge'); // Reserved for future use
 

@@ -1050,7 +1050,12 @@ module.exports = function createDevicesRouter({
             const beforeProfileId = beforeDevice?.profileId ?? null;
             const beforeOverrideWasEmpty = isEmptyOverride(beforeDevice?.settingsOverride);
             const { profileId } = req.body || {};
-            if (beforeDevice && profileId && !(await profilesStore.getById(profileId))) {
+            if (
+                beforeDevice &&
+                profileId &&
+                profileId !== beforeProfileId &&
+                !(await profilesStore.getById(profileId))
+            ) {
                 return res.status(400).json({ error: 'profile_not_found' });
             }
             const updatedDevice = await deviceOps.processDeviceUpdate(
