@@ -1310,14 +1310,15 @@ module.exports = function createDevicesRouter({
             const device = await deviceStore.getById(req.params.id);
             if (!device) return res.status(404).json({ error: 'not_found' });
 
+            const command = await deviceOps.commandFor(deviceStore, device, { type, payload });
+
             // Try live first via WS; fall back to queue if offline
             const wait = String(req.query.wait || '').toLowerCase() === 'true';
 
             if (wait) {
                 try {
                     const result = await wsHub.sendCommandAwait(req.params.id, {
-                        type,
-                        payload,
+                        ...command,
                         timeoutMs: 3000,
                     });
                     return res.json({
@@ -1328,7 +1329,7 @@ module.exports = function createDevicesRouter({
                 } catch (e) {
                     const msg = String(e && e.message ? e.message : e);
                     if (msg === 'not_connected') {
-                        const cmd = deviceStore.queueCommand(req.params.id, { type, payload });
+                        const cmd = deviceStore.queueCommand(req.params.id, command);
                         return res.json({ queued: true, live: false, command: cmd });
                     }
                     if (msg === 'ack_timeout') {
@@ -1342,10 +1343,10 @@ module.exports = function createDevicesRouter({
                 }
             }
 
-            const liveSent = wsHub.sendCommand(req.params.id, { type, payload });
+            const liveSent = wsHub.sendCommand(req.params.id, command);
             if (liveSent) return res.json({ queued: false, live: true });
 
-            const cmd = deviceStore.queueCommand(req.params.id, { type, payload });
+            const cmd = deviceStore.queueCommand(req.params.id, command);
             res.json({ queued: true, live: false, command: cmd });
         } catch (e) {
             logger.error('[Device Command] Unexpected error', { error: e.message, stack: e.stack });
@@ -1375,20 +1376,22 @@ module.exports = function createDevicesRouter({
                     continue; // Skip non-existent devices
                 }
 
+                const own = await deviceOps.commandFor(deviceStore, device, command);
+
                 // Try to send via WebSocket if connected
                 const isConnected = wsHub.isConnected(deviceId);
                 if (isConnected) {
                     try {
-                        wsHub.sendCommand(deviceId, command);
+                        wsHub.sendCommand(deviceId, own);
                         sent++;
                     } catch (e) {
                         // Failed to send, queue it instead
-                        deviceStore.queueCommand(deviceId, command);
+                        deviceStore.queueCommand(deviceId, own);
                         queued++;
                     }
                 } else {
                     // Device offline, queue for next heartbeat
-                    deviceStore.queueCommand(deviceId, command);
+                    deviceStore.queueCommand(deviceId, own);
                     queued++;
                 }
             }

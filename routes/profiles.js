@@ -13,6 +13,7 @@ const profilesStore = require('../utils/profilesStore');
 const deviceStore = require('../utils/deviceStore');
 const wsHub = require('../utils/wsHub');
 const logger = require('../utils/logger');
+const { commandFor } = require('../lib/device-operations');
 
 /** Say what is wrong with what a request sends, or return null */
 function findInputError({ name, description, settings } = /** @type {any} */ ({})) {
@@ -421,10 +422,11 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                 const results = [];
                 await Promise.all(
                     members.map(async d => {
+                        const command = await commandFor(deviceStore, d, { type, payload });
                         if (wsHub.isConnected(d.id)) {
                             try {
                                 const ack = await wsHub
-                                    .sendCommandAwait(d.id, { type, payload, timeoutMs: 3000 })
+                                    .sendCommandAwait(d.id, { ...command, timeoutMs: 3000 })
                                     .catch(err => {
                                         throw err;
                                     });
@@ -436,7 +438,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                                     live++;
                                     results.push({ deviceId: d.id, status: 'timeout' });
                                 } else if (msg === 'not_connected') {
-                                    deviceStore.queueCommand(d.id, { type, payload });
+                                    deviceStore.queueCommand(d.id, command);
                                     queued++;
                                     results.push({ deviceId: d.id, status: 'queued' });
                                 } else {
@@ -444,7 +446,7 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
                                 }
                             }
                         } else {
-                            deviceStore.queueCommand(d.id, { type, payload });
+                            deviceStore.queueCommand(d.id, command);
                             queued++;
                             results.push({ deviceId: d.id, status: 'queued' });
                         }
@@ -455,10 +457,11 @@ module.exports = function createProfilesRouter({ adminAuth, cacheManager }) {
 
             // no-wait: fire-and-forget
             for (const d of members) {
-                const sent = wsHub.sendCommand(d.id, { type, payload });
+                const command = await commandFor(deviceStore, d, { type, payload });
+                const sent = wsHub.sendCommand(d.id, command);
                 if (sent) live++;
                 else {
-                    deviceStore.queueCommand(d.id, { type, payload });
+                    deviceStore.queueCommand(d.id, command);
                     queued++;
                 }
             }
