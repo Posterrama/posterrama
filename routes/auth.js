@@ -164,7 +164,7 @@ module.exports = function createAuthRouter({
             if (isAdminSetup()) {
                 if (isDebug)
                     logger.debug('[Admin Setup] Aborted: Admin user is already configured.');
-                throw new /** @type {any} */ (ApiError)(403, 'Admin user is already configured.');
+                throw new /** @type {any} */ (ApiError)(403, 'There is already an account.');
             }
 
             const { password, enable2fa, totp_code } = req.body;
@@ -226,7 +226,7 @@ module.exports = function createAuthRouter({
                 if (!verified) {
                     throw new /** @type {any} */ (ApiError)(
                         400,
-                        'Invalid verification code. Please try again.'
+                        'That code is not right. Try the newest one.'
                     );
                 }
                 tfaSecret = pendingSecret;
@@ -453,9 +453,7 @@ module.exports = function createAuthRouter({
                             `[Admin Login] Login failed for user "${username}". Invalid username.`
                         );
                     res.locals.authFailed = true;
-                    return res
-                        .status(401)
-                        .json({ error: 'Invalid username or password. Please try again.' });
+                    return res.status(401).json({ error: 'This name or password is not right.' });
                 }
 
                 const isValidPassword = await bcrypt.compare(
@@ -468,9 +466,7 @@ module.exports = function createAuthRouter({
                             `[Admin Login] Login failed for user "${username}". Invalid credentials.`
                         );
                     res.locals.authFailed = true;
-                    return res
-                        .status(401)
-                        .json({ error: 'Invalid username or password. Please try again.' });
+                    return res.status(401).json({ error: 'This name or password is not right.' });
                 }
 
                 // --- Check if 2FA is enabled ---
@@ -875,7 +871,7 @@ module.exports = function createAuthRouter({
                     );
                 throw new /** @type {any} */ (ApiError)(
                     400,
-                    'Invalid verification code. Please try again.'
+                    'That code is not right. Try the newest one.'
                 );
             }
         })

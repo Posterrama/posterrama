@@ -113,8 +113,13 @@
         var data = await response.json().catch(function () {
             return null;
         });
-        if (!response.ok || !data)
-            throw new Error((data && data.error) || 'It did not work (' + response.status + ')');
+        if (!response.ok || !data) {
+            var error = new Error(
+                (data && data.error) || 'It did not work (' + response.status + ')'
+            );
+            error.status = response.status;
+            throw error;
+        }
         return data;
     }
 

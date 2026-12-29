@@ -41,6 +41,8 @@
         <script>
             const form = document.getElementById('verify');
             const code = form.totp_code;
+            // The part of the admin that was asked for, such as #library: the browser keeps it along the way
+            form.action += location.hash;
             const wrong = new URLSearchParams(location.search).get('error');
             if (wrong)
                 entry.problem(

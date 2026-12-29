@@ -478,6 +478,20 @@ describe('getting in', () => {
         expect(envFile()).not.toContain(apiKey);
     });
 
+    test('a refusal does not tell whether the name exists', async () => {
+        const refused = async (username, password) => {
+            const answer = await visit('/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password }),
+            });
+            return [answer.status, await answer.json()];
+        };
+        const said = [401, { error: 'This name or password is not right.' }];
+        expect(await refused('nobody', ADMIN.password)).toEqual(said);
+        expect(await refused(ADMIN.username, 'wrong')).toEqual(said);
+    });
+
     test('a new password ends the login', async () => {
         const login = async password => {
             const answer = await visit('/admin/login', {
