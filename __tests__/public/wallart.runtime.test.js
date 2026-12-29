@@ -298,6 +298,51 @@ describe('wallart grid', () => {
         expect(win.animatePosterChange.mock.calls.length).toBeGreaterThan(20);
     });
 
+    test.each(['scanline', 'ripple', 'staggered'])(
+        '%s goes over the wall and leaves the large poster alone',
+        animationType => {
+            createPage({
+                media: films(200),
+                wallartMode: {
+                    layoutVariant: 'heroGrid',
+                    animationType,
+                    layoutSettings: { heroGrid: { heroRotationMinutes: 600 } },
+                },
+            });
+            size(1920, 1080);
+            const bursts = [[]];
+            win.animatePosterChange = el => bursts.at(-1).push(el);
+            start();
+            jest.advanceTimersByTime(1100);
+            const place = el => [parseInt(el.style.gridRow) - 1, parseInt(el.style.gridColumn) - 1];
+            const seen = new Set();
+            for (let i = 0; i < 40; i++) {
+                jest.advanceTimersByTime(8000);
+                const burst = bursts.at(-1);
+                if (!burst.length) continue;
+                bursts.push([]);
+                const places = burst.map(place);
+                places.forEach(([row, column]) => seen.add(`${row}/${column}`));
+                burst.forEach(el => expect(el.dataset.hero).toBeUndefined());
+                if (animationType === 'scanline') {
+                    // One row, from one side to the other
+                    expect(new Set(places.map(([row]) => row)).size).toBe(1);
+                    const columns = places.map(([, column]) => column);
+                    const sorted = [...columns].sort((a, b) => a - b);
+                    expect([sorted, [...sorted].reverse()]).toContainEqual(columns);
+                }
+                if (animationType === 'staggered') {
+                    // Along the diagonals. The random part of the delay is less than two of them.
+                    const diagonals = places.map(([row, column]) => row + column);
+                    diagonals.forEach((d, k) =>
+                        expect(d).toBeGreaterThan(Math.max(0, ...diagonals.slice(0, k)) - 2)
+                    );
+                }
+            }
+            if (animationType === 'scanline') expect(seen.size).toBe(tiles().length - 1);
+        }
+    );
+
     test('a single poster still fills the grid', () => {
         createPage({ media: films(1), wallartMode: { layoutVariant: 'classic' } });
         size(1920, 1080);

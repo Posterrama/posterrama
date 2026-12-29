@@ -967,6 +967,11 @@
                                     );
                                 }
 
+                                // Tiles can be larger than one cell, so their number says nothing
+                                // about their place on the wall
+                                const rowOf = i => _state.cells[i]?.r ?? Math.floor(i / cols);
+                                const colOf = i => _state.cells[i]?.c ?? i % cols;
+
                                 let ordered = [];
                                 const delays = new Map();
                                 const cooldownSets = Array.isArray(window._wallartRecentUpdates)
@@ -983,9 +988,7 @@
                                 if (packType === 'staggered') {
                                     const withDiag = indices.map(i => ({
                                         i,
-                                        row: Math.floor(i / cols),
-                                        col: i % cols,
-                                        diag: Math.floor(i / cols) + (i % cols),
+                                        diag: rowOf(i) + colOf(i),
                                     }));
                                     const byDiag = new Map();
                                     for (const item of withDiag) {
@@ -1026,8 +1029,8 @@
                                             .slice(0, burstSize);
                                     }
                                     for (const i of ordered) {
-                                        const r = Math.floor(i / cols);
-                                        const c = i % cols;
+                                        const r = rowOf(i);
+                                        const c = colOf(i);
                                         const diag = r + c;
                                         const jitter = Math.floor(Math.random() * 90);
                                         const checker = ((r + c) % 2) * 25;
@@ -1035,11 +1038,11 @@
                                     }
                                 } else if (packType === 'ripple') {
                                     const originIndex = Math.floor(Math.random() * total);
-                                    const oc = originIndex % cols;
-                                    const orow = Math.floor(originIndex / cols);
+                                    const oc = colOf(originIndex);
+                                    const orow = rowOf(originIndex);
                                     const withDistance = indices.map(i => {
-                                        const row = Math.floor(i / cols);
-                                        const col = i % cols;
+                                        const row = rowOf(i);
+                                        const col = colOf(i);
                                         const dist = Math.hypot(col - oc, row - orow);
                                         const ring = Math.max(0, Math.floor(dist));
                                         return { i, row, col, dist, ring };
@@ -1102,19 +1105,21 @@
                                     }
                                     const s = window._wallartScanline;
                                     const thickness = rows >= 6 ? 2 : 1;
-                                    const rowsToUpdate = [];
-                                    for (let t = 0; t < thickness; t++) {
-                                        const r = s.row + t * s.dir;
-                                        if (r >= 0 && r < rows) rowsToUpdate.push(r);
-                                    }
-                                    s.row += s.dir;
-                                    if (s.row >= rows - 1 || s.row <= 0) {
-                                        s.dir *= -1;
-                                        s.row = Math.max(0, Math.min(rows - 1, s.row));
-                                    }
-                                    const chosen = [];
-                                    for (const r of rowsToUpdate) {
-                                        for (let c = 0; c < cols; c++) chosen.push(r * cols + c);
+                                    let chosen = [];
+                                    // Go on to the next row when no tile starts in this one
+                                    for (let n = 0; n < 2 * rows && chosen.length === 0; n++) {
+                                        const { row, dir } = s;
+                                        const last = row + (thickness - 1) * dir;
+                                        chosen = indices.filter(
+                                            i =>
+                                                rowOf(i) >= Math.min(row, last) &&
+                                                rowOf(i) <= Math.max(row, last)
+                                        );
+                                        s.row += s.dir;
+                                        if (s.row >= rows - 1 || s.row <= 0) {
+                                            s.dir *= -1;
+                                            s.row = Math.max(0, Math.min(rows - 1, s.row));
+                                        }
                                     }
                                     let chosenFiltered = chosen.filter(i => !cooldown.has(i));
                                     if (
@@ -1126,8 +1131,8 @@
                                     ordered = chosenFiltered;
                                     window._wallartScanlineFlip = !window._wallartScanlineFlip;
                                     for (const i of ordered) {
-                                        const r = Math.floor(i / cols);
-                                        const c = i % cols;
+                                        const r = rowOf(i);
+                                        const c = colOf(i);
                                         const base = window._wallartScanlineFlip ? c : cols - 1 - c;
                                         const jitter = Math.floor(Math.random() * 40);
                                         delays.set(i, base * 45 + (r % rows) * 10 + jitter);
