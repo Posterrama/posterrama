@@ -113,6 +113,25 @@ export const MOMENTS = [
     { id: 'weekend', label: 'In the weekend', def: 'Weekend Matinee', help: 'Saturday and Sunday' },
 ];
 
+/** Places that a browser may only know by the name they had before */
+const RENAMED = {
+    'Africa/Asmera': 'Africa/Asmara',
+    'America/Coral_Harbour': 'America/Atikokan',
+    'America/Godthab': 'America/Nuuk',
+    'Asia/Calcutta': 'Asia/Kolkata',
+    'Asia/Katmandu': 'Asia/Kathmandu',
+    'Asia/Rangoon': 'Asia/Yangon',
+    'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+    'Atlantic/Faeroe': 'Atlantic/Faroe',
+    'Europe/Kiev': 'Europe/Kyiv',
+    'Pacific/Enderbury': 'Pacific/Kanton',
+    'Pacific/Ponape': 'Pacific/Pohnpei',
+    'Pacific/Truk': 'Pacific/Chuuk',
+};
+const zoneName = id => {
+    const now = RENAMED[id];
+    return (now ? `${now} (${id.split('/')[1]})` : id).replaceAll('_', ' ');
+};
 const zones = () => {
     let all = ['UTC'];
     try {
@@ -120,8 +139,15 @@ const zones = () => {
     } catch (_) {
         /* an old browser: the stored zone and UTC can still be chosen */
     }
-    return [['auto', 'As the screen itself'], ...all.map(id => [id, id.replaceAll('_', ' ')])];
+    // What is stored stays the name the browser knows: older displays may not know the new one
+    return [['auto', 'As the screen itself'], ...all.map(id => [id, zoneName(id)])];
 };
+const ZONES = zones();
+/** A new name that this browser does not list is the same place as the old one */
+const zone = stored =>
+    ZONES.some(([id]) => id === stored)
+        ? stored
+        : Object.keys(RENAMED).find(old => RENAMED[old] === stored) || stored;
 
 const seconds = v => (v >= 120 && v % 60 === 0 ? `${v / 60} minutes` : `${v} seconds`);
 const percent = v => `${v}%`;
@@ -282,7 +308,8 @@ export const TOPICS = {
                     key: 'clockTimezone',
                     label: 'Time zone',
                     type: 'select',
-                    options: zones(),
+                    options: ZONES,
+                    read: zone,
                     def: 'auto',
                     when: v => v('clockWidget'),
                 },
