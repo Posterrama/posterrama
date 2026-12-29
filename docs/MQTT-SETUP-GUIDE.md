@@ -355,7 +355,7 @@ goes back and forth, raise `availability.timeout`.
 **Old entities stay behind.** On the machine that runs Posterrama, in its folder:
 `node scripts/mqtt-cleanup-entities.js`.
 
-**Looking further.** The log is under **System → Logs**; search for "MQTT".
+**Looking further.** The log is under **System → Log**; search for "MQTT".
 
 ## Questions
 
