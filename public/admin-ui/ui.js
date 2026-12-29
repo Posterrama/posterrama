@@ -350,6 +350,8 @@ export function problemWith(input) {
     if (state.valueMissing) return 'Fill this in';
     if (state.rangeUnderflow) return `At least ${input.min}`;
     if (state.rangeOverflow) return `At most ${input.max}`;
+    if (state.tooShort) return `At least ${input.minLength} characters`;
+    if (state.patternMismatch && input.title) return input.title;
     if (state.stepMismatch)
         return Number(input.step || 1) === 1 ? 'A whole number' : `In steps of ${input.step}`;
     return 'This is not right yet';
@@ -464,6 +466,25 @@ export function note(text, { kind = '', action } = {}) {
 
 /* ---- Dialogs ---- */
 
+/** Where a dialog starts: what asks for it, else its first control, else its first button below */
+function firstOf(node) {
+    const asked = node.querySelector('[autofocus]');
+    if (asked) return asked;
+    const first = [
+        ...node.querySelectorAll('.sheet-body :is(input, select, textarea, button, a[href])'),
+    ].find(
+        one =>
+            !one.closest('[hidden]') &&
+            !one.matches('[type=hidden], [type=file], [tabindex="-1"], :disabled')
+    );
+    // Of choices next to each other the one that is chosen now
+    return (
+        first?.parentElement.querySelector(':scope > button[aria-pressed=true]') ||
+        first ||
+        node.querySelector('.sheet-foot .btn')
+    );
+}
+
 /**
  * Open a dialog. body(close) returns its content; foot(close) its buttons.
  * Resolves with what close() was given.
@@ -513,10 +534,7 @@ export function dialog({ title, body, foot, wide, question, onClose }) {
         });
         document.body.append(node);
         node.showModal();
-        const first = node.querySelector(
-            '[autofocus], .sheet-body input:not([type=hidden]), .sheet-body select, .sheet-body textarea'
-        );
-        (first || node.querySelector('.sheet-foot .btn'))?.focus();
+        firstOf(node)?.focus();
     });
 }
 
@@ -601,16 +619,23 @@ export function formDialog({ title, content, yes = 'Save', submit, danger, wide 
 
 /* ---- Menus ---- */
 
-/** Put something that opened at its button: below it, or above when there is no room */
-export function place(node, anchor, { start } = {}) {
-    node.style.maxHeight = '';
+/**
+ * Put something that opened at its button: below it, or above when there is no room. A long list
+ * scrolls; with `whole` all of it is shown, also when it then covers the button.
+ */
+export function place(node, anchor, { start, whole } = {}) {
+    node.style.maxHeight = whole ? '' : '480px';
     const a = anchor.getBoundingClientRect();
-    const under = window.innerHeight - a.bottom - 14;
-    const over = a.top - 14;
+    // Also when the button itself is scrolled out of view
+    const under = window.innerHeight - Math.max(0, a.bottom) - 14;
+    const over = Math.min(window.innerHeight, a.top) - 14;
     const below = node.offsetHeight <= under || under >= over;
-    node.style.maxHeight = `${Math.min(480, Math.max(120, below ? under : over))}px`;
+    const room = below ? under : over;
+    const covers = whole && node.offsetHeight > room;
+    if (!covers) node.style.maxHeight = `${Math.min(whole ? room : 480, Math.max(120, room))}px`;
     const { offsetHeight: high, offsetWidth: wide } = node;
-    node.style.top = `${below ? a.bottom + 6 : Math.max(8, a.top - high - 6)}px`;
+    const top = below ? a.bottom + 6 : a.top - high - 6;
+    node.style.top = `${Math.max(8, Math.min(top, window.innerHeight - high - 8))}px`;
     // In line with the left side of the button, or with the right side when it would not fit
     const left = start && a.left + wide <= window.innerWidth - 8 ? a.left : a.right - wide;
     node.style.left = `${Math.max(8, Math.min(window.innerWidth - wide - 8, left))}px`;
@@ -672,7 +697,7 @@ export function menu(anchor, items) {
         all[(to + all.length) % all.length]?.focus();
     });
     node.showPopover();
-    place(node, anchor);
+    place(node, anchor, { whole: true });
     node.querySelector('[role=menuitem]:not(:disabled)')?.focus();
 }
 
