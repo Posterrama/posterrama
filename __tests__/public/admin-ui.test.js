@@ -585,6 +585,28 @@ describe('notices', () => {
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
 
+    test('a version that waits for a restart is told until it runs, or the notice is closed', async () => {
+        const answer = restartNeeded =>
+            server({
+                '/api/admin/update/status': {
+                    body: {
+                        phase: 'completed',
+                        message: 'Version 9.0.0 is installed. Restart Posterrama to use it.',
+                        startTime: '2030-01-01T00:00:00.000Z',
+                        ...(restartNeeded && { restartNeeded }),
+                    },
+                },
+            });
+        answer(true);
+        const [one] = await notices.notices();
+        expect(one.text).toBe('Version 9.0.0 is installed. Restart Posterrama to use it.');
+        answer(false);
+        expect(await notices.notices()).toHaveLength(0);
+        answer(true);
+        notices.dismiss(one.id);
+        expect(await notices.notices()).toHaveLength(0);
+    });
+
     test('settings that were restored are one notice, not also an error in the log', async () => {
         const damaged = line('[Config] config.json was damaged (Unexpected end). Restored …');
         const titles = async (configRecovery, ...more) => {

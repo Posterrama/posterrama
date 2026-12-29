@@ -121,6 +121,14 @@ class AutoUpdater {
             backupPath: saved.backupPath || null,
         };
         if (['idle', 'completed', 'error'].includes(status.phase)) {
+            // Nobody restarted this process since: it still runs the version before
+            const started = Date.now() - process.uptime() * 1000;
+            if (
+                status.phase === 'completed' &&
+                saved.needsRestart &&
+                Date.parse(saved.ts) > started
+            )
+                status.restartNeeded = true;
             return { status, isUpdating: false };
         }
 
@@ -340,6 +348,7 @@ class AutoUpdater {
                 this.updateStatus.phase = 'completed';
                 this.updateStatus.progress = 100;
                 this.updateStatus.message = this.completionMessage(updateInfo.latestVersion);
+                this.updateStatus.needsRestart = !this.servicesStarted;
                 this.updateInProgress = false;
                 await this.writeStatus();
             } else {
@@ -376,6 +385,7 @@ class AutoUpdater {
                 this.updateStatus.message = dryRun
                     ? `Dry-run: simulated update to version ${updateInfo.latestVersion}`
                     : this.completionMessage(updateInfo.latestVersion);
+                this.updateStatus.needsRestart = !dryRun && !this.servicesStarted;
                 this.updateInProgress = false;
                 await this.writeStatus();
             }
@@ -1005,6 +1015,7 @@ class AutoUpdater {
             this.updateStatus.message = this.servicesStarted
                 ? 'Rollback completed successfully'
                 : 'The previous version is back. Restart Posterrama to use it.';
+            this.updateStatus.needsRestart = !this.servicesStarted;
             await this.writeStatus();
         } catch (error) {
             logger.error('Rollback failed', { error: error.message });

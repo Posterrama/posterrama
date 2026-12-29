@@ -104,6 +104,17 @@ describe('versions', () => {
         expect(root.textContent).toContain('not endorsed or certified by TMDB.');
     });
 
+    test('says that a restart is needed for as long as it is', async () => {
+        const message = 'Version 5.0.0 is installed. Restart Posterrama to use it.';
+        const status = more => ({
+            '/api/admin/update/status': { body: { phase: 'completed', message, ...more } },
+        });
+        await open(['updates'], answers(latest, status({ restartNeeded: true })));
+        expect(root.querySelector('.note').textContent).toBe(message);
+        await open(['updates'], answers(latest, status()));
+        expect(root.textContent).not.toContain(message);
+    });
+
     test('the end of the previous update is not taken for that of a new one', async () => {
         const old = {
             phase: 'error',
