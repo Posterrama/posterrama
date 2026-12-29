@@ -1697,28 +1697,33 @@
                                 // ignore ack send errors
                             }
                         };
+                        // Report the new state now; the next regular heartbeat can take a while
+                        const done = () => {
+                            sendAck('ok');
+                            setTimeout(sendHeartbeat, 250);
+                        };
                         // First try runtime playback hooks for immediate action
                         try {
                             const api = window.__posterramaPlayback || {};
                             if (t === 'playback.prev' && api.prev) {
                                 liveDbg('[Live] invoking playback.prev');
                                 api.prev();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.next' && api.next) {
                                 liveDbg('[Live] invoking playback.next');
                                 api.next();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.pause' && api.pause) {
                                 liveDbg('[Live] invoking playback.pause');
                                 api.pause();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.resume' && api.resume) {
                                 liveDbg('[Live] invoking playback.resume');
                                 api.resume();
-                                return void sendAck('ok');
+                                return void done();
                             }
                         } catch (_) {
                             /* ignore playback hook errors */
@@ -1889,7 +1894,6 @@
                         try {
                             handleCommand({ type: msg.type, payload: msg.payload });
                             sendAck('ok');
-                            // Report the new state now; the next regular heartbeat can take a while
                             if (/^(power|playback)\./.test(typ)) setTimeout(sendHeartbeat, 250);
                         } catch (e) {
                             sendAck('error', String(e && e.message ? e.message : e));
@@ -2125,12 +2129,12 @@
             // Core management commands
             case 'core.mgmt.reload':
                 window.debugLog && window.debugLog('DEVICE_MGMT_CMD_RELOAD', {});
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.swUnregister':
                 await unregisterServiceWorkers();
                 // reload after unregister to ensure a clean scope
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.reset':
                 try {
@@ -2143,12 +2147,12 @@
                 } catch (_) {
                     // ignore SW unregister errors
                 }
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.clearCache':
                 await clearCaches();
                 // optional reload after cache clear
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             // Playback and power commands (mirror WS behavior)
             case 'playback.prev': {
@@ -2313,8 +2317,10 @@
         }
     }
 
-    // Prevent rapid reload loops: allow at most one reload every 8 seconds
-    function safeReload(nextUrl) {
+    // Prevent rapid reload loops: allow at most one reload every 8 seconds. One that somebody asked for
+    // is not dropped but done when that time is over.
+    let laterReload = null;
+    function safeReload(nextUrl, { isAsked = false } = {}) {
         window.debugLog && window.debugLog('DEVICE_MGMT_SAFE_RELOAD_CALLED', { nextUrl });
         try {
             const now = Date.now();
@@ -2327,6 +2333,13 @@
                         timeSinceLast: now - last,
                         threshold: 8000,
                     });
+                if (isAsked) {
+                    clearTimeout(laterReload);
+                    laterReload = setTimeout(
+                        () => safeReload(nextUrl, { isAsked }),
+                        Math.min(8000, 8000 - (now - last))
+                    );
+                }
                 return;
             }
             localStorage.setItem(key, String(now));
@@ -2352,7 +2365,7 @@
         }
     }
 
-    function forceReload() {
+    function forceReload(how) {
         window.debugLog && window.debugLog('DEVICE_MGMT_FORCE_RELOAD', {});
         try {
             const busted = cacheBustUrl(window.location.href);
@@ -2362,14 +2375,14 @@
                 ['pair', 'pairCode', 'pairToken', 'deviceReset', 'device', 'devreset'].forEach(k =>
                     url.searchParams.delete(k)
                 );
-                safeReload(url.toString());
+                safeReload(url.toString(), how);
                 return;
             } catch (_) {
                 // If URL API fails, just use busted
             }
-            safeReload(busted);
+            safeReload(busted, how);
         } catch (_) {
-            safeReload();
+            safeReload(undefined, how);
         }
     }
 
