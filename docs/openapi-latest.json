@@ -4764,11 +4764,22 @@
         "/api/admin/update-check": {
             "get": {
                 "summary": "Check for application updates",
-                "description": "Checks the current version against the latest GitHub release and determines if an update is available. Returns detailed version information and release notes.\n",
+                "description": "Checks the current version against the latest GitHub release and determines if an update is available. Returns detailed version information and release notes. When GitHub does not answer, \"error\" says so and it is not asked again for 15 minutes.\n",
                 "tags": ["Auto-Update"],
                 "security": [
                     {
                         "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "again",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["1"]
+                        },
+                        "description": "Ask GitHub even if it did not answer a moment ago"
                     }
                 ],
                 "responses": {
@@ -4820,12 +4831,30 @@
                                             "type": "boolean",
                                             "description": "Posterrama runs in a container, where an update is a new image",
                                             "example": false
+                                        },
+                                        "error": {
+                                            "type": "string",
+                                            "description": "Only when GitHub could not be asked"
                                         }
                                     }
                                 },
                                 "example": {
                                     "ok": true,
                                     "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
                                 }
                             }
                         }

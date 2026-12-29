@@ -8,10 +8,13 @@ class GitHubService {
         this.repo = 'posterrama';
         this.apiUrl = 'api.github.com';
         this.cacheDuration = 5 * 60 * 1000; // 5 minutes
+        this.failureDuration = 15 * 60 * 1000; // 15 minutes
         this.cache = {
             data: null,
             timestamp: null,
         };
+        // Every visit to the admin asks: do not wait for GitHub again and again when it does not answer
+        this.failure = null;
     }
 
     /**
@@ -71,9 +74,13 @@ class GitHubService {
 
     /**
      * Get the latest release from GitHub
+     * @param {{again?: boolean}} [options] - again: also ask when it failed a moment ago
      * @returns {Promise<Object>} - Latest release data
      */
-    async getLatestRelease() {
+    async getLatestRelease({ again = false } = {}) {
+        if (!again && this.failure && Date.now() - this.failure.timestamp < this.failureDuration) {
+            throw this.failure.error;
+        }
         try {
             // Check cache first
             if (
@@ -94,6 +101,7 @@ class GitHubService {
                 data: release,
                 timestamp: Date.now(),
             };
+            this.failure = null;
 
             logger.info(`Latest release fetched: ${release.tag_name}`, {
                 version: release.tag_name,
@@ -102,7 +110,8 @@ class GitHubService {
 
             return release;
         } catch (error) {
-            logger.error('Failed to fetch latest release from GitHub', {
+            this.failure = { error, timestamp: Date.now() };
+            logger.warn('Failed to fetch latest release from GitHub', {
                 error: error.message,
             });
             throw error;
@@ -133,11 +142,12 @@ class GitHubService {
     /**
      * Compare current version with latest release
      * @param {string} currentVersion - Current application version
+     * @param {{again?: boolean}} [options] - again: also ask when it failed a moment ago
      * @returns {Promise<Object>} - Comparison result
      */
-    async checkForUpdates(currentVersion) {
+    async checkForUpdates(currentVersion, options = {}) {
         try {
-            const latestRelease = await this.getLatestRelease();
+            const latestRelease = await this.getLatestRelease(options);
             const latestVersion = latestRelease.tag_name.replace(/^v/, ''); // Remove 'v' prefix if present
             const current = currentVersion.replace(/^v/, '');
 
@@ -167,9 +177,9 @@ class GitHubService {
 
             return result;
         } catch (error) {
-            logger.error('Failed to check for updates', {
-                error: error.message,
-            });
+            // Not reaching GitHub is already in the log
+            if (error !== this.failure?.error)
+                logger.error('Failed to check for updates', { error: error.message });
             throw error;
         }
     }
@@ -220,6 +230,7 @@ class GitHubService {
             data: null,
             timestamp: null,
         };
+        this.failure = null;
         logger.debug('GitHub service cache cleared');
     }
 }

@@ -31,10 +31,18 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *     description: >
      *       Checks the current version against the latest GitHub release
      *       and determines if an update is available. Returns detailed
-     *       version information and release notes.
+     *       version information and release notes. When GitHub does not answer, "error" says so
+     *       and it is not asked again for 15 minutes.
      *     tags: ['Auto-Update']
      *     security:
      *       - bearerAuth: []
+     *     parameters:
+     *       - in: query
+     *         name: again
+     *         schema:
+     *           type: string
+     *           enum: ['1']
+     *         description: Ask GitHub even if it did not answer a moment ago
      *     responses:
      *       200:
      *         description: Update check completed successfully
@@ -75,6 +83,9 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                   type: boolean
      *                   description: Posterrama runs in a container, where an update is a new image
      *                   example: false
+     *                 error:
+     *                   type: string
+     *                   description: Only when GitHub could not be asked
      */
     router.get(
         '/api/admin/update-check',
@@ -96,7 +107,9 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                 }
 
                 // Check for updates using GitHub service
-                const updateInfo = await githubService.checkForUpdates(currentVersion);
+                const updateInfo = await githubService.checkForUpdates(currentVersion, {
+                    again: req.query.again === '1',
+                });
 
                 if (isDebug) {
                     logger.debug('[Admin API] Update check completed:', {
@@ -109,7 +122,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
 
                 res.json({ ...updateInfo, container: IN_CONTAINER });
             } catch (error) {
-                logger.error('Failed to check for updates', { error: error.message });
+                logger.debug('Failed to check for updates', { error: error.message });
 
                 // Fallback response when GitHub is unavailable
                 try {
