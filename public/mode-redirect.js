@@ -136,6 +136,15 @@ export function getActiveMode(config) {
     return 'screensaver';
 }
 
+/** The address with the pairing code of this one, or a link with a code would not connect the screen */
+function withPairing(address) {
+    const now = new URLSearchParams(window.location.search);
+    const url = new URL(address, window.location.href);
+    for (const key of ['pair', 'pairCode', 'pairToken', 'token'])
+        if (now.has(key)) url.searchParams.set(key, now.get(key));
+    return url.toString();
+}
+
 /**
  * Main redirect logic for mode-specific pages
  *
@@ -201,7 +210,7 @@ export async function checkModeRedirect(currentMode, verifiedFlag) {
 
         // If active mode doesn't match current page, redirect
         if (activeMode !== currentMode) {
-            const targetUrl = buildModeUrl(activeMode);
+            const targetUrl = withPairing(buildModeUrl(activeMode));
             console.log('[MODE-REDIRECT] REDIRECTING!', {
                 from: currentMode,
                 to: activeMode,

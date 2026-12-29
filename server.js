@@ -1003,7 +1003,15 @@ app.use(
     })
 );
 
-app.use(require('./routes/plex-users')({ config, isAuthenticated, asyncHandler, getPlexClient }));
+app.use(
+    require('./routes/plex-users')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getPlexClient,
+        getJellyfinClient,
+    })
+);
 
 app.use(
     require('./routes/admin-debug')({ isAuthenticated, asyncHandler, isDebug, getPlaylistCache })

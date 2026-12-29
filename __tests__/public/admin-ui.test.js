@@ -114,6 +114,7 @@ describe('settings', () => {
             .join('\n');
         // Fine tuning that is only meant for config.json; it never had a place in the admin
         const FILE_ONLY = [
+            'syncAlignMaxDelayMs', // Does nothing any more
             'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',

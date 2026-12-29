@@ -70,6 +70,27 @@ describe('wsHub connections', () => {
         expect(hub.getConnectionCount()).toBe(1);
     });
 
+    test('the replaced connection hears why it was closed', async () => {
+        const first = await connect();
+        const code = new Promise(resolve => first.once('close', resolve));
+        await connect();
+        expect(await code).toBe(4001);
+    });
+
+    test('a line for the log is of the screen that sent it, whatever it says', async () => {
+        const seen = [];
+        global.__adminSSEBroadcast = (kind, data) => kind === 'device-log' && seen.push(data);
+        try {
+            const ws = await connect();
+            const entries = [{ t: 1, level: 'info', message: 'hello' }];
+            ws.send(JSON.stringify({ kind: 'client-log', deviceId: randomUUID(), entries }));
+            await settle();
+        } finally {
+            delete global.__adminSSEBroadcast;
+        }
+        expect(seen).toEqual([expect.objectContaining({ deviceId: id, message: 'hello' })]);
+    });
+
     test('closing the current socket disconnects the device', async () => {
         const ws = await connect();
         ws.close();

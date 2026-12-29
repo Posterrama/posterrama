@@ -679,7 +679,7 @@
 .pr-main{display:grid;gap:18px}
 .pr-soft{color:#b8ad9d}
 .pr-main label{font-weight:600}
-.pr-pair{display:flex;gap:10px;margin-top:8px}
+#pr-welcome-overlay .pr-pair{display:flex;gap:10px;margin-top:8px}
 .pr-code-input{width:190px;min-height:50px;padding:0 0 0 .3em;border:1px solid #6d6156;border-radius:6px;background:#0c0a09;color:#f5eee1;font:400 26px/1 Archivo,sans-serif;letter-spacing:.3em;text-align:center}
 .pr-code-input::placeholder{color:#6d6156}
 .pr-btn{min-height:50px;padding:0 22px;border:1px solid #352d27;border-radius:6px;background:none;color:#f5eee1;font:600 17px/1 Archivo,sans-serif;cursor:pointer}
@@ -692,13 +692,13 @@
 .pr-qr-section{display:grid;gap:12px;justify-items:center;text-align:center}
 .pr-qr-code{width:210px;height:210px;padding:12px;border-radius:6px;background:#fff}
 .pr-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;grid-column:1/-1;padding-top:26px;border-top:1px solid #352d27}
-.pr-foot .pr-soft{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
+#pr-welcome-overlay .pr-foot .pr-soft{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
 @media (max-width:700px){
 #pr-welcome-card{grid-template-columns:1fr;gap:24px;padding:24px}
 #pr-welcome-card h2{font-size:42px}
-.pr-pair{flex-wrap:wrap}
+#pr-welcome-overlay .pr-pair{flex-wrap:wrap}
 .pr-code-input,.pr-pair .pr-btn{flex:1 1 150px}
-.pr-foot .pr-soft{margin-left:0;flex-basis:100%}
+#pr-welcome-overlay .pr-foot .pr-soft{margin-left:0;flex-basis:100%}
 }`;
 
     // --- Welcome overlay: pairing or register when no identity ---
@@ -720,7 +720,7 @@
     <div>
       <label for="pr-pair-code">Code</label>
       <div class="pr-pair">
-        <input id="pr-pair-code" class="pr-code-input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+        <input id="pr-pair-code" class="pr-code-input" placeholder="000000" maxlength="7" inputmode="numeric" autocomplete="one-time-code" />
         <button class="pr-btn primary" id="pr-do-pair" type="button">Connect</button>
       </div>
     </div>
@@ -769,7 +769,8 @@
             }
 
             async function tryPair() {
-                const code = codeEl.value.trim();
+                // The admin shows it in two parts
+                const code = codeEl.value.replace(/\D/g, '');
                 if (!code) return say('Type the code first.', true);
                 say('Connecting');
                 pairButton.disabled = true;
@@ -951,6 +952,9 @@
     }
 
     // --- WebSocket live control with reliability (Q2 2026 optimization) ---
+    // The server closes a socket with this code when the same device connected again
+    const REPLACED = 4001;
+
     // Reconnection state management
     const reconnection = {
         attempts: 0,
@@ -1106,6 +1110,9 @@
         const parts = [];
         const data = [];
         try {
+            // The colours for %c are only for the console of the browser
+            const styles = typeof args[0] === 'string' ? args[0].split('%c').length - 1 : 0;
+            if (styles) args = [args[0].replace(/%c/g, ''), ...[...args].slice(1 + styles)];
             for (let i = 0; i < args.length; i++) {
                 const a = args[i];
                 if (typeof a === 'string') {
@@ -1489,11 +1496,10 @@
     }
 
     // Schedule reconnection with exponential backoff
-    function scheduleReconnect() {
+    function scheduleReconnect(delay = getReconnectDelay()) {
         if (reconnection.reconnectTimer) return; // Already scheduled
 
         // Never give up: a display has nobody to reload it after a long outage
-        const delay = getReconnectDelay();
         liveDbg('[Live] Scheduling reconnect', {
             attempt: reconnection.attempts + 1,
             delay: `${delay}ms`,
@@ -1691,28 +1697,33 @@
                                 // ignore ack send errors
                             }
                         };
+                        // Report the new state now; the next regular heartbeat can take a while
+                        const done = () => {
+                            sendAck('ok');
+                            setTimeout(sendHeartbeat, 250);
+                        };
                         // First try runtime playback hooks for immediate action
                         try {
                             const api = window.__posterramaPlayback || {};
                             if (t === 'playback.prev' && api.prev) {
                                 liveDbg('[Live] invoking playback.prev');
                                 api.prev();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.next' && api.next) {
                                 liveDbg('[Live] invoking playback.next');
                                 api.next();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.pause' && api.pause) {
                                 liveDbg('[Live] invoking playback.pause');
                                 api.pause();
-                                return void sendAck('ok');
+                                return void done();
                             }
                             if (t === 'playback.resume' && api.resume) {
                                 liveDbg('[Live] invoking playback.resume');
                                 api.resume();
-                                return void sendAck('ok');
+                                return void done();
                             }
                         } catch (_) {
                             /* ignore playback hook errors */
@@ -1883,7 +1894,6 @@
                         try {
                             handleCommand({ type: msg.type, payload: msg.payload });
                             sendAck('ok');
-                            // Report the new state now; the next regular heartbeat can take a while
                             if (/^(power|playback)\./.test(typ)) setTimeout(sendHeartbeat, 250);
                         } catch (e) {
                             sendAck('error', String(e && e.message ? e.message : e));
@@ -2033,6 +2043,15 @@
                     // ignore parse or handling errors
                 }
 
+                // Another tab of this browser has the connection now. Taking it back at once would go on
+                // forever, so a tab that nobody sees waits until it is looked at again.
+                if (ev?.code === REPLACED) {
+                    if (!document.hidden) scheduleReconnect(reconnection.maxDelay);
+                    return;
+                }
+                // Removed in the admin: the answer to a heartbeat makes this screen let go
+                if (ev?.reason === 'Device removed') sendHeartbeat();
+
                 // Schedule reconnect with exponential backoff
                 scheduleReconnect();
             };
@@ -2076,7 +2095,6 @@
         'core.mgmt.clearCache',
         'core.mgmt.swUnregister',
         'mode.navigate',
-        'mode.cycle',
         'core.mgmt.reload',
     ];
 
@@ -2111,12 +2129,12 @@
             // Core management commands
             case 'core.mgmt.reload':
                 window.debugLog && window.debugLog('DEVICE_MGMT_CMD_RELOAD', {});
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.swUnregister':
                 await unregisterServiceWorkers();
                 // reload after unregister to ensure a clean scope
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.reset':
                 try {
@@ -2129,12 +2147,12 @@
                 } catch (_) {
                     // ignore SW unregister errors
                 }
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             case 'core.mgmt.clearCache':
                 await clearCaches();
                 // optional reload after cache clear
-                forceReload();
+                forceReload({ isAsked: true });
                 break;
             // Playback and power commands (mirror WS behavior)
             case 'playback.prev': {
@@ -2293,45 +2311,16 @@
                 }
                 break;
             }
-            case 'mode.cycle': {
-                try {
-                    const Core = typeof window !== 'undefined' ? window.PosterramaCore : null;
-                    if (Core && typeof Core.navigateToMode === 'function') {
-                        // Determine current mode and cycle to next
-                        const currentPath = window.location.pathname || '';
-                        let nextMode = 'screensaver';
-                        if (currentPath.includes('/screensaver')) {
-                            nextMode = 'wallart';
-                        } else if (currentPath.includes('/wallart')) {
-                            nextMode = 'cinema';
-                        } else if (currentPath.includes('/cinema')) {
-                            nextMode = 'screensaver';
-                        }
-                        liveDbg('[Live] invoking Core.navigateToMode (cycle)', {
-                            from: currentPath,
-                            to: nextMode,
-                        });
-                        try {
-                            localStorage.setItem('pr_just_navigated_mode', Date.now().toString());
-                        } catch (_) {
-                            /* ignore localStorage errors */
-                        }
-                        Core.navigateToMode(nextMode);
-                        return;
-                    }
-                } catch (_) {
-                    // Core not available or navigation failed; ignore
-                }
-                break;
-            }
             default:
                 // Unknown or unsupported command type
                 break;
         }
     }
 
-    // Prevent rapid reload loops: allow at most one reload every 8 seconds
-    function safeReload(nextUrl) {
+    // Prevent rapid reload loops: allow at most one reload every 8 seconds. One that somebody asked for
+    // is not dropped but done when that time is over.
+    let laterReload = null;
+    function safeReload(nextUrl, { isAsked = false } = {}) {
         window.debugLog && window.debugLog('DEVICE_MGMT_SAFE_RELOAD_CALLED', { nextUrl });
         try {
             const now = Date.now();
@@ -2344,6 +2333,13 @@
                         timeSinceLast: now - last,
                         threshold: 8000,
                     });
+                if (isAsked) {
+                    clearTimeout(laterReload);
+                    laterReload = setTimeout(
+                        () => safeReload(nextUrl, { isAsked }),
+                        Math.min(8000, 8000 - (now - last))
+                    );
+                }
                 return;
             }
             localStorage.setItem(key, String(now));
@@ -2369,7 +2365,7 @@
         }
     }
 
-    function forceReload() {
+    function forceReload(how) {
         window.debugLog && window.debugLog('DEVICE_MGMT_FORCE_RELOAD', {});
         try {
             const busted = cacheBustUrl(window.location.href);
@@ -2379,14 +2375,14 @@
                 ['pair', 'pairCode', 'pairToken', 'deviceReset', 'device', 'devreset'].forEach(k =>
                     url.searchParams.delete(k)
                 );
-                safeReload(url.toString());
+                safeReload(url.toString(), how);
                 return;
             } catch (_) {
                 // If URL API fails, just use busted
             }
-            safeReload(busted);
+            safeReload(busted, how);
         } catch (_) {
-            safeReload();
+            safeReload(undefined, how);
         }
     }
 

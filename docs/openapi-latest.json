@@ -6632,8 +6632,8 @@
         },
         "/api/plex/users": {
             "get": {
-                "summary": "Get Plex users (admin)",
-                "description": "Returns users with access to the configured Plex server (best-effort).",
+                "summary": "Get the users of Plex and Jellyfin (admin)",
+                "description": "Returns users with access to the configured Plex and Jellyfin servers (best-effort).",
                 "tags": ["Admin", "Plex"],
                 "security": [
                     {
@@ -11461,7 +11461,7 @@
                         "description": "Device updated successfully"
                     },
                     "400": {
-                        "description": "Invalid request (e.g., legacy fields not supported)"
+                        "description": "A name or location that is not text or is longer than 100 characters, a profile that does not exist, or legacy fields"
                     },
                     "401": {
                         "description": "Unauthorized"
@@ -11581,7 +11581,7 @@
         "/api/devices/{id}/merge": {
             "post": {
                 "summary": "Merge source devices into target device",
-                "description": "Merge one or more source devices into a target device, combining their properties, settings, and state",
+                "description": "Merge one or more source devices into a target device. The target keeps its name, place and settings. The device keeps the ID of the one that was in use last, so that this display stays connected; see deviceId in the answer.",
                 "tags": ["Devices"],
                 "security": [
                     {
@@ -11633,6 +11633,10 @@
                                         "merged": {
                                             "type": "integer",
                                             "description": "Number of devices merged"
+                                        },
+                                        "deviceId": {
+                                            "type": "string",
+                                            "description": "ID the device has from now on"
                                         }
                                     }
                                 },
@@ -11651,6 +11655,9 @@
                     },
                     "404": {
                         "description": "Target device not found"
+                    },
+                    "409": {
+                        "description": "More than one of the devices is connected"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -12010,7 +12017,7 @@
         "/api/film-night/start": {
             "post": {
                 "summary": "Plan or start an evening",
-                "description": "Plans an evening on the chosen screens, in the place of the one there was. The screens get their own settings back when it is over, when it is stopped, and when the server restarts during the evening.",
+                "description": "Plans an evening on the chosen screens, in the place of the one there was. The screens get their own settings back when it is over and when it is stopped. A restart of the server does not end it.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -14598,7 +14605,30 @@
                                     "properties": {
                                         "details": {
                                             "type": "object",
-                                            "nullable": true
+                                            "nullable": true,
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "cast": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "director": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "creator": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
                                         }
                                     }
                                 },
@@ -16047,18 +16077,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
+                        "description": "The name or description is not text, the settings are not an object, or the id is not 1 to 64 letters, digits, hyphens or underscores"
                     },
                     "401": {
                         "description": "Unauthorized"

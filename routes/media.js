@@ -1063,6 +1063,22 @@ module.exports = function createMediaRouter({
      *                 details:
      *                   type: object
      *                   nullable: true
+     *                   properties:
+     *                     key:
+     *                       type: string
+     *                     title:
+     *                       type: string
+     *                       nullable: true
+     *                     cast:
+     *                       type: array
+     *                       items:
+     *                         type: string
+     *                     director:
+     *                       type: string
+     *                       nullable: true
+     *                     creator:
+     *                       type: string
+     *                       nullable: true
      */
     router.get(
         '/api/admin/media/details',
@@ -1139,6 +1155,7 @@ module.exports = function createMediaRouter({
                     return res.json({
                         details: {
                             key,
+                            title: json.title || json.name || null,
                             cast,
                             director: director || null,
                             creator: creator || null,
@@ -1190,6 +1207,7 @@ module.exports = function createMediaRouter({
                             return res.json({
                                 details: {
                                     key,
+                                    title: meta.title || null,
                                     cast,
                                     director,
                                     creator: null,
@@ -1259,6 +1277,7 @@ module.exports = function createMediaRouter({
                             return res.json({
                                 details: {
                                     key,
+                                    title: item?.Name || null,
                                     cast,
                                     director,
                                     creator,
@@ -1278,7 +1297,15 @@ module.exports = function createMediaRouter({
                 return res.json({ details: null });
             }
 
-            return res.json({ details: null });
+            // Other sources, such as files of your own: what the playlist knows
+            const listed = getPlaylistCache?.()?.cache?.find(
+                it => String(it?.key || it?.id || '') === key
+            );
+            return res.json({
+                details: listed
+                    ? { key, title: listed.title || null, cast: [], director: null, creator: null }
+                    : null,
+            });
         })
     );
 

@@ -55,18 +55,6 @@ export const TOPICS = [
                 def: true,
             },
             {
-                key: 'syncAlignMaxDelayMs',
-                label: 'Wait for a slow screen',
-                help: 'At most this long, so that the change stays together',
-                type: 'range',
-                min: 0,
-                max: 5000,
-                step: 100,
-                def: 1200,
-                show: v => (v ? `${(v / 1000).toLocaleString('en-US')} seconds` : 'Do not wait'),
-                when: on('syncEnabled'),
-            },
-            {
                 key: 'pauseIndicator.enabled',
                 label: 'Show that a screen is paused',
                 help: 'A sign in the middle of the screen',

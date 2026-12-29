@@ -976,7 +976,6 @@ describe('screensaver', () => {
 
         test.each([
             ['sync is off', { syncEnabled: false }, {}],
-            ['the change is too far away', { syncAlignMaxDelayMs: 100 }, {}],
             ['the screen has its own interval', {}, { periodMs: 15000 }],
         ])('a tick is ignored when %s', async (_name, config, extra) => {
             await startScreen(config);
@@ -984,6 +983,17 @@ describe('screensaver', () => {
             tick(601, extra);
             await jest.advanceTimersByTimeAsync(2000);
             expect(current()).toBe(before);
+        });
+
+        test('an old setting for waiting does not keep a screen from changing along', async () => {
+            await startScreen({ syncAlignMaxDelayMs: 0 });
+            const shown = [];
+            for (const slot of [601, 602, 603]) {
+                tick(slot);
+                await jest.advanceTimersByTimeAsync(700);
+                shown.push(current());
+            }
+            expect(new Set(shown).size).toBe(3);
         });
 
         test('the global scale applies to every element', async () => {

@@ -5,6 +5,8 @@
 
 const express = require('express');
 const deviceOps = require('../lib/device-operations');
+const profilesStore = require('../utils/profilesStore');
+const { filmNight } = require('../lib/film-night-runner');
 
 const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -566,14 +568,14 @@ module.exports = function createDevicesRouter({
                 return res.status(400).json({ error: 'invalid_code_format' });
             }
 
-            const text = value => (typeof value === 'string' ? value.trim() : '');
+            const text = value => (typeof value === 'string' ? value.trim().slice(0, 256) : '');
             // Returns the device and its new secret. The same browser asking again gets the same
             // answer until the code expires.
             const result = await deviceStore.claimByPairingCode({
                 code,
                 token: req.body.token || null, // Only for codes made with requireToken
-                name: text(req.body.name),
-                location: text(req.body.location),
+                name: text(req.body.name).slice(0, deviceOps.NAME_MAX),
+                location: text(req.body.location).slice(0, deviceOps.NAME_MAX),
                 browserIds: [...deviceOps.getBrowserIds(req.headers), text(req.body.installId)],
                 hardwareId: (text(req.headers['x-hardware-id']) || text(req.body.hardwareId)).slice(
                     0,
@@ -981,12 +983,8 @@ module.exports = function createDevicesRouter({
             // Delete the device
             await deviceStore.deleteDevice(deviceId);
 
-            // Disconnect WebSocket if connected
-            try {
-                wsHub.disconnectDevice(deviceId);
-            } catch (_) {
-                // Ignore errors (device might not be connected)
-            }
+            // Its display then finds out at once that it is not known any more
+            wsHub.disconnectDevice(deviceId);
 
             res.json({ success: true, message: 'Device deleted' });
 
@@ -1038,7 +1036,7 @@ module.exports = function createDevicesRouter({
      *       200:
      *         description: Device updated successfully
      *       400:
-     *         description: Invalid request (e.g., legacy fields not supported)
+     *         description: A name or location that is not text or is longer than 100 characters, a profile that does not exist, or legacy fields
      *       404:
      *         description: Device not found
      *       401:
@@ -1051,6 +1049,15 @@ module.exports = function createDevicesRouter({
             const beforeDevice = await deviceStore.getById(deviceId);
             const beforeProfileId = beforeDevice?.profileId ?? null;
             const beforeOverrideWasEmpty = isEmptyOverride(beforeDevice?.settingsOverride);
+            const { profileId } = req.body || {};
+            if (
+                beforeDevice &&
+                profileId &&
+                profileId !== beforeProfileId &&
+                !(await profilesStore.getById(profileId))
+            ) {
+                return res.status(400).json({ error: 'profile_not_found' });
+            }
             const updatedDevice = await deviceOps.processDeviceUpdate(
                 deviceStore,
                 deviceId,
@@ -1092,7 +1099,7 @@ module.exports = function createDevicesRouter({
                 return res.status(404).json({ error: e.message });
             }
 
-            if (e.message === 'groups_not_supported') {
+            if (e.message === 'groups_not_supported' || e instanceof deviceOps.DeviceInputError) {
                 return res.status(400).json({ error: e.message });
             }
 
@@ -1106,7 +1113,7 @@ module.exports = function createDevicesRouter({
      * /api/devices/{id}/merge:
      *   post:
      *     summary: Merge source devices into target device
-     *     description: Merge one or more source devices into a target device, combining their properties, settings, and state
+     *     description: Merge one or more source devices into a target device. The target keeps its name, place and settings. The device keeps the ID of the one that was in use last, so that this display stays connected; see deviceId in the answer.
      *     tags: ['Devices']
      *     security:
      *       - bearerAuth: []
@@ -1144,10 +1151,15 @@ module.exports = function createDevicesRouter({
      *                 merged:
      *                   type: integer
      *                   description: Number of devices merged
+     *                 deviceId:
+     *                   type: string
+     *                   description: ID the device has from now on
      *       400:
      *         description: Invalid request
      *       404:
      *         description: Target device not found
+     *       409:
+     *         description: More than one of the devices is connected
      *       401:
      *         description: Unauthorized
      */
@@ -1175,7 +1187,30 @@ module.exports = function createDevicesRouter({
                 // Perform merge
                 const result = await deviceStore.mergeDevices(targetId, sourceIds);
 
+                if (result.reason === 'more_than_one_connected') {
+                    return res.status(409).json({
+                        ok: false,
+                        merged: 0,
+                        error: result.reason,
+                        message:
+                            'More than one of these screens is connected now, and only one could go on. Close the page on the others first, or remove them.',
+                    });
+                }
+
                 if (result.ok) {
+                    const { id } = result.target;
+                    for (const removed of result.removedIds) wsHub.disconnectDevice(removed);
+                    if (id !== targetId) {
+                        await filmNight()
+                            ?.replaceScreen(targetId, id)
+                            .catch(e =>
+                                logger.warn('[Device Merge] Film night still has the old screen', {
+                                    error: e?.message,
+                                })
+                            );
+                        // This display goes on, now with the settings of the one it was merged with
+                        await requestDeviceReload(id, 'merged');
+                    }
                     if (isDebug) {
                         logger.debug(
                             `[Device Merge] Merged ${result.merged} device(s) into ${targetId}`
@@ -1185,6 +1220,7 @@ module.exports = function createDevicesRouter({
                     res.json({
                         ok: true,
                         merged: result.merged,
+                        deviceId: id,
                         message: `Merged ${result.merged} device(s)`,
                     });
                 } else {
@@ -1304,14 +1340,15 @@ module.exports = function createDevicesRouter({
             const device = await deviceStore.getById(req.params.id);
             if (!device) return res.status(404).json({ error: 'not_found' });
 
+            const command = await deviceOps.commandFor(deviceStore, device, { type, payload });
+
             // Try live first via WS; fall back to queue if offline
             const wait = String(req.query.wait || '').toLowerCase() === 'true';
 
             if (wait) {
                 try {
                     const result = await wsHub.sendCommandAwait(req.params.id, {
-                        type,
-                        payload,
+                        ...command,
                         timeoutMs: 3000,
                     });
                     return res.json({
@@ -1322,7 +1359,7 @@ module.exports = function createDevicesRouter({
                 } catch (e) {
                     const msg = String(e && e.message ? e.message : e);
                     if (msg === 'not_connected') {
-                        const cmd = deviceStore.queueCommand(req.params.id, { type, payload });
+                        const cmd = deviceStore.queueCommand(req.params.id, command);
                         return res.json({ queued: true, live: false, command: cmd });
                     }
                     if (msg === 'ack_timeout') {
@@ -1336,10 +1373,10 @@ module.exports = function createDevicesRouter({
                 }
             }
 
-            const liveSent = wsHub.sendCommand(req.params.id, { type, payload });
+            const liveSent = wsHub.sendCommand(req.params.id, command);
             if (liveSent) return res.json({ queued: false, live: true });
 
-            const cmd = deviceStore.queueCommand(req.params.id, { type, payload });
+            const cmd = deviceStore.queueCommand(req.params.id, command);
             res.json({ queued: true, live: false, command: cmd });
         } catch (e) {
             logger.error('[Device Command] Unexpected error', { error: e.message, stack: e.stack });
@@ -1369,20 +1406,22 @@ module.exports = function createDevicesRouter({
                     continue; // Skip non-existent devices
                 }
 
+                const own = await deviceOps.commandFor(deviceStore, device, command);
+
                 // Try to send via WebSocket if connected
                 const isConnected = wsHub.isConnected(deviceId);
                 if (isConnected) {
                     try {
-                        wsHub.sendCommand(deviceId, command);
+                        wsHub.sendCommand(deviceId, own);
                         sent++;
                     } catch (e) {
                         // Failed to send, queue it instead
-                        deviceStore.queueCommand(deviceId, command);
+                        deviceStore.queueCommand(deviceId, own);
                         queued++;
                     }
                 } else {
                     // Device offline, queue for next heartbeat
-                    deviceStore.queueCommand(deviceId, command);
+                    deviceStore.queueCommand(deviceId, own);
                     queued++;
                 }
             }

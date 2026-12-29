@@ -87,10 +87,12 @@ function picture(screen, library, defaults) {
             (sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973,
             7
         );
+        // Steps of 7 come by every title, unless their number can be divided by 7
+        const step = library?.length % 7 ? 7 : 1;
         const films = library?.length
             ? Array.from(
                   { length: across * down },
-                  (_, i) => library[(seed + i * 7) % library.length]
+                  (_, i) => library[(seed + i * step) % library.length]
               )
             : [];
         if (films.length)
@@ -132,7 +134,8 @@ export async function show(root, app, path) {
     const profiles = { list: [] };
     let defaults = {};
     const load = async () => {
-        const list = await get('/api/devices');
+        // Without an answer it would wait for minutes
+        const list = await get('/api/devices', { signal: AbortSignal.timeout?.(15000) });
         keep.screens = Array.isArray(list) ? list : [];
         const ids = new Set(keep.screens.map(one => one.id));
         keep.chosen = keep.chosen.filter(id => ids.has(id));
@@ -166,8 +169,26 @@ export async function show(root, app, path) {
                 })
         );
     };
+    const gone = h('div', { class: 'no-answer', role: 'status', hidden: true });
+    let missed = 0;
+    /** Once without an answer can be a restart */
+    const count = next => {
+        missed = next;
+        if (gone.hidden === missed < 2) return;
+        gone.hidden = missed < 2;
+        fill(
+            gone,
+            !gone.hidden && note('Posterrama does not answer. Trying again.', { kind: 'warn' })
+        );
+    };
     const refresh = async () => {
-        await Promise.all([load(), loadEvening()]);
+        try {
+            await Promise.all([load(), loadEvening()]);
+        } catch (error) {
+            count(missed + 1);
+            throw error;
+        }
+        count(0);
         draw();
     };
     /** Do something with the chosen screens and show the result soon after */
@@ -302,6 +323,12 @@ export async function show(root, app, path) {
                 : [...keep.chosen, id];
         } else keep.chosen = [id];
         draw();
+        // With many screens the buttons are out of sight. Not while choosing several, or the screens
+        // would move away.
+        if (!keep.several) {
+            const isCalm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            panel.scrollIntoView({ block: 'nearest', behavior: isCalm ? 'auto' : 'smooth' });
+        }
     };
     const tile = screen => {
         let node = tiles.get(screen.id);
@@ -417,6 +444,7 @@ export async function show(root, app, path) {
                 nameOf(screen),
                 screen.profileId,
                 screen.settingsOverride,
+                screen.plexUsername,
             ]),
             reach.length,
             dark,
@@ -434,13 +462,15 @@ export async function show(root, app, path) {
         const profile = one && profiles.list.find(p => p.id === one.profileId);
         const about = one
             ? [
-                  stateOf(one) === 'offline'
-                      ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
-                      : isDark(one)
-                        ? offInWords(one)
-                        : one.currentState?.title && modeOf(one) !== 'wallart'
-                          ? `Shows ${one.currentState.title}`
-                          : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
+                  stateOf(one) === 'new'
+                      ? 'Not connected yet'
+                      : stateOf(one) === 'offline'
+                        ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
+                        : isDark(one)
+                          ? offInWords(one)
+                          : one.currentState?.title && modeOf(one) !== 'wallart'
+                            ? `Shows ${one.currentState.title}`
+                            : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
                   profile ? `Look: ${profile.name}` : '',
                   tools.ownSettings(one).length
                       ? `Only here: ${tools.ownSettings(one).join(', ')}`
@@ -527,7 +557,9 @@ export async function show(root, app, path) {
     const itemMenu = (list, one) => {
         const off = !list.some(isOn);
         const same = one && tools.twins(one, keep.screens).length;
-        const has = list.some(screen => Object.keys(screen.settingsOverride || {}).length);
+        const has = list.some(
+            screen => Object.keys(screen.settingsOverride || {}).length || screen.plexUsername
+        );
         return [
             one && {
                 label: 'Name and place',
@@ -589,7 +621,12 @@ export async function show(root, app, path) {
                 keep.screens.length > 1 && {
                     label: same ? 'Merge with its double' : 'Merge with another',
                     icon: 'copy',
-                    run: async () => (await tools.merge(one, keep.screens)) && refresh(),
+                    run: async () => {
+                        const id = await tools.merge(one, keep.screens);
+                        if (!id) return;
+                        keep.chosen = [id];
+                        await refresh();
+                    },
                 },
             {
                 label: one ? 'Remove screen' : `Remove ${list.length} screens`,
@@ -858,7 +895,7 @@ export async function show(root, app, path) {
             library
         )
     );
-    const main = h('div', { class: 'contents' }, head, evening, wall, panel, body);
+    const main = h('div', { class: 'contents' }, head, gone, evening, wall, panel, body);
     const other = h('div', { class: 'contents' });
     fill(root, main, other);
 
@@ -1029,6 +1066,8 @@ export async function show(root, app, path) {
         if (next[0]) {
             keep.chosen = [next[0]];
             history.replaceState(null, '', '#screens');
+            // It can have been added a moment ago
+            await refresh().catch(() => {});
         }
         await loadProfiles();
         draw();

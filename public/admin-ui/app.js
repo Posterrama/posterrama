@@ -232,7 +232,8 @@ async function scanned() {
     if (query.get('auto-register') !== 'true' || !id) return;
     history.replaceState(null, '', '/admin#screens');
     const { add } = await import('./screen-tools.js');
-    if ((await add(id)) && current?.page === 'screens') route();
+    const added = await add(id);
+    if (added && current?.page === 'screens') app.go(`screens/${added}`);
 }
 
 route().then(scanned).catch(fail);

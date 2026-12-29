@@ -33,6 +33,9 @@ let pingTimer = null;
 // Pending command acknowledgements: id -> { resolve, reject, timer, deviceId, ws }
 const pendingAcks = new Map();
 
+// Close code for a socket whose device connected again, in another tab for example
+const REPLACED = 4001;
+
 // Rate limiter for WebSocket messages (Issue #5 fix)
 const rateLimiter = new MessageRateLimiter();
 
@@ -135,7 +138,10 @@ function registerConnection(ws, deviceId) {
                 deviceId,
                 reason: 'single_connection_policy',
             });
-            existing.terminate();
+            // The page that had it can tell this from a server that went away
+            existing.close(REPLACED, 'Replaced');
+            // A half-open connection never answers that
+            setTimeout(() => existing.terminate(), 2000).unref();
         } catch (e) {
             logger.debug('WebSocket terminate failed during replacement', {
                 error: e.message,
@@ -268,6 +274,15 @@ function unregister(ws) {
 function isConnected(deviceId) {
     const ws = deviceToSocket.get(deviceId);
     return ws && ws.readyState === WebSocket.OPEN;
+}
+
+/**
+ * Close the connection of a device that was removed. Its display then finds out at once.
+ * @param {string} deviceId - Device identifier
+ */
+function disconnectDevice(deviceId) {
+    const ws = deviceToSocket.get(deviceId);
+    if (ws) closeSocket(ws, 1008, 'Device removed');
 }
 
 /**
@@ -466,7 +481,8 @@ function init(httpServer, { path = '/ws/devices', verifyDevice = () => false } =
             // Device -> server: client log batches (forward to admin SSE)
             if (msg && msg.kind === 'client-log') {
                 try {
-                    const did = msg.deviceId || deviceId;
+                    // Who it is follows from the login, not from what the message says
+                    const did = deviceId;
                     const entries = Array.isArray(msg.entries) ? msg.entries : [];
                     // Forward as SSE events; admin can filter by deviceId.
                     for (const e of entries) {
@@ -736,6 +752,7 @@ function getConnectionCount() {
 module.exports = {
     init,
     isConnected,
+    disconnectDevice,
     sendToDevice,
     sendCommand,
     sendCommandAwait,

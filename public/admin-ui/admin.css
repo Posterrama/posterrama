@@ -500,10 +500,12 @@
     width: 220px;
 }
 
+/* The pictures of a row stand on one line, however long the names under them are: a picture without a
+   baseline of its own has it at its bottom */
 .screens {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     justify-content: center;
     gap: 40px clamp(28px, 4vw, 56px);
     padding-block: 48px 40px;
@@ -548,7 +550,7 @@
 .place > .row {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: baseline;
     gap: 30px 34px;
     padding-top: 22px;
 }
@@ -573,6 +575,7 @@
 }
 
 .screen .frame {
+    contain: layout;
     overflow: hidden;
     border: 5px solid #050409;
     border-radius: 7px;
@@ -677,6 +680,7 @@
 }
 
 .control {
+    scroll-margin-block: 12px;
     padding: 22px var(--side);
     border-block: 1px solid var(--line);
     background: var(--panel);
@@ -1408,13 +1412,19 @@ a.file {
 
 /* ---- Film night: the evening in order ---- */
 
-.evening-now {
+.evening-now,
+.no-answer {
     padding: 0 var(--side) 20px;
 }
 
 .going {
     display: grid;
     gap: 16px;
+}
+
+/* Two headings next to each other, one of them with a button */
+.with-title > .title {
+    min-height: 44px;
 }
 
 .evening {
@@ -1442,6 +1452,13 @@ a.file {
 .evening .over .at,
 .evening .skipped b {
     opacity: 0.65;
+}
+
+@media (width <= 720px) {
+    /* Clear of the menu at the bottom */
+    .control {
+        scroll-margin-bottom: 84px;
+    }
 }
 
 /* Three buttons leave no room for the words next to them */

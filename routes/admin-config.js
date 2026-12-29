@@ -542,7 +542,7 @@ module.exports = function createAdminConfigRouter({
 
                 if (oldMode !== newMode) {
                     broadcastModeChange = newMode;
-                    logger.info('[Admin API] Display mode changed, will broadcast navigation', {
+                    logger.info('[Admin API] Display mode changed, telling the screens', {
                         from: oldMode,
                         to: newMode,
                     });
@@ -626,38 +626,6 @@ module.exports = function createAdminConfigRouter({
                 });
             }
 
-            // Broadcast mode.navigate command to all connected devices
-            if (broadcastModeChange && wsHub) {
-                try {
-                    const mode = broadcastModeChange;
-                    const connectedDevices = wsHub.getConnectedDeviceCount
-                        ? wsHub.getConnectedDeviceCount()
-                        : 'unknown';
-                    logger.info('[WS] Broadcasting mode.navigate', {
-                        mode,
-                        connectedDevices,
-                    });
-                    const ok = wsHub.broadcast({
-                        kind: 'command',
-                        type: 'mode.navigate',
-                        payload: { mode },
-                    });
-                    logger.info('[WS] Broadcast mode.navigate completed', {
-                        mode,
-                        success: ok,
-                        connectedDevices,
-                    });
-                } catch (e) {
-                    logger.warn('[WS] mode.navigate broadcast failed:', e?.message || e);
-                }
-            } else if (broadcastModeChange && !wsHub) {
-                logger.warn('[WS] Cannot broadcast mode.navigate - wsHub not available', {
-                    mode: broadcastModeChange,
-                });
-            } else if (!broadcastModeChange) {
-                logger.debug('[WS] No mode change to broadcast');
-            }
-
             // Update in-memory config so routes see latest values
             // config is a Config class instance, reload to update all private fields
             config.reload();
@@ -684,6 +652,16 @@ module.exports = function createAdminConfigRouter({
                 apiCache?.clear?.();
             } catch (cacheErr) {
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
+            }
+
+            // Another mode under Look: every screen asks for its settings again, now that the new
+            // ones are there. A screen with a mode of its own then stays where it is.
+            if (broadcastModeChange) {
+                try {
+                    wsHub?.broadcast({ kind: 'config-updated', payload: {} });
+                } catch (e) {
+                    logger.warn('[WS] config-updated broadcast failed:', e?.message || e);
+                }
             }
 
             // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has

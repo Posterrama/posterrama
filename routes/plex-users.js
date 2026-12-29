@@ -1,9 +1,12 @@
 /**
- * The people who use the Plex server, for the choice whose playback a display follows
+ * The people who use Plex and Jellyfin, for the choice whose playback a display follows
  */
 
 const express = require('express');
 const logger = require('../utils/logger');
+
+// The admin waits for the names before it opens a dialog, and a server that is off can take minutes
+const ANSWER_WITHIN_MS = 3000;
 
 /**
  * @param {Object} deps - Dependencies
@@ -11,6 +14,7 @@ const logger = require('../utils/logger');
  * @param {import('express').RequestHandler} deps.isAuthenticated - Admin login check
  * @param {Function} deps.asyncHandler - Async error wrapper
  * @param {Function} deps.getPlexClient
+ * @param {Function} [deps.getJellyfinClient]
  * @returns {express.Router} Router
  */
 module.exports = function createPlexUsersRouter({
@@ -18,15 +22,54 @@ module.exports = function createPlexUsersRouter({
     isAuthenticated,
     asyncHandler,
     getPlexClient,
+    getJellyfinClient,
 }) {
     const router = express.Router();
+
+    /** The people on the Jellyfin servers; without the right to ask, who is watching now */
+    async function jellyfinUsers(servers) {
+        const lists = await Promise.all(
+            servers.map(async server => {
+                let timer;
+                try {
+                    const ask = async () => (await getJellyfinClient(server)).http.get('/Users');
+                    const late = new Promise((_, reject) => {
+                        timer = setTimeout(
+                            () => reject(new Error('No answer in time')),
+                            ANSWER_WITHIN_MS
+                        );
+                    });
+                    const { data } = await Promise.race([ask(), late]);
+                    return (Array.isArray(data) ? data : [])
+                        .filter(one => one?.Name && !one.Policy?.IsDisabled)
+                        .map(one => ({ id: one.Id ?? null, username: one.Name }));
+                } catch (e) {
+                    logger.debug('[api/plex/users] Jellyfin gives no users', {
+                        message: e?.message,
+                    });
+                    return [];
+                } finally {
+                    clearTimeout(timer);
+                }
+            })
+        );
+        const found = lists.flat();
+        const poller = global.__posterramaJellyfinSessionsPoller;
+        const watching = (poller?.getSessions?.()?.sessions || []).map(one => ({
+            id: one?.User?.id ?? null,
+            username: one?.username,
+        }));
+        return (found.length ? found : watching)
+            .filter(one => one.username)
+            .map(one => ({ ...one, title: one.username, email: null, thumb: null }));
+    }
 
     /**
      * @swagger
      * /api/plex/users:
      *   get:
-     *     summary: Get Plex users (admin)
-     *     description: Returns users with access to the configured Plex server (best-effort).
+     *     summary: Get the users of Plex and Jellyfin (admin)
+     *     description: Returns users with access to the configured Plex and Jellyfin servers (best-effort).
      *     tags: ['Admin', 'Plex']
      *     security:
      *       - bearerAuth: []
@@ -48,7 +91,12 @@ module.exports = function createPlexUsersRouter({
                     ? process.env[plexServer.tokenEnvVar]
                     : null);
 
-            if (!plexServer || !token) {
+            const jellyfinServers = getJellyfinClient
+                ? (config.mediaServers || []).filter(s => s.enabled && s.type === 'jellyfin')
+                : [];
+            const hasPlex = !!(plexServer && token);
+
+            if (!hasPlex && !jellyfinServers.length) {
                 return res.status(200).json({
                     success: false,
                     error: 'Plex server not configured (missing token)',
@@ -60,7 +108,7 @@ module.exports = function createPlexUsersRouter({
             // /accounts can require an admin token; if unavailable we fall back to active sessions.
             const users = [];
             try {
-                const plex = await getPlexClient(plexServer);
+                const plex = hasPlex ? await getPlexClient(plexServer) : null;
                 if (plex?.query) {
                     try {
                         const accounts = await plex.query('/accounts');
@@ -93,7 +141,7 @@ module.exports = function createPlexUsersRouter({
             }
 
             // Fallback: infer users from recent sessions
-            if (users.length === 0) {
+            if (hasPlex && users.length === 0) {
                 try {
                     const poller = global.__posterramaSessionsPoller;
                     const sessions = poller?.getSessions?.()?.sessions || [];
@@ -113,6 +161,8 @@ module.exports = function createPlexUsersRouter({
                 }
             }
 
+            if (jellyfinServers.length) users.push(...(await jellyfinUsers(jellyfinServers)));
+
             // De-dup + sort
             const uniqueUsers = users
                 .filter(u => u && u.username)
@@ -125,7 +175,7 @@ module.exports = function createPlexUsersRouter({
             if (uniqueUsers.length === 0) {
                 return res.status(200).json({
                     success: false,
-                    error: 'No Plex users found (insufficient permissions or no recent sessions)',
+                    error: `No ${jellyfinServers.length ? '' : 'Plex '}users found (insufficient permissions or no recent sessions)`,
                     users: [],
                 });
             }
