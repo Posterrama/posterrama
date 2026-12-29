@@ -1997,7 +1997,8 @@ body.cinema-anim-lightFlare #poster {
     overflow: hidden;
 }
 
-body.cinema-anim-lightFlare #poster::after {
+/* On ::before, because the finishes use ::after */
+body.cinema-anim-lightFlare #poster::before {
     content: '';
     position: absolute;
     top: -50%;
@@ -2015,6 +2016,8 @@ body.cinema-anim-lightFlare #poster::after {
     transform: skewX(-20deg);
     animation: lightFlareSweep var(--cinema-poster-transition) ease-out forwards;
     pointer-events: none;
+    z-index: 11;
+    mix-blend-mode: normal;
 }
 
 @keyframes cinemaLightFlare {
@@ -4224,12 +4227,16 @@ html.cinema-tint-active::after {
         animation: cinemaFade var(--cinema-poster-transition) ease-in-out forwards !important;
     }
 
-    body.cinema-anim-lightFlare #poster::after,
+    body.cinema-anim-lightFlare #poster::before,
     body.cinema-anim-curtainReveal #poster-wrapper::before,
     body.cinema-anim-curtainReveal #poster-wrapper::after,
     body.cinema-anim-filmGate #poster-wrapper::before,
     body.cinema-anim-filmGate #poster-wrapper::after {
         content: none !important;
+    }
+
+    body.cinema-poster-neon #poster {
+        animation: none;
     }
 
     /* Continuous effects */

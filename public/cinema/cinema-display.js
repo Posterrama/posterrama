@@ -2927,6 +2927,14 @@
         history: ['unfold', 'fade', 'cinematic', 'filmGate'],
     };
 
+    // Once the poster is there its transition is over, so that the poster gets its own look back,
+    // such as the pulse of the neon edge
+    document.addEventListener('animationend', event => {
+        if (event.target?.id !== 'poster' || event.pseudoElement) return;
+        if (!String(event.animationName).startsWith('cinema')) return;
+        ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
+    });
+
     /**
      * Select the next transition based on the configured selection mode.
      * @param {Object} media - Current media object (for smart mode genre matching)
