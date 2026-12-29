@@ -57,7 +57,7 @@ function withoutSecrets(value, depth = 0) {
  *
  * @param {Function} operation - Async function to execute
  * @param {Object} context - Operation context
- * @param {string} context.source - Source name (plex, jellyfin, tmdb, romm)
+ * @param {string} context.source - Source name (plex, jellyfin, romm)
  * @param {string} context.operation - Operation name (fetchMedia, getMetadata, etc.)
  * @param {Object} [context.params={}] - Operation parameters for logging
  * @param {Object} [retryConfig] - Override default retry config

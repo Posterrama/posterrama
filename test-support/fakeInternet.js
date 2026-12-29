@@ -1,5 +1,5 @@
 /**
- * TMDB and GitHub for a started server, with made-up answers. Every other address outside this
+ * GitHub for a started server, with made-up answers. Every other address outside this
  * computer refuses the connection, so a test never leaves it.
  *
  * Give env to startServer(): Node.js then loads this same file first in the server.
@@ -7,7 +7,6 @@
 const http = require('http');
 const https = require('https');
 
-const TMDB_KEY = 'made-up-tmdb-key';
 const RELEASE = {
     tag_name: 'v99.0.0',
     name: 'Made-up release',
@@ -19,26 +18,16 @@ const RELEASE = {
     draft: false,
     assets: [],
 };
-const FILM = { id: 11, title: 'The Paper Moon Hotel', poster_path: '/a.jpg', genre_ids: [1] };
 
 function answer(host, url) {
     const { pathname, searchParams } = new URL(url, 'http://internet');
-    if (host === 'api.github.com') {
-        if (pathname.endsWith('/releases/latest')) return [200, RELEASE];
-        if (pathname.endsWith('/releases')) {
-            return [
-                200,
-                Array(100)
-                    .fill(RELEASE)
-                    .slice(0, Number(searchParams.get('per_page')) || 1),
-            ];
-        }
-        return [200, { full_name: 'made-up/posterrama', stargazers_count: 7, description: 'x' }];
+    if (host !== 'api.github.com') return [404, {}];
+    if (pathname.endsWith('/releases/latest')) return [200, RELEASE];
+    if (pathname.endsWith('/releases')) {
+        const count = Number(searchParams.get('per_page')) || 1;
+        return [200, Array(100).fill(RELEASE).slice(0, count)];
     }
-    if (searchParams.get('api_key') !== TMDB_KEY) return [401, { status_message: 'Invalid key' }];
-    if (pathname.includes('/genre/')) return [200, { genres: [{ id: 1, name: 'Drama' }] }];
-    const isTv = pathname.includes('tv');
-    return [200, { total_results: isTv ? 40 : 60, total_pages: 1, results: isTv ? [] : [FILM] }];
+    return [200, { full_name: 'made-up/posterrama', stargazers_count: 7, description: 'x' }];
 }
 
 /** Returns { env, asked, stop } */
@@ -66,8 +55,9 @@ async function startFakeInternet() {
     };
 }
 
-/** In the server: send what is meant for TMDB and GitHub to the fake one */
+/** In the server: send what is meant for GitHub to the fake one, which writes down who asked */
 function redirect(port) {
+    // The second one may not be asked anything: the tests look for it
     const known = ['api.github.com', 'api.themoviedb.org'];
     const target = host => ({
         host: '127.0.0.1',
@@ -98,4 +88,4 @@ function redirect(port) {
 
 if (process.env.FAKE_INTERNET) redirect(Number(process.env.FAKE_INTERNET));
 
-module.exports = { RELEASE, TMDB_KEY, startFakeInternet };
+module.exports = { RELEASE, startFakeInternet };

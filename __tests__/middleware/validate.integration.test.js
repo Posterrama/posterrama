@@ -26,7 +26,7 @@ describe('Validation Middleware', () => {
 
             const validConfig = {
                 sources: {
-                    tmdb: { enabled: true, apiKey: 'test' },
+                    jellyfin: { enabled: true, apiKey: 'test' },
                     plex: { enabled: false },
                 },
             };

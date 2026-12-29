@@ -101,44 +101,6 @@ describe('Admin media details', () => {
         jest.clearAllMocks();
     });
 
-    it('GET /api/admin/media/details returns cast/director for TMDB movie keys', async () => {
-        const fetchImpl = jest.fn(async () => {
-            return {
-                ok: true,
-                status: 200,
-                json: async () => ({
-                    title: 'Paper Boats',
-                    credits: {
-                        cast: [{ name: 'Actor A' }, { name: 'Actor B' }, { name: 'Actor C' }],
-                        crew: [{ job: 'Director', name: 'Director X' }],
-                    },
-                }),
-            };
-        });
-
-        const app = createTestApp({
-            isAuthenticatedImpl: (req, res, next) => next(),
-            readConfigImpl: jest.fn().mockResolvedValue({
-                tmdbSource: { apiKey: 'abc', enabled: true },
-                mediaServers: [],
-            }),
-            fetchImpl,
-        });
-
-        const res = await request(app)
-            .get('/api/admin/media/details')
-            .query({ key: 'tmdb_movie_123' })
-            .expect(200);
-
-        expect(res.body.details).toMatchObject({
-            key: 'tmdb_movie_123',
-            title: 'Paper Boats',
-            cast: ['Actor A', 'Actor B', 'Actor C'],
-            director: 'Director X',
-        });
-        expect(fetchImpl).toHaveBeenCalled();
-    });
-
     it('GET /api/admin/media/details returns cast/director for Plex keys', async () => {
         const plexQuery = jest.fn().mockResolvedValue({
             MediaContainer: {

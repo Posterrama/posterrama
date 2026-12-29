@@ -585,12 +585,6 @@ router.get('/logs/download', requestLimiter, async (req, res) => {
                     lines.push(`Local Directory:       enabled (${rootPath})`);
                 }
 
-                if (config.tmdbSource?.enabled && config.tmdbSource.apiKey) {
-                    const key = config.tmdbSource.apiKey;
-                    const maskedKey = key.substring(0, 3) + '...' + key.substring(key.length - 3);
-                    lines.push(`TMDB Integration:      enabled (${maskedKey})`);
-                }
-
                 if (config.mqtt?.enabled) {
                     const mqttHost = config.mqtt.broker?.host || 'localhost';
                     const mqttPort = config.mqtt.broker?.port || 1883;

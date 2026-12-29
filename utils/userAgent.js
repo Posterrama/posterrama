@@ -98,23 +98,6 @@ class UserAgentBuilder {
     }
 
     /**
-     * Build User-Agent for TMDB API client
-     *
-     * @returns {string} TMDB-specific User-Agent
-     *
-     * @example
-     * UserAgentBuilder.forTMDB();
-     * // Returns: "Posterrama/3.0.0 (TMDB-Client) Node.js/18.20.0 linux/5.15.0"
-     */
-    static forTMDB() {
-        return this.build('TMDB-Client', {
-            includeHostname: false, // Don't expose hostname to public APIs
-            includeNodeVersion: true,
-            includeOS: true,
-        });
-    }
-
-    /**
      * Build User-Agent for RomM API client
      *
      * @returns {string} RomM-specific User-Agent

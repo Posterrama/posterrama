@@ -22,7 +22,6 @@ beforeAll(async () => {
     dir = createAppFolder({
         config: {
             mediaServers: [PLEX],
-            tmdbSource: {},
             siteServer: { enabled: true, port: sitePort },
         },
     });
@@ -72,7 +71,7 @@ test('displays can still tell which poster they show', async () => {
 });
 
 test('the address of the Plex server is for admins', async () => {
-    const shape = server => ({ plex: { server, token: true }, tmdb: { enabled: false } });
+    const shape = server => ({ plex: { server, token: true } });
     expect(JSON.parse((await ask('/api/config')).body)).toEqual(shape(null));
     const headers = { Authorization: `Bearer ${ADMIN.token}` };
     expect(JSON.parse((await ask('/api/config', { headers })).body)).toEqual(

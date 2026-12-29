@@ -180,10 +180,6 @@ const ASSET_VERSION = pkg.version || '3.0.0';
 
 // --- Fixed hardcoded limits (not user-configurable) ---
 const FIXED_LIMITS = Object.freeze({
-    TMDB_MOVIES: 100,
-    TMDB_TV: 50,
-    STREAMING_MOVIES_PER_PROVIDER: 10,
-    STREAMING_TV_PER_PROVIDER: 10,
     TOTAL_CAP: 5000, // Max total items in final playlist (increased for large game collections)
 });
 
@@ -532,7 +528,6 @@ const adminConfigRouter = createAdminConfigRouter({
     config,
     logger,
     isDebug,
-    FIXED_LIMITS,
     cacheDiskManager,
     readConfig,
     readEnvFile,
@@ -828,6 +823,8 @@ app.use(
     })
 );
 
+app.use(require('./routes/trailer')({ config, logger, getPlexClient }));
+
 // QR code generation route (modularized)
 const createQRRouter = require('./routes/qr');
 app.use('/', createQRRouter({ isAuthenticated }));
@@ -919,7 +916,6 @@ app.use('/', localDirectoryRouter);
 // ADMIN API ENDPOINTS
 // ============================================================================
 
-app.use(require('./routes/admin-tmdb')({ isAuthenticated, asyncHandler, isDebug, readConfig }));
 app.use(
     require('./routes/admin-password')({
         isAuthenticated,

@@ -10,7 +10,6 @@ describe('External API Timeout Configuration (Issue #3)', () => {
             expect(config.getTimeout('externalApiBase')).toBeDefined();
             expect(config.getTimeout('externalApiPlex')).toBeDefined();
             expect(config.getTimeout('externalApiJellyfin')).toBeDefined();
-            expect(config.getTimeout('externalApiTmdb')).toBeDefined();
             expect(config.getTimeout('externalApiRomm')).toBeDefined();
         });
 
@@ -30,9 +29,6 @@ describe('External API Timeout Configuration (Issue #3)', () => {
             // Jellyfin can be slower for large libraries (virtual folders, counting)
             expect(config.getTimeout('externalApiJellyfin')).toBe(30000);
             expect(config.getTimeout('externalApiRomm')).toBe(15000);
-
-            // TMDB usually faster, 10 seconds
-            expect(config.getTimeout('externalApiTmdb')).toBe(10000);
         });
 
         it('should have appropriate test connection timeouts', () => {
@@ -89,7 +85,6 @@ describe('External API Timeout Configuration (Issue #3)', () => {
                 'externalApiBase',
                 'externalApiPlex',
                 'externalApiJellyfin',
-                'externalApiTmdb',
                 'externalApiRomm',
                 'externalApiTestConnection',
                 'externalApiQuickTest',
@@ -159,7 +154,6 @@ describe('External API Timeout Configuration (Issue #3)', () => {
                 'externalApiBase',
                 'externalApiPlex',
                 'externalApiJellyfin',
-                'externalApiTmdb',
                 'externalApiRomm',
                 'externalApiTestConnection',
                 'externalApiQuickTest',

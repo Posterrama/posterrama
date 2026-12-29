@@ -41,6 +41,7 @@ const VALID = {
     posterStyle: allowed('cinema.poster.style'),
     posterOverlay: allowed('cinema.poster.overlay'),
     qrPosition: allowed('cinema.promotional.qrCode.position'),
+    qrUrlType: allowed('cinema.promotional.qrCode.urlType'),
 };
 
 /**
@@ -569,6 +570,16 @@ function migrateConfig(cfg, options = {}) {
                     'position',
                     VALID.qrPosition,
                     'bottomRight',
+                    'promotional.qrCode'
+                ) || modified;
+
+            // Earlier versions could also point to another website
+            modified =
+                fixEnum(
+                    cinema.promotional.qrCode,
+                    'urlType',
+                    VALID.qrUrlType,
+                    'trailer',
                     'promotional.qrCode'
                 ) || modified;
 

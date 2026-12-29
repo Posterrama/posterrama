@@ -49,7 +49,7 @@ describe('SourceError', () => {
 
     it('should serialize to JSON correctly', () => {
         const error = new SourceError('Test error', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'search',
             context: { query: 'Matrix' },
         });
@@ -57,7 +57,7 @@ describe('SourceError', () => {
         const json = error.toJSON();
         expect(json.name).toBe('SourceError');
         expect(json.message).toBe('Test error');
-        expect(json.source).toBe('tmdb');
+        expect(json.source).toBe('radarr');
         expect(json.operation).toBe('search');
         expect(json.isRetryable).toBe(false);
         expect(json.context).toEqual({ query: 'Matrix' });
@@ -68,7 +68,7 @@ describe('SourceError', () => {
     it('should serialize cause message when present', () => {
         const originalError = new Error('Original error');
         const error = new SourceError('Wrapped', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'search',
             cause: originalError,
         });
@@ -137,15 +137,15 @@ describe('AuthError', () => {
 describe('ConfigError', () => {
     it('should NOT be retryable', () => {
         const error = new ConfigError('Missing API key', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'init',
-            configKey: 'TMDB_API_KEY',
+            configKey: 'PLEX_TOKEN',
         });
 
         expect(error).toBeInstanceOf(SourceError);
         expect(error.name).toBe('ConfigError');
         expect(error.isRetryable).toBe(false);
-        expect(error.configKey).toBe('TMDB_API_KEY');
+        expect(error.configKey).toBe('PLEX_TOKEN');
     });
 });
 
@@ -182,7 +182,7 @@ describe('ParseError', () => {
 describe('RateLimitError', () => {
     it('should be retryable with 429 status', () => {
         const error = new RateLimitError('Too many requests', {
-            source: 'tmdb',
+            source: 'radarr',
             operation: 'search',
             retryAfter: 60,
         });

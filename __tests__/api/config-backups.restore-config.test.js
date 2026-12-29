@@ -118,7 +118,11 @@ describe('POST /api/admin/config-backups/restore (config.json and .env)', () => 
 
     test('.env: tokens work at once, start-up settings are reported by name only', async () => {
         writeConfig({ mediaServers: [{ type: 'plex', tokenEnvVar: 'RESTORE_TEST_TOKEN' }] });
-        fs.writeFileSync(file('.env'), 'RESTORE_TEST_TOKEN=old-secret\nTRUST_PROXY=1\n');
+        fs.writeFileSync(
+            file('.env'),
+            // The last one is of an earlier version, and nothing uses it
+            'RESTORE_TEST_TOKEN=old-secret\nTRUST_PROXY=1\nTMDB_API_KEY=old\n'
+        );
         const id = await makeBackup();
         fs.writeFileSync(
             file('.env'),

@@ -25,8 +25,8 @@ const FIRST = [
     './routes/admin-redirects.js',
     './routes/app-info.js',
     './routes/admin-restart.js',
-    './routes/admin-tmdb.js',
     './routes/admin-password.js',
+    './routes/trailer.js',
     './routes/admin-status.js',
     './routes/admin-updates.js',
     './routes/admin-system-load.js',
@@ -75,7 +75,7 @@ function generateSwaggerSpec(req = null) {
                 title: 'Posterrama API',
                 version: pkg.version,
                 description:
-                    'Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.',
+                    'Posterrama aggregates media from Plex, Jellyfin / Emby, RomM, and local libraries to create dynamic poster galleries.',
                 contact: {
                     name: 'Posterrama Project',
                     email: 'support@posterrama.app',
@@ -137,12 +137,12 @@ function generateSwaggerSpec(req = null) {
                 {
                     name: 'Configuration',
                     description:
-                        '**Application settings** for media sources (Plex/Jellyfin / Emby/TMDB), display modes (screensaver/cinema/wallart), and server options. Supports config backups.',
+                        '**Application settings** for media sources (Plex/Jellyfin / Emby), display modes (screensaver/cinema/wallart), and server options. Supports config backups.',
                 },
                 {
                     name: 'Validation',
                     description:
-                        '**Test connections** to Plex/Jellyfin / Emby/TMDB servers before saving config. Returns detailed error messages on failure.',
+                        '**Test connections** to Plex/Jellyfin / Emby servers before saving config. Returns detailed error messages on failure.',
                 },
                 {
                     name: 'Devices',
@@ -167,7 +167,7 @@ function generateSwaggerSpec(req = null) {
                 {
                     name: 'Metrics',
                     description:
-                        '**System monitoring** → Source performance (Plex/Jellyfin / Emby/TMDB response times), cache hit rates, device status. Useful for diagnostics.',
+                        '**System monitoring** → Source performance (Plex/Jellyfin / Emby response times), cache hit rates, device status. Useful for diagnostics.',
                 },
                 {
                     name: 'Auto-Update',
@@ -919,12 +919,12 @@ function generateSwaggerSpec(req = null) {
                     MediaItem: {
                         type: 'object',
                         description:
-                            'A media item from any source (Plex, Jellyfin / Emby, TMDB, or Local). Contains all metadata needed to display the poster and additional information.',
+                            'A media item from any source (Plex, Jellyfin / Emby, or Local). Contains all metadata needed to display the poster and additional information.',
                         properties: {
                             key: {
                                 type: 'string',
                                 description:
-                                    'A unique identifier for the media item, composed of source type, server name, and item ID (e.g., "plex-MyServer-12345", "jellyfin-Home-67890", "tmdb-movie-550").',
+                                    'A unique identifier for the media item, composed of source type, server name, and item ID (e.g., "plex-MyServer-12345", "jellyfin-Home-67890").',
                                 example: 'plex-MyPlexServer-12345',
                             },
                             title: {
@@ -1921,48 +1921,6 @@ function generateSwaggerSpec(req = null) {
                                     lastActivity: '2025-11-12T10:30:00.000Z',
                                     ipAddress: '192.168.1.100',
                                 },
-                            ],
-                        },
-                    },
-                    TMDBConnectionRequest: {
-                        type: 'object',
-                        required: ['apiKey'],
-                        properties: {
-                            apiKey: {
-                                type: 'string',
-                                minLength: 32,
-                                maxLength: 64,
-                                description:
-                                    'The TMDB API key. Get yours free at: https://www.themoviedb.org/settings/api',
-                            },
-                        },
-                        example: {
-                            apiKey: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6',
-                        },
-                    },
-                    TMDBGenresResponse: {
-                        type: 'object',
-                        properties: {
-                            success: { type: 'boolean', example: true },
-                            genres: {
-                                type: 'array',
-                                items: { type: 'string' },
-                                description: 'List of TMDB genres',
-                            },
-                        },
-                        example: {
-                            success: true,
-                            genres: [
-                                'Action',
-                                'Adventure',
-                                'Animation',
-                                'Comedy',
-                                'Crime',
-                                'Documentary',
-                                'Drama',
-                                'Fantasy',
-                                'Horror',
-                                'Science Fiction',
                             ],
                         },
                     },

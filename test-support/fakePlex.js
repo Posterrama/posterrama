@@ -60,7 +60,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
  * are, and `keepAsked: false` to not remember every request. With `setTrouble` the server gets
  * problems: `{ slowMs }` answers late, `{ status }` answers with an error, `{ silent: true }` never
  * answers. disconnect() and connect() make it disappear and return at the same address.
- * @param {{films?: any[], sections?: any[], picture?: Function, jpeg?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean}} [options]
+ * `trailer` is a video that the first film has with it.
+ * @param {{films?: any[], sections?: any[], picture?: Function, jpeg?: (id: string, wide: boolean) => Buffer, keepAsked?: boolean, trailer?: Buffer}} [options]
  */
 async function startFakePlex({
     films = FILMS,
@@ -68,7 +69,16 @@ async function startFakePlex({
     picture: other,
     jpeg,
     keepAsked = true,
+    trailer,
 } = {}) {
+    const EXTRA = '/library/metadata/900';
+    if (trailer)
+        sections = sections.map(one => ({
+            ...one,
+            items: one.items.map((item, i) =>
+                i || item.type !== 'movie' ? item : { ...item, primaryExtraKey: EXTRA }
+            ),
+        }));
     const posters = {};
     let playing = [];
     const poster = async (id, wide) => {
@@ -102,6 +112,28 @@ async function startFakePlex({
         if (picture) {
             res.setHeader('content-type', 'image/jpeg');
             return res.end(await poster(picture[1], picture[2] === 'art'));
+        }
+        if (trailer && pathname === EXTRA) {
+            const media = (height, id) => ({
+                height,
+                Part: [{ key: `/library/parts/${id}/a.mp4` }],
+            });
+            const Metadata = [{ subtype: 'trailer', Media: [media(2160, 9), media(1080, 1)] }];
+            return container({ size: 1, Metadata });
+        }
+        if (trailer && pathname === '/library/parts/1/a.mp4') {
+            if (req.headers['x-plex-token'] !== 'made-up-plex-token')
+                return res.writeHead(401).end();
+            const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '') || [];
+            const part = trailer.subarray(Number(from) || 0, to ? Number(to) + 1 : undefined);
+            res.writeHead(from ? 206 : 200, {
+                'content-type': 'video/mp4',
+                'content-length': part.length,
+                ...(from && {
+                    'content-range': `bytes ${from}-${Number(from) + part.length - 1}/${trailer.length}`,
+                }),
+            });
+            return res.end(part);
         }
         const [, sectionKey, what] = /^\/library\/sections\/(\d+)\/(\w+)/.exec(pathname) || [];
         const section = sections.find(one => one.key === sectionKey);

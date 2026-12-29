@@ -7,7 +7,7 @@
 /**
  * Create enhanced error context for source adapter failures
  * @param {object} options - Error context options
- * @param {string} options.source - Source name (plex, jellyfin, tmdb, etc.)
+ * @param {string} options.source - Source name (plex, jellyfin, etc.)
  * @param {string} options.operation - Operation being performed (fetchMedia, getServerInfo, etc.)
  * @param {Error} options.error - Original error object
  * @param {object} [options.metadata] - Additional context metadata

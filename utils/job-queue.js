@@ -1261,7 +1261,6 @@ class JobQueue extends EventEmitter {
             const s = String(st || '').toLowerCase();
             if (s === 'jellyfin') return 'jellyfin-emby-export';
             if (s === 'plex') return 'plex-export';
-            if (s === 'tmdb') return 'tmdb-export';
             if (s === 'romm') return 'romm-export';
             return `${s}-export`;
         };
@@ -2132,8 +2131,6 @@ class JobQueue extends EventEmitter {
                   tagline: item.tagline || null,
                   platform: item.platform || null,
                   providerIds: item.providerIds || null,
-                  tmdbId: item.tmdbId || null,
-                  tmdbMediaType: item.tmdbMediaType || null,
                   clearlogoPath: assets.clearlogo ? 'clearlogo.png' : null,
                   cast: castWithThumbs,
                   directors: item.directors || [],

@@ -191,10 +191,9 @@ GET /get-media
 GET /get-music-artists
 GET /get-media-by-key/:key
 GET /image
-GET /get-trailer
-GET /get-watch-providers
 GET /api/media/fallback-metrics [IsAuthenticated]
 GET /fallback-poster.png
+GET /trailer
 GET /api/qr [requestLimiter]
 GET /api/admin/logs/level [IsAuthenticated]
 POST /api/admin/logs/level [IsAuthenticated]
@@ -238,11 +237,6 @@ GET /api/local/jobs [IsAuthenticated]
 POST /api/local/jobs/:jobId/cancel [IsAuthenticated]
 GET /api/local/metadata [IsAuthenticated]
 GET /api/local/stats [IsAuthenticated]
-POST /api/admin/test-tmdb [IsAuthenticated]
-GET /api/admin/tmdb-genres [IsAuthenticated]
-POST /api/admin/tmdb-genres-test [IsAuthenticated]
-GET /api/admin/tmdb-total [IsAuthenticated]
-GET /api/admin/tmdb-cache-stats [IsAuthenticated]
 POST /api/admin/change-password [authLimiter] [IsAuthenticated]
 GET /api/admin/status [IsAuthenticated]
 GET /api/admin/version [IsAuthenticated]

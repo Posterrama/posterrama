@@ -14,7 +14,7 @@ describe('Source Error Metrics Routes (#97)', () => {
 
     beforeEach(() => {
         // Reset all metrics before each test
-        ['plex', 'jellyfin', 'tmdb', 'romm', 'local'].forEach(source => {
+        ['plex', 'jellyfin', 'radarr', 'romm', 'local'].forEach(source => {
             resetErrorMetrics(source);
         });
 
@@ -221,7 +221,7 @@ describe('Source Error Metrics Routes (#97)', () => {
         });
 
         test('should accept all valid source identifiers', async () => {
-            const validSources = ['plex', 'jellyfin', 'tmdb', 'romm', 'local'];
+            const validSources = ['plex', 'jellyfin', 'radarr', 'romm', 'local'];
 
             for (const source of validSources) {
                 const response = await request(app)
@@ -263,11 +263,13 @@ describe('Source Error Metrics Routes (#97)', () => {
                 async () => {
                     throw new NetworkError('Permanent failure');
                 },
-                { source: 'tmdb', operation: 'fetchGenres' },
+                { source: 'radarr', operation: 'fetchGenres' },
                 { maxRetries: 2 }
             ).catch(() => {});
 
-            const response = await request(app).get('/api/metrics/source-errors/tmdb').expect(200);
+            const response = await request(app)
+                .get('/api/metrics/source-errors/radarr')
+                .expect(200);
 
             expect(response.body.fetchGenres.errors).toBeGreaterThan(0);
         });

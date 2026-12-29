@@ -79,11 +79,6 @@ const validationRules = {
 
     // Configuration validation
     configUpdate: [
-        body('tmdbApiKey')
-            .optional()
-            .isLength({ min: 10, max: 100 })
-            .matches(/^[a-zA-Z0-9]+$/)
-            .withMessage('TMDB API key must be 10-100 alphanumeric characters'),
         body('serverPort')
             .optional()
             .isInt({ min: 1000, max: 65535 })

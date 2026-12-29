@@ -22,7 +22,7 @@ test('names every source that failed since when, without the message', async () 
                     error('Home', 'plex'),
                     error('Home', 'plex'),
                     error('Home', 'jellyfin'),
-                    error('Netflix', 'streaming', { minor: true }),
+                    error('Cabin', 'plex', { minor: true }),
                 ],
             }),
         })

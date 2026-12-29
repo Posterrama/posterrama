@@ -283,11 +283,6 @@ function getSourceHealth(config, logger, metricsManager) {
                 }
             }
         }
-
-        // Check TMDB
-        if (config && config.tmdbSource && config.tmdbSource.enabled) {
-            sources.current.tmdb = getSourceMetrics('tmdb');
-        }
     } catch (error) {
         logger.warn('[Admin Performance] Failed to get source health:', error.message);
     }

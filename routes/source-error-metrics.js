@@ -80,7 +80,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *   get:
      *     summary: Get error metrics for a specific media source
      *     description: |
-     *       Returns error metrics for a single media source (plex, jellyfin, tmdb, romm).
+     *       Returns error metrics for a single media source (plex, jellyfin, romm).
      *       Useful for targeted monitoring and debugging of specific integrations.
      *     tags: ['Source Metrics']
      *     security:
@@ -91,7 +91,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *         required: true
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, romm, local]
+     *           enum: [plex, jellyfin, romm, local]
      *         description: Source identifier
      *     responses:
      *       200:
@@ -154,7 +154,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
      *         required: true
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, romm, local]
+     *           enum: [plex, jellyfin, romm, local]
      *         description: Source identifier to reset
      *     responses:
      *       200:
@@ -177,7 +177,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
         const { source } = req.params;
 
         // Validate source parameter
-        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm', 'local', 'radarr', 'sonarr'];
+        const validSources = ['plex', 'jellyfin', 'romm', 'local', 'radarr', 'sonarr'];
         if (!validSources.includes(source)) {
             return res.status(400).json({
                 error: 'Bad Request',

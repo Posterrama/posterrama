@@ -1182,7 +1182,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/generate-posterpack:
      *   post:
      *     summary: Generate posterpack from media servers
-     *     description: Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from TMDB/RomM
+     *     description: Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from RomM
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -1196,8 +1196,8 @@ module.exports = function createLocalDirectoryRouter({
      *             properties:
      *               sourceType:
      *                 type: string
-     *                 enum: [plex, jellyfin, tmdb, romm, local]
-     *                 description: Source media server type. For tmdb/romm use itemIds[].
+     *                 enum: [plex, jellyfin, romm, local]
+     *                 description: Source media server type. For romm use itemIds[].
      *               libraryIds:
      *                 type: array
      *                 items:
@@ -1207,7 +1207,7 @@ module.exports = function createLocalDirectoryRouter({
      *                 type: array
      *                 items:
      *                   type: string
-     *                 description: Array of explicit item keys to generate (e.g. tmdb_movie_123, tmdb_tv_456, romm_<server>_<id>, plex_<...>, jellyfin_<...>)
+     *                 description: Array of explicit item keys to generate (e.g. romm_<server>_<id>, plex_<...>, jellyfin_<...>)
      *               options:
      *                 type: object
      *                 description: Generation options
@@ -1269,13 +1269,6 @@ module.exports = function createLocalDirectoryRouter({
                 });
             }
 
-            // TMDB is itemIds-only (no libraries).
-            if (sourceType === 'tmdb' && !items.length) {
-                return res.status(400).json({
-                    error: 'For tmdb, provide itemIds[]',
-                });
-            }
-
             // RomM is itemIds[] OR platformId.
             if (sourceType === 'romm' && !items.length && !hasPlatform) {
                 return res.status(400).json({
@@ -1283,9 +1276,9 @@ module.exports = function createLocalDirectoryRouter({
                 });
             }
 
-            if (!['plex', 'jellyfin', 'tmdb', 'romm', 'local'].includes(sourceType)) {
+            if (!['plex', 'jellyfin', 'romm', 'local'].includes(sourceType)) {
                 return res.status(400).json({
-                    error: 'sourceType must be plex, jellyfin, tmdb, romm, or local',
+                    error: 'sourceType must be plex, jellyfin, romm, or local',
                 });
             }
 

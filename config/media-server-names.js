@@ -6,7 +6,6 @@ const DEFAULT_NAMES = {
     jellyfin: 'Jellyfin Server',
     emby: 'Emby Server',
     romm: 'RomM Server',
-    tmdb: 'TMDB',
     local: 'Local Media',
 };
 

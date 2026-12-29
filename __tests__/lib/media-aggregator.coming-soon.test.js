@@ -14,7 +14,7 @@ const { chooseComing, isInLibrary, rememberTitles } = require('../../lib/coming-
 
 const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 const inDays = days => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-const images = [{ coverType: 'poster', remoteUrl: 'https://image.tmdb.org/t/p/original/a.jpg' }];
+const images = [{ coverType: 'poster', remoteUrl: 'https://artworks.thetvdb.com/banners/a.jpg' }];
 const comingFilm = (id, title, days, extra) => ({
     id,
     tmdbId: id,
@@ -203,7 +203,7 @@ test('knows a title by its numbers or by its name with about the same year', () 
     expect(inLibrary({ title: 'Another Name', guids: [{ source: 'tmdb', id: '77' }] })).toBe(true);
     expect(inLibrary({ title: 'Ander and Co.' })).toBe(true);
     expect(inLibrary({ title: 'Ander & Co', year: 2029 })).toBe(false);
-    // A film and a series can have the same name and the same number at TMDB
+    // A film and a series can have the same name and the same number
     expect(inLibrary({ title: 'Same Name', year: 2020 })).toBe(false);
     expect(inLibrary({ type: 'show', title: 'Zzz', guids: [{ source: 'tmdb', id: '77' }] })).toBe(
         false

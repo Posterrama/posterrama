@@ -63,7 +63,6 @@ module.exports = {
               },
               // File-specific thresholds for well-tested modules only
               // Adjusted to match current stable coverage; plan to ratchet up in follow-ups
-              // Removed file-specific threshold for sources/tmdb.js (now excluded from coverage)
               'sources/plex.js': { branches: 59, functions: 73, lines: 69, statements: 68 },
               // FASE 1 improvements - Complete or high coverage
               'utils/array-utils.js': {
@@ -118,7 +117,7 @@ module.exports = {
     resetMocks: true, // Reset mock implementations between tests
     restoreMocks: true, // Restore original implementations after tests
 
-    // Simplify module resolution so tests can use root-relative paths (e.g. require('sources/tmdb'))
+    // Simplify module resolution so tests can use root-relative paths (e.g. require('sources/local'))
     modulePaths: ['<rootDir>'],
 
     // Ensure modern Node.js syntax parses consistently under coverage instrumentation

@@ -3,7 +3,7 @@
     "info": {
         "title": "Posterrama API",
         "version": "4.9.0",
-        "description": "Posterrama aggregates media from Plex, Jellyfin / Emby, TMDB, RomM, and local libraries to create dynamic poster galleries.",
+        "description": "Posterrama aggregates media from Plex, Jellyfin / Emby, RomM, and local libraries to create dynamic poster galleries.",
         "contact": {
             "name": "Posterrama Project",
             "email": "support@posterrama.app"
@@ -58,11 +58,11 @@
         },
         {
             "name": "Configuration",
-            "description": "**Application settings** for media sources (Plex/Jellyfin / Emby/TMDB), display modes (screensaver/cinema/wallart), and server options. Supports config backups."
+            "description": "**Application settings** for media sources (Plex/Jellyfin / Emby), display modes (screensaver/cinema/wallart), and server options. Supports config backups."
         },
         {
             "name": "Validation",
-            "description": "**Test connections** to Plex/Jellyfin / Emby/TMDB servers before saving config. Returns detailed error messages on failure."
+            "description": "**Test connections** to Plex/Jellyfin / Emby servers before saving config. Returns detailed error messages on failure."
         },
         {
             "name": "Devices",
@@ -82,7 +82,7 @@
         },
         {
             "name": "Metrics",
-            "description": "**System monitoring** → Source performance (Plex/Jellyfin / Emby/TMDB response times), cache hit rates, device status. Useful for diagnostics."
+            "description": "**System monitoring** → Source performance (Plex/Jellyfin / Emby response times), cache hit rates, device status. Useful for diagnostics."
         },
         {
             "name": "Auto-Update",
@@ -1082,11 +1082,11 @@
             },
             "MediaItem": {
                 "type": "object",
-                "description": "A media item from any source (Plex, Jellyfin / Emby, TMDB, or Local). Contains all metadata needed to display the poster and additional information.",
+                "description": "A media item from any source (Plex, Jellyfin / Emby, or Local). Contains all metadata needed to display the poster and additional information.",
                 "properties": {
                     "key": {
                         "type": "string",
-                        "description": "A unique identifier for the media item, composed of source type, server name, and item ID (e.g., \"plex-MyServer-12345\", \"jellyfin-Home-67890\", \"tmdb-movie-550\").",
+                        "description": "A unique identifier for the media item, composed of source type, server name, and item ID (e.g., \"plex-MyServer-12345\", \"jellyfin-Home-67890\").",
                         "example": "plex-MyPlexServer-12345"
                     },
                     "title": {
@@ -2169,52 +2169,6 @@
                     ]
                 }
             },
-            "TMDBConnectionRequest": {
-                "type": "object",
-                "required": ["apiKey"],
-                "properties": {
-                    "apiKey": {
-                        "type": "string",
-                        "minLength": 32,
-                        "maxLength": 64,
-                        "description": "The TMDB API key. Get yours free at: https://www.themoviedb.org/settings/api"
-                    }
-                },
-                "example": {
-                    "apiKey": "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6"
-                }
-            },
-            "TMDBGenresResponse": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean",
-                        "example": true
-                    },
-                    "genres": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        },
-                        "description": "List of TMDB genres"
-                    }
-                },
-                "example": {
-                    "success": true,
-                    "genres": [
-                        "Action",
-                        "Adventure",
-                        "Animation",
-                        "Comedy",
-                        "Crime",
-                        "Documentary",
-                        "Drama",
-                        "Fantasy",
-                        "Horror",
-                        "Science Fiction"
-                    ]
-                }
-            },
             "PlexGenresResponse": {
                 "type": "object",
                 "properties": {
@@ -2570,7 +2524,7 @@
         "/api/v1/media": {
             "get": {
                 "summary": "Get media collection",
-                "description": "Returns the aggregated playlist from all configured media sources (Plex, Jellyfin / Emby, TMDB).\n\nFeatures:\n- Cached for performance\n- Supports source filtering (plex, jellyfin, tmdb, local)\n- Music Mode: Returns music albums instead of movies/TV shows\n- Games Mode: Returns game covers from RomM\n- Optional extras: Trailers and theme music URLs\n\nThe playlist is automatically shuffled and filtered based on configuration.\n",
+                "description": "Returns the aggregated playlist from all configured media sources (Plex, Jellyfin / Emby, own files).\n\nFeatures:\n- Cached for performance\n- Supports source filtering (plex, jellyfin, local)\n- Music Mode: Returns music albums instead of movies/TV shows\n- Games Mode: Returns game covers from RomM\n- Optional extras: Trailers and theme music URLs\n\nThe playlist is automatically shuffled and filtered based on configuration.\n",
                 "tags": ["API v1"],
                 "x-codeSamples": [
                     {
@@ -2595,7 +2549,7 @@
                         "name": "source",
                         "schema": {
                             "type": "string",
-                            "enum": ["plex", "jellyfin", "tmdb", "local"]
+                            "enum": ["plex", "jellyfin", "local"]
                         },
                         "description": "Optional source filter to return only items from a specific provider"
                     },
@@ -4046,483 +4000,6 @@
                 }
             }
         },
-        "/api/admin/jellyfin-libraries": {
-            "post": {
-                "summary": "Fetch Jellyfin libraries",
-                "description": "Retrieves all libraries/views from a Jellyfin server.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "hostname": {
-                                        "type": "string",
-                                        "description": "Jellyfin server hostname (e.g., '192.168.1.10')"
-                                    },
-                                    "port": {
-                                        "type": "number",
-                                        "description": "Jellyfin server port"
-                                    },
-                                    "apiKey": {
-                                        "type": "string",
-                                        "description": "Jellyfin API key"
-                                    },
-                                    "insecureHttps": {
-                                        "type": "boolean",
-                                        "description": "Allow insecure HTTPS connections"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successfully retrieved libraries",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "libraries": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "key": {
-                                                        "type": "string"
-                                                    },
-                                                    "name": {
-                                                        "type": "string"
-                                                    },
-                                                    "type": {
-                                                        "type": "string"
-                                                    },
-                                                    "id": {
-                                                        "type": "string"
-                                                    },
-                                                    "count": {
-                                                        "type": "number"
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        "others": {
-                                            "type": "array",
-                                            "description": "Names of libraries that cannot be chosen, such as mixed ones",
-                                            "items": {
-                                                "type": "string"
-                                            }
-                                        },
-                                        "missingLibraries": {
-                                            "type": "array",
-                                            "description": "Chosen libraries that the server no longer has",
-                                            "items": {
-                                                "$ref": "#/components/schemas/MissingLibrary"
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Could not fetch libraries (e.g., incorrect credentials)."
-                    },
-                    "401": {
-                        "description": "Unauthorized - Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Unauthorized",
-                                    "message": "Authentication required to access this endpoint",
-                                    "statusCode": 401
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/test-tmdb": {
-            "post": {
-                "summary": "Test TMDB API connection",
-                "description": "Tests the connection to TMDB API with provided credentials.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "apiKey": {
-                                        "type": "string",
-                                        "description": "TMDB API key"
-                                    },
-                                    "category": {
-                                        "type": "string",
-                                        "description": "Content category to test"
-                                    }
-                                },
-                                "required": ["apiKey"]
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "TMDB connection test result.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "count": {
-                                            "type": "number"
-                                        },
-                                        "error": {
-                                            "type": "string"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/tmdb-genres": {
-            "get": {
-                "summary": "Get available TMDB genres",
-                "description": "Fetches the list of available genres from TMDB API for filtering.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "List of TMDB genres.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "genres": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "string"
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/tmdb-genres-test": {
-            "post": {
-                "summary": "Get TMDB genres for testing (with connection parameters)",
-                "description": "Retrieves all available genres from TMDB using provided API key.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "apiKey": {
-                                        "type": "string",
-                                        "description": "TMDB API key"
-                                    },
-                                    "category": {
-                                        "type": "string",
-                                        "description": "TMDB category (popular, top_rated, etc.)"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "List of genres successfully retrieved",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "genres": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "string"
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request parameters"
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/tmdb-total": {
-            "get": {
-                "summary": "Get uncapped TMDB totals for current configuration",
-                "description": "Returns the approximate total number of movies and shows available from TMDB for the configured category/region (not limited to the 150 cached in the playlist).",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "TMDB totals",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "enabled": {
-                                            "type": "boolean"
-                                        },
-                                        "movies": {
-                                            "type": "number"
-                                        },
-                                        "shows": {
-                                            "type": "number"
-                                        },
-                                        "total": {
-                                            "type": "number"
-                                        },
-                                        "note": {
-                                            "type": "string"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized - Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Unauthorized",
-                                    "message": "Authentication required to access this endpoint",
-                                    "statusCode": 401
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/admin/tmdb-cache-stats": {
-            "get": {
-                "summary": "Get TMDB cache statistics",
-                "description": "Returns cache statistics for debugging TMDB performance.",
-                "tags": ["Admin"],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "TMDB cache statistics.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "cacheStats": {
-                                            "type": "object"
-                                        },
-                                        "enabled": {
-                                            "type": "boolean"
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Internal server error",
-                                    "statusCode": 500
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/admin/change-password": {
             "post": {
                 "summary": "Change the admin password",
@@ -4579,6 +4056,45 @@
                         }
                     }
                 }
+            }
+        },
+        "/trailer": {
+            "get": {
+                "tags": ["Media"],
+                "summary": "Trailer of a title in Plex",
+                "description": "Sends the trailer that Plex has with a title, as a video. Parts of it can be asked for with a Range header. Items of /get-media with a trailer have this address in trailerUrl.",
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Key of the item, such as plex-MyServer-12345"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The video",
+                        "content": {
+                            "video/mp4": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                },
+                                "example": "Binary data"
+                            }
+                        }
+                    },
+                    "206": {
+                        "description": "The part of the video that was asked for"
+                    },
+                    "404": {
+                        "description": "This title has no trailer, or Plex cannot give it"
+                    }
+                },
+                "security": []
             }
         },
         "/api/admin/status": {
@@ -6296,7 +5812,7 @@
         "/api/admin/source-status": {
             "get": {
                 "summary": "Get per-source status for admin UI",
-                "description": "Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby, and TMDB.",
+                "description": "Returns enabled/configured flags and lastFetch timestamps for Plex and Jellyfin / Emby.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -7997,6 +7513,130 @@
                     },
                     "400": {
                         "description": "Failed to fetch platforms"
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/jellyfin-libraries": {
+            "post": {
+                "summary": "Fetch Jellyfin libraries",
+                "description": "Retrieves all libraries/views from a Jellyfin server.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "hostname": {
+                                        "type": "string",
+                                        "description": "Jellyfin server hostname (e.g., '192.168.1.10')"
+                                    },
+                                    "port": {
+                                        "type": "number",
+                                        "description": "Jellyfin server port"
+                                    },
+                                    "apiKey": {
+                                        "type": "string",
+                                        "description": "Jellyfin API key"
+                                    },
+                                    "insecureHttps": {
+                                        "type": "boolean",
+                                        "description": "Allow insecure HTTPS connections"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successfully retrieved libraries",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "others": {
+                                            "type": "array",
+                                            "description": "Names of libraries that cannot be chosen, such as mixed ones",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "libraries": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "count": {
+                                                        "type": "number"
+                                                    },
+                                                    "type": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "missingLibraries": {
+                                            "type": "array",
+                                            "description": "Chosen libraries that the server no longer has",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MissingLibrary"
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Could not fetch libraries (e.g., incorrect credentials)."
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",
@@ -13125,7 +12765,7 @@
         "/api/local/generate-posterpack": {
             "post": {
                 "summary": "Generate posterpack from media servers",
-                "description": "Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from TMDB/RomM",
+                "description": "Create ZIP archives of posters and metadata from Plex/Jellyfin libraries, or explicit items from RomM",
                 "tags": ["Local Directory"],
                 "security": [
                     {
@@ -13142,8 +12782,8 @@
                                 "properties": {
                                     "sourceType": {
                                         "type": "string",
-                                        "enum": ["plex", "jellyfin", "tmdb", "romm", "local"],
-                                        "description": "Source media server type. For tmdb/romm use itemIds[]."
+                                        "enum": ["plex", "jellyfin", "romm", "local"],
+                                        "description": "Source media server type. For romm use itemIds[]."
                                     },
                                     "libraryIds": {
                                         "type": "array",
@@ -13157,7 +12797,7 @@
                                         "items": {
                                             "type": "string"
                                         },
-                                        "description": "Array of explicit item keys to generate (e.g. tmdb_movie_123, tmdb_tv_456, romm_<server>_<id>, plex_<...>, jellyfin_<...>)"
+                                        "description": "Array of explicit item keys to generate (e.g. romm_<server>_<id>, plex_<...>, jellyfin_<...>)"
                                     },
                                     "options": {
                                         "type": "object",
@@ -14479,7 +14119,7 @@
                         "name": "source",
                         "schema": {
                             "type": "string",
-                            "enum": ["plex", "jellyfin", "tmdb", "romm", "any"]
+                            "enum": ["plex", "jellyfin", "romm", "any"]
                         },
                         "description": "Filter by source"
                     },
@@ -14574,7 +14214,7 @@
         "/api/admin/media/details": {
             "get": {
                 "summary": "Get details for a media search result",
-                "description": "Returns extra details for one TMDB, Plex or Jellyfin item. Details is null when the item cannot be found.",
+                "description": "Returns extra details for one Plex or Jellyfin item. Details is null when the item cannot be found.",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -14821,7 +14461,7 @@
                             "format": "uri",
                             "maxLength": 2048
                         },
-                        "description": "Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters."
+                        "description": "Direct URL to proxy. Only the configured media servers and known artwork hosts (TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters."
                     },
                     {
                         "in": "query",
@@ -14883,174 +14523,6 @@
                     }
                 },
                 "security": []
-            }
-        },
-        "/get-trailer": {
-            "get": {
-                "tags": ["Media"],
-                "summary": "Get YouTube trailer URL for a movie or show",
-                "description": "Fetches the official YouTube trailer URL from TMDB for a given movie or TV show.\nReturns the first available trailer (prefers official trailers).\n",
-                "parameters": [
-                    {
-                        "name": "tmdbId",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        },
-                        "description": "TMDB ID of the movie or show"
-                    },
-                    {
-                        "name": "type",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": ["movie", "tv"],
-                            "default": "movie"
-                        },
-                        "description": "Media type (movie or tv)"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Trailer information",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "trailer": {
-                                            "type": "object",
-                                            "properties": {
-                                                "key": {
-                                                    "type": "string",
-                                                    "description": "YouTube video ID"
-                                                },
-                                                "name": {
-                                                    "type": "string",
-                                                    "description": "Trailer title"
-                                                },
-                                                "site": {
-                                                    "type": "string",
-                                                    "description": "Video site (YouTube)"
-                                                },
-                                                "type": {
-                                                    "type": "string",
-                                                    "description": "Video type (Trailer, Teaser, etc.)"
-                                                },
-                                                "official": {
-                                                    "type": "boolean",
-                                                    "description": "Whether this is an official trailer"
-                                                },
-                                                "embedUrl": {
-                                                    "type": "string",
-                                                    "description": "Full YouTube embed URL"
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Missing or invalid tmdbId parameter"
-                    },
-                    "404": {
-                        "description": "No trailer found"
-                    },
-                    "500": {
-                        "description": "TMDB API error"
-                    }
-                },
-                "security": []
-            }
-        },
-        "/get-watch-providers": {
-            "get": {
-                "tags": ["Media"],
-                "summary": "Get the streaming services that offer a movie or show",
-                "description": "Looks up on TMDB where a movie or TV show can be streamed, in the watch region of the\nTMDB source (US by default). The data comes from JustWatch, which must be credited\nwherever it is shown.\n",
-                "security": [],
-                "parameters": [
-                    {
-                        "name": "tmdbId",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[0-9]+$"
-                        },
-                        "description": "TMDB ID of the movie or show"
-                    },
-                    {
-                        "name": "type",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": ["movie", "tv"],
-                            "default": "movie"
-                        },
-                        "description": "Media type (movie or tv)"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Streaming services. The list is empty when there are none, or when TMDB could not answer (success is false).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "region": {
-                                            "type": "string"
-                                        },
-                                        "providers": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "name": {
-                                                        "type": "string"
-                                                    },
-                                                    "logo": {
-                                                        "type": "string",
-                                                        "nullable": true
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                "example": {
-                                    "success": true,
-                                    "region": "US",
-                                    "providers": [
-                                        {
-                                            "name": "Netflix",
-                                            "logo": "https://image.tmdb.org/t/p/w92/example.jpg"
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Missing or invalid tmdbId parameter"
-                    }
-                }
             }
         },
         "/api/media/fallback-metrics": {
@@ -16358,7 +15830,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Source type (e.g. jellyfin, plex, tmdb)"
+                        "description": "Source type (e.g. jellyfin, plex)"
                     }
                 ],
                 "responses": {
@@ -17128,7 +16600,7 @@
         "/api/metrics/source-errors/{source}": {
             "get": {
                 "summary": "Get error metrics for a specific media source",
-                "description": "Returns error metrics for a single media source (plex, jellyfin, tmdb, romm).\nUseful for targeted monitoring and debugging of specific integrations.\n",
+                "description": "Returns error metrics for a single media source (plex, jellyfin, romm).\nUseful for targeted monitoring and debugging of specific integrations.\n",
                 "tags": ["Source Metrics"],
                 "security": [
                     {
@@ -17142,7 +16614,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "enum": ["plex", "jellyfin", "tmdb", "romm", "local"]
+                            "enum": ["plex", "jellyfin", "romm", "local"]
                         },
                         "description": "Source identifier"
                     }
@@ -17235,7 +16707,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "enum": ["plex", "jellyfin", "tmdb", "romm", "local"]
+                            "enum": ["plex", "jellyfin", "romm", "local"]
                         },
                         "description": "Source identifier to reset"
                     }

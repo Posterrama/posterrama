@@ -76,11 +76,11 @@ module.exports = function createApiV1Router({ app }) {
      *   get:
      *     summary: Get media collection
      *     description: |
-     *       Returns the aggregated playlist from all configured media sources (Plex, Jellyfin / Emby, TMDB).
+     *       Returns the aggregated playlist from all configured media sources (Plex, Jellyfin / Emby, own files).
      *
      *       Features:
      *       - Cached for performance
-     *       - Supports source filtering (plex, jellyfin, tmdb, local)
+     *       - Supports source filtering (plex, jellyfin, local)
      *       - Music Mode: Returns music albums instead of movies/TV shows
      *       - Games Mode: Returns game covers from RomM
      *       - Optional extras: Trailers and theme music URLs
@@ -109,7 +109,7 @@ module.exports = function createApiV1Router({ app }) {
      *         name: source
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, local]
+     *           enum: [plex, jellyfin, local]
      *         description: Optional source filter to return only items from a specific provider
      *       - in: query
      *         name: nocache

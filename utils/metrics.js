@@ -57,7 +57,6 @@ class MetricsManager {
             lastSync: {
                 plex: null, // { timestamp, success, itemCount }
                 jellyfin: null,
-                tmdb: null,
                 romm: null,
             },
             // Poster display tracking
@@ -73,7 +72,6 @@ class MetricsManager {
             sourceResponseTimes: {
                 plex: [], // last 100 response times
                 jellyfin: [],
-                tmdb: [],
                 romm: [],
             },
             // Image cache quality tracking
@@ -433,12 +431,6 @@ class MetricsManager {
                     stats.count > 0 ? (stats.totalTime || 0) / stats.count : 0;
                 sources.jellyfin.errors += stats.errors || 0;
             }
-            if (endpoint.includes('/tmdb/') || endpoint.includes('tmdb')) {
-                if (!sources.tmdb) sources.tmdb = { count: 0, avgTime: 0, errors: 0 };
-                sources.tmdb.count += stats.count || 0;
-                sources.tmdb.avgTime = stats.count > 0 ? (stats.totalTime || 0) / stats.count : 0;
-                sources.tmdb.errors += stats.errors || 0;
-            }
         }
 
         return sources;
@@ -448,13 +440,13 @@ class MetricsManager {
 
     /**
      * Record a library sync event
-     * @param {string} sourceType - 'plex', 'jellyfin', 'tmdb', 'romm'
+     * @param {string} sourceType - 'plex', 'jellyfin', 'romm'
      * @param {boolean} success - Whether sync was successful
      * @param {number} itemCount - Number of items synced
      * @param {number} responseTime - Time taken in ms
      */
     recordLibrarySync(sourceType, success, itemCount = 0, responseTime = 0) {
-        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm'];
+        const validSources = ['plex', 'jellyfin', 'romm'];
         if (!validSources.includes(sourceType)) return;
 
         this.kpiMetrics.lastSync[sourceType] = {
@@ -530,11 +522,11 @@ class MetricsManager {
 
     /**
      * Record source API response time
-     * @param {string} sourceType - 'plex', 'jellyfin', 'tmdb', 'romm'
+     * @param {string} sourceType - 'plex', 'jellyfin', 'romm'
      * @param {number} responseTime - Response time in ms
      */
     recordSourceResponseTime(sourceType, responseTime) {
-        const validSources = ['plex', 'jellyfin', 'tmdb', 'romm'];
+        const validSources = ['plex', 'jellyfin', 'romm'];
         if (!validSources.includes(sourceType) || !responseTime) return;
 
         const times = this.kpiMetrics.sourceResponseTimes[sourceType];

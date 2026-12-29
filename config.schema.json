@@ -1505,7 +1505,7 @@
                         "showWatchProviders": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Show streaming services/watch providers where available"
+                            "description": "No longer used. Accepted so that older configs stay valid."
                         },
                         "showAwardsBadge": {
                             "type": "boolean",
@@ -1577,9 +1577,9 @@
                                 },
                                 "urlType": {
                                     "type": "string",
-                                    "enum": ["trailer", "imdb", "tmdb", "custom"],
+                                    "enum": ["trailer", "imdb", "custom"],
                                     "default": "trailer",
-                                    "description": "Type of URL to encode in QR code: trailer (YouTube/TMDB trailer), imdb (IMDb page), tmdb (TMDB page), or custom (user-defined URL)"
+                                    "description": "Type of URL to encode in QR code: trailer (on YouTube), imdb (IMDb page), or custom (user-defined URL)"
                                 },
                                 "url": {
                                     "type": "string",
@@ -1606,7 +1606,6 @@
                     "additionalProperties": false,
                     "default": {
                         "showRating": false,
-                        "showWatchProviders": false,
                         "showAwardsBadge": false,
                         "trailer": {
                             "enabled": false,
@@ -2559,43 +2558,6 @@
                 }
             }
         },
-        "tmdbSource": {
-            "description": "Optional TMDB source configuration.",
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Enable TMDB as a media source"
-                },
-                "category": {
-                    "type": "string",
-                    "default": "popular",
-                    "description": "TMDB list to fetch. Films: popular, top_rated, now_playing, upcoming, latest, discover_movie. Series: tv_popular, tv_top_rated, tv_on_the_air, tv_airing_today, tv_latest, discover_tv. Both: trending_all_day, trending_all_week."
-                },
-                "minRating": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 10,
-                    "default": 0,
-                    "description": "Minimum TMDB rating to include (0-10)"
-                },
-                "apiKey": {
-                    "type": "string",
-                    "default": "",
-                    "description": "TMDB API key"
-                },
-                "watchRegion": {
-                    "type": "string",
-                    "description": "Country for \"Where to watch\" in cinema and for the streaming services, such as US or NL."
-                },
-                "genreFilter": {
-                    "type": "string",
-                    "default": "",
-                    "description": "Comma-separated names of the genres to show; empty = all."
-                }
-            }
-        },
         "comingSoon": {
             "description": "Posters of films and series that are on their way, from Radarr and Sonarr. Posterrama only reads their calendar.",
             "type": "object",
@@ -2655,14 +2617,6 @@
                     }
                 }
             }
-        },
-        "streamingSources": {
-            "description": "Popular titles of streaming services such as Netflix, looked up at TMDB.",
-            "type": "array",
-            "items": {
-                "type": "object"
-            },
-            "default": []
         },
         "cache": {
             "description": "Cache tuning parameters.",

@@ -7,7 +7,6 @@ const pkg = require('../package.json');
 const deviceStore = require('./deviceStore');
 const metricsManager = require('./metrics');
 const { lastSeenMs } = require('./deviceStatus');
-const { tmdbRequest } = require('./tmdb-request');
 const { getRecoveryNotice } = require('../config/config-recovery');
 let GitHubService = null; // lazy-loaded for optional update check to avoid startup cost
 
@@ -828,80 +827,6 @@ async function checkJellyfinConnectivityFallback() {
 }
 
 /**
- * Check TMDB connectivity (requires apiKey when enabled).
- */
-async function checkTMDBConnectivity() {
-    try {
-        const config = await readConfig();
-        const src = config.tmdbSource || {};
-        if (!src.enabled) {
-            return {
-                name: 'tmdb_connectivity',
-                status: 'ok',
-                message: 'TMDB source disabled',
-            };
-        }
-        if (!src.apiKey) {
-            return {
-                name: 'tmdb_connectivity',
-                status: 'warning',
-                message: 'TMDB API key not configured',
-            };
-        }
-
-        const timeoutConfig = require('../config/');
-        const controller = new AbortController();
-        const to = setTimeout(
-            () => controller.abort(),
-            timeoutConfig.getTimeout('httpHealthCheck')
-        );
-        let status = 'error';
-        let message = 'Request failed';
-        let httpStatus = 0;
-        const start = Date.now();
-        try {
-            const r = await fetch(
-                ...tmdbRequest(
-                    `https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(
-                        src.apiKey
-                    )}`,
-                    { method: 'GET', signal: controller.signal }
-                )
-            );
-            httpStatus = r.status;
-            if (r.ok) {
-                status = 'ok';
-                message = 'TMDB reachable';
-            } else if (httpStatus >= 400 && httpStatus < 500) {
-                status = 'warning';
-                message = `TMDB HTTP ${httpStatus}`;
-            } else {
-                status = 'error';
-                message = `TMDB HTTP ${httpStatus}`;
-            }
-        } catch (e) {
-            status = 'error';
-            message = e.name === 'AbortError' ? 'TMDB request timeout' : `TMDB error: ${e.message}`;
-        } finally {
-            clearTimeout(to);
-        }
-        return {
-            name: 'tmdb_connectivity',
-            status,
-            message,
-            details: { httpStatus, responseTime: Date.now() - start },
-        };
-    } catch (error) {
-        return {
-            name: 'tmdb_connectivity',
-            status: 'error',
-            message: `TMDB connectivity check failed: ${error.message}`,
-            details: { error: error.message },
-        };
-    }
-}
-
-/**
  * Perform all health checks
  */
 async function performHealthChecks() {
@@ -916,7 +841,6 @@ async function performHealthChecks() {
         const includeUpdate = !inTest && process.env.DASHBOARD_INCLUDE_UPDATE_CHECK === 'true'; // default off
         const includeDeviceSla = !inTest && process.env.DASHBOARD_INCLUDE_DEVICE_SLA !== 'false'; // default true (off in tests)
         const includeJellyfin = !inTest && process.env.DASHBOARD_INCLUDE_JELLYFIN !== 'false'; // default true (off in tests)
-        const includeTMDB = !inTest && process.env.DASHBOARD_INCLUDE_TMDB === 'true'; // default off
 
         const promises = [
             checkConfiguration(),
@@ -925,7 +849,6 @@ async function performHealthChecks() {
             checkPlexConnectivity(),
         ];
         if (includeJellyfin) promises.push(checkJellyfinConnectivity());
-        if (includeTMDB) promises.push(checkTMDBConnectivity());
         if (includeDeviceSla) promises.push(checkDeviceSLA());
         if (includeCacheEfficiency) promises.push(checkCacheEfficiency());
         if (includePerf) promises.push(checkPerformanceThresholds());
@@ -993,7 +916,6 @@ module.exports = {
     checkMediaCache,
     checkPlexConnectivity,
     checkJellyfinConnectivity,
-    checkTMDBConnectivity,
     checkDeviceSLA,
     checkCacheEfficiency,
     checkPerformanceThresholds,

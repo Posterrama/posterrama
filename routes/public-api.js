@@ -11,7 +11,6 @@ const express = require('express');
 const path = require('path');
 const fsp = require('fs').promises;
 const { isAdminRequest } = require('../lib/auth-helpers');
-const { findTmdbKey } = require('../utils/tmdb-request');
 
 /**
  * Create public API router
@@ -179,7 +178,7 @@ module.exports = function createPublicApiRouter({
      *         required: true
      *         schema:
      *           type: string
-     *         description: Source type (e.g. jellyfin, plex, tmdb)
+     *         description: Source type (e.g. jellyfin, plex)
      *     responses:
      *       200:
      *         description: Ratings list
@@ -328,7 +327,7 @@ module.exports = function createPublicApiRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             const { sourceType } = req.params;
-            if (!['plex', 'jellyfin', 'tmdb', 'local', 'romm'].includes(sourceType)) {
+            if (!['plex', 'jellyfin', 'local', 'romm'].includes(sourceType)) {
                 return res.status(400).json({ success: false, error: 'Unknown source type' });
             }
 
@@ -485,9 +484,6 @@ module.exports = function createPublicApiRouter({
                         server: isAdminRequest(req) ? plexServerAddress : null,
                         token: plexTokenConfigured, // Boolean only, not the actual token
                     },
-                    tmdb: {
-                        enabled: !!findTmdbKey(currentConfig),
-                    },
                 };
 
                 if (isDebug) logger.debug('[Public API] Returning public config.');
@@ -501,7 +497,6 @@ module.exports = function createPublicApiRouter({
                 // Return empty config if file doesn't exist yet
                 res.json({
                     plex: { server: null, token: false },
-                    tmdb: { enabled: false },
                 });
             }
         })

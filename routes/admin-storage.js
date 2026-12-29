@@ -172,12 +172,7 @@ module.exports = function createAdminStorageRouter({
                 for (const key of cacheManager.cache.keys()) {
                     // @ts-ignore - Cache keys are strings
                     const keyStr = String(key);
-                    if (
-                        keyStr.startsWith('media:') ||
-                        keyStr.startsWith('plex:') ||
-                        keyStr.startsWith('tmdb:') ||
-                        false
-                    ) {
+                    if (keyStr.startsWith('media:') || keyStr.startsWith('plex:') || false) {
                         itemCount.media++;
                     } else if (keyStr.startsWith('config:')) {
                         itemCount.config++;
@@ -267,7 +262,7 @@ module.exports = function createAdminStorageRouter({
      * /api/admin/source-status:
      *   get:
      *     summary: Get per-source status for admin UI
-     *     description: Returns enabled/configured flags and lastFetch timestamps for Plex, Jellyfin / Emby, and TMDB.
+     *     description: Returns enabled/configured flags and lastFetch timestamps for Plex and Jellyfin / Emby.
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []
@@ -287,7 +282,6 @@ module.exports = function createAdminStorageRouter({
                     : [];
                 const plexCfg = servers.find(s => s?.type === 'plex') || {};
                 const jfCfg = servers.find(s => s?.type === 'jellyfin') || {};
-                const tmdbCfg = currentConfig?.tmdbSource || {};
 
                 const plexConfigured = !!(
                     plexCfg.hostname &&
@@ -299,7 +293,6 @@ module.exports = function createAdminStorageRouter({
                     typeof jfCfg.port !== 'undefined' &&
                     (jfCfg.token || process.env[jfCfg.tokenEnvVar])
                 );
-                const tmdbConfigured = !!tmdbCfg.apiKey && tmdbCfg.apiKey !== 'your-api-key-here';
 
                 const lf = global.sourceLastFetch || {};
                 const fetchedAt = source => lf[source]?.timestamp || null;
@@ -317,12 +310,6 @@ module.exports = function createAdminStorageRouter({
                         configured: jfConfigured,
                         lastFetch: toIso(fetchedAt('jellyfin')),
                         lastFetchMs: fetchedAt('jellyfin'),
-                    },
-                    tmdb: {
-                        enabled: !!tmdbCfg.enabled,
-                        configured: tmdbConfigured,
-                        lastFetch: toIso(fetchedAt('tmdb')),
-                        lastFetchMs: fetchedAt('tmdb'),
                     },
                 });
             } catch (e) {

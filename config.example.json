@@ -149,7 +149,6 @@
         },
         "promotional": {
             "showRating": false,
-            "showWatchProviders": false,
             "showAwardsBadge": false,
             "trailer": {
                 "enabled": false,
@@ -277,14 +276,6 @@
             }
         }
     ],
-    "tmdbSource": {
-        "enabled": false,
-        "category": "popular",
-        "minRating": 0,
-        "apiKey": "",
-        "genreFilter": ""
-    },
-    "streamingSources": [],
     "comingSoon": {
         "enabled": false,
         "daysAhead": 60,

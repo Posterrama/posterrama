@@ -55,14 +55,12 @@ test('opening and saving the settings keeps every stored secret and never shows 
                 password: 'romm-secret',
             },
         ],
-        tmdbSource: { enabled: true, apiKey: 'tmdb-secret' },
         mqtt: { enabled: true, broker: { host: 'mq.lan', port: 1883, password: 'mqtt-secret' } },
     });
     const shown = await load();
-    expect(JSON.stringify(shown)).not.toMatch(/romm-secret|tmdb-secret|mqtt-secret/);
+    expect(JSON.stringify(shown)).not.toMatch(/romm-secret|mqtt-secret/);
     expect((await save(shown)).status).toBe(200);
     expect(state.config.mediaServers[0].password).toBe('romm-secret');
-    expect(state.config.tmdbSource.apiKey).toBe('tmdb-secret');
     expect(state.config.mqtt.broker.password).toBe('mqtt-secret');
 });
 
@@ -80,49 +78,24 @@ test('a refused .env value saves nothing at all', async () => {
     expect(state).toEqual({ config: { clockWidget: true }, env: {} });
 });
 
-test('streaming choices survive when streaming is turned off', async () => {
-    const { state, load, save } = setup({ streamingSources: [] });
+test('the settings of sources that are gone stay as they are, unseen and unused', async () => {
+    const gone = {
+        tmdbSource: { enabled: true, category: 'popular', apiKey: 'made-up-secret' },
+        streamingSources: [{ enabled: true, category: 'streaming_hbo', watchRegion: 'NL' }],
+    };
+    const { state, load, save } = setup({ ...gone, clockWidget: true });
     const shown = await load();
-    await save({
-        ...shown,
-        streamingSources: {
-            enabled: true,
-            region: 'NL',
-            minRating: 6,
-            netflix: true,
-            disney: true,
-        },
-    });
-    const on = await load();
-    expect(on.streamingSources).toMatchObject({ enabled: true, region: 'NL', netflix: true });
-    await save({ ...on, streamingSources: { ...on.streamingSources, enabled: false } });
-    expect(state.config.streamingSources.every(source => source.enabled === false)).toBe(true);
-    const off = await load();
-    expect(off.streamingSources).toMatchObject({
-        enabled: false,
-        region: 'NL',
-        netflix: true,
-        disney: true,
-    });
-});
-
-test('turning only the switch of streaming off and on keeps every choice', async () => {
-    const { state, load, save } = setup({
-        streamingSources: ['streaming_netflix', 'streaming_apple'].map(category => ({
-            enabled: true,
-            category,
-            watchRegion: 'NL',
-            minRating: 6,
-        })),
-    });
-    const before = await load();
-    await save({ streamingSources: { enabled: false } });
-    expect(state.config.streamingSources.map(one => one.enabled)).toEqual([false, false]);
-    await save({ streamingSources: { enabled: true } });
-    expect((await load()).streamingSources).toEqual(before.streamingSources);
-    // A service that is switched off by name does go
-    await save({ streamingSources: { apple: false } });
-    expect(state.config.streamingSources.map(one => one.category)).toEqual(['streaming_netflix']);
+    expect(shown).not.toHaveProperty('tmdbSource');
+    expect(shown).not.toHaveProperty('streamingSources');
+    expect((await save({ ...shown, clockWidget: false })).status).toBe(200);
+    expect(state.config).toMatchObject({ ...gone, clockWidget: false });
+    // An admin page that was open during the update still sends them
+    const old = {
+        tmdbSource: { enabled: false, apiKey: null },
+        streamingSources: { region: 'US' },
+    };
+    expect((await save(old)).status).toBe(200);
+    expect(state.config).toMatchObject(gone);
 });
 
 test('rootRoute.defaultMode null removes the stored value', async () => {
@@ -141,11 +114,7 @@ test('screens are only sent to another page when the mode under Look changes', a
     await save({ rootRoute: { behavior: 'redirect', defaultMode: 'cinema' } });
     expect(wsHub.broadcast).not.toHaveBeenCalled();
     await save({ cinemaMode: true });
-    expect(wsHub.broadcast).toHaveBeenCalledWith({
-        kind: 'command',
-        type: 'mode.navigate',
-        payload: { mode: 'cinema' },
-    });
+    expect(wsHub.broadcast).toHaveBeenCalledWith({ kind: 'config-updated', payload: {} });
 });
 
 test('rottenTomatoesMinimumScore accepts 0 to 100', () => {
@@ -191,8 +160,7 @@ describe('a save that changes which titles are shown', () => {
         ['another library', { mediaServers: [{ ...server, movieLibraryNames: ['Kids'] }] }],
         ['a limit', { libraryLimits: { movies: 500, shows: 100 } }],
         ['a minimum score', { rottenTomatoesMinimumScore: 60 }],
-        ['a source', { tmdbSource: { enabled: true, category: 'popular' } }],
-        ['streaming', { streamingSources: [{ enabled: true, category: 'streaming_hbo' }] }],
+        ['what is coming', { comingSoon: { enabled: true, daysAhead: 30 } }],
         ['a folder', { localDirectory: { enabled: true } }],
     ])('%s: refreshes at once, without waiting for it', async (_name, change) => {
         expect(await save(change)).toBe(true);
@@ -205,6 +173,7 @@ describe('a save that changes which titles are shown', () => {
 
     test('looks do not', async () => {
         expect(await save({})).toBe(false);
+        expect(await save({ tmdbSource: { enabled: true } })).toBe(false);
         expect(await save({ clockWidget: false, wallartMode: { enabled: true } })).toBe(false);
     });
 });

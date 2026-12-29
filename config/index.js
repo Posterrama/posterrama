@@ -47,13 +47,11 @@ class Config {
         this.timeouts = {
             // HTTP client timeouts
             httpDefault: 30000, // Default HTTP request timeout (Jellyfin, ROMM clients) - increased for large libraries
-            httpHealthCheck: 5000, // Health check requests (TMDB, upstream servers)
 
             // External API timeouts (Issue #3 fix: standardized configuration)
             externalApiBase: 30000, // Base timeout for all external API calls - increased for large libraries
             externalApiPlex: 15000, // Plex API timeout
             externalApiJellyfin: 30000, // Jellyfin API timeout - increased for VirtualFolders + count fetching
-            externalApiTmdb: 10000, // TMDB API timeout (usually faster)
             externalApiRomm: 15000, // ROMM API timeout
             externalApiTestConnection: 8000, // Connection test timeout
             externalApiQuickTest: 5000, // Quick test timeout
@@ -120,8 +118,6 @@ class Config {
         this._cinema = this.config.cinema;
         this._mediaServers = this.config.mediaServers;
         this._localDirectory = this.config.localDirectory;
-        this._tmdbSource = this.config.tmdbSource;
-        this._streamingSources = this.config.streamingSources;
         this._mqtt = this.config.mqtt;
         this._clientDebugViewer = this.config.clientDebugViewer;
         this._siteServer = this.config.siteServer;
@@ -258,24 +254,6 @@ class Config {
     set localDirectory(value) {
         this._localDirectory = value;
         if (this.config) this.config.localDirectory = value;
-    }
-
-    // TMDB settings
-    get tmdbSource() {
-        return this._tmdbSource || this.config?.tmdbSource || null;
-    }
-    set tmdbSource(value) {
-        this._tmdbSource = value;
-        if (this.config) this.config.tmdbSource = value;
-    }
-
-    // Streaming sources
-    get streamingSources() {
-        return this._streamingSources || this.config?.streamingSources || [];
-    }
-    set streamingSources(value) {
-        this._streamingSources = value;
-        if (this.config) this.config.streamingSources = value;
     }
 
     // MQTT settings

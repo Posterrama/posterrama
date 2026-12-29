@@ -30,7 +30,6 @@ const {
 const { publicItems } = require('./helpers/public-item');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
-const { tmdbRequest, findTmdbKey } = require('../utils/tmdb-request');
 
 const IMAGE_DOWNLOADS_PER_HOST = 8;
 const IMAGE_MAX_WAIT_MS = 60 * 1000;
@@ -142,7 +141,7 @@ async function enrichItemsWithExtras(items, config, logger, isDebug) {
         } else if (source === 'jellyfin' || key.startsWith('jellyfin_')) {
             jellyfinItems.push(item);
         } else {
-            // TMDB, local, and other sources don't have extras
+            // Local and other sources don't have extras
             otherItems.push(item);
         }
     });
@@ -534,7 +533,7 @@ module.exports = function createMediaRouter({
      *         name: source
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, romm, any]
+     *           enum: [plex, jellyfin, romm, any]
      *         description: Filter by source
      *       - in: query
      *         name: limit
@@ -571,7 +570,7 @@ module.exports = function createMediaRouter({
         asyncHandler(async (req, res) => {
             const q = (req.query.q || '').toString().trim();
             const type = (req.query.type || '').toString().trim().toLowerCase(); // movie|series|all
-            const source = (req.query.source || '').toString().trim().toLowerCase(); // plex|jellyfin|tmdb|romm|any
+            const source = (req.query.source || '').toString().trim().toLowerCase(); // plex|jellyfin|romm|any
             const limitRaw = Number(req.query.limit);
             const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, limitRaw)) : 25;
 
@@ -585,11 +584,10 @@ module.exports = function createMediaRouter({
 
             function inferSource(item) {
                 const s = (item?.source || item?.serverType || '').toString().toLowerCase();
-                if (s === 'plex' || s === 'jellyfin' || s === 'tmdb' || s === 'romm') return s;
+                if (s === 'plex' || s === 'jellyfin' || s === 'romm') return s;
                 const k = (item?.key || '').toString().toLowerCase();
                 if (k.startsWith('plex-')) return 'plex';
                 if (k.startsWith('jellyfin_')) return 'jellyfin';
-                if (k.startsWith('tmdb_movie_') || k.startsWith('tmdb_tv_')) return 'tmdb';
                 if (k.startsWith('romm_')) return 'romm';
                 return s || 'unknown';
             }
@@ -651,91 +649,10 @@ module.exports = function createMediaRouter({
 
                 const wantPlex = !source || source === 'any' || source === 'plex';
                 const wantJellyfin = !source || source === 'any' || source === 'jellyfin';
-                const wantTmdb = !source || source === 'any' || source === 'tmdb';
                 const wantRomm = !source || source === 'any' || source === 'romm';
 
                 const wantMovie = !type || type === 'all' || type === 'movie';
                 const wantSeries = !type || type === 'all' || type === 'series';
-
-                if (wantTmdb && results.length < limit) {
-                    const apiKey = findTmdbKey(currentConfig);
-                    if (apiKey) {
-                        try {
-                            const wanted = Math.max(
-                                10,
-                                Math.min(50, Math.max(1, limit - results.length) * 3)
-                            );
-                            let added = 0;
-                            const url = `https://api.themoviedb.org/3/search/multi?api_key=${encodeURIComponent(
-                                apiKey
-                            )}&query=${encodeURIComponent(q)}&include_adult=false&language=en-US&page=1`;
-                            const resp = await fetch(...tmdbRequest(url));
-                            const json = await resp.json().catch(() => null);
-                            if (resp.ok && Array.isArray(json?.results)) {
-                                for (const r of json.results) {
-                                    if (results.length >= limit) break;
-                                    if (added >= wanted) break;
-                                    const mt = (r?.media_type || '').toString().toLowerCase();
-                                    if (mt !== 'movie' && mt !== 'tv') continue;
-                                    const mappedType = mt === 'movie' ? 'movie' : 'series';
-                                    if (mappedType === 'movie' && !wantMovie) continue;
-                                    if (mappedType === 'series' && !wantSeries) continue;
-
-                                    const id = r?.id;
-                                    if (!id) continue;
-                                    const key =
-                                        mt === 'movie' ? `tmdb_movie_${id}` : `tmdb_tv_${id}`;
-                                    if (seenKeys.has(key)) continue;
-                                    seenKeys.add(key);
-
-                                    const title = (r?.title || r?.name || '').toString();
-                                    if (!title) continue;
-                                    const yearStr = (
-                                        r?.release_date ||
-                                        r?.first_air_date ||
-                                        ''
-                                    ).toString();
-                                    const year = /^\d{4}/.test(yearStr)
-                                        ? Number(yearStr.slice(0, 4))
-                                        : null;
-
-                                    const posterPath = r?.poster_path
-                                        ? String(r.poster_path)
-                                        : null;
-                                    const posterAbs = posterPath
-                                        ? `https://image.tmdb.org/t/p/w342${posterPath}`
-                                        : null;
-                                    const posterUrl = posterAbs
-                                        ? `/image?url=${encodeURIComponent(posterAbs)}`
-                                        : null;
-
-                                    const backdropPath = r?.backdrop_path
-                                        ? String(r.backdrop_path)
-                                        : null;
-                                    const backdropAbs = backdropPath
-                                        ? `https://image.tmdb.org/t/p/w780${backdropPath}`
-                                        : null;
-                                    const backdropUrl = backdropAbs
-                                        ? `/image?url=${encodeURIComponent(backdropAbs)}`
-                                        : null;
-
-                                    results.push({
-                                        key,
-                                        title,
-                                        year,
-                                        type: mappedType,
-                                        source: 'tmdb',
-                                        posterUrl,
-                                        backdropUrl,
-                                    });
-                                    added++;
-                                }
-                            }
-                        } catch (_) {
-                            // Best-effort: ignore TMDB search failures
-                        }
-                    }
-                }
 
                 if (wantRomm && results.length < limit) {
                     try {
@@ -1030,13 +947,13 @@ module.exports = function createMediaRouter({
         })
     );
 
-    // Admin utility: fetch extra item details for search results (TMDB/Plex/Jellyfin).
+    // Admin utility: fetch extra item details for search results (Plex/Jellyfin).
     /**
      * @swagger
      * /api/admin/media/details:
      *   get:
      *     summary: Get details for a media search result
-     *     description: Returns extra details for one TMDB, Plex or Jellyfin item. Details is null when the item cannot be found.
+     *     description: Returns extra details for one Plex or Jellyfin item. Details is null when the item cannot be found.
      *     tags: ['Admin']
      *     security:
      *       - sessionAuth: []
@@ -1094,73 +1011,6 @@ module.exports = function createMediaRouter({
             const mediaServers = Array.isArray(currentConfig.mediaServers)
                 ? currentConfig.mediaServers
                 : [];
-
-            // TMDB details
-            if (key.startsWith('tmdb_movie_') || key.startsWith('tmdb_tv_')) {
-                const apiKey = findTmdbKey(currentConfig);
-                if (!apiKey) return res.json({ details: null });
-
-                const isMovie = key.startsWith('tmdb_movie_');
-                const id = isMovie ? key.slice('tmdb_movie_'.length) : key.slice('tmdb_tv_'.length);
-                if (!/^\d+$/.test(String(id))) return res.json({ details: null });
-
-                try {
-                    const base = isMovie ? 'movie' : 'tv';
-                    const url = `https://api.themoviedb.org/3/${base}/${encodeURIComponent(
-                        String(id)
-                    )}?api_key=${encodeURIComponent(
-                        apiKey
-                    )}&append_to_response=credits&language=en-US`;
-                    const resp = await fetch(...tmdbRequest(url));
-                    const json = await resp.json().catch(() => null);
-                    if (!resp.ok || !json) return res.json({ details: null });
-
-                    const cast = Array.isArray(json?.credits?.cast)
-                        ? json.credits.cast
-                              .map(c => (c?.name || '').toString().trim())
-                              .filter(Boolean)
-                              .slice(0, 3)
-                        : [];
-
-                    let director = '';
-                    try {
-                        const crew = Array.isArray(json?.credits?.crew) ? json.credits.crew : [];
-                        const d = crew.find(
-                            c =>
-                                (c?.job || '').toString().toLowerCase() === 'director' &&
-                                (c?.name || '').toString().trim()
-                        );
-                        director = d?.name ? String(d.name).trim() : '';
-                    } catch (_) {
-                        director = '';
-                    }
-
-                    let creator = '';
-                    try {
-                        if (!isMovie && Array.isArray(json?.created_by) && json.created_by.length) {
-                            creator = (json.created_by[0]?.name || '').toString().trim();
-                        }
-                    } catch (_) {
-                        creator = '';
-                    }
-
-                    return res.json({
-                        details: {
-                            key,
-                            title: json.title || json.name || null,
-                            cast,
-                            director: director || null,
-                            creator: creator || null,
-                        },
-                    });
-                } catch (e) {
-                    logger.debug('[Admin Media Details] TMDB lookup failed', {
-                        key,
-                        error: e?.message || String(e),
-                    });
-                    return res.json({ details: null });
-                }
-            }
 
             // Plex details
             // Composite key: plex-ServerName-12345 (server name may contain hyphens)
@@ -1510,7 +1360,7 @@ module.exports = function createMediaRouter({
      *         name: source
      *         schema:
      *           type: string
-     *           enum: [plex, jellyfin, tmdb, local]
+     *           enum: [plex, jellyfin, local]
      *         description: Optional source filter to return only items from a specific provider (romm not included in regular playlist)
      *       - in: query
      *         name: nocache
@@ -1987,10 +1837,6 @@ module.exports = function createMediaRouter({
                     if (norm === 'plex') return s === 'plex' || key.startsWith('plex-');
                     if (norm === 'jellyfin') return s === 'jellyfin' || key.startsWith('jellyfin_');
                     if (norm === 'romm') return s === 'romm' || key.startsWith('romm_');
-                    if (norm === 'tmdb') {
-                        // Include classic TMDB plus streaming-provider items fetched via TMDB
-                        return s === 'tmdb' || key.startsWith('tmdb-') || !!it.tmdbId;
-                    }
                     if (norm === 'local') {
                         // Include local directory items
                         return s === 'local' || key.startsWith('local-');
@@ -2406,7 +2252,7 @@ module.exports = function createMediaRouter({
      *           type: string
      *           format: uri
      *           maxLength: 2048
-     *         description: Direct URL to proxy. Only the configured media servers and known artwork hosts (TMDB, TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters.
+     *         description: Direct URL to proxy. Only the configured media servers and known artwork hosts (TheTVDB, IGDB, ...) are allowed. Alternative to server+path parameters.
      *       - in: query
      *         name: width
      *         schema:
@@ -2578,294 +2424,6 @@ module.exports = function createMediaRouter({
 
             setImageHeaders(image.extension, 'MISS');
             res.send(image.buffer);
-        })
-    );
-
-    // The TMDB key from config or environment.
-    // Most deployments keep secrets in .env, not config.json.
-    function getTmdbApiKey() {
-        return findTmdbKey(config);
-    }
-
-    // ===== TRAILER ENDPOINT =====
-    // Fetches YouTube trailer URL for a movie/show via TMDB API
-    /**
-     * @swagger
-     * /get-trailer:
-     *   get:
-     *     tags: [Media]
-     *     summary: Get YouTube trailer URL for a movie or show
-     *     description: |
-     *       Fetches the official YouTube trailer URL from TMDB for a given movie or TV show.
-     *       Returns the first available trailer (prefers official trailers).
-     *     parameters:
-     *       - name: tmdbId
-     *         in: query
-     *         required: true
-     *         schema:
-     *           type: string
-     *         description: TMDB ID of the movie or show
-     *       - name: type
-     *         in: query
-     *         required: false
-     *         schema:
-     *           type: string
-     *           enum: [movie, tv]
-     *           default: movie
-     *         description: Media type (movie or tv)
-     *     responses:
-     *       200:
-     *         description: Trailer information
-     *         content:
-     *           application/json:
-     *             schema:
-     *               type: object
-     *               properties:
-     *                 success:
-     *                   type: boolean
-     *                 trailer:
-     *                   type: object
-     *                   properties:
-     *                     key:
-     *                       type: string
-     *                       description: YouTube video ID
-     *                     name:
-     *                       type: string
-     *                       description: Trailer title
-     *                     site:
-     *                       type: string
-     *                       description: Video site (YouTube)
-     *                     type:
-     *                       type: string
-     *                       description: Video type (Trailer, Teaser, etc.)
-     *                     official:
-     *                       type: boolean
-     *                       description: Whether this is an official trailer
-     *                     embedUrl:
-     *                       type: string
-     *                       description: Full YouTube embed URL
-     *       400:
-     *         description: Missing or invalid tmdbId parameter
-     *       404:
-     *         description: No trailer found
-     *       500:
-     *         description: TMDB API error
-     */
-    router.get(
-        '/get-trailer',
-        asyncHandler(async (req, res) => {
-            const { tmdbId, type = 'movie' } = req.query;
-
-            if (!tmdbId) {
-                return res.status(400).json({
-                    success: false,
-                    error: 'Missing required parameter: tmdbId',
-                });
-            }
-            if (!/^\d+$/.test(tmdbId)) {
-                return res.status(400).json({ success: false, error: 'tmdbId must be a number' });
-            }
-
-            const tmdbApiKey = getTmdbApiKey();
-            if (!tmdbApiKey) {
-                logger.warn('[get-trailer] TMDB API key not configured');
-                // Return 200 so clients (cinema QR) can silently skip without noisy console errors.
-                return res.status(200).json({
-                    success: false,
-                    error: 'TMDB API key not configured',
-                    trailer: null,
-                });
-            }
-
-            try {
-                const mediaType = type === 'tv' ? 'tv' : 'movie';
-                const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/videos?api_key=${encodeURIComponent(
-                    tmdbApiKey
-                )}`;
-
-                const response = await fetch(...tmdbRequest(url));
-                if (!response.ok) {
-                    logger.warn(`[get-trailer] TMDB API error: ${response.status}`);
-                    // Return 200 so clients can handle gracefully without console noise.
-                    return res.status(200).json({
-                        success: false,
-                        error: `TMDB API returned ${response.status}`,
-                        upstreamStatus: response.status,
-                        trailer: null,
-                    });
-                }
-
-                const data = await response.json();
-                const videos = data.results || [];
-
-                // Find the best trailer (prefer official YouTube trailers)
-                const trailer =
-                    videos.find(
-                        v => v.site === 'YouTube' && v.type === 'Trailer' && v.official === true
-                    ) ||
-                    videos.find(v => v.site === 'YouTube' && v.type === 'Trailer') ||
-                    videos.find(v => v.site === 'YouTube' && v.type === 'Teaser') ||
-                    videos.find(v => v.site === 'YouTube');
-
-                if (!trailer) {
-                    // Return 200 so clients can silently skip.
-                    return res.status(200).json({
-                        success: false,
-                        error: 'No trailer found for this title',
-                        trailer: null,
-                    });
-                }
-
-                res.json({
-                    success: true,
-                    trailer: {
-                        key: trailer.key,
-                        name: trailer.name,
-                        site: trailer.site,
-                        type: trailer.type,
-                        official: trailer.official || false,
-                        embedUrl: `https://www.youtube.com/embed/${trailer.key}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&showinfo=0`,
-                    },
-                });
-            } catch (err) {
-                logger.error(`[get-trailer] Error fetching trailer: ${err.message}`);
-                return res.status(500).json({
-                    success: false,
-                    error: 'Failed to fetch trailer',
-                });
-            }
-        })
-    );
-
-    // ===== WATCH PROVIDERS ENDPOINT =====
-    // The answers change rarely, and every display asks again for each poster
-    const watchProvidersCache = new Map();
-    const WATCH_PROVIDERS_TTL_MS = 12 * 60 * 60 * 1000;
-    const WATCH_PROVIDERS_MAX = 1000;
-
-    /**
-     * @swagger
-     * /get-watch-providers:
-     *   get:
-     *     tags: [Media]
-     *     summary: Get the streaming services that offer a movie or show
-     *     description: |
-     *       Looks up on TMDB where a movie or TV show can be streamed, in the watch region of the
-     *       TMDB source (US by default). The data comes from JustWatch, which must be credited
-     *       wherever it is shown.
-     *     security: []
-     *     parameters:
-     *       - name: tmdbId
-     *         in: query
-     *         required: true
-     *         schema:
-     *           type: string
-     *           pattern: '^[0-9]+$'
-     *         description: TMDB ID of the movie or show
-     *       - name: type
-     *         in: query
-     *         required: false
-     *         schema:
-     *           type: string
-     *           enum: [movie, tv]
-     *           default: movie
-     *         description: Media type (movie or tv)
-     *     responses:
-     *       200:
-     *         description: Streaming services. The list is empty when there are none, or when TMDB could not answer (success is false).
-     *         content:
-     *           application/json:
-     *             schema:
-     *               type: object
-     *               properties:
-     *                 success:
-     *                   type: boolean
-     *                 region:
-     *                   type: string
-     *                 providers:
-     *                   type: array
-     *                   items:
-     *                     type: object
-     *                     properties:
-     *                       name:
-     *                         type: string
-     *                       logo:
-     *                         type: string
-     *                         nullable: true
-     *             example:
-     *               success: true
-     *               region: US
-     *               providers:
-     *                 - name: Netflix
-     *                   logo: https://image.tmdb.org/t/p/w92/example.jpg
-     *       400:
-     *         description: Missing or invalid tmdbId parameter
-     */
-    router.get(
-        '/get-watch-providers',
-        asyncHandler(async (req, res) => {
-            const { tmdbId, type } = req.query;
-            if (typeof tmdbId !== 'string' || !/^\d+$/.test(tmdbId)) {
-                return res.status(400).json({ success: false, error: 'tmdbId must be a number' });
-            }
-
-            const mediaType = type === 'tv' ? 'tv' : 'movie';
-            const region = String(
-                config.tmdbSource?.watchRegion ||
-                    // Saved before the country had a place of its own
-                    config.streamingSources?.find?.(one => one?.watchRegion)?.watchRegion ||
-                    'US'
-            ).toUpperCase();
-            const cacheKey = `${mediaType}:${tmdbId}:${region}`;
-            const cached = watchProvidersCache.get(cacheKey);
-            if (cached && cached.expires > Date.now()) {
-                return res.json({ success: true, region, providers: cached.providers });
-            }
-
-            // Errors are answered with 200 as well: the display simply shows nothing
-            const fail = error => res.json({ success: false, error, region, providers: [] });
-
-            const tmdbApiKey = getTmdbApiKey();
-            if (!tmdbApiKey) return fail('TMDB API key not configured');
-
-            try {
-                const response = await fetch(
-                    ...tmdbRequest(
-                        `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/watch/providers?api_key=${encodeURIComponent(tmdbApiKey)}`,
-                        { signal: AbortSignal.timeout(10000) }
-                    )
-                );
-                if (!response.ok) {
-                    logger.warn(`[get-watch-providers] TMDB API error: ${response.status}`);
-                    return fail(`TMDB API returned ${response.status}`);
-                }
-                const offers = (await response.json()).results?.[region] || {};
-                // Services with a subscription first, then the free ones
-                const byId = new Map();
-                for (const offer of ['flatrate', 'free', 'ads'].flatMap(k => offers[k] || [])) {
-                    if (offer.provider_name && !byId.has(offer.provider_id)) {
-                        byId.set(offer.provider_id, {
-                            name: offer.provider_name,
-                            logo: offer.logo_path
-                                ? `https://image.tmdb.org/t/p/w92${offer.logo_path}`
-                                : null,
-                        });
-                    }
-                }
-                const providers = [...byId.values()];
-
-                if (watchProvidersCache.size >= WATCH_PROVIDERS_MAX) {
-                    watchProvidersCache.delete(watchProvidersCache.keys().next().value);
-                }
-                watchProvidersCache.set(cacheKey, {
-                    providers,
-                    expires: Date.now() + WATCH_PROVIDERS_TTL_MS,
-                });
-                res.json({ success: true, region, providers });
-            } catch (err) {
-                logger.warn(`[get-watch-providers] TMDB request failed: ${err.name}`);
-                fail('Failed to fetch watch providers');
-            }
         })
     );
 

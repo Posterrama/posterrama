@@ -198,7 +198,7 @@ describe('Route Modules Integration Tests', () => {
         it('should return config', async () => {
             const res = await request(app).get('/api/config').expect(200);
             expect(res.body).toHaveProperty('plex');
-            expect(res.body).toHaveProperty('tmdb');
+            expect(res.body).not.toHaveProperty('tmdb');
         });
 
         it('should return ratings for a source', async () => {
