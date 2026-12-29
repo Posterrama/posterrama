@@ -62,7 +62,7 @@ Posterrama has to run on the same network as the TV. Without `https://` the app 
 
 In the menu you see which screen this is. You can load the posters again, choose another server, and leave the app.
 
-**Start with the TV** opens the posters after the TV was started. Since Android 10 the TV asks you to allow this, under “Display over other apps”. Not every TV has that setting. A TV that only sleeps goes on where it was, without this.
+**Start with the TV** opens the posters after the TV was started. Since Android 10 the TV asks you to allow this, under “Display over other apps”. The list there can take a few seconds to fill. Not every TV has that setting. A TV that only sleeps goes on where it was, without this.
 
 ## As a screensaver
 
@@ -73,6 +73,7 @@ Google TV and Fire TV mostly show no other screensavers than their own in their 
 ```bash
 adb shell settings put secure screensaver_components app.posterrama.tv/.PosterDream
 adb shell settings put secure screensaver_enabled 1
+adb shell settings put secure screensaver_activate_on_sleep 1
 ```
 
 To go back to the one of the TV:
@@ -95,4 +96,4 @@ You need Java 21 and the Android SDK. In `apps/android-tv`:
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The file is then in `app/build/outputs/apk/debug`. Sign the one that you give to others with your own key, and always the same one: a TV refuses an update with another key.
+The file is then in `app/build/outputs/apk/debug`. With a TV or emulator connected, `./gradlew connectedDebugAndroidTest` also tries whether the app finds a server on the network. Sign the one that you give to others with your own key, and always the same one: a TV refuses an update with another key.

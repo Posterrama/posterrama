@@ -1,5 +1,6 @@
 package app.posterrama.tv
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -27,12 +28,14 @@ class MainActivity : Activity() {
     private lateinit var screen: PosterScreen
     private lateinit var settings: Settings
     private var menu: MenuView? = null
+    private var menuConnected = true
     private var chooser: ChooserView? = null
     private var hint: TextView? = null
     private val main = Handler(Looper.getMainLooper())
 
     // OK waits until it is let go, as holding it opens the menu
     private var okDown: KeyEvent? = null
+    private var okOpenedMenu = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -57,6 +60,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        main.removeCallbacksAndMessages(null)
+        hideHint()
         closeMenu()
         screen.stop()
     }
@@ -70,7 +75,10 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused) hideBars()
+        if (!focused) return
+        hideBars()
+        // Back from the settings of the TV, where something may be allowed now
+        menu?.show(items())
     }
 
     private fun fill() = FrameLayout.LayoutParams(
@@ -102,7 +110,7 @@ class MainActivity : Activity() {
         screen.stop()
         screen.visibility = View.GONE
         chooser = ChooserView(this) { server ->
-            settings.server = server
+            screen.moveTo(server)
             closeChooser()
         }.also { root.addView(it, fill()) }
     }
@@ -113,10 +121,15 @@ class MainActivity : Activity() {
         chooser = null
         screen.visibility = View.VISIBLE
         screen.start()
-        if (!settings.knowsMenu) showHint()
+        main.postDelayed(::offerHint, 5_000)
     }
 
-    /** Once, after choosing a server */
+    /** Waits for the posters: on the card "Connect this screen", Back does something else */
+    private fun offerHint() {
+        if (settings.knowsMenu || hint != null || chooser != null) return
+        screen.askPage(HAS_CARD) { if (it == "false") showHint() else main.postDelayed(::offerHint, 3_000) }
+    }
+
     private fun showHint() {
         val text = words(getString(R.string.menu_hint), soft = false).apply {
             background = box(getColor(R.color.shade), radius = 24)
@@ -147,9 +160,10 @@ class MainActivity : Activity() {
         settings.knowsMenu = true
         val view = MenuView(this)
         menu = view
+        menuConnected = true
         root.addView(view, fill())
         view.tell(about(null))
-        view.show(items(connected = true))
+        view.show(items())
         if (!screen.showsPosters) return
         screen.askName { name ->
             if (menu !== view) return@askName
@@ -162,7 +176,8 @@ class MainActivity : Activity() {
                     },
                 ),
             )
-            if (name == null) view.show(items(connected = false))
+            menuConnected = name != null
+            if (!menuConnected) view.show(items())
         }
     }
 
@@ -172,9 +187,9 @@ class MainActivity : Activity() {
         getString(R.string.about_version, BuildConfig.VERSION_NAME),
     ).joinToString("\n")
 
-    private fun items(connected: Boolean): List<MenuView.Item> = listOfNotNull(
+    private fun items(): List<MenuView.Item> = listOfNotNull(
         item(R.string.menu_continue) { closeMenu() },
-        if (connected) null else item(R.string.menu_connect) {
+        if (menuConnected) null else item(R.string.menu_connect) {
             closeMenu()
             // The page has its own card for this. It starts afresh to report as the new screen.
             screen.askPage("Promise.resolve(PosterramaDevice.showSetup()).then(()=>location.reload());1") {}
@@ -184,9 +199,9 @@ class MainActivity : Activity() {
             screen.restart()
         },
         item(R.string.menu_server) { choose() },
-        item(if (settings.startsWithTv) R.string.menu_start_on else R.string.menu_start_off) {
+        item(if (startsWithTv()) R.string.menu_start_on else R.string.menu_start_off) {
             switchStart()
-            menu?.show(items(connected))
+            menu?.show(items())
         },
         item(R.string.menu_dream) { openDreamSettings() },
         item(R.string.menu_leave) {
@@ -208,8 +223,11 @@ class MainActivity : Activity() {
         moveTaskToBack(true)
     }
 
+    /** Chosen here, and allowed in the settings of the TV */
+    private fun startsWithTv() = settings.startsWithTv && StartReceiver.mayStart(this)
+
     private fun switchStart() {
-        settings.startsWithTv = !settings.startsWithTv
+        settings.startsWithTv = !startsWithTv()
         if (!settings.startsWithTv || StartReceiver.mayStart(this)) return
         val ask = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
         if (open(ask)) {
@@ -246,12 +264,19 @@ class MainActivity : Activity() {
         }
     }
 
+    // Newer ones call goBack() by themselves, see onCreate()
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("For Android 12 and older")
     override fun onBackPressed() = goBack()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode in MENU_KEYS) {
             if (event.action == KeyEvent.ACTION_UP) if (menu == null) openMenu() else closeMenu()
+            return true
+        }
+        if (okOpenedMenu && event.keyCode in OK_KEYS) {
+            // Still the same press, which must not choose something in the menu
+            if (event.action == KeyEvent.ACTION_UP) okOpenedMenu = false
             return true
         }
         val withPage = menu == null && chooser == null
@@ -262,8 +287,9 @@ class MainActivity : Activity() {
     private fun pressOk(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount == 0) okDown = event
-            else if (okDown != null && event.eventTime - event.downTime >= HOLD) {
+            else if (okDown != null && (event.isLongPress || event.eventTime - event.downTime >= HOLD)) {
                 okDown = null
+                okOpenedMenu = true
                 openMenu()
             }
             return true
@@ -279,6 +305,7 @@ class MainActivity : Activity() {
         const val HOLD = 600L
         val MENU_KEYS = setOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_INFO)
         val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+        const val HAS_CARD = "!!document.getElementById('pr-close')"
         const val CLOSE_CARD =
             "(()=>{const b=document.getElementById('pr-close');if(b)b.click();return !!b})()"
     }

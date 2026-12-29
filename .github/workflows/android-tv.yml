@@ -36,7 +36,7 @@ jobs:
                   distribution: temurin
                   java-version: 21
                   cache: gradle
-            - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
+            - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assembleRelease
             # Signed with a throwaway key of this run: only to try it out
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:

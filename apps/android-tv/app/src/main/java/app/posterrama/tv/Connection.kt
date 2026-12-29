@@ -33,6 +33,7 @@ class Connection(private val now: () -> Long) {
     /** The server was asked whether it is there */
     fun answered(ok: Boolean): Step = when {
         ok && (look == Look.STARTING || look == Look.AWAY) -> {
+            misses = 0
             turn(Look.LOADING)
             Step.LOAD
         }
@@ -41,13 +42,12 @@ class Connection(private val now: () -> Long) {
             Step.NOTHING
         }
         // The posters go on without a server for a while, so a restart of it goes unnoticed
-        look == Look.POSTERS -> if (++misses >= MISSES) away() else Step.NOTHING
+        look == Look.POSTERS || look == Look.LOADING -> if (++misses >= MISSES) away() else Step.NOTHING
         look == Look.STARTING -> away()
-        look == Look.AWAY -> {
+        else -> {
             attempt++
             Step.NOTHING
         }
-        else -> Step.NOTHING
     }
 
     fun pageReady() {

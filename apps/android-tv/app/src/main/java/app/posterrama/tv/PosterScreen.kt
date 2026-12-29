@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
@@ -66,7 +67,9 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         running = true
         connection = Connection(SystemClock::elapsedRealtime)
         message.starting()
-        if (settings.server == null) message.noServer() else look()
+        if (settings.server == null) return message.noServer()
+        look()
+        tellSoon()
     }
 
     /** Nothing goes on in the background: no sound, no traffic. The next start begins afresh. */
@@ -90,6 +93,23 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     // --- The server ---
 
     private val beat = Runnable { look() }
+
+    private val ready = Runnable {
+        if (connection.look == Connection.Look.LOADING) {
+            connection.pageReady()
+            message.hide()
+            if (isFocusedByNobody()) focusPage()
+            again()
+        }
+    }
+
+    /** The menu may be open already */
+    private fun isFocusedByNobody() = rootView.findFocus().let { it == null || it === web }
+
+    /** The server can take long not to answer, and people should not wait for that */
+    private fun tellSoon() {
+        main.postDelayed(::tell, TELL)
+    }
 
     private fun again(wait: Long = connection.nextLookIn()) {
         main.removeCallbacks(beat)
@@ -126,6 +146,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
                 dropPage()
                 message.starting()
                 again()
+                tellSoon()
             }
             Connection.Step.NOTHING -> Unit
         }
@@ -143,12 +164,17 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             if (found.address != old) worker.execute {
                 if (Prober.knows(found.address, settings.screenId)) main.post {
                     if (running && settings.server == old && connection.look == Connection.Look.AWAY) {
-                        settings.server = found.address
+                        moveTo(found.address)
                         restart()
                     }
                 }
             }
         }, onDone = {})
+    }
+
+    fun moveTo(server: ServerAddress) {
+        if (server != settings.server) settings.moves++
+        settings.server = server
     }
 
     // --- The page ---
@@ -161,12 +187,13 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         web = page
         addView(page, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         // The displays go to the right one themselves, so any of them will do
-        page.loadUrl(server.origin + "/screensaver")
+        page.loadUrl(server.origin + settings.display)
     }
 
     private fun dropPage() {
         val page = web ?: return
         web = null
+        main.removeCallbacks(ready)
         removeView(page)
         page.stopLoading()
         // Later, as this can be the page that is just telling what went wrong
@@ -217,7 +244,11 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         return page
     }
 
-    /** Tells the page which screen this is, before it makes up a number itself */
+    /**
+     * Tells the page which screen this is, before it makes up a number itself. What the page kept
+     * from an earlier time at this address is out of date, and the server would refuse it. Without
+     * it, the server recognises this screen by its number.
+     */
     private fun introduce(page: WebView, server: ServerAddress) {
         val id = settings.screenId
         CookieManager.getInstance().apply {
@@ -227,7 +258,19 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(
                 page,
-                "try{localStorage.setItem('posterrama.installId',${JSONObject.quote(id)})}catch(e){}",
+                """
+                try {
+                    const kept = localStorage, moves = '${settings.moves}';
+                    if (kept.getItem('posterrama.tv.moves') !== moves) {
+                        Object.keys(kept)
+                            .filter(key => /^posterrama[.-]device[.-]/.test(key))
+                            .forEach(key => kept.removeItem(key));
+                        indexedDB.deleteDatabase('posterrama');
+                        kept.setItem('posterrama.tv.moves', moves);
+                    }
+                    kept.setItem('posterrama.installId', ${JSONObject.quote(id)});
+                } catch (e) {}
+                """.trimIndent(),
                 setOf(server.origin),
             )
         }
@@ -249,12 +292,17 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             return if (strange) WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null) else null
         }
 
+        override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) {
+            main.removeCallbacks(ready)
+        }
+
         override fun onPageFinished(view: WebView, url: String) {
-            if (web !== view || !server.owns(url) || connection.look != Connection.Look.LOADING) return
-            connection.pageReady()
-            message.hide()
-            view.requestFocus()
-            again()
+            if (web !== view || !server.owns(url)) return
+            val path = Uri.parse(url).path
+            if (path in DISPLAYS && path != settings.display) settings.display = path.orEmpty()
+            // A display that turns out to be the wrong one goes to another right away
+            main.removeCallbacks(ready)
+            main.postDelayed(ready, 500)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -307,11 +355,17 @@ class PosterScreen(context: Context) : FrameLayout(context) {
 
     // --- For the menu ---
 
-    /** Asks something of the page; null when there is none */
+    /** Asks something of the page; null when there is none, or when it hangs */
     fun askPage(script: String, onAnswer: (String?) -> Unit) {
         val page = web
         if (page == null || !showsPosters) return onAnswer(null)
-        page.evaluateJavascript(script) { onAnswer(it?.takeIf { text -> text != "null" }) }
+        var waiting = true
+        fun answer(text: String?) {
+            if (waiting) onAnswer(text)
+            waiting = false
+        }
+        main.postDelayed({ answer(null) }, 1_500)
+        page.evaluateJavascript(script) { answer(it?.takeIf { text -> text != "null" }) }
     }
 
     /** The name of this TV in the admin; null when it is not in the list of screens */
@@ -340,5 +394,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val TAG = "Posterrama"
+        const val TELL = 8_500L
+        val DISPLAYS = setOf("/screensaver", "/wallart", "/cinema")
     }
 }

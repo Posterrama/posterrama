@@ -74,6 +74,12 @@ class ConnectionTest {
     }
 
     @Test
+    fun `a server that stops while the page loads is noticed soon`() {
+        connection.answered(true)
+        assertEquals(listOf(Step.SHOW_AWAY), wait(16, ok = false))
+    }
+
+    @Test
     fun `a page that crashes every time is not loaded all the time`() {
         var loads = 0
         val until = time + 600_000

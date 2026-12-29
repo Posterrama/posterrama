@@ -24,7 +24,7 @@ class ChooserView(context: Context, private val onChosen: (ServerAddress) -> Uni
     private val status = context.words()
     private val found = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val again = context.choice(context.getString(R.string.search_again)) { search() }
-    private val typing = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val typing = LinearLayout(context).apply { isBaselineAligned = false }
     private val address = EditText(context)
     private var count = 0
     private var trying = false
@@ -57,7 +57,7 @@ class ChooserView(context: Context, private val onChosen: (ServerAddress) -> Uni
             typeface = resources.getFont(R.font.archivo)
             textSize = 18f
             setTextColor(context.getColor(R.color.ink))
-            setHintTextColor(context.getColor(R.color.line))
+            setHintTextColor(context.getColor(R.color.faint))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isSingleLine = true

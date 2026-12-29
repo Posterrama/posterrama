@@ -5,6 +5,7 @@
     <color name="panel">#161210</color>
     <color name="line">#352D27</color>
     <color name="ink">#F5EEE1</color>
+    <color name="faint">#6D6156</color>
     <color name="soft">#B8AD9D</color>
     <color name="glow">#FF8A5C</color>
     <color name="on">#1D0D05</color>

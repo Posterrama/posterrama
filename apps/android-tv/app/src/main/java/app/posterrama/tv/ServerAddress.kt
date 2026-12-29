@@ -47,6 +47,7 @@ data class ServerAddress(val scheme: String, val host: String, val port: Int) {
             if (!hasScheme && text.contains("://")) return emptyList()
             // Only the server counts: people copy the address of a page
             val bare = text.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+            if ('@' in bare) return emptyList()
             val url = fromUrl((if (hasScheme) text.substringBefore("://") else "http") + "://" + bare)
                 ?: return emptyList()
             if (!url.host.contains(':') && !HOST.matches(url.host)) return emptyList()

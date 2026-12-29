@@ -17,6 +17,16 @@ class Settings(context: Context) {
         get() = store.getString("server", null)?.let(ServerAddress::fromUrl)
         set(value) = save { putString("server", value?.origin) }
 
+    /** How often this TV went to another server, or to the same one at another address */
+    var moves: Int
+        get() = store.getInt("moves", 0)
+        set(value) = save { putInt("moves", value) }
+
+    /** The display that this TV showed last, so that it does not start with another one */
+    var display: String
+        get() = store.getString("display", null) ?: "/screensaver"
+        set(value) = save { putString("display", value) }
+
     var startsWithTv: Boolean
         get() = store.getBoolean("startsWithTv", false)
         set(value) = save { putBoolean("startsWithTv", value) }

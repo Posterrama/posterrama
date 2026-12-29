@@ -171,6 +171,7 @@ module.exports = [
             'public/vendor/',
             'dist/',
             'build/',
+            'apps/android-tv/**/build/',
             'website/demo/',
             'coverage/lcov-report/*.js',
             'public/libs/',
