@@ -5,6 +5,7 @@ devices.json
 device-presets.json
 profiles.json
 front-row.json
+front-row.json.damaged-*
 front-row.prpack
 front-row-keys.local.json
 # Environment variables and config files

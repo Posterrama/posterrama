@@ -150,18 +150,19 @@ test('a mistake while drawing, or later, gives the poster back', async () => {
     }
 });
 
-test('an error in the server that nobody caught stops the extras, not Posterrama', async () => {
+test('an error in the server that nobody caught gives the version of before back', async () => {
     const answer = await use('1.0.5', covers('five'), {
         server: `exports.start = () => { setTimeout(() => { throw new Error('nobody caught this'); }, 1500); };`,
     });
     assert.equal(answer.state, 'on');
     await new Promise(resolve => setTimeout(resolve, 2500));
     const now = await (await send('/api/admin/front-row', {})).json();
-    assert.equal(now.state, 'off');
+    assert.equal(now.version, '1.0.0');
+    assert.match(now.problem, /^Version 1\.0\.5 did not work/);
     assert.equal((await fetch(`${server.url}/health`)).status, 200);
     await show();
     await poster();
-    assert.equal(await layer(), null);
+    await sees('one');
 });
 
 test('in the admin: fill in the licence and the extras come by themselves, newer ones too', async () => {

@@ -252,9 +252,90 @@ describe('fetching by itself', () => {
         await one.look();
         expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0' });
         expect(files()).toHaveLength(2);
+        const problem = 'Version 1.1.0 did not work on your server, so version 1.0.0 stays on';
+        expect(one.status().problem).toBe(problem);
+        expect(logger.info).toHaveBeenCalledWith('[Front Row] Looked for a newer version', {
+            found: '1.1.0',
+            runs: '1.0.0',
+            skipped: 'it did not work here before',
+        });
+        // Also after a restart. Only who asks for it gets another try
+        one.stop();
+        const later = make();
+        await later.look();
+        expect(files()).toHaveLength(2);
+        await later.look({ again: true });
+        expect(files()).toHaveLength(3);
+        expect(later.status({ isAsked: true }).problem).toBe(problem);
         folder = makeFolder(keys, [ONE, TWO, pack('1.2.0', '2027-04-10')]);
+        await later.look();
+        expect(later.status()).toMatchObject({ version: '1.2.0' });
+        expect(later.status().problem).toBeUndefined();
+    });
+
+    test('who asks while it is looking gets what came out just now', async () => {
+        const one = make();
+        await fillIn(one);
+        let go;
+        answer = (name, res) => {
+            if (name !== 'index.json.sig') return false;
+            const old = folder[name];
+            go = () => res.end(old);
+            return true;
+        };
+        const daily = one.look();
+        await until(() => go);
+        answer = null;
+        folder = makeFolder(keys, [ONE, TWO]);
+        const asked = one.look({ again: true });
+        go();
+        await Promise.all([daily, asked]);
+        expect(one.status()).toMatchObject({ version: '1.1.0', busy: false });
+    });
+
+    test('a newer one that the key of the licence does not open: it says so', async () => {
+        const one = make();
+        const until = month => makeLicence(keys.sale, { download: downloadOf(keys, month) });
+        expect((await fillIn(one, until('2027-01'))).problem).toBeUndefined();
+        folder = makeFolder(keys, [ONE, TWO]);
         await one.look();
+        const problem =
+            'Version 1.1.0 is there, but your licence does not open it. Please ask for a new licence';
+        expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0', problem });
+        // And when there is nothing else
+        one.removeLicence();
+        fs.rmSync(path.join(dir, 'front-row.prpack'));
+        folder = makeFolder(keys, [TWO], { serial: 2 });
+        expect(await fillIn(one, until('2027-01'))).toMatchObject({ state: 'no-file', problem });
+        expect((await fillIn(one, until('2027-03'))).problem).toBeUndefined();
+    });
+
+    test('a newer file by hand in the meantime stays', async () => {
+        const one = make();
+        await fillIn(one);
+        folder = makeFolder(keys, [ONE, TWO]);
+        let go;
+        answer = (name, res) => {
+            if (!name.endsWith('.sealed')) return false;
+            go = () => res.end(folder[name]);
+            return true;
+        };
+        const looking = one.look();
+        await until(() => go);
+        one.setPackage(pack('1.2.0', '2027-04-10').bytes);
+        go();
+        await looking;
         expect(one.status().version).toBe('1.2.0');
+    });
+
+    test('went wrong too often: trying again also works without internet', async () => {
+        await fillIn(make());
+        for (let i = 0; i < 3; i++) make();
+        const one = make();
+        expect(one.status().state).toBe('off');
+        answer = (name, res) => res.destroy() || true;
+        await one.look({ again: true });
+        expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0' });
     });
 
     test('a first version that does not work says that', async () => {
