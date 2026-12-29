@@ -157,6 +157,22 @@ describe('settings', () => {
         expect(wrong).toEqual([]);
     });
 
+    test('artist cards do not offer a rating or an order, which they do not use', () => {
+        const shown = style => {
+            const values = {
+                'wallartMode.musicMode.displayStyle': style,
+                'wallartMode.musicMode.sortMode': 'weighted-random',
+            };
+            return look
+                .allLookFields()
+                .map(one => one.field)
+                .filter(({ key }) => /musicMode\.(minRating|sort)/.test(key))
+                .filter(({ when }) => !when || when(key => values[key])).length;
+        };
+        expect(shown('covers-only')).toBe(5);
+        expect(shown('artist-cards')).toBe(0);
+    });
+
     test('ready-made looks only use known settings and values', () => {
         const wrong = [];
         for (const one of Object.values(look.LOOKS).flat())
