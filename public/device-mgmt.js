@@ -1110,6 +1110,9 @@
         const parts = [];
         const data = [];
         try {
+            // The colours for %c are only for the console of the browser
+            const styles = typeof args[0] === 'string' ? args[0].split('%c').length - 1 : 0;
+            if (styles) args = [args[0].replace(/%c/g, ''), ...[...args].slice(1 + styles)];
             for (let i = 0; i < args.length; i++) {
                 const a = args[i];
                 if (typeof a === 'string') {
