@@ -122,7 +122,8 @@ describe('proxmox-install.sh', () => {
         expect(install(['', '1', '1']).output).toMatch(/This host has no SSH key/);
         expect(calls()).not.toContain('authorized_keys');
 
-        fs.writeFileSync(path.join(home, '.ssh/id_ed25519.pub'), 'ssh-ed25519 AAAA made-up\n');
+        // A file can lack its last line end; the next key must not end up on the same line
+        fs.writeFileSync(path.join(home, '.ssh/id_ed25519.pub'), 'ssh-ed25519 AAAA made-up');
         fs.writeFileSync(path.join(home, '.ssh/id_rsa.pub'), 'ssh-rsa BBBB made-up\n');
         expect(install(['', '1', '1']).output).toMatch(/root access to the container over SSH/);
         expect(fs.readFileSync(path.join(dir, 'keys'), 'utf8')).toBe(

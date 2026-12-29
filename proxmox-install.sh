@@ -202,7 +202,8 @@ printf 'root:%s\n' "$rootpw1" | pct exec "$next_ctid" -- chpasswd
 
 # ===== Give this host access over SSH =====
 if [[ ${#ssh_keys[@]} -gt 0 ]]; then
-    cat "${ssh_keys[@]}" | pct exec "$next_ctid" -- bash -c \
+    # awk also ends the last line of a file that forgot to
+    awk 1 "${ssh_keys[@]}" | pct exec "$next_ctid" -- bash -c \
         "mkdir -p /root/.ssh && chmod 700 /root/.ssh && cat > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys"
     msg "🔑 SSH key added to container root"
 fi
