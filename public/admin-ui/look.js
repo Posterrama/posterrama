@@ -116,7 +116,7 @@ export async function show(root, app, path) {
     const v = key => {
         const known = FIELDS.find(one => one.field.key === key)?.field;
         const stored = getPath(state.draft, key);
-        return known?.read ? known.read(stored) : stored;
+        return known?.read ? known.read(stored, v) : stored;
     };
 
     /* ---- Head ---- */

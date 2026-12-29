@@ -130,8 +130,13 @@ const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
 const isWall = v => !v('wallartMode.musicMode.enabled');
 const isMusic = v => !!v('wallartMode.musicMode.enabled');
-const layout = name => v => isWall(v) && v('wallartMode.layoutVariant') === name;
+const layout = name => v => v('wallartMode.layoutVariant') === name;
 const isCards = v => v('wallartMode.musicMode.displayStyle') === 'artist-cards';
+// Film cards and artist cards bring an arrangement and a pace of their own
+const isGrid = v => (isMusic(v) ? !isCards(v) : !layout('filmCards')(v));
+// Scrolling with depth does too, but only on a wall of posters
+const isDepth = v => isWall(v) && v('wallartMode.animationType') === 'parallaxDepth';
+const isTiled = v => isGrid(v) && !isDepth(v);
 
 const scale = (key, label) => ({
     key: `uiScaling.${key}`,
@@ -362,8 +367,8 @@ export const TOPICS = {
         {
             id: 'layout',
             title: 'Layout',
-            when: isWall,
-            help: 'How the posters are arranged',
+            when: v => isWall(v) || !isCards(v),
+            help: 'How the wall is arranged',
             fields: [
                 {
                     key: 'wallartMode.layoutVariant',
@@ -376,6 +381,11 @@ export const TOPICS = {
                     ],
                     def: 'heroGrid',
                     help: 'Film cards show a maker or genre with the films that belong to it.',
+                    helpWhen: isWall,
+                    // Music has cards of its own, and is a wall of equal covers with this stored
+                    offers: (id, v) => id !== 'filmCards' || isWall(v),
+                    read: (stored, v) =>
+                        stored === 'filmCards' && v && isMusic(v) ? 'classic' : stored,
                 },
                 {
                     key: 'wallartMode.density',
@@ -383,14 +393,14 @@ export const TOPICS = {
                     type: 'choice',
                     options: LEVELS,
                     def: 'high',
-                    when: v => v('wallartMode.layoutVariant') !== 'filmCards',
+                    when: v => isWall(v) && isGrid(v),
                 },
                 {
                     key: 'wallartMode.classicSoftTiles',
                     label: 'Space and round corners',
                     type: 'switch',
                     def: false,
-                    when: layout('classic'),
+                    when: and(layout('classic'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroSide',
@@ -401,7 +411,7 @@ export const TOPICS = {
                         ['right', 'Right'],
                     ],
                     def: 'right',
-                    when: layout('heroGrid'),
+                    when: and(layout('heroGrid'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroRotationMinutes',
@@ -411,7 +421,7 @@ export const TOPICS = {
                     max: 60,
                     def: 8,
                     show: minutes,
-                    when: layout('heroGrid'),
+                    when: and(layout('heroGrid'), isTiled),
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.groupBy',
@@ -471,8 +481,8 @@ export const TOPICS = {
         {
             id: 'movement',
             title: 'Movement',
-            when: isWall,
-            help: 'How often posters change, and how',
+            when: isGrid,
+            help: 'How often the pictures change, and how',
             fields: [
                 {
                     key: 'wallartMode.animationType',
@@ -495,6 +505,8 @@ export const TOPICS = {
                         ['mosaicShatter', 'Mosaic'],
                     ],
                     def: 'flip',
+                    help: 'Scrolling with depth arranges the posters in its own way.',
+                    when: isWall, // Music has effects of its own
                 },
                 {
                     key: 'wallartMode.refreshRate',
@@ -504,6 +516,7 @@ export const TOPICS = {
                     max: 10,
                     def: 4,
                     show: v => `${v} of 10`,
+                    when: isTiled,
                 },
                 {
                     key: 'wallartMode.randomness',
@@ -514,6 +527,7 @@ export const TOPICS = {
                     max: 10,
                     def: 2,
                     show: v => (v ? `${v} of 10` : 'Steady'),
+                    when: isTiled,
                 },
                 ...[
                     [
@@ -558,7 +572,7 @@ export const TOPICS = {
                     label,
                     type,
                     ...more,
-                    when: v => v('wallartMode.animationType') === 'parallaxDepth',
+                    when: isDepth,
                 })),
             ],
         },
