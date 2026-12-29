@@ -167,7 +167,9 @@ export async function clearOwn(screens) {
         yes: 'Reset',
     });
     if (!sure) return;
-    await Promise.all(screens.map(one => patch(api(one.id), { settingsOverride: {} })));
+    await Promise.all(
+        screens.map(one => patch(api(one.id), { settingsOverride: {}, plexUsername: null }))
+    );
     await command(screens, 'core.mgmt.reload', { done: 'Looks like the others again' });
 }
 
@@ -631,19 +633,30 @@ export async function own(screens) {
     ]);
     const first = screens[0];
     const now = first.settingsOverride?.cinema || {};
+    const several = screens.length > 1;
+    /** What they all have, or that it differs: then it stays so until somebody chooses */
+    const MIXED = 'mixed';
+    const mixed = [[MIXED, 'Different now']];
+    const shared = of => (screens.every(one => of(one) === of(first)) ? of(first) : MIXED);
+    const playingOf = one => one.settingsOverride?.cinema?.nowPlaying || {};
+    const priorityOf = one => playingOf(one).priority || '';
+    const personOf = one => one.plexUsername || playingOf(one).filterUser || '';
+    const sourceOf = one => playingOf(one).sourcePreference || 'auto';
     const names = (users.users || []).map(one => one.username || one.title).filter(Boolean);
-    let mode = screens.every(one => one.settingsOverride?.mode === first.settingsOverride?.mode)
-        ? first.settingsOverride?.mode || ''
-        : null;
-    let film = now.pinnedMediaKey ? { key: now.pinnedMediaKey, title: now.pinnedMediaKey } : null;
+    let mode = shared(one => one.settingsOverride?.mode || '');
+    const isFilmMixed = shared(one => one.settingsOverride?.cinema?.pinnedMediaKey || '') === MIXED;
+    let film =
+        !isFilmMixed && now.pinnedMediaKey
+            ? { key: now.pinnedMediaKey, title: now.pinnedMediaKey }
+            : null;
     let filmTouched = false;
-    const viewer = first.plexUsername || now.nowPlaying?.filterUser || '';
+    const viewer = shared(personOf);
     let person = viewer;
-    let priority = now.nowPlaying?.priority || '';
-    let source = now.nowPlaying?.sourcePreference || 'auto';
-    const turnOf = one => one.settingsOverride?.displayRotation ?? '';
-    let turn = screens.every(one => turnOf(one) === turnOf(first)) ? turnOf(first) : 'mixed';
+    let priority = shared(priorityOf);
+    let source = shared(sourceOf);
+    let turn = shared(one => one.settingsOverride?.displayRotation ?? '');
     const same = [['', 'As under Look']];
+    let howBox;
     return formDialog({
         title:
             screens.length > 1
@@ -655,15 +668,11 @@ export async function own(screens) {
                 { class: 'soft' },
                 'What you choose here goes before the settings under Look. For a whole look of its own, make a profile there.'
             ),
-            screens.length > 1 && note('The choices below go to all of these screens.'),
+            several && note('What you change below goes to all of these screens.'),
             field(
                 'Shows',
                 select(
-                    [
-                        ...(mode === null ? [[null, 'Different now']] : []),
-                        ...same,
-                        ...Object.entries(MODE_NAMES),
-                    ],
+                    [...(mode === MIXED ? mixed : []), ...same, ...Object.entries(MODE_NAMES)],
                     mode,
                     value => (mode = value)
                 )
@@ -671,7 +680,7 @@ export async function own(screens) {
             field(
                 'Turn the picture',
                 select(
-                    [...(turn === 'mixed' ? [['mixed', 'Different now']] : []), ...same, ...TURNS],
+                    [...(turn === MIXED ? mixed : []), ...same, ...TURNS],
                     turn,
                     value => (turn = value)
                 ),
@@ -684,12 +693,15 @@ export async function own(screens) {
                     film = picked;
                     filmTouched = true;
                 }),
-                'Leave it empty to change posters as usual.'
+                isFilmMixed
+                    ? 'Different now. A film you choose goes to all of these screens.'
+                    : 'Leave it empty to change posters as usual.'
             ),
             field(
                 'With more than one viewer',
-                select(
+                (howBox = select(
                     [
+                        ...(priority === MIXED ? mixed : []),
                         ...same,
                         ['first', 'Who started first'],
                         ['random', 'One at random'],
@@ -699,31 +711,32 @@ export async function own(screens) {
                     value => {
                         priority = value;
                     }
-                )
+                ))
             ),
             field(
                 'Person',
                 names.length
                     ? select(
                           [
+                              ...(viewer === MIXED ? mixed : []),
                               ['', 'Everyone'],
                               ...names.map(name => [name, name]),
-                              // Somebody who is not in Plex now stays chosen, but not in silence
-                              ...(viewer && !names.includes(viewer)
-                                  ? [[viewer, `${viewer} (not found in Plex any more)`]]
+                              // Somebody who is not there now stays chosen, but not in silence
+                              ...(viewer && viewer !== MIXED && !names.includes(viewer)
+                                  ? [[viewer, `${viewer} (not found any more)`]]
                                   : []),
                           ],
                           viewer,
                           value => {
                               person = value;
                               // Choosing somebody only works with that way of choosing
-                              if (value) priority = 'user';
+                              if (value) howBox.set((priority = 'user'));
                           }
                       )
                     : h('input', {
                           class: 'input',
-                          value: viewer,
-                          placeholder: 'Name in Plex',
+                          value: viewer === MIXED ? '' : viewer,
+                          placeholder: viewer === MIXED ? 'Different now' : 'Name of the user',
                           onInput: event => (person = event.target.value.trim()),
                       }),
                 'Shows what this person is watching. Needs “Now playing” under Look.'
@@ -735,6 +748,7 @@ export async function own(screens) {
                     'Look first at',
                     select(
                         [
+                            ...(source === MIXED ? mixed : []),
                             ['auto', 'Both'],
                             ['plex', 'Plex'],
                             ['jellyfin', 'Jellyfin'],
@@ -745,7 +759,16 @@ export async function own(screens) {
                 ),
         ],
         submit: async () => {
-            if (priority === 'user' && !person)
+            // For several screens only what somebody changed, as they can differ in the rest
+            const isNew = {
+                priority: !several || priority !== shared(priorityOf),
+                person: !several || person !== viewer,
+                source: !several || source !== shared(sourceOf),
+            };
+            const isWithoutPerson = one =>
+                (isNew.priority ? priority : priorityOf(one)) === 'user' &&
+                !(isNew.person ? person : personOf(one));
+            if ((isNew.priority || isNew.person) && screens.some(isWithoutPerson))
                 throw new Error('Choose a person, or another way with more than one viewer');
             await Promise.all(
                 screens.map(screen => {
@@ -754,33 +777,33 @@ export async function own(screens) {
                         delete next.mode;
                         delete next.cinemaMode;
                         if (next.wallartMode) delete next.wallartMode.enabled;
-                    } else if (mode) {
+                    } else if (mode !== MIXED) {
                         next.mode = mode;
                         next.cinemaMode = mode === 'cinema';
                         next.wallartMode = { ...next.wallartMode, enabled: mode === 'wallart' };
                     }
                     if (turn === '') delete next.displayRotation;
-                    else if (turn !== 'mixed') next.displayRotation = turn;
+                    else if (turn !== MIXED) next.displayRotation = turn;
                     const cinema = (next.cinema ||= {});
                     const playing = (cinema.nowPlaying ||= {});
                     const put = (object, key, value) =>
                         value ? (object[key] = value) : delete object[key];
-                    if (filmTouched || screens.length === 1)
-                        put(cinema, 'pinnedMediaKey', film?.key);
-                    put(playing, 'priority', priority);
-                    put(playing, 'filterUser', person);
-                    put(playing, 'sourcePreference', source === 'auto' ? '' : source);
+                    if (filmTouched || !several) put(cinema, 'pinnedMediaKey', film?.key);
+                    if (isNew.priority) put(playing, 'priority', priority);
+                    if (isNew.person) put(playing, 'filterUser', person);
+                    if (isNew.source)
+                        put(playing, 'sourcePreference', source === 'auto' ? '' : source);
                     if (!Object.keys(playing).length) delete cinema.nowPlaying;
                     if (!Object.keys(cinema).length) delete next.cinema;
                     if (next.wallartMode && !Object.keys(next.wallartMode).length)
                         delete next.wallartMode;
                     return patch(api(screen.id), {
                         settingsOverride: next,
-                        plexUsername: person || null,
+                        ...(isNew.person && { plexUsername: person || null }),
                     });
                 })
             );
-            const moved = mode && screens.filter(one => modeOf(one) !== mode);
+            const moved = mode && mode !== MIXED && screens.filter(one => modeOf(one) !== mode);
             if (moved?.length) await command(moved, 'mode.navigate', { payload: { mode } });
             else await command(screens, 'core.mgmt.reload');
             toast('Saved');

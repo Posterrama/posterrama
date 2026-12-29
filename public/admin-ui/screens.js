@@ -417,6 +417,7 @@ export async function show(root, app, path) {
                 nameOf(screen),
                 screen.profileId,
                 screen.settingsOverride,
+                screen.plexUsername,
             ]),
             reach.length,
             dark,
@@ -527,7 +528,9 @@ export async function show(root, app, path) {
     const itemMenu = (list, one) => {
         const off = !list.some(isOn);
         const same = one && tools.twins(one, keep.screens).length;
-        const has = list.some(screen => Object.keys(screen.settingsOverride || {}).length);
+        const has = list.some(
+            screen => Object.keys(screen.settingsOverride || {}).length || screen.plexUsername
+        );
         return [
             one && {
                 label: 'Name and place',
