@@ -888,8 +888,27 @@ html:not(.has-material-icons)
 /* Style variations for spec items */
 
 /* Dark Glass - text only, dark blurred background */
+.cinema-footer-specs.dark-glass .cinema-spec-item {
+    background: rgba(0, 0, 0, 0.7);
+    color: inherit;
+    backdrop-filter: blur(0.5rem);
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
+}
 
 /* Glass - text only, light frosted background */
+.cinema-footer-specs.glass .cinema-spec-item {
+    background: rgba(255, 255, 255, 0.15);
+    color: inherit;
+    backdrop-filter: blur(0.5rem);
+    border: 0.0625rem solid rgba(255, 255, 255, 0.2);
+}
+
+.cinema-footer-specs.dark-glass .cinema-spec-item i,
+.cinema-footer-specs.dark-glass .cinema-spec-item .material-symbols-rounded,
+.cinema-footer-specs.glass .cinema-spec-item i,
+.cinema-footer-specs.glass .cinema-spec-item .material-symbols-rounded {
+    display: none;
+}
 
 /* Icons Only - icons without text, no background */
 .cinema-footer-specs.icons-only .cinema-spec-item {
