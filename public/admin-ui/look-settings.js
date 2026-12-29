@@ -1440,6 +1440,7 @@ export const TOPICS = {
                     placeholder: 'https://',
                     maxlength: 500,
                     def: '',
+                    write: text => text.trim(),
                     check: text =>
                         !text.trim() || /^https?:\/\/[^\s/]+\S*$/i.test(text.trim())
                             ? ''

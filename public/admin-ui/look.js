@@ -267,6 +267,11 @@ export async function show(root, app, path) {
     const panel = h('section', { class: 'look-panel', 'aria-label': 'Settings' });
     const invalid = new Map();
     let drawn = null; // the fields on screen
+    // What is wrong in a field that does not matter now is not in the way
+    const wrong = () =>
+        [...invalid.keys()]
+            .map(key => FIELDS.find(one => one.field.key === key)?.field)
+            .filter(field => field && (!field.when || field.when(v)));
 
     const change = (key, value, field) => {
         const before = clone(state.draft);
@@ -308,7 +313,7 @@ export async function show(root, app, path) {
     };
     const back = () => {
         // What was typed wrong was never a step
-        if (!invalid.size) {
+        if (!wrong().length) {
             const step = state.history.pop();
             if (!step) return;
             state.draft = step.draft;
@@ -316,6 +321,7 @@ export async function show(root, app, path) {
         invalid.clear();
         changed();
         draw();
+        catchUp();
     };
     // Another mode is a big step: say what saving does, also when search opened that mode
     const going = () => {
@@ -330,16 +336,14 @@ export async function show(root, app, path) {
         const count =
             keys.length -
             (keys.includes('cinemaMode') && keys.includes('wallartMode.enabled') ? 1 : 0);
-        const wrong = [...invalid.keys()].map(
-            key => FIELDS.find(one => one.field.key === key)?.field.label
-        )[0];
-        status.textContent = invalid.size
-            ? `“${wrong}” is not right yet`
+        const [problem] = wrong();
+        status.textContent = problem
+            ? `“${problem.label}” is not right yet`
             : count
               ? `${plural(count, 'change')} not saved${going()}`
               : 'Everything is saved';
-        undo.disabled = !state.history.length && !invalid.size;
-        save.disabled = !count && !invalid.size;
+        undo.disabled = !state.history.length && !problem;
+        save.disabled = !count && !problem;
         app.badge('look', count, `${plural(count, 'change')} not saved`);
         drawn?.refresh();
         place();
@@ -567,10 +571,12 @@ export async function show(root, app, path) {
     };
 
     const topics = () => TOPICS[modeOf(state.draft)].filter(topic => !topic.when || topic.when(v));
+    /** Some settings are the same for every screen, so a profile cannot have its own */
+    const offered = topic => topic.fields.filter(field => !(state.target && field.everywhere));
     const summary = topic => {
         if (topic.summary) return topic.summary(v);
         const parts = [];
-        for (const field of topic.fields) {
+        for (const field of offered(topic)) {
             if (parts.length === 3) break;
             if (field.when && !field.when(v)) continue;
             const value = v(field.key);
@@ -601,11 +607,7 @@ export async function show(root, app, path) {
             changed();
         }
         if (topic) {
-            drawn = fields(
-                // Some settings are the same for every screen, so a profile cannot have its own
-                topic.fields.filter(field => !(state.target && field.everywhere)).map(special),
-                ctx
-            );
+            drawn = fields(offered(topic).map(special), ctx);
             const lead = h(
                 'div',
                 { class: 'topic-head' },
@@ -807,7 +809,7 @@ export async function show(root, app, path) {
 
     /* ---- Save ---- */
     async function store() {
-        if (invalid.size) return void drawn?.wrong();
+        if (wrong().length) return void drawn?.wrong();
         const keys = changedKeys();
         if (!keys.length) return;
         // A text that was typed can be chosen again later
@@ -855,8 +857,9 @@ export async function show(root, app, path) {
             state.history = state.history.filter(step => !done.has(step));
             changed();
             // Drawing again would take away what somebody is typing
-            if (!invalid.size && !(drawn && changedKeys().length)) draw();
+            if (!wrong().length && !(drawn && changedKeys().length)) draw();
         }
+        await catchUp();
         toast(where ? `Saved in “${where}”` : 'Saved. Your screens follow within a few seconds.');
     }
 
@@ -955,26 +958,32 @@ export async function show(root, app, path) {
     const resize = new ResizeObserver(place);
     resize.observe(stage);
     document.addEventListener('fullscreenchange', place);
-    const stop = on('config-updated', () => {
-        // Saved elsewhere: show it, unless there is work here that is not saved
-        const busyHere = () => changedKeys().length || invalid.size;
-        if (busyHere()) return;
+    // Saved elsewhere: show it, unless there is work here that is not saved
+    const busyHere = () => changedKeys().length || wrong().length;
+    let missed = false; // something was saved while there was
+    const follow = async () => {
+        missed = busyHere();
+        if (missed) return;
         const { base, target: whose } = state;
-        busy(save, async () => {
-            const next = await read(whose);
-            if (busyHere() || state.base !== base || state.target !== whose) return;
-            Object.assign(state, next.about);
-            if (!differing(next.base, base).length) return;
-            Object.assign(state, {
-                target: next.target,
-                base: next.base,
-                draft: clone(next.base),
-                history: [],
-            });
-            titles();
-            changed();
-            draw();
+        const next = await read(whose);
+        missed = busyHere();
+        if (missed || state.base !== base || state.target !== whose) return;
+        Object.assign(state, next.about);
+        if (!differing(next.base, base).length) return;
+        Object.assign(state, {
+            target: next.target,
+            base: next.base,
+            draft: clone(next.base),
+            history: [],
         });
+        titles();
+        changed();
+        draw();
+    };
+    const catchUp = async () => missed && follow().catch(() => {});
+    const stop = on('config-updated', () => {
+        if (busyHere()) missed = true;
+        else busy(save, follow);
     });
     /** A search result can be in another mode: #look/<topic>/<mode> */
     const toMode = mode => {

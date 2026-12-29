@@ -129,6 +129,21 @@ describe('saved on another page', () => {
         expect(line('cinema.poster.style').textContent).toContain('Polaroid');
     });
 
+    test('is shown after saving, when there was work here at the time', async () => {
+        await open(cinema({ poster: { overlay: 'none' } }), ['poster']);
+        choose('cinema.poster.style', 'Polaroid');
+        stored.cinema = { poster: { overlay: 'grain' } };
+        tell('config-updated');
+        await flush();
+        head('Save').click();
+        await flush();
+        await flush();
+        expect(stored.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'grain' });
+        expect(line('cinema.poster.style').textContent).toContain('Polaroid');
+        expect(line('cinema.poster.overlay').textContent).toContain('Film grain');
+        expect(status()).toBe('Everything is saved');
+    });
+
     test('the same settings leave the page and Undo alone', async () => {
         await open(cinema(), ['poster']);
         choose('cinema.poster.style', 'Polaroid');
@@ -223,18 +238,30 @@ test('the address in a code is an address', async () => {
     const input = line('cinema.promotional.qrCode.url').querySelector('input');
     type(input, 'Even pauze');
     expect(status()).toBe('“Address” is not right yet');
-    type(input, 'https://example.test/menu');
+    // Not in the way when the code opens something else
+    choose('cinema.promotional.qrCode.urlType', 'IMDb');
+    expect(status()).toBe('1 change not saved');
+    head('Save').click();
+    await flush();
+    expect(stored.cinema.promotional.qrCode).toMatchObject({ urlType: 'imdb', url: '' });
+    choose('cinema.promotional.qrCode.urlType', 'An address of my own');
+    type(
+        line('cinema.promotional.qrCode.url').querySelector('input'),
+        ' https://example.test/menu'
+    );
     head('Save').click();
     await flush();
     expect(stored.cinema.promotional.qrCode.url).toBe('https://example.test/menu');
 });
 
 test('what counts for every screen is not offered in the look of one profile', async () => {
-    const profiles = [{ id: 'kids', name: 'Kids', settings: {} }];
+    const settings = { rottenTomatoesMinimumScore: 80 };
+    const profiles = [{ id: 'kids', name: 'Kids', settings }];
     await open({ showRottenTomatoes: false }, ['details'], { profiles });
     expect(shows('rottenTomatoesMinimumScore')).toBe(true);
     view.leave();
     await open({}, ['profile', 'kids'], { profiles });
+    expect(document.querySelector('.topics').textContent).not.toContain('Films from');
     view.open(['details']);
     expect(shows('showRottenTomatoes')).toBe(true);
     expect(line('rottenTomatoesMinimumScore')).toBeNull();
