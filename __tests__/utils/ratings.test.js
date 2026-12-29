@@ -398,7 +398,7 @@ describe('Media Source Ratings Utilities', () => {
                 logger: mockLogger,
             });
 
-            expect(result).toEqual({ qualities: [], partial: false });
+            expect(result).toEqual({ qualities: [], partial: true });
         });
     });
 
@@ -452,7 +452,7 @@ describe('Media Source Ratings Utilities', () => {
                 logger: mockLogger,
             });
 
-            expect(result).toEqual({ qualities: [], partial: false });
+            expect(result).toEqual({ qualities: [], partial: true });
         });
     });
 });

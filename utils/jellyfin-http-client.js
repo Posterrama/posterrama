@@ -754,13 +754,14 @@ class JellyfinHttpClient extends BaseHttpClient {
     /**
      * Get all unique quality/resolution values with counts from specified libraries
      * @param {Array<string>} libraryIds - Array of library IDs to scan
-     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts. `partial` is always
-     *   false: every film is counted
+     * @returns {Promise<{qualities: Array, partial: boolean}>} Quality counts. `partial` when a
+     *   library could not be read. Rejects when none could: that is not the same as no qualities
      */
     async getQualitiesWithCounts(libraryIds) {
         try {
             const qualityCounts = new Map();
             const pageSize = 500;
+            const failures = [];
 
             // Process all libraries in parallel for faster response
             const libraryPromises = libraryIds.map(async libraryId => {
@@ -831,6 +832,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                         `Failed to fetch qualities from library ${libraryId}:`,
                         error.message
                     );
+                    failures.push(error);
                 }
 
                 return libraryQualities;
@@ -838,6 +840,7 @@ class JellyfinHttpClient extends BaseHttpClient {
 
             // Wait for all library queries in parallel
             const libraryResults = await Promise.all(libraryPromises);
+            if (failures.length && failures.length === libraryIds.length) throw failures[0];
 
             // Merge all library quality counts
             libraryResults.forEach(libraryQualities => {
@@ -869,7 +872,7 @@ class JellyfinHttpClient extends BaseHttpClient {
                     return a.quality.localeCompare(b.quality);
                 });
 
-            return { qualities: result, partial: false };
+            return { qualities: result, partial: failures.length > 0 };
         } catch (error) {
             throw new Error(`Failed to fetch qualities with counts: ${error.message}`);
         }

@@ -305,7 +305,7 @@ async function getJellyfinQualitiesWithCounts({
         return result;
     } catch (error) {
         console.error(`[getJellyfinQualitiesWithCounts] Error: ${error.message}`);
-        return /** @type {any} */ ({ qualities: [], partial: false });
+        return /** @type {any} */ ({ qualities: [], partial: true });
     }
 }
 

@@ -1,4 +1,7 @@
 /** Numbers next to the genres, age ratings and qualities in the admin */
+const express = require('express');
+const request = require('supertest');
+const createQualityRatingsRouter = require('../../routes/quality-ratings');
 const {
     getPlexGenres,
     getPlexGenresWithCounts,
@@ -186,6 +189,41 @@ describe('Jellyfin', () => {
             ],
             partial: false,
         });
+    });
+
+    test('qualities of a server that does not tell everything', async () => {
+        const jellyfin = new JellyfinHttpClient({ hostname: 'h', port: 1, apiKey: 'k' });
+        jellyfin.warnThrottled = () => {};
+        jellyfin.getItems = async ({ parentId }) => {
+            if (parentId === 'down') throw new Error('down');
+            const MediaStreams = [{ Type: 'Video', Width: 1920, Height: 1080 }];
+            return { Items: [{ MediaStreams }], TotalRecordCount: 1 };
+        };
+        expect(await jellyfin.getQualitiesWithCounts(['a', 'down'])).toEqual({
+            qualities: [{ quality: '1080p', count: 1 }],
+            partial: true,
+        });
+        await expect(jellyfin.getQualitiesWithCounts(['down'])).rejects.toThrow('down');
+    });
+
+    test.each(['plex', 'jellyfin'])('the counts of %s say so when a server failed', async type => {
+        const count = async () => {
+            throw new Error('down');
+        };
+        const app = express();
+        app.use(
+            createQualityRatingsRouter({
+                logger: { warn() {} },
+                isDebug: false,
+                readConfig: async () => ({ mediaServers: [{ type, name: 'One', enabled: true }] }),
+                asyncHandler: handler => handler,
+                isAuthenticated: (req, res, next) => next(),
+                getPlexQualitiesWithCounts: count,
+                getJellyfinQualitiesWithCounts: count,
+            })
+        );
+        const { body } = await request(app).get(`/api/admin/${type}-qualities-with-counts`);
+        expect(body).toEqual({ qualities: [], partial: true });
     });
 
     test('qualities of the chosen libraries', async () => {
