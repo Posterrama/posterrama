@@ -98,6 +98,9 @@ export const small = (url, width) => {
 /** A picture, or what comes in its place when it cannot be loaded (nothing when that gives null) */
 export function image(attributes, otherwise) {
     const node = h('img', { alt: '', ...attributes });
+    // For the places where a picture may only show when all of it is there
+    node.classList.add('wait');
+    node.addEventListener('load', () => node.classList.remove('wait'), { once: true });
     node.addEventListener('error', () => node.replaceWith(...[otherwise?.()].filter(Boolean)), {
         once: true,
     });
@@ -377,7 +380,12 @@ if (typeof document !== 'undefined') {
             target.dataset.tip
         );
         document.body.append(tip);
-        tip.showPopover?.();
+        try {
+            tip.showPopover?.();
+        } catch (_) {
+            // The focus came here because a menu is just opening: not the moment for a tip
+            return hide();
+        }
         const a = target.getBoundingClientRect();
         const top = a.top - tip.offsetHeight - 6;
         tip.style.top = `${top < 8 ? a.bottom + 6 : top}px`;

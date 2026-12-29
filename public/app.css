@@ -453,8 +453,13 @@ code,
     color: var(--soft);
 }
 
-.seg button:hover {
+.seg button:not(:disabled):hover {
     color: var(--ink);
+}
+
+.seg button:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .seg button[aria-pressed='true'] {
