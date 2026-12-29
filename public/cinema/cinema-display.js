@@ -3458,6 +3458,7 @@
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
             const animClass = `cinema-anim-${selectedTransition}`;
+            document.body.classList.toggle('cinema-album', !!media.isAlbum);
 
             // Remove all animation classes first
             ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
@@ -3768,12 +3769,15 @@
         const parts = {
             orientation: cinemaConfig.orientation,
             rotation: cinemaConfig.rotationIntervalMinutes,
+            turns: turnMinutes(),
             pinned: cinemaConfig.pinnedMediaKey || null,
             titles: cinemaConfig.titles,
             nowPlayingPolling: [
                 !!nowPlaying.enabled,
                 nowPlaying.updateIntervalSeconds,
                 nowPlaying.only,
+                nowPlaying.players,
+                nowPlaying.libraries,
             ],
             timelineBorder: [!!nowPlaying.enabled, nowPlaying.timelineBorder],
             intermission: [
@@ -3839,10 +3843,9 @@
         } else if (!cinemaConfig.pinnedMediaKey) {
             if (changed.nowPlayingPolling || changed.titles) {
                 restartDisplayMode(wasNowPlaying || changed.titles);
-            } else if (changed.rotation) {
-                if (nowPlayingRotationTimer) startNowPlayingRotation();
-                else if (currentMedia) startRotation();
-            }
+            } else if (nowPlayingRotationTimer) {
+                if (changed.turns) startNowPlayingRotation();
+            } else if (changed.rotation && currentMedia) startRotation();
         }
 
         if (changed.orientation) {
@@ -4695,9 +4698,26 @@
         }
     }
 
+    /** Kodi and Home Assistant; the server says whether there is something to ask */
+    async function fetchPlayerSessions() {
+        if (!cinemaConfig.nowPlaying?.otherPlayers) return [];
+        try {
+            const res = await fetch('/api/players/sessions', {
+                cache: 'no-cache',
+                headers: { 'Cache-Control': 'no-cache' },
+                credentials: 'include',
+            });
+            if (!res.ok) return null;
+            return (await res.json())?.sessions || [];
+        } catch (e) {
+            error('Failed to fetch sessions of other players', e);
+            return null;
+        }
+    }
+
     // One failed request does not end Now Playing: until the third in a row the last answer counts
-    const lastSessions = { plex: [], jellyfin: [] };
-    const sessionFailures = { plex: 0, jellyfin: 0 };
+    const lastSessions = { plex: [], jellyfin: [], players: [] };
+    const sessionFailures = { plex: 0, jellyfin: 0, players: 0 };
     function bridgeFailure(source, sessions) {
         sessionFailures[source] = sessions ? 0 : sessionFailures[source] + 1;
         if (sessions || sessionFailures[source] >= 3) lastSessions[source] = sessions || [];
@@ -4706,21 +4726,23 @@
 
     /**
      * Fetch sessions from all enabled media servers
-     * @returns {Promise<Array>} Combined sessions from Plex and Jellyfin
+     * @returns {Promise<Array>} Combined sessions from Plex, Jellyfin and other players
      */
     async function fetchAllSessions() {
         // Fetch from both sources in parallel
-        const [plexSessions, jellyfinSessions] = await Promise.all([
+        const [plexSessions, jellyfinSessions, playerSessions] = await Promise.all([
             fetchPlexSessions().then(list => bridgeFailure('plex', list)),
             fetchJellyfinSessions().then(list => bridgeFailure('jellyfin', list)),
+            fetchPlayerSessions().then(list => bridgeFailure('players', list)),
         ]);
 
         // Combine sessions
-        const allSessions = [...plexSessions, ...jellyfinSessions];
+        const allSessions = [...plexSessions, ...jellyfinSessions, ...playerSessions];
 
         log('Fetched all sessions', {
             plex: plexSessions.length,
             jellyfin: jellyfinSessions.length,
+            players: playerSessions.length,
             total: allSessions.length,
         });
 
@@ -4750,7 +4772,7 @@
             if (!list || list.length === 0) return null;
             if (priority === 'random') {
                 // Stay with the session on screen instead of picking again on every poll
-                const current = list.find(s => (s.ratingKey || s.key) === lastSessionId);
+                const current = list.find(s => sessionIdOf(s) === lastSessionId);
                 return current || list[Math.floor(Math.random() * list.length)];
             }
             return list[0];
@@ -4819,7 +4841,8 @@
     // Tomatoes agent provides RT scores; Jellyfin sessions have a community rating only.
     function getSessionRtScore(session) {
         const image = session.audienceRatingImage;
-        if (session._source === 'jellyfin' || (image && !/rottentomatoes/.test(image))) return null;
+        const isPlex = (session._source || 'plex') === 'plex';
+        if (!isPlex || (image && !/rottentomatoes/.test(image))) return null;
         const score = Number(session.audienceRating || session.rating) || 0;
         if (!score) return null;
         return Math.round(score <= 10 ? score * 10 : score);
@@ -4871,18 +4894,21 @@
 
             return {
                 id: session.ratingKey || session.key || `session-${Date.now()}`,
-                key: `${isJellyfin ? 'jellyfin' : 'plex'}-session-${session.ratingKey || session.key}`,
+                key: `${session._source || 'plex'}-session-${session.ratingKey || session.key}`,
                 title: displayTitle,
                 year: session.year || null,
                 rating: Number(session.rating) || null,
                 contentRating: session.contentRating || null,
                 overview: session.summary || null,
-                tagline: session.tagline || null,
+                tagline: session.tagline || session.song || null,
                 posterUrl: posterUrl,
                 backgroundUrl: backdropUrl,
                 thumbnailUrl: posterUrl,
-                genres: session.genres || [],
-                runtime: session.duration ? Math.round(session.duration / 60000) : null,
+                // Of music the song and who makes it, where a film has its genre
+                genres: session.song ? [session.song] : session.genres || [],
+                isAlbum: !!session.song,
+                runtime:
+                    session.duration && !session.song ? Math.round(session.duration / 60000) : null,
                 type: session.type === 'episode' ? 'tv' : 'movie',
                 source: 'plex-session',
                 // Technical specs from session
@@ -4954,12 +4980,9 @@
                 nowPlayingActive = true;
                 nowPlayingSessions = filteredSessions;
 
-                // Multi-stream rotation: use rotationIntervalMinutes to cycle through sessions
-                const intervalMinutes = cinemaConfig.rotationIntervalMinutes || 0;
-                const takeTurns = nowPlayingConfig.takeTurns !== false;
-                const isShown = one => !!one && (one.ratingKey || one.key) === lastSessionId;
+                const isShown = one => !!one && sessionIdOf(one) === lastSessionId;
 
-                if (filteredSessions.length > 1 && intervalMinutes > 0 && takeTurns) {
+                if (filteredSessions.length > 1 && turnMinutes() > 0) {
                     // Multiple streams - rotation will be handled by startNowPlayingRotation
                     if (!nowPlayingRotationTimer) {
                         // Show first session immediately
@@ -4977,7 +5000,7 @@
                                 timestamp: new Date().toISOString(),
                             });
                             updateCinemaDisplay(media);
-                            lastSessionId = firstSession.ratingKey || firstSession.key;
+                            lastSessionId = sessionIdOf(firstSession);
                         }
                         // Update timeline border with first session
                         updateTimelineBorderProgress(firstSession);
@@ -5002,7 +5025,7 @@
                     // Single stream or no rotation - show first/selected session
                     stopNowPlayingRotation();
                     const selectedSession = selectSession(filteredSessions) || filteredSessions[0];
-                    const sessionId = selectedSession.ratingKey || selectedSession.key;
+                    const sessionId = sessionIdOf(selectedSession);
 
                     // Update timeline border with current session progress
                     updateTimelineBorderProgress(selectedSession);
@@ -5071,9 +5094,48 @@
         }
     }
 
-    // Filter sessions based on filterUser and device username
-    function filterSessions(sessions) {
-        if (!sessions || sessions.length === 0) return [];
+    // Another poster for the same film is something else to show; only other players bring their own
+    const sessionIdOf = session => {
+        const id = session.ratingKey || session.key;
+        return session.posterUrl ? `${id} ${session.posterUrl}` : id;
+    };
+
+    /** How long each film stays when several play, in minutes; 0: they do not take turns */
+    function turnMinutes() {
+        const { takeTurns, turnSeconds } = cinemaConfig.nowPlaying || {};
+        if (takeTurns === false) return 0;
+        return turnSeconds > 0 ? turnSeconds / 60 : cinemaConfig.rotationIntervalMinutes || 0;
+    }
+
+    /** Whether the player and the library count */
+    function counts(session, { players = [], libraries = [] }) {
+        const ids = (players || []).map(one => one?.id || one);
+        if (ids.length && !ids.includes(session.playerId)) return false;
+        // Only Plex and Jellyfin have libraries
+        const hasLibrary = !['kodi', 'homeassistant'].includes(session._source);
+        return !libraries?.length || !hasLibrary || libraries.includes(session.library);
+    }
+
+    /** Home Assistant can tell about something that another server reports too, or tell it twice */
+    function withoutDoubles(sessions) {
+        const nameOf = one =>
+            [one.grandparentTitle, one.title]
+                .map(text => String(text || '').toLowerCase())
+                .join('|')
+                .replace(/[^\p{L}\p{N}|]+/gu, '');
+        const isExtra = one => one._source === 'homeassistant';
+        return sessions.filter(
+            (one, at) =>
+                !isExtra(one) ||
+                !sessions.some(
+                    (other, i) => nameOf(other) === nameOf(one) && (!isExtra(other) || i < at)
+                )
+        );
+    }
+
+    // Filter sessions based on player, library, filterUser and device username
+    function filterSessions(all) {
+        if (!all || all.length === 0) return [];
 
         const nowPlayingConfig = cinemaConfig.nowPlaying || {};
         // The user only counts for "Specific User"; admin hides the field for the other priorities
@@ -5082,8 +5144,9 @@
 
         // The server knows which film it is about, such as in film night
         if (nowPlayingConfig.only) {
-            return sessions.filter(s => String(s.ratingKey || s.key) === nowPlayingConfig.only);
+            return all.filter(s => String(s.ratingKey || s.key) === nowPlayingConfig.only);
         }
+        const sessions = withoutDoubles(all.filter(s => counts(s, nowPlayingConfig)));
 
         // Priority 1: Use filterUser if set
         if (filterUser) {
@@ -5107,7 +5170,7 @@
     let nowPlayingRotationTimer = null;
 
     function showSession(session) {
-        const id = session.ratingKey || session.key;
+        const id = sessionIdOf(session);
         if (id === lastSessionId) return; // The same film for another viewer
         const media = convertSessionToMedia(session);
         if (!media) return;
@@ -5120,7 +5183,7 @@
             clearInterval(nowPlayingRotationTimer);
         }
 
-        const intervalMinutes = cinemaConfig.rotationIntervalMinutes || 0;
+        const intervalMinutes = turnMinutes();
         if (intervalMinutes <= 0) return;
 
         // Support decimal minutes (e.g., 0.5 = 30 seconds)

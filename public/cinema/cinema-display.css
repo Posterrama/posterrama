@@ -1522,6 +1522,11 @@ body.cinema-poster-ornate #poster {
         inset 0 0 0 0.125rem #c9a227;
     position: relative;
 }
+
+/* The square cover of an album stays whole in every frame */
+body.cinema-album #poster {
+    background-size: contain !important;
+}
 /* The corners are a background of the wrapper: overlays use the pseudo-elements of the poster,
    and the curtain and film gate transitions those of the wrapper. Per corner there is a
    horizontal and a vertical line, placed from the center of the wrapper. */
