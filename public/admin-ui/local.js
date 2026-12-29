@@ -523,6 +523,7 @@ export async function local(box, { app, sub, changed, counted }) {
                     { class: 'form' },
                     button('Read the folder again', {
                         icon: 'reload',
+                        class: 'as-wide-as-needed',
                         onClick: async () => {
                             const answer = await post('/api/local/scan');
                             await show(folder);

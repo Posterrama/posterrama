@@ -474,7 +474,7 @@ baseLogger.updateLogLevelFromDebug = () => {
     if (previousLevel !== newLevel) {
         logger.setLevel(newLevel);
 
-        logger.info('🔧 Log level updated via DEBUG or LOG_LEVEL', {
+        logger.info('Log level updated via DEBUG or LOG_LEVEL', {
             previousLevel,
             newLevel,
             debugEnabled: isDebugEnabled,

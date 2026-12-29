@@ -39,7 +39,7 @@ describe('realtime-server', () => {
                 verifyDevice: mockDeviceStore.verifyDevice,
             });
             expect(mockLogger.info).toHaveBeenCalledWith(
-                '✅ WebSocket server initialized on /ws/devices'
+                'WebSocket server initialized on /ws/devices'
             );
         });
 
@@ -105,7 +105,7 @@ describe('realtime-server', () => {
 
             expect(mockApp.get).toHaveBeenCalledWith('/api/admin/events', expect.any(Function));
             expect(mockLogger.info).toHaveBeenCalledWith(
-                '✅ SSE server initialized on /api/admin/events'
+                'SSE server initialized on /api/admin/events'
             );
             expect(result).toHaveProperty('cleanup');
             expect(result).toHaveProperty('broadcast');

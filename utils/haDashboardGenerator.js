@@ -21,7 +21,7 @@ class HADashboardGenerator {
      * @returns {string} YAML configuration
      */
     generateDashboard(devices = [], { style } = {}) {
-        logger.info('🏠 Generating Home Assistant section', {
+        logger.info('Generating Home Assistant section', {
             deviceCount: devices.length,
             style: style === 'controls' ? style : 'posters',
         });

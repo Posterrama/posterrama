@@ -197,16 +197,6 @@ export async function show(root, app, path) {
         const list = await get('/api/profiles').catch(() => []);
         profiles.list = Array.isArray(list) ? list : [];
     };
-    await Promise.all([
-        load(),
-        loadProfiles(),
-        get('/get-config').then(
-            config => (defaults = config?.wallartMode || {}),
-            () => {}
-        ),
-    ]);
-
-    const chosen = () => keep.screens.filter(one => keep.chosen.includes(one.id));
     const evening = h('div', { class: 'evening-now', hidden: true });
     let eveningText = '';
     const loadEvening = async () => {
@@ -222,6 +212,18 @@ export async function show(root, app, path) {
                 })
         );
     };
+    await Promise.all([
+        load(),
+        loadProfiles(),
+        // With the screens, so that nothing moves down under the mouse a moment later
+        loadEvening(),
+        get('/get-config').then(
+            config => (defaults = config?.wallartMode || {}),
+            () => {}
+        ),
+    ]);
+
+    const chosen = () => keep.screens.filter(one => keep.chosen.includes(one.id));
     const gone = h('div', { class: 'no-answer', role: 'status', hidden: true });
     let missed = 0;
     /** Once without an answer can be a restart */
@@ -1188,7 +1190,6 @@ export async function show(root, app, path) {
     }
 
     draw();
-    loadEvening();
     let again;
     const loadLibrary = async () => {
         const films = await get('/get-media').catch(() => null);

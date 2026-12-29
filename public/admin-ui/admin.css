@@ -543,6 +543,15 @@
     justify-content: stretch;
 }
 
+.place > header h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.as-wide-as-needed {
+    justify-self: start;
+}
+
 .place > header {
     display: flex;
     flex-wrap: wrap;

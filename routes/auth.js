@@ -507,7 +507,7 @@ module.exports = function createAuthRouter({
                             logger.debug(`[Admin Login] Login successful for user "${username}".`);
 
                         // Log successful login with detailed context
-                        logger.info('✅ Admin login successful', {
+                        logger.info('Admin login successful', {
                             username,
                             ip: req.ip || req.connection.remoteAddress,
                             userAgent: req.get('user-agent'),
@@ -660,7 +660,7 @@ module.exports = function createAuthRouter({
                     );
 
                 // Log successful 2FA login with detailed context
-                logger.info('✅ Admin 2FA login successful', {
+                logger.info('Admin 2FA login successful', {
                     username,
                     ip: req.ip || req.connection.remoteAddress,
                     userAgent: req.get('user-agent'),
@@ -700,7 +700,7 @@ module.exports = function createAuthRouter({
 
         // Log logout before destroying session
         if (user) {
-            logger.info('👋 Admin logout', {
+            logger.info('Admin logout', {
                 username: user.username,
                 ip: req.ip || req.connection.remoteAddress,
             });

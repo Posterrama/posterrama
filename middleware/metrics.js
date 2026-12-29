@@ -118,11 +118,11 @@ const metricsMiddleware = (req, res, next) => {
                 req.path === '/get-music-artists';
 
             if (responseTime > 3000 && !isSSE && !isHeavyAdminEndpoint) {
-                logger.warn('🐌 Very slow request', performanceData);
+                logger.warn('Very slow request', performanceData);
             } else if (responseTime > 1500 && !isSSE && !isHeavyAdminEndpoint) {
                 logger.info('⏱️ Slow request', performanceData);
             } else if (statusCode >= 500) {
-                logger.error('💥 Server error', performanceData);
+                logger.error('Server error', performanceData);
             } else if (statusCode >= 400) {
                 // Skip logging 401 errors for admin endpoints - normal when not logged in
                 // But still need to call originalEnd below!
@@ -132,7 +132,7 @@ const metricsMiddleware = (req, res, next) => {
                 const pathOnly = pathForMatch.split('?')[0];
                 const isAdminApi = /(^|\/)api\/admin(\/|$)/.test(pathOnly);
                 if (statusCode !== 401 || !isAdminApi) {
-                    logger.warn('⚠️ Client error', performanceData);
+                    logger.warn('Client error', performanceData);
                 }
             }
             // Removed routine "Request performance" logging

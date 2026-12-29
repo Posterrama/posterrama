@@ -240,9 +240,25 @@ export async function openSearch(app) {
     const { config } = settings;
     const list = all(settings);
     let titles = [];
+    let screens = [];
     let found = [];
     let at = 0;
     let show = () => {};
+    get('/api/devices')
+        .then(devices => {
+            screens = (Array.isArray(devices) ? devices : [])
+                .filter(one => one.name)
+                .map(one => ({
+                    label: one.name,
+                    where: one.location ? `Your screens › ${one.location}` : 'Your screens',
+                    glyph: 'screens',
+                    text: words(`${one.name} ${one.location || ''} screen`),
+                    path: `screens/${encodeURIComponent(one.id)}`,
+                    main: true,
+                }));
+            show();
+        })
+        .catch(() => {});
     get('/get-media?includeExtras=false')
         .then(media => {
             const known = new Map();
@@ -267,8 +283,8 @@ export async function openSearch(app) {
             const input = h('input', {
                 class: 'input',
                 type: 'search',
-                placeholder: 'A setting or a film, such as clock',
-                'aria-label': 'Search settings and titles',
+                placeholder: 'A setting, a screen or a film',
+                'aria-label': 'Search settings, screens and titles',
                 'aria-controls': 'search-results',
                 autofocus: true,
                 onInput: () => {
@@ -286,7 +302,10 @@ export async function openSearch(app) {
                 const query = input.value.trim();
                 // Settings first; of a large library only the best matches
                 found = query
-                    ? [...find(list, query).slice(0, 40), ...find(titles, query).slice(0, 8)]
+                    ? [
+                          ...find([...screens, ...list], query).slice(0, 40),
+                          ...find(titles, query).slice(0, 8),
+                      ]
                     : list.filter(item => item.main);
                 fill(
                     results,

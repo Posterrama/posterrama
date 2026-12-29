@@ -219,6 +219,63 @@ test('the film of tonight can be searched, and is shown when it is chosen', asyn
     await go(page, 'screens', '.screen');
 });
 
+test('the search finds a screen by its name, and goes to it', async () => {
+    await go(page, 'system', '#main');
+    await press(page, 'Search', '#nav');
+    await page.waitForSelector('dialog[open] input[type=search]');
+    await page.type('dialog[open] input[type=search]', 'hall');
+    await page.waitForFunction(() =>
+        document.querySelector('dialog[open] [role=option]')?.textContent.includes('Your screens')
+    );
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.control h2');
+    assert.equal(await page.$eval('.control h2', one => one.textContent), 'Hall');
+});
+
+test('two profiles cannot have the same name', async () => {
+    const make = async name => {
+        await go(page, 'screens', '.screen');
+        await go(page, 'screens/profiles', '.lead');
+        await press(page, 'New profile', '#main');
+        await page.waitForSelector('dialog[open] .input');
+        await page.type('dialog[open] .input', name);
+        await press(page, 'Create');
+    };
+    await make('Kids room');
+    await page.waitForFunction(() => location.hash.startsWith('#look/profile/'));
+    await make('kids ROOM');
+    await page.waitForFunction(
+        () => /already/.test(document.querySelector('dialog[open] .error')?.textContent || ''),
+        { timeout: 10000 }
+    );
+    await page.keyboard.press('Escape');
+    const all = await (await server.admin('/api/profiles')).json();
+    assert.equal(all.length, 1);
+});
+
+test('a very long name of a screen or a place stays on a phone', async () => {
+    const long = 'W'.repeat(100);
+    const change = body => server.admin(`/api/devices/${hall.deviceId}`, { method: 'PATCH', body });
+    assert.ok((await change({ name: long, location: long })).ok);
+    const other = await server.admin('/api/devices/register', {
+        method: 'POST',
+        body: { name: 'Attic', location: 'Upstairs', installId: 'second', hardwareId: 'second' },
+    });
+    assert.ok(other.ok, await other.text());
+    await page.evaluate(() => localStorage.setItem('posterrama-screens-by-place', 'yes'));
+    await page.setViewport(PHONE);
+    await go(page, 'screens', '.screen');
+    await page.waitForFunction(
+        long => [...document.querySelectorAll('.place h2')].some(one => one.textContent === long),
+        { timeout: 10000 },
+        long
+    );
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(wide <= PHONE.width, `${wide} wide`);
+    await page.setViewport(DESKTOP);
+    assert.ok((await change({ name: 'Hall', location: '' })).ok);
+});
+
 test('a chosen mode stays chosen while the screen is still busy with it', async () => {
     const reports = async mode => {
         const answer = await fetch(`${server.url}/api/devices/heartbeat`, {

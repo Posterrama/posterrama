@@ -32,7 +32,7 @@ class PlexSessionsPoller extends EventEmitter {
             return;
         }
 
-        logger.info('🎬 Starting Plex sessions poller', {
+        logger.info('Starting Plex sessions poller', {
             interval: `${this.pollInterval}ms`,
         });
 
@@ -294,7 +294,7 @@ class PlexSessionsPoller extends EventEmitter {
                 JSON.stringify(this.lastSessions) !== JSON.stringify(processedSessions);
 
             if (sessionsChanged) {
-                logger.debug('📊 Plex sessions updated', {
+                logger.debug('Plex sessions updated', {
                     count: processedSessions.length,
                     users: [...new Set(processedSessions.map(s => s.username))],
                 });

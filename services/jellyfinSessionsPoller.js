@@ -41,7 +41,7 @@ class JellyfinSessionsPoller extends EventEmitter {
             return;
         }
 
-        logger.info('🎬 Starting Jellyfin sessions poller', {
+        logger.info('Starting Jellyfin sessions poller', {
             interval: `${this.pollInterval}ms`,
         });
 

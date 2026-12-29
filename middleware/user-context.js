@@ -25,7 +25,7 @@ const userContextMiddleware = (req, res, next) => {
 
         // Skip routine admin action logging to reduce noise
         // if (actionType === 'admin_action') {
-        //     logger.info('👤 Admin action', {
+        //     logger.info('Admin action', {
         //         ...userContext,
         //         action: `${req.method} ${req.path}`,
         //         body: req.method !== 'GET' ? sanitizeRequestBody(req.body) : undefined,
@@ -43,14 +43,14 @@ const userContextMiddleware = (req, res, next) => {
                     req.path.startsWith('/api/plex/sessions'));
 
             if (!isNoisyEndpoint) {
-                logger.debug('🔌 API access', {
+                logger.debug('API access', {
                     ...userContext,
                     endpoint: req.path,
                     query: Object.keys(req.query).length > 0 ? req.query : undefined,
                 });
             }
         } else if (actionType === 'auth_action') {
-            logger.info('🔐 Authentication action', {
+            logger.info('Authentication action', {
                 ...userContext,
                 action: req.path,
             });
@@ -85,7 +85,7 @@ function getActionType(req) {
  */
 const loginSuccessMiddleware = (req, res, next) => {
     if (req.session?.user) {
-        logger.info('✅ Admin login successful', {
+        logger.info('Admin login successful', {
             username: req.session.user.username,
             ip: req.userContext?.ip || req.ip,
             userAgent: req.get('user-agent'),
@@ -99,7 +99,7 @@ const loginSuccessMiddleware = (req, res, next) => {
  */
 const logoutMiddleware = (req, res, next) => {
     if (req.session?.user) {
-        logger.info('👋 Admin logout', {
+        logger.info('Admin logout', {
             username: req.session.user.username,
             ip: req.userContext?.ip || req.ip,
             sessionDuration: req.session.cookie?.maxAge

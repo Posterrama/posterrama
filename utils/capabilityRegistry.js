@@ -199,9 +199,7 @@ class CapabilityRegistry {
         this.registerAdditionalSwitches();
 
         this.initialized = true;
-        logger.info(
-            `✅ Capability Registry initialized with ${this.capabilities.size} capabilities`
-        );
+        logger.info(`Capability Registry initialized with ${this.capabilities.size} capabilities`);
     }
 
     /**
@@ -513,7 +511,7 @@ class CapabilityRegistry {
             commandHandler: async (deviceId, mode) => {
                 const logger = require('./logger');
 
-                logger.info('🔧 Mode select command handler (device override)', { deviceId, mode });
+                logger.info('Mode select command handler (device override)', { deviceId, mode });
 
                 // Store the mode for this device AND switch off conflicting legacy flags, so that it
                 // takes precedence over the global admin settings
@@ -530,7 +528,7 @@ class CapabilityRegistry {
                 }));
                 if (!found) throw new Error(`Device not found: ${deviceId}`);
 
-                logger.info('✅ Device mode override saved', { deviceId, mode });
+                logger.info('Device mode override saved', { deviceId, mode });
 
                 // Send mode navigation command to device via WebSocket
                 await wsHub.sendCommand(deviceId, {
@@ -538,7 +536,7 @@ class CapabilityRegistry {
                     payload: { mode },
                 });
 
-                logger.info('✅ Mode navigation command sent to device', { deviceId, mode });
+                logger.info('Mode navigation command sent to device', { deviceId, mode });
 
                 return true;
             },

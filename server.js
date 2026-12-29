@@ -132,7 +132,7 @@ const __shouldHardFailOnInvalidConfig = __isMainModule && !__isJestRun;
 try {
     const validation = validateConfig(configJson);
     if (!validation.valid) {
-        logger.error('❌ Configuration validation failed:');
+        logger.error('Configuration validation failed:');
         validation.errors.forEach(err => {
             logger.error(`  - ${err.path}: ${err.message}`);
         });
@@ -143,9 +143,9 @@ try {
             logger.warn('[Test/Module Mode] Continuing despite invalid config.json');
         }
     }
-    logger.info('✅ Configuration validated successfully');
+    logger.info('Configuration validated successfully');
 } catch (error) {
-    logger.error('❌ Configuration validation error:', error.message);
+    logger.error('Configuration validation error:', error.message);
     logger.error('Please check your config.json file for syntax errors.');
     if (__shouldHardFailOnInvalidConfig) {
         process.exit(1);
@@ -772,9 +772,10 @@ app.use('/', authRouter);
 // Device management routes (modularized, feature-flagged)
 // Device management is always enabled.
 // Bypass behavior is handled separately via IP allow list and client-side skip flows.
+// All screens of a house can share one address, and come on together after a power cut
 const deviceRegisterLimiter = createRateLimiter(
     60 * 1000,
-    10,
+    60,
     'Too many device registrations from this IP, please try again later.'
 );
 const devicePairClaimLimiter = createRateLimiter(
@@ -1226,7 +1227,7 @@ if (require.main === module) {
                     await global.__restartMqttBridge('startup');
                 }
             } catch (e) {
-                logger.error('❌ Failed to initialize MQTT bridge:', e);
+                logger.error('Failed to initialize MQTT bridge:', e);
             }
         })();
 
