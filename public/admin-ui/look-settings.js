@@ -174,8 +174,14 @@ const scale = (key, label) => ({
     show: percent,
 });
 
-const typography = (base, { shadows, font, color, shadow }) => [
-    { key: `${base}.fontFamily`, label: 'Letters', type: 'select', options: FONTS, def: font },
+const typography = (base, { shadows, font, color, shadow, coloured }) => [
+    {
+        key: `${base}.fontFamily`,
+        label: 'Letters',
+        type: 'select',
+        options: FONTS,
+        def: font,
+    },
     {
         key: `${base}.fontSize`,
         label: 'Size',
@@ -191,6 +197,7 @@ const typography = (base, { shadows, font, color, shadow }) => [
         label: 'Take the colour from the poster',
         type: 'switch',
         def: false,
+        when: coloured,
     },
     {
         key: `${base}.tonSurTonIntensity`,
@@ -201,14 +208,14 @@ const typography = (base, { shadows, font, color, shadow }) => [
         step: 5,
         def: 45,
         show: percent,
-        when: v => v(`${base}.tonSurTon`),
+        when: and(v => v(`${base}.tonSurTon`), coloured),
     },
     {
         key: `${base}.color`,
         label: 'Colour',
         type: 'color',
         def: color,
-        when: v => !v(`${base}.tonSurTon`),
+        when: and(v => !v(`${base}.tonSurTon`), coloured),
     },
     { key: `${base}.shadow`, label: 'Shadow', type: 'select', options: shadows, def: shadow },
 ];
@@ -1044,10 +1051,15 @@ export const TOPICS = {
                     font: 'cinematic',
                     color: '#ffffff',
                     shadow: 'subtle',
+                    // A frame or a line still takes the colour that is chosen
+                    coloured: v =>
+                        !OWN_COLOURS.includes(v('cinema.header.typography.textEffect')) ||
+                        (decorates(v) && v('cinema.header.typography.decoration') !== 'none'),
                 }),
                 {
                     key: 'cinema.header.typography.textEffect',
                     label: 'Effect',
+                    help: 'Metal, vintage, retro, fire and ice give the letters colours of their own.',
                     type: 'select',
                     options: [
                         ['none', 'None'],
@@ -1144,6 +1156,7 @@ export const TOPICS = {
                         },
                     ],
                     def: 'none',
+                    when: v => v('cinema.header.typography.textEffect') !== 'marquee',
                 },
                 {
                     key: 'cinema.header.typography.decoration',
@@ -1155,8 +1168,7 @@ export const TOPICS = {
                         ['underline', 'Underline'],
                     ],
                     def: 'none',
-                    when: v =>
-                        !['pulse', 'marquee'].includes(v('cinema.header.typography.textEffect')),
+                    when: v => decorates(v),
                 },
             ].map((field, i) =>
                 i ? { ...field, when: and(v => v('cinema.header.enabled'), field.when) } : field
@@ -1654,6 +1666,26 @@ export const TOPICS = {
 function hasFrame(v) {
     return ['framed', 'shadowBox', 'neon', 'doubleBorder', 'ornate'].includes(
         v('cinema.poster.style')
+    );
+}
+
+/** Effects that do nothing with a colour that is chosen */
+const OWN_COLOURS = ['metallic', 'chrome', 'gold-metallic', 'vintage', 'retro', 'fire', 'ice'];
+
+/** Whether the text above the poster can have a frame or a line; the display leaves it out here */
+function decorates(v) {
+    return (
+        !['pulse', 'marquee'].includes(v('cinema.header.typography.textEffect')) &&
+        !['typewriter', 'fade-words', 'letter-spread'].includes(
+            v('cinema.header.typography.entranceAnimation')
+        )
+    );
+}
+
+function opensTrailer(v) {
+    return (
+        v('cinema.promotional.qrCode.enabled') &&
+        v('cinema.promotional.qrCode.urlType') === 'trailer'
     );
 }
 
