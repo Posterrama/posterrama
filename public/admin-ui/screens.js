@@ -121,6 +121,28 @@ function picture(screen, library, defaults) {
     return frame;
 }
 
+/** Another picture in a frame: the one before stays until the new one can be seen, not a black hole */
+function swap(frame, next) {
+    const mine = (frame.turn = {});
+    const isWaiting = () => !!next.querySelector('.wait');
+    // Not the last: that one can be waiting itself
+    const before = frame.firstElementChild;
+    if (!before || before.matches('.off') || !isWaiting()) return fill(frame, next);
+    fill(frame, before, next);
+    next.classList.add('next');
+    const done = () => {
+        if (frame.turn !== mine) return;
+        clearTimeout(late);
+        before.remove();
+        next.classList.remove('next');
+    };
+    // One that never comes does not keep the old one there
+    const late = setTimeout(done, 3000);
+    // With the time it takes to come up
+    const check = () => setTimeout(() => !isWaiting() && done(), 350);
+    for (const kind of ['load', 'error']) next.addEventListener(kind, check, true);
+}
+
 const words = screen => {
     const state = stateOf(screen);
     if (state === 'new') return ['Not connected yet', 'warn'];
@@ -136,11 +158,17 @@ const words = screen => {
  * until then the server still tells the old thing: buttons would jump back.
  */
 const asked = new Map();
+/** The last mode that was chosen for a screen, as long as that is not sent yet */
+const picked = new Map();
 const AT_LEAST = 4000;
 const AT_MOST = 15000;
 const ask = (screen, change) => {
     const before = asked.get(screen.id);
-    asked.set(screen.id, { change: { ...before?.change, ...change }, since: Date.now() });
+    asked.set(screen.id, {
+        change: { ...before?.change, ...change },
+        since: Date.now(),
+        was: before?.was || screen.currentState,
+    });
     screen.currentState = { ...screen.currentState, ...change };
 };
 const withAsked = screen => {
@@ -149,7 +177,8 @@ const withAsked = screen => {
     const now = screen.currentState || {};
     const took = Date.now() - one.since;
     const isDone = Object.entries(one.change).every(([key, value]) => now[key] === value);
-    if (took > AT_MOST || (isDone && took > AT_LEAST)) asked.delete(screen.id);
+    if (!picked.has(screen.id) && (took > AT_MOST || (isDone && took > AT_LEAST)))
+        asked.delete(screen.id);
     else screen.currentState = { ...now, ...one.change };
     return screen;
 };
@@ -212,28 +241,63 @@ export async function show(root, app, path) {
             count(missed + 1);
             throw error;
         }
+        // Pictures that could not be read while it was away
+        if (missed) for (const node of tiles.values()) node.mark = null;
         count(0);
         draw();
     };
-    /** Do something with the chosen screens and show the result soon after */
+    /**
+     * Do something with the chosen screens and show the result soon after. They stay the same ones
+     * when somebody chooses another screen in the meantime.
+     */
     const run = (what, then) => async () => {
-        await what(chosen());
-        then?.();
+        const list = chosen();
+        await what(list);
+        then?.(list);
         draw();
         setTimeout(() => refresh().catch(() => {}), 700);
     };
-    const expect = change => () => chosen().forEach(one => ask(one, change));
+    const expect = change => list => {
+        const ids = list.map(one => one.id);
+        // The list can have been read again since
+        for (const one of keep.screens) if (ids.includes(one.id)) ask(one, change);
+    };
 
-    const pickMode = async (list, mode) => {
-        expect({ mode })();
+    // One after the other, or with a slow server the first choice could be stored last
+    let picking = Promise.resolve();
+    const pickMode = (list, mode) => {
+        // A double click does not load the page of the screen twice
+        if (list.every(one => asked.get(one.id)?.change.mode === mode)) return;
+        for (const one of list) picked.set(one.id, mode);
+        expect({ mode })(list);
         draw();
-        try {
-            await run(some => tools.setMode(some, mode))();
-        } catch (error) {
-            for (const one of list) asked.delete(one.id);
-            warn(error.message);
-            await refresh().catch(() => {});
-        }
+        picking = picking.then(async () => {
+            // Those for which something else was chosen in the meantime do not need this one
+            const isLast = one => picked.get(one.id) === mode;
+            const some = list.filter(isLast);
+            if (!some.length) return;
+            try {
+                await tools.setMode(some, mode);
+                // It counts from now, as the answer can have taken long
+                const done = some.filter(isLast);
+                for (const one of done) picked.delete(one.id);
+                expect({ mode })(done);
+                draw();
+                setTimeout(() => refresh().catch(() => {}), 700);
+            } catch (error) {
+                for (const one of some.filter(isLast)) {
+                    const now = keep.screens.find(screen => screen.id === one.id);
+                    // Nothing came of it, and a server that is away cannot tell what it shows
+                    if (now) now.currentState = asked.get(one.id)?.was || now.currentState;
+                    picked.delete(one.id);
+                    asked.delete(one.id);
+                }
+                draw();
+                warn(error.message);
+                await refresh().catch(() => {});
+            }
+        });
+        return picking;
     };
 
     /* ---- Head ---- */
@@ -405,7 +469,7 @@ export async function show(root, app, path) {
         ]);
         if (node.mark !== mark) {
             node.mark = mark;
-            fill(node.parts.frame, picture(screen, keep.library, defaults));
+            swap(node.parts.frame, picture(screen, keep.library, defaults));
         }
         return node;
     };
@@ -463,7 +527,33 @@ export async function show(root, app, path) {
 
     /* ---- Operating the chosen ones ---- */
     const panel = h('section', { class: 'band control', 'aria-label': 'Chosen screen' });
+    const about = h('p', { class: 'soft' });
     let panelMark = '';
+    /** What is said about the chosen ones; it changes with every poster */
+    const aboutOf = (list, one) => {
+        if (!one) return list.map(nameOf).join(', ');
+        const profile = profiles.list.find(p => p.id === one.profileId);
+        const { title, inFront } = one.currentState || {};
+        const mode = modeOf(one);
+        const state = stateOf(one);
+        return [
+            state === 'new'
+                ? 'Not connected yet'
+                : state === 'offline'
+                  ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
+                  : isDark(one)
+                    ? offInWords(one)
+                    : inFront
+                      ? `Shows ${inFront}, in front of ${MODE_NAMES[mode].toLowerCase()}`
+                      : title && mode !== 'wallart'
+                        ? `Shows ${title}`
+                        : `Shows ${MODE_NAMES[mode]?.toLowerCase() || 'posters'}`,
+            profile ? `Look: ${profile.name}` : '',
+            tools.ownSettings(one).length ? `Only here: ${tools.ownSettings(one).join(', ')}` : '',
+        ]
+            .filter(Boolean)
+            .join('. ');
+    };
     const drawPanel = () => {
         const list = chosen();
         panel.hidden = !list.length;
@@ -474,49 +564,22 @@ export async function show(root, app, path) {
         const paused = reach.length && reach.every(screen => screen.currentState?.paused);
         const modes = new Set(list.map(modeOf));
         const mode = modes.size === 1 ? [...modes][0] : '';
+        const text = aboutOf(list, one);
+        if (about.textContent !== text) about.textContent = text;
+        // The buttons are made again only when they change: a press on one that is replaced in the
+        // meantime is lost
         const mark = JSON.stringify([
-            list.map(screen => [
-                screen.id,
-                nameOf(screen),
-                screen.profileId,
-                screen.settingsOverride,
-                screen.plexUsername,
-            ]),
+            list.map(screen => [screen.id, nameOf(screen), stateOf(screen) === 'new']),
             reach.length,
             dark,
             paused,
             mode,
-            one && [one.currentState?.title, one.currentState?.inFront, words(one)],
-            profiles.list.map(p => p.name),
         ]);
         if (mark === panelMark) return;
-        // Not while somebody is on a button in it, unless the choice itself is another
         panelMark = mark;
         const focus = panel.contains(document.activeElement)
             ? document.activeElement.dataset.key || document.activeElement.value
             : null;
-        const profile = one && profiles.list.find(p => p.id === one.profileId);
-        const about = one
-            ? [
-                  stateOf(one) === 'new'
-                      ? 'Not connected yet'
-                      : stateOf(one) === 'offline'
-                        ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
-                        : isDark(one)
-                          ? offInWords(one)
-                          : one.currentState?.inFront
-                            ? `Shows ${one.currentState.inFront}, in front of ${MODE_NAMES[modeOf(one)].toLowerCase()}`
-                            : one.currentState?.title && modeOf(one) !== 'wallart'
-                              ? `Shows ${one.currentState.title}`
-                              : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
-                  profile ? `Look: ${profile.name}` : '',
-                  tools.ownSettings(one).length
-                      ? `Only here: ${tools.ownSettings(one).join(', ')}`
-                      : '',
-              ]
-                  .filter(Boolean)
-                  .join('. ')
-            : list.map(nameOf).join(', ');
         const act = (key, label, glyph, type, then, extra) =>
             button(label, {
                 icon: glyph,
@@ -529,7 +592,7 @@ export async function show(root, app, path) {
             square: true,
             icon: 'more',
             'data-key': 'more',
-            onClick: () => menu(moreOf, itemMenu(list, one)),
+            onClick: () => menu(moreOf, itemMenu()),
         });
         fill(
             panel,
@@ -537,9 +600,9 @@ export async function show(root, app, path) {
                 'div',
                 { class: 'who' },
                 h('h2', {}, one ? nameOf(one) : plural(list.length, 'screen')),
-                h('p', { class: 'soft' }, about)
+                about
             ),
-            seg(Object.entries(MODE_NAMES), mode, next => pickMode(list, next), {
+            seg(Object.entries(MODE_NAMES), mode, next => pickMode(chosen(), next), {
                 'aria-label': 'What it shows',
             }),
             h(
@@ -578,10 +641,13 @@ export async function show(root, app, path) {
             )
         );
         for (const item of panel.querySelectorAll('.seg button'))
-            item.disabled = stateOf(list[0]) === 'new';
+            item.disabled = list.every(screen => stateOf(screen) === 'new');
         if (focus) panel.querySelector(`[data-key="${focus}"], .seg [value="${focus}"]`)?.focus();
     };
-    const itemMenu = (list, one) => {
+    const itemMenu = () => {
+        // As they are now, not as they were when the button was made
+        const list = chosen();
+        const one = list.length === 1 ? list[0] : null;
         const off = !list.some(isOn);
         const same = one && tools.twins(one, keep.screens).length;
         const has = list.some(
@@ -602,20 +668,33 @@ export async function show(root, app, path) {
             {
                 label: one ? 'Only for this screen' : 'Only for these screens',
                 icon: 'pin',
-                run: async () => (await tools.own(list)) && refresh(),
+                run: async () => {
+                    const saved = await tools.own(list);
+                    if (!saved) return;
+                    // It goes before what was asked with the buttons a moment ago
+                    for (const screen of list) asked.delete(screen.id);
+                    if (saved.mode) expect({ mode: saved.mode })(list);
+                    await refresh();
+                },
             },
             {
                 label: 'On and off times',
                 icon: 'power',
                 run: async () => (await tools.times(list, profiles.list)) && refresh(),
             },
-            has && { label: 'Same as the other screens', icon: 'undo', run: run(tools.clearOwn) },
+            has && {
+                label: 'Same as the other screens',
+                icon: 'undo',
+                run: run(async some => {
+                    if (await tools.clearOwn(some)) for (const { id } of some) asked.delete(id);
+                }),
+            },
             'line',
             one && {
                 label: 'Remote control',
                 icon: 'remote',
                 disabled: off,
-                run: () => tools.remote(one),
+                run: () => tools.remote(one).then(refresh),
             },
             {
                 label: 'Load the page again',
@@ -637,7 +716,7 @@ export async function show(root, app, path) {
                 disabled: off,
                 run: () => tools.liveLog(one),
             },
-            { label: 'Other command', icon: 'edit', disabled: off, run: () => tools.other(list) },
+            { label: 'Other command', icon: 'edit', disabled: off, run: run(tools.other) },
             'line',
             one && {
                 label: 'Connect again',
