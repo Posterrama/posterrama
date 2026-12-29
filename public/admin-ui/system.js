@@ -722,9 +722,11 @@ export async function show(root, app, path) {
         performance: report(performance),
         pictures: report(pictures),
 
+        // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
         async 'front-row'(box) {
             stop.push(await frontRow(box, app));
         },
+        // <<< Front Row
 
         async storage(box, topic) {
             const mine = await settings(topic);

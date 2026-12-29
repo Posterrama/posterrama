@@ -8,6 +8,7 @@
 const swaggerJSDoc = require('swagger-jsdoc');
 const fs = require('fs');
 const path = require('path');
+const { isForSale } = require('./lib/front-row/keys');
 
 // The documentation starts with these, in this order; the other files in routes/ follow by name
 const FIRST = [
@@ -51,8 +52,17 @@ function documentedFiles() {
     return [...first, ...routes.filter(file => !first.includes(file))];
 }
 
+// Everybody can read the documentation, so it says nothing about Front Row while that is not for sale
+function leaveOutFrontRow(part) {
+    if (!part || typeof part !== 'object') return;
+    for (const key of Object.keys(part)) {
+        if (/front-?row/i.test(key)) delete part[key];
+        else leaveOutFrontRow(part[key]);
+    }
+}
+
 // Function to generate swagger spec with current package.json version and optional dynamic server URL
-function generateSwaggerSpec(req = null) {
+function generateSwaggerSpec(req = null, { frontRow = isForSale() } = {}) {
     // Always read fresh package.json to avoid caching issues
     delete require.cache[require.resolve('./package.json')];
     const pkg = require('./package.json');
@@ -2303,6 +2313,7 @@ function generateSwaggerSpec(req = null) {
         }
     }
 
+    if (!frontRow) leaveOutFrontRow(spec);
     return spec;
 }
 
