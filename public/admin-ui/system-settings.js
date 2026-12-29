@@ -173,9 +173,9 @@ export const TOPICS = [
             {
                 key: 'baseUrl',
                 label: 'Address from outside',
-                help: 'Only when Posterrama is behind a proxy, for example https://posters.example.com',
+                help: 'Only when Posterrama is behind a proxy. Home Assistant gets the posters from there',
                 type: 'text',
-                placeholder: 'https://',
+                placeholder: 'https://posters.example.com',
                 def: '',
                 trim: true,
                 check: text =>

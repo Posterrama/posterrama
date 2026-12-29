@@ -363,7 +363,6 @@
         "maxSizeGB": 2
     },
     "serverName": "Your Server Name",
-    "baseUrl": "your-server-address",
     "port": 4000,
     "syncEnabled": true,
     "syncAlignMaxDelayMs": 1200,
@@ -401,7 +400,6 @@
             "username": "mqtt",
             "passwordEnvVar": "MQTT_PASSWORD"
         },
-        "externalUrl": "your-server-address",
         "discovery": {
             "enabled": true
         },

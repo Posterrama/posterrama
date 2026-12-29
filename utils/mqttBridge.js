@@ -64,6 +64,19 @@ class MqttBridge extends EventEmitter {
         return this.config?.availability?.enabled !== false;
     }
 
+    /**
+     * Address at which Home Assistant reaches Posterrama
+     */
+    _publicUrl() {
+        const config = require('../config/');
+        // Earlier versions put the example text in every new configuration
+        const text = [this.config?.externalUrl, config.config?.baseUrl]
+            .map(url => String(url || '').trim())
+            .find(url => url && url !== 'your-server-address');
+        if (!text) return `http://${getLocalIPAddress()}:${config.port}`;
+        return (/^https?:\/\//i.test(text) ? text : `http://${text}`).replace(/\/+$/, '');
+    }
+
     _getSelectOptions(device, capability) {
         let options = capability.options;
         if (typeof capability.optionsGetter === 'function') {
@@ -635,9 +648,7 @@ class MqttBridge extends EventEmitter {
             if (posterUrl.startsWith('/')) {
                 // Local path - fetch from localhost for binary, use external URL for HA
                 const localUrl = `http://localhost:${config.port}${posterUrl}`;
-                const baseUrl =
-                    this.config.externalUrl || `http://${getLocalIPAddress()}:${config.port}`;
-                imageUrl = `${baseUrl}${posterUrl}`;
+                imageUrl = `${this._publicUrl()}${posterUrl}`;
 
                 // Fetch image for MQTT camera publishing (base64)
                 logger.debug('📷 Fetching camera image for thumbnail...', {

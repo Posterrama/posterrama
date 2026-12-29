@@ -239,3 +239,37 @@ describe('commands', () => {
         expect(bridge.stats.commandsExecuted).toBe(1);
     });
 });
+
+describe('address of the poster', () => {
+    const imageUrl = async () => {
+        await bridge.publishCameraState({
+            ...mockDevices[0],
+            currentState: { posterUrl: '/image?x=1' },
+        });
+        return JSON.parse(broker.retained.get('posterrama/device/d1/camera/state')).imageUrl;
+    };
+
+    test.each([
+        ['your-server-address', /^http:\/\/[\d.a-z]+:\d+\/image\?x=1&/],
+        ['', /^http:\/\/[\d.a-z]+:\d+\/image\?x=1&/],
+        ['https://posters.example.com/', /^https:\/\/posters\.example\.com\/image\?x=1&/],
+        ['192.0.2.10:4000', /^http:\/\/192\.0\.2\.10:4000\/image\?x=1&/],
+    ])('with externalUrl "%s"', async (externalUrl, expected) => {
+        await start({ externalUrl });
+        expect(await imageUrl()).toMatch(expected);
+    });
+
+    test('is the address from outside when only that is filled in', async () => {
+        const before = config.config.baseUrl;
+        try {
+            config.config.baseUrl = 'https://posters.example.com';
+            await start();
+            expect(await imageUrl()).toMatch(/^https:\/\/posters\.example\.com\/image\?/);
+            await bridge.shutdown();
+            await start({ externalUrl: 'http://192.0.2.10:4000' });
+            expect(await imageUrl()).toMatch(/^http:\/\/192\.0\.2\.10:4000\/image\?/);
+        } finally {
+            config.config.baseUrl = before;
+        }
+    });
+});
