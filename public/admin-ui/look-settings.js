@@ -31,6 +31,24 @@ const TURN = {
     options: TURNS,
     def: 0,
 };
+const GAMES = {
+    key: 'wallartMode.gamesOnly',
+    label: 'Only games',
+    help: 'Box art from your RomM library, in all three modes: also in Cinema and the screensaver.',
+    type: 'switch',
+    def: false,
+    needs: 'romm',
+    clears: 'wallartMode.musicMode.enabled',
+};
+/** Turned on under Wallart, it also changes the other modes: there it shows until that is saved */
+const GAMES_ON = {
+    id: 'games',
+    title: 'What is on the screen',
+    help: 'Only games, as chosen under Wallart',
+    when: v => v(GAMES.key) || !!v.saved?.(GAMES.key),
+    summary: v => (v(GAMES.key) ? 'Only games' : 'Films and series'),
+    fields: [{ ...GAMES, whileOn: true }],
+};
 const LEVELS = [
     ['low', 'Few'],
     ['medium', 'Normal'],
@@ -73,7 +91,7 @@ export const TRANSITIONS = [
 export const TEXTS = [
     'Now Playing',
     'Coming Soon',
-    'Certified Fresh',
+    'Highly Rated',
     'Late Night Feature',
     'Weekend Matinee',
     'New Arrival',
@@ -94,7 +112,8 @@ export const MOMENTS = [
     {
         id: 'certifiedFresh',
         label: 'Rated 90% or more',
-        def: 'Certified Fresh',
+        def: 'Highly Rated',
+        was: 'Certified Fresh', // Only Rotten Tomatoes can say that
         help: 'By Rotten Tomatoes',
     },
     { id: 'comingSoon', label: 'Not released yet', def: 'Coming Soon' },
@@ -232,6 +251,7 @@ const SHADOWS = [
 
 export const TOPICS = {
     screensaver: [
+        GAMES_ON,
         {
             id: 'pictures',
             title: 'Pictures',
@@ -382,15 +402,7 @@ export const TOPICS = {
                       ? 'Only games'
                       : 'Films and series',
             fields: [
-                {
-                    key: 'wallartMode.gamesOnly',
-                    label: 'Only games',
-                    help: 'Box art from your RomM library',
-                    type: 'switch',
-                    def: false,
-                    needs: 'romm',
-                    clears: 'wallartMode.musicMode.enabled',
-                },
+                GAMES,
                 {
                     key: 'wallartMode.musicMode.enabled',
                     label: 'Only music',
@@ -466,6 +478,7 @@ export const TOPICS = {
                     key: 'wallartMode.layoutSettings.filmCards.groupBy',
                     label: 'A card for every',
                     type: 'select',
+                    tall: true,
                     options: [
                         ['director', 'Director'],
                         ['genre', 'Genre'],
@@ -474,6 +487,9 @@ export const TOPICS = {
                         ['random', 'Surprise me'],
                     ],
                     def: 'director',
+                    help: 'Made from the collections in Plex. Without any you see cards by genre.',
+                    helpWhen: v =>
+                        v('wallartMode.layoutSettings.filmCards.groupBy') === 'collection',
                     when: layout('filmCards'),
                 },
                 {
@@ -767,6 +783,7 @@ export const TOPICS = {
     ],
 
     cinema: [
+        GAMES_ON,
         {
             id: 'poster',
             title: 'Poster',

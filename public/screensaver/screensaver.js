@@ -207,12 +207,6 @@
             if (icon === 'fresh' || icon.startsWith('certified')) return '/icons/rt-fresh.svg';
             return '/icons/rt-rotten.svg';
         };
-        // Rating on a scale of 10 with one decimal, or '' without a usable rating
-        const formatRating = value => {
-            const rating = parseFloat(value);
-            if (!(rating > 0)) return '';
-            return (rating > 10 ? rating / 10 : rating).toFixed(1);
-        };
         const setClearlogo = url => {
             try {
                 const el = $('clearlogo');
@@ -266,7 +260,7 @@
                     window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
                 );
                 setText('year', item?.year ? String(item.year) : '');
-                setText('rating', formatRating(item?.rating));
+                setText('rating', window.PosterramaCore.formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');
                 // Poster
                 if (posterVisible && item?.posterUrl) {
@@ -339,6 +333,39 @@
             } catch (_) {
                 /* noop */
             }
+        };
+
+        // A long title gets smaller, and then shorter, so that the text does not run off the top
+        const fitTitle = () => {
+            const title = $('title');
+            const text = $('text-wrapper');
+            const box = $('info-container');
+            if (!title || !text || !box) return;
+            const tagline = $('tagline');
+            title.style.cssText = '';
+            tagline?.style.removeProperty('display');
+            const scale = parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
+            );
+            const room =
+                (box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom)) / (scale || 1);
+            const isTooHigh = () => text.offsetHeight > room;
+            if (!(room > 0) || !isTooHigh()) return;
+            const size = parseFloat(getComputedStyle(title).fontSize);
+            for (const part of [0.9, 0.8, 0.7, 0.6]) {
+                title.style.fontSize = `${size * part}px`;
+                if (!isTooHigh()) return;
+            }
+            const linesThatFit = () =>
+                Math.floor(
+                    (room - text.offsetHeight + title.offsetHeight) /
+                        parseFloat(getComputedStyle(title).lineHeight)
+                );
+            if (linesThatFit() < 2) tagline?.style.setProperty('display', 'none', 'important');
+            title.style.display = '-webkit-box';
+            title.style.webkitBoxOrient = 'vertical';
+            title.style.webkitLineClamp = Math.max(1, linesThatFit());
+            title.style.overflow = 'hidden';
         };
 
         // Global clock update function that can be called from anywhere
@@ -1080,7 +1107,6 @@
                     // Preload next image before switching
                     const loadToken = ++_state.loadToken;
                     _state.loadingSince = Date.now();
-                    const img = new Image();
                     const skip = () => {
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1093,7 +1119,18 @@
                                 step: opts.step || 1,
                                 retry,
                             });
+                        } else if (!la.style.backgroundImage && !lb.style.backgroundImage) {
+                            show(); // Better its text and poster than an empty screen
                         }
+                    };
+                    // Without its own artwork a title gets its poster as background
+                    const loadBackground = async () => {
+                        const urls = [nextUrl, nextItem?.posterUrl].filter(isUsableUrl);
+                        for (const url of new Set(urls)) {
+                            if (await window.PosterramaCore.loadImage(screenImage(url))) return url;
+                            if (loadToken !== _state.loadToken) return null;
+                        }
+                        return null;
                     };
                     const show = () => {
                         // A newer request has replaced this one
@@ -1340,8 +1377,10 @@
                             /* noop */
                         }
                     };
-                    img.onerror = skip;
-                    img.onload = async () => {
+                    loadBackground().then(async background => {
+                        if (loadToken !== _state.loadToken) return;
+                        if (!background) return skip();
+                        nextUrl = background;
                         // The small poster changes at the same moment, so it has to be there too.
                         // The first time it may follow later: there is nothing on screen yet.
                         const url =
@@ -1358,8 +1397,7 @@
                             _state.loadedPoster = url;
                         }
                         show();
-                    };
-                    img.src = screenImage(nextUrl);
+                    });
                 } catch (_) {
                     /* noop */
                 }
@@ -1432,6 +1470,8 @@
                     } catch (e) {
                         console.error('[Screensaver.ensureVisibility] UI scaling error:', e);
                     }
+
+                    fitTitle();
 
                     // Toggle clearlogo - respect both setting and URL availability
                     if (clearlogoEl) {

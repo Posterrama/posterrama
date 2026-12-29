@@ -178,6 +178,7 @@ async function getAllSourceRatings({
  * @param {Function} params.getPlexClient - Function to get Plex client
  * @param {boolean} params.isDebug - Debug mode flag
  * @param {Object} params.logger - Logger instance
+ * @param {() => void} [params.onPartial] - Called when only a part of the libraries could be read
  * @returns {Promise<Array<{rating: string, count: number}>>} Array of ratings with counts
  */
 async function getRatingsWithCounts({
@@ -188,6 +189,7 @@ async function getRatingsWithCounts({
     getPlexClient,
     isDebug,
     logger,
+    onPartial,
 }) {
     if (!['jellyfin', 'plex'].includes(sourceType.toLowerCase())) {
         throw new Error(`Rating counts not supported for source type: ${sourceType}`);
@@ -219,7 +221,10 @@ async function getRatingsWithCounts({
                     return [];
                 }
 
-                ratingsWithCounts = await jellyfinClient.getRatingsWithCounts(libraryIds);
+                ratingsWithCounts = await jellyfinClient.getRatingsWithCounts(
+                    libraryIds,
+                    onPartial
+                );
                 break;
             }
 
@@ -228,7 +233,7 @@ async function getRatingsWithCounts({
                 const plexClient = await getPlexClient(server);
                 const plexHttpClient = new PlexHttpClient(plexClient, server, isDebug);
 
-                ratingsWithCounts = await plexHttpClient.getRatingsWithCounts();
+                ratingsWithCounts = await plexHttpClient.getRatingsWithCounts(onPartial);
                 break;
             }
         }

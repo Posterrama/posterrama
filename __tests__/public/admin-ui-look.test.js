@@ -85,6 +85,16 @@ test('a text for a moment can be typed to the end', async () => {
     expect(stored.cinema.header.contextHeaders.weekend).toBe('Saturday fun');
 });
 
+test('the text for 90% or more is the new one, unless it is an own text', async () => {
+    const field = () => document.querySelector('[aria-label="Text when: Rated 90% or more"]').value;
+    await open(moments({ certifiedFresh: 'Certified Fresh' }), ['top']);
+    expect(field()).toBe('Highly Rated');
+    expect(status()).toBe('Everything is saved');
+    view.leave();
+    await open(moments({ certifiedFresh: 'A gem' }), ['top']);
+    expect(field()).toBe('A gem');
+});
+
 test('a change while saving stays a change, and can be undone and saved', async () => {
     await open(cinema(), ['poster']);
     choose('cinema.poster.style', 'Polaroid');
@@ -290,6 +300,36 @@ test('the lines under the topics say what a value is about', async () => {
     expect(topics['Colour and light']).toBe('No filter, Contrast 120%');
     expect(topics.Background).toBe('One colour, Edges a little darker, Glow around the poster');
     expect(topics.Letters).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+});
+
+describe('only games, chosen for the wall', () => {
+    const key = 'wallartMode.gamesOnly';
+    const topic = () =>
+        [...document.querySelectorAll('.topics a, .topics button')].find(one =>
+            one.textContent.includes('What is on the screen')
+        );
+
+    test.each([
+        ['cinema', { cinemaMode: true }],
+        ['screensaver', {}],
+    ])('can be seen and turned off in %s', async (_name, chosen) => {
+        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
+        expect(topic().textContent).toContain('Only games');
+        view.leave();
+        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } }, ['games']);
+        expect(shows(key)).toBe(true);
+        line(key).querySelector('input, [role=switch]').click();
+        expect(shows(key)).toBe(true); // Turning it on again is possible until it is saved
+        head('Save').click();
+        await flush();
+        expect(stored.wallartMode.gamesOnly).toBe(false);
+        expect(topic()).toBeUndefined();
+    });
+
+    test('is no topic there while it is off', async () => {
+        await open({ cinemaMode: true });
+        expect(topic()).toBeUndefined();
+    });
 });
 
 describe('a wall only offers what does something there', () => {

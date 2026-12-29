@@ -33,6 +33,7 @@ export const tidyYears = text =>
 export const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
 
 const UNREADABLE = 'Cannot be read now';
+const INCOMPLETE = 'Some libraries cannot be read now, so more can be missing here';
 const gone = name => `not found in ${name} any more`;
 
 /**
@@ -102,7 +103,7 @@ function live({ load, empty, gone: lost, told = () => false, ...field }) {
 const known = (options, partial) => ({
     options,
     sure: options.length > 0 && !partial,
-    problem: partial && !options.length && UNREADABLE,
+    problem: partial && (options.length ? INCOMPLETE : UNREADABLE),
 });
 
 /** The genres of the libraries in use, with how many titles have them */

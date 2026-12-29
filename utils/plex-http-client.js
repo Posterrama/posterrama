@@ -24,10 +24,11 @@ class PlexHttpClient {
     /**
      * Get all unique content ratings with the number of films and series that have them, in the
      * libraries that are chosen for this server (all when none are chosen).
+     * @param {() => void} [onPartial] - Called when only a part of the libraries could be read
      * @returns {Promise<Array<{rating: string, count: number}>>} Array of ratings with counts.
      *   Rejects when nothing could be read: that is not the same as no ratings
      */
-    async getRatingsWithCounts() {
+    async getRatingsWithCounts(onPartial = () => {}) {
         try {
             const ratingCounts = new Map();
             let failure = null;
@@ -58,6 +59,7 @@ class PlexHttpClient {
             }
 
             if (failure && !ratingCounts.size) throw failure;
+            if (failure) onPartial();
             return Array.from(ratingCounts.entries())
                 .map(([rating, count]) => ({ rating, count }))
                 .sort((a, b) => a.rating.localeCompare(b.rating));

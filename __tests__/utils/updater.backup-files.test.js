@@ -215,7 +215,15 @@ describe('going back from the admin', () => {
             phase: 'completed',
             progress: 100,
             message: 'The previous version is back. Restart Posterrama to use it.',
+            restartNeeded: true,
         });
+
+        // The next process is younger than the end of the rollback
+        await new Promise(resolve => setTimeout(resolve, 20));
+        jest.spyOn(process, 'uptime').mockReturnValue(0.001);
+        const later = await status();
+        expect(later.phase).toBe('completed');
+        expect(later).not.toHaveProperty('restartNeeded');
     });
 
     test('a failure ends with the reason, after which an update can start', async () => {

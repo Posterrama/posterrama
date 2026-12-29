@@ -783,7 +783,6 @@ body[data-mode='screensaver'] #pr-setup-btn {
         flex-shrink: 0 !important; /* Never shrink title */
         flex: none !important;
         word-wrap: break-word !important;
-        hyphens: auto !important;
         margin: 0 0 8px 0 !important;
     }
 

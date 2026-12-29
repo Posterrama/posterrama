@@ -428,7 +428,7 @@
 
                 const items = await fetchMediaItems(force);
                 if (request !== mediaRequest) {
-                    return Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0;
+                    return (Array.isArray(window.mediaQueue) && window.mediaQueue.length > 0) || null;
                 }
                 if (!items) return null;
                 if (!items.length) return false;
@@ -474,7 +474,13 @@
                     // The settings can have been changed while the screen was dark
                     if (window.appConfig?.wallartMode) window.wallartConfig = window.appConfig.wallartMode;
                     const hasMedia = await waitForServer(() => ensureMediaQueue(false));
-                    if (!hasMedia) {
+                    // When a choice on this page leaves nothing, the preview goes on: the next change
+                    // can bring posters
+                    const wall = window.appConfig?.wallartMode || {};
+                    const isChoice =
+                        window.PosterramaCore.isPreviewMode() &&
+                        (wall.gamesOnly === true || wall.musicMode?.enabled === true);
+                    if (!hasMedia && !isChoice) {
                         await deviceReady;
                         console.log('[Wallart] No media available, redirecting to no-media page');
                         window.location.replace('/no-media.html');

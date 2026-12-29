@@ -421,6 +421,8 @@ export async function show(root, app, path) {
                         note(`The last update did not work: ${last.message || last.error}`, {
                             kind: 'bad',
                         }),
+                    // Without a process manager nobody else does it
+                    last?.restartNeeded && note(last.message, { kind: 'warn' }),
                     problem &&
                         note('GitHub could not be asked for new versions. Try again later.', {
                             kind: 'warn',

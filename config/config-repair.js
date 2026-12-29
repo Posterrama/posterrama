@@ -293,6 +293,12 @@ function migrateConfig(cfg, options = {}) {
         modified = true;
     }
 
+    // The text of older versions for 90% or more, which only Rotten Tomatoes can say
+    if (header.contextHeaders?.certifiedFresh === 'Certified Fresh') {
+        header.contextHeaders.certifiedFresh = 'Highly Rated';
+        modified = true;
+    }
+
     modified = ensureObj(header, 'typography') || modified;
     const hTypo = header.typography;
 

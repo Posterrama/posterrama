@@ -25,6 +25,12 @@
 
     function address() {
         var wall = config.wallartMode || {};
+        // Moving posters are only given to Cinema
+        if (config.cinemaMode)
+            return (
+                '/get-media?mode=cinema&count=1' +
+                (wall.gamesOnly ? '&gamesOnly=true' : '&excludeGames=1')
+            );
         var music = wall.musicMode || {};
         if (music.enabled && music.displayStyle === 'artist-cards')
             return '/get-music-artists?count=1';

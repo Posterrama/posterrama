@@ -63,16 +63,16 @@
     ],
     "shortcuts": [
         {
-            "name": "Screensaver Mode",
-            "short_name": "Screensaver",
-            "description": "Start screensaver mode immediately",
-            "url": "/?screensaver=true",
+            "name": "Show the posters",
+            "short_name": "Posters",
+            "description": "Show the posters on this screen",
+            "url": "/",
             "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
         },
         {
-            "name": "Admin Panel",
-            "short_name": "Admin",
-            "description": "Open admin configuration panel",
+            "name": "Settings",
+            "short_name": "Settings",
+            "description": "Screens, look and library",
             "url": "/admin",
             "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
         }

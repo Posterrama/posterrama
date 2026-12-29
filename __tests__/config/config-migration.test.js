@@ -8,6 +8,17 @@
 const { migrateConfig } = require('../../config/validate-env');
 
 describe('Config Migration', () => {
+    it.each([
+        ['Certified Fresh', 'Highly Rated'],
+        ['A gem', 'A gem'],
+        ['', ''],
+        [null, null],
+    ])('the text for 90%% or more: %j becomes %j', (stored, expected) => {
+        const config = { cinema: { header: { contextHeaders: { certifiedFresh: stored } } } };
+        migrateConfig(config, { persist: false });
+        expect(config.cinema.header.contextHeaders.certifiedFresh).toBe(expected);
+    });
+
     describe('backgroundRefreshMinutes migration', () => {
         it('should add backgroundRefreshMinutes with default value when missing', () => {
             const config = {

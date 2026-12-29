@@ -165,10 +165,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
             // A small library can have no group of the wanted size: use the largest groups there
             // are, and in random mode also another criterion
-            const buildGroups = queue => {
-                const candidates = modes.includes(groupBy)
-                    ? [preferred]
-                    : [preferred, ...modes.filter(mode => mode !== preferred)];
+            const largestGroups = (queue, candidates) => {
                 for (let minSize = Math.max(1, minGroupSize); minSize >= 1; minSize--) {
                     for (const mode of candidates) {
                         const result = groupMedia(queue, mode, minSize);
@@ -177,6 +174,13 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 }
                 return null;
             };
+            const others = modes.filter(mode => mode !== preferred);
+            const buildGroups = queue =>
+                modes.includes(groupBy)
+                    ? // Jellyfin gives no collections, for one: then cards by genre
+                      largestGroups(queue, [preferred]) ||
+                      largestGroups(queue, ['genre', ...others.filter(mode => mode !== 'genre')])
+                    : largestGroups(queue, [preferred, ...others]);
 
             const built = buildGroups(mediaQueue);
             if (!built) {

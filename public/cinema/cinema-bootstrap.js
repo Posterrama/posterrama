@@ -66,7 +66,8 @@
 
             // Build absolute URL for better Safari/iOS compatibility
             const baseUrl = window.location.origin;
-            let url = `${baseUrl}/get-media?count=${count}&type=${encodeURIComponent(type)}`;
+            // Only Cinema shows moving posters, so the server gives them only to this mode
+            let url = `${baseUrl}/get-media?mode=cinema&count=${count}&type=${encodeURIComponent(type)}`;
 
             // Avoid any server-side cache during boot to prevent a brief flash of stale selections.
             url += `&nocache=1&cb=${Date.now()}`;

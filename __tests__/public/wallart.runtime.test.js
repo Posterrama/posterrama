@@ -139,10 +139,34 @@ describe('wallart start', () => {
         jest.advanceTimersByTime(5000);
         expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
         // The large poster changes after a while
-        const first = win.__posterramaCurrentMediaId;
-        jest.advanceTimersByTime(3 * 60 * 60 * 1000);
-        expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
-        if (wallartMode.layoutVariant) expect(win.__posterramaCurrentMediaId).not.toBe(first);
+        const reported = new Set();
+        for (let hour = 0; hour < 4; hour++) {
+            expect(win.__posterramaCurrentMediaId).toMatch(/^plex-f\d+$/);
+            reported.add(win.__posterramaCurrentMediaId);
+            jest.advanceTimersByTime(60 * 60 * 1000);
+        }
+        if (wallartMode.layoutVariant) expect(reported.size).toBeGreaterThan(1);
+    });
+
+    test('films with the same title are two films, one film in two libraries is not', () => {
+        // Two libraries with eight titles, each of them made twice
+        const media = ['a', 'b'].flatMap(library =>
+            films(16).map(({ id, ...film }, i) => ({
+                ...film,
+                key: `${library}-${id}`,
+                title: `Title ${i % 8}`,
+                year: i < 8 ? 1974 : 2024,
+            }))
+        );
+        createPage({ media, wallartMode: { layoutVariant: 'classic', density: 'low' } });
+        win.innerWidth = 1200;
+        win.innerHeight = 600;
+        start();
+        const shown = [...grid().children].map(tile => tile.dataset.posterId);
+        // More tiles than titles, and room for every film once
+        expect(shown.length).toBeGreaterThan(8);
+        expect(shown.length).toBeLessThanOrEqual(16);
+        expect(new Set(shown).size).toBe(shown.length);
     });
 
     test('resizing rebuilds the grid once, a small height change does not', () => {
@@ -892,6 +916,17 @@ describe('film and artist cards', () => {
     });
 });
 
+test.each([
+    ['cards by genre when no film is in a collection', {}, 'Genre 1'],
+    ['cards by collection when there are', { collections: [{ name: 'Set 1' }] }, 'Set 1'],
+])('film cards by collection: %s', (_name, more, name) => {
+    const media = films(12).map(film => ({ ...film, genres: ['Genre 1'], ...more }));
+    const layoutSettings = { filmCards: { groupBy: 'collection' } };
+    createPage({ media, wallartMode: { layoutVariant: 'filmCards', layoutSettings } });
+    start();
+    expect(win.document.querySelector('.film-card').textContent).toContain(name);
+});
+
 describe('what is on a film card', () => {
     const card = (group, groupBy) => {
         createPage();
@@ -995,6 +1030,42 @@ describe('settings that change while the wall is running', () => {
         await loadFor(7000);
         expect(card().querySelector('.artist-album-grid').innerHTML).not.toBe(covers);
         expect(win.fetchMedia).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        [true, 'There is nothing to show with these settings'],
+        [false, undefined],
+    ])('albums that all fall away, in the preview: %s', async (preview, text) => {
+        run({ displayStyle: 'covers-only' });
+        win.PosterramaCore = { ...win.PosterramaCore, isPreviewMode: () => preview };
+        const some = win.fetchMedia;
+        win.fetchMedia = jest.fn(async () => false);
+        change({ minRating: 9 });
+        await jest.advanceTimersByTimeAsync(2000);
+        const line = () => win.document.getElementById('wallart-empty')?.textContent;
+        expect(line()).toBe(text);
+
+        win.fetchMedia = some;
+        change({ minRating: 0 });
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(line()).toBeUndefined();
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
+    });
+
+    test('a wall that started without albums has them right after a change', async () => {
+        const musicMode = { enabled: true, minRating: 9 };
+        createPage({ media: [], wallartMode: { layoutVariant: 'classic', musicMode } });
+        win.fetchMedia = jest.fn(async () => false);
+        win.wallartConfig = win.appConfig.wallartMode;
+        start();
+        await jest.advanceTimersByTimeAsync(20 * 60 * 1000);
+        win.fetchMedia = jest.fn(async () => {
+            win.mediaQueue = music.slice(0, 5);
+            return true;
+        });
+        change({ minRating: 0 });
+        await jest.advanceTimersByTimeAsync(1500);
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
     });
 
     test.each([

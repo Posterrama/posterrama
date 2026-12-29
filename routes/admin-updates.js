@@ -489,6 +489,9 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                   nullable: true
      *                 isUpdating:
      *                   type: boolean
+     *                 restartNeeded:
+     *                   type: boolean
+     *                   description: Only there, and true, when another version was installed and Posterrama has not been restarted since
      */
     router.get(
         '/api/admin/update/status',

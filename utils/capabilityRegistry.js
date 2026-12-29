@@ -647,7 +647,7 @@ class CapabilityRegistry {
             const SYSTEM_TEXT_PRESETS = [
                 'Now Playing',
                 'Coming Soon',
-                'Certified Fresh',
+                'Highly Rated',
                 'Late Night Feature',
                 'Weekend Matinee',
                 'New Arrival',

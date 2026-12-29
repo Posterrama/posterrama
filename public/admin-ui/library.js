@@ -504,11 +504,16 @@ function about(item) {
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),
                         line('Length', item.runtime && `${item.runtime} minutes`),
-                        line('Rating', item.rating && `${Number(item.rating).toFixed(1)} of 10`),
+                        line('Rating', item.rating && ratingOf(Number(item.rating))),
                         line('Age', item.contentRating),
                         line('Quality', item.qualityLabel)
                     )
                 )
             ),
     });
+}
+
+/** Games have a rating out of 100 */
+function ratingOf(rating) {
+    return `${(rating > 10 ? rating / 10 : rating).toFixed(1)} of 10`;
 }

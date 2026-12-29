@@ -233,6 +233,16 @@
         }
     };
 
+    /**
+     * A rating on a scale of 10 with one decimal, or '' without a usable one
+     * @param {number|string} value - Out of 10, or out of 100 for games
+     */
+    Core.formatRating = function formatRating(value) {
+        const rating = parseFloat(value);
+        if (!(rating > 0)) return '';
+        return (rating > 10 ? rating / 10 : rating).toFixed(1);
+    };
+
     // Marks the body while somebody uses a mouse or touches the screen, so that buttons can stay
     // hidden on an unattended display
     Core.trackPointer = function trackPointer() {

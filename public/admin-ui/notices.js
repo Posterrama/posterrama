@@ -56,7 +56,7 @@ const askUpdate = () => (update ||= get('/api/admin/update-check').catch(() => (
 
 /** All notices: { id, kind, title, text, open (page), label, keep } */
 export async function notices() {
-    const [version, sources, reading, devices, log, status, config] = await Promise.all([
+    const [version, sources, reading, devices, log, status, config, installed] = await Promise.all([
         askUpdate(),
         get('/api/admin/source-status').catch(() => ({})),
         get('/api/admin/refresh-media').catch(() => ({})),
@@ -64,8 +64,18 @@ export async function notices() {
         get('/api/admin/logs?level=error&limit=60').catch(() => ({})),
         get('/api/admin/status').catch(() => ({})),
         get('/get-config').catch(() => ({})),
+        get('/api/admin/update/status').catch(() => ({})),
     ]);
     const list = [];
+    if (installed?.restartNeeded)
+        list.push({
+            id: `restart-${installed.startTime}`,
+            kind: 'warn',
+            title: 'Restart Posterrama',
+            text: installed.message,
+            open: 'system/updates',
+            label: 'Have a look',
+        });
     if (version?.hasUpdate)
         list.push({
             id: `update-${version.latestVersion}`,
@@ -157,7 +167,9 @@ export async function notices() {
             ({ at, text }) =>
                 text &&
                 Date.now() - at < DAY &&
-                !/^(Request completed|\[Error Handler\])/.test(text)
+                !/^(Request completed|\[Error Handler\])/.test(text) &&
+                // Has a notice of its own
+                !(recovery && text.startsWith('[Config] config.json was damaged'))
         )
         .sort((a, b) => b.at - a.at);
     if (wrong.length) {
