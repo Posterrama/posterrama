@@ -362,6 +362,7 @@ Object.assign(routes, {
                     : library.of(params.type, [one.name]).length,
         })),
     }),
+    'POST /api/admin/:type-collections': ({ params }) => library.groups(params.type),
     'GET /api/admin/:type-genres-with-counts': ({ params }) => genres(params.type),
     'POST /api/admin/:type-genres-with-counts': ({ params }) => genres(params.type),
     'GET /api/admin/:type-qualities-with-counts': ({ params }) => ({

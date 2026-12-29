@@ -14,8 +14,19 @@ const inYears = (year, text) =>
         return year >= from && year <= to;
     });
 
+/** Made-up collections and playlists: which titles are in them */
+const COLLECTIONS = {
+    'Short evenings': title => title.runtime < 105,
+    'New this decade': title => title.year > 2020,
+};
+const PLAYLISTS = { 'For the weekend': title => title.rating >= 7.8 };
+
 /** The names of the choices differ between a source and the pages that count */
 const rulesOf = one => ({
+    lists: [
+        ...list(one.collectionNames ?? one.collections).map(name => COLLECTIONS[name]),
+        ...list(one.playlistNames ?? one.playlists).map(name => PLAYLISTS[name]),
+    ],
     years: one.yearFilter ?? one.years,
     genres: list(one.genreFilter ?? one.genres),
     ratings: list(one.ratingFilter ?? one.ratings),
@@ -24,6 +35,7 @@ const rulesOf = one => ({
 });
 
 const fits = rules => title =>
+    (!rules.lists.length || rules.lists.some(has => has?.(title))) &&
     inYears(title.year, rules.years) &&
     (!rules.genres.length || title.genres.some(one => rules.genres.includes(one))) &&
     (!rules.ratings.length || rules.ratings.includes(title.contentRating)) &&
@@ -129,4 +141,16 @@ function tally(type, read) {
     return [...found].sort(([a], [b]) => a.localeCompare(b));
 }
 
-module.exports = { of, list, titles, coming, playlist, counts, tally };
+/** What there is to choose from, as the server tells it */
+function groups(type) {
+    const choices = lists =>
+        Object.keys(lists).map(name => ({ name, count: of(type).filter(lists[name]).length }));
+    return {
+        collections: choices(COLLECTIONS),
+        playlists: choices(PLAYLISTS),
+        musicPlaylists: [],
+        partial: false,
+    };
+}
+
+module.exports = { of, groups, list, titles, coming, playlist, counts, tally };
