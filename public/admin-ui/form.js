@@ -20,7 +20,7 @@ const aboutField = (body, keys) =>
  *   restarts keys that need a restart: the button says so
  *   stored   object with what is saved
  *   secrets  { key: true } for keys the server has but does not show
- *   save     async (draft, changedKeys) => void
+ *   save     async (draft, changedKeys) => void; what it fills in there is kept
  */
 export function settingsForm({
     list: only,
@@ -48,6 +48,7 @@ export function settingsForm({
     };
     let base = complete(stored);
     let draft = clone(base);
+    let sending; // the draft that is being saved right now
     const problems = new Map();
 
     const changed = () => keys.filter(key => !same(getPath(base, key), getPath(draft, key)));
@@ -88,8 +89,10 @@ export function settingsForm({
     };
     const store = async () => {
         if (wrong().length) return void node.wrong();
+        const before = (sending = clone(draft));
+        const sent = clone(draft);
         try {
-            await save(clone(draft), changed());
+            await save(sent, changed());
         } catch (error) {
             // The server can say which field it is about, such as a port that is taken
             const field = list.find(one => one.key && one.key === aboutField(error.body, keys));
@@ -97,14 +100,20 @@ export function settingsForm({
             problems.set(field.key, error.message);
             told();
             return void node.wrong();
+        } finally {
+            sending = undefined;
         }
+        base = clone(sent);
         // What was typed as a secret is stored now, and not shown again
         for (const field of list)
             if (field.type === 'secret') {
-                if (getPath(draft, field.key)) secrets[field.key] = true;
-                setPath(draft, field.key, undefined);
+                if (getPath(base, field.key)) secrets[field.key] = true;
+                setPath(base, field.key, undefined);
             }
-        base = clone(draft);
+        // What was changed in the meantime is not stored yet, so that stays a change
+        for (const key of keys)
+            if (same(getPath(draft, key), getPath(before, key)))
+                setPath(draft, key, clone(getPath(base, key)));
         node.refresh();
         told();
     };
@@ -208,6 +217,9 @@ export function settingsForm({
             told();
         },
         dirty: () => unsaved() > 0,
+        /** While saving: whether something was changed after that began */
+        ahead: () =>
+            !!sending && keys.some(key => !same(getPath(draft, key), getPath(sending, key))),
         /** Show newly loaded settings, unless something here is not saved yet */
         keep: next => {
             if (unsaved()) return false;
