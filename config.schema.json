@@ -32,7 +32,7 @@
             "default": true
         },
         "syncAlignMaxDelayMs": {
-            "description": "Maximum milliseconds before a sync boundary at which clients will realign to the global tick.",
+            "description": "No longer used: with syncEnabled every display changes at the shared moment. Still accepted from existing configurations.",
             "type": "integer",
             "minimum": 0,
             "default": 1200

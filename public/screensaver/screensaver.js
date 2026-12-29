@@ -849,7 +849,6 @@
 
                 // Measured on the server's clock, as the clock of a display can be off
                 const delay = Math.max(0, nextAt - Number(tick.serverTime || Date.now()));
-                if (delay > Number(config.syncAlignMaxDelayMs ?? 1200)) return;
 
                 const slot = Math.round(nextAt / periodMs);
                 if (slot === _state.syncedSlot) return;
