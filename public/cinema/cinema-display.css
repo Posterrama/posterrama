@@ -540,7 +540,9 @@ body[data-orientation='portrait-flipped'] #poster {
     position: static; /* inside .cinema-footer band */
     overflow: hidden;
     width: 100%;
-    padding: 0;
+    /* Room for the shadow of the text, which would be cut off otherwise */
+    padding: 1.5rem 0;
+    margin: -1.5rem 0;
     background: none;
 }
 
@@ -608,10 +610,10 @@ body[data-orientation='portrait-flipped'] #poster {
     color: inherit;
 }
 
-/* Separator dots between items */
+/* Separator dots between items. The gap inside an item (0.25) comes on top of the margin */
 .cinema-detail-item:not(:last-child)::after {
     content: '•';
-    margin-left: calc(0.75 * var(--fu));
+    margin-left: calc(0.5 * var(--fu));
     opacity: 0.4;
 }
 
@@ -627,6 +629,8 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .cinema-detail-item.rating i {
+    /* Not every font has a star, and one from elsewhere can be tiny */
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: #ffc107;
     font-style: normal;
 }
@@ -707,7 +711,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-compact .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(0.4 * var(--fu));
+    margin-left: calc(0.15 * var(--fu));
 }
 
 .layout-compact .cinema-movie-genres {
@@ -754,7 +758,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-comfortable .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(0.6 * var(--fu));
+    margin-left: calc(0.35 * var(--fu));
 }
 
 .layout-comfortable .cinema-movie-genres {
@@ -800,7 +804,7 @@ body[data-orientation='portrait-flipped'] #poster {
 }
 
 .layout-spacious .cinema-detail-item:not(:last-child)::after {
-    margin-left: calc(1 * var(--fu));
+    margin-left: calc(0.75 * var(--fu));
 }
 
 .layout-spacious .cinema-movie-genres {
