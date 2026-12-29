@@ -710,7 +710,7 @@ export async function show(root, app, path) {
             list.map(one =>
                 h(
                     'div',
-                    { class: `row ${one.kind}` },
+                    { class: `row notice ${one.kind}` },
                     h(
                         'div',
                         { class: 'what' },

@@ -162,7 +162,9 @@ export async function notices() {
             ({ at, text }) =>
                 text &&
                 Date.now() - at < DAY &&
-                !/^(Request completed|\[Error Handler\])/.test(text)
+                !/^(Request completed|\[Error Handler\])/.test(text) &&
+                // Has a notice of its own
+                !(recovery && text.startsWith('[Config] config.json was damaged'))
         )
         .sort((a, b) => b.at - a.at);
     if (wrong.length) {

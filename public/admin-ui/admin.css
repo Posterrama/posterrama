@@ -1483,3 +1483,17 @@ a.file {
         margin-left: 66px;
     }
 }
+
+/* On a phone the text of a notice gets the whole line, with its button below */
+@media (width <= 720px) {
+    .row.notice {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: start;
+    }
+
+    .row.notice > .btn:not(:last-child) {
+        grid-row: 2;
+        justify-self: start;
+    }
+}

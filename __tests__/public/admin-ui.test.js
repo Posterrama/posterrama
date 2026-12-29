@@ -585,6 +585,24 @@ describe('notices', () => {
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
 
+    test('settings that were restored are one notice, not also an error in the log', async () => {
+        const damaged = line('[Config] config.json was damaged (Unexpected end). Restored …');
+        const titles = async (configRecovery, ...more) => {
+            server({
+                '/api/admin/logs': { body: { logs: [damaged, ...more] } },
+                '/api/admin/status': { body: { configRecovery } },
+            });
+            return (await notices.notices()).map(one => one.title);
+        };
+        const recovery = { recoveredAt: '2030-01-02', backupDate: '2030-01-01' };
+        expect(await titles(recovery)).toEqual(['Your settings were restored']);
+        expect(await titles(recovery, line('Cannot read poster'))).toContain(
+            '1 error in the log today'
+        );
+        // After a restart only the log still knows
+        expect(await titles(null)).toEqual(['1 error in the log today']);
+    });
+
     test('names a source that does not answer, for as long as it lasts', async () => {
         const failing = (since, source = 'Attic server') => ({
             '/api/admin/source-status': { body: { plex: { enabled: true, configured: true } } },
