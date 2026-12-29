@@ -77,7 +77,7 @@ async function titlesInChosen(chosen, list) {
  * @param {number} [withinMs] - After this long the numbers that are not known yet are left out
  * @returns {Promise<{collections: object[], playlists: object[], musicPlaylists: object[], partial: boolean}>}
  */
-async function describeGroups({ groups, errors }, withinMs = 15000) {
+async function describeGroups({ groups, errors }, withinMs = 3000) {
     const counts = new Map();
     let isLate = false;
     const counting = mapLimit(groups, AT_ONCE, async group => {
