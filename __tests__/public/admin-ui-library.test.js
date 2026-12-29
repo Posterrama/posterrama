@@ -203,6 +203,103 @@ describe('libraries and filters that are gone', () => {
     });
 });
 
+describe('when Plex cannot be read', () => {
+    const REASON = 'Nothing answers at attic:32400. Is Plex running?';
+    const broken = { status: 400, body: { message: REASON } };
+    const gone = {
+        '/api/admin/plex-server-status': { body: { connected: false, error: REASON } },
+        '/api/admin/plex-libraries': broken,
+        '/api/admin/plex-genres-with-counts': { body: { genres: [], partial: true } },
+        '/api/admin/plex-qualities-with-counts': { body: { qualities: [], partial: true } },
+        '/api/sources/plex/ratings-with-counts': broken,
+    };
+    const page = () => document.querySelector('.side-body').textContent;
+
+    test('the reason is there once, and no list says that there is nothing', async () => {
+        await open('plex', { mediaServers: [plex()] }, gone);
+        expect(page().split(REASON)).toHaveLength(2);
+        expect(page()).not.toContain('does not answer');
+        for (const key of ['movies', 'shows', 'genres', 'ratings', 'qualities', 'music'])
+            expect(at(key).textContent).toContain('Cannot be read now');
+        expect(page()).not.toMatch(/No (genres|qualities|age ratings) found|None found/);
+    });
+
+    test('while connecting for the first time the reason is at the list', async () => {
+        await open('plex', { mediaServers: [plex({ enabled: false })] }, gone);
+        expect(at('movies').textContent).toContain(REASON);
+    });
+
+    test('a count that failed is not 0 titles', async () => {
+        const config = { mediaServers: [plex({ genreFilter: 'Drama' })] };
+        const counts = plex => ({ '/api/admin/filter-preview': { body: { counts: { plex } } } });
+        await open('plex', config, counts(12));
+        expect(notes().join()).toContain('24 titles of 965 left');
+        leave();
+        await open('plex', config, counts(null));
+        expect(notes().join()).toContain('Connected to Attic.');
+        expect(notes().join()).not.toContain('left with these choices');
+    });
+});
+
+describe('TMDB and streaming', () => {
+    const TMDB = { apiKey: 'EXISTING_TOKEN', enabled: false };
+    const genres = body => ({ '/api/admin/tmdb-genres': { body } });
+
+    test('the country is kept without a streaming service', async () => {
+        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'US' } });
+        const country = () => at('streaming.region').querySelector('[role=combobox]');
+        country().click();
+        await flush();
+        [...document.querySelectorAll('[role=option]')]
+            .find(one => one.textContent === 'Netherlands')
+            .click();
+        await save();
+        expect(saved().config.tmdbSource.watchRegion).toBe('NL');
+        const { config } = saved();
+        leave();
+        await open('tmdb', { ...config, streamingSources: { region: 'US' } });
+        expect(country().textContent).toBe('Netherlands');
+    });
+
+    test('a country from before stays', async () => {
+        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'DE' } });
+        expect(at('streaming.region').querySelector('[role=combobox]').textContent).toBe('Germany');
+    });
+
+    test('genres do not ask for a key that is there', async () => {
+        await open('tmdb', { tmdbSource: TMDB }, genres({ genres: [] }), {});
+        expect(at('genres').textContent).toContain('Cannot be read now. Try the key above.');
+        expect(at('genres').textContent).not.toContain('Save a key first');
+        leave();
+        await open('tmdb', {}, genres({ genres: [] }), {});
+        expect(at('genres').textContent).toContain('Save a key first');
+    });
+});
+
+test('all titles: a series of TMDB is a series', async () => {
+    const made = more => ({ title: 'Paper', source: 'TMDB', ...more });
+    await open('titles', {}, { '/get-media': { body: [made(), made({ mediaType: 'tv' })] } });
+    const chips = [...document.querySelectorAll('.chips .chip')].map(one => one.textContent);
+    expect(chips).toEqual(expect.arrayContaining(['Films1', 'Series1']));
+});
+
+test('the day of a coming title is in the language of the page', async () => {
+    const coming = { type: 'movie', source: 'radarr', comingSoon: true, releaseDate: '2027-01-04' };
+    const system = Date.prototype.toLocaleDateString;
+    // A Dutch computer
+    Date.prototype.toLocaleDateString = function (locale, options) {
+        return system.call(this, locale || 'nl-NL', options);
+    };
+    try {
+        await open('titles', {}, { '/get-media': { body: [{ title: 'Tin Kites', ...coming }] } });
+        document.querySelector('[data-tip="Tin Kites"]').click();
+        await flush();
+        expect(dialogs()[0].textContent).toContain('4 January 2027');
+    } finally {
+        Date.prototype.toLocaleDateString = system;
+    }
+});
+
 test('titles without an age rating: asked once a rating is chosen, and saved', async () => {
     await open(
         'plex',

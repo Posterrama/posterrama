@@ -38,7 +38,11 @@ const TYPES = [
     ['game', 'Games'],
     ['music', 'Music'],
 ];
-const typeOf = item => (['show', 'tv'].includes(item.type) ? 'series' : item.type || 'movie');
+const typeOf = item => {
+    // Titles of TMDB from before an update only have a mediaType
+    const type = item.type || item.mediaType;
+    return ['show', 'tv'].includes(type) ? 'series' : type || 'movie';
+};
 const sourceOf = item => {
     const from = String(item.source || item.key || '').toLowerCase();
     return SOURCES.find(one => one.from.some(name => from.startsWith(name)))?.id || 'tmdb';
@@ -470,7 +474,7 @@ export async function show(root, app, path) {
 
 /** A film has a day, which is the same everywhere; an episode has a moment */
 const dateOf = date =>
-    new Date(date).toLocaleDateString(undefined, {
+    new Date(date).toLocaleDateString('en-GB', {
         dateStyle: 'long',
         ...(date.length === 10 && { timeZone: 'UTC' }),
     });

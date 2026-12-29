@@ -32,14 +32,16 @@ export const tidyYears = text =>
 /** Something is wrong with one field: said next to it */
 export const wrong = (field, message) => Object.assign(new Error(message), { body: { field } });
 
+const UNREADABLE = 'Cannot be read now';
 const gone = name => `not found in ${name} any more`;
 
 /**
  * Choices that come from the server; while they load, or when that fails, the chosen ones stay.
  * load() returns the choices, or { options, sure } when it knows that there are no others: then a
- * chosen one that is not among them is marked with the text in `gone`.
+ * chosen one that is not among them is marked with the text in `gone`. With `problem` it says that
+ * something could not be read. `told` says whether the page already tells why.
  */
-function live({ load, empty, gone: lost, ...field }) {
+function live({ load, empty, gone: lost, told = () => false, ...field }) {
     return {
         ...field,
         type: 'custom',
@@ -48,7 +50,7 @@ function live({ load, empty, gone: lost, ...field }) {
             let chosen = value || [];
             let inner;
             let fit;
-            const draw = ({ options, sure }, problem) => {
+            const draw = ({ options, sure, problem }) => {
                 // The sources do not look at capitals either
                 const small = new Map(options.map(([id]) => [String(id).toLowerCase(), id]));
                 const exact = new Set(options.map(([id]) => id));
@@ -63,9 +65,15 @@ function live({ load, empty, gone: lost, ...field }) {
                         chosen = next;
                         set(next);
                     },
-                    { label: field.label, empty, gone: sure && lost }
+                    {
+                        label: field.label,
+                        empty: problem || (typeof empty === 'function' ? empty() : empty),
+                        gone: sure && lost,
+                    }
                 );
-                fill(box, problem && h('p', { class: 'soft small' }, problem), inner);
+                // Without any choice the problem takes their place
+                const said = problem && options.length + chosen.length > 0;
+                fill(box, said && h('p', { class: 'soft small' }, problem), inner);
             };
             box.set = next => {
                 if (JSON.stringify(next || []) === JSON.stringify(chosen)) return;
@@ -78,7 +86,10 @@ function live({ load, empty, gone: lost, ...field }) {
                     const answer = await load();
                     draw(Array.isArray(answer) ? { options: answer } : answer);
                 } catch (error) {
-                    draw({ options: chosen.map(id => [id, id]) }, error.message);
+                    draw({
+                        options: chosen.map(id => [id, id]),
+                        problem: told() ? UNREADABLE : error.message,
+                    });
                 }
             };
             box.reload();
@@ -88,7 +99,11 @@ function live({ load, empty, gone: lost, ...field }) {
 }
 
 /** Filters: an empty list, or one from only a part of the library, does not tell what is gone */
-const known = (options, partial) => ({ options, sure: options.length > 0 && !partial });
+const known = (options, partial) => ({
+    options,
+    sure: options.length > 0 && !partial,
+    problem: partial && !options.length && UNREADABLE,
+});
 
 /** The genres of the libraries in use, with how many titles have them */
 const askGenres = type =>
@@ -97,7 +112,7 @@ const askGenres = type =>
         : get('/api/admin/plex-genres-with-counts');
 export const genresOf = async type => (await askGenres(type)).genres || [];
 
-const FILTER_FIELDS = ({ type, has, name }) =>
+const FILTER_FIELDS = ({ type, has, name, told }) =>
     [
         { type: 'note', text: 'Choose nothing to show everything.' },
         live({
@@ -105,6 +120,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
             label: 'Genres',
             empty: has ? 'No genres found' : 'Connect first',
             gone: gone(name),
+            told,
             load: async () => {
                 if (!has) return [];
                 const { genres = [], partial } = await askGenres(type);
@@ -119,6 +135,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
             label: 'Age ratings',
             empty: has ? 'No age ratings found' : 'Connect first',
             gone: gone(name),
+            told,
             load: async () => {
                 if (!has) return [];
                 const { data, partial } = await get(`/api/sources/${type}/ratings-with-counts`);
@@ -142,6 +159,7 @@ const FILTER_FIELDS = ({ type, has, name }) =>
                 label: 'Picture quality',
                 empty: has ? 'No qualities found' : 'Connect first',
                 gone: gone(name),
+                told,
                 load: async () => {
                     if (!has) return [];
                     const { qualities, partial } = await get(
@@ -301,6 +319,11 @@ export async function mediaServer(box, type, { changed, counted }) {
             }
         ));
     };
+    // With the saved connection the note at the top says why something cannot be read
+    const explained = () =>
+        source.enabled &&
+        !form?.value('secret') &&
+        ['hostname', 'port', 'insecure'].every(key => !form || form.value(key) === stored[key]);
     const canAsk = () => !!typed().hostname && !!(has || form?.value('secret'));
     const libraryField = (key, label, kind, help) =>
         live({
@@ -309,6 +332,7 @@ export async function mediaServer(box, type, { changed, counted }) {
             help,
             empty: 'None found',
             gone: gone(about.name),
+            told: explained,
             load: async () => {
                 const list = await askLibraries();
                 const chosen = (form ? form.value(key) : stored[key]) || [];
@@ -395,6 +419,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                       key: 'musicGenres',
                       label: 'Music genres',
                       empty: ready && source.enabled ? 'None found' : 'Connect and save first',
+                      told: explained,
                       load: async () => {
                           const all = new Set();
                           for (const library of await musicKeys())
@@ -409,6 +434,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                       key: 'musicArtists',
                       label: 'Artists',
                       empty: ready && source.enabled ? 'None found' : 'Connect and save first',
+                      told: explained,
                       load: async () => {
                           const all = new Set();
                           for (const library of await musicKeys())
@@ -424,7 +450,12 @@ export async function mediaServer(box, type, { changed, counted }) {
                   }),
               ]
             : [];
-    const filters = FILTER_FIELDS({ type, has: ready && source.enabled, name: about.name });
+    const filters = FILTER_FIELDS({
+        type,
+        has: ready && source.enabled,
+        name: about.name,
+        told: explained,
+    });
 
     form = settingsForm({
         sections: [
@@ -609,7 +640,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                 told.classList.toggle('bad', !answer.connected);
                 state.textContent = answer.connected
                     ? `Connected to ${answer.serverName || about.name}.`
-                    : `${about.name} does not answer: ${answer.error || 'check the address'}`;
+                    : answer.error || `${about.name} does not answer. Check the address.`;
             },
             error => (state.textContent = error.message)
         );
@@ -930,19 +961,19 @@ export async function tmdb(box, { changed, counted }) {
                         key: 'genres',
                         label: 'Genres',
                         help: 'Choose nothing for all genres.',
-                        empty: 'Save a key first',
+                        empty: () =>
+                            has ? `${UNREADABLE}. Try the key above.` : 'Save a key first',
                         gone: gone('TMDB'),
-                        load: async () =>
-                            has
-                                ? known(
-                                      ((await get('/api/admin/tmdb-genres')).genres || []).map(
-                                          one =>
-                                              typeof one === 'string'
-                                                  ? [one, one]
-                                                  : [one.name, one.name]
-                                      )
-                                  )
-                                : [],
+                        load: async () => {
+                            if (!has) return [];
+                            const { genres = [], error } = await get('/api/admin/tmdb-genres');
+                            if (error) throw new Error(error);
+                            return known(
+                                genres.map(one =>
+                                    typeof one === 'string' ? [one, one] : [one.name, one.name]
+                                )
+                            );
+                        },
                     }),
                 ],
             },
@@ -997,7 +1028,7 @@ export async function tmdb(box, { changed, counted }) {
             genres: csv(source.genreFilter),
             streaming: {
                 enabled: !!streaming.enabled,
-                region: streaming.region || 'US',
+                region: source.watchRegion || streaming.region || 'US',
                 minRating: Number(streaming.minRating) || 0,
                 newReleases: !!streaming.newReleases,
                 services: SERVICES.map(([id]) => id).filter(id => streaming[id]),
@@ -1040,6 +1071,8 @@ export async function tmdb(box, { changed, counted }) {
                     // Not left out: null makes the stored one empty
                     yearFilter: tidyYears(draft.yearFilter) || null,
                     genreFilter: draft.genres.join(','),
+                    // Also without a streaming service, for “Where to watch”
+                    watchRegion: rest.region,
                     // null keeps the stored key
                     apiKey: draft.secret?.trim() || null,
                 },
