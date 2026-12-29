@@ -221,11 +221,12 @@ describe('Plex Music Helpers', () => {
             expect(result[0].tag).toBe('Alternative');
         });
 
-        it('should return empty array on error', async () => {
+        it('should not call a failure an empty list', async () => {
             mockPlexClient.query.mockRejectedValue(new Error('Library not found'));
 
-            const result = await getPlexMusicGenres(mockServerConfig, '999');
-            expect(result).toEqual([]);
+            await expect(getPlexMusicGenres(mockServerConfig, '999')).rejects.toThrow(
+                'Library not found'
+            );
         });
 
         it('should handle empty genre response', async () => {
@@ -330,15 +331,12 @@ describe('Plex Music Helpers', () => {
             expect(result.artists[0].key).toBe('/library/metadata/456');
         });
 
-        it('should return empty result on error', async () => {
+        it('should not call a failure an empty list', async () => {
             mockPlexClient.query.mockRejectedValue(new Error('Database error'));
 
-            const result = await getPlexMusicArtists(mockServerConfig, '1', 100, 0);
-
-            expect(result).toEqual({
-                artists: [],
-                total: 0,
-            });
+            await expect(getPlexMusicArtists(mockServerConfig, '1', 100, 0)).rejects.toThrow(
+                'Database error'
+            );
         });
 
         it('should handle pagination with offset', async () => {

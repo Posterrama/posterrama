@@ -22,7 +22,8 @@ const titles = {
         ...Array.from({ length: 700 }, (_, i) => ({
             ratingKey: 100 + i,
             contentRating: 'G',
-            Media: media('sd'),
+            // Of the last one Plex does not know the size; the filter shows it as SD
+            Media: media(i < 699 ? 'sd' : undefined),
         })),
     ],
     2: [{ ratingKey: 3, contentRating: 'PG' }],
@@ -75,6 +76,24 @@ describe('Plex', () => {
             { quality: '4K', count: 1 },
         ]);
         expect(await count()).toContainEqual({ quality: '720p', count: 1 });
+    });
+
+    test('say so when a library cannot be read', async () => {
+        const broken = {
+            query: async path => {
+                if (/sections\/1\//.test(path)) throw new Error('500');
+                return plex.query(path);
+            },
+        };
+        const { genres, partial } = await getPlexGenresWithCounts(
+            server({ ...chosen, _directClient: broken })
+        );
+        expect(genres).toEqual([{ genre: 'Drama', count: 1 }]);
+        expect(partial).toBe(true);
+        expect(
+            await getPlexQualitiesWithCounts(server({ ...chosen, _directClient: broken }))
+        ).toEqual({ qualities: [], partial: true });
+        expect((await getPlexGenresWithCounts(server(chosen))).partial).toBe(false);
     });
 
     test('age ratings, without music', async () => {
