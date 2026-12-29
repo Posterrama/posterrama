@@ -244,4 +244,17 @@ describe('the page without media', () => {
             expect(left).toHaveLength(cinemaMode ? 1 : 0);
         }
     });
+
+    test('music only counts for a wall, or the screensaver and this page take turns', async () => {
+        server = 'up';
+        const onlyMusic = url => [/music/.test(url) ? movies : [], 200];
+        for (const displayStyle of ['artist-cards', 'covers-only']) {
+            for (const enabled of [false, true]) {
+                const wallartMode = { enabled, musicMode: { enabled: true, displayStyle } };
+                await show({ ...plex, wallartMode }, onlyMusic);
+                await wait(1000);
+                expect(left).toHaveLength(enabled ? 1 : 0);
+            }
+        }
+    });
 });
