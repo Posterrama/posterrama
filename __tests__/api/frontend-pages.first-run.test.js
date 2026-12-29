@@ -9,6 +9,7 @@ const open = ({
     rootRoute,
     ipAddress = '192.0.2.7',
     versions = {},
+    log = false,
 } = {}) => {
     const app = express();
     const logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -20,7 +21,7 @@ const open = ({
             ASSET_VERSION: 'test',
             logger,
             publicDir: path.join(__dirname, '../../public'),
-            getConfig: () => ({ rootRoute }),
+            getConfig: () => ({ rootRoute, clientDebugViewer: { enabled: log } }),
             hasMedia: () => media,
             ipAddress,
         })
@@ -92,4 +93,10 @@ describe('the files of a display page', () => {
         // Else a browser goes on with the old file in a new page, and the screen stays black
         expect(now.filter(address => old.includes(address))).toEqual([]);
     });
+});
+
+test('the first screen after a start gets the log on the screen as well', async () => {
+    const screen = open({ admin: true, media: true, log: true });
+    await new Promise(resolve => setTimeout(resolve, 200)); // The server has started
+    expect((await screen.get('/screensaver')).text).toContain('src="/debug-viewer.js');
 });
