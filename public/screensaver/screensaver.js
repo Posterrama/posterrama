@@ -1080,7 +1080,6 @@
                     // Preload next image before switching
                     const loadToken = ++_state.loadToken;
                     _state.loadingSince = Date.now();
-                    const img = new Image();
                     const skip = () => {
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1093,7 +1092,18 @@
                                 step: opts.step || 1,
                                 retry,
                             });
+                        } else if (!la.style.backgroundImage && !lb.style.backgroundImage) {
+                            show(); // Better its text and poster than an empty screen
                         }
+                    };
+                    // Without its own artwork a title gets its poster as background
+                    const loadBackground = async () => {
+                        const urls = [nextUrl, nextItem?.posterUrl].filter(isUsableUrl);
+                        for (const url of new Set(urls)) {
+                            if (await window.PosterramaCore.loadImage(screenImage(url))) return url;
+                            if (loadToken !== _state.loadToken) return null;
+                        }
+                        return null;
                     };
                     const show = () => {
                         // A newer request has replaced this one
@@ -1340,8 +1350,10 @@
                             /* noop */
                         }
                     };
-                    img.onerror = skip;
-                    img.onload = async () => {
+                    loadBackground().then(async background => {
+                        if (loadToken !== _state.loadToken) return;
+                        if (!background) return skip();
+                        nextUrl = background;
                         // The small poster changes at the same moment, so it has to be there too.
                         // The first time it may follow later: there is nothing on screen yet.
                         const url =
@@ -1358,8 +1370,7 @@
                             _state.loadedPoster = url;
                         }
                         show();
-                    };
-                    img.src = screenImage(nextUrl);
+                    });
                 } catch (_) {
                     /* noop */
                 }

@@ -653,7 +653,7 @@ describe('a title that is on its way', () => {
                 '<div id="layer-a" class="screensaver-layer"></div>' +
                     '<div id="layer-b" class="screensaver-layer"></div>' +
                     '<div id="info-container"><p id="tagline"></p></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { transitionIntervalSeconds: 60 };
             win.mediaQueue = [item];
@@ -669,7 +669,9 @@ describe('a title that is on its way', () => {
 
 describe('screensaver', () => {
     test('the pause sign goes when its setting is turned off, and comes back', async () => {
-        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {});
+        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {
+            '/image?': image,
+        });
         win.appConfig = { transitionIntervalSeconds: 10 };
         win.mediaQueue = movies(5);
         win.eval(read('screensaver/screensaver.js'));
@@ -695,7 +697,7 @@ describe('screensaver', () => {
             'screensaver',
             '<div id="layer-a" class="screensaver-layer"></div>' +
                 '<div id="layer-b" class="screensaver-layer"></div>',
-            {}
+            { '/image?': image }
         );
         win.appConfig = config;
         win.mediaQueue = movies(5);
@@ -732,7 +734,7 @@ describe('screensaver', () => {
 
         images.wait = 4000;
         win.PosterramaScreensaver.showNextBackground({ forceNext: true });
-        await jest.advanceTimersByTimeAsync(3000);
+        await jest.advanceTimersByTimeAsync(7000);
         expect(poster()).toBe(before);
         await jest.advanceTimersByTimeAsync(3000);
         const second = poster();
@@ -750,6 +752,42 @@ describe('screensaver', () => {
         expect(poster().match(/p\d/)[0]).toBe(name);
     });
 
+    test('the replacement for missing artwork never fills the screen', async () => {
+        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {
+            '/image?': image,
+        });
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        images.broken = ['b0', 'b1', 'b2', 'b3', 'p0', 'p1'];
+        win.PosterramaScreensaver.start();
+        const seen = new Set();
+        for (let i = 0; i < 12; i++) {
+            await jest.advanceTimersByTimeAsync(3000);
+            const shown = win.activeLayer.style.backgroundImage.match(/[bp]\d/)[0];
+            // The poster of the title that is shown, not of another one
+            expect(shown[1]).toBe(win.__posterramaCurrentMediaId.at(-1));
+            seen.add(shown);
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+        }
+        expect([...seen].sort()).toEqual(['b4', 'p2', 'p3']);
+    });
+
+    test('without any picture it still shows its text', async () => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div><h1 id="title"></h1>',
+            { '/image?': image }
+        );
+        win.appConfig = { transitionIntervalSeconds: 600, transitionEffect: 'fade' };
+        win.mediaQueue = movies(5);
+        images.broken = ['b', 'p'];
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(win.document.getElementById('title').textContent).toMatch(/^Movie \d$/);
+    });
+
     describe('changing the background', () => {
         const layer = id => win.document.getElementById(id);
         const start = async transitionEffect => {
@@ -757,7 +795,7 @@ describe('screensaver', () => {
                 'screensaver',
                 '<div id="layer-a" class="screensaver-layer"></div>' +
                     '<div id="layer-b" class="screensaver-layer"></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { transitionIntervalSeconds: 600, transitionEffect };
             win.mediaQueue = movies(5);
@@ -837,7 +875,7 @@ describe('screensaver', () => {
                     '<img id="clearlogo"><div id="info-container"><div id="poster-wrapper">' +
                     '<div id="poster"></div></div><span id="rating"></span>' +
                     '<span id="content-rating"></span></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { showRottenTomatoes: true, transitionIntervalSeconds: 60 };
             win.mediaQueue = [{ ...movies(1)[0], ...item }];
@@ -902,7 +940,7 @@ describe('screensaver', () => {
                 'screensaver',
                 '<div id="layer-a"></div><div id="layer-b"></div><div id="clock-widget-container">' +
                     '<span id="time-hours"></span><span id="time-ampm"></span></div>',
-                {}
+                { '/image?': image }
             );
             win.appConfig = { transitionIntervalSeconds: 10, transitionEffect: 'fade', ...config };
             win.mediaQueue = media;
