@@ -295,6 +295,18 @@ test('prints an update command that also works after an update from the admin pa
     expect(output).not.toContain('git pull');
 });
 
+test.each([
+    ['firewall-cmd', 'exit 252', 'Firewalld did not take it'],
+    ['ufw', 'exit 1', 'UFW did not take it'],
+    ['firewall-cmd', 'exit 0', 'Firewalld configured'],
+])('a firewall never stops the installation: %s, %s', (name, body, message) => {
+    stub(name, body);
+    const { status, output } = run('configure_firewall; echo and goes on');
+    expect(status).toBe(0);
+    expect(output).toContain(message);
+    expect(output).toContain('and goes on');
+});
+
 describe('which version', () => {
     const calls = () => read(dir, 'calls').trim().split('\n');
     const chosen = (env = {}) => run('choose_version; echo "TARGET=$TARGET"', { env });
@@ -387,6 +399,114 @@ describe('a real git folder', () => {
         for (const name of ['npm', 'hostname']) stub(name, 'exit 0');
         stub('systemctl', 'echo pm2-posterrama.service');
         stub('pm2', 'echo "pm2 $*" >> "$TEST_DIR/calls"');
+    });
+
+    describe('whose PM2', () => {
+        const SERVICES = { root: 'pm2-root.service', posterrama: 'pm2-posterrama.service' };
+        /** Two users with a home of their own, and a PM2 that knows whose it is */
+        const pm2Of = ({ services, running }) => {
+            stub('su', 'export WHO=posterrama HOME="$TEST_DIR/home/posterrama"; exec bash -c "$4"');
+            stub(
+                'sudo',
+                `[ "$1" = -u ] && { export WHO=posterrama HOME="$TEST_DIR/home/posterrama"; shift 2; }
+                 exec "$@"`
+            );
+            stub(
+                'pm2',
+                `echo "\${WHO:-root}: pm2 $*" >> "$TEST_DIR/calls"
+                 [ "$1" != describe ] || [ -f "$HOME/has-posterrama" ]`
+            );
+            stub(
+                'systemctl',
+                `echo "systemctl $*" >> "$TEST_DIR/calls"
+                 echo "${services.map(user => SERVICES[user]).join('\n')}"`
+            );
+            for (const [user, hasPosterrama] of Object.entries(running)) {
+                const home = user === 'root' ? dir : path.join(dir, 'home', user);
+                write(path.join(home, '.pm2/pm2.pid'), String(process.pid));
+                if (hasPosterrama) write(path.join(home, 'has-posterrama'));
+            }
+        };
+        const started = () => read(dir, 'calls').match(/^\w+: pm2 start .*$/gm);
+        const asked = () => read(dir, 'calls').match(/^\w+: pm2 .*$/gm);
+
+        both('that of Posterrama, also when root has one for something else (%s)', (_, sudo) => {
+            pm2Of({
+                services: ['root', 'posterrama'],
+                running: { root: false, posterrama: true },
+            });
+            install('v4.6.0');
+            const { status, output } = update({ sudo });
+            expect(status).toBe(0);
+            expect(started()).toEqual(['posterrama: pm2 start ecosystem.config.js']);
+            expect(output).toContain('status pm2-posterrama');
+            expect(output).not.toContain('second Posterrama');
+        });
+
+        test('that of root when Posterrama runs there', () => {
+            pm2Of({ services: ['root'], running: { root: true } });
+            install('v4.6.0');
+            const { output } = update();
+            expect(started()).toEqual(['root: pm2 start ecosystem.config.js']);
+            expect(output).toContain('status pm2-root');
+            // Not even a question to the other one: that would start it
+            expect(asked().filter(line => line.startsWith('posterrama'))).toEqual([]);
+        });
+
+        test.each([
+            [['root'], 'root'],
+            [['root', 'posterrama'], 'posterrama'],
+        ])('nothing runs now and there are services of %j: %s', (services, user) => {
+            pm2Of({ services, running: {} });
+            install('v4.6.0');
+            expect(update().status).toBe(0);
+            expect(started()).toEqual([`${user}: pm2 start ecosystem.config.js`]);
+        });
+
+        test('a second Posterrama at root is told', () => {
+            pm2Of({ services: ['posterrama'], running: { root: true, posterrama: true } });
+            install('v4.6.0');
+            expect(update().output).toContain('second Posterrama. Remove it: pm2 delete');
+            expect(started()).toEqual(['posterrama: pm2 start ecosystem.config.js']);
+        });
+    });
+
+    describe('a first installation that stopped halfway', () => {
+        const again = (systemctl, script = '') => {
+            install('v4.6.1');
+            stub('systemctl', systemctl);
+            return run(`setup_service() { echo "does start with the machine"; }
+                configure_firewall() { echo "opens the firewall"; }
+                ${script}
+                choose_version; update_posterrama`);
+        };
+
+        test('the second time does what is left of it', () => {
+            const { status, output } = again('exit 0');
+            expect(status).toBe(0);
+            expect(output).toContain('opens the firewall\ndoes start with the machine');
+        });
+
+        test.each([
+            ['it starts with the machine already', 'echo pm2-posterrama.service'],
+            // A container, or an old system
+            ['there is no systemd', 'exit 1'],
+        ])('not when %s', (_, systemctl) => {
+            const { status, output } = again(systemctl);
+            expect(status).toBe(0);
+            expect(output).not.toContain('does start with the machine');
+        });
+    });
+
+    test('only gets the packages that a server needs', () => {
+        install('v4.6.0');
+        stub('npm', 'echo "npm $*" >> "$TEST_DIR/calls"');
+        expect(update().status).toBe(0);
+        expect(read(dir, 'calls')).toMatch(/^npm install --omit=dev$/m);
+        // The same for a new installation, which has more ways to get there
+        const all = read(root, 'install.sh').match(/^[^#\n]*npm install(?! -g| may).*$/gm);
+        expect(all.length).toBeGreaterThan(8);
+        for (const line of all) expect(line).toMatch(/--omit=dev|print_status/);
     });
 
     both('a new installation has the release, not main (%s)', (_, sudo) => {

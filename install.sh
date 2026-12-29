@@ -809,30 +809,30 @@ install_posterrama() {
         USE_ROOT_FOR_NPM=false
     fi
     
-    # Run npm install with proper PATH
+    # Run npm install with proper PATH. Not the packages for development: those bring browsers along
     print_status "Running npm install..."
     
     if [[ "$USE_ROOT_FOR_NPM" == true ]]; then
         print_status "Using root for npm operations due to access limitations..."
         cd $POSTERRAMA_DIR
-        $SUDO npm install
+        $SUDO npm install --omit=dev
         # Fix ownership after root npm install
         $SUDO chown -R $POSTERRAMA_USER:$POSTERRAMA_USER $POSTERRAMA_DIR
     else
         # Use posterrama user for npm install
         if [[ -n "$SUDO" ]]; then
             if $SUDO -u $POSTERRAMA_USER bash -l -c "which npm >/dev/null 2>&1"; then
-                $SUDO -u $POSTERRAMA_USER bash -l -c "cd $POSTERRAMA_DIR && npm install"
+                $SUDO -u $POSTERRAMA_USER bash -l -c "cd $POSTERRAMA_DIR && npm install --omit=dev"
             else
                 # Fallback to direct path
-                $SUDO -u $POSTERRAMA_USER bash -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install"
+                $SUDO -u $POSTERRAMA_USER bash -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install --omit=dev"
             fi
         else
             if su - $POSTERRAMA_USER -c "which npm >/dev/null 2>&1"; then
-                su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && npm install"
+                su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && npm install --omit=dev"
             else
                 # Fallback to direct path
-                su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install"
+                su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install --omit=dev"
             fi
         fi
     fi
@@ -885,14 +885,20 @@ configure_firewall() {
     # Check if UFW is available
     if command -v ufw >/dev/null 2>&1; then
         print_status "Configuring UFW firewall..."
-        $SUDO ufw allow $DEFAULT_PORT/tcp
-        print_success "UFW configured to allow port $DEFAULT_PORT"
+        if $SUDO ufw allow $DEFAULT_PORT/tcp; then
+            print_success "UFW configured to allow port $DEFAULT_PORT"
+        else
+            print_warning "UFW did not take it. Please manually allow port $DEFAULT_PORT"
+        fi
     # Check if firewalld is available
     elif command -v firewall-cmd >/dev/null 2>&1; then
         print_status "Configuring firewalld..."
-        $SUDO firewall-cmd --permanent --add-port=$DEFAULT_PORT/tcp
-        $SUDO firewall-cmd --reload
-        print_success "Firewalld configured to allow port $DEFAULT_PORT"
+        # It can be there without running, and that must not stop the installation
+        if $SUDO firewall-cmd --permanent --add-port=$DEFAULT_PORT/tcp && $SUDO firewall-cmd --reload; then
+            print_success "Firewalld configured to allow port $DEFAULT_PORT"
+        else
+            print_warning "Firewalld did not take it. If you use it, please manually allow port $DEFAULT_PORT"
+        fi
     else
         print_warning "No supported firewall found. Please manually allow port $DEFAULT_PORT"
     fi
@@ -1197,6 +1203,43 @@ replace_program() {
     check_out_target "$POSTERRAMA_DIR"
 }
 
+# Whether systemd starts the PM2 of this user
+has_pm2_service() {
+    {
+        systemctl list-units --full --all
+        systemctl list-unit-files
+    } 2>/dev/null | grep -q "pm2-$1.service"
+}
+
+# Whether the PM2 of this user is running and has Posterrama. Never ask a PM2 that is not running:
+# that starts a second one.
+pm2_has_posterrama() {
+    local ask=($SUDO) home pid
+    if [[ "$1" == "$POSTERRAMA_USER" ]]; then
+        ask=(as_posterrama)
+    fi
+    home=$("${ask[@]}" bash -c 'echo "$HOME"' 2>/dev/null | tail -n1)
+    pid=$($SUDO cat "$home/.pm2/pm2.pid" 2>/dev/null) || return 1
+    $SUDO kill -0 "$pid" 2>/dev/null || return 1
+    "${ask[@]}" bash -c 'export PATH=$PATH:/usr/local/bin:/usr/bin:/bin; pm2 describe posterrama' \
+        >/dev/null 2>&1
+}
+
+# The user whose PM2 runs Posterrama. A PM2 of root says nothing by itself: it can be there for
+# another program, and a second Posterrama in it would fight with the first one.
+find_pm2_user() {
+    if pm2_has_posterrama "$POSTERRAMA_USER"; then
+        echo "$POSTERRAMA_USER"
+    elif pm2_has_posterrama root; then
+        echo root
+    # None of them runs now
+    elif has_pm2_service root && ! has_pm2_service "$POSTERRAMA_USER"; then
+        echo root
+    else
+        echo "$POSTERRAMA_USER"
+    fi
+}
+
 # Function to update existing installation
 update_posterrama() {
     print_status "Existing Posterrama installation detected"
@@ -1262,15 +1305,15 @@ update_posterrama() {
     # Run npm install
     if [[ -n "$SUDO" ]]; then
         if $SUDO -u $POSTERRAMA_USER bash -l -c "which npm >/dev/null 2>&1"; then
-            $SUDO -u $POSTERRAMA_USER bash -l -c "cd $POSTERRAMA_DIR && npm install"
+            $SUDO -u $POSTERRAMA_USER bash -l -c "cd $POSTERRAMA_DIR && npm install --omit=dev"
         else
-            $SUDO -u $POSTERRAMA_USER bash -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install"
+            $SUDO -u $POSTERRAMA_USER bash -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install --omit=dev"
         fi
     else
         if su - $POSTERRAMA_USER -c "which npm >/dev/null 2>&1"; then
-            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && npm install"
+            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && npm install --omit=dev"
         else
-            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install"
+            su - $POSTERRAMA_USER -c "cd $POSTERRAMA_DIR && /usr/local/bin/npm install --omit=dev"
         fi
     fi
 
@@ -1290,22 +1333,12 @@ update_posterrama() {
     # Restart PM2 application
     print_status "Restarting application..."
     
-    # Detect PM2 user (check which systemd service exists)
-    if systemctl list-units --full --all | grep -q "pm2-root.service"; then
-        PM2_USER="root"
-        # shellcheck disable=SC2034
-        PM2_SERVICE="pm2-root"
-    elif systemctl list-units --full --all | grep -q "pm2-$POSTERRAMA_USER.service"; then
-        PM2_USER="$POSTERRAMA_USER"
-        # shellcheck disable=SC2034
-        PM2_SERVICE="pm2-$POSTERRAMA_USER"
-    else
-        print_warning "Could not detect PM2 service, attempting restart as $POSTERRAMA_USER"
-        PM2_USER="$POSTERRAMA_USER"
-        # shellcheck disable=SC2034
-        PM2_SERVICE="pm2-$POSTERRAMA_USER"
+    PM2_USER=$(find_pm2_user)
+    # Earlier versions of this script could start a second one there
+    if [[ "$PM2_USER" != "root" ]] && pm2_has_posterrama root; then
+        print_warning "The PM2 of root has a second Posterrama. Remove it: ${SUDO:+$SUDO }pm2 delete posterrama && ${SUDO:+$SUDO }pm2 save"
     fi
-    
+
     # The PM2 daemon keeps running on the old Node.js until it is replaced with "pm2 update"
     if [[ "$NODE_UPGRADED" == true ]]; then
         print_status "Restarting PM2 on the new Node.js..."
@@ -1331,6 +1364,14 @@ update_posterrama() {
     
     print_success "Application restarted successfully"
     
+    # A first installation that stopped halfway comes here the second time: do what is left of it
+    if [[ "$PM2_USER" != "root" ]] && systemctl list-units >/dev/null 2>&1 &&
+        ! has_pm2_service "$POSTERRAMA_USER"; then
+        print_status "Posterrama does not start with this machine yet"
+        configure_firewall
+        setup_service
+    fi
+
     # Show update completion info
     show_update_completion_info
 }
@@ -1356,14 +1397,7 @@ show_update_completion_info() {
     echo "• Configuration backup saved with timestamp"
     echo ""
     
-    # Determine the correct service name and user
-    if systemctl list-units --full --all | grep -q "pm2-root.service"; then
-        SERVICE_NAME="pm2-root"
-        PM2_USER="root"
-    else
-        SERVICE_NAME="pm2-$POSTERRAMA_USER"
-        PM2_USER="$POSTERRAMA_USER"
-    fi
+    SERVICE_NAME="pm2-$PM2_USER"
     
     echo -e "${YELLOW}🔧 Management Commands:${NC}"
     if [[ -n "$SUDO" ]]; then
