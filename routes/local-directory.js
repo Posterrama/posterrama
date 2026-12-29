@@ -1546,6 +1546,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Get motion posterpack job status
      *     description: Returns status and progress of one motion posterpack job.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId
@@ -1578,6 +1580,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: List motion posterpack jobs
      *     description: Lists motion posterpack jobs, optionally filtered by status.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: query
      *         name: status
@@ -1607,6 +1611,8 @@ module.exports = function createLocalDirectoryRouter({
      *     summary: Cancel a motion posterpack job
      *     description: Cancels a motion posterpack job that is still queued.
      *     tags: ['Local Directory']
+     *     security:
+     *       - bearerAuth: []
      *     parameters:
      *       - in: path
      *         name: jobId

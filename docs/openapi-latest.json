@@ -428,26 +428,6 @@
                     }
                 }
             },
-            "BackupScheduleResponse": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean"
-                    },
-                    "schedule": {
-                        "$ref": "#/components/schemas/BackupSchedule"
-                    }
-                },
-                "example": {
-                    "ok": true,
-                    "schedule": {
-                        "enabled": true,
-                        "time": "02:30",
-                        "retention": 5,
-                        "retentionDays": 30
-                    }
-                }
-            },
             "NotificationTestRequest": {
                 "type": "object",
                 "properties": {
@@ -2523,12 +2503,12 @@
                     {
                         "lang": "JavaScript",
                         "label": "JavaScript (fetch)",
-                        "source": "fetch('http://localhost:4000/api/v1/config')\n  .then(response => response.json())\n  .then(config => console.log('Screensaver interval:', config.screensaverInterval));\n"
+                        "source": "fetch('http://localhost:4000/api/v1/config')\n  .then(response => response.json())\n  .then(config => console.log('Screensaver interval:', config.transitionIntervalSeconds));\n"
                     },
                     {
                         "lang": "Python",
                         "label": "Python (requests)",
-                        "source": "import requests\nconfig = requests.get('http://localhost:4000/api/v1/config').json()\nprint(f\"Screensaver interval: {config['screensaverInterval']}\")\n"
+                        "source": "import requests\nconfig = requests.get('http://localhost:4000/api/v1/config').json()\nprint(f\"Screensaver interval: {config['transitionIntervalSeconds']}\")\n"
                     }
                 ],
                 "responses": {
@@ -3745,18 +3725,6 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/octet-stream": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
-                    },
                     "204": {
                         "description": "Report received and logged"
                     },
@@ -6718,18 +6686,6 @@
                 "description": "Redirects unmatched paths to homepage",
                 "tags": ["Site Server"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/octet-stream": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to homepage"
                     }
@@ -9607,17 +9563,6 @@
                 "description": "Logs out the admin user by destroying their session and redirects to login page",
                 "tags": ["Authentication"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Session destroyed, redirects to login page"
                     },
@@ -10337,11 +10282,13 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/BackupScheduleResponse"
+                                    "$ref": "#/components/schemas/BackupSchedule"
                                 },
                                 "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
+                                    "enabled": true,
+                                    "time": "03:30",
+                                    "retention": 5,
+                                    "retentionDays": 0
                                 }
                             }
                         }
@@ -10425,32 +10372,23 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "The schedule as it is stored now",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
+                                    "$ref": "#/components/schemas/BackupSchedule"
                                 },
                                 "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
+                                    "enabled": true,
+                                    "time": "03:30",
+                                    "retention": 5,
+                                    "retentionDays": 0
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/StandardErrorResponse"
-                                },
-                                "example": {
-                                    "error": "Invalid request parameters",
-                                    "statusCode": 400
-                                }
-                            }
-                        }
+                        "description": "A value that cannot be used"
                     },
                     "401": {
                         "description": "Unauthorized - Authentication required",
@@ -12154,17 +12092,6 @@
                 "description": "Redirects legacy setup.html requests to the unified admin setup route",
                 "tags": ["Frontend"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to /admin/setup"
                     }
@@ -12178,17 +12105,6 @@
                 "description": "Redirects legacy login.html requests to the unified admin login route",
                 "tags": ["Frontend"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to /admin/login"
                     }
@@ -12226,18 +12142,6 @@
                 "description": "Redirects /logs requests to unified admin logs route (requires authentication)",
                 "tags": ["Frontend"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/octet-stream": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                },
-                                "example": "Binary data"
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to /admin/logs"
                     }
@@ -12251,17 +12155,6 @@
                 "description": "Redirects logs.html requests to unified admin logs route (requires authentication)",
                 "tags": ["Frontend"],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to /admin/logs"
                     }
@@ -12271,12 +12164,12 @@
         },
         "/performance": {
             "get": {
-                "summary": "Standalone Performance Dashboard",
-                "description": "Displays the performance monitoring dashboard in a dedicated page (requires authentication)",
+                "summary": "Redirect to the performance page of the admin",
+                "description": "Redirects to System, Performance in the admin (requires authentication)",
                 "tags": ["Frontend"],
                 "responses": {
-                    "200": {
-                        "description": "Performance dashboard page rendered successfully"
+                    "302": {
+                        "description": "Redirect to /admin#system/performance"
                     }
                 },
                 "security": []
@@ -12299,17 +12192,6 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "text/html": {
-                                "schema": {
-                                    "type": "string"
-                                },
-                                "example": "<!DOCTYPE html>..."
-                            }
-                        }
-                    },
                     "302": {
                         "description": "Redirect to display page with preview flag"
                     }
@@ -13425,20 +13307,6 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object"
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
                     "202": {
                         "description": "Job queued"
                     },
@@ -13483,6 +13351,11 @@
                 "summary": "List motion posterpack jobs",
                 "description": "Lists motion posterpack jobs, optionally filtered by status.",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "query",
@@ -13512,6 +13385,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Job queue not available"
                     },
@@ -13529,8 +13417,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/motion-jobs/{jobId}": {
@@ -13538,6 +13425,11 @@
                 "summary": "Get motion posterpack job status",
                 "description": "Returns status and progress of one motion posterpack job.",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -13567,6 +13459,21 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Job not found or job queue not available"
                     },
@@ -13584,8 +13491,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/motion-jobs/{jobId}/cancel": {
@@ -13593,6 +13499,11 @@
                 "summary": "Cancel a motion posterpack job",
                 "description": "Cancels a motion posterpack job that is still queued.",
                 "tags": ["Local Directory"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "in": "path",
@@ -13611,6 +13522,21 @@
                     "400": {
                         "description": "Job cannot be cancelled"
                     },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "Job not found or job queue not available"
                     },
@@ -13628,8 +13554,7 @@
                             }
                         }
                     }
-                },
-                "security": []
+                }
             }
         },
         "/api/local/preview-posterpack": {
@@ -16056,20 +15981,6 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object"
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
                     "201": {
                         "description": "Created profile",
                         "content": {
@@ -17171,28 +17082,31 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "properties": {
-                                        "totalAttempts": {
-                                            "type": "number"
-                                        },
-                                        "successfulRetries": {
-                                            "type": "number"
-                                        },
-                                        "failedOperations": {
-                                            "type": "number"
-                                        },
-                                        "lastError": {
-                                            "type": "object",
-                                            "nullable": true
-                                        },
-                                        "errorsByType": {
-                                            "type": "object"
+                                    "description": "One entry per operation of the source",
+                                    "additionalProperties": {
+                                        "type": "object",
+                                        "properties": {
+                                            "total": {
+                                                "type": "number",
+                                                "description": "Total operations attempted"
+                                            },
+                                            "errors": {
+                                                "type": "number",
+                                                "description": "Number of failed operations"
+                                            },
+                                            "retries": {
+                                                "type": "number",
+                                                "description": "Number of retry attempts"
+                                            }
                                         }
                                     }
                                 },
                                 "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
+                                    "fetchMedia": {
+                                        "total": 10,
+                                        "errors": 2,
+                                        "retries": 3
+                                    }
                                 }
                             }
                         }
@@ -17362,20 +17276,6 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object"
-                                },
-                                "example": {
-                                    "ok": true,
-                                    "message": "Operation completed successfully"
-                                }
-                            }
-                        }
-                    },
                     "204": {
                         "description": "Report accepted"
                     },

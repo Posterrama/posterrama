@@ -148,7 +148,7 @@ describe('configBackup utilities', () => {
         const defaults = await readScheduleConfig();
         expect(defaults).toMatchObject({
             enabled: true,
-            time: '02:30',
+            time: '03:30', // As in the schema and in the admin
             retention: 5,
             retentionDays: 0,
         });

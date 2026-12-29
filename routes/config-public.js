@@ -76,13 +76,13 @@ module.exports = function createConfigPublicRouter({
      *         source: |
      *           fetch('http://localhost:4000/get-config')
      *             .then(response => response.json())
-     *             .then(config => console.log('Screensaver interval:', config.screensaverInterval));
+     *             .then(config => console.log('Screensaver interval:', config.transitionIntervalSeconds));
      *       - lang: 'Python'
      *         label: 'Python (requests)'
      *         source: |
      *           import requests
      *           config = requests.get('http://localhost:4000/get-config').json()
-     *           print(f"Screensaver interval: {config['screensaverInterval']}")
+     *           print(f"Screensaver interval: {config['transitionIntervalSeconds']}")
      *     responses:
      *       200:
      *         description: The public configuration object.

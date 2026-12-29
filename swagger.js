@@ -460,22 +460,6 @@ function generateSwaggerSpec(req = null) {
                             },
                         },
                     },
-                    BackupScheduleResponse: {
-                        type: 'object',
-                        properties: {
-                            ok: { type: 'boolean' },
-                            schedule: { $ref: '#/components/schemas/BackupSchedule' },
-                        },
-                        example: {
-                            ok: true,
-                            schedule: {
-                                enabled: true,
-                                time: '02:30',
-                                retention: 5,
-                                retentionDays: 30,
-                            },
-                        },
-                    },
                     NotificationTestRequest: {
                         type: 'object',
                         properties: {
@@ -2100,8 +2084,8 @@ function generateSwaggerSpec(req = null) {
                     operation.responses = {};
                 }
 
-                // Add 200 response if missing
-                if (!operation.responses['200']) {
+                // Add 200 response if missing, unless it answers with a redirect or another success
+                if (!Object.keys(operation.responses).some(code => /^[23]/.test(code))) {
                     const isHtmlEndpoint =
                         pathKey.includes('.html') ||
                         pathKey === '/' ||
