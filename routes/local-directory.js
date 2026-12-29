@@ -155,6 +155,21 @@ module.exports = function createLocalDirectoryRouter({
         return () => walk(root, 0, '');
     };
 
+    /**
+     * Stop making a zip when the browser goes away. An archive that is stopped keeps the file it is
+     * working on open until that is read, so what is left of it is read and thrown away.
+     */
+    const stopWithBrowser = (res, archive) => {
+        const stop = () => {
+            if (res.writableEnded) return;
+            archive.unpipe(res);
+            archive.abort();
+            archive.resume();
+        };
+        if (res.destroyed) stop();
+        else res.on('close', stop);
+    };
+
     const preflightZipLimits = async (createIterator, limits) => {
         let files = 0;
         let totalBytes = 0;
@@ -538,10 +553,9 @@ module.exports = function createLocalDirectoryRouter({
 
                 const mime = require('mime-types');
                 const type = mime.lookup(fullReal) || 'application/octet-stream';
+                // Also writes names with letters that a header cannot have
+                res.attachment(path.basename(fullReal));
                 res.setHeader('Content-Type', type);
-                // Set content-disposition using filename only
-                const filename = path.basename(fullReal);
-                res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
                 return res.sendFile(fullReal);
             } catch (error) {
                 logger.error('Local file download error:', error);
@@ -640,25 +654,11 @@ module.exports = function createLocalDirectoryRouter({
                 const ts = new Date();
                 const pad = n => String(n).padStart(2, '0');
                 const date = `${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`;
-                const filename = `${folderName}-${date}.zip`;
+                res.attachment(`${folderName}-${date}.zip`);
                 res.setHeader('Content-Type', 'application/zip');
-                res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
                 const archive = new ZipArchive({ zlib: { level: 6 } });
-                const abortArchive = () => {
-                    if (aborted) return;
-                    aborted = true;
-                    try {
-                        archive.abort();
-                    } catch (_) {
-                        /* ignore */
-                    }
-                };
-
-                req.on('aborted', abortArchive);
-                res.on('close', () => {
-                    if (!res.writableEnded) abortArchive();
-                });
+                stopWithBrowser(res, archive);
 
                 archive.on('warning', err => {
                     logger.warn('Local directory zip warning:', err);
@@ -839,20 +839,7 @@ module.exports = function createLocalDirectoryRouter({
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
                 const archive = new ZipArchive({ zlib: { level: 6 } });
-                const abortArchive = () => {
-                    if (aborted) return;
-                    aborted = true;
-                    try {
-                        archive.abort();
-                    } catch (_) {
-                        /* ignore */
-                    }
-                };
-
-                req.on('aborted', abortArchive);
-                res.on('close', () => {
-                    if (!res.writableEnded) abortArchive();
-                });
+                stopWithBrowser(res, archive);
 
                 archive.on('warning', err => {
                     logger.warn('Bulk download zip warning:', err);
@@ -2320,20 +2307,7 @@ module.exports = function createLocalDirectoryRouter({
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
                 const archive = new ZipArchive({ zlib: { level: 6 } });
-                const abortArchive = () => {
-                    if (aborted) return;
-                    aborted = true;
-                    try {
-                        archive.abort();
-                    } catch (_) {
-                        /* ignore */
-                    }
-                };
-
-                req.on('aborted', abortArchive);
-                res.on('close', () => {
-                    if (!res.writableEnded) abortArchive();
-                });
+                stopWithBrowser(res, archive);
 
                 archive.on('warning', err => {
                     logger.warn('Posterpacks zip warning:', err);

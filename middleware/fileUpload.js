@@ -39,8 +39,8 @@ function generateCleanFilename(originalName) {
  * @returns {boolean} True if path is safe
  */
 function validateFilePath(filePath) {
-    // Prevent directory traversal
-    if (filePath.includes('..') || filePath.includes('~')) {
+    // Prevent directory traversal; dots in a title, such as "Wait...", do no harm
+    if (filePath.split(/[\\/]/).includes('..')) {
         return false;
     }
 

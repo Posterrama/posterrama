@@ -3,6 +3,7 @@
  * alone cannot tell which items belong to a genre. The server does know when asked per genre.
  */
 const logger = require('./logger');
+const { listAll } = require('./plex-listing');
 
 const ALBUM = 9;
 
@@ -19,10 +20,10 @@ async function listGenres(plex, sectionKey, type) {
     return (response?.MediaContainer?.Directory || []).filter(g => g?.key && g?.title);
 }
 
-const genrePath = (sectionKey, genre, type, size) =>
+const genrePath = (sectionKey, genre, type) =>
     `/library/sections/${sectionKey}/all?${type ? `type=${type}&` : ''}genre=${encodeURIComponent(
         genre.key
-    )}&X-Plex-Container-Start=0&X-Plex-Container-Size=${size}`;
+    )}`;
 
 /**
  * Number of items per genre in a library.
@@ -33,7 +34,9 @@ async function countGenres(plex, sectionKey) {
     const counts = new Map();
     const worker = async () => {
         for (let genre = queue.shift(); genre; genre = queue.shift()) {
-            const response = await plex.query(genrePath(sectionKey, genre, undefined, 0));
+            const response = await plex.query(
+                `${genrePath(sectionKey, genre)}&X-Plex-Container-Start=0&X-Plex-Container-Size=0`
+            );
             const count = Number(response?.MediaContainer?.totalSize) || 0;
             if (count > 0) counts.set(genre.title, count);
         }
@@ -57,8 +60,7 @@ async function completeGenres(plex, sectionKey, items, matches, type, onError) {
         const added = new Map();
         for (const genre of await listGenres(plex, sectionKey, type)) {
             if (!matches(genre.title)) continue;
-            const response = await plex.query(genrePath(sectionKey, genre, type, 1000000));
-            for (const { ratingKey } of response?.MediaContainer?.Metadata || []) {
+            for (const { ratingKey } of await listAll(plex, genrePath(sectionKey, genre, type))) {
                 const key = String(ratingKey);
                 added.set(key, [...(added.get(key) || []), { tag: genre.title }]);
             }

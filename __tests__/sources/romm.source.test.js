@@ -260,6 +260,14 @@ describe('RommSource', () => {
             expect(result).toHaveLength(50);
         });
 
+        it.each([['n64'], []])('fails when RomM does not tell its platforms', async (...chosen) => {
+            jest.useFakeTimers({ advanceTimers: 100 });
+            mockClient.getPlatforms.mockRejectedValue(new Error('API error'));
+            await expect(rommSource.fetchMedia(chosen, 'game', 10)).rejects.toThrow('API error');
+            expect(rommSource.metrics.errorCount).toBe(1);
+            jest.useRealTimers();
+        });
+
         it('should reject non-game types', async () => {
             const result = await rommSource.fetchMedia(['n64'], 'movie', 10);
 

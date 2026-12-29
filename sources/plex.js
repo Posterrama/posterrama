@@ -10,6 +10,7 @@ const { completeGenres, ALBUM } = require('../utils/plex-genres');
 const { ratingsOf, rottenTomatoesPercentage } = require('../utils/plex-ratings');
 const { genreMatcher, ratingMatcher } = require('../utils/content-filters');
 const { rememberTitles } = require('../lib/coming-soon');
+const { allLibrariesOf, findLibrary } = require('../utils/plex-libraries');
 const { listLibrary } = require('../utils/plex-listing');
 const { listPlexGroups } = require('../utils/plex-groups');
 const { chosenGroups, namesIn, titlesInChosen } = require('../utils/title-groups');
@@ -182,7 +183,7 @@ class PlexSource {
 
         // Parallelize library queries for better performance
         const libraryPromises = libraryNames.map(async name => {
-            const library = allLibraries.get(name);
+            const library = findLibrary(allLibraries, name, type);
             if (!library) {
                 logger.warn(`[PlexSource:${this.server.name}] Library "${name}" not found.`);
                 this.missingLibraries.push({ type, name });
@@ -300,8 +301,9 @@ class PlexSource {
      * @private
      */
     readChosen(chosen, libraries) {
+        const sections = allLibrariesOf(libraries).map(([, library]) => library);
         return titlesInChosen(chosen, kinds =>
-            listPlexGroups(this.plex, libraries.values(), kinds, request =>
+            listPlexGroups(this.plex, sections, kinds, request =>
                 executeWithRetry(request, {
                     source: 'plex',
                     operation: 'fetchCollections',
@@ -592,7 +594,7 @@ class PlexSource {
             const effectiveLibraryNames =
                 requestedLibraryNames.length > 0
                     ? requestedLibraryNames
-                    : Array.from(allLibraries.entries())
+                    : allLibrariesOf(allLibraries)
                           .filter(([, lib]) => lib && lib.type === 'artist')
                           .map(([title]) => title);
 
@@ -602,7 +604,7 @@ class PlexSource {
             let allAlbums = [];
 
             for (const name of effectiveLibraryNames) {
-                const library = allLibraries.get(name);
+                const library = findLibrary(allLibraries, name, 'artist');
                 if (!library) {
                     logger.warn(
                         `[PlexSource:${this.server.name}] Music library "${name}" not found.`
@@ -757,7 +759,7 @@ class PlexSource {
      */
     async fetchArtistAlbums(artistCount) {
         await this.ensurePlexClient();
-        const libraries = [...(await this.getPlexLibraries(this.server))].filter(
+        const libraries = allLibrariesOf(await this.getPlexLibraries(this.server)).filter(
             ([, library]) => library?.type === 'artist'
         );
         const imageUrl = imagePath =>
