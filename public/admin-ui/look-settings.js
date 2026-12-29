@@ -11,11 +11,10 @@ export const modeOf = config =>
 
 const ORIENTATION = [
     ['auto', 'As the screen reports'],
-    ['landscape', 'Lying down'],
-    ['portrait', 'Upright'],
-    ['landscape-flipped', 'Lying down, turned around'],
-    ['portrait-flipped', 'Upright, turned around'],
+    ['landscape-flipped', 'Turned around'],
 ];
+/** Home Assistant and older settings also know lying down and upright, which come out the same */
+const hangs = stored => (String(stored).endsWith('-flipped') ? 'landscape-flipped' : 'auto');
 export const TURNS = [
     [0, 'Not turned'],
     [90, 'Quarter turn right'],
@@ -323,8 +322,10 @@ export const TOPICS = {
                 {
                     key: 'screensaverMode.orientation',
                     label: 'How the screen hangs',
+                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
                     type: 'select',
                     options: ORIENTATION,
+                    read: hangs,
                     def: 'auto',
                 },
                 TURN,
@@ -709,8 +710,10 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.orientation',
                     label: 'How the screen hangs',
+                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
                     type: 'select',
                     options: ORIENTATION,
+                    read: hangs,
                     def: 'auto',
                 },
                 TURN,

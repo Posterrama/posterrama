@@ -198,10 +198,10 @@ export async function show(root, app, path) {
     const portrait = () => {
         const mode = modeOf(state.draft);
         if (mode === 'cinema' || quarter()) return true;
-        const set = v(
-            mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation'
-        );
-        return set === 'auto' ? state.direction === 'portrait' : set.includes('portrait');
+        // These two follow the shape of the screen, so here both shapes can be tried
+        if (state.direction) return state.direction === 'portrait';
+        const key = mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation';
+        return String(getPath(state.draft, key)).includes('portrait');
     };
     const place = () => {
         const mode = modeOf(state.draft);
@@ -221,8 +221,7 @@ export async function show(root, app, path) {
         ];
         const turned = String(v(`${key}.orientation`)).endsWith('-flipped');
         frame.style.transform = `scale(${scale})${turned ? ` translate(${base[0]}px, ${base[1]}px) rotate(180deg)` : ''}`;
-        const auto = mode !== 'cinema' && !quarter() && v(`${key}.orientation`) === 'auto';
-        direction.hidden = !auto;
+        direction.hidden = mode === 'cinema' || quarter();
         direction.set(upright ? 'portrait' : 'landscape');
         caption.textContent = v('displayRotation')
             ? 'Shown as the screen hangs'
