@@ -22,6 +22,19 @@ describe('jellyfin-helpers: processed item key format', () => {
         expect(processed.serverName).toBe('MyServer');
     });
 
+    test('a trailer on YouTube that the server knows comes along', async () => {
+        const client = { getImageUrl: () => 'http://example.invalid/image' };
+        const item = { Id: '1', Name: 'Tin Kites', Type: 'Movie', ImageTags: { Primary: 'a' } };
+        const trailerOf = async RemoteTrailers =>
+            (await processJellyfinItem({ ...item, RemoteTrailers }, { name: 'Den' }, client))
+                .youtubeTrailerId;
+        const other = { Url: 'https://videos.example/tin-kites' };
+        const onYouTube = { Url: 'https://www.youtube.com/watch?v=madeUpFilm1' };
+        expect(await trailerOf([other, onYouTube])).toBe('madeUpFilm1');
+        expect(await trailerOf([other])).toBeUndefined();
+        expect(await trailerOf(undefined)).toBeUndefined();
+    });
+
     test('falls back to legacy key when server name is missing', async () => {
         const client = {
             getImageUrl: jest.fn(() => 'http://example.invalid/image'),

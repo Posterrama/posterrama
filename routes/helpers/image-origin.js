@@ -12,10 +12,9 @@ const { comingSoonSources } = require('../../lib/coming-soon');
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 
-// Artwork hosts that end up in item data: TMDB (own source), and the metadata providers that
-// Plex, Jellyfin and RomM pass on as absolute URLs. A host also matches its subdomains.
+// Artwork hosts that end up in item data: the metadata providers that Plex, Jellyfin and RomM pass
+// on as absolute URLs. A host also matches its subdomains.
 const ARTWORK_HOSTS = [
-    'tmdb.org',
     'thetvdb.com',
     'fanart.tv',
     'plex.tv',
@@ -242,10 +241,10 @@ function isArtworkHost(url) {
     return [...ARTWORK_HOSTS, ...extra].some(h => hostname === h || hostname.endsWith(`.${h}`));
 }
 
-/** Whether the proxy fetches this address without knowing a server for it */
-function isArtworkUrl(rawUrl) {
+/** Whether the proxy fetches this address, from an artwork host or one of these servers */
+function isArtworkUrl(rawUrl, servers = []) {
     try {
-        return Boolean(buildDirectImageRequest(rawUrl, []));
+        return Boolean(buildDirectImageRequest(rawUrl, servers));
     } catch (_) {
         return false;
     }
@@ -425,6 +424,8 @@ async function fetchImage(request, { servers, timeoutMs, fetch = nodeFetch }) {
 module.exports = {
     ImageProxyError,
     insecureAgent,
+    MAX_REDIRECTS,
+    authHeaders,
     TYPE_BY_EXTENSION,
     resolveServerBase,
     buildServerImageRequest,

@@ -1561,7 +1561,7 @@ class LocalDirectorySource {
             clearLogoUrl: clearlogoPath || metadata.clearlogoPath || null,
             thumbnailUrl: thumbnailUrl,
             bannerUrl: bannerUrl,
-            trailerUrl: trailerUrl || enrichedMeta.trailer?.thumb || null,
+            trailerUrl: trailerUrl,
             themeUrl: themeUrl || enrichedMeta.themeMusic || enrichedMeta.themeUrl || null,
             metadata: {
                 genre: enrichedMeta.genres || metadata.genre || [],
@@ -1657,7 +1657,6 @@ class LocalDirectorySource {
                 this.directories.motion,
                 path.join(this.directories.complete, 'plex-export'),
                 path.join(this.directories.complete, 'jellyfin-emby-export'),
-                path.join(this.directories.complete, 'tmdb-export'),
                 path.join(this.directories.complete, 'romm-export'),
                 path.join(this.directories.complete, 'manual'),
                 this.directories.system,

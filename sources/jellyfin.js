@@ -38,6 +38,7 @@ const ITEM_FIELDS = [
     'People',
     'Studios',
     'ProviderIds',
+    'RemoteTrailers',
     'Path',
     'DateCreated',
     'CriticRating',

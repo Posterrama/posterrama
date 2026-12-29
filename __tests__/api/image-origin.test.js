@@ -89,7 +89,7 @@ describe('image sizes', () => {
 
 describe('direct image URLs', () => {
     test.each([
-        'https://image.tmdb.org/t/p/original/a.jpg',
+        'https://artworks.thetvdb.com/banners/a.jpg',
         'https://media.example:8920/jelly/Items/abc/Images/Primary',
         'http://192.168.1.10:32400/library/metadata/1/thumb/2',
     ])('allow %s', url => {
@@ -101,9 +101,11 @@ describe('direct image URLs', () => {
         'http://169.254.169.254/latest/meta-data',
         'http://192.168.1.10:8080/library/metadata/1/thumb/2',
         'http://192.168.1.10:32400/library/sections/1/refresh',
-        'https://image.tmdb.org.evil.example/a.jpg',
-        'https://image.tmdb.org:8443/a.jpg',
-        'https://user:pass@image.tmdb.org/a.jpg',
+        'https://artworks.thetvdb.com.evil.example/a.jpg',
+        'https://artworks.thetvdb.com:8443/a.jpg',
+        'https://user:pass@artworks.thetvdb.com/a.jpg',
+        // Asks for money as soon as a program earns anything, so nothing may be asked there
+        'https://image.tmdb.org/t/p/original/a.jpg',
         'file:///etc/passwd',
     ])('refuse %s', url => {
         expect(() => buildDirectImageRequest(url, servers)).toThrow(

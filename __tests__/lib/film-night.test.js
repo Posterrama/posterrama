@@ -31,7 +31,6 @@ const open = () => {
         },
         getSessions: () => playing,
         getTitles: () => titles,
-        hasTrailers: () => true,
         wsHub: {
             isConnected: id => id !== 'attic',
             sendToDevice: (id, message) => told.push([id, message.kind]),
@@ -222,6 +221,18 @@ describe('what is not possible is skipped and told', () => {
         expect(stepAt('20:25')).toBe('own');
         expect(skipped()).toMatchObject({ coming: 'no-calendar', before: 'no-film' });
         expect(skipped().film).toBeUndefined();
+    });
+
+    test('a trailer is offered when a title has one, also while the playlist is made', () => {
+        const offers = list => {
+            titles = list;
+            return night.status().possible.trailer;
+        };
+        const [title] = titles;
+        expect(offers(null)).toBe(true);
+        expect(offers([title])).toBe(false);
+        expect(offers([title, { ...title, trailerUrl: '/trailer?key=plex-Den-7' }])).toBe(true);
+        expect(offers([{ ...title, youtubeTrailerId: 'madeUpFilm1' }])).toBe(true);
     });
 
     test('nothing that is coming; a playlist that is not there yet says nothing', async () => {
