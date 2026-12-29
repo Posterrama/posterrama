@@ -131,7 +131,7 @@ test('rootRoute.defaultMode null removes the stored value', async () => {
     expect(state.config.rootRoute).toEqual({ behavior: 'landing' });
 });
 
-test('screens are only sent to another page when the mode under Look changes', async () => {
+test('screens only look for another mode when the one under Look changes', async () => {
     const wsHub = { broadcast: jest.fn(() => true) };
     const { save } = setup(
         { cinemaMode: false, rootRoute: { behavior: 'redirect', defaultMode: 'wallart' } },
@@ -141,11 +141,7 @@ test('screens are only sent to another page when the mode under Look changes', a
     await save({ rootRoute: { behavior: 'redirect', defaultMode: 'cinema' } });
     expect(wsHub.broadcast).not.toHaveBeenCalled();
     await save({ cinemaMode: true });
-    expect(wsHub.broadcast).toHaveBeenCalledWith({
-        kind: 'command',
-        type: 'mode.navigate',
-        payload: { mode: 'cinema' },
-    });
+    expect(wsHub.broadcast).toHaveBeenCalledWith({ kind: 'config-updated', payload: {} });
 });
 
 test('rottenTomatoesMinimumScore accepts 0 to 100', () => {

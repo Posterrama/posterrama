@@ -119,7 +119,8 @@ describe('announcing screens', () => {
         bridge.config = { ...bridge.config, discovery: { enabled: false } };
         // Another mode than when it was announced
         await bridge.onDeviceDelete({ ...mockDevices[0], clientInfo: { mode: 'cinema' } });
-        expect(broker.topics('d1')).toEqual([]);
+        // The id of the bridge is made up of letters and digits, and can have these two in it as well
+        expect(broker.topics('d1').filter(one => !one.includes('/bridge/'))).toEqual([]);
     });
 });
 
