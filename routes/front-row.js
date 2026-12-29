@@ -35,6 +35,12 @@ const { MAX_BYTES } = require('../lib/front-row/package');
  *               description: Versions up to this day belong to it. null is all of them
  *         version:
  *           type: string
+ *         fetches:
+ *           type: boolean
+ *           description: Whether the extras and newer versions come by themselves
+ *         busy:
+ *           type: boolean
+ *           description: They are being fetched now
  *         problem:
  *           type: string
  *           description: What is wrong, in a sentence
@@ -90,7 +96,7 @@ module.exports = function createFrontRowRouter({ frontRow, isAuthenticated }) {
      * /api/admin/front-row/licence:
      *   put:
      *     summary: Fill in a licence
-     *     description: The licence from the mail, with the details of the buyer that are in the same mail. Everything is checked here; nothing is sent to anybody.
+     *     description: The licence from the mail, with the details of the buyer that are in the same mail. It is checked here and not sent to anybody. The extras are fetched after it; ask for the situation until busy is false.
      *     tags: ['Admin']
      *     security:
      *       - sessionAuth: []
@@ -145,6 +151,28 @@ module.exports = function createFrontRowRouter({ frontRow, isAuthenticated }) {
         isAuthenticated,
         doing(() => frontRow.removeLicence())
     );
+
+    /**
+     * @swagger
+     * /api/admin/front-row/look:
+     *   post:
+     *     summary: Fetch the extras now
+     *     description: Looks whether there is a newer version for this licence and starts it. This also happens by itself, every day.
+     *     tags: ['Admin']
+     *     security:
+     *       - sessionAuth: []
+     *     responses:
+     *       200:
+     *         description: The situation after it. When it did not work, problem says why
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/FrontRowStatus'
+     */
+    router.post('/api/admin/front-row/look', requestLimiter, isAuthenticated, (req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        frontRow.look({ again: true }).then(() => res.json(frontRow.status()), next);
+    });
 
     /**
      * @swagger

@@ -1,0 +1,8 @@
+{"product":"nightshift","serial":6,"files":[
+{"version":"1.0.0","built":"2026-11-03","id":1,"arch":"all","name":"nightshift-1.0.0-all-1.sealed","size":64,"sha256":"997fdd1e74ab1731d596604aa29f2775f15f900255c49f70c795d2147912ba9e"},
+{"version":"1.1.0","built":"2027-06-20","id":1,"arch":"all","name":"nightshift-1.1.0-all-1.sealed","size":64,"sha256":"c0c208eaefec807061bd39ee815e1b1632e243af0b8b5238c7806e1646da1a2b"},
+{"version":"1.2.0","built":"2027-12-05","id":1,"arch":"amd64","name":"nightshift-1.2.0-amd64-1.sealed","size":80,"sha256":"236c62b088074a44db64c132b54e46ec2c3f30b89dcc2c0112aa81e8b5b087f5"},
+{"version":"1.2.0","built":"2027-12-05","id":1,"arch":"arm64","name":"nightshift-1.2.0-arm64-1.sealed","size":80,"sha256":"fb275ac2d5a71a43be52b33d33bccb8a2055d36904e763086c002e3cd7c375dc"},
+{"version":"1.3.0","built":"2027-12-12","id":1,"arch":"all","name":"nightshift-1.3.0-all-1.sealed","size":64,"sha256":"263a8ec92655857709dea5503842ec4d4efa7495337717972f169c3818792150"},
+{"version":"1.1.1","built":"2027-12-14","fix_for":"2027-06-20","id":1,"arch":"all","name":"nightshift-1.1.1-all-1.sealed","size":64,"sha256":"206476f0894382b1abc456a42bfebc5dc211fc604b4245f709a972418283d7dd"}
+]}

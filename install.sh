@@ -651,7 +651,7 @@ bring_back_own_files() {
             continue
         fi
         case "$name" in
-            config.json|.env|devices.json|profiles.json)
+            config.json|.env|devices.json|profiles.json|front-row.json)
                 # Small and precious: also keep them in the backup
                 $SUDO cp -p "$entry" "$POSTERRAMA_DIR/$name" || exit 1
                 ;;

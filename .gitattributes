@@ -1,0 +1,2 @@
+# Signed: every byte counts, so no other line endings
+test-support/countersign-download/* -text

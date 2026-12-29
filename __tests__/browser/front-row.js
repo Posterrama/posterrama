@@ -6,11 +6,19 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const puppeteer = require('puppeteer');
 const { startFakePlex } = require('../../test-support/fakePlex');
 const { createAppFolder, startServer, ADMIN } = require('../../test-support/runningServer');
-const { BUYER, makeKeys, makeLicence, makePackage } = require('../../test-support/frontRow');
+const {
+    BUYER,
+    makeKeys,
+    makeLicence,
+    makePackage,
+    downloadOf,
+    makeFolder,
+} = require('../../test-support/frontRow');
 
 const CHROME = [
     process.env.CHROME_PATH,
@@ -21,7 +29,9 @@ const CHROME = [
 ].find(file => file && fs.existsSync(file));
 
 const keys = makeKeys();
-let plex, server, browser, dir, page;
+let plex, server, browser, dir, page, web;
+/** What can be fetched from the internet; nothing until a test puts something there */
+let folder = {};
 
 const send = (route, options) =>
     fetch(`${server.url}${route}`, {
@@ -61,10 +71,16 @@ before(async () => {
         env: plex.env,
         config: { mediaServers: [plex.server], cinemaMode: true },
     });
-    const { packageKeys, licenceKeys } = keys.trusted;
+    web = http.createServer((req, res) => {
+        const body = folder[req.url.slice(1)];
+        res.writeHead(body ? 200 : 404).end(body);
+    });
+    await new Promise(resolve => web.listen(0, '127.0.0.1', resolve));
+    const { packageKeys, licenceKeys, indexKeys } = keys.trusted;
+    const downloadUrl = `http://127.0.0.1:${web.address().port}/`;
     fs.writeFileSync(
         path.join(dir, 'front-row-keys.local.json'),
-        JSON.stringify({ packageKeys, licenceKeys })
+        JSON.stringify({ packageKeys, licenceKeys, indexKeys, downloadUrl })
     );
     server = await startServer(dir);
     assert.ok(server.ready, server.output());
@@ -86,6 +102,8 @@ after(async () => {
     await browser?.close();
     await server?.stop('SIGKILL');
     await plex?.stop();
+    web?.close();
+    web?.closeAllConnections();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -144,4 +162,73 @@ test('an error in the server that nobody caught stops the extras, not Posterrama
     await show();
     await poster();
     assert.equal(await layer(), null);
+});
+
+test('in the admin: fill in the licence and the extras come by themselves, newer ones too', async () => {
+    const file = (version, built) => ({
+        version,
+        built,
+        bytes: makePackage(keys.pack, {
+            version,
+            built,
+            files: {
+                'public/display.js': covers(version),
+                'public/admin.js': `export const draw = place => { place.textContent = 'Choices of ${version}'; };`,
+            },
+        }),
+    });
+    const ONE = file('2.0.0', '2027-01-10');
+    await send('/api/admin/front-row/licence', { method: 'DELETE' });
+    fs.rmSync(path.join(dir, 'front-row.prpack'), { force: true });
+    const admin = await browser.newPage();
+    await admin.setViewport({ width: 1280, height: 1200 });
+    await admin.goto(`${server.url}/admin`, { waitUntil: 'load' });
+    await admin.type('#username', ADMIN.username);
+    await admin.type('#password', ADMIN.password);
+    await Promise.all([admin.waitForNavigation(), admin.click('button[type=submit]')]);
+    const reads = text =>
+        admin.waitForFunction(
+            text => document.body.innerText.includes(text),
+            // This tab can be behind the screen, where nothing is drawn
+            { polling: 200 },
+            text
+        );
+    const press = text =>
+        admin.evaluate(
+            text =>
+                [...document.querySelectorAll('button')]
+                    .find(one => one.textContent.trim() === text)
+                    .click(),
+            text
+        );
+    await admin.evaluate(() => (location.hash = 'system/front-row'));
+    await reads('Order number');
+    const licence = makeLicence(keys.sale, { download: downloadOf(keys) });
+    await admin.evaluate(
+        values => {
+            const inputs = document.querySelectorAll('.form textarea, .form input');
+            inputs.forEach((input, i) => (input.value = values[i]));
+        },
+        [licence, BUYER.name, BUYER.mail, BUYER.order]
+    );
+    // Nothing is there yet
+    await press('Turn on Front Row');
+    await reads('The extras could not be downloaded');
+    folder = makeFolder(keys, [ONE]);
+    await press('Try again');
+    await reads('Choices of 2.0.0');
+    await reads('They come by themselves');
+    await press('Look now');
+    await reads('You have the newest version');
+    await page.bringToFront();
+    await show();
+    await sees('2.0.0');
+    folder = makeFolder(keys, [ONE, file('2.1.0', '2027-02-10')]);
+    await press('Look now');
+    await reads('Choices of 2.1.0');
+    // The screen that is on takes the newer one
+    await sees('2.1.0');
+    if (process.env.PICTURES)
+        await admin.screenshot({ path: path.join(process.env.PICTURES, 'front-row-licence.png') });
+    await admin.close();
 });

@@ -125,7 +125,7 @@ tar xzf "$WORK_DIR/release.tar.gz" -C "$WORK_DIR/release" --strip-components=1 |
 cd "$INSTALL_DIR"
 echo -e "${YELLOW}Backing up configuration...${NC}"
 BACKUP_TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-for file in config.json devices.json profiles.json .env; do
+for file in config.json devices.json profiles.json front-row.json .env; do
     if [ -f "$file" ]; then
         cp -p "$file" "$file.backup.${BACKUP_TIMESTAMP}"
     fi

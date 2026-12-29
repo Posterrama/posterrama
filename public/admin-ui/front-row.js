@@ -66,7 +66,7 @@ function licenceForm(onDone) {
         h(
             'p',
             { class: 'soft small' },
-            'All of this stays on your own server. Nothing is sent to anybody.'
+            'Your licence and these details stay on your own server. Posterrama only downloads the extras, and looks every day whether there are newer ones.'
         )
     );
 }
@@ -74,9 +74,28 @@ function licenceForm(onDone) {
 /** @returns {Promise<() => void>} Stops what the extras draw */
 export async function frontRow(box, app) {
     let part;
+    let waiting;
     const end = () => {
+        clearTimeout(waiting);
         part?.stop?.();
         part = undefined;
+    };
+    /** Look again until the extras are here, or it is known why not */
+    const follow = () => {
+        waiting = setTimeout(async () => {
+            const mine = waiting;
+            const now = await api.get(ADDRESS).catch(() => ({ busy: true }));
+            if (mine !== waiting) return;
+            if (now.busy) return follow();
+            await draw(now);
+            if (now.state === 'on') toast('Front Row is ready');
+        }, 1000);
+    };
+    /** Look now, instead of waiting for the next time */
+    const lookNow = said => async () => {
+        const now = await api.post(`${ADDRESS}/look`);
+        await draw(now);
+        said?.(now);
     };
 
     /** The file with the extras, chosen by hand */
@@ -129,6 +148,22 @@ export async function frontRow(box, app) {
                 button('Take away', { onClick: remove })
             ),
             now.state === 'on' &&
+                now.fetches &&
+                ui.row(
+                    'New versions',
+                    now.problem ? `${now.problem}.` : 'They come by themselves',
+                    button('Look now', {
+                        onClick: lookNow(next =>
+                            toast(
+                                next.version === now.version
+                                    ? 'You have the newest version'
+                                    : `Version ${next.version} is here`
+                            )
+                        ),
+                    })
+                ),
+            now.state === 'on' &&
+                !now.fetches &&
                 ui.row(
                     'Newer file',
                     'If you received one by hand',
@@ -144,10 +179,23 @@ export async function frontRow(box, app) {
                 now.problem && note(`${now.problem}.`, { kind: 'warn' }),
                 licenceForm(draw)
             );
+        if (now.busy) {
+            fill(
+                box,
+                h(
+                    'div',
+                    { class: 'form', role: 'status' },
+                    h('h3', {}, 'Your licence is right'),
+                    h('p', {}, 'The extras are on their way to your server. This takes a moment.')
+                ),
+                about(now)
+            );
+            return follow();
+        }
         if (now.state !== 'on')
             return fill(
                 box,
-                now.state === 'no-file'
+                now.state === 'no-file' && !now.fetches
                     ? h(
                           'div',
                           { class: 'form' },
@@ -162,7 +210,8 @@ export async function frontRow(box, app) {
                           h(
                               'div',
                               { class: 'group' },
-                              fileButton('Choose another file', { icon: 'upload' })
+                              now.fetches && button('Try again', { go: true, onClick: lookNow() }),
+                              fileButton('Choose a file', { icon: 'upload' })
                           ),
                       ],
                 about(now)

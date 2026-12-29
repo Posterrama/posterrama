@@ -94,3 +94,25 @@ test('when the extras stopped, it says that the screens go on', async () => {
     expect(text()).toContain('Your screens show what they always show');
     expect(text()).toContain('new versions until 29 December 2027');
 });
+
+test('the extras come by themselves: it waits for them, and says when they did not come', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+    const step = async ms => {
+        await jest.advanceTimersByTimeAsync(ms);
+    };
+    const licence = { id: 'PR-2026-000042', name: 'Robin Vale', updatesUntil: null };
+    const now = { available: true, state: 'no-file', licence, fetches: true, busy: true };
+    try {
+        const opened = open(now);
+        await step(100);
+        await opened;
+        expect(text()).toContain('on their way to your server');
+        expect(text()).not.toContain('Choose');
+        Object.assign(now, { busy: false, problem: 'The extras could not be downloaded' });
+        await step(1100);
+        expect(text()).toContain('The extras could not be downloaded. Your screens show');
+        expect(text()).toContain('Try again');
+    } finally {
+        jest.useRealTimers();
+    }
+});

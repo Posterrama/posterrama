@@ -150,6 +150,7 @@ POST /api/film-night/stop [requestLimiter] [IsAuthenticated]
 GET /api/admin/front-row [requestLimiter] [IsAuthenticated]
 PUT /api/admin/front-row/licence [requestLimiter] [IsAuthenticated]
 DELETE /api/admin/front-row/licence [requestLimiter] [IsAuthenticated]
+POST /api/admin/front-row/look [requestLimiter] [IsAuthenticated]
 PUT /api/admin/front-row/file [requestLimiter] [IsAuthenticated]
 -- /api/front-row/admin IsAuthenticated
 -- /api/front-row/admin middleware
