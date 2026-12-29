@@ -465,6 +465,58 @@ describe('the switches in the list', () => {
     });
 });
 
+describe('your own files', () => {
+    const show = () =>
+        open(
+            'local',
+            { localDirectory: { enabled: true } },
+            {
+                '/api/local/browse': {
+                    body: {
+                        directories: [
+                            { name: 'jellyfin-emby-export', itemCount: 2, sizeBytes: 2048 },
+                            { name: 'posters', itemCount: 0, sizeBytes: 0 },
+                        ],
+                        files: [],
+                    },
+                },
+                '/api/local/search': {
+                    body: [{ type: 'directory', name: 'posters', path: 'posters' }],
+                },
+            }
+        );
+
+    test('have plain names for the folders, also the one of Jellyfin', async () => {
+        await show();
+        const text = document.querySelector('.files').textContent;
+        expect(text).toContain('Made from Jellyfin2 files. ');
+        expect(text).toContain('PostersEmpty');
+        expect(text).not.toContain('export');
+        expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(true);
+    });
+
+    test('a folder that is found says nothing about files that are not counted', async () => {
+        await show();
+        const search = document.querySelector('[aria-label="Search files"]');
+        search.value = 'post';
+        search.dispatchEvent(new window.Event('input', { bubbles: true }));
+        await new Promise(done => setTimeout(done, 300));
+        await flush();
+        expect(document.querySelector('.files').textContent).toBe('Posters');
+        expect(document.querySelector('[aria-label="More for Posters"]').disabled).toBe(false);
+    });
+
+    test('only the videos that a browser can play are taken', async () => {
+        await show();
+        const picker = document.querySelector('.drop input');
+        expect(picker.accept).not.toContain('mkv');
+        Object.defineProperty(picker, 'files', { value: [{ name: 'Loop.mkv' }] });
+        picker.dispatchEvent(new window.Event('change'));
+        await flush();
+        expect(messages().join()).toContain('1 file skipped: not a picture, video (mp4, webm)');
+    });
+});
+
 describe('announcements', () => {
     const picture = name => ({
         name: `${name}.jpg`,

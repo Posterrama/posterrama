@@ -195,7 +195,7 @@ module.exports = function createLocalDirectoryRouter({
      * /api/local/scan:
      *   post:
      *     summary: Scan local media directories
-     *     description: Rescan posters/backgrounds/motion folders and generate missing metadata files
+     *     description: Rescan posters/backgrounds/motion folders and generate missing metadata files. Answers when the titles of all sources are read again
      *     tags: ['Local Directory']
      *     security:
      *       - bearerAuth: []
@@ -227,6 +227,9 @@ module.exports = function createLocalDirectoryRouter({
             try {
                 const { createMetadata = true } = req.body || {};
                 const summary = await localDirectorySource.rescan({ createMetadata });
+                // Answer when the new files are among the titles, so that a count is right
+                cacheManager?.clear?.('media');
+                await refreshPlaylistCache();
                 return res.json({ success: summary.success, ...summary });
             } catch (e) {
                 logger.error('Local rescan failed:', e);

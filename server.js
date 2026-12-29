@@ -1083,6 +1083,8 @@ if (require.main === module) {
                     );
                 } else {
                     await localDirectorySource.createDirectoryStructure();
+                    // Files that are put in the folder by hand show up by themselves
+                    await localDirectorySource.startFileWatcher();
                     logger.info('Local media directory structure ensured on startup', {
                         rootPath: localDirectorySource.rootPath,
                     });
@@ -1201,6 +1203,7 @@ if (!__isJestRun && require.main === module) {
             () => clearInterval(global.__posterramaSyncTicker),
             stopRefreshRetries,
             clearPlaylistRefreshInterval,
+            () => localDirectorySource?.stopFileWatcher(),
         ],
         flush: [
             () => deviceStore.flush?.(),

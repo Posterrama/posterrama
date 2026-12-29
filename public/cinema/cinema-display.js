@@ -3585,6 +3585,10 @@
                 posterEl.style.filter = '';
             };
             fullImg.src = url;
+        } else if (posterEl && motionUrl) {
+            // A video without a still: not the poster of the title before it around the edges
+            posterEl.style.backgroundImage = 'none';
+            posterEl.style.filter = '';
         }
 
         // Map Plex/Jellyfin/TMDB properties to cinema format

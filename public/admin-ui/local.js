@@ -32,6 +32,8 @@ const NAMES = {
     complete: 'Posterpacks',
     manual: 'Uploaded',
     'plex-export': 'Made from Plex',
+    'jellyfin-emby-export': 'Made from Jellyfin',
+    // Its name before
     'jellyfin-export': 'Made from Jellyfin',
     'tmdb-export': 'Made from TMDB',
     'romm-export': 'Made from RomM',
@@ -51,7 +53,8 @@ const INSIDE = {
     fanart: 'more pictures',
 };
 const IMAGE = /\.(jpe?g|png|webp|gif|bmp)$/i;
-const VIDEO = /\.(mp4|webm|avi|mov|mkv)$/i;
+// The ones a browser can play
+const VIDEO = /\.(mp4|webm|mov)$/i;
 const ZIP = /\.zip$/i;
 const TABS = [
     ['files', 'Files'],
@@ -127,14 +130,7 @@ export async function local(box, { app, sub, changed, counted }) {
                         ['assetConcurrency', 'Pictures per title at the same time', 1, 20, 5],
                         ['maxInflightDownloads', 'Downloads at the same time', 1, 50, 10],
                         ['retryMaxRetries', 'Try a failed download again', 0, 10, 4, 'times'],
-                        [
-                            'retryBaseDelay',
-                            'Wait before trying again',
-                            100,
-                            5000,
-                            250,
-                            'thousandths of a second',
-                        ],
+                        ['retryBaseDelay', 'Wait before trying again', 100, 5000, 250, 'ms'],
                     ].map(([key, label, min, max, def, unit]) => ({
                         key: `speed.${key}`,
                         label,
@@ -179,8 +175,8 @@ export async function local(box, { app, sub, changed, counted }) {
         const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Folder' });
         const list = h('ul', { class: 'files' });
         const drop = dropZone(inner, {
-            help: 'Pictures, videos and posterpacks (zip)',
-            accept: 'image/*,video/*,.mkv,.zip',
+            help: 'Pictures, videos (mp4, webm) and posterpacks (zip)',
+            accept: 'image/*,.mp4,.webm,.mov,.zip',
             onFiles: picked => upload(picked),
         });
         const bar = h('div', { class: 'savebar', hidden: true });
@@ -191,7 +187,7 @@ export async function local(box, { app, sub, changed, counted }) {
             );
             if (good.length < all.length)
                 warn(
-                    `${plural(all.length - good.length, 'file')} skipped: not a picture, video or zip`
+                    `${plural(all.length - good.length, 'file')} skipped: not a picture, video (mp4, webm) or zip`
                 );
             if (!good.length) return;
             const images = good.some(({ name }) => IMAGE.test(name));
@@ -400,11 +396,13 @@ export async function local(box, { app, sub, changed, counted }) {
                         'span',
                         {},
                         h('b', {}, nameOf(name)),
-                        h(
-                            'span',
-                            { class: 'soft small' },
-                            count ? `${plural(count, 'file')}. ${bytes(size)}` : 'Empty'
-                        )
+                        // The search does not count what is in a folder
+                        count !== undefined &&
+                            h(
+                                'span',
+                                { class: 'soft small' },
+                                count ? `${plural(count, 'file')}. ${bytes(size)}` : 'Empty'
+                            )
                     ),
                     icon('next')
                 ),
@@ -412,7 +410,7 @@ export async function local(box, { app, sub, changed, counted }) {
                     square: true,
                     plain: true,
                     icon: 'more',
-                    disabled: !count,
+                    disabled: count === 0,
                     onClick: event =>
                         menu(event.currentTarget, [
                             {
@@ -459,7 +457,7 @@ export async function local(box, { app, sub, changed, counted }) {
                 if (query !== asked) return;
                 lines = found.map(one =>
                     one.type === 'directory'
-                        ? folderLine(one.path, one.name, 1, 0)
+                        ? folderLine(one.path, one.name)
                         : fileLine(one.path, one.name, one.sizeBytes)
                 );
                 if (!lines.length) lines = h('li', { class: 'soft' }, 'Nothing found');
