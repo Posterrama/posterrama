@@ -102,6 +102,8 @@ test('a percent sign in the address is a percent sign', async () => {
 
 test('a page that cannot be loaded says why in plain words, and can be tried again', async () => {
     const told = jest.spyOn(console, 'error').mockImplementation(() => {});
+    go('#system');
+    await shows('The page system');
     away.add('library');
     go('#library');
     for (let i = 0; i < 100 && !main().querySelector('.empty'); i++) await flush(20);
