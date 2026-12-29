@@ -816,8 +816,9 @@ body[data-mode='screensaver'] #pr-setup-btn {
     /* Cinema mode poster adjustments for larger screens */
 }
 
-/* A phone on its side: wide enough for the layout above, but low */
-@media (min-width: 769px) and (max-height: 500px) {
+/* A phone on its side: wide enough for the layout above, but low. Small screens of 480 high keep
+   that layout, with the sizes from the settings. */
+@media (min-width: 769px) and (max-height: 450px) {
     :root {
         --content-scale: 0.7 !important;
     }

@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const request = require('supertest');
 const createFrontendPagesRouter = require('../../routes/frontend-pages');
@@ -100,5 +102,36 @@ describe('the files of a display page', () => {
         expect(old.length).toBeGreaterThan(5);
         // Else a browser goes on with the old file in a new page, and the screen stays black
         expect(now.filter(address => old.includes(address))).toEqual([]);
+    });
+
+    test('files that are loaded later, with the version of core.js, count for that version', async () => {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-versions-'));
+        const later = [
+            'burn-in-prevention.js',
+            'cinema/timeline-border.js',
+            'promo/promo-box.css',
+            'promo/promo-box-overlay.js',
+        ];
+        const change = (file, seconds) => {
+            fs.mkdirSync(path.dirname(path.join(folder, 'public', file)), { recursive: true });
+            fs.writeFileSync(path.join(folder, 'public', file), '');
+            fs.utimesSync(path.join(folder, 'public', file), seconds, seconds);
+        };
+        const version = async () => {
+            await refreshAssetVersions(folder);
+            return getAssetVersions(folder)['core.js'];
+        };
+        try {
+            ['core.js', ...later].forEach(file => change(file, 1000000));
+            const seen = [await version()];
+            for (const [i, file] of later.entries()) {
+                change(file, 1000100 + i);
+                seen.push(await version());
+            }
+            expect(new Set(seen).size).toBe(5);
+        } finally {
+            fs.rmSync(folder, { recursive: true, force: true });
+            await refreshAssetVersions(root);
+        }
     });
 });
