@@ -1,4 +1,5 @@
 /** Kodi: what it tells about the film, and its pictures through our own image route */
+const http = require('http');
 const { startFakeKodi, FILM } = require('../../test-support/fakePlayers');
 const { playerServers } = require('../../lib/players');
 const { readKodi, testKodi, titleOfFile } = require('../../services/kodi');
@@ -127,4 +128,26 @@ test('says which Kodi answers; an error never has the password in it', async () 
     const wrong = await testKodi({ ...server(), password: 'other-secret' }).catch(error => error);
     expect(wrong.status).toBe(401);
     expect(JSON.stringify([wrong.message, wrong])).not.toContain('other-secret');
+});
+
+test('an answer without an end is not read to the end', async () => {
+    const part = Buffer.alloc(1024 * 1024, ' ');
+    let sent = 0;
+    const endless = http.createServer((_req, res) => {
+        const more = () => {
+            while (!res.destroyed && res.write(part)) sent++;
+            sent++;
+        };
+        res.on('drain', more);
+        more();
+    });
+    await new Promise(resolve => endless.listen(0, '127.0.0.1', () => resolve(undefined)));
+    try {
+        const { port } = /** @type {import('net').AddressInfo} */ (endless.address());
+        await expect(testKodi({ ...server(), port })).rejects.toMatchObject({ status: 404 });
+        expect(sent).toBeLessThan(60);
+    } finally {
+        endless.closeAllConnections();
+        await new Promise(resolve => endless.close(resolve));
+    }
 });
