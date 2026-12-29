@@ -965,7 +965,7 @@
                         window.__posterramaPaused = !!_state.paused;
 
                         // Track display for KPI dashboard (fire-and-forget)
-                        if (nextItem?.key && nextItem?.title) {
+                        if (nextItem?.key && nextItem?.title && !window.appConfig?.isPublicSite) {
                             fetch('/api/v1/metrics/track-display', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },

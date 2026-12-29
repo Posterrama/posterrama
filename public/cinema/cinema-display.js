@@ -3435,7 +3435,7 @@
             };
 
             // Track display for KPI dashboard (fire-and-forget, don't await)
-            if (media.key && media.title) {
+            if (media.key && media.title && !window.appConfig?.isPublicSite) {
                 fetch('/api/v1/metrics/track-display', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

@@ -127,6 +127,15 @@ describe('cinema', () => {
     });
 
     test.each([
+        ['at home', {}, true],
+        ['on the public page', { isPublicSite: true }, false],
+    ])('counts the poster %s: %j', async (_name, more, counts) => {
+        await startCinema({}, () => Object.assign(win.appConfig, more));
+        const counted = win.fetch.mock.calls.some(([url]) => /track-display/.test(url));
+        expect(counted).toBe(counts);
+    });
+
+    test.each([
         ['emptied on purpose', { header: { text: '' }, footer: { marqueeText: '' } }, '', ''],
         [
             'emptied, with texts for the moment',
