@@ -461,8 +461,11 @@
     function collectClientInfo() {
         try {
             const size = [window.screen?.width || 0, window.screen?.height || 0];
-            // As people see it, so that the admin draws this screen upright
-            if (window.PosterramaTurn?.inside && window.PosterramaTurn.now !== 180) size.reverse();
+            // As people see it, for the admin: not every screen that is turned (an iPad, or by our own
+            // setting) also tells its size that way, but the page always has the right shape
+            const { innerWidth, innerHeight } = window;
+            if (innerWidth && innerHeight && size[1] > size[0] !== innerHeight > innerWidth)
+                size.reverse();
             return {
                 userAgent: navigator.userAgent,
                 screen: {
@@ -552,6 +555,8 @@
                 pinMediaId: pinned === false ? '' : pinMediaId,
                 poweredOff,
                 offUntil,
+                // What hangs in front of the posters, in words: a programme, a show
+                inFront: String(window.__posterramaInFront || '').slice(0, 80),
                 // For "always another poster on every screen"
                 apart: window.PosterramaCore?.apart?.status() ?? null,
                 // Optional media context (used by admin device list for tiny preview)

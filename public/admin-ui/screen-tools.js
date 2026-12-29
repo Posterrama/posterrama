@@ -38,6 +38,8 @@ export function stateOf(screen) {
 export const isOn = screen => ['live', 'online'].includes(stateOf(screen));
 export const isDark = screen => !!screen.currentState?.poweredOff;
 export const modeOf = screen =>
+    // A screen that is away cannot report yet what was chosen for it
+    (!isOn(screen) && screen.settingsOverride?.mode) ||
     screen.currentState?.mode ||
     screen.clientInfo?.mode ||
     screen.settingsOverride?.mode ||
@@ -125,16 +127,17 @@ export async function command(screens, type, { payload = {}, done } = {}) {
 
 export async function setMode(screens, mode) {
     await Promise.all(
-        screens.map(screen => {
-            const now = screen.settingsOverride || {};
-            return patch(api(screen.id), {
-                settingsOverride: {
-                    ...now,
-                    mode,
-                    cinemaMode: mode === 'cinema',
-                    wallartMode: { ...now.wallartMode, enabled: mode === 'wallart' },
-                },
-            });
+        screens.map(async screen => {
+            // As it is now: somebody else, or Home Assistant, can have changed something meanwhile
+            const { settingsOverride: now = {} } = await get(api(screen.id)).catch(() => screen);
+            const settingsOverride = {
+                ...now,
+                mode,
+                cinemaMode: mode === 'cinema',
+                wallartMode: { ...now?.wallartMode, enabled: mode === 'wallart' },
+            };
+            await patch(api(screen.id), { settingsOverride });
+            screen.settingsOverride = settingsOverride;
         })
     );
     await command(screens, 'mode.navigate', { payload: { mode } });

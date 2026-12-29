@@ -73,6 +73,7 @@ function picture(screen, library, defaults) {
     const state = stateOf(screen);
     if (state === 'new') return empty('link', 'Not connected yet');
     if (isDark(screen)) return empty('power');
+    if (now.inFront && isOn(screen)) return empty('film', now.inFront);
     const mode = modeOf(screen);
     const poster = now.posterUrl || now.thumbnailUrl;
     const [w, high] = sizeOf(screen);
@@ -130,13 +131,36 @@ const words = screen => {
     return ['On', 'on'];
 };
 
+/**
+ * What was just asked of a screen. It takes a screen a few seconds to do that and to report it, and
+ * until then the server still tells the old thing: buttons would jump back.
+ */
+const asked = new Map();
+const AT_LEAST = 4000;
+const AT_MOST = 15000;
+const ask = (screen, change) => {
+    const before = asked.get(screen.id);
+    asked.set(screen.id, { change: { ...before?.change, ...change }, since: Date.now() });
+    screen.currentState = { ...screen.currentState, ...change };
+};
+const withAsked = screen => {
+    const one = asked.get(screen.id);
+    if (!one) return screen;
+    const now = screen.currentState || {};
+    const took = Date.now() - one.since;
+    const isDone = Object.entries(one.change).every(([key, value]) => now[key] === value);
+    if (took > AT_MOST || (isDone && took > AT_LEAST)) asked.delete(screen.id);
+    else screen.currentState = { ...now, ...one.change };
+    return screen;
+};
+
 export async function show(root, app, path) {
     const profiles = { list: [] };
     let defaults = {};
     const load = async () => {
         // Without an answer it would wait for minutes
         const list = await get('/api/devices', { signal: AbortSignal.timeout?.(15000) });
-        keep.screens = Array.isArray(list) ? list : [];
+        keep.screens = Array.isArray(list) ? list.map(withAsked) : [];
         const ids = new Set(keep.screens.map(one => one.id));
         keep.chosen = keep.chosen.filter(id => ids.has(id));
     };
@@ -198,8 +222,19 @@ export async function show(root, app, path) {
         draw();
         setTimeout(() => refresh().catch(() => {}), 700);
     };
-    const expect = change => () =>
-        chosen().forEach(one => (one.currentState = { ...one.currentState, ...change }));
+    const expect = change => () => chosen().forEach(one => ask(one, change));
+
+    const pickMode = async (list, mode) => {
+        expect({ mode })();
+        draw();
+        try {
+            await run(some => tools.setMode(some, mode))();
+        } catch (error) {
+            for (const one of list) asked.delete(one.id);
+            warn(error.message);
+            await refresh().catch(() => {});
+        }
+    };
 
     /* ---- Head ---- */
     const title = h('h1');
@@ -360,6 +395,7 @@ export async function show(root, app, path) {
             stateOf(screen) === 'new',
             stateOf(screen) === 'offline',
             isDark(screen),
+            now.inFront,
             modeOf(screen),
             now.posterUrl,
             modeOf(screen) === 'screensaver' && now.backgroundUrl,
@@ -450,14 +486,14 @@ export async function show(root, app, path) {
             dark,
             paused,
             mode,
-            one && [one.currentState?.title, words(one)],
+            one && [one.currentState?.title, one.currentState?.inFront, words(one)],
             profiles.list.map(p => p.name),
         ]);
         if (mark === panelMark) return;
         // Not while somebody is on a button in it, unless the choice itself is another
         panelMark = mark;
         const focus = panel.contains(document.activeElement)
-            ? document.activeElement.dataset.key
+            ? document.activeElement.dataset.key || document.activeElement.value
             : null;
         const profile = one && profiles.list.find(p => p.id === one.profileId);
         const about = one
@@ -468,9 +504,11 @@ export async function show(root, app, path) {
                         ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
                         : isDark(one)
                           ? offInWords(one)
-                          : one.currentState?.title && modeOf(one) !== 'wallart'
-                            ? `Shows ${one.currentState.title}`
-                            : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
+                          : one.currentState?.inFront
+                            ? `Shows ${one.currentState.inFront}, in front of ${MODE_NAMES[modeOf(one)].toLowerCase()}`
+                            : one.currentState?.title && modeOf(one) !== 'wallart'
+                              ? `Shows ${one.currentState.title}`
+                              : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
                   profile ? `Look: ${profile.name}` : '',
                   tools.ownSettings(one).length
                       ? `Only here: ${tools.ownSettings(one).join(', ')}`
@@ -501,20 +539,9 @@ export async function show(root, app, path) {
                 h('h2', {}, one ? nameOf(one) : plural(list.length, 'screen')),
                 h('p', { class: 'soft' }, about)
             ),
-            seg(
-                Object.entries(MODE_NAMES),
-                mode,
-                next =>
-                    run(
-                        some => tools.setMode(some, next),
-                        () =>
-                            chosen().forEach(
-                                screen =>
-                                    (screen.currentState = { ...screen.currentState, mode: next })
-                            )
-                    )().catch(error => warn(error.message)),
-                { 'aria-label': 'What it shows' }
-            ),
+            seg(Object.entries(MODE_NAMES), mode, next => pickMode(list, next), {
+                'aria-label': 'What it shows',
+            }),
             h(
                 'div',
                 { class: 'group' },
@@ -552,7 +579,7 @@ export async function show(root, app, path) {
         );
         for (const item of panel.querySelectorAll('.seg button'))
             item.disabled = stateOf(list[0]) === 'new';
-        if (focus) panel.querySelector(`[data-key="${focus}"]`)?.focus();
+        if (focus) panel.querySelector(`[data-key="${focus}"], .seg [value="${focus}"]`)?.focus();
     };
     const itemMenu = (list, one) => {
         const off = !list.some(isOn);

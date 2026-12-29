@@ -22,7 +22,7 @@ const SECRET = speakeasy.generateSecret({ length: 20 }).base32;
 const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
 const DESKTOP = { width: 1440, height: 900 };
 
-let plex, server, browser, page;
+let plex, server, browser, page, hall;
 const dirs = [];
 const start = async options => {
     const dir = createAppFolder(options);
@@ -91,7 +91,9 @@ before(async () => {
         method: 'POST',
         body: { name: 'Hall', installId: 'made-up', hardwareId: 'made-up' },
     });
-    assert.ok(made.ok, await made.text());
+    const text = await made.text();
+    assert.ok(made.ok, text);
+    hall = JSON.parse(text);
     page = await open(`${server.url}/admin`);
     await login(page);
     await page.waitForSelector('.screen');
@@ -203,6 +205,48 @@ test('Look: messages leave the buttons free, and Large is in the middle', async 
     });
     assert.ok(left > 50 && Math.abs(left - right) < 2, `${left} left, ${right} right`);
     await page.evaluate(() => document.exitFullscreen());
+});
+
+test('a chosen mode stays chosen while the screen is still busy with it', async () => {
+    const reports = async mode => {
+        const answer = await fetch(`${server.url}/api/devices/heartbeat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...hall, installId: 'made-up', hardwareId: 'made-up', mode }),
+        });
+        assert.ok(answer.ok, await answer.text());
+    };
+    const chosen = () =>
+        page.$eval('.control .seg [aria-pressed=true]', one => /** @type {any} */ (one).value);
+    const until = mode =>
+        page.waitForFunction(
+            mode =>
+                /** @type {any} */ (document.querySelector('.control .seg [aria-pressed=true]'))
+                    ?.value === mode,
+            { timeout: 20000 },
+            mode
+        );
+    await reports('wallart');
+    await go(page, 'screens', '.screen');
+    await page.reload();
+    await page.waitForSelector('.screen');
+    if (!(await page.$('.control .seg'))) await page.click('.screen');
+    await until('wallart');
+    await (await button(page, 'Cinema', '.control')).focus();
+    await page.keyboard.press('Enter');
+    // A real screen needs a few seconds, and tells the old mode until then
+    for (let i = 0; i < 6; i++) {
+        assert.equal(await chosen(), 'cinema');
+        if (i % 2) await reports('wallart');
+        await pause(500);
+    }
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cinema');
+    await reports('cinema');
+    await pause(2500);
+    assert.equal(await chosen(), 'cinema');
+    // What it does later is shown again
+    await reports('wallart');
+    await until('wallart');
 });
 
 test('the start page tells once when the posters start', async () => {
