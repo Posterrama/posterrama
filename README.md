@@ -103,7 +103,7 @@ sudo apt-get install -y nodejs
 git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
 git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')   # the latest release
-npm install
+npm install --omit=dev
 sudo npm install -g pm2
 pm2 start ecosystem.config.js
 pm2 save

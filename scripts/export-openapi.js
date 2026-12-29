@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const prettier = require('prettier');
+const frontRowForSale = require('./lib/frontRowForSale');
 
 // Force fresh require of swagger.js
 delete require.cache[require.resolve('../swagger.js')];
@@ -22,7 +23,7 @@ const swagger = require('../swagger');
 (async () => {
     try {
         // Generate fresh spec
-        const spec = swagger && swagger.generate ? swagger.generate() : swagger;
+        const spec = swagger.generate(null, { frontRow: frontRowForSale() });
 
         // Ensure output directory exists
         const outDir = path.join(__dirname, '..', 'docs');

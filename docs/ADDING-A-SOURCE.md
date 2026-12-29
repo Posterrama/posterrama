@@ -41,7 +41,7 @@ Quick dev checks:
 
 Notes:
 
-- `server.js` reads runtime env from your `.env` (and does not create it for you).
+- `server.js` reads runtime env from your `.env`. The first start makes that file from `config.example.env`.
 - Posters are cached to `image_cache/`. Respect existing cache headers and paths.
 
 Minimal usage sketch (inside your adapter constructor call site):

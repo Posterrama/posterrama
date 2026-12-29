@@ -53,10 +53,35 @@ test('every variable in config.example.env is read somewhere', () => {
         if (read('config.example.json').includes(`"${name}"`)) return false;
         // A client adds _RETRY to the name of its debug switch
         if (name.endsWith('_RETRY') && code.includes(`'${name.slice(0, -6)}'`)) return false;
+        // Config.getTimeout() makes these from the name of the time to wait
+        if (name.startsWith('TIMEOUT_')) {
+            const wait = name
+                .slice(8)
+                .toLowerCase()
+                .replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
+            return !code.includes(`getTimeout('${wait}')`);
+        }
         const property = new RegExp(`(\\w+): get\\w+\\('${name}'`).exec(environment)?.[1];
         return !property || !new RegExp(`\\benv\\.\\w+\\.${property}\\b`).test(code);
     });
     expect(unused).toEqual([]);
+});
+
+// What somebody who runs Posterrama can set. Switches for developing are not in there.
+test('config.example.env has every variable that is read, except those for developing', () => {
+    const files = ['config', 'lib', 'middleware', 'routes', 'sources', 'utils']
+        .filter(exists)
+        .flatMap(folder => filesIn(folder, '.js'));
+    const known = read('config.example.env');
+    // For developing and testing, or set by PM2 and npm
+    const developing =
+        /^(NODE_ENV|JEST_|TEST_|CI$|DEBUG|npm_|HOME$|PATH$|POSTERRAMA_|MEMORY_|FAST_|PRINT_|QUIET_TEST|RATE_LIMIT_TEST|PM2_HOME|pm_id|APP_VERSION)/;
+    const missing = new Set();
+    for (const file of files)
+        for (const [, name] of read(file).matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g))
+            if (!developing.test(name) && !new RegExp(`\\b${name}\\b`).test(known))
+                missing.add(`${name} (${file})`);
+    expect([...missing]).toEqual([]);
 });
 
 test('links in the documents work', () => {

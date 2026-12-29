@@ -12,27 +12,14 @@
 
 **`docs/openapi-latest.json`** is a static snapshot for validation and version control.
 
-### Automatic Sync
+### Keeping it in step
 
-The spec is automatically synced in the following scenarios:
-
-1. **Pre-push hook** (when pushing to main):
-
-```bash
-git push # Automatically runs openapi:sync
-```
-
-2. **Quality pipeline**:
-
-```bash
-npm run quality:all # Includes openapi:sync
-```
-
-3. **Manual sync**:
+Nothing does this by itself when you commit or push. Run it after a change to the API:
 
 ```bash
 npm run openapi:sync
 npm run openapi:export # Same thing
+npm run quality:all    # Includes openapi:sync
 ```
 
 ### Workflow

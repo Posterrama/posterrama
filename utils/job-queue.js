@@ -15,6 +15,7 @@ try {
 const logger = require('./logger');
 const { createExportLogger } = require('./export-logger');
 const { recentTester } = require('./recently-added');
+const { ffmpegPath } = require('./ffmpeg-path');
 const { getJellyfinClient } = require('../lib/jellyfin-helpers');
 
 function isProbablyImageBuffer(buf) {
@@ -1034,19 +1035,6 @@ class JobQueue extends EventEmitter {
                 .slice(0, 180);
         };
 
-        const resolveFfmpegBinary = () => {
-            try {
-                const ffmpegPath = /** @type {any} */ (require('ffmpeg-static'));
-                if (typeof ffmpegPath === 'string' && ffmpegPath) return ffmpegPath;
-                if (ffmpegPath && typeof ffmpegPath.path === 'string' && ffmpegPath.path) {
-                    return ffmpegPath.path;
-                }
-            } catch (_) {
-                /* ignore */
-            }
-            return 'ffmpeg';
-        };
-
         /**
          * @param {string} cmd
          * @param {string[]} args
@@ -1184,7 +1172,7 @@ class JobQueue extends EventEmitter {
                 await fsp.writeFile(motionPathOnDisk, Buffer.alloc(1024, 0x11));
             } else {
                 update(60, 'Generating motion video');
-                const ffmpegBin = resolveFfmpegBinary();
+                const ffmpegBin = ffmpegPath();
                 const fps = 30;
                 const totalFrames = Math.max(1, Math.round(seconds * fps));
                 await spawnPromise(ffmpegBin, [

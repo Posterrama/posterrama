@@ -2,7 +2,8 @@
 FROM node:24-bookworm-slim AS packages
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev
+# The image has the ffmpeg of Debian, see below. Naming a program here saves the download of another
+RUN FFMPEG_BIN=/bin/true npm ci --omit=dev
 
 FROM node:24-bookworm-slim
 # For motion posters

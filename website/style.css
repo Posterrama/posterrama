@@ -214,22 +214,27 @@ main code,
     flex-direction: column;
     justify-content: center;
     gap: 1.6rem;
-    opacity: 0;
     transition: opacity 0.45s;
 }
 
 .act .copy > * {
-    translate: 0 1.6rem;
     transition: translate 0.45s;
 }
 
+/* Only when main.js runs, which brings it back: without it the text is simply there */
+.scripted .act .copy:not(.lit) {
+    opacity: 0;
+}
+
+.scripted .act .copy:not(.lit) > * {
+    translate: 0 1.6rem;
+}
+
 .act .copy.lit {
-    opacity: 1;
     transition-duration: 0.7s;
 }
 
 .act .copy.lit > * {
-    translate: 0 0;
     transition: translate 1.1s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1716,6 +1721,22 @@ footer {
     }
 }
 
+/* A low window, such as a phone on its side: installing does not fit in it, so it scrolls along */
+@media (max-height: 640px) {
+    .act.finale {
+        scroll-margin-top: 0;
+    }
+
+    .finale .copy {
+        position: relative;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100svh;
+        /* Below the bar */
+        padding: 5.5rem 0 2.2rem;
+    }
+}
+
 /* A phone: everything below each other */
 @media (max-width: 599px) {
     .wall-intro p {
@@ -1792,6 +1813,25 @@ footer {
     }
 
     .act .small-print {
+        font-size: 0.9rem;
+    }
+}
+
+/* The narrowest phones: the menu next to the name, each in one line */
+@media (max-width: 359px) {
+    .brand {
+        font-size: 1rem;
+        gap: 0.4rem;
+    }
+
+    .bar nav {
+        gap: 0.8rem;
+        font-size: 0.9rem;
+        white-space: nowrap;
+    }
+
+    .bar .button.small {
+        padding: 0.6rem 0.8rem;
         font-size: 0.9rem;
     }
 }

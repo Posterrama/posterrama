@@ -64,6 +64,7 @@
         return true;
     }
 
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
     // ----- Posterrama Front Row -----
     // The extras draw in a layer of their own above the page, which goes on below it. Whatever goes
     // wrong in there: the layer goes away and the posters are there.
@@ -113,6 +114,7 @@
     window.addEventListener?.('unhandledrejection', event => {
         if (/\/front-row\//.test(event.reason?.stack || '')) dropExtras(event.reason);
     });
+    // <<< Front Row
 
     // ----- Waiting for the server -----
     const WAITING_TEXT = 'Waiting for Posterrama';

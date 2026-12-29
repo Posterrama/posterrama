@@ -39,7 +39,8 @@ function loadRouteFiles() {
 function loadSpec() {
     const swaggerModule = require('../../swagger');
     return swaggerModule && typeof swaggerModule.generate === 'function'
-        ? swaggerModule.generate()
+        ? // Its routes are always there, so they have to be described too
+          swaggerModule.generate(null, { frontRow: true })
         : swaggerModule;
 }
 

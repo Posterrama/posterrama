@@ -346,6 +346,7 @@ export const TOPICS = [
             },
         ],
     },
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
     {
         id: 'front-row',
         title: 'Front Row',
@@ -355,6 +356,7 @@ export const TOPICS = [
         only: 'frontRow',
         fields: [],
     },
+    // <<< Front Row
     {
         id: 'access',
         title: 'Your account',
