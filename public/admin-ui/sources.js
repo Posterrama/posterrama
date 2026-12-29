@@ -579,6 +579,8 @@ export async function mediaServer(box, type, { changed, counted }) {
             put('enabled', 'enabled', draft.enabled);
             put('hostname', 'hostname', draft.hostname || undefined);
             put('port', 'port', draft.port);
+            // A server cannot do without, also when it was never stored
+            next.port ??= draft.port;
             put('movies', 'movieLibraryNames', draft.movies);
             put('shows', 'showLibraryNames', draft.shows);
             put('collections', 'collectionNames', draft.collections);
