@@ -198,12 +198,13 @@
             let icon = String(rt.icon || '').toLowerCase();
             if (!icon) {
                 if (!(score > 0)) return '';
-                icon = score >= 85 ? 'certified-fresh' : score >= 60 ? 'fresh' : 'rotten';
+                icon = score >= 60 ? 'fresh' : 'rotten';
             }
             const min = Number(window.appConfig?.rottenTomatoesMinimumScore) || 0;
             if (min > 0 && !(score >= min)) return '';
-            if (icon === 'fresh') return '/icons/rt-fresh.svg';
-            if (icon.startsWith('certified')) return '/icons/rt-certified-fresh.svg';
+            // Only certified when the media server says so. Older posterpacks have a guess.
+            if (rt.certified === true) return '/icons/rt-certified-fresh.svg';
+            if (icon === 'fresh' || icon.startsWith('certified')) return '/icons/rt-fresh.svg';
             return '/icons/rt-rotten.svg';
         };
         // Rating on a scale of 10 with one decimal, or '' without a usable rating

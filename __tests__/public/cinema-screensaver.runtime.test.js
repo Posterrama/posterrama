@@ -710,7 +710,10 @@ describe('screensaver', () => {
 
         test.each([
             [{ rating: '93%', icon: 'fresh' }, 'rt-fresh.svg'],
-            [{ score: 90, icon: 'certified-fresh' }, 'rt-certified-fresh.svg'],
+            [{ score: 90, icon: 'certified-fresh', certified: true }, 'rt-certified-fresh.svg'],
+            // Guessed from the score, in posterpacks of an older version
+            [{ score: 90, icon: 'certified-fresh' }, 'rt-fresh.svg'],
+            [{ rating: 97 }, 'rt-fresh.svg'],
             [{ score: 35, icon: 'rotten' }, 'rt-rotten.svg'],
             [{ rating: 70 }, 'rt-fresh.svg'],
         ])('Rotten Tomatoes %j shows %s', async (rottenTomatoes, icon) => {

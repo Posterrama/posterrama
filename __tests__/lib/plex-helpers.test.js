@@ -384,7 +384,7 @@ describe('Plex Helpers', () => {
                             thumb: '/thumb',
                             Rating: [
                                 {
-                                    image: 'rottentomatoes://image/ripe',
+                                    image: 'rottentomatoes://image.rating.certified',
                                     type: 'critic',
                                     value: 8.5, // 85% on 10-point scale
                                 },
@@ -403,7 +403,43 @@ describe('Plex Helpers', () => {
             expect(result.rottenTomatoes).toEqual({
                 score: 85,
                 icon: 'certified-fresh',
+                certified: true,
                 originalScore: 8.5,
+            });
+        });
+
+        it('should not call a title certified because of its score', async () => {
+            mockPlex.query.mockResolvedValue({
+                MediaContainer: {
+                    Metadata: [
+                        {
+                            ratingKey: '123',
+                            title: 'Test Movie',
+                            type: 'movie',
+                            art: '/art',
+                            thumb: '/thumb',
+                            Rating: [
+                                {
+                                    image: 'rottentomatoes://image.rating.ripe',
+                                    type: 'critic',
+                                    value: 9.8,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            });
+
+            const result = await plexHelpers.processPlexItem(
+                { key: '/library/metadata/123' },
+                serverConfig,
+                mockPlex
+            );
+
+            expect(result.rottenTomatoes).toEqual({
+                score: 98,
+                icon: 'fresh',
+                originalScore: 9.8,
             });
         });
 
