@@ -56,7 +56,7 @@ describe('deviceStore data safety', () => {
 
         const result = await store.mergeDevices('target', ['src', 'gone']);
         expect(events).toEqual(['deleted src', 'patched target']);
-        expect(Object.keys(result).sort()).toEqual(['merged', 'ok', 'target']);
+        expect(Object.keys(result).sort()).toEqual(['merged', 'ok', 'removedIds', 'target']);
         expect(store.popCommands('src')).toEqual([]);
 
         // The same browser under another id
