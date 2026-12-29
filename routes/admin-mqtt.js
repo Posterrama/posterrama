@@ -106,7 +106,7 @@ module.exports = function createAdminMqttRouter({
             if (isDebug) logger.debug('[Admin API] Received request to republish MQTT discovery.');
 
             const mqttBridge = global.__posterramaMqttBridge;
-            if (!mqttBridge) {
+            if (!mqttBridge?.connected) {
                 return res.status(503).json({
                     success: false,
                     message: 'MQTT bridge is not enabled or not connected',
@@ -127,7 +127,8 @@ module.exports = function createAdminMqttRouter({
                     await mqttBridge.unpublishAllCapabilities(device);
 
                     // Republish discovery with current mode's available capabilities
-                    await mqttBridge.republishDiscovery(device);
+                    if ((await mqttBridge.republishDiscovery(device)) === false)
+                        throw new Error('Publishing failed');
 
                     // Clear state cache to force republish
                     mqttBridge.deviceStates?.delete(device.id);

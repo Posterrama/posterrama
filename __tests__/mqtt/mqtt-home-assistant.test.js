@@ -13,6 +13,11 @@ jest.mock('../../utils/logger', () => ({
     error: jest.fn(),
 }));
 const mockDevices = [];
+let mockNight = null;
+jest.mock('../../lib/film-night-runner', () => ({
+    ...jest.requireActual('../../lib/film-night-runner'),
+    filmNight: () => mockNight,
+}));
 jest.mock('../../utils/deviceStore', () => ({
     getAll: async () => mockDevices,
     getById: async id => mockDevices.find(d => d.id === id) || null,
@@ -23,6 +28,11 @@ jest.mock('../../utils/wsHub', () => ({
     isConnected: () => false,
     sendCommand: jest.fn(),
     sendApplySettings: () => false,
+}));
+
+// In memory: the bridge of the server keeps them in a file
+jest.mock('../../lib/gone-screens', () => ({
+    createGoneScreens: () => jest.requireActual('../../lib/gone-screens').createGoneScreens(),
 }));
 
 const mqtt = require('mqtt');
@@ -122,6 +132,67 @@ describe('announcing screens', () => {
         // The id of the bridge is made up of letters and digits, and can have these two in it as well
         expect(broker.topics('d1').filter(one => !one.includes('/bridge/'))).toEqual([]);
     });
+});
+
+describe('a screen that is deleted while Home Assistant cannot hear it', () => {
+    const left = () => broker.topics('d1').filter(one => !one.includes('/bridge/'));
+
+    test('is removed when the broker is back', async () => {
+        await start();
+        const [device] = mockDevices;
+        broker.emit('close');
+        mockDevices.length = 0;
+        await bridge.onDeviceDelete(device);
+        expect(left().length).toBeGreaterThan(20);
+        broker.emit('connect');
+        await flush();
+        expect(left()).toEqual([]);
+    });
+
+    test('stays when it is there again by then', async () => {
+        await start();
+        broker.emit('close');
+        await bridge.onDeviceDelete(mockDevices[0]);
+        broker.emit('connect');
+        await flush();
+        expect(left().length).toBeGreaterThan(20);
+    });
+
+    test('is removed when MQTT is turned on again', async () => {
+        const before = config.mqtt;
+        const turn = async enabled => {
+            const { retained } = broker;
+            broker = new Broker();
+            broker.retained = retained;
+            mqtt.connect.mockReturnValue(broker);
+            config.mqtt = { ...bare, enabled };
+            await restartMqttBridge('test');
+            await flush();
+        };
+        try {
+            broker = new Broker();
+            await turn(true);
+            await turn(false);
+            expect(left().length).toBeGreaterThan(20);
+            const [device] = mockDevices.splice(0);
+            deviceStore.deviceEvents.emit('device:deleted', device);
+            await turn(true);
+            expect(left()).toEqual([]);
+        } finally {
+            await stopMqttBridge('test');
+            config.mqtt = before;
+        }
+    });
+});
+
+test('a text with an apostrophe is a template that Home Assistant can read', async () => {
+    mockDevices[0].clientInfo.mode = 'cinema';
+    mockDevices[0].settingsOverride = { cinema: { header: { text: "Mark's \\ Cinema" } } };
+    await start();
+    const [topic] = broker.topics('/settings_cinema_header_text/');
+    const { options, value_template: template } = JSON.parse(broker.retained.get(topic));
+    expect(options[0]).toBe("Mark's \\ Cinema");
+    expect(template).toContain("default('Mark\\'s \\\\ Cinema')");
 });
 
 describe('turning "Screens appear by themselves" off', () => {
@@ -238,6 +309,82 @@ describe('commands', () => {
         });
     });
 
+    test.each([
+        ['ON', 'power.on'],
+        ['on', 'power.on'],
+        ['true', 'power.on'],
+        ['1', 'power.on'],
+        ['OFF', 'power.off'],
+        ['off', 'power.off'],
+        ['false', 'power.off'],
+        ['0', 'power.off'],
+        ['{"value": "OFF"}', 'power.off'],
+    ])('the power switch takes "%s"', async (value, type) => {
+        await start();
+        await send('power_toggle', value);
+        expect(wsHub.sendCommand.mock.calls).toEqual([['d1', { type, payload: {} }]]);
+    });
+
+    test.each(['', 'null', '{}', 'toggle', '2'])('a switch does not take "%s"', async value => {
+        await start();
+        expect(await send('power_toggle', value)).toMatchObject({
+            success: false,
+            error: 'Power must be ON or OFF',
+        });
+        expect(wsHub.sendCommand).not.toHaveBeenCalled();
+    });
+
+    describe('for film night', () => {
+        const film = { key: 'plex-1', title: 'The Paper Moon Hotel', year: 2019 };
+        const make = require('../../lib/film-night-runner');
+        let night;
+        let saves;
+        beforeEach(async () => {
+            const settings = { mediaServers: [], filmNight: { screens: ['d1', 'd2'] } };
+            saves = [];
+            night = make.createFilmNight({
+                config: settings,
+                save: async part => {
+                    await flush();
+                    saves.push(part);
+                    Object.assign(settings.filmNight, part);
+                },
+                getSessions: () => [],
+                getTitles: () => [],
+                wsHub: /** @type {any} */ (wsHub),
+                forgetAnswers() {},
+            });
+            mockNight = night;
+            mockDevices.push({ ...mockDevices[0], id: 'd2', name: 'Attic' });
+            await start();
+        });
+        afterEach(() => {
+            night.close();
+            mockNight = null;
+        });
+
+        test('ON leaves an evening that is planned as it is', async () => {
+            const time = new Date(Date.now() + 5 * 3600000).toISOString().slice(11, 16);
+            const { evening } = await night.start({ time, zone: 'UTC', film });
+            expect(await send('filmNight_toggle', 'ON')).toMatchObject({ success: true });
+            expect(night.status().evening).toMatchObject({ film, startsAt: evening.startsAt });
+            await send('filmNight_toggle', 'OFF');
+            expect(night.isOn()).toBe(false);
+        });
+
+        test('ON for every screen at once starts one evening', async () => {
+            await bridge.handleBroadcastCommand('filmNight_toggle', 'ON');
+            expect(saves).toHaveLength(1);
+            await night.stop();
+            saves.length = 0;
+            await Promise.all(
+                ['d1', 'd2'].map(id => bridge.handleDeviceCommand(id, 'filmNight_toggle', 'ON'))
+            );
+            expect(saves).toHaveLength(1);
+            expect(night.isOn()).toBe(true);
+        });
+    });
+
     test('a command for a screen that is not there is not a success', async () => {
         await start();
         expect(await send('mgmt_reload', '{}')).toMatchObject({
@@ -284,6 +431,26 @@ describe('address of the poster', () => {
         } finally {
             config.config.baseUrl = before;
         }
+    });
+
+    test('the switches of the screensaver are all kept, as in a scene', async () => {
+        const [device] = mockDevices;
+        deviceStore.patchDevice.mockImplementation(async (id, patch) => {
+            await flush();
+            Object.assign(device, patch);
+        });
+        await start();
+        for (const one of ['showClock', 'showLogo', 'showMetadata', 'showRottenTomatoes'])
+            broker.emit('message', `posterrama/device/d1/command/settings_${one}`, 'OFF');
+        for (let i = 0; i < 4; i++) await flush();
+        await flush();
+        expect(device.settingsOverride).toEqual({
+            clockWidget: false,
+            showClearLogo: false,
+            showMetadata: false,
+            showRottenTomatoes: false,
+        });
+        deviceStore.patchDevice.mockReset();
     });
 
     test('many settings at once are all kept, as in a scene', async () => {

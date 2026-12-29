@@ -17,6 +17,7 @@ const { deviceStatus } = require('./deviceStatus');
 const { createMutex } = require('./asyncMutex');
 
 const changes = createMutex();
+const evenings = createMutex();
 
 /**
  * Change what is stored for a device, starting from what is stored at that moment. One change at a
@@ -424,7 +425,13 @@ class CapabilityRegistry {
             icon: 'mdi:popcorn',
             availableWhen: device => !!filmNight()?.isChosen(device),
             commandHandler: (_deviceId, value) =>
-                value === 'OFF' ? filmNight()?.stop() : filmNight()?.start({ now: true }),
+                // One at a time: a scene or a broadcast sends this for every screen at once
+                evenings.run(async () => {
+                    const night = filmNight();
+                    if (value === 'OFF') return night?.stop();
+                    // On already: starting again would drop the film that was chosen
+                    if (!night?.isOn()) return night?.start({ now: true });
+                }),
             stateGetter: () => !!filmNight()?.isOn(),
         });
     }
@@ -2646,41 +2653,18 @@ class CapabilityRegistry {
      * Register additional switch capabilities
      */
     registerAdditionalSwitches() {
-        // Local deepMerge helper for settings
-        const deepMerge = (target, source) => {
-            const result = { ...target };
-            for (const key in source) {
-                if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
-                    result[key] = deepMerge(result[key] || {}, source[key]);
-                } else {
-                    result[key] = source[key];
-                }
-            }
-            return result;
-        };
-
         const applyAndPersistSettings = async (deviceId, settings) => {
             const deviceStore = require('./deviceStore');
             const wsHub = require('./wsHub');
 
             try {
-                // Get all devices and find ours
-                const allDevices = await deviceStore.getAll();
-                const device = allDevices.find(d => d.id === deviceId);
-
-                if (!device) {
-                    console.error('[applyAndPersistSettings] Device not found:', deviceId);
-                    throw new Error(`Device ${deviceId} not found`);
-                }
-
-                // Deep merge settings into device override
-                const currentOverride = device.settingsOverride || {};
-                const updatedOverride = deepMerge(currentOverride, settings);
-
-                // Persist to devices.json using patchDevice
-                await deviceStore.patchDevice(deviceId, {
-                    settingsOverride: updatedOverride,
-                });
+                const found = await changeDevice(deviceStore, deviceId, device => ({
+                    settingsOverride: this.deepMergeSettings(
+                        device.settingsOverride || {},
+                        settings
+                    ),
+                }));
+                if (!found) throw new Error(`Device ${deviceId} not found`);
 
                 // Then send WebSocket message to apply immediately
                 await wsHub.sendApplySettings(deviceId, settings);

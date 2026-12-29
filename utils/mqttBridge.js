@@ -19,13 +19,20 @@ const logger = require('./logger');
 const capabilityRegistry = require('./capabilityRegistry');
 const deviceStore = require('./deviceStore');
 const { getLocalIPAddress } = require('../lib/utils-helpers');
+const { createGoneScreens } = require('../lib/gone-screens');
 
 // Entities that earlier versions published and that no longer exist
 const RETIRED_ENTITIES = [{ component: 'sensor', objectId: 'device_preset' }];
 
 class MqttBridge extends EventEmitter {
-    constructor(config) {
+    /**
+     * @param {any} config - The MQTT settings
+     * @param {{gone?: ReturnType<typeof createGoneScreens>}} [options] - gone: the deleted devices
+     *   that Home Assistant still has to forget
+     */
+    constructor(config, { gone = createGoneScreens() } = {}) {
         super();
+        this.gone = gone;
         this.client = null;
         this.connected = false;
         this.config = config || null;
@@ -129,6 +136,17 @@ class MqttBridge extends EventEmitter {
                 throw new Error(`${capability.name} must be one of: ${options.join(', ')}`);
             }
         }
+    }
+
+    /**
+     * ON or OFF, as Home Assistant sends it. Other senders write it their own way; what is not
+     * clear is refused, so that a screen never turns on by accident.
+     */
+    _switchValue(capability, value) {
+        const text = String(value).trim().toUpperCase();
+        if (['ON', 'TRUE', '1'].includes(text)) return 'ON';
+        if (['OFF', 'FALSE', '0'].includes(text)) return 'OFF';
+        throw new Error(`${capability.name} must be ON or OFF`);
     }
 
     /**
@@ -321,6 +339,7 @@ class MqttBridge extends EventEmitter {
         try {
             await this.publish(this._bridgeAvailabilityTopic(), 'online', { qos: 1, retain: true });
             await this.publishAllDeviceStates();
+            await this._removeGone();
         } catch (error) {
             logger.warn('Publishing after MQTT connect failed', { error: error?.message });
         }
@@ -435,6 +454,7 @@ class MqttBridge extends EventEmitter {
             // Execute command handler
             this._checkValue(device, capability, value);
             value = this._fromHaOption(capability, value);
+            if (capability.entityType === 'switch') value = this._switchValue(capability, value);
             const done = await capability.commandHandler(deviceId, value);
 
             // Setting handlers save the value and give no answer; false means nothing was sent
@@ -848,16 +868,17 @@ class MqttBridge extends EventEmitter {
         } catch (error) {
             logger.error('Error publishing discovery:', error);
             this.stats.errors++;
+            return false;
         }
     }
 
     /**
-     * Force republish discovery for a device (clears cache first)
+     * Force republish discovery for a device (clears cache first). Answers false when it failed.
      */
     async republishDiscovery(device) {
         this.discoveryPublished.delete(device.id);
         this.discoveryFingerprints.delete(device.id);
-        await this.publishDiscovery(device);
+        return this.publishDiscovery(device);
     }
 
     /**
@@ -877,6 +898,32 @@ class MqttBridge extends EventEmitter {
                 );
             })
         );
+    }
+
+    /**
+     * Clear the retained messages of a deleted device
+     */
+    _clearRetained(deviceId) {
+        const base = `${this.config?.topicPrefix || 'posterrama'}/device/${deviceId}`;
+        for (const topic of ['state', 'availability', 'camera', 'camera/state']) {
+            this.publish(`${base}/${topic}`, '', { qos: 1, retain: true }).catch(error =>
+                logger.debug('Failed to clear retained topic', { topic, error: error.message })
+            );
+        }
+    }
+
+    /**
+     * Remove the devices that were deleted while the broker was away or MQTT was off
+     */
+    async _removeGone() {
+        for (const deviceId of this.gone.list()) {
+            // It can be back, from a backup
+            if (!(await deviceStore.getById(deviceId))) {
+                await this._withdrawEntities(deviceId);
+                this._clearRetained(deviceId);
+            }
+            this.gone.remove(deviceId);
+        }
     }
 
     /**
@@ -933,7 +980,7 @@ class MqttBridge extends EventEmitter {
      * Sends empty payload with retain flag to remove all entities
      */
     async unpublishDiscovery(device) {
-        if (!this.client || !this.connected) return;
+        if (!this.client || !this.connected) return this.gone.add(device.id);
 
         // Also when discovery is off: the entities may be from the time that it was on
         try {
@@ -952,6 +999,8 @@ class MqttBridge extends EventEmitter {
                 name: device.name,
             });
         } catch (error) {
+            // The connection was lost halfway: again at the next one
+            this.gone.add(device.id);
             logger.error('Error unpublishing discovery:', error);
             this.stats.errors++;
         }
@@ -1032,7 +1081,8 @@ class MqttBridge extends EventEmitter {
 
             case 'select': {
                 const options = this._getSelectOptions(device, capability);
-                const fallbackOpt = options.length ? options[0] : '';
+                // A text such as Mark's Cinema would end the quotes around it
+                const fallbackOpt = String(options[0] ?? '').replace(/[\\']/g, '\\$&');
                 return {
                     ...baseConfig,
                     state_topic: stateTopic,
@@ -1219,15 +1269,7 @@ class MqttBridge extends EventEmitter {
         // Remove all Home Assistant discovery configs for this device
         await this.unpublishDiscovery(device);
 
-        // Clear the retained messages of the device
-        if (this.connected) {
-            const base = `${this.config?.topicPrefix || 'posterrama'}/device/${device.id}`;
-            for (const topic of ['state', 'availability', 'camera', 'camera/state']) {
-                this.publish(`${base}/${topic}`, '', { qos: 1, retain: true }).catch(error =>
-                    logger.debug('Failed to clear retained topic', { topic, error: error.message })
-                );
-            }
-        }
+        if (this.connected) this._clearRetained(device.id);
 
         // Clean up tracking
         this.deviceStates.delete(device.id);
