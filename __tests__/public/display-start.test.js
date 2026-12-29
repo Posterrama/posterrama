@@ -66,12 +66,14 @@ function open(mode) {
     });
     win.fetch = jest.fn(async address => {
         if (server === 'down') throw new TypeError('Failed to fetch');
-        const pathname = new URL(address, url).pathname;
+        const { pathname, searchParams } = new URL(address, url);
         const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
         if (pathname === '/get-config') return answer({ type: 'movies' });
         if (pathname !== '/get-media') return answer({});
         if (server === 'building') return answer({ status: 'building' }, 202);
         if (server === 'failed') return answer({ status: 'failed' }, 503);
+        // The server gives moving posters only to Cinema
+        if (server === 'moving') return answer(searchParams.get('mode') === 'cinema' ? movies : []);
         return answer(server === 'empty' ? [] : movies);
     });
     started = null;
@@ -133,6 +135,14 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s', mode => {
     });
 });
 
+test('cinema starts with only moving posters in the library', async () => {
+    server = 'moving';
+    open('cinema');
+    await wait(2000);
+    expect(left).toEqual([]);
+    expect(started).toBeGreaterThan(0);
+});
+
 test('the screensaver waits for its own scripts when the server is quicker', async () => {
     server = 'up';
     const start = START.screensaver;
@@ -175,7 +185,7 @@ describe('the page without media', () => {
         win.setTimeout = (...args) => global.setTimeout(...args);
         win.fetch = async url => {
             if (server === 'down') throw new TypeError('Failed to fetch');
-            const [body, status] = url.startsWith('/get-config') ? [config, 200] : media();
+            const [body, status] = url.startsWith('/get-config') ? [config, 200] : media(url);
             return new Response(JSON.stringify(body), { status });
         };
         win.eval(read('no-media.js'));
@@ -204,5 +214,16 @@ describe('the page without media', () => {
         server = 'up';
         await wait(16000);
         expect(left).toHaveLength(1);
+    });
+
+    test('sees moving posters, but only for cinema', async () => {
+        server = 'up';
+        const onlyMoving = url => [url.includes('mode=cinema') ? movies : [], 200];
+        const wallartMode = { musicMode: { enabled: true } };
+        for (const cinemaMode of [false, true]) {
+            await show({ ...plex, cinemaMode, wallartMode }, onlyMoving);
+            await wait(1000);
+            expect(left).toHaveLength(cinemaMode ? 1 : 0);
+        }
     });
 });
