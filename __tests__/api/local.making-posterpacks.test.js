@@ -149,6 +149,8 @@ test('Stop ends a running job, and keeps what is ready', async () => {
     expect(job.results.totalGenerated).toBe(1);
     const folder = path.join(root, 'complete', 'plex-export');
     expect((await fs.readdir(folder)).filter(name => name.endsWith('.zip'))).toHaveLength(1);
+    // The job has ended a moment before the library is read again
+    while (!refreshes) await new Promise(done => setTimeout(done, 5));
     expect(refreshes).toBe(1);
     expect((await cancel(id)).status).toBe(400);
 });

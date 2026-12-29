@@ -361,7 +361,7 @@ test('the online catalogue is gone: its routes are not there and nothing is aske
     const titles = await (await visit('/get-media')).json();
     expect(titles.length).toBeGreaterThan(0);
     expect(new Set(titles.map(one => one.source))).not.toContain('tmdb');
-    expect(internet.asked.filter(one => !one.startsWith('api.github.com'))).toEqual([]);
+    expect(internet.asked.filter(one => !one.startsWith('api.github.com/'))).toEqual([]);
 });
 
 describe('new versions', () => {

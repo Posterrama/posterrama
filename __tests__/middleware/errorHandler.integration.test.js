@@ -51,7 +51,7 @@ describe('Error Handler Middleware', () => {
         app.get('/broken', (req, res, next) =>
             next(Object.assign(new Error('Wrong'), { status: 400 }))
         );
-        app.use(notFoundHandler);
+        app.use(requestLimiter, notFoundHandler);
         app.use(errorHandler);
 
         const missing = await request(app).get('/api/nope').expect(404);

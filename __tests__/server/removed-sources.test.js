@@ -100,5 +100,5 @@ test('so can a profile with such a code', async () => {
 
 test('reading the library asks nothing from the internet', async () => {
     expect((await save('/api/admin/refresh-media')).body).toMatchObject({ success: true });
-    expect(internet.asked.filter(one => !one.startsWith('api.github.com'))).toEqual([]);
+    expect(internet.asked.filter(one => !one.startsWith('api.github.com/'))).toEqual([]);
 });
