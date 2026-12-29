@@ -412,7 +412,9 @@ export async function show(root, app, path) {
                 let answer;
                 let problem;
                 try {
-                    answer = await get(`/api/admin/update-check${again ? '?again=1' : ''}`);
+                    answer = await get(
+                        again ? '/api/admin/update-check?again=1' : '/api/admin/update-check'
+                    );
                     problem = answer.error;
                 } catch (error) {
                     problem = error.message;
