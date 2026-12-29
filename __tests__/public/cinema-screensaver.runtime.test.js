@@ -119,6 +119,19 @@ describe('cinema', () => {
         qr = { status: 404 };
     });
 
+    test('the pause sign goes when its setting is turned off, and comes back', async () => {
+        const config = await startCinema();
+        win.__posterramaPlayback.pause();
+        const isShown = () =>
+            win.document.querySelector('.cinema-pause-indicator').classList.contains('visible');
+        expect(isShown()).toBe(true);
+        for (const enabled of [false, true]) {
+            config.pauseIndicator = { enabled };
+            update(config);
+            expect(isShown()).toBe(enabled);
+        }
+    });
+
     test('shows a poster and escapes configured text', async () => {
         await startCinema();
         expect(poster()).toContain('/image?server=Plex');
@@ -628,6 +641,27 @@ describe('a title that is on its way', () => {
 });
 
 describe('screensaver', () => {
+    test('the pause sign goes when its setting is turned off, and comes back', async () => {
+        createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {});
+        win.appConfig = { transitionIntervalSeconds: 10 };
+        win.mediaQueue = movies(5);
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(1000);
+        win.__posterramaPlayback.pause();
+        const seen = () =>
+            [...win.document.querySelectorAll('.screensaver-pause-indicator')].map(
+                sign => sign.style.visibility
+            );
+        expect(seen()).toEqual(['visible']);
+        win.appConfig.pauseIndicator = { enabled: false };
+        update(win.appConfig);
+        expect(seen()).toEqual(['hidden']);
+        win.appConfig.pauseIndicator = { enabled: true };
+        update(win.appConfig);
+        expect(seen()).toEqual(['visible']);
+    });
+
     test('a media refresh keeps the current item and an unchanged config does nothing', async () => {
         const config = { transitionIntervalSeconds: 10, transitionEffect: 'fade' };
         createPage(

@@ -4093,7 +4093,7 @@
     function showPauseIndicator() {
         // Check if pause indicator is enabled in config (default: true)
         const cfg = window.appConfig || window.__serverConfig;
-        if (cfg?.pauseIndicator?.enabled === false) return;
+        if (cfg?.pauseIndicator?.enabled === false) return hidePauseIndicator();
         if (!pauseIndicatorEl) createPauseIndicator();
         pauseIndicatorEl.classList.add('visible');
     }
@@ -4103,6 +4103,11 @@
             pauseIndicatorEl.classList.remove('visible');
         }
     }
+
+    // The setting can change while the screen is paused
+    window.addEventListener('settingsUpdated', () => {
+        if (window.__posterramaPaused) showPauseIndicator();
+    });
 
     // ===== Intermission =====
     let intermissionScript = null;

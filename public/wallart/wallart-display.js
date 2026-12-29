@@ -279,7 +279,7 @@
             const showPauseIndicator = () => {
                 // Check if pause indicator is enabled in config (default: true)
                 const cfg = window.appConfig || window.__serverConfig;
-                if (cfg?.pauseIndicator?.enabled === false) return;
+                if (cfg?.pauseIndicator?.enabled === false) return hidePauseIndicator();
                 if (!pauseIndicatorEl) createPauseIndicator();
                 pauseIndicatorEl.style.opacity = '1';
                 pauseIndicatorEl.style.visibility = 'visible';
@@ -293,6 +293,11 @@
                     pauseIndicatorEl.style.transform = 'translate(-50%, -50%) scale(0.8)';
                 }
             };
+
+            // The setting can change while the screen is paused
+            window.addEventListener('settingsUpdated', () => {
+                if (_state.paused) showPauseIndicator();
+            });
 
             // Minimal playback hooks so device-mgmt commands log and act
             try {

@@ -101,6 +101,21 @@ describe('wallart start', () => {
         expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
     });
 
+    test('the pause sign goes when its setting is turned off, and comes back', () => {
+        createPage();
+        start();
+        win.__posterramaPlayback.pause();
+        const seen = () => win.document.querySelector('.wallart-pause-indicator').style.visibility;
+        expect(seen()).toBe('visible');
+        for (const enabled of [false, true]) {
+            win.appConfig.pauseIndicator = { enabled };
+            win.dispatchEvent(
+                new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+            );
+            expect(seen()).toBe(enabled ? 'visible' : 'hidden');
+        }
+    });
+
     test('a media refresh keeps the posters on screen', () => {
         createPage();
         start();
