@@ -218,7 +218,9 @@ export async function show(root, app, path) {
             app,
             sub: next[1],
             // A server shows other choices after saving; your files stay as you were looking at them
-            changed: ['local', BETWEEN.id].includes(id) ? read : refresh,
+            // What was changed while saving would be lost by drawing the page again.
+            changed: () =>
+                ['local', BETWEEN.id].includes(id) || form?.ahead?.() ? read() : refresh(),
             counted: recount,
         };
         const made = await PAGES[id](box, options);

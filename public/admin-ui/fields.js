@@ -3,6 +3,9 @@
 // A field: { key, label, type, help, options, min, max, step, unit, show, when, empty, read, write }
 //   key    path in the settings, such as 'wallartMode.density'
 //   when   (value getter) => boolean: whether it matters with the current settings
+//   helpWhen (value getter) => boolean: whether the help has something to say then
+//   offers (option, value getter) => boolean: whether a choice can be made with those settings
+//   brief  (value shown) => what a summary says about it; empty: nothing
 //   read/write  translate between what is stored and what is shown
 import {
     h,
@@ -160,8 +163,14 @@ export function multi(options, value, onChange, { label, empty, gone } = {}) {
     };
     const node = h('div', { style: { display: 'grid', gap: '10px' } }, search, chips);
     node.set = next => {
-        chosen = new Set(next || []);
+        const now = next || [];
+        // As it is already: the chips keep their place, and the keyboard its chip
+        if (now.length === chosen.size && now.every(id => chosen.has(id))) return;
+        const at = [...chips.children].indexOf(document.activeElement);
+        const name = chips.children[at]?.textContent;
+        chosen = new Set(now);
         draw();
+        if (at >= 0) [...chips.children].find(one => one.textContent === name)?.focus();
     };
     draw();
     return node;
@@ -212,6 +221,8 @@ function order(field, value, onChange, ctx) {
         }
     };
     list.set = next => {
+        // The controls in the lines stay as they are, or typing in one would stop after a letter
+        if (JSON.stringify(next) === JSON.stringify(items)) return;
         items = [...next];
         draw();
     };
@@ -319,6 +330,8 @@ export function fields(list, outer) {
         },
     };
     const node = h('div', { class: 'fields' });
+    const numbers = list.filter(field => field?.type === 'number');
+    const units = numbers.length > 1 && numbers.some(field => field.unit);
     for (const field of list.filter(Boolean)) {
         if (field.type === 'note') {
             const line = h('p', { class: 'soft small', style: { padding: '12px 0' } }, field.text);
@@ -342,8 +355,11 @@ export function fields(list, outer) {
             );
         const inline =
             ['switch', 'number'].includes(field.type) || (field.type === 'select' && !field.tall);
+        // Numbers below each other get the same room for it, so that they stay in line
         const suffix =
-            field.type === 'number' && field.unit && h('span', { class: 'soft small' }, field.unit);
+            field.type === 'number' &&
+            (field.unit || units) &&
+            h('span', { class: `${units ? 'unit ' : ''}soft small` }, field.unit);
         const line = inline
             ? h(
                   'div',
@@ -361,17 +377,20 @@ export function fields(list, outer) {
                   help
               );
         line.dataset.key = field.key || '';
-        parts.push({ field, line, input, output, error, target });
+        parts.push({ field, line, input, output, help, error, target });
         node.append(line);
     }
     node.refresh = () => {
-        for (const { field, line, input, output } of parts) {
+        for (const { field, line, input, output, help } of parts) {
             line.hidden = !!field.when && !field.when(ctx.value);
+            if (help && field.helpWhen) help.hidden = !field.helpWhen(ctx.value);
             if (!input) continue;
             const value = ctx.get(field);
             input.set?.(value);
             if (output) output.textContent = amount(field, value);
             if ('disabled' in input && field.off) input.disabled = !!field.off(ctx.value);
+            if (field.offers)
+                for (const one of input.children) one.hidden = !field.offers(one.value, ctx.value);
         }
         // The first visible line has no rule above it
         const shown = parts.filter(part => !part.line.hidden);

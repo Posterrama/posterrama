@@ -3497,7 +3497,8 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 }
 
 /* Animation Classes */
-.anim-pulse {
+/* On the text itself, so that the bar around it can still slide or zoom in */
+.anim-pulse > .cinema-header-text {
     animation: textPulse 2s ease-in-out infinite !important;
 }
 
@@ -4160,7 +4161,7 @@ body.cinema-tint-active::after {
     .cinema-header::after,
     .text-effect-fire,
     .text-effect-gradient-rainbow,
-    .anim-pulse,
+    .anim-pulse > .cinema-header-text,
     .anim-glow,
     .anim-flicker,
     .anim-slide,

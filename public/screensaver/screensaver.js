@@ -721,12 +721,24 @@
                                 }
                             },
                             // One particular film, for the preview in the admin
-                            show: id => {
+                            show: film => {
+                                const name = item => item?.key ?? item?.id ?? item?.posterUrl;
+                                if (!name(film)) return;
                                 const items = window.mediaQueue || [];
-                                const at = (_state.order || []).findIndex(
-                                    index => items[index]?.id === id
+                                const order =
+                                    _state.order?.length === items.length
+                                        ? [..._state.order]
+                                        : items.map((_, i) => i);
+                                let at = order.findIndex(
+                                    index => name(items[index]) === name(film)
                                 );
-                                if (at < 0) return;
+                                // Only some titles of a large library are here
+                                if (at < 0) {
+                                    window.mediaQueue = [...items, film];
+                                    at = _state.idx + 1;
+                                    order.splice(at, 0, items.length);
+                                }
+                                _state.order = order;
                                 setPaused(false);
                                 _state.idx = at;
                                 api.showNextBackground({ keepIndex: true, forceNext: true });

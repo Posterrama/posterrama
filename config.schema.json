@@ -1401,7 +1401,7 @@
                         "showStudioLogo": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Display studio/production company logo"
+                            "description": "Display the name of the studio"
                         },
                         "layout": {
                             "type": "string",

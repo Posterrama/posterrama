@@ -63,6 +63,10 @@ function createPage(mode, html, responses) {
     return win;
 }
 
+/** Titles as Plex gives them, with a key and no id; the last one is not among those on this page */
+const keyed = movies(6).map(({ id: _, ...item }) => item);
+const elsewhere = keyed.at(-1);
+
 const update = patch =>
     win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail: { settings: patch } }));
 
@@ -268,6 +272,20 @@ describe('cinema', () => {
             await jest.advanceTimersByTimeAsync(2000);
             expect(poster()).not.toBe(before);
             expect(poster()).not.toContain('quality=30');
+        });
+
+        test('the admin can show any film in its preview', async () => {
+            media = { body: keyed.slice(0, 5) };
+            await startCinema();
+            for (const film of [keyed[3], keyed[1], elsewhere, keyed[4]]) {
+                win.__posterramaPlayback.show(film);
+                await jest.advanceTimersByTimeAsync(3000);
+                expect(poster()).toContain(film.posterUrl.split('path=')[1]);
+            }
+            const last = poster();
+            win.__posterramaPlayback.show(undefined);
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(poster()).toBe(last);
         });
 
         test('posters that cannot be loaded are skipped', async () => {
@@ -827,6 +845,20 @@ describe('screensaver', () => {
             win.__posterramaPlayback.pin();
             win.__posterramaPlayback.next();
             expect(win.__posterramaPinned).toBe(false);
+        });
+
+        test('the admin can show any film in its preview', async () => {
+            await startScreen({ transitionIntervalSeconds: 600 }, keyed.slice(0, 5));
+            const title = () => win.__posterramaCurrentMedia.title;
+            for (const film of [keyed[3], keyed[1], elsewhere, keyed[4]]) {
+                win.__posterramaPlayback.show(film);
+                await jest.advanceTimersByTimeAsync(3000);
+                expect(title()).toBe(film.title);
+            }
+            expect(win.mediaQueue).toHaveLength(6);
+            win.__posterramaPlayback.show(undefined);
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(title()).toBe(keyed[4].title);
         });
 
         test('synced screens show the same items, whatever the order of their list', async () => {

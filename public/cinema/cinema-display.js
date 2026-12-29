@@ -451,7 +451,7 @@
      * 2. 4K Ultra HD (if media is 4K)
      * 3. Certified Fresh (if RT score > 90%)
      * 4. Coming Soon (if unreleased)
-     * 5. New Arrival (if added < 7 days ago)
+     * 5. New Arrival (if added < 14 days ago)
      * 6. Late Night (23:00-06:00)
      * 7. Weekend (Saturday/Sunday daytime)
      * 8. Default
@@ -4187,9 +4187,12 @@
     // ===== Playback Control API =====
     window.__posterramaPlayback = {
         // One particular film, for the preview in the admin
-        show: id => {
-            const at = mediaQueue.findIndex(item => item.id === id);
-            if (at < 0) return;
+        show: film => {
+            const name = item => item?.key ?? item?.id ?? item?.posterUrl;
+            if (!name(film)) return;
+            let at = mediaQueue.findIndex(item => name(item) === name(film));
+            // Only some titles of a large library are here
+            if (at < 0) mediaQueue.splice((at = currentMediaIndex + 1), 0, film);
             isFirstPoster = false;
             currentMediaIndex = at;
             updateCinemaDisplay(mediaQueue[at]);
