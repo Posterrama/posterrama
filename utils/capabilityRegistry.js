@@ -2499,6 +2499,36 @@ class CapabilityRegistry {
             icon: 'mdi:format-quote-close',
             stateGetter: device => device.currentState?.tagline || null,
         });
+
+        // The main facts in one line, for on a dashboard
+        this.register('media.details', {
+            name: 'Details',
+            category: 'sensor',
+            entityType: 'sensor',
+            icon: 'mdi:information-outline',
+            stateGetter: device => {
+                const { rating, year, genres } = device.currentState || {};
+                const score = parseFloat(rating);
+                const minutes = this.get('media.runtime').stateGetter(device);
+                const facts = [
+                    // Some libraries count to 100
+                    score > 0 && `★ ${(score > 10 ? score / 10 : score).toFixed(1)}`,
+                    year,
+                    minutes && `${minutes} min`,
+                    Array.isArray(genres) && genres.slice(0, 2).join(', '),
+                ];
+                return facts.filter(Boolean).join(' · ') || null;
+            },
+        });
+
+        // Whether the posters stand still, so that a button can show what it will do
+        this.register('media.playback', {
+            name: 'Playback',
+            category: 'sensor',
+            entityType: 'sensor',
+            icon: 'mdi:play-pause',
+            stateGetter: device => (device.currentState?.paused ? 'paused' : 'playing'),
+        });
     }
 
     /**

@@ -1216,29 +1216,53 @@ async function putBack(backup, done) {
 
 /* ---- Home Assistant ---- */
 
+const ALL = 'all';
+
 async function makeDashboard() {
     const screens = await get('/api/devices');
     if (!screens.length) return warn('There are no screens yet to make a dashboard for');
     let yaml = '';
     const text = h('pre', { class: 'mono pre' });
-    let chosen = screens[0].id;
+    let chosen = screens.length > 1 ? ALL : screens[0].id;
+    let style = 'posters';
     const make = async () => {
-        const answer = await post('/api/admin/mqtt/generate-dashboard', { deviceIds: [chosen] });
+        const answer = await post('/api/admin/mqtt/generate-dashboard', {
+            deviceIds: chosen === ALL ? screens.map(one => one.id) : [chosen],
+            style,
+        });
         if (answer?.success === false) throw new Error(answer.message);
         yaml = answer.yaml;
         text.textContent = yaml;
     };
     await make();
+    const again = async box => {
+        box.disabled = true;
+        await busy(box, make);
+        box.disabled = false;
+    };
     const screen = select(
-        screens.map(one => [one.id, one.name || 'Without a name']),
+        [
+            ...(screens.length > 1 ? [[ALL, 'All screens']] : []),
+            ...screens.map(one => [one.id, one.name || 'Without a name']),
+        ],
         chosen,
-        async id => {
+        id => {
             chosen = id;
-            screen.disabled = true;
-            await busy(screen, make);
-            screen.disabled = false;
+            return again(screen);
         },
         { 'aria-label': 'Screen' }
+    );
+    const look = select(
+        [
+            ['posters', 'Posters with a cinema ticket'],
+            ['controls', 'A plain list with every control'],
+        ],
+        style,
+        one => {
+            style = one;
+            return again(look);
+        },
+        { 'aria-label': 'What it looks like' }
     );
     await dialog({
         title: 'Dashboard for Home Assistant',
@@ -1250,6 +1274,7 @@ async function makeDashboard() {
                 'In Home Assistant: open your dashboard, choose Edit, add a section, choose “Edit in YAML” and paste this.'
             ),
             field('Screen', screen),
+            field('What it looks like', look),
             text,
         ],
         foot: close => [

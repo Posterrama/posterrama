@@ -5375,17 +5375,11 @@
                                         },
                                         "description": "Array of device IDs to include"
                                     },
-                                    "includeSystemOverview": {
-                                        "type": "boolean",
-                                        "default": true
-                                    },
-                                    "includeQuickActions": {
-                                        "type": "boolean",
-                                        "default": true
-                                    },
-                                    "includeMobileView": {
-                                        "type": "boolean",
-                                        "default": false
+                                    "style": {
+                                        "type": "string",
+                                        "enum": ["posters", "controls"],
+                                        "default": "posters",
+                                        "description": "Posters with a cinema ticket, or a plain list with every control"
                                     }
                                 }
                             }

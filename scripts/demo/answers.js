@@ -7,6 +7,7 @@ const live = require('./live');
 const library = require('./library');
 const deepMerge = require('../../utils/deep-merge');
 const { scheduleAt, nextOn, clockText } = require('../../public/display-schedule');
+const { postersYaml } = require('../../utils/ha-posters');
 const { START } = require('./data');
 
 const VERSION = '{{APP_VERSION}}';
@@ -692,23 +693,6 @@ const ORDERS = {
     smallest: (a, b) => a.size - b.size,
 };
 
-const dashboard = ids => {
-    const cards = ids.map(id => {
-        const { name } = known(id);
-        const entity = `posterrama_${id.replace(/-/g, '_')}`;
-        return [
-            '- type: entities',
-            `  title: ${name}`,
-            '  entities:',
-            `    - switch.${entity}_power`,
-            `    - select.${entity}_mode`,
-            `    - button.${entity}_next`,
-            `    - button.${entity}_previous`,
-        ].join('\n');
-    });
-    return `type: grid\ncards:\n${cards.join('\n').replace(/^/gm, '  ')}\n`;
-};
-
 Object.assign(routes, {
     'GET /health': () => ({
         status: 'ok',
@@ -847,7 +831,7 @@ Object.assign(routes, {
     'POST /api/admin/mqtt/test-connection': () => done('The broker answers'),
     'POST /api/admin/mqtt/generate-dashboard': ({ body }) => ({
         success: true,
-        yaml: dashboard(body.deviceIds || []),
+        yaml: postersYaml((body.deviceIds || []).map(known)),
     }),
 
     'GET /api/admin/api-key/status': () => ({ hasKey: state.hasKey }),

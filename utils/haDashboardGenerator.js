@@ -6,6 +6,7 @@
  */
 
 const logger = require('./logger');
+const { postersYaml } = require('./ha-posters');
 
 class HADashboardGenerator {
     constructor() {
@@ -15,47 +16,31 @@ class HADashboardGenerator {
     /**
      * Generate dashboard YAML for selected devices
      * @param {Array} devices - Array of device objects to include
-     * @param {Array} [_deviceIds] - Device IDs to include (unused)
+     * @param {{style?: string}} [options] - style "controls": a plain list with every control;
+     *     otherwise posters with a cinema ticket
      * @returns {string} YAML configuration
      */
-    generateDashboard(devices = [], _deviceIds = []) {
+    generateDashboard(devices = [], { style } = {}) {
         logger.info('🏠 Generating Home Assistant section', {
             deviceCount: devices.length,
+            style: style === 'controls' ? style : 'posters',
         });
 
-        const lines = [];
+        const lines = [
+            '# Posterrama for Home Assistant',
+            '# Open your dashboard, choose Edit, add a section, edit it, choose "Edit in YAML"',
+            '# in its menu and replace everything there with this.',
+        ];
+        if (style !== 'controls') return [...lines, postersYaml(devices)].join('\n');
 
-        // Header comments
-        lines.push('# Posterrama Section for Home Assistant');
-        lines.push(`# Generated: ${new Date().toISOString()}`);
-        lines.push(`# Devices: ${devices.length}`);
-        lines.push('#');
-        lines.push('# Installation Instructions:');
-        lines.push('# 1. Open your dashboard in Home Assistant');
-        lines.push('# 2. Click "Edit Dashboard" (pencil icon)');
-        lines.push('# 3. Click "+ Add Section" at the bottom');
-        lines.push('# 4. Click the pencil icon on the new section to edit it');
-        lines.push('# 5. Click the three dots (⋮) in top right → "Edit in YAML"');
-        lines.push('# 6. Replace ALL content with the YAML below');
-        lines.push('# 7. Click "Save"');
-        lines.push('');
-
-        // Section structure with grid layout
-        lines.push('type: grid');
-        lines.push('cards:');
-
-        // Heading
-        lines.push('  - type: heading');
-        lines.push('    heading: Posterrama');
-        lines.push('    heading_style: title');
-
-        // Device cards
-        if (devices.length > 0) {
-            devices.forEach(device => {
-                lines.push(this._generateDeviceCard(device));
-            });
-        }
-
+        lines.push(
+            'type: grid',
+            'cards:',
+            '  - type: heading',
+            '    heading: Posterrama',
+            '    heading_style: title',
+            ...devices.map(device => this._generateDeviceCard(device))
+        );
         return lines.join('\n');
     }
 

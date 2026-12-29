@@ -101,13 +101,42 @@ describe('CapabilityRegistry - Real Control Capabilities', () => {
                         `${cap.entityType}.${cap.id.replace(/\./g, '_')}_ab12cd34`.toLowerCase()
                     );
                 const dashboard = require('../../utils/haDashboardGenerator');
-                const used = dashboard
-                    .generateDashboard([device])
-                    .match(/\b[a-z]+\.[a-z_]+_ab12cd34\b/g);
-                expect(used).toContain('button.playback_next_ab12cd34');
-                expect(used.filter(one => !exists.includes(one))).toEqual([]);
+                for (const style of ['posters', 'controls']) {
+                    const used = dashboard
+                        .generateDashboard([device], { style })
+                        .match(/\b[a-z]+\.[a-z_]+_ab12cd34\b/g);
+                    expect(used).toContain('button.playback_next_ab12cd34');
+                    expect(used.filter(one => !exists.includes(one))).toEqual([]);
+                }
             }
         );
+    });
+
+    describe('the line with the main facts, and whether it is paused', () => {
+        const value = (id, currentState) =>
+            capabilityRegistry.get(id).stateGetter({ currentState });
+
+        test.each([
+            [
+                { rating: 8.06, year: 2031, runtime: 8880000, genres: ['Drama', 'Mystery', 'War'] },
+                '★ 8.1 · 2031 · 148 min · Drama, Mystery',
+            ],
+            [{ rating: 74, year: 2024, runtime: 102, genres: [] }, '★ 7.4 · 2024 · 102 min'],
+            [{ rating: 0, year: 1999 }, '1999'],
+            [{}, null],
+            [undefined, null],
+        ])('%j', (state, line) => {
+            expect(value('media.details', state)).toBe(line);
+        });
+
+        test('playback', () => {
+            const seen = [{ paused: true }, { paused: false }, undefined];
+            expect(seen.map(one => value('media.playback', one))).toEqual([
+                'paused',
+                'playing',
+                'playing',
+            ]);
+        });
     });
 
     describe('power controls', () => {

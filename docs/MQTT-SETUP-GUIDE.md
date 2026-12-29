@@ -26,8 +26,18 @@ For the Mosquitto add-on, any Home Assistant user works; one of its own, such as
 4. In Home Assistant, every screen now appears under Settings → Devices & services → MQTT → Devices, with
    "Posterrama" as manufacturer.
 
-A ready-made dashboard: **Make a dashboard** on the same page gives you the YAML for a screen, with the right
-entity names, to paste into Home Assistant.
+## A dashboard with your posters
+
+**Make a dashboard** on the same page gives you, for every screen, its poster from edge to edge with a cinema
+ticket below it: the title, and buttons to go back, pause, go on, choose what the screen shows and switch it on
+or off. It only uses cards that Home Assistant has itself.
+
+In Home Assistant, open your dashboard and choose **Edit**, add a section, edit it, choose **Edit in YAML** in
+its menu and replace everything there. The names of your screens are drawn on the tickets, so make the dashboard again
+after you rename or add one. Did you just update Posterrama? Then press **Send again** first, because the
+dashboard uses two new entities.
+
+Rather have every control in a plain list? Choose that under **What it looks like**.
 
 ## What your entities are called
 
@@ -51,17 +61,17 @@ Add the code of your screen to each name.
 
 ### Always
 
-| Entity                                                                                                                                                                                                  | What it does                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `select.mode_select`                                                                                                                                                                                    | `screensaver`, `wallart` or `cinema`                                                                |
-| `switch.power_toggle`                                                                                                                                                                                   | On or off, also by its on and off times                                                             |
-| `button.power_off`, `button.power_on`                                                                                                                                                                   | The same as buttons; "on" exists while it is off                                                    |
-| `button.mgmt_reload`                                                                                                                                                                                    | Load the page on the screen again                                                                   |
-| `button.mgmt_reset`                                                                                                                                                                                     | Reset the screen                                                                                    |
-| `switch.filmnight_toggle`                                                                                                                                                                               | Film night, for all screens that take part. Only on the screens that are chosen for it in the admin |
-| `camera.camera_preview`                                                                                                                                                                                 | The poster that is on now                                                                           |
-| `sensor.media_title`, `sensor.media_year`, `sensor.media_rating`, `sensor.media_runtime`, `sensor.media_genres`, `sensor.media_contentrating`, `sensor.media_tagline`                                   | About the title that is on now                                                                      |
-| `sensor.device_status`, `sensor.device_wsstatus`, `sensor.device_mode`, `sensor.device_id`, `sensor.device_location`, `sensor.device_resolution`, `sensor.device_clienttype`, `sensor.device_useragent` | About the screen                                                                                    |
+| Entity                                                                                                                                                                                                                                                                      | What it does                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `select.mode_select`                                                                                                                                                                                                                                                        | `screensaver`, `wallart` or `cinema`                                                                |
+| `switch.power_toggle`                                                                                                                                                                                                                                                       | On or off, also by its on and off times                                                             |
+| `button.power_off`, `button.power_on`                                                                                                                                                                                                                                       | The same as buttons; "on" exists while it is off                                                    |
+| `button.mgmt_reload`                                                                                                                                                                                                                                                        | Load the page on the screen again                                                                   |
+| `button.mgmt_reset`                                                                                                                                                                                                                                                         | Reset the screen                                                                                    |
+| `switch.filmnight_toggle`                                                                                                                                                                                                                                                   | Film night, for all screens that take part. Only on the screens that are chosen for it in the admin |
+| `camera.camera_preview`                                                                                                                                                                                                                                                     | The poster that is on now                                                                           |
+| `sensor.media_title`, `sensor.media_year`, `sensor.media_rating`, `sensor.media_runtime`, `sensor.media_genres`, `sensor.media_contentrating`, `sensor.media_tagline`, `sensor.media_details` (the main facts in one line), `sensor.media_playback` (`playing` or `paused`) | About the title that is on now                                                                      |
+| `sensor.device_status`, `sensor.device_wsstatus`, `sensor.device_mode`, `sensor.device_id`, `sensor.device_location`, `sensor.device_resolution`, `sensor.device_clienttype`, `sensor.device_useragent`                                                                     | About the screen                                                                                    |
 
 ### Screensaver
 

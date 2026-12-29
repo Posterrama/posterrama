@@ -45,15 +45,11 @@ module.exports = function createAdminMqttRouter({
      *                 items:
      *                   type: string
      *                 description: Array of device IDs to include
-     *               includeSystemOverview:
-     *                 type: boolean
-     *                 default: true
-     *               includeQuickActions:
-     *                 type: boolean
-     *                 default: true
-     *               includeMobileView:
-     *                 type: boolean
-     *                 default: false
+     *               style:
+     *                 type: string
+     *                 enum: [posters, controls]
+     *                 default: posters
+     *                 description: Posters with a cinema ticket, or a plain list with every control
      *     responses:
      *       200:
      *         description: Dashboard YAML generated successfully

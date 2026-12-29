@@ -19,6 +19,7 @@ on:
             - 'routes/film-night.js'
             - 'utils/cinema-transition-compat.js'
             - 'utils/deep-merge.js'
+            - 'utils/ha-posters.js'
             - 'utils/display-schedule.js'
     workflow_dispatch:
 
