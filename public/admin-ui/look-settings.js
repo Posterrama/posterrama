@@ -1382,6 +1382,8 @@ export const TOPICS = {
                     label: 'Show a QR code',
                     type: 'switch',
                     def: false,
+                    needs: 'tmdb',
+                    needsWhen: opensTrailer,
                 },
                 {
                     key: 'cinema.promotional.qrCode.urlType',
@@ -1395,6 +1397,8 @@ export const TOPICS = {
                     ],
                     def: 'trailer',
                     when: v => v('cinema.promotional.qrCode.enabled'),
+                    needs: 'tmdb',
+                    needsWhen: opensTrailer,
                 },
                 {
                     key: 'cinema.promotional.qrCode.url',
@@ -1403,6 +1407,10 @@ export const TOPICS = {
                     placeholder: 'https://',
                     maxlength: 500,
                     def: '',
+                    check: text =>
+                        !text.trim() || /^https?:\/\/[^\s/]+\S*$/i.test(text.trim())
+                            ? ''
+                            : 'Start with http:// or https://',
                     when: v =>
                         v('cinema.promotional.qrCode.enabled') &&
                         v('cinema.promotional.qrCode.urlType') === 'custom',

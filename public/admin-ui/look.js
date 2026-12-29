@@ -544,7 +544,12 @@ export async function show(root, app, path) {
         const topic = topics().find(one => one.id === state.topic);
         const missing = new Set(
             (topic?.fields || [])
-                .filter(field => field.needs && v(field.key) && !has[field.needs]())
+                .filter(
+                    field =>
+                        field.needs &&
+                        (field.needsWhen ? field.needsWhen(v) : v(field.key)) &&
+                        !has[field.needs]()
+                )
                 .map(field => field.needs)
         );
         fill(
