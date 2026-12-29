@@ -233,6 +233,14 @@ body[data-orientation='portrait-flipped'] #poster {
     padding: 0 0 0.25em 0.05em;
     line-height: 1;
 }
+/* Lower case letters: the line stays clear of the tails of g and y */
+.cinema-header.decoration-underline.font-classic,
+.cinema-header.decoration-underline.font-elegant,
+.cinema-header.decoration-underline.font-modern {
+    height: 1.4em !important;
+    margin-top: calc(var(--poster-top, 3rem) / 2 - 0.7em);
+    padding-bottom: 0.35em;
+}
 .cinema-header.decoration-underline::after {
     content: '';
     position: absolute;
@@ -3089,12 +3097,17 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     -webkit-text-stroke: 0.04em currentColor;
     -webkit-text-fill-color: transparent;
     paint-order: stroke fill;
+    /* A text shadow would show through the letters */
+    text-shadow: none;
+    filter: var(--text-shadow-filter, none);
 }
 
 .cinema-header-text.text-effect-outline-thick {
     -webkit-text-stroke: 0.08em currentColor;
     -webkit-text-fill-color: transparent;
     paint-order: stroke fill;
+    text-shadow: none;
+    filter: var(--text-shadow-filter, none);
 }
 
 .cinema-header-text.text-effect-outline-double {
@@ -3411,7 +3424,6 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 /* Letter Spacing Animation */
 .entrance-letter-spread {
     animation: letterSpread 1s ease-out forwards;
-    letter-spacing: 0;
 }
 
 @keyframes letterSpread {
@@ -3419,8 +3431,8 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
         letter-spacing: -0.5em;
         opacity: 0;
     }
+    /* Ends at the spacing of the letters themselves, which is what the text is made to fit with */
     to {
-        letter-spacing: 0.1em;
         opacity: 1;
     }
 }
@@ -4201,9 +4213,13 @@ html.cinema-tint-active::after {
         filter: none !important;
     }
 
-    .anim-marquee,
+    /* The header stays a flex box, which keeps its text in the middle of the bar */
     .cinema-footer-marquee-content {
         display: block;
+    }
+
+    .anim-marquee,
+    .cinema-footer-marquee-content {
         animation: none !important;
         transform: none !important;
         white-space: normal;
