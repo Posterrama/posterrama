@@ -7,7 +7,7 @@ const vm = require('vm');
 
 const coreSource = fs.readFileSync(path.join(__dirname, '../../public/core.js'), 'utf8');
 
-function loadCore({ device, storage = {}, appConfig } = {}) {
+function loadCore({ device, storage = {}, stored = {}, appConfig } = {}) {
     const events = [];
     const timers = [];
     const win = {
@@ -24,7 +24,11 @@ function loadCore({ device, storage = {}, appConfig } = {}) {
         URL,
         URLSearchParams,
         console,
-        document: { hidden: false, visibilityState: 'visible' },
+        document: { hidden: false, visibilityState: 'visible', querySelector: () => null },
+        sessionStorage: {
+            getItem: key => stored[key] ?? null,
+            setItem: (key, value) => (stored[key] = value),
+        },
         localStorage: { getItem: key => (key in storage ? storage[key] : null) },
         Date: { now: () => clock.now },
         CustomEvent: class {
@@ -40,8 +44,20 @@ function loadCore({ device, storage = {}, appConfig } = {}) {
     };
     vm.createContext(context);
     vm.runInContext(coreSource, context);
-    return { Core: win.PosterramaCore, win, events, timers, clock };
+    return { Core: win.PosterramaCore, win, events, timers, clock, context };
 }
+
+test.each([
+    ['', ['/no-media.html']],
+    ['?preview=1', []],
+])('without media a display leaves, but not the preview: %s', (query, expected) => {
+    const { Core, win } = loadCore();
+    const left = [];
+    win.location = new URL(`https://example.test/wallart${query}`);
+    win.location.replace = url => left.push(url);
+    Core.leaveWithoutMedia();
+    expect(left).toEqual(expected);
+});
 
 describe('config polling', () => {
     const config = { cinemaMode: true, cinema: { a: 1, b: 2 } };

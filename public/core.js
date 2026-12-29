@@ -200,6 +200,14 @@
         return data && Array.isArray(data.results) ? data.results : null;
     };
 
+    /**
+     * Nothing to show any more: on to the page that says so and looks again, as when a display
+     * starts. Not in the preview, where the next change can bring posters.
+     */
+    Core.leaveWithoutMedia = function leaveWithoutMedia() {
+        if (!Core.isPreviewMode()) window.location.replace('/no-media.html');
+    };
+
     // ----- Keep the screen on -----
     // Browsers only offer this on a secure address (https or localhost). They end it when the page
     // is hidden, and may refuse it, for instance to save the battery; then nothing changes.
