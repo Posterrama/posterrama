@@ -14,6 +14,7 @@ on:
             - 'package.json'
             - 'lib/coming-soon.js'
             - 'lib/film-night*.js'
+            - 'lib/players.js'
             - 'routes/config-public.js'
             - 'routes/film-night.js'
             - 'utils/cinema-transition-compat.js'
