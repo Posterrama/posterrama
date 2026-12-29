@@ -17,6 +17,7 @@ jest.mock('../../lib/players', () => ({
 jest.mock('../../utils/wsHub', () => ({
     isConnected: id => id === 'hall',
     sendToDevice: (...args) => mockSent(...args),
+    sendCommand: (...args) => mockSent(...args),
 }));
 const home = { type: 'homeassistant', hostname: 'home.test' };
 let mockNight = null;
@@ -79,4 +80,9 @@ test('reads one device of Home Assistant, and nothing with a strange name', asyn
 test('wakes the layer on the screens that are connected', () => {
     mockApp.poke(['hall', 'stairs']);
     expect(mockSent.mock.calls).toEqual([['hall', { kind: 'front-row' }]]);
+});
+
+test('turns the screens on that are connected', () => {
+    mockApp.wake(['hall', 'stairs']);
+    expect(mockSent.mock.calls).toEqual([['hall', { type: 'power.on', payload: {} }]]);
 });
