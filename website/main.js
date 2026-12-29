@@ -6,6 +6,8 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement;
+// The text of the page only waits for its turn when this runs, see .scripted in style.css
+root.classList.add('scripted');
 
 const glow = color => root.style.setProperty('--glow', color);
 const clock = () =>

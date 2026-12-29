@@ -312,3 +312,78 @@ test('installing shows one way at a time', async () => {
     }
     await page.close();
 });
+
+test('the text is there too when the scripts do not run', async () => {
+    const invisible = page =>
+        page.$$eval('.act .copy', all =>
+            all
+                .filter(one => window.getComputedStyle(one).opacity !== '1')
+                .map(one => one.innerText)
+        );
+    // One of them did not arrive
+    const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request =>
+        request.url().includes('scene.js') ? request.abort() : request.continue()
+    );
+    await page.goto(url, { waitUntil: 'load' });
+    assert.deepStrictEqual(await invisible(page), []);
+    await page.close();
+    // And else it waits for its turn
+    const { page: usual } = await openSite(1280, 720);
+    await usual.waitForFunction(
+        () => window.getComputedStyle(document.querySelector('#modes .copy')).opacity === '0'
+    );
+    await usual.close();
+});
+
+for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [568, 320],
+    [667, 375],
+    [844, 390],
+    [640, 400],
+    [1280, 600],
+    [1280, 720],
+]) {
+    test(`installing can be read in a window of ${width} by ${height}`, async () => {
+        const { page } = await openSite(width, height);
+        await page.evaluate(() =>
+            /** @type {any} */ (document.querySelector('.bar [href="#install"]')).click()
+        );
+        await page.waitForSelector('.finale .copy.lit');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const { heading, bar, sideways, lines } = await page.evaluate(() => ({
+            heading: document.querySelector('.finale h2').getBoundingClientRect().toJSON(),
+            bar: document.querySelector('.bar').getBoundingClientRect().toJSON(),
+            sideways: document.documentElement.scrollWidth > window.innerWidth,
+            // Of the letters themselves: in two lines there are two of them
+            lines: (() => {
+                const range = document.createRange();
+                range.selectNodeContents(document.querySelector('.bar .live'));
+                return range.getClientRects().length;
+            })(),
+        }));
+        const free = Math.max(0, bar.bottom);
+        assert.ok(heading.top >= free - 1, `heading at ${heading.top}, bar until ${free}`);
+        assert.ok(heading.bottom <= height, `heading until ${heading.bottom}`);
+        // All of it comes by while scrolling
+        for (const part of [
+            '#pick-install',
+            '.way.linux .command',
+            '.finale .copy > :last-child',
+        ]) {
+            const box = await page.evaluate(async selector => {
+                document.querySelector(selector).scrollIntoView({ block: 'nearest' });
+                await new Promise(resolve => setTimeout(resolve, 150));
+                const { top, bottom } = document.querySelector(selector).getBoundingClientRect();
+                return { top, bottom, lit: !!document.querySelector('.finale .copy.lit') };
+            }, part);
+            assert.ok(box.lit && box.top >= 0 && box.bottom <= height + 1, `${part}: ${box.top}`);
+        }
+        assert.strictEqual(sideways, false);
+        assert.strictEqual(lines, 1);
+        await page.close();
+    });
+}
