@@ -78,3 +78,44 @@ test('a library that cannot be read is told, and the rest is not kept as the who
     expect(whole).not.toHaveProperty('partial');
     expect((await read()).cached).toBe(true);
 });
+
+test('the same for Jellyfin, also for its genres', async () => {
+    const { JellyfinHttpClient } = require('../../utils/jellyfin-http-client');
+    const client = new JellyfinHttpClient({
+        hostname: 'jf.lan',
+        port: 8096,
+        apiKey: 'made-up-key',
+    });
+    let broken = true;
+    client.warnThrottled = () => {};
+    client.http.get = async (_path, { params }) => {
+        if (broken && params.ParentId === '2') throw new Error('500');
+        const title = params.ParentId === '2' ? ['TV-14', 'Drama'] : ['PG', 'Comedy'];
+        const Items = [{ OfficialRating: title[0], Genres: [title[1]] }];
+        return { data: { Items, TotalRecordCount: 1 } };
+    };
+    const libraries = new Map([
+        ['Films', { id: '1', type: 'movies' }],
+        ['Series', { id: '2', type: 'tvshows' }],
+    ]);
+    const router = createPublicApiRouter({
+        config: { mediaServers: [{ type: 'jellyfin', enabled: true, name: 'Attic' }] },
+        logger: { info() {}, warn() {}, error() {}, debug() {} },
+        ratingCache: { invalidateCache: jest.fn(async () => {}) },
+        ratingsUtil: require('../../utils/ratings'),
+        getJellyfinClient: async () => client,
+        getJellyfinLibraries: async () => libraries,
+        isAuthenticated: (req, res, next) => next(),
+        asyncHandler: fn => fn,
+        isDebug: false,
+    });
+    const app = express().use(router);
+    const read = async () =>
+        (await request(app).get('/api/sources/jellyfin/ratings-with-counts')).body;
+
+    expect(await read()).toMatchObject({ data: [{ rating: 'PG', count: 1 }], partial: true });
+    expect((await client.getGenresWithCounts(['1', '2'])).partial).toBe(true);
+    broken = false;
+    expect((await read()).data).toHaveLength(2);
+    expect((await client.getGenresWithCounts(['1', '2'])).partial).toBe(false);
+});

@@ -221,7 +221,10 @@ async function getRatingsWithCounts({
                     return [];
                 }
 
-                ratingsWithCounts = await jellyfinClient.getRatingsWithCounts(libraryIds);
+                ratingsWithCounts = await jellyfinClient.getRatingsWithCounts(
+                    libraryIds,
+                    onPartial
+                );
                 break;
             }
 
