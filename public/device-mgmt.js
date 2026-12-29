@@ -679,7 +679,7 @@
 .pr-main{display:grid;gap:18px}
 .pr-soft{color:#b8ad9d}
 .pr-main label{font-weight:600}
-.pr-pair{display:flex;gap:10px;margin-top:8px}
+#pr-welcome-overlay .pr-pair{display:flex;gap:10px;margin-top:8px}
 .pr-code-input{width:190px;min-height:50px;padding:0 0 0 .3em;border:1px solid #6d6156;border-radius:6px;background:#0c0a09;color:#f5eee1;font:400 26px/1 Archivo,sans-serif;letter-spacing:.3em;text-align:center}
 .pr-code-input::placeholder{color:#6d6156}
 .pr-btn{min-height:50px;padding:0 22px;border:1px solid #352d27;border-radius:6px;background:none;color:#f5eee1;font:600 17px/1 Archivo,sans-serif;cursor:pointer}
@@ -692,13 +692,13 @@
 .pr-qr-section{display:grid;gap:12px;justify-items:center;text-align:center}
 .pr-qr-code{width:210px;height:210px;padding:12px;border-radius:6px;background:#fff}
 .pr-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;grid-column:1/-1;padding-top:26px;border-top:1px solid #352d27}
-.pr-foot .pr-soft{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
+#pr-welcome-overlay .pr-foot .pr-soft{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
 @media (max-width:700px){
 #pr-welcome-card{grid-template-columns:1fr;gap:24px;padding:24px}
 #pr-welcome-card h2{font-size:42px}
-.pr-pair{flex-wrap:wrap}
+#pr-welcome-overlay .pr-pair{flex-wrap:wrap}
 .pr-code-input,.pr-pair .pr-btn{flex:1 1 150px}
-.pr-foot .pr-soft{margin-left:0;flex-basis:100%}
+#pr-welcome-overlay .pr-foot .pr-soft{margin-left:0;flex-basis:100%}
 }`;
 
     // --- Welcome overlay: pairing or register when no identity ---
@@ -720,7 +720,7 @@
     <div>
       <label for="pr-pair-code">Code</label>
       <div class="pr-pair">
-        <input id="pr-pair-code" class="pr-code-input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+        <input id="pr-pair-code" class="pr-code-input" placeholder="000000" maxlength="7" inputmode="numeric" autocomplete="one-time-code" />
         <button class="pr-btn primary" id="pr-do-pair" type="button">Connect</button>
       </div>
     </div>
@@ -769,7 +769,8 @@
             }
 
             async function tryPair() {
-                const code = codeEl.value.trim();
+                // The admin shows it in two parts
+                const code = codeEl.value.replace(/\D/g, '');
                 if (!code) return say('Type the code first.', true);
                 say('Connecting');
                 pairButton.disabled = true;
