@@ -6,6 +6,8 @@ const { auditLog } = require('./auditLogger');
 const { FILE_MODE, restrictFile } = require('./privateFiles');
 const fileLocks = require('./fileLocks');
 
+// Only for tests: another folder for the files that are copied and for the copies. It does not move
+// the backups of an installation; for a folder of their own see config/paths.js.
 const ROOT = process.env.POSTERRAMA_BACKUP_ROOT
     ? path.resolve(String(process.env.POSTERRAMA_BACKUP_ROOT))
     : DATA_DIR;
