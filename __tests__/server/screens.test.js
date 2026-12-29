@@ -71,11 +71,11 @@ const send = async (method, route, body) => {
     const answer = await server.admin(route, { method, body });
     return { status: answer.status, body: await answer.json() };
 };
-const beat = ({ stored, secret }) =>
+const beat = ({ stored, secret }, status) =>
     fetch(`${server.url}/api/devices/heartbeat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId: stored.id, secret }),
+        body: JSON.stringify({ deviceId: stored.id, secret, status }),
     });
 const configOf = async ({ stored }, fresh = '') =>
     (
@@ -266,4 +266,38 @@ test('a removed screen is disconnected at once', async () => {
     await until(() => display.closed);
     expect(display.closed).toEqual([1008, 'Device removed']);
     expect((await beat(cellar)).status).toBe(401);
+});
+
+test('with "always different" screens hear at once what the others show', async () => {
+    expect((await save({ syncEnabled: 'different' })).status).toBe(200);
+    expect((await configOf(attic, '?nocache=1')).syncEnabled).toBe('different');
+    const display = await connect(attic);
+    const show = async (screen, shows) =>
+        (
+            await beat(screen, { mode: 'cinema', apart: { shows, takes: 'cinema:', stays: false } })
+        ).json();
+    expect((await show(attic, 'a')).otherScreens).toMatchObject({ shows: 'a', screens: [] });
+    expect((await show(hallway, 'b')).otherScreens.screens).toEqual([
+        expect.objectContaining({ shows: 'a' }),
+    ]);
+    const last = () => display.heard.filter(one => one.kind === 'other-screens').pop();
+    await until(() => last()?.payload.screens.length);
+    expect(last().payload.screens[0].shows).toBe('b');
+    // With another choice it hears nothing of it any more
+    expect(await (await beat(hallway, { mode: 'cinema', apart: null })).json()).not.toHaveProperty(
+        'otherScreens'
+    );
+    display.socket.close();
+});
+
+test('a profile can have a choice of its own', async () => {
+    const { body: profile } = await send('POST', '/api/profiles', {
+        name: 'Hall',
+        settings: { syncEnabled: 'different' },
+    });
+    await save({ syncEnabled: false });
+    await send('PATCH', `/api/devices/${attic.stored.id}`, { profileId: profile.id });
+    expect((await configOf(attic, '?nocache=2')).syncEnabled).toBe('different');
+    expect((await configOf(orphan, '?nocache=2')).syncEnabled).toBe(false);
+    expect((await save({ syncEnabled: 'sometimes' })).status).toBe(400);
 });

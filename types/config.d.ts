@@ -12,7 +12,7 @@ export interface ConfigExtensions {
     cache?: CacheConfig;
     backgroundRefreshMinutes?: number;
     transitionIntervalSeconds?: number;
-    syncEnabled?: boolean;
+    syncEnabled?: boolean | 'different';
 }
 
 // Extend the imported Config type

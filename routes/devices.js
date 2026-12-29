@@ -376,6 +376,9 @@ module.exports = function createDevicesRouter({
      *                   items:
      *                     type: object
      *                   description: Commands waiting to be executed
+     *                 otherScreens:
+     *                   type: object
+     *                   description: What the other screens show. Only for a screen that sent status.apart, as it is always to show another poster than the others.
      *       401:
      *         description: Invalid credentials
      */

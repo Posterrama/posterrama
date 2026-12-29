@@ -234,7 +234,7 @@ module.exports = function createConfigPublicRouter({
                 clockTimezone: config.clockTimezone || 'auto',
                 clockFormat: config.clockFormat || '24h',
                 displayRotation: config.displayRotation || 0,
-                syncEnabled: config.syncEnabled !== false,
+                syncEnabled: config.syncEnabled ?? true, // Or 'different'
                 syncAlignMaxDelayMs: Number.isFinite(Number(config.syncAlignMaxDelayMs))
                     ? Number(config.syncAlignMaxDelayMs)
                     : 1200,
