@@ -24,11 +24,13 @@ class PlexHttpClient {
     /**
      * Get all unique content ratings with the number of films and series that have them, in the
      * libraries that are chosen for this server (all when none are chosen).
-     * @returns {Promise<Array<{rating: string, count: number}>>} Array of ratings with counts
+     * @returns {Promise<Array<{rating: string, count: number}>>} Array of ratings with counts.
+     *   Rejects when nothing could be read: that is not the same as no ratings
      */
     async getRatingsWithCounts() {
         try {
             const ratingCounts = new Map();
+            let failure = null;
             const isInUse = libraryInUse(this.serverConfig);
             const response = await this.plex.query('/library/sections');
             const libraries = (response?.MediaContainer?.Directory || []).filter(
@@ -48,12 +50,14 @@ class PlexHttpClient {
                         );
                     }
                 } catch (libraryError) {
+                    failure = libraryError;
                     logger.warn(
                         `[PlexHttpClient:${this.serverConfig.name}] Failed to fetch library ${library.title}: ${libraryError.message}`
                     );
                 }
             }
 
+            if (failure && !ratingCounts.size) throw failure;
             return Array.from(ratingCounts.entries())
                 .map(([rating, count]) => ({ rating, count }))
                 .sort((a, b) => a.rating.localeCompare(b.rating));
@@ -61,7 +65,7 @@ class PlexHttpClient {
             logger.error(
                 `[PlexHttpClient:${this.serverConfig.name}] Error fetching ratings with counts: ${error.message}`
             );
-            return [];
+            throw error;
         }
     }
 }
