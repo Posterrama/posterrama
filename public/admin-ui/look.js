@@ -160,7 +160,7 @@ export async function show(root, app, path) {
                         type: 'button',
                         title: film.title,
                         'aria-label': film.title,
-                        onClick: () => play('show', '', film.id),
+                        onClick: () => play('show', '', film),
                     },
                     poster(film, 160, { alt: '' })
                 )
@@ -245,14 +245,14 @@ export async function show(root, app, path) {
         setTimeout(send, 900);
         setTimeout(send, 2500);
     });
-    const play = (what, effect, id) => {
+    const play = (what, effect, film) => {
         if (effect)
             return frame.contentWindow?.postMessage(
                 { type: 'CINEMA_PREVIEW_TRANSITION', transition: effect },
                 location.origin
             );
         const player = frame.contentWindow?.__posterramaPlayback;
-        if (player?.[what]) player[what](id);
+        if (player?.[what]) player[what](film);
         else warn('The preview is still starting');
     };
 
