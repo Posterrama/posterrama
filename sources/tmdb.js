@@ -19,6 +19,14 @@ function redactApiKey(text) {
     return String(text).replace(/api_key=[^&\s"']+/g, 'api_key=***');
 }
 
+/** The first sentence of a story. The point after "Dr." or an initial does not end one. */
+const firstSentence = text =>
+    text
+        .trim()
+        .split(
+            /(?<=[.!?]["'”’]?)(?<!\b(?:[A-Z]|Mrs?|Ms|Dr|St|Jr|Sr|Prof|Capt|Lt|Sgt|Det|vs)\.)\s+/
+        )[0];
+
 class TMDBSource {
     constructor(sourceConfig, shuffleArray, isDebug) {
         this.source = sourceConfig;
@@ -949,7 +957,7 @@ class TMDBSource {
             clearLogoUrl: null, // TMDB doesn't provide clear logos
             overview: item.overview || '',
             // The lists of TMDB have no tagline: the first sentence of the story takes its place
-            tagline: (item.overview || '').trim().split(/(?<=[.!?])\s/)[0],
+            tagline: firstSentence(item.overview || ''),
             rating: item.vote_average || 0,
             year: year,
             genres: genres, // Add genre information

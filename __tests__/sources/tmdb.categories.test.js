@@ -83,6 +83,12 @@ describe('a title', () => {
         const { source } = setup({ category: 'popular' }, { overview });
         const [item] = await source.fetchMedia('movie', 20);
         expect(item).toMatchObject({ overview, tagline: 'A lamp goes out.' });
+        const named = 'Dr. J. Halloway and Mrs. Varga say "Go!" Nobody does.';
+        const [other] = await setup({ category: 'popular' }, { overview: named }).source.fetchMedia(
+            'movie',
+            20
+        );
+        expect(other.tagline).toBe('Dr. J. Halloway and Mrs. Varga say "Go!"');
         const [silent] = await setup({ category: 'popular' }).source.fetchMedia('movie', 20);
         expect(silent).toMatchObject({ overview: '', tagline: '' });
     });
