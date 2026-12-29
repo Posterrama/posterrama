@@ -285,7 +285,7 @@ entities:
 ## Without Home Assistant
 
 Any MQTT program can operate the screens. Commands always work, whatever the mode is. In topics the device ID
-is written in full, and capitals count.
+is written in full, and capitals count. A number or choice that Home Assistant does not offer is not taken.
 
 | Topic                                          | Meaning                                |
 | ---------------------------------------------- | -------------------------------------- |

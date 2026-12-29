@@ -285,13 +285,12 @@ pm2 start ecosystem.config.js
 Most settings are in the admin panel. A few filters for a media server are not: add them to that server
 in `mediaServers` and restart Posterrama.
 
-| Server   | Setting                                | Shows only                                      |
-| -------- | -------------------------------------- | ----------------------------------------------- |
-| Jellyfin | `ratingFilters.minCommunityRating`     | Titles with this community rating or more, 0-10 |
-| Jellyfin | `ratingFilters.allowedOfficialRatings` | Titles with these age ratings, a list           |
-| RomM     | `filters.favouritesOnly`               | Your favourite games                            |
-| RomM     | `filters.playableOnly`                 | Games that RomM can play in the browser         |
-| RomM     | `filters.excludeUnidentified`          | Games that RomM has recognised                  |
+| Server   | Setting                            | Shows only                                      |
+| -------- | ---------------------------------- | ----------------------------------------------- |
+| Jellyfin | `ratingFilters.minCommunityRating` | Titles with this community rating or more, 0-10 |
+| RomM     | `filters.favouritesOnly`           | Your favourite games                            |
+| RomM     | `filters.playableOnly`             | Games that RomM can play in the browser         |
+| RomM     | `filters.excludeUnidentified`      | Games that RomM has recognised                  |
 
 ```json
 { "name": "RomM", "type": "romm", "filters": { "favouritesOnly": true } }
