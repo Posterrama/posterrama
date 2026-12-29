@@ -44,6 +44,7 @@ const PUBLIC_FIELDS = [
     'hasDolbyVision',
     'serverName',
     'song',
+    'isStill',
 ];
 
 /**

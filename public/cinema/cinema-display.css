@@ -1523,8 +1523,8 @@ body.cinema-poster-ornate #poster {
     position: relative;
 }
 
-/* The square cover of an album stays whole in every frame */
-body.cinema-album #poster {
+/* The square cover of an album or a wide scene stays whole in every frame */
+body.cinema-whole-picture #poster {
     background-size: contain !important;
 }
 /* The corners are a background of the wrapper: overlays use the pseudo-elements of the poster,

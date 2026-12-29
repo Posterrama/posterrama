@@ -15,6 +15,16 @@ const logger = require('../../utils/logger');
 const { startFakeKodi, startFakeHomeAssistant } = require('../../test-support/fakePlayers');
 const { startSessionPollers } = require('../../lib/session-pollers');
 const PlayerPoller = require('../../services/playerPoller');
+const { createPictureCheck } = require('../../lib/picture-check');
+const { playerServers } = require('../../lib/players');
+const { readHomeAssistant } = require('../../services/homeAssistant');
+
+const readSong = async home => {
+    const entities = ['media_player.kitchen'];
+    const [server] = playerServers({ players: { homeAssistant: { ...home.settings, entities } } });
+    const { sessions } = await readHomeAssistant(server);
+    return { posterUrl: sessions[0].otherPicture };
+};
 
 const films = [
     { type: 'movie', title: 'Nine Umbrellas', year: 2021, posterUrl: '/image?library' },
@@ -71,6 +81,27 @@ test('both at once: Home Assistant with the poster of the library, Kodi with its
         expect.arrayContaining(['Kodi', 'Film room', 'Kitchen', 'Bedroom'])
     );
     expect(JSON.stringify([playing(), logger.info.mock.calls])).not.toContain('made-up');
+});
+
+test('without a picture your own posters stay, and what is there is fetched once', async () => {
+    const home = await startFakeHomeAssistant();
+    process.env.HOME_ASSISTANT_TOKEN = home.token;
+    const entities = ['media_player.film_room', 'media_player.kitchen'];
+    home.hasPictures = false;
+    const pictures = () => home.asked.filter(url => url.includes('media_player_proxy')).length;
+    start({ homeAssistant: { ...home.settings, entities } });
+    stops.push(home);
+    await until(() => global.__posterramaPlayerSessions.getSessions().lastUpdate && pictures());
+    await until(() => playing().length);
+    expect(playing().map(one => one.title)).toEqual(['Nine Umbrellas']);
+    expect(pictures()).toBe(1);
+
+    home.hasPictures = true;
+    const isThere = createPictureCheck({ players: { homeAssistant: { ...home.settings } } });
+    const { posterUrl } = await readSong(home);
+    expect([await isThere(posterUrl), await isThere(posterUrl)]).toEqual([true, true]);
+    expect(pictures()).toBe(2);
+    expect(await isThere('/image?server=now-playing-kodi&path=/playing/1')).toBe(false);
 });
 
 test('one that is off does not hold up the other', async () => {

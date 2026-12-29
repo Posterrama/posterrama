@@ -111,6 +111,18 @@ describe('what a session gets', () => {
     test('without any picture there is nothing to show', async () => {
         const nothing = async () => null;
         expect(await withPoster({ ...playing, otherPicture: null }, nothing)).toBeNull();
-        expect((await withPoster(playing, nothing)).posterUrl).toBe('/still');
+        expect(await withPoster(playing, nothing)).toMatchObject({
+            posterUrl: '/still',
+            isStill: true,
+        });
+    });
+
+    test('a picture that the player does not have is no picture', async () => {
+        const nothing = async () => null;
+        const gone = async () => false;
+        expect(await withPoster({ ...playing, posterUrl: '/own' }, nothing, gone)).toBeNull();
+        expect((await withPoster({ ...playing, posterUrl: '/own' }, find, gone)).posterUrl).toBe(
+            '/film'
+        );
     });
 });

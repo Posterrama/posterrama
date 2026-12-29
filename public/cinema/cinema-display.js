@@ -3458,7 +3458,7 @@
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
             const animClass = `cinema-anim-${selectedTransition}`;
-            document.body.classList.toggle('cinema-album', !!media.isAlbum);
+            document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
 
             // Remove all animation classes first
             ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
@@ -4906,7 +4906,8 @@
                 thumbnailUrl: posterUrl,
                 // Of music the song and who makes it, where a film has its genre
                 genres: session.song ? [session.song] : session.genres || [],
-                isAlbum: !!session.song,
+                // The cover of an album or a scene: no poster, so a frame would cut off its sides
+                isWhole: !!(session.song || session.isStill),
                 runtime:
                     session.duration && !session.song ? Math.round(session.duration / 60000) : null,
                 type: session.type === 'episode' ? 'tv' : 'movie',

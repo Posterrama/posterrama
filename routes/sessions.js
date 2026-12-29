@@ -142,6 +142,16 @@ module.exports = function createSessionsRouter({
      *               library:
      *                 type: string
      *                 description: Without an admin login only there for libraries a display filters on
+     *               posterUrl:
+     *                 type: string
+     *                 description: Kodi and Home Assistant only
+     *               song:
+     *                 type: string
+     *                 nullable: true
+     *                 description: The song and who makes it, for music on Kodi or in Home Assistant
+     *               isStill:
+     *                 type: boolean
+     *                 description: The picture is the one of the player, and no poster
      *         lastUpdate:
      *           type: number
      *           nullable: true

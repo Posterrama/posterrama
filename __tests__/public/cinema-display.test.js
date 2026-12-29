@@ -221,11 +221,21 @@ describe('several viewers', () => {
             footer: { enabled: true, type: 'metadata' },
             metadata: { showGenre: true },
         });
-        expect(body().contains('cinema-album')).toBe(true);
+        expect(body().contains('cinema-whole-picture')).toBe(true);
         expect(win.document.querySelector('.cinema-footer').textContent).toBe(song.song);
         others = [];
         await later(6000);
-        expect(body().contains('cinema-album')).toBe(false);
+        expect(body().contains('cinema-whole-picture')).toBe(false);
+    });
+
+    test('a scene of the film itself is not cut off by a frame', async () => {
+        const still = { _source: 'homeassistant', posterUrl: '/film8', isStill: true };
+        others = [session(8, 0, still)];
+        await start({ nowPlaying: { ...playing, otherPlayers: true } });
+        expect(body().contains('cinema-whole-picture')).toBe(true);
+        others = [session(8, 0, { ...still, posterUrl: '/better', isStill: undefined })];
+        await later(6000);
+        expect(body().contains('cinema-whole-picture')).toBe(false);
     });
 
     test('a better poster for the same film comes in', async () => {

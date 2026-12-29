@@ -146,6 +146,8 @@ async function startFakeHomeAssistant({ states } = /** @type {any} */ ({})) {
             state('bedroom', 'Bedroom', 'off'),
             { entity_id: 'light.hall', state: 'on', attributes: { friendly_name: 'Hall' } },
         ],
+        /** Home Assistant often tells about a picture that it cannot get */
+        hasPictures: true,
         asked: /** @type {string[]} */ ([]),
     };
     const { port, stop } = await listen(async (req, res) => {
@@ -155,6 +157,10 @@ async function startFakeHomeAssistant({ states } = /** @type {any} */ ({})) {
             return res.end();
         }
         const [, image] = /^\/api\/media_player_proxy\/media_player\.(\w+)/.exec(req.url) || [];
+        if (image && !home.hasPictures) {
+            res.statusCode = 500;
+            return res.end();
+        }
         if (image) {
             res.setHeader('content-type', 'image/jpeg');
             return res.end(await picture(480, 480, { r: 90, g: 60, b: 150 }));
