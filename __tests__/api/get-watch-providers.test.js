@@ -72,6 +72,27 @@ describe('GET /get-watch-providers', () => {
         expect(tmdb.isDone()).toBe(true);
     });
 
+    test('asks for the country that is chosen, wherever it was saved', async () => {
+        const config = require('../../config/index');
+        const before = [config.tmdbSource, config.streamingSources];
+        nock('https://api.themoviedb.org')
+            .persist()
+            .get(/watch\/providers/)
+            .query(true)
+            .reply(200, { results: { NL: { flatrate: [offer(1, 'Dutch one')] } } });
+        const region = async id =>
+            (await request(app).get(`/get-watch-providers?tmdbId=${id}`)).body.region;
+        try {
+            // Saved by an older version: only with the streaming services
+            config.streamingSources = [{ category: 'streaming_netflix', watchRegion: 'NL' }];
+            expect(await region(77)).toBe('NL');
+            config.tmdbSource = { ...config.tmdbSource, watchRegion: 'DE' };
+            expect(await region(78)).toBe('DE');
+        } finally {
+            [config.tmdbSource, config.streamingSources] = before;
+        }
+    });
+
     test('gives an empty list when TMDB fails, and does not remember that', async () => {
         const url = '/get-watch-providers?tmdbId=603';
         nock('https://api.themoviedb.org')

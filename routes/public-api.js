@@ -11,6 +11,7 @@ const express = require('express');
 const path = require('path');
 const fsp = require('fs').promises;
 const { isAdminRequest } = require('../lib/auth-helpers');
+const { findTmdbKey } = require('../utils/tmdb-request');
 
 /**
  * Create public API router
@@ -484,7 +485,7 @@ module.exports = function createPublicApiRouter({
                         token: plexTokenConfigured, // Boolean only, not the actual token
                     },
                     tmdb: {
-                        enabled: !!(currentConfig.tmdb?.apiKey || currentConfig.tmdbSource?.apiKey),
+                        enabled: !!findTmdbKey(currentConfig),
                     },
                 };
 

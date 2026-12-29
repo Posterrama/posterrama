@@ -9,7 +9,7 @@ const TMDBSource = require('../sources/tmdb');
 const { shuffleArray } = require('../utils/array-utils');
 const { ApiError } = require('../utils/errors');
 const logger = require('../utils/logger');
-const { tmdbRequest, KEY_REFUSED } = require('../utils/tmdb-request');
+const { tmdbRequest, findTmdbKey, KEY_REFUSED } = require('../utils/tmdb-request');
 
 /**
  * @param {Object} deps - Dependencies
@@ -136,10 +136,7 @@ module.exports = function createAdminTmdbRouter({
             } = req.body;
             const usesStoredKey = isSecretPlaceholder(rawApiKey);
             const apiKey = usesStoredKey
-                ? resolveSecret(
-                      null,
-                      (await readConfig()).tmdbSource?.apiKey || process.env.TMDB_API_KEY
-                  )
+                ? findTmdbKey(await readConfig())
                 : resolveSecret(rawApiKey);
 
             if (!apiKey) {
@@ -274,16 +271,16 @@ module.exports = function createAdminTmdbRouter({
 
             const currentConfig = await readConfig();
 
-            if (
-                !currentConfig.tmdbSource ||
-                !currentConfig.tmdbSource.enabled ||
-                !currentConfig.tmdbSource.apiKey
-            ) {
-                return res.json({ genres: [] });
-            }
+            // Also while the posters are off: the genres can be chosen first
+            const apiKey = findTmdbKey(currentConfig);
+            if (!apiKey) return res.json({ genres: [] });
 
             try {
-                const tmdbSourceConfig = { ...currentConfig.tmdbSource, name: 'TMDB-Genres' };
+                const tmdbSourceConfig = {
+                    ...currentConfig.tmdbSource,
+                    apiKey,
+                    name: 'TMDB-Genres',
+                };
                 const tmdbSource = new TMDBSource(tmdbSourceConfig, shuffleArray, isDebug);
                 const genres = await tmdbSource.getAvailableGenres();
 
@@ -413,7 +410,8 @@ module.exports = function createAdminTmdbRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             const cfg = await readConfig();
-            if (!cfg.tmdbSource || !cfg.tmdbSource.enabled || !cfg.tmdbSource.apiKey) {
+            const apiKey = findTmdbKey(cfg);
+            if (!cfg.tmdbSource?.enabled || !apiKey) {
                 return res.json({ enabled: false, movies: 0, shows: 0, total: 0 });
             }
 
@@ -428,7 +426,7 @@ module.exports = function createAdminTmdbRouter({
             }
 
             const tmdbSource = new TMDBSource(
-                { ...cfg.tmdbSource, name: 'TMDB-Totals' },
+                { ...cfg.tmdbSource, apiKey, name: 'TMDB-Totals' },
                 shuffleArray,
                 isDebug
             );
@@ -446,17 +444,9 @@ module.exports = function createAdminTmdbRouter({
                     } else {
                         endpoint = tmdbSource.getEndpoint(type, 1);
                     }
-                    // Some categories like 'latest' return a single object and no totals
-                    const url = `${tmdbSource.baseUrl}${endpoint}&api_key=${cfg.tmdbSource.apiKey}`;
+                    const url = `${tmdbSource.baseUrl}${endpoint}&api_key=${apiKey}`;
                     const data = await tmdbSource.cachedApiRequest(url);
-                    const total =
-                        typeof data?.total_results === 'number' ? data.total_results : null;
-                    if (total == null) {
-                        // Heuristic: for latest endpoints, return 1; otherwise 0
-                        if (endpoint.includes('/latest')) return 1;
-                        return 0;
-                    }
-                    return total;
+                    return typeof data?.total_results === 'number' ? data.total_results : 0;
                 } catch (e) {
                     if (isDebug)
                         logger.debug('[Admin API] TMDB totals fetch failed', {

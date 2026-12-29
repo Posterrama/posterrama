@@ -282,7 +282,7 @@
         "enabled": false,
         "category": "popular",
         "minRating": 0,
-        "apiKey": "your-api-key-here",
+        "apiKey": "",
         "genreFilter": ""
     },
     "streamingSources": [],
