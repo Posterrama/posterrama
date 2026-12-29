@@ -186,9 +186,12 @@ describe('the login cookie of an admin', () => {
 });
 
 test('the public page can be asked for often, but not without end', async () => {
-    const answers = await Promise.all(
-        Array.from({ length: 650 }, () => ask('/', { port: sitePort }))
-    );
+    // Fifty at a time: a busy computer drops connections when hundreds are opened at once
+    const answers = [];
+    while (answers.length < 650)
+        answers.push(
+            ...(await Promise.all(Array.from({ length: 50 }, () => ask('/', { port: sitePort }))))
+        );
     const count = status => answers.filter(one => one.status === status).length;
     expect(count(200)).toBeGreaterThan(300);
     expect(count(429)).toBeGreaterThan(0);
