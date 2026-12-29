@@ -1033,6 +1033,42 @@ describe('settings that change while the wall is running', () => {
     });
 
     test.each([
+        [true, 'There is nothing to show with these settings'],
+        [false, undefined],
+    ])('albums that all fall away, in the preview: %s', async (preview, text) => {
+        run({ displayStyle: 'covers-only' });
+        win.PosterramaCore = { ...win.PosterramaCore, isPreviewMode: () => preview };
+        const some = win.fetchMedia;
+        win.fetchMedia = jest.fn(async () => false);
+        change({ minRating: 9 });
+        await jest.advanceTimersByTimeAsync(2000);
+        const line = () => win.document.getElementById('wallart-empty')?.textContent;
+        expect(line()).toBe(text);
+
+        win.fetchMedia = some;
+        change({ minRating: 0 });
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(line()).toBeUndefined();
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
+    });
+
+    test('a wall that started without albums has them right after a change', async () => {
+        const musicMode = { enabled: true, minRating: 9 };
+        createPage({ media: [], wallartMode: { layoutVariant: 'classic', musicMode } });
+        win.fetchMedia = jest.fn(async () => false);
+        win.wallartConfig = win.appConfig.wallartMode;
+        start();
+        await jest.advanceTimersByTimeAsync(20 * 60 * 1000);
+        win.fetchMedia = jest.fn(async () => {
+            win.mediaQueue = music.slice(0, 5);
+            return true;
+        });
+        change({ minRating: 0 });
+        await jest.advanceTimersByTimeAsync(1500);
+        expect(win.document.querySelectorAll('.wallart-poster-item').length).toBeGreaterThan(20);
+    });
+
+    test.each([
         { minRating: 9 },
         { sortMode: 'recent' },
         { sortWeights: { recent: 100, popular: 0, random: 0 } },

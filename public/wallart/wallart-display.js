@@ -502,14 +502,34 @@
             return { adjacent, diagonal };
         };
 
+        // The preview in the admin stays on this page when nothing fits the settings: the next
+        // change can bring posters back
+        const sayEmpty = empty => {
+            if (!window.PosterramaCore?.isPreviewMode?.()) return;
+            let line = document.getElementById('wallart-empty');
+            if (!empty) return line?.remove();
+            if (line) return;
+            line = document.createElement('div');
+            line.id = 'wallart-empty';
+            line.setAttribute('role', 'status');
+            line.style.cssText =
+                'position:fixed;inset:0;z-index:9000;display:grid;place-items:center;padding:0 5vw;' +
+                'text-align:center;pointer-events:none;color:rgba(255,255,255,.75);' +
+                'font:500 max(16px,6vmin)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+            line.textContent = 'There is nothing to show with these settings';
+            document.body.appendChild(line);
+        };
+
         // Fetch media through the page helper, with at most one request at a time
         const requestMedia = () => {
             if (_state.mediaFetchPromise || typeof window.fetchMedia !== 'function') return;
             const promise = Promise.resolve()
                 .then(() => window.fetchMedia(true))
-                .catch(() => false)
-                .then(() => {
-                    if (_state.mediaFetchPromise === promise) _state.mediaFetchPromise = null;
+                .catch(() => null)
+                .then(found => {
+                    if (_state.mediaFetchPromise !== promise) return;
+                    _state.mediaFetchPromise = null;
+                    if (found === false) sayEmpty(true);
                 });
             _state.mediaFetchPromise = promise;
         };
@@ -523,8 +543,7 @@
         };
 
         // Identifies where the media comes from, to discard a refresh that a settings change overtook
-        const mediaSourceKey = () => {
-            const mode = window.appConfig?.wallartMode || {};
+        const mediaSourceKey = (mode = window.appConfig?.wallartMode || {}) => {
             return JSON.stringify([
                 mode.gamesOnly === true,
                 mode.musicMode?.enabled === true,
@@ -739,6 +758,7 @@
 
                     // Reset retry counter on successful start
                     _state.startRetries = 0;
+                    sayEmpty(false);
                     window.debugLog &&
                         window.debugLog('WALLART_START_WITH_MEDIA', {
                             mediaCount: mediaQueue.length,
@@ -2314,11 +2334,18 @@
                             }
                             // Still waiting for media: start with these settings afterwards
                             if (_state.startTimer) {
+                                const source = mediaSourceKey(window.wallartConfig || {});
                                 window.wallartConfig = {
                                     ...window.wallartConfig,
                                     ...window.appConfig?.wallartMode,
                                     ...settings.wallartMode,
                                 };
+                                // Another choice can have media: do not wait for the next attempt
+                                if (source !== mediaSourceKey(window.wallartConfig)) {
+                                    _state.startRetries = 0;
+                                    _state.mediaFetchPromise = null;
+                                    api.start(window.wallartConfig);
+                                }
                             }
                             return;
                         }

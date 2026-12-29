@@ -31,12 +31,13 @@ let win;
 let server;
 let left;
 let started;
+let wallartMode;
 
 // The start code of each page; what it starts is only counted
 const START = {
     cinema: () => win.eval(read('cinema/cinema-bootstrap.js')),
     wallart: () => {
-        win.PosterramaWallart = { start: () => (started = win.mediaQueue.length) };
+        win.PosterramaWallart = { start: () => (started = win.mediaQueue?.length ?? 0) };
         win.eval(inline('wallart.html').find(s => s.includes('startWallartOnceReady')));
     },
     screensaver: () => {
@@ -53,8 +54,8 @@ const START = {
     },
 };
 
-function open(mode) {
-    const url = `https://example.test/${mode}`;
+function open(mode, query = '') {
+    const url = `https://example.test/${mode}${query}`;
     win = new JSDOM(`<!DOCTYPE html><body data-mode="${mode}">`, {
         runScripts: 'outside-only',
         url,
@@ -68,7 +69,8 @@ function open(mode) {
         if (server === 'down') throw new TypeError('Failed to fetch');
         const { pathname, searchParams } = new URL(address, url);
         const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
-        if (pathname === '/get-config') return answer({ type: 'movies' });
+        if (pathname === '/get-config') return answer({ type: 'movies', wallartMode });
+        if (pathname === '/api/admin/media/preview') return answer([]);
         if (pathname !== '/get-media') return answer({});
         if (server === 'building') return answer({ status: 'building' }, 202);
         if (server === 'failed') return answer({ status: 'failed' }, 503);
@@ -141,6 +143,22 @@ test('cinema starts with only moving posters in the library', async () => {
     await wait(2000);
     expect(left).toEqual([]);
     expect(started).toBeGreaterThan(0);
+});
+
+test.each([
+    ['a preview of music that is not there stays', { musicMode: { enabled: true } }, 0],
+    ['a preview without any library', {}, 1],
+])('wallart: %s', async (_name, settings, leaves) => {
+    server = 'empty';
+    wallartMode = settings;
+    try {
+        open('wallart', '?preview=1');
+        await wait(2000);
+        expect(left).toHaveLength(leaves);
+        expect(started).toBe(leaves ? null : 0);
+    } finally {
+        wallartMode = undefined;
+    }
 });
 
 test('the screensaver waits for its own scripts when the server is quicker', async () => {
