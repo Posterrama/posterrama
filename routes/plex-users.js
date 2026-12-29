@@ -5,6 +5,9 @@
 const express = require('express');
 const logger = require('../utils/logger');
 
+// The admin waits for the names before it opens a dialog, and a server that is off can take minutes
+const ANSWER_WITHIN_MS = 3000;
+
 /**
  * @param {Object} deps - Dependencies
  * @param {Object} deps.config - Config instance
@@ -27,9 +30,16 @@ module.exports = function createPlexUsersRouter({
     async function jellyfinUsers(servers) {
         const lists = await Promise.all(
             servers.map(async server => {
+                let timer;
                 try {
-                    const client = await getJellyfinClient(server);
-                    const { data } = await client.http.get('/Users');
+                    const ask = async () => (await getJellyfinClient(server)).http.get('/Users');
+                    const late = new Promise((_, reject) => {
+                        timer = setTimeout(
+                            () => reject(new Error('No answer in time')),
+                            ANSWER_WITHIN_MS
+                        );
+                    });
+                    const { data } = await Promise.race([ask(), late]);
                     return (Array.isArray(data) ? data : [])
                         .filter(one => one?.Name && !one.Policy?.IsDisabled)
                         .map(one => ({ id: one.Id ?? null, username: one.Name }));
@@ -38,6 +48,8 @@ module.exports = function createPlexUsersRouter({
                         message: e?.message,
                     });
                     return [];
+                } finally {
+                    clearTimeout(timer);
                 }
             })
         );

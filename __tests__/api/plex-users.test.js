@@ -159,4 +159,19 @@ describe('GET /api/plex/users', () => {
         expect(await ask([plex])).toEqual([true, ['cleo']]);
         expect(await ask([])).toEqual([false, []]);
     });
+
+    test('a Jellyfin server that does not answer does not keep everybody waiting', async () => {
+        const app = require('express')();
+        app.use(
+            require('../../routes/plex-users')({
+                config: { mediaServers: [{ type: 'jellyfin', enabled: true }] },
+                isAuthenticated: (_req, _res, next) => next(),
+                asyncHandler: fn => fn,
+                getPlexClient: async () => null,
+                getJellyfinClient: async () => ({ http: { get: () => new Promise(() => {}) } }),
+            })
+        );
+        const { body } = await request(app).get('/api/plex/users').timeout(8000);
+        expect(body).toMatchObject({ success: false, users: [] });
+    }, 10000);
 });
