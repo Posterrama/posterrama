@@ -16,9 +16,10 @@ const words = text =>
 
 // Words people may type that are not on the screen
 const ALSO = {
-    'library/plex': 'plex server token movies series music albums genre rating year quality filter',
+    'library/plex':
+        'plex server token movies series music albums collections playlists christmas genre rating year quality filter',
     'library/jellyfin':
-        'jellyfin emby server api key movies series genre rating year quality filter',
+        'jellyfin emby server api key movies series collections box sets playlists christmas genre rating year quality filter',
     'library/romm': 'romm games roms platforms console box art',
     'library/coming': 'radarr sonarr upcoming calendar release premiere expected new',
     'library/local':

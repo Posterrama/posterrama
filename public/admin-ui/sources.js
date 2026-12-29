@@ -224,6 +224,9 @@ export async function useNow(name, test, { text } = {}) {
 
 /* ---- Plex and Jellyfin ---- */
 
+/** Choices that a server may not have at all */
+const GROUPS = ['collections', 'playlists', 'musicPlaylists'];
+
 const SERVERS = {
     plex: {
         name: 'Plex',
@@ -269,7 +272,10 @@ export async function mediaServer(box, type, { changed, counted }) {
         // The example settings name a library that nobody has
         movies: (host && source.movieLibraryNames) || [],
         shows: (host && source.showLibraryNames) || [],
+        collections: source.collectionNames || [],
+        playlists: source.playlistNames || [],
         music: source.musicLibraryNames || [],
+        musicPlaylists: source.musicFilters?.playlists || [],
         musicGenres: csv(source.musicFilters?.genres),
         musicArtists: csv(source.musicFilters?.artists),
         genres: csv(source.genreFilter),
@@ -320,6 +326,31 @@ export async function mediaServer(box, type, { changed, counted }) {
             }
         ));
     };
+    /* Collections and playlists: { collections, playlists, musicPlaylists, partial } */
+    let groups;
+    // Whether the server has any of them; a choice without anything to choose is not on the page
+    let offers = {};
+    const offer = has => {
+        offers = Object.fromEntries(GROUPS.map(key => [key, has(key)]));
+        form?.node.refresh();
+    };
+    const askGroups = () => {
+        if (!canAsk()) {
+            offer(() => false);
+            return Promise.resolve({});
+        }
+        return (groups ||= post(`/api/admin/${type}-collections`, typed()).then(
+            answer => {
+                offer(key => !!answer[key]?.length || !!answer.partial);
+                return answer;
+            },
+            error => {
+                groups = undefined;
+                offer(() => false);
+                throw error;
+            }
+        ));
+    };
     // With the saved connection the note at the top says why something cannot be read
     const explained = () =>
         source.enabled &&
@@ -348,6 +379,24 @@ export async function mediaServer(box, type, { changed, counted }) {
                 };
             },
         });
+    const groupField = (key, label, help) =>
+        live({
+            key,
+            label,
+            help,
+            empty: 'There are no others',
+            gone: gone(about.name),
+            told: explained,
+            when: v => offers[key] !== false || !!v(key)?.length,
+            load: async () => {
+                const answer = await askGroups();
+                return {
+                    sure: canAsk() && !answer.partial,
+                    options: (answer[key] || []).map(one => [one.name, one.name, one.count]),
+                    problem: answer.partial && 'Not everything can be read now',
+                };
+            },
+        });
     // Something is there at once, so that the page does not jump when the answers come
     const state = h('span', {}, `Looking for ${about.name}.`);
     const match = h('span', {}, 'Counting the titles that are left with these choices.');
@@ -358,6 +407,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         { kind: 'warn' }
     );
     lost.hidden = true;
+    const bare = note(h('span', {}), { kind: 'warn' });
+    bare.hidden = true;
 
     const connection = [
         {
@@ -395,6 +446,16 @@ export async function mediaServer(box, type, { changed, counted }) {
             'show',
             'With no films and no series chosen, everything is used.'
         ),
+        groupField(
+            'collections',
+            'Only these collections',
+            'For example only Christmas films. Choose nothing to use everything from the libraries above.'
+        ),
+        groupField(
+            'playlists',
+            'Only these playlists',
+            'Added to the collections you chose. A series counts when one of its episodes is in it.'
+        ),
     ];
     // Genres and artists are asked per library, by its number
     const musicKeys = async () => {
@@ -416,6 +477,11 @@ export async function mediaServer(box, type, { changed, counted }) {
                       'Music from',
                       'artist',
                       'Choose nothing to use all of them.'
+                  ),
+                  groupField(
+                      'musicPlaylists',
+                      'Only these music playlists',
+                      'An album comes by when one of its songs is in it. Choose nothing to use everything.'
                   ),
                   live({
                       key: 'musicGenres',
@@ -501,6 +567,8 @@ export async function mediaServer(box, type, { changed, counted }) {
                 tokenEnvVar: secretKey,
                 movieLibraryNames: draft.movies,
                 showLibraryNames: draft.shows,
+                collectionNames: draft.collections,
+                playlistNames: draft.playlists,
                 genreFilter: draft.genres.join(','),
                 ratingFilter: draft.ratings,
                 includeUnrated: draft.includeUnrated,
@@ -518,6 +586,7 @@ export async function mediaServer(box, type, { changed, counted }) {
                     ...next.musicFilters,
                     genres: draft.musicGenres,
                     artists: draft.musicArtists,
+                    playlists: draft.musicPlaylists,
                 };
             }
             if (at >= 0) servers[at] = next;
@@ -546,7 +615,7 @@ export async function mediaServer(box, type, { changed, counted }) {
             if (!typed().hostname) throw new Error('Type the address first');
             const answer = await post(`/api/admin/test-${type}`, typed());
             if (answer?.success === false) throw new Error(answer.message || answer.error);
-            libraries = undefined;
+            libraries = groups = undefined;
             await form.reload();
             look();
             if (form.value('enabled'))
@@ -562,12 +631,37 @@ export async function mediaServer(box, type, { changed, counted }) {
     });
     form.section(0).append(h('div', { class: 'group' }, connect));
 
+    /* Whether all that is chosen of these is known to be gone or empty */
+    async function isBare(...keys) {
+        const picked = () => keys.flatMap(key => form.value(key).map(name => [key, name]));
+        if (!picked().length || !canAsk()) return false;
+        const all = await askGroups().catch(() => null);
+        if (!all || all.partial) return false;
+        const titlesIn = ([key, name]) => {
+            const one = all[key]?.find(one => one.name === name);
+            return one ? (one.count ?? 1) : 0;
+        };
+        return picked().length > 0 && !picked().some(titlesIn);
+    }
+
     /* Whether anything that was chosen is still there */
     async function look() {
         const list = canAsk() ? await askLibraries().catch(() => null) : null;
         const chosen = [...form.value('movies'), ...form.value('shows')];
         const there = new Set([...(list || []).map(one => one.name), ...others]);
         lost.hidden = !list || !chosen.length || chosen.some(one => there.has(one));
+
+        const said = [
+            (await isBare('collections', 'playlists')) &&
+                `Nothing is shown from ${about.name}, because the collections and playlists you chose are empty or gone.`,
+            type === 'plex' &&
+                (await isBare('musicPlaylists')) &&
+                'The music wall has no albums, because the music playlists you chose are empty or gone.',
+        ].filter(Boolean);
+        bare.hidden = !said.length;
+        bare.querySelector('span').textContent = said
+            .map(one => `${one} Choose others below, or none at all to show everything.`)
+            .join(' ');
     }
 
     /* How many titles are left with these choices */
@@ -588,6 +682,8 @@ export async function mediaServer(box, type, { changed, counted }) {
         for (const key in picked)
             all[key] = picked[key].reduce((sum, one) => sum + (one.itemCount || 0), 0);
         const rules = {
+            collections: v('collections'),
+            playlists: v('playlists'),
             years: yearProblem(v('yearFilter')) ? '' : v('yearFilter'),
             genres: v('genres').join(','),
             ratings: v('ratings').join(','),
@@ -597,13 +693,20 @@ export async function mediaServer(box, type, { changed, counted }) {
             recentDays: v('recentlyAddedDays'),
         };
         const some =
-            rules.years || rules.genres || rules.ratings || rules.qualities || rules.recentOnly;
+            rules.collections.length ||
+            rules.playlists.length ||
+            rules.years ||
+            rules.genres ||
+            rules.ratings ||
+            rules.qualities ||
+            rules.recentOnly;
+        const none = await isBare('collections', 'playlists');
         // Films and series apart, because each has its own maximum
         const left = some
             ? Object.fromEntries(
                   await Promise.all(
                       Object.keys(all).map(async key => {
-                          if (!picked[key].length) return [key, 0];
+                          if (none || !picked[key].length) return [key, 0];
                           const chosen = {
                               movies: [],
                               shows: [],
@@ -647,14 +750,15 @@ export async function mediaServer(box, type, { changed, counted }) {
             },
             error => (state.textContent = error.message)
         );
-    fill(box, told, lost, form.node, form.bar);
+    fill(box, told, lost, bare, form.node, form.bar);
     form.section(1).append(h('div', { class: 'group' }, limitsButton(counted)));
     look();
     count();
     /** After reading the library again: the numbers can be different */
     form.counted = async () => {
         limits = limitsOf((await loadSettings()).config);
-        libraries = undefined;
+        libraries = groups = undefined;
+        look();
         await count();
     };
     return form;

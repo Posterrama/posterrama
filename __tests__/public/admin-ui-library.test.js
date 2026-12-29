@@ -294,6 +294,92 @@ test('the day of a coming title is in the language of the page', async () => {
     }
 });
 
+describe('collections and playlists', () => {
+    const LISTS = {
+        collections: [
+            { name: 'Christmas', count: 24 },
+            { name: 'Nothing yet', count: 0 },
+        ],
+        playlists: [{ name: 'Weekend, short', count: 3 }],
+        musicPlaylists: [],
+        partial: false,
+    };
+    const lists = body => ({ '/api/admin/plex-collections': { body: { ...LISTS, ...body } } });
+    const chips = key =>
+        [...at(key).querySelectorAll('.chip')].map(chip => chip.textContent.trim());
+    const warned = () => notes().filter(text => /empty or gone/.test(text));
+
+    test('are chosen by name, counted, and saved', async () => {
+        await open('plex', { mediaServers: [plex()] }, lists());
+        expect(chips('collections')).toEqual(['Christmas24', 'Nothing yet0']);
+        // Plex has none, so there is nothing to choose
+        expect(at('musicPlaylists').hidden).toBe(true);
+        at('collections').querySelector('.chip').click();
+        at('playlists').querySelector('.chip').click();
+        await flush(800);
+        const [, , sent] = asked.filter(([, url]) => /filter-preview/.test(url)).pop();
+        expect(sent.filtersPlex).toMatchObject({
+            collections: ['Christmas'],
+            playlists: ['Weekend, short'],
+        });
+        await save();
+        expect(saved().config.mediaServers[0]).toMatchObject({
+            collectionNames: ['Christmas'],
+            playlistNames: ['Weekend, short'],
+            movieLibraryNames: ['Films'],
+        });
+        expect(warned()).toEqual([]);
+    });
+
+    test('are not on the page of a server that has none, or that is not connected', async () => {
+        const none = { collections: [], playlists: [] };
+        await open('plex', { mediaServers: [plex()] }, lists(none));
+        expect(at('collections').hidden && at('playlists').hidden).toBe(true);
+        leave();
+        await open('plex', { mediaServers: [] }, lists(), {});
+        expect(at('collections').hidden && at('playlists').hidden).toBe(true);
+    });
+
+    test('that are gone are marked, one press removes them, and it warns when nothing is left', async () => {
+        const collectionNames = ['Old Christmas', 'Christmas'];
+        await open('plex', { mediaServers: [plex({ collectionNames })] }, lists());
+        expect(chips('collections')[0]).toBe('Old Christmasnot found in Plex any more');
+        expect(warned()).toEqual([]);
+        find('Christmas24').click();
+        await flush(800);
+        expect(warned()).toHaveLength(1);
+        // The number above it says the same
+        expect(document.querySelector('.side-body').textContent).toContain('0 titles of');
+        find('Old Christmasnot found in Plex any more').click();
+        await flush();
+        expect(warned()).toEqual([]);
+        // One without titles is there, but shows nothing either
+        find('Nothing yet0').click();
+        await flush();
+        expect(warned()[0]).toMatch(/^Nothing is shown from Plex, because/);
+    });
+
+    test('a music playlist that is gone is told apart from the films', async () => {
+        const server = plex({ musicFilters: { playlists: ['Old songs'] } });
+        await open('plex', { mediaServers: [server] }, lists());
+        expect(at('musicPlaylists').hidden).toBe(false);
+        expect(warned()[0]).toMatch(/^The music wall has no albums/);
+    });
+
+    test('nothing is called gone while they cannot be read', async () => {
+        const server = { mediaServers: [plex({ collectionNames: ['Christmas'] })] };
+        await open('plex', server, lists({ collections: [], partial: true }));
+        expect(chips('collections')).toEqual(['Christmas']);
+        expect(at('collections').textContent).toContain('Not everything can be read now');
+        expect(warned()).toEqual([]);
+        leave();
+        const down = { status: 400, body: { message: 'Plex does not answer' } };
+        await open('plex', server, { '/api/admin/plex-collections': down });
+        expect(chips('collections')).toEqual(['Christmas']);
+        expect(warned()).toEqual([]);
+    });
+});
+
 test('titles without an age rating: asked once a rating is chosen, and saved', async () => {
     await open(
         'plex',
