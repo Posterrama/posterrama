@@ -129,36 +129,52 @@ describe('wallart start', () => {
     });
 });
 
+// Images come from the server as long as it is there, and a replacement when it has none
+let serverHasImages = true;
 const withCore = options => {
     createPage(options);
-    win.fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
+    serverHasImages = true;
+    win.fetch = jest.fn(async url =>
+        String(url).startsWith('/image?')
+            ? {
+                  ok: true,
+                  url: serverHasImages ? url : 'https://example.test/fallback-poster.png',
+                  blob: async () => ({}),
+              }
+            : { ok: false, json: async () => ({}) }
+    );
     win.eval(read('core.js'));
+};
+// Load every image the page asks for, for so many milliseconds
+const loadFor = async ms => {
+    for (let t = 0; t < ms; t += 100) {
+        images.splice(0).forEach(img => img.onload && img.onload());
+        await jest.advanceTimersByTimeAsync(100);
+    }
 };
 
 describe('image sizes', () => {
-    test('a tile gets a poster of its own size, a larger tile a larger one', () => {
+    test('a tile gets a poster of its own size, a larger tile a larger one', async () => {
         withCore();
         let width = 194;
         Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get: () => width });
         start();
-        jest.advanceTimersByTime(5000);
-        const asked = () => images.splice(0).map(img => img.src);
-        const first = asked();
+        jest.advanceTimersByTime(1100);
+        const first = images.splice(0).map(img => img.src);
         expect(first.length).toBeGreaterThan(20);
         first.forEach(src => expect(src).toMatch(/&width=240$/));
 
         width = 700;
         const tile = win.document.querySelector('.wallart-poster-item');
         win.animatePosterChange(tile, film(77), 'fade');
-        const [preload] = images;
-        expect(preload.src).toMatch(/&width=720$/);
-        preload.onload();
-        jest.advanceTimersByTime(3000);
-        expect(tile.querySelector('img').getAttribute('src')).toBe(preload.src);
+        await loadFor(2000);
+        expect(tile.querySelector('img').getAttribute('src')).toBe(
+            `${film(77).posterUrl}&width=720`
+        );
         expect(tile.dataset.posterId).toBe('f77');
     });
 
-    test('film cards ask for small posters and still show every film once', () => {
+    test('film cards ask for small posters and still show every film once', async () => {
         const media = films(9, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
         withCore({
             media,
@@ -178,10 +194,10 @@ describe('image sizes', () => {
         shown().forEach(src => expect(src).toMatch(/&width=240$/));
         const missing = media.find(f => !shown().includes(`${f.posterUrl}&width=240`));
 
-        images.length = 0;
-        jest.advanceTimersByTime(20000);
+        win.fetch.mockClear();
+        await jest.advanceTimersByTimeAsync(6000);
         // Only the film that is not on screen yet can come next
-        expect(images[0].src).toBe(`${missing.posterUrl}&width=240`);
+        expect(win.fetch.mock.calls[0][0]).toBe(`${missing.posterUrl}&width=240`);
     });
 });
 
@@ -249,7 +265,7 @@ describe('poster replacement', () => {
         return el;
     }
 
-    test('the old poster stays until the new one has loaded', () => {
+    test('the old poster stays until the new one has loaded', async () => {
         createPage();
         const el = tile();
         images.length = 0;
@@ -258,11 +274,11 @@ describe('poster replacement', () => {
         expect(el.querySelector('img').getAttribute('src')).toBe('/old');
 
         images[0].onload();
-        jest.advanceTimersByTime(5000);
+        await jest.advanceTimersByTimeAsync(5000);
         expect(el.querySelector('img').getAttribute('src')).toBe(film(1).posterUrl);
     });
 
-    test('a late image does not overwrite a newer one', () => {
+    test('a late image does not overwrite a newer one', async () => {
         createPage();
         const el = tile();
         images.length = 0;
@@ -270,8 +286,85 @@ describe('poster replacement', () => {
         win.animatePosterChange(el, film(2), 'fade');
         images[1].onload();
         images[0].onload();
-        jest.advanceTimersByTime(5000);
+        await jest.advanceTimersByTimeAsync(5000);
         expect(el.querySelector('img').getAttribute('src')).toBe(film(2).posterUrl);
+    });
+
+    describe('while the server has no images', () => {
+        const pictures = selector =>
+            [...win.document.querySelectorAll(selector)].map(img => img.getAttribute('src'));
+
+        test.each(['classic', 'heroGrid'])(
+            'the %s wall keeps its posters, and changes them again later',
+            async layoutVariant => {
+                withCore({
+                    media: films(90),
+                    wallartMode: {
+                        layoutVariant,
+                        refreshRate: 10,
+                        layoutSettings: { heroGrid: { heroRotationMinutes: 1 } },
+                    },
+                });
+                start();
+                await loadFor(1000);
+                const shown = () => pictures('.wallart-poster-item img');
+                const ids = () =>
+                    [...win.document.querySelectorAll('.wallart-poster-item')].map(
+                        tile => tile.dataset.posterId
+                    );
+                const before = [shown(), ids()];
+                serverHasImages = false;
+                await loadFor(150 * 1000);
+                expect([shown(), ids()]).toEqual(before);
+                // What the administration is told is what is on the wall
+                expect(win.__wallartCurrentPosters.map(poster => poster.id)).toEqual(before[1]);
+                if (layoutVariant === 'heroGrid')
+                    expect(win.__posterramaCurrentMediaId).toBe(before[1][0]);
+
+                serverHasImages = true;
+                await loadFor(70 * 1000);
+                expect(shown()).not.toEqual(before[0]);
+                if (layoutVariant === 'heroGrid')
+                    expect(win.__posterramaCurrentMediaId).not.toBe(before[1][0]);
+            }
+        );
+
+        test.each([
+            ['film', '.film-card img', { layoutVariant: 'filmCards' }],
+            [
+                'artist',
+                '.artist-card img',
+                { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+            ],
+        ])('%s cards keep their posters and background', async (_name, selector, wallartMode) => {
+            withCore({
+                media: films(40, {
+                    type: wallartMode.musicMode ? 'music' : 'movie',
+                    genres: ['Drama'],
+                    artist: 'Artist',
+                    backgroundUrl: '/image?server=Plex&path=/b',
+                }),
+                wallartMode: {
+                    ...wallartMode,
+                    layoutSettings: {
+                        filmCards: { groupBy: 'genre', cardRotationSeconds: 3600 },
+                    },
+                },
+            });
+            win.appConfig.wallartMode.musicMode &&= {
+                ...win.appConfig.wallartMode.musicMode,
+                artistRotationSeconds: 3600,
+            };
+            start();
+            await loadFor(1000);
+            const before = pictures(selector);
+            serverHasImages = false;
+            await loadFor(40 * 1000);
+            expect(pictures(selector)).toEqual(before);
+            serverHasImages = true;
+            await loadFor(20 * 1000);
+            expect(pictures(selector)).not.toEqual(before);
+        });
     });
 });
 

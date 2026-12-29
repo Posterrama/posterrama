@@ -435,7 +435,39 @@
                   )
                 : url;
 
+        // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
+        const loadImage = url =>
+            window.PosterramaCore?.loadImage
+                ? window.PosterramaCore.loadImage(url)
+                : new Promise(resolve => {
+                      const img = new Image();
+                      img.onload = () => resolve(true);
+                      img.onerror = () => resolve(false);
+                      img.src = url;
+                  });
+
         const posterId = poster => poster && (poster.id || poster.title || poster.posterUrl);
+
+        // Give a tile another poster. When its image cannot be loaded the old poster stays on
+        // screen, and stays registered as the one that is shown.
+        const replacePoster = (wall, index, element, next, transition, onFail) => {
+            const { currentPosters, usedPosters } = wall;
+            // While another choice is still loading, the tile shows the poster from before that
+            const shown = element._pendingPoster ? element._shownPoster : currentPosters[index];
+            element._shownPoster = shown;
+            const register = (from, to) => {
+                usedPosters.delete(posterId(from));
+                if (to) usedPosters.add(posterId(to));
+                currentPosters[index] = to;
+                element.dataset.posterId = posterId(to) || '';
+            };
+            register(currentPosters[index], next);
+            if (typeof window.animatePosterChange !== 'function') return;
+            window.animatePosterChange(element, next, transition, () => {
+                register(next, shown);
+                if (onFail) onFail();
+            });
+        };
 
         // Ids of the posters around a position: touching along a side, or at a corner only
         const getNeighbors = (cell, cells, posters) => {
@@ -1122,19 +1154,18 @@
                                             : null;
                                         const next = getUnique(currentPosterId, idx);
                                         if (!next) return;
-                                        if (currentPosterAtPosition && currentPosterId)
-                                            usedPosters.delete(currentPosterId);
-                                        currentPosters[idx] = next;
-                                        targetElement.dataset.posterId =
-                                            next.id || next.title || String(idx);
                                         window.debugLog &&
                                             window.debugLog('WALLART_REFRESH_TICK_BEFORE_ANIMATE', {
                                                 idx,
                                                 posterTransition,
                                             });
-                                        const fn = window.animatePosterChange || null;
-                                        if (fn && typeof fn === 'function')
-                                            fn(targetElement, next, posterTransition);
+                                        replacePoster(
+                                            { currentPosters, usedPosters },
+                                            idx,
+                                            targetElement,
+                                            next,
+                                            posterTransition
+                                        );
                                         window.debugLog &&
                                             window.debugLog('WALLART_REFRESH_TICK_AFTER_ANIMATE', {
                                                 idx,
@@ -1218,9 +1249,6 @@
                                 _state.refreshTimeout = setTimeout(refreshTick, refreshInterval);
                                 return;
                             }
-                            if (currentPosterAtPosition && currentPosterId)
-                                usedPosters.delete(currentPosterId);
-                            currentPosters[randomPosition] = next;
                             const targetElement = tileEls[randomPosition];
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_SINGLE_BEFORE_ANIMATE', {
@@ -1228,11 +1256,13 @@
                                     posterTransition,
                                 });
                             if (targetElement) {
-                                targetElement.dataset.posterId =
-                                    next.id || next.title || randomPosition;
-                                const fn = window.animatePosterChange || null;
-                                if (fn && typeof fn === 'function')
-                                    fn(targetElement, next, posterTransition);
+                                replacePoster(
+                                    { currentPosters, usedPosters },
+                                    randomPosition,
+                                    targetElement,
+                                    next,
+                                    posterTransition
+                                );
                                 // Keep heartbeat focused on hero; do not override current media here
                             }
                             window.debugLog &&
@@ -1698,17 +1728,23 @@
                                                 : null;
                                             const next = pickUnique(excludeId, cells[0]);
                                             if (!next) return;
-                                            currentPosters[0] = next;
                                             const heroElNow =
                                                 wallartGrid.querySelector('[data-hero="true"]');
                                             if (heroElNow) {
-                                                const fn = window.animatePosterChange || null;
-                                                if (fn && typeof fn === 'function')
-                                                    fn(
-                                                        heroElNow,
-                                                        next,
-                                                        pickAnimation(heroPosterTransition, true)
-                                                    );
+                                                const media = window.__posterramaCurrentMedia;
+                                                const mediaId = window.__posterramaCurrentMediaId;
+                                                replacePoster(
+                                                    { currentPosters, usedPosters },
+                                                    0,
+                                                    heroElNow,
+                                                    next,
+                                                    pickAnimation(heroPosterTransition, true),
+                                                    () => {
+                                                        window.__posterramaCurrentMedia = media;
+                                                        window.__posterramaCurrentMediaId = mediaId;
+                                                        safeBeat();
+                                                    }
+                                                );
                                             }
                                             // Update heartbeat exposure to new hero
                                             try {
@@ -2640,18 +2676,32 @@
         try {
             // Load the new image first: swapping right away would fade in an empty tile, and a
             // broken image would leave a hole. On failure the current poster simply stays.
-            window.animatePosterChange = function (element, newItem, animationType = 'fade') {
-                if (!element || !newItem || !newItem.posterUrl) return;
-                const preload = new Image();
-                element._pendingPoster = preload;
+            window.animatePosterChange = function (
+                element,
+                newItem,
+                animationType = 'fade',
+                onFail = () => {}
+            ) {
+                if (!element || !newItem) return;
+                if (!newItem.posterUrl) {
+                    onFail();
+                    return;
+                }
+                const request = {};
+                element._pendingPoster = request;
                 const url = sizedPoster(newItem.posterUrl, newItem, element.offsetWidth);
                 const id = newItem.id || newItem.title || newItem.posterUrl;
-                preload.onload = () => {
-                    if (element._pendingPoster !== preload || !element.isConnected) return;
+                loadImage(url).then(loaded => {
+                    if (element._pendingPoster !== request || !element.isConnected) return;
                     element._pendingPoster = null;
-                    runPosterAnimation(element, { ...newItem, id, posterUrl: url }, animationType);
-                };
-                preload.src = url;
+                    if (loaded)
+                        runPosterAnimation(
+                            element,
+                            { ...newItem, id, posterUrl: url },
+                            animationType
+                        );
+                    else onFail();
+                });
             };
 
             const runPosterAnimation = (element, newItem, animationType) => {

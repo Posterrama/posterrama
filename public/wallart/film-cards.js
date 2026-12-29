@@ -19,6 +19,16 @@ console.log('[Film Cards] Script loaded - setting up message listener');
     // Width of one of the tiles at the bottom: five on a portrait screen, else eight
     const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth());
+    // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
+    const loadImage = url =>
+        window.PosterramaCore?.loadImage
+            ? window.PosterramaCore.loadImage(url)
+            : new Promise(resolve => {
+                  const img = new Image();
+                  img.onload = () => resolve(true);
+                  img.onerror = () => resolve(false);
+                  img.src = url;
+              });
 
     window.FilmCards = {
         _isPreview: false,
@@ -1083,6 +1093,25 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 'total films'
             );
 
+            // The background belongs to the leftmost (first) poster
+            const showBackground = async backgroundUrl => {
+                if (!backgroundUrl) return;
+                const url = screenImage(backgroundUrl);
+                if (!(await loadImage(url))) return;
+                card.querySelectorAll('.film-card-backdrop').forEach(bgImg => {
+                    // Smooth transition for background change
+                    setTimeout(() => {
+                        bgImg.style.transition = 'opacity 0.8s ease-in-out';
+                        bgImg.style.opacity = '0';
+
+                        setTimeout(() => {
+                            bgImg.src = url;
+                            bgImg.style.opacity = '1';
+                        }, 800);
+                    }, 600); // Start after first poster transition
+                });
+            };
+
             const rotationInterval = setInterval(() => {
                 if (!card.isConnected) {
                     clearInterval(rotationInterval);
@@ -1126,15 +1155,17 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     const nextFilm = nextFilms[idx];
 
                     // Load the new image first, so no empty frame fades in
-                    const preload = new Image();
-                    preload.onload = () => {
+                    const url = tileImage(nextFilm.posterUrl) || '';
+                    loadImage(url).then(loaded => {
+                        if (!loaded) return;
+                        if (idx === 0) showBackground(nextFilm.backgroundUrl);
                         setTimeout(() => {
                             img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
                             img.style.opacity = '0';
                             img.style.transform = 'scale(0.9)';
 
                             setTimeout(() => {
-                                img.src = preload.src;
+                                img.src = url;
                                 img.dataset.poster = nextFilm.posterUrl || '';
                                 img.alt = nextFilm.title || '';
 
@@ -1144,26 +1175,8 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                                 }, 50);
                             }, 400);
                         }, idx * 150);
-                    };
-                    preload.src = tileImage(nextFilm.posterUrl) || '';
-                });
-
-                // Update background to match leftmost (first) poster
-                if (nextFilms.length > 0 && nextFilms[0].backgroundUrl) {
-                    const backgroundImgs = card.querySelectorAll('.film-card-backdrop');
-                    backgroundImgs.forEach(bgImg => {
-                        // Smooth transition for background change
-                        setTimeout(() => {
-                            bgImg.style.transition = 'opacity 0.8s ease-in-out';
-                            bgImg.style.opacity = '0';
-
-                            setTimeout(() => {
-                                bgImg.src = screenImage(nextFilms[0].backgroundUrl);
-                                bgImg.style.opacity = '1';
-                            }, 800);
-                        }, 600); // Start after first poster transition
                     });
-                }
+                });
             }, rotationSeconds * 1000);
 
             return rotationInterval;

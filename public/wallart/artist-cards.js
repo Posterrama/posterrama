@@ -19,6 +19,16 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
     // Width of one of the tiles at the bottom: five on a portrait screen, else eight
     const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth(), tileWidth()); // Covers are square
+    // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
+    const loadImage = url =>
+        window.PosterramaCore?.loadImage
+            ? window.PosterramaCore.loadImage(url)
+            : new Promise(resolve => {
+                  const img = new Image();
+                  img.onload = () => resolve(true);
+                  img.onerror = () => resolve(false);
+                  img.src = url;
+              });
 
     window.ArtistCards = {
         _artistRotationIntervalId: null,
@@ -700,8 +710,9 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                     if (!nextAlbum) return;
 
                     // Load the new image first, so no empty frame fades in
-                    const preload = new Image();
-                    preload.onload = () => {
+                    const url = tileImage(nextAlbum.posterUrl) || '';
+                    loadImage(url).then(loaded => {
+                        if (!loaded) return;
                         setTimeout(() => {
                             // Smooth fade out with scale
                             img.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
@@ -710,7 +721,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
 
                             // Change source and fade in
                             setTimeout(() => {
-                                img.src = preload.src;
+                                img.src = url;
                                 img.dataset.poster = nextAlbum.posterUrl || '';
                                 img.alt = nextAlbum.title || '';
 
@@ -721,8 +732,7 @@ console.log('[Artist Cards] Script loaded - setting up message listener');
                                 }, 50);
                             }, 400);
                         }, idx * 150); // Stagger by 150ms per cover
-                    };
-                    preload.src = tileImage(nextAlbum.posterUrl) || '';
+                    });
                 });
             }, albumRotationSeconds * 1000); // Use configured interval
             this._albumRotationIntervalId = rotationInterval;
