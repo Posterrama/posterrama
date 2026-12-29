@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const AdmZip = require('adm-zip');
 const { ALBUMS, FILMS, startFakePlex } = require('../../test-support/fakePlex');
 const { RELEASE, startFakeInternet } = require('../../test-support/fakeInternet');
 const { ADMIN, createAppFolder, startServer } = require('../../test-support/runningServer');
@@ -31,6 +32,12 @@ beforeAll(async () => {
         `require('fs').writeFileSync(__dirname + '/started.json',
             JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));`
     );
+    const pack = new AdmZip();
+    pack.addFile('poster.jpg', Buffer.from('made-up poster'));
+    pack.addFile('trailer.mp4', TRAILER);
+    pack.addFile('metadata.json', Buffer.from('{"title":"Paper Moonlight","year":2019}'));
+    fs.mkdirSync(path.join(dir, 'made-up-media/complete/manual'), { recursive: true });
+    pack.writeZip(path.join(dir, 'made-up-media/complete/manual/Paper Moonlight (2019).zip'));
     server = await startServer(dir, { env: internet.env });
 }, 60000);
 afterAll(async () => {
@@ -311,7 +318,7 @@ test('the trailer that Plex has with a film passes through, in parts, without th
     const titles = await (await visit('/get-media')).json();
     const [film, other] = titles.filter(one => one.key?.startsWith('plex-'));
     const [withTrailer, without] = film.trailerUrl ? [film, other] : [other, film];
-    expect(titles.filter(one => one.trailerUrl)).toHaveLength(1);
+    expect(titles.filter(one => /^\/trailer\?/.test(one.trailerUrl))).toHaveLength(1);
     expect(withTrailer.trailerUrl).toBe(`/trailer?key=${encodeURIComponent(withTrailer.key)}`);
     expect(JSON.stringify(titles)).not.toContain('made-up-plex-token');
 
@@ -324,6 +331,14 @@ test('the trailer that Plex has with a film passes through, in parts, without th
 
     for (const key of [without.key, 'plex-Home-1', 'plex-Other-101', 'nothing', ''])
         expect((await visit(`/trailer?key=${encodeURIComponent(key)}`)).status).toBe(404);
+});
+
+test('so does the trailer in a posterpack of your own', async () => {
+    const titles = await (await visit('/get-media')).json();
+    const { trailerUrl } = titles.find(one => one.title === 'Paper Moonlight');
+    const part = await visit(trailerUrl, { headers: { Range: 'bytes=8-12' } });
+    expect([part.status, await part.text()]).toEqual([206, 'video']);
+    expect(part.headers.get('content-type')).toBe('video/mp4');
 });
 
 test('the online catalogue is gone: its routes are not there and nothing is asked from it', async () => {
