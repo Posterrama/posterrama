@@ -33,17 +33,10 @@ class LocalDirectorySource {
         this.enabled = !!ld.enabled;
         this.scanInterval = ld.scanInterval ?? 300;
         this.maxFileSize = ld.maxFileSize ?? 104857600; // 100MB
-        this.supportedFormats = ld.supportedFormats || [
-            'jpg',
-            'jpeg',
-            'png',
-            'webp',
-            'gif',
-            'bmp',
-            'mp4',
-            'webm',
-            'zip',
-        ];
+        this.supportedFormats = ld.supportedFormats || [...PICTURES, ...PLAYABLE_VIDEOS, 'zip'];
+        // Settings of an older version can have a list that knows only some of the videos
+        if (this.supportedFormats.includes('mp4'))
+            this.supportedFormats = [...new Set([...this.supportedFormats, ...PLAYABLE_VIDEOS])];
 
         // File system watcher
         this.watcher = null;
@@ -1442,14 +1435,15 @@ class LocalDirectorySource {
     }
 
     /**
-     * Generate clean, URL-safe name
+     * Generate a clean name, which tells the titles apart
      * @param {string} originalName - Original name
      * @returns {string} Clean name
      */
     generateCleanName(originalName) {
         return originalName
             .toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '') // Remove special chars except spaces and hyphens
+            .normalize('NFC')
+            .replace(/[^\p{L}\p{N}\s-]/gu, '') // Remove special chars except spaces and hyphens
             .replace(/\s+/g, '-') // Replace spaces with hyphens
             .replace(/-+/g, '-') // Replace multiple hyphens with single
             .replace(/^-|-$/g, ''); // Remove leading/trailing hyphens
@@ -1794,6 +1788,7 @@ class LocalDirectorySource {
                 awaitWriteFinish: { stabilityThreshold: 1500, pollInterval: 250 },
                 persistent: true,
                 ignoreInitial: true,
+                ignorePermissionErrors: true,
                 depth: 2, // Limit depth to prevent excessive watching
             });
 
@@ -1812,9 +1807,15 @@ class LocalDirectorySource {
                 this.onFileChanged(filePath);
             });
 
-            this.watcher.on('error', error => {
-                logger.error('LocalDirectorySource: File watcher error:', error);
-                this.handleError('fileWatcher', /** @type {Error} */ (error));
+            // Watching is an extra: the files themselves can still be read, so this does not count as
+            // an error of the source. Some systems allow only so many watched folders.
+            this.watcher.on('error', async error => {
+                if (!this.watcher) return;
+                logger.warn(
+                    'LocalDirectorySource: Cannot watch the folder; new files show up after reading it again',
+                    { error: /** @type {Error} */ (error)?.message }
+                );
+                await this.stopFileWatcher();
             });
 
             logger.info('LocalDirectorySource: File watcher started');
@@ -1829,8 +1830,9 @@ class LocalDirectorySource {
      */
     async stopFileWatcher() {
         if (this.watcher) {
-            await this.watcher.close();
+            const watcher = this.watcher;
             this.watcher = null;
+            await watcher.close();
             logger.info('LocalDirectorySource: File watcher stopped');
         }
     }

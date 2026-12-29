@@ -230,7 +230,7 @@ module.exports = function createLocalDirectoryRouter({
                 const summary = await localDirectorySource.rescan({ createMetadata });
                 // Answer when the new files are among the titles, so that a count is right
                 cacheManager?.clear?.('media');
-                await refreshPlaylistCache();
+                await refreshPlaylistCache({ reason: 'files' });
                 return res.json({ success: summary.success, ...summary });
             } catch (e) {
                 logger.error('Local rescan failed:', e);
@@ -1072,7 +1072,7 @@ module.exports = function createLocalDirectoryRouter({
                     if (cacheManager && typeof cacheManager.clear === 'function') {
                         cacheManager.clear('media');
                     }
-                    Promise.resolve(refreshPlaylistCache()).catch(err => {
+                    Promise.resolve(refreshPlaylistCache({ reason: 'files' })).catch(err => {
                         logger.debug(
                             'refreshPlaylistCache after upload failed (ignored):',
                             err?.message || err

@@ -686,7 +686,7 @@ async function getPlaylistMediaWrapper({ onlyFailed = false } = {}) {
 
 /**
  * Wrapper for refreshPlaylistCache that injects dependencies.
- * @param {{reason?: 'refresh'|'settings'|'manual'|'retry'}} [options]
+ * @param {{reason?: 'refresh'|'settings'|'files'|'manual'|'retry'}} [options]
  */
 async function refreshPlaylistCache({ reason = 'refresh' } = {}) {
     return refreshPlaylistCacheCore({
