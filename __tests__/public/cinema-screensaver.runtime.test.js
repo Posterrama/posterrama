@@ -740,6 +740,70 @@ describe('screensaver', () => {
         expect(win.document.body.innerHTML).toBe(layers);
     });
 
+    describe('with one title', () => {
+        /** Counts how often a title comes in */
+        async function run(ownPosters) {
+            createPage('screensaver', '<div id="layer-a"></div><div id="layer-b"></div>', {
+                '/image?': image,
+            });
+            win.appConfig = { transitionIntervalSeconds: 10, transitionEffect: 'fade', ownPosters };
+            win.mediaQueue = movies(1);
+            win.eval(read('screensaver/screensaver.js'));
+            win.PosterramaScreensaver.start();
+            await jest.advanceTimersByTimeAsync(5000);
+            win.fetch.mockClear();
+        }
+        const entrances = () =>
+            win.fetch.mock.calls.filter(([url]) => /track-display/.test(url)).length;
+
+        test('it stays, until something about it or the effect changes', async () => {
+            await run();
+            const layers = win.document.body.innerHTML;
+            await jest.advanceTimersByTimeAsync(60000);
+            expect(win.document.body.innerHTML).toBe(layers);
+            expect(entrances()).toBe(0);
+
+            win.PosterramaScreensaver.updateMediaQueue([{ ...movies(1)[0], tagline: 'New' }]);
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(entrances()).toBe(1);
+
+            win.appConfig.transitionEffect = 'slide';
+            update(win.appConfig);
+            await jest.advanceTimersByTimeAsync(30000);
+            expect(entrances()).toBe(2);
+
+            win.__posterramaPlayback.next();
+            await jest.advanceTimersByTimeAsync(3000);
+            expect(entrances()).toBe(3);
+        });
+
+        test('it stays when the server says that it is time', async () => {
+            await run();
+            for (let i = 1; i <= 5; i++) {
+                const now = Date.now();
+                win.PosterramaScreensaver.onSyncTick({
+                    serverTime: now,
+                    nextAt: Math.ceil((now + 1) / 10000) * 10000,
+                    periodMs: 10000,
+                });
+                await jest.advanceTimersByTimeAsync(10000);
+            }
+            expect(entrances()).toBe(0);
+        });
+
+        test('own posters still come, and the title after them', async () => {
+            const pictures = [{ title: 'A', url: '/own-posters/A.jpg' }];
+            await run({ enabled: true, every: 2, order: 'in-turn', pictures });
+            const seen = [];
+            for (let i = 0; i < 6; i++) {
+                await jest.advanceTimersByTimeAsync(10000);
+                seen.push(win.PosterramaCore.isOwnPosterShown());
+            }
+            expect(seen.filter(Boolean)).toHaveLength(2);
+            expect(seen.join()).not.toContain('true,true');
+        });
+    });
+
     test('the small poster changes once it has loaded, and broken ones are skipped', async () => {
         createPage(
             'screensaver',
