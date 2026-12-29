@@ -548,6 +548,13 @@
     overflow-wrap: anywhere;
 }
 
+/* At the top right of Look is the choice of the mode; at the bottom is room */
+@media (width > 720px) {
+    body:has(.look-panel) .toasts {
+        inset: auto 20px 20px auto;
+    }
+}
+
 .as-wide-as-needed {
     justify-self: start;
 }

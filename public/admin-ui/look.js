@@ -927,7 +927,7 @@ export async function show(root, app, path) {
             where
                 ? `Saved in “${where}”`
                 : own
-                  ? `Saved. Your screens follow within a few seconds, but ${plural(own, 'screen')} with a mode of its own ${own > 1 ? 'keep' : 'keeps'} that.`
+                  ? `Saved. Your screens follow within a few seconds, but ${plural(own, 'screen')} ${own > 1 ? 'keep the mode that they have themselves' : 'keeps the mode that it has itself'}.`
                   : 'Saved. Your screens follow within a few seconds.'
         );
     }

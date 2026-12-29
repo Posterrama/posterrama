@@ -193,6 +193,9 @@ test('Look: messages leave the buttons free, and Large is in the middle', async 
         await pause(400);
         for (const name of ['Undo', 'Save'])
             assert.equal(await onTop(await button(page, name, '.head')), 'itself', name);
+        if (viewport === DESKTOP)
+            for (const name of ['Screensaver', 'Cinema'])
+                assert.equal(await onTop(await button(page, name, '.look-panel')), 'itself', name);
     }
     await page.setViewport(DESKTOP);
     await press(page, 'Cinema', '.look-panel');

@@ -168,7 +168,7 @@ describe('a server that does not start', () => {
         expect(damaged).toMatchObject({ action: 'folder' });
         expect(damaged.text).toContain('is damaged');
         const value = explain([
-            'error: ❌ Configuration validation failed: {"timestamp":"x"}',
+            'error: Configuration validation failed: {"timestamp":"x"}',
             'error:   - serverPort: must be a number {"timestamp":"x"}',
         ]);
         expect(value.text).toMatch(/cannot be used.\n\nserverPort: must be a number$/);
