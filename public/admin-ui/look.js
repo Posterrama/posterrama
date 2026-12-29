@@ -118,6 +118,7 @@ export async function show(root, app, path) {
         const stored = getPath(state.draft, key);
         return known?.read ? known.read(stored, v) : stored;
     };
+    v.saved = key => getPath(state.base, key);
 
     /* ---- Head ---- */
     const status = h('span', { class: 'soft', role: 'status' });

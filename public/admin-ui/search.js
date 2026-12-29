@@ -114,12 +114,14 @@ function all(config) {
             ),
         });
     for (const { mode, topic, field } of allLookFields())
-        add(
-            field,
-            `${MODES.find(one => one[0] === mode)[1]} › ${topic.title}`,
-            `look/${topic.id}/${mode}`,
-            topic
-        );
+        // A setting of another mode is only here while it is on
+        if (!field.whileOn || getPath(config, field.key))
+            add(
+                field,
+                `${MODES.find(one => one[0] === mode)[1]} › ${topic.title}`,
+                `look/${topic.id}/${mode}`,
+                topic
+            );
     for (const { topic, field } of allSystemFields())
         add(field, `System › ${topic.title}`, `system/${topic.id}`, topic);
     return list;

@@ -31,6 +31,24 @@ const TURN = {
     options: TURNS,
     def: 0,
 };
+const GAMES = {
+    key: 'wallartMode.gamesOnly',
+    label: 'Only games',
+    help: 'Box art from your RomM library, in all three modes: also in Cinema and the screensaver.',
+    type: 'switch',
+    def: false,
+    needs: 'romm',
+    clears: 'wallartMode.musicMode.enabled',
+};
+/** Turned on under Wallart, it also changes the other modes: there it shows until that is saved */
+const GAMES_ON = {
+    id: 'games',
+    title: 'What is on the screen',
+    help: 'Only games, as chosen under Wallart',
+    when: v => v(GAMES.key) || !!v.saved?.(GAMES.key),
+    summary: v => (v(GAMES.key) ? 'Only games' : 'Films and series'),
+    fields: [{ ...GAMES, whileOn: true }],
+};
 const LEVELS = [
     ['low', 'Few'],
     ['medium', 'Normal'],
@@ -232,6 +250,7 @@ const SHADOWS = [
 
 export const TOPICS = {
     screensaver: [
+        GAMES_ON,
         {
             id: 'pictures',
             title: 'Pictures',
@@ -382,15 +401,7 @@ export const TOPICS = {
                       ? 'Only games'
                       : 'Films and series',
             fields: [
-                {
-                    key: 'wallartMode.gamesOnly',
-                    label: 'Only games',
-                    help: 'Box art from your RomM library',
-                    type: 'switch',
-                    def: false,
-                    needs: 'romm',
-                    clears: 'wallartMode.musicMode.enabled',
-                },
+                GAMES,
                 {
                     key: 'wallartMode.musicMode.enabled',
                     label: 'Only music',
@@ -767,6 +778,7 @@ export const TOPICS = {
     ],
 
     cinema: [
+        GAMES_ON,
         {
             id: 'poster',
             title: 'Poster',

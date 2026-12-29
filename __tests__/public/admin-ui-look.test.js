@@ -281,6 +281,36 @@ test('the lines under the topics say what a value is about', async () => {
     expect(topics.Letters).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
 });
 
+describe('only games, chosen for the wall', () => {
+    const key = 'wallartMode.gamesOnly';
+    const topic = () =>
+        [...document.querySelectorAll('.topics a, .topics button')].find(one =>
+            one.textContent.includes('What is on the screen')
+        );
+
+    test.each([
+        ['cinema', { cinemaMode: true }],
+        ['screensaver', {}],
+    ])('can be seen and turned off in %s', async (_name, chosen) => {
+        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
+        expect(topic().textContent).toContain('Only games');
+        view.leave();
+        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } }, ['games']);
+        expect(shows(key)).toBe(true);
+        line(key).querySelector('input, [role=switch]').click();
+        expect(shows(key)).toBe(true); // Turning it on again is possible until it is saved
+        head('Save').click();
+        await flush();
+        expect(stored.wallartMode.gamesOnly).toBe(false);
+        expect(topic()).toBeUndefined();
+    });
+
+    test('is no topic there while it is off', async () => {
+        await open({ cinemaMode: true });
+        expect(topic()).toBeUndefined();
+    });
+});
+
 describe('a wall only offers what does something there', () => {
     const wall = more => ({ wallartMode: { enabled: true, ...more } });
     const music = { musicMode: { enabled: true, displayStyle: 'covers-only' } };
