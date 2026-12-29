@@ -80,6 +80,7 @@ module.exports = function createFrontRowRouter({ frontRow, isAuthenticated }) {
      */
     router.get(
         '/api/admin/front-row',
+        requestLimiter,
         isAuthenticated,
         doing(() => {})
     );
@@ -140,6 +141,7 @@ module.exports = function createFrontRowRouter({ frontRow, isAuthenticated }) {
     );
     router.delete(
         '/api/admin/front-row/licence',
+        requestLimiter,
         isAuthenticated,
         doing(() => frontRow.removeLicence())
     );

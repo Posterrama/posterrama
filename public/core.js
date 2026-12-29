@@ -107,10 +107,10 @@
             if (extras === mine) dropExtras(error);
         }
     }
-    window.addEventListener('error', event => {
+    window.addEventListener?.('error', event => {
         if (/\/front-row\//.test(event.filename || '')) dropExtras(event.error || event.message);
     });
-    window.addEventListener('unhandledrejection', event => {
+    window.addEventListener?.('unhandledrejection', event => {
         if (/\/front-row\//.test(event.reason?.stack || '')) dropExtras(event.reason);
     });
 

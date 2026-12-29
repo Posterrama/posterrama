@@ -147,6 +147,15 @@ GET /api/film-night [requestLimiter] [IsAuthenticated]
 PUT /api/film-night [requestLimiter] [IsAuthenticated]
 POST /api/film-night/start [requestLimiter] [IsAuthenticated]
 POST /api/film-night/stop [requestLimiter] [IsAuthenticated]
+GET /api/admin/front-row [requestLimiter] [IsAuthenticated]
+PUT /api/admin/front-row/licence [requestLimiter] [IsAuthenticated]
+DELETE /api/admin/front-row/licence [requestLimiter] [IsAuthenticated]
+PUT /api/admin/front-row/file [requestLimiter] [IsAuthenticated]
+-- /api/front-row/admin IsAuthenticated
+-- /api/front-row/admin middleware
+-- /api/front-row middleware
+GET /front-row/:name
+-- middleware
 GET /get-config/
 GET /admin/setup [requestLimiter]
 POST /admin/setup
