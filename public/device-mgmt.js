@@ -1920,6 +1920,8 @@
                     } else if (msg.kind === 'config-updated') {
                         // This screen has other settings now, e.g. in another step of film night
                         window.PosterramaCore?.checkSettings?.();
+                    } else if (msg.kind === 'front-row') {
+                        window.dispatchEvent(new Event('posterrama:front-row'));
                     } else if (msg.kind === 'apply-settings' && msg.payload) {
                         // Apply partial settings live if a global applySettings is exposed
                         try {

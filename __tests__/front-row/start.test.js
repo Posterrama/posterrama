@@ -7,6 +7,18 @@ const night = {
     start: jest.fn(async () => {}),
     current: () => null,
 };
+const mockAsk = jest.fn();
+const mockSent = jest.fn();
+jest.mock('../../services/playerRequest', () => ({ askPlayer: (...args) => mockAsk(...args) }));
+jest.mock('../../lib/players', () => ({
+    HOME_ASSISTANT: 'homeassistant',
+    playerServers: config => config.players || [],
+}));
+jest.mock('../../utils/wsHub', () => ({
+    isConnected: id => id === 'hall',
+    sendToDevice: (...args) => mockSent(...args),
+}));
+const home = { type: 'homeassistant', hostname: 'home.test' };
 let mockNight = null;
 let mockApp = null;
 jest.mock('../../lib/film-night-runner', () => ({ filmNight: () => mockNight }));
@@ -25,8 +37,13 @@ const plan = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockAsk.mockResolvedValue({ data: { state: 'on' } });
     mockNight = night;
-    require('../../lib/front-row/start')({ config: {}, getTitles: () => [], onRefresh: () => {} });
+    require('../../lib/front-row/start')({
+        config: { players: [home] },
+        getTitles: () => [],
+        onRefresh: () => {},
+    });
 });
 
 test('plans film night, on these screens when none were chosen yet', async () => {
@@ -47,4 +64,19 @@ test('says so when film night is not there', async () => {
     mockNight = null;
     await expect(mockApp.planEvening(plan)).rejects.toThrow('not ready');
     expect(mockApp.evening()).toBeNull();
+});
+
+test('reads one device of Home Assistant, and nothing with a strange name', async () => {
+    await expect(mockApp.homeAssistantState('binary_sensor.hall')).resolves.toBe('on');
+    expect(mockAsk).toHaveBeenCalledWith(home, '/api/states/binary_sensor.hall', {
+        timeoutMs: 3000,
+    });
+    for (const id of ['', '../config', 'light.a/../b', 'light.a?x=1'])
+        await expect(mockApp.homeAssistantState(id)).rejects.toThrow('not a device');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+});
+
+test('wakes the layer on the screens that are connected', () => {
+    mockApp.poke(['hall', 'stairs']);
+    expect(mockSent.mock.calls).toEqual([['hall', { kind: 'front-row' }]]);
 });

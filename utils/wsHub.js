@@ -304,7 +304,8 @@ function sendToDevice(deviceId, message) {
     }
 
     sendJson(ws, message);
-    if (message.kind === 'other-screens') return true; // Comes with every poster
+    // These come with every poster, and with everybody who walks past
+    if (['other-screens', 'front-row'].includes(message.kind)) return true;
     logger.info('📡 [sendToDevice] SUCCESS: message sent', {
         deviceId,
         messageType: message.type || message.kind,
