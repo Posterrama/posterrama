@@ -26,10 +26,15 @@
 const mqtt = require('mqtt');
 const deviceStore = require('../utils/deviceStore');
 const capabilityRegistry = require('../utils/capabilityRegistry');
-const config = require(require('../config/paths').CONFIG_FILE);
+const MqttBridge = require('../utils/mqttBridge');
+const { CONFIG_FILE, ENV_FILE } = require('../config/paths');
+const config = require(CONFIG_FILE);
 const logger = require('../utils/logger');
 const WebSocket = require('ws');
 const readline = require('readline');
+
+// The server keeps the password of the broker there when the settings name a variable for it
+require('dotenv').config({ path: ENV_FILE });
 
 function parseArgs(argv) {
     const args = new Set((argv || []).slice(2));
@@ -365,21 +370,19 @@ async function cleanupEntities() {
     }
 
     // Connect to MQTT broker
-    const brokerHost =
-        typeof config.mqtt.broker === 'string'
-            ? config.mqtt.broker
-            : config.mqtt.broker?.host || 'localhost';
-    const brokerPort =
-        typeof config.mqtt.broker === 'object'
-            ? config.mqtt.broker.port || 1883
-            : config.mqtt.port || 1883;
-    const brokerUrl = `mqtt://${brokerHost}:${brokerPort}`;
+    // The address and the entities of the server itself, so that Home Assistant gets the same ones
+    const bridge = new MqttBridge(config.mqtt);
+    const { scheme, host, port } = bridge._brokerAddress();
+    const brokerUrl = `${scheme}://${host}:${port}`;
 
     const mqttOptions = {
         clientId: `posterrama_cleanup_${Date.now()}`,
         clean: true,
         username: config.mqtt.broker?.username || config.mqtt.username,
-        password: config.mqtt.broker?.password || config.mqtt.password,
+        password:
+            config.mqtt.broker?.password ||
+            config.mqtt.password ||
+            process.env[config.mqtt.broker?.passwordEnvVar],
     };
 
     logger.info(`📡 Connecting to MQTT broker: ${brokerUrl}`);
@@ -470,8 +473,8 @@ async function cleanupEntities() {
                 const availableCapabilities = capabilityRegistry.getAvailableCapabilities(device);
 
                 for (const cap of availableCapabilities) {
-                    const discoveryConfig = buildDiscoveryConfig(device, cap, topicPrefix, config);
-                    const component = getHomeAssistantComponent(cap.entityType);
+                    const discoveryConfig = bridge.buildDiscoveryConfig(device, cap, topicPrefix);
+                    const component = bridge.getHomeAssistantComponent(cap.entityType);
                     const objectId = cap.id.replace(/\./g, '_');
                     const discoveryTopic = `${discoveryPrefix}/${component}/posterrama_${device.id}/${objectId}/config`;
 
@@ -513,145 +516,6 @@ function publish(client, topic, message, options) {
             else resolve();
         });
     });
-}
-
-// Helper: map entity type to HA component
-function getHomeAssistantComponent(entityType) {
-    const mapping = {
-        button: 'button',
-        switch: 'switch',
-        select: 'select',
-        number: 'number',
-        text: 'text',
-        sensor: 'sensor',
-        camera: 'camera',
-    };
-    return mapping[entityType] || 'sensor';
-}
-
-// Helper: build discovery config (simplified version)
-function buildDiscoveryConfig(device, capability, topicPrefix, config) {
-    const packageJson = require('../package.json');
-
-    const baseConfig = {
-        object_id: capability.id.replace(/\./g, '_'),
-        name: capability.name,
-        unique_id: `posterrama_${device.id}_${capability.id}`,
-        device: {
-            identifiers: [`posterrama_${device.id}`],
-            name: device.name || `Posterrama ${device.id}`,
-            manufacturer: 'Posterrama',
-            model: 'Media Display',
-            sw_version: packageJson.version,
-        },
-    };
-
-    // Add entity_category based on capability category (CRITICAL for proper HA grouping)
-    if (capability.category === 'settings') {
-        baseConfig.entity_category = 'config';
-    } else if (capability.category === 'diagnostic' || capability.category === 'sensor') {
-        baseConfig.entity_category = 'diagnostic';
-    }
-    // 'mode' and 'camera' categories get no entity_category = they appear as main controls
-
-    // Add availability if enabled
-    if (config.mqtt.availability?.enabled) {
-        baseConfig.availability = {
-            topic: `${topicPrefix}/device/${device.id}/availability`,
-        };
-    }
-
-    const objectId = capability.id.replace(/\./g, '_');
-    const commandTopic = `${topicPrefix}/device/${device.id}/command/${objectId}`;
-    const stateTopic = `${topicPrefix}/device/${device.id}/state`;
-
-    // Build entity-specific config
-    switch (capability.entityType) {
-        case 'button':
-            return {
-                ...baseConfig,
-                command_topic: commandTopic,
-                icon: capability.icon,
-                payload_press: '{}',
-            };
-
-        case 'switch':
-            return {
-                ...baseConfig,
-                state_topic: stateTopic,
-                value_template: `{{ value_json['${capability.id}'] | default(false) }}`,
-                command_topic: commandTopic,
-                payload_on: 'ON',
-                payload_off: 'OFF',
-                state_on: true,
-                state_off: false,
-                icon: capability.icon,
-            };
-
-        case 'select': {
-            let options = capability.options;
-            if (typeof capability.optionsGetter === 'function') {
-                try {
-                    const next = capability.optionsGetter(device);
-                    if (Array.isArray(next) && next.length) options = next;
-                } catch (_) {
-                    // ignore in cleanup script
-                }
-            }
-            const safeOptions = Array.isArray(options) ? options : [];
-            const fallbackOpt = safeOptions.length ? safeOptions[0] : '';
-            return {
-                ...baseConfig,
-                state_topic: stateTopic,
-                value_template: `{{ value_json['${capability.id}'] | default('${fallbackOpt}') }}`,
-                command_topic: commandTopic,
-                options: safeOptions,
-                icon: capability.icon,
-            };
-        }
-
-        case 'number':
-            return {
-                ...baseConfig,
-                state_topic: stateTopic,
-                value_template: `{{ value_json['${capability.id}'] | default(${capability.min || 0}) }}`,
-                command_topic: commandTopic,
-                min: capability.min || 0,
-                max: capability.max || 100,
-                step: capability.step || 1,
-                mode: 'slider',
-                icon: capability.icon,
-            };
-
-        case 'text':
-            return {
-                ...baseConfig,
-                state_topic: stateTopic,
-                value_template: `{{ value_json['${capability.id}'] | default('') }}`,
-                command_topic: commandTopic,
-                pattern: capability.pattern || '.*',
-                icon: capability.icon,
-            };
-
-        case 'sensor':
-            return {
-                ...baseConfig,
-                state_topic: stateTopic,
-                value_template: `{{ value_json['${capability.id}'] | default('Unknown') }}`,
-                icon: capability.icon,
-            };
-
-        case 'camera':
-            return {
-                ...baseConfig,
-                image_topic: `${topicPrefix}/device/${device.id}/camera`,
-                image_encoding: 'b64',
-                icon: capability.icon,
-            };
-
-        default:
-            return baseConfig;
-    }
 }
 
 // Run cleanup
