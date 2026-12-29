@@ -61,7 +61,10 @@ describe('Admin MQTT: test connection endpoint', () => {
         );
 
         mqtt.connect.mockImplementation(() => {
-            setTimeout(() => client.emit('error', new Error('ECONNREFUSED')), 5);
+            setTimeout(
+                () => client.emit('error', Object.assign(new Error('x'), { code: 'ECONNREFUSED' })),
+                5
+            );
             return client;
         });
 
@@ -76,7 +79,7 @@ describe('Admin MQTT: test connection endpoint', () => {
         if (res.status !== 502) return; // skip in unauthorized environments
 
         expect(res.body).toMatchObject({ success: false, connected: false });
-        expect(String(res.body.message || '')).toContain('ECONNREFUSED');
+        expect(String(res.body.message || '')).toContain('Nothing answers at localhost:1883');
         expect(client.end).toHaveBeenCalled();
     });
 
@@ -115,6 +118,38 @@ describe('Admin MQTT: test connection endpoint', () => {
         } finally {
             config.mqtt = before;
             delete process.env.TEST_BROKER_SECRET;
+        }
+    });
+
+    test('uses TLS when the settings of the broker say so, and explains what is wrong', async () => {
+        const { connect } = require('mqtt');
+        let answer;
+        connect.mockImplementation(() => {
+            const client = Object.assign(new EventEmitter(), { end: jest.fn() });
+            setTimeout(() => client.emit('error', answer), 5);
+            return client;
+        });
+        const config = require('../../config/');
+        const before = config.mqtt;
+        const send = async (broker, error) => {
+            answer = Object.assign(new Error('technical'), error);
+            const res = await request(require('../../server'))
+                .post('/api/admin/mqtt/test-connection')
+                .set('Authorization', 'Bearer test-token')
+                .send({ broker })
+                .expect(502);
+            return [connect.mock.calls.at(-1)[0], res.body.message];
+        };
+        try {
+            config.mqtt = { broker: { host: 'mine', port: 1884, tls: true } };
+            expect(
+                await send({ host: 'mine', port: 1884 }, { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' })
+            ).toEqual(['mqtts://mine:1884', 'The certificate of the broker is not trusted.']);
+            const [address, message] = await send({ host: 'other', port: 1883 }, { code: 5 });
+            expect(address).toBe('mqtt://other:1883');
+            expect(message).toMatch(/^The broker does not accept the user name or password/);
+        } finally {
+            config.mqtt = before;
         }
     });
 

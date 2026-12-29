@@ -285,4 +285,37 @@ describe('address of the poster', () => {
             config.config.baseUrl = before;
         }
     });
+
+    test('many settings at once are all kept, as in a scene', async () => {
+        const device = { id: 'dev-scene', name: 'Hall', clientInfo: { mode: 'cinema' } };
+        mockDevices.push(device);
+        deviceStore.patchDevice.mockImplementation(async (id, patch) => {
+            await flush();
+            Object.assign(device, patch);
+        });
+        const bridge = new MqttBridge(bare);
+        await Promise.all([
+            bridge.handleDeviceCommand('dev-scene', 'mode_select', 'cinema'),
+            bridge.handleDeviceCommand('dev-scene', 'settings_uiScaling_clock', '120'),
+            bridge.handleDeviceCommand('dev-scene', 'settings_uiScaling_content', '90'),
+            bridge.handleDeviceCommand('dev-scene', 'settings_transitionEffect', 'fade'),
+            ...['fade', 'slideUp', 'swing'].map(one =>
+                bridge.handleDeviceCommand(
+                    'dev-scene',
+                    `settings_cinema_poster_cinematicTransitions_enabled_${one}`,
+                    'OFF'
+                )
+            ),
+        ]);
+        const { enabledTransitions } = device.settingsOverride.cinema.poster.cinematicTransitions;
+        expect(enabledTransitions).toContain('cinematic');
+        for (const one of ['fade', 'slideUp', 'swing'])
+            expect(enabledTransitions).not.toContain(one);
+        expect(device.settingsOverride).toMatchObject({
+            mode: 'cinema',
+            uiScaling: { clock: 120, content: 90 },
+            transitionEffect: 'fade',
+        });
+        deviceStore.patchDevice.mockReset();
+    });
 });

@@ -93,7 +93,7 @@ Add the code of your screen to each name.
 | `switch.settings_wallartmode_gamesonly`       | Only games                                                                                                                                                               |
 | `select.settings_wallartmode_heroside`        | `left`, `right`; with `hero-grid`                                                                                                                                        |
 | `number.settings_wallartmode_herorotation`    | 1 to 60 minutes; with `hero-grid`                                                                                                                                        |
-| `number.settings_wallartmode_biastoambiance`  | 0 to 100%; above 50 counts as on; with `hero-grid`                                                                                                                       |
+| `number.settings_wallartmode_biastoambiance`  | 0 is off, 100 is on; with `hero-grid`                                                                                                                                    |
 | `select.settings_wallartmode_orientation`     | `auto`, `portrait`, `landscape`, `portrait-flipped`, `landscape-flipped`                                                                                                 |
 
 ### Cinema
@@ -370,6 +370,8 @@ so that Home Assistant uses the new topics.
 Give the second one its own `topicPrefix` when a broadcast should reach only its own screens.
 
 **Is the connection encrypted?** Only with TLS: use port `8883`, `mqtts://` or `broker.tls`. Without it, use a
-broker in your own network.
+broker in your own network. The certificate has to be trusted. If you made it yourself, start Posterrama with
+the environment variable `NODE_EXTRA_CA_CERTS` set to the path of your certificate (with Docker: `-e`, not in `.env`),
+and use an address that is named in the certificate.
 
 **What happens when the broker is gone?** The screens keep working. Posterrama connects again by itself.

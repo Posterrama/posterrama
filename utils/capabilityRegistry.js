@@ -14,6 +14,24 @@
 const logger = require('./logger');
 const { CONFIG_FILE } = require('../config/paths');
 const { deviceStatus } = require('./deviceStatus');
+const { createMutex } = require('./asyncMutex');
+
+const changes = createMutex();
+
+/**
+ * Change what is stored for a device, starting from what is stored at that moment. One change at a
+ * time: a scene in Home Assistant sends many settings at once, and they would undo each other.
+ * @param {any} deviceStore
+ * @param {string} deviceId
+ * @param {(device: any) => object} change
+ * @returns {Promise<boolean>} false when the device is gone
+ */
+const changeDevice = (deviceStore, deviceId, change) =>
+    changes.run(async () => {
+        const device = await deviceStore.getById(deviceId);
+        if (device) await deviceStore.patchDevice(deviceId, change(device));
+        return !!device;
+    });
 
 let _cachedCinemaCinematicTransitionOptions = null;
 let _cachedCinemaCinematicSelectionModeOptions = null;
@@ -344,12 +362,9 @@ class CapabilityRegistry {
             const type = on ? 'power.on' : 'power.off';
             const sent = await wsHub.sendCommand(deviceId, { type, payload: {} });
             if (!sent) return sent;
-            const device = await deviceStore.getById(deviceId);
-            if (device) {
-                await deviceStore.patchDevice(deviceId, {
-                    currentState: { ...device.currentState, poweredOff: !on },
-                });
-            }
+            await changeDevice(deviceStore, deviceId, device => ({
+                currentState: { ...device.currentState, poweredOff: !on },
+            }));
             return sent;
         };
 
@@ -493,38 +508,22 @@ class CapabilityRegistry {
 
                 logger.info('🔧 Mode select command handler (device override)', { deviceId, mode });
 
-                // Get current device
-                const device = await deviceStore.getById(deviceId);
-                if (!device) {
-                    throw new Error(`Device not found: ${deviceId}`);
-                }
-
-                // Store mode in device.settingsOverride (per-device mode)
-                const currentOverride = device.settingsOverride || {};
-
-                // Build settings override that explicitly sets the mode AND disables conflicting legacy flags
-                // This ensures the device override takes precedence over global admin settings
-                const updatedOverride = {
-                    ...currentOverride,
-                    mode,
-                    // Explicitly override legacy boolean flags to prevent conflicts
-                    cinemaMode: mode === 'cinema',
-                    wallartMode: {
-                        ...(currentOverride.wallartMode || {}),
-                        enabled: mode === 'wallart',
+                // Store the mode for this device AND switch off conflicting legacy flags, so that it
+                // takes precedence over the global admin settings
+                const found = await changeDevice(deviceStore, deviceId, ({ settingsOverride }) => ({
+                    settingsOverride: {
+                        ...settingsOverride,
+                        mode,
+                        cinemaMode: mode === 'cinema',
+                        wallartMode: {
+                            ...settingsOverride?.wallartMode,
+                            enabled: mode === 'wallart',
+                        },
                     },
-                };
+                }));
+                if (!found) throw new Error(`Device not found: ${deviceId}`);
 
-                // Persist to devices.json
-                await deviceStore.patchDevice(deviceId, {
-                    settingsOverride: updatedOverride,
-                });
-
-                logger.info('✅ Device mode override saved', {
-                    deviceId,
-                    mode,
-                    override: updatedOverride,
-                });
+                logger.info('✅ Device mode override saved', { deviceId, mode });
 
                 // Send mode navigation command to device via WebSocket
                 await wsHub.sendCommand(deviceId, {
@@ -561,23 +560,21 @@ class CapabilityRegistry {
         /**
          * Helper to persist settings to device override and send to device
          * @param {string} deviceId - Device ID
-         * @param {object} settingsUpdate - Settings to apply
+         * @param {object|((device: any) => object)} settings - Settings to apply, or how to make
+         *     them from what is stored now
          */
-        const applyAndPersistSettings = async (deviceId, settingsUpdate) => {
-            // Get current device
-            const device = await deviceStore.getById(deviceId);
-            if (!device) {
-                throw new Error(`Device not found: ${deviceId}`);
-            }
-
-            // Deep merge settings into device.settingsOverride
-            const currentOverride = device.settingsOverride || {};
-            const mergedOverride = this.deepMergeSettings(currentOverride, settingsUpdate);
-
-            // Persist to devices.json
-            await deviceStore.patchDevice(deviceId, {
-                settingsOverride: mergedOverride,
+        const applyAndPersistSettings = async (deviceId, settings) => {
+            let settingsUpdate = settings;
+            const found = await changeDevice(deviceStore, deviceId, device => {
+                if (typeof settings === 'function') settingsUpdate = settings(device);
+                return {
+                    settingsOverride: this.deepMergeSettings(
+                        device.settingsOverride || {},
+                        settingsUpdate
+                    ),
+                };
             });
+            if (!found) throw new Error(`Device not found: ${deviceId}`);
 
             // Send to device via WebSocket
             await wsHub.sendApplySettings(deviceId, settingsUpdate);
@@ -615,20 +612,16 @@ class CapabilityRegistry {
             settingsUpdate,
             deletePaths
         ) => {
-            const device = await deviceStore.getById(deviceId);
-            if (!device) {
-                throw new Error(`Device not found: ${deviceId}`);
-            }
-
-            const currentOverride = device.settingsOverride || {};
-            const nextOverride = this.deepMergeSettings(currentOverride, settingsUpdate || {});
-
-            (Array.isArray(deletePaths) ? deletePaths : []).forEach(p =>
-                deletePath(nextOverride, p)
-            );
-            cleanupEmpty(nextOverride);
-
-            await deviceStore.patchDevice(deviceId, { settingsOverride: nextOverride });
+            const found = await changeDevice(deviceStore, deviceId, device => {
+                const next = this.deepMergeSettings(
+                    device.settingsOverride || {},
+                    settingsUpdate || {}
+                );
+                (Array.isArray(deletePaths) ? deletePaths : []).forEach(p => deletePath(next, p));
+                cleanupEmpty(next);
+                return { settingsOverride: next };
+            });
+            if (!found) throw new Error(`Device not found: ${deviceId}`);
 
             // Apply the settings update immediately.
             await wsHub.sendApplySettings(deviceId, settingsUpdate || {});
@@ -1185,7 +1178,7 @@ class CapabilityRegistry {
             unit: '%',
             min: 0,
             max: 100,
-            step: 10,
+            step: 100, // on or off
             availableWhen: device => this.getDeviceMode(device) === 'wallart',
             commandHandler: (deviceId, value) => {
                 const percentage = parseInt(value);
@@ -1497,52 +1490,50 @@ class CapabilityRegistry {
 
                     // Read current list from global config (fallback chain handled in stateGetter);
                     // for commands we persist an explicit updated list into settingsOverride.
-                    const device = await deviceStore.getById(deviceId);
-                    if (!device) {
-                        throw new Error(`Device not found: ${deviceId}`);
-                    }
-                    let current = this.getCinemaSetting(
-                        device,
-                        'poster.cinematicTransitions.enabledTransitions',
-                        cinemaTransitionOptions
-                    );
-                    if (!Array.isArray(current)) current = cinemaTransitionOptions;
+                    return applyAndPersistSettings(deviceId, device => {
+                        let current = this.getCinemaSetting(
+                            device,
+                            'poster.cinematicTransitions.enabledTransitions',
+                            cinemaTransitionOptions
+                        );
+                        if (!Array.isArray(current)) current = cinemaTransitionOptions;
 
-                    const normalized = [];
-                    for (const t of current) {
-                        const mapped = mapLegacyCinemaTransition(t);
-                        if (
-                            typeof mapped === 'string' &&
-                            cinemaTransitionOptions.includes(mapped) &&
-                            !normalized.includes(mapped)
-                        ) {
-                            normalized.push(mapped);
+                        const normalized = [];
+                        for (const t of current) {
+                            const mapped = mapLegacyCinemaTransition(t);
+                            if (
+                                typeof mapped === 'string' &&
+                                cinemaTransitionOptions.includes(mapped) &&
+                                !normalized.includes(mapped)
+                            ) {
+                                normalized.push(mapped);
+                            }
                         }
-                    }
 
-                    let next = normalized;
-                    if (boolValue) {
-                        if (!next.includes(transitionName)) next = [...next, transitionName];
-                    } else {
-                        next = next.filter(t => t !== transitionName);
-                    }
+                        let next = normalized;
+                        if (boolValue) {
+                            if (!next.includes(transitionName)) next = [...next, transitionName];
+                        } else {
+                            next = next.filter(t => t !== transitionName);
+                        }
 
-                    if (next.length === 0) {
-                        next = ['dollyIn'];
-                    }
+                        if (next.length === 0) {
+                            next = ['dollyIn'];
+                        }
 
-                    // Preserve schema option ordering
-                    const order = new Map(cinemaTransitionOptions.map((t, idx) => [t, idx]));
-                    next.sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999));
+                        // Preserve schema option ordering
+                        const order = new Map(cinemaTransitionOptions.map((t, idx) => [t, idx]));
+                        next.sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999));
 
-                    return applyAndPersistSettings(deviceId, {
-                        cinema: {
-                            poster: {
-                                cinematicTransitions: {
-                                    enabledTransitions: next,
+                        return {
+                            cinema: {
+                                poster: {
+                                    cinematicTransitions: {
+                                        enabledTransitions: next,
+                                    },
                                 },
                             },
-                        },
+                        };
                     });
                 },
                 stateGetter: device => {
