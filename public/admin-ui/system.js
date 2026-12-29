@@ -268,7 +268,11 @@ export async function show(root, app, path) {
                     ),
                     fact(
                         'Address',
-                        `${config.server?.ipAddress && config.server.ipAddress !== '127.0.0.1' ? `http://${config.server.ipAddress}:${config.config.serverPort || location.port}` : location.origin}`
+                        inPieces(
+                            config.server?.ipAddress && config.server.ipAddress !== '127.0.0.1'
+                                ? `http://${config.server.ipAddress}:${config.config.serverPort || location.port}`
+                                : location.origin
+                        )
                     )
                 );
             draw(status, perf);
@@ -1071,6 +1075,12 @@ export async function show(root, app, path) {
 
 const fact = (name, value, bad) =>
     h('div', {}, h('dt', {}, name), h('dd', { class: bad ? 'warn' : '' }, value));
+
+/** An address that goes on at its port, and not in the middle of a number, when it needs two lines */
+const inPieces = address => {
+    const [, start, port = ''] = /^(.*?)(:\d+)?$/.exec(address);
+    return [start, h('wbr'), port];
+};
 
 const showKey = apiKey =>
     dialog({
