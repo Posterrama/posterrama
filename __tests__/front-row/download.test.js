@@ -27,7 +27,7 @@ describe('the test files of Countersign', () => {
 
     test('the list, only with the right signature and never an older one', () => {
         const index = checkIndex(all.product, raw, signature, all.index_keys);
-        expect(index.files).toHaveLength(6);
+        expect(index.files).toHaveLength(9);
         const check = (product, bytes, keys, seen) => () =>
             checkIndex(product, bytes, signature, keys, seen);
         expect(check(all.product, raw, all.wrong_index_keys)).toThrow(TryLater);
@@ -145,6 +145,20 @@ describe('fetching by itself', () => {
             reason: 'the list of files is older than the one before',
         });
         expect(one.status().problem).toBeUndefined();
+    });
+
+    test('two on the same day: the higher number, whatever the order in the list', async () => {
+        const [nine, ten] = [pack('1.9.0', '2027-03-10'), pack('1.10.0', '2027-03-10')];
+        folder = makeFolder(keys, [nine]);
+        const one = make();
+        await fillIn(one);
+        folder = makeFolder(keys, [ten, nine]);
+        await one.look();
+        expect(one.status().version).toBe('1.10.0');
+        // And not back
+        folder = makeFolder(keys, [nine], { serial: 3 });
+        await one.look();
+        expect(one.status().version).toBe('1.10.0');
     });
 
     test('looks by itself, and not in the middle of a film', async () => {
