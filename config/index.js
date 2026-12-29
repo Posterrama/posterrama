@@ -75,6 +75,7 @@ class Config {
 
             // MQTT/Device management
             mqttFirstConnect: 10000, // Wait for the MQTT broker before startup continues without it
+            mqttWithdraw: 5000, // Longest wait for removing screens from Home Assistant
             deviceStateSync: 100, // Wait for device state persistence
         };
     }
