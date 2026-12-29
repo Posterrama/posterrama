@@ -293,28 +293,35 @@ a.button:hover {
     padding: 0 var(--edge);
 }
 
-.days .intro {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    align-items: end;
-    gap: 1rem clamp(2rem, 6vw, 6rem);
+.days .intro,
+.days ul {
     max-width: 100rem;
     margin: auto;
 }
 
 .days .intro p {
+    max-width: 38rem;
+    margin-top: 1rem;
     color: var(--soft);
-    padding-bottom: 0.4rem;
 }
 
 .days ul {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: clamp(0.8rem, 1.6vw, 1.8rem);
-    max-width: 100rem;
-    margin: 3rem auto 0;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(2rem, 3vw, 3rem) clamp(0.8rem, 1.6vw, 1.8rem);
+    margin-top: 3rem;
     padding: 0;
     list-style: none;
+}
+
+.days li {
+    min-width: 0;
+}
+
+.days img {
+    display: block;
+    width: 100%;
+    height: auto;
 }
 
 .days b {
@@ -473,12 +480,17 @@ footer a + a {
     cursor: pointer;
 }
 
+@media (max-width: 1200px) {
+    .days ul {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 860px) {
     .scene.left,
     .scene.right,
     .scene.tickets .words,
     .full.opening .words,
-    .days .intro,
     .faq,
     .price .ticket {
         grid-template-columns: minmax(0, 1fr);
