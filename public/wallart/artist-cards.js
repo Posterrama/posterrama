@@ -27,6 +27,13 @@
                   img.onerror = () => resolve(false);
                   img.src = url;
               });
+    // Whether a new card has pictures to show: without its media server it would have none. A few
+    // missing ones are no reason to skip it.
+    const hasPictures = async card => {
+        const images = [...card.querySelectorAll('.artist-album-grid img')];
+        const loaded = await Promise.all(images.map(img => loadImage(img.getAttribute('src'))));
+        return loaded.filter(Boolean).length * 2 >= images.length;
+    };
 
     const DEFAULT_COLOR = '#143c8c'; // Deep blue
 
@@ -119,14 +126,17 @@
             let currentArtistIndex = 0;
             let currentCard = null;
 
-            const showArtist = () => {
+            const createCard = () =>
+                this.createArtistCard(artists[currentArtistIndex], this._accentColor);
+
+            const showArtist = (card = createCard()) => {
                 console.log('[Artist Cards] Showing artist', currentArtistIndex);
                 clearInterval(this._albumRotationIntervalId);
                 container.innerHTML = '';
 
                 const artistData = artists[currentArtistIndex];
                 console.log('[Artist Cards] Creating card for artist:', artistData.name);
-                currentCard = this.createArtistCard(artistData, this._accentColor);
+                currentCard = card;
                 container.appendChild(currentCard);
 
                 // Start album rotation for this artist's card
@@ -144,10 +154,19 @@
             };
             const startArtistRotation = () => {
                 clearInterval(this._artistRotationIntervalId);
-                this._artistRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
-                        showNextArtist();
+                const timer = setInterval(async () => {
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    currentArtistIndex = (currentArtistIndex + 1) % artists.length;
+                    const list = artists;
+                    const card = createCard();
+                    // The old card stays while there are no pictures for a new one
+                    if (!(await hasPictures(card))) return;
+                    if (timer !== this._artistRotationIntervalId || list !== artists) return;
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    showArtist(card);
+                    this.setAccentColor(this._accentColor); // It can have changed in the meantime
                 }, rotationSeconds * 1000);
+                this._artistRotationIntervalId = timer;
             };
             startArtistRotation();
 
@@ -702,6 +721,9 @@
                     loadImage(url).then(loaded => {
                         if (!loaded) return;
                         setTimeout(() => {
+                            // On a slow connection a later change can have used this album already
+                            if (getCurrentlyVisibleIds().has(nextAlbum.posterUrl)) return;
+                            img.dataset.poster = nextAlbum.posterUrl;
                             // Its first animation has ended, but would keep the opacity at 1
                             img.style.transition = 'none';
                             img.style.opacity = '1';
@@ -715,7 +737,6 @@
                             // Change source and fade in
                             setTimeout(() => {
                                 img.src = url;
-                                img.dataset.poster = nextAlbum.posterUrl || '';
                                 img.alt = nextAlbum.title || '';
 
                                 // Reset transform and fade in

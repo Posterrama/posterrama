@@ -29,6 +29,13 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                   img.onerror = () => resolve(false);
                   img.src = url;
               });
+    // Whether a new card has pictures to show: without its media server it would have none. A few
+    // missing ones are no reason to skip it.
+    const hasPictures = async card => {
+        const images = [...card.querySelectorAll('.film-poster-grid img')];
+        const loaded = await Promise.all(images.map(img => loadImage(img.getAttribute('src'))));
+        return loaded.filter(Boolean).length * 2 >= images.length;
+    };
 
     window.FilmCards = {
         _isPreview: false,
@@ -204,7 +211,10 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             let currentGroupIndex = 0;
             let currentCard = null;
 
-            const showGroup = () => {
+            const createCard = () =>
+                this.createFilmCard(groups[currentGroupIndex], activeMode, accentColor);
+
+            const showGroup = (card = createCard()) => {
                 console.log('[Film Cards] Showing group', currentGroupIndex);
 
                 // Stop any previous poster rotation immediately (don't wait for next interval tick).
@@ -220,7 +230,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                 const groupData = groups[currentGroupIndex];
                 console.log('[Film Cards] Creating card for group:', groupData.name);
-                currentCard = this.createFilmCard(groupData, activeMode, accentColor);
+                currentCard = card;
                 container.appendChild(currentCard);
 
                 // Start poster rotation for this group's card
@@ -238,10 +248,18 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             // Rotate to next group
             const startGroupRotation = () => {
                 clearInterval(this._groupRotationIntervalId);
-                this._groupRotationIntervalId = setInterval(() => {
-                    if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
-                        showNextGroup();
+                const timer = setInterval(async () => {
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    currentGroupIndex = (currentGroupIndex + 1) % groups.length;
+                    const list = groups;
+                    const card = createCard();
+                    // The old card stays while there are no pictures for a new one
+                    if (!(await hasPictures(card))) return;
+                    if (timer !== this._groupRotationIntervalId || list !== groups) return;
+                    if (window.__posterramaPaused || window.__posterramaPoweredOff) return;
+                    showGroup(card);
                 }, cardRotationSeconds * 1000);
+                this._groupRotationIntervalId = timer;
             };
             const showNextGroup = () => {
                 currentGroupIndex = (currentGroupIndex + 1) % groups.length;
@@ -1171,8 +1189,11 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     const url = tileImage(nextFilm.posterUrl) || '';
                     loadImage(url).then(loaded => {
                         if (!loaded) return;
-                        if (idx === 0) showBackground(nextFilm.backgroundUrl);
                         setTimeout(() => {
+                            // On a slow connection a later change can have used this film already
+                            if (getCurrentlyVisibleIds().has(nextFilm.posterUrl)) return;
+                            img.dataset.poster = nextFilm.posterUrl;
+                            if (idx === 0) showBackground(nextFilm.backgroundUrl);
                             // Its first animation has ended, but would keep the opacity at 1
                             img.style.transition = 'none';
                             img.style.opacity = '1';
@@ -1184,7 +1205,6 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
                             setTimeout(() => {
                                 img.src = url;
-                                img.dataset.poster = nextFilm.posterUrl || '';
                                 img.alt = nextFilm.title || '';
 
                                 setTimeout(() => {
