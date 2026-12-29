@@ -321,6 +321,12 @@ export async function show(root, app, path) {
                 : [...keep.chosen, id];
         } else keep.chosen = [id];
         draw();
+        // With many screens the buttons are out of sight. Not while choosing several, or the screens
+        // would move away.
+        if (!keep.several) {
+            const isCalm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            panel.scrollIntoView({ block: 'nearest', behavior: isCalm ? 'auto' : 'smooth' });
+        }
     };
     const tile = screen => {
         let node = tiles.get(screen.id);
@@ -454,13 +460,15 @@ export async function show(root, app, path) {
         const profile = one && profiles.list.find(p => p.id === one.profileId);
         const about = one
             ? [
-                  stateOf(one) === 'offline'
-                      ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
-                      : isDark(one)
-                        ? offInWords(one)
-                        : one.currentState?.title && modeOf(one) !== 'wallart'
-                          ? `Shows ${one.currentState.title}`
-                          : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
+                  stateOf(one) === 'new'
+                      ? 'Not connected yet'
+                      : stateOf(one) === 'offline'
+                        ? `Offline. Last seen ${ago(one.lastSeenAt).toLowerCase()}`
+                        : isDark(one)
+                          ? offInWords(one)
+                          : one.currentState?.title && modeOf(one) !== 'wallart'
+                            ? `Shows ${one.currentState.title}`
+                            : `Shows ${MODE_NAMES[modeOf(one)]?.toLowerCase() || 'posters'}`,
                   profile ? `Look: ${profile.name}` : '',
                   tools.ownSettings(one).length
                       ? `Only here: ${tools.ownSettings(one).join(', ')}`
@@ -1056,6 +1064,8 @@ export async function show(root, app, path) {
         if (next[0]) {
             keep.chosen = [next[0]];
             history.replaceState(null, '', '#screens');
+            // It can have been added a moment ago
+            await refresh().catch(() => {});
         }
         await loadProfiles();
         draw();

@@ -660,6 +660,7 @@
 }
 
 .control {
+    scroll-margin-block: 12px;
     padding: 22px var(--side);
     border-block: 1px solid var(--line);
     background: var(--panel);
@@ -1420,8 +1421,13 @@ a.file {
     opacity: 0.65;
 }
 
-/* Three buttons leave no room for the words next to them */
 @media (width <= 720px) {
+    /* Clear of the menu at the bottom */
+    .control {
+        scroll-margin-bottom: 84px;
+    }
+
+    /* Three buttons leave no room for the words next to them */
     .row:has(> .btn ~ .btn ~ .btn) {
         flex-wrap: wrap;
         gap: 10px;

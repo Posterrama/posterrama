@@ -7,6 +7,7 @@ const NAMES = [
     'window',
     'document',
     'location',
+    'history',
     'localStorage',
     'Node',
     'Event',
