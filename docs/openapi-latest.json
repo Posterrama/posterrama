@@ -6613,8 +6613,8 @@
         },
         "/api/plex/users": {
             "get": {
-                "summary": "Get Plex users (admin)",
-                "description": "Returns users with access to the configured Plex server (best-effort).",
+                "summary": "Get the users of Plex and Jellyfin (admin)",
+                "description": "Returns users with access to the configured Plex and Jellyfin servers (best-effort).",
                 "tags": ["Admin", "Plex"],
                 "security": [
                     {

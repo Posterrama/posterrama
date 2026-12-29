@@ -483,7 +483,7 @@ export async function show(root, app, path) {
                                     h(
                                         'p',
                                         { class: 'soft small' },
-                                        answer?.error || 'Plex knows no users'
+                                        answer?.error || 'No users found'
                                     )
                             );
                         },
