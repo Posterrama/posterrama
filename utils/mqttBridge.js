@@ -865,42 +865,44 @@ class MqttBridge extends EventEmitter {
      */
     async _withdrawEntities(deviceId) {
         const discoveryPrefix = this.config.discovery?.prefix || 'homeassistant';
-        for (const cap of capabilityRegistry.getAllCapabilities()) {
-            const component = this.getHomeAssistantComponent(cap.entityType);
-            const objectId = cap.id.replace(/\./g, '_');
-            await this.publish(
-                `${discoveryPrefix}/${component}/posterrama_${deviceId}/${objectId}/config`,
-                '',
-                { qos: 1, retain: true }
-            );
-        }
+        // All at once: waiting for each answer takes too long with a broker far away
+        await Promise.all(
+            capabilityRegistry.getAllCapabilities().map(cap => {
+                const component = this.getHomeAssistantComponent(cap.entityType);
+                const objectId = cap.id.replace(/\./g, '_');
+                return this.publish(
+                    `${discoveryPrefix}/${component}/posterrama_${deviceId}/${objectId}/config`,
+                    '',
+                    { qos: 1, retain: true }
+                );
+            })
+        );
     }
 
     /**
-     * Remove what this connection announced, after discovery is turned off. A broker that does not
-     * answer may not hold up the restart.
+     * Remove what this connection announced, after discovery is turned off
      */
     async _withdrawAnnounced() {
-        const work = async () => {
-            await Promise.allSettled([...this.publishing.values()]);
-            for (const deviceId of [...this.discoveryPublished]) {
-                await this._withdrawEntities(deviceId);
-                this.discoveryPublished.delete(deviceId);
-            }
-        };
+        await Promise.allSettled([...this.publishing.values()]);
+        await Promise.all([...this.discoveryPublished].map(id => this._withdrawEntities(id)));
+        this.discoveryPublished.clear();
+    }
+
+    /**
+     * A broker that does not answer may not hold up a restart. Answers whether the work was done.
+     */
+    async _inTime(work) {
         let timer;
         const limit = new Promise(resolve => {
-            timer = setTimeout(resolve, require('../config/').getTimeout('mqttWithdraw'));
+            timer = setTimeout(resolve, require('../config/').getTimeout('mqttDisconnect'), false);
         });
-        await Promise.race([
-            work().catch(error =>
-                logger.warn('Could not remove the screens from Home Assistant', {
-                    error: error?.message,
-                })
-            ),
-            limit,
-        ]);
+        const done = work.then(
+            () => true,
+            () => false
+        );
+        const inTime = await Promise.race([done, limit]);
         clearTimeout(timer);
+        return inTime;
     }
 
     /**
@@ -1293,18 +1295,24 @@ class MqttBridge extends EventEmitter {
             this.publishTimer = null;
         }
 
-        if (withdraw && this.client && this.connected) await this._withdrawAnnounced();
+        if (withdraw && this.client && this.connected) {
+            const done = await this._inTime(this._withdrawAnnounced());
+            if (!done) logger.warn('Could not remove all screens from Home Assistant');
+        }
 
         if (this.client) {
-            if (this.connected) {
-                // A clean disconnect does not trigger the will; end() below waits for delivery
-                this.publish(this._bridgeAvailabilityTopic(), 'offline', {
-                    qos: 1,
-                    retain: true,
-                }).catch(() => {});
-            }
+            // A clean disconnect does not trigger the will
+            const answers =
+                this.connected &&
+                (await this._inTime(
+                    this.publish(this._bridgeAvailabilityTopic(), 'offline', {
+                        qos: 1,
+                        retain: true,
+                    })
+                ));
             await new Promise(resolve => {
-                this.client.end(false, {}, () => {
+                // Without force, end() waits for every answer of the broker, however long
+                this.client.end(!answers, {}, () => {
                     logger.info('✅ MQTT client disconnected');
                     resolve();
                 });

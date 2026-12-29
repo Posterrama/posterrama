@@ -39,6 +39,7 @@ class Broker extends EventEmitter {
         super();
         this.retained = new Map();
         this.silent = false;
+        this.delay = 0;
         this.subscribe = jest.fn();
         this.end = jest.fn((force, options, done) => done());
         setImmediate(() => this.emit('connect'));
@@ -47,7 +48,8 @@ class Broker extends EventEmitter {
         if (this.silent) return;
         if (String(payload)) this.retained.set(topic, String(payload));
         else this.retained.delete(topic);
-        done();
+        if (this.delay) setTimeout(done, this.delay);
+        else done();
     }
     topics(text) {
         return [...this.retained.keys()].filter(topic => topic.includes(text));
@@ -162,7 +164,17 @@ describe('turning "Screens appear by themselves" off', () => {
         broker.silent = true;
         config.mqtt = { ...bare, discovery: { enabled: false } };
         await stopMqttBridge('test');
-        expect(broker.end).toHaveBeenCalled();
+        // With force: the client waits forever for the answers otherwise
+        expect(broker.end).toHaveBeenCalledWith(true, expect.anything(), expect.anything());
+    });
+
+    test('removes all of them in time, also when each answer takes a while', async () => {
+        stopTimer.mockReturnValue(500);
+        broker.delay = 50;
+        config.mqtt = { ...bare, discovery: { enabled: false } };
+        await stopMqttBridge('test');
+        expect(broker.topics('homeassistant/')).toEqual([]);
+        expect(broker.end).toHaveBeenCalledWith(false, expect.anything(), expect.anything());
     });
 });
 
