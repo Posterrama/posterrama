@@ -101,7 +101,7 @@ describe('versions', () => {
             '/api/': { body: {} },
         });
         expect(root.querySelector('.note').textContent).toBe(text);
-        expect(root.textContent).toContain('not endorsed or certified by TMDB.');
+        expect(root.textContent).toContain('Names and logos belong to their owners.');
     });
 
     test('the end of the previous update is not taken for that of a new one', async () => {

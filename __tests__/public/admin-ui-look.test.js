@@ -220,16 +220,27 @@ describe('the text above the poster', () => {
     });
 });
 
-test('a code for the trailer says that it needs a key of TMDB', async () => {
+test('a code for the trailer says for which titles there is none', async () => {
     const promotional = { qrCode: { enabled: false } };
     await open(cinema({ promotional }), ['code']);
     const note = () => document.querySelector('.look-panel .note')?.textContent || '';
     expect(note()).toBe('');
     line('cinema.promotional.qrCode.enabled').querySelector('.sw').click();
     await flush();
-    expect(note()).toContain('TMDB');
+    expect(note()).toContain('with Plex, let it open IMDb');
     choose('cinema.promotional.qrCode.urlType', 'IMDb');
     expect(note()).toBe('');
+});
+
+test('a code that opened a place that is gone now opens the trailer', async () => {
+    const promotional = { qrCode: { enabled: true, urlType: 'tmdb' }, showWatchProviders: true };
+    const jellyfin = { type: 'jellyfin', name: 'Attic', enabled: true };
+    await open({ ...cinema({ promotional }), mediaServers: [jellyfin] }, ['code']);
+    const opens = line('cinema.promotional.qrCode.urlType');
+    expect(opens.querySelector('[role=combobox]').textContent).toBe('The trailer');
+    expect(document.querySelector('.look-panel .note')).toBeNull();
+    // Only looking at it is no change
+    expect(status()).toBe('Everything is saved');
 });
 
 test('the address in a code is an address', async () => {

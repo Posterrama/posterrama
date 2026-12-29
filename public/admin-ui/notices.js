@@ -37,7 +37,6 @@ function forget(which) {
 export const NAMES = {
     plex: 'Plex',
     jellyfin: 'Jellyfin',
-    tmdb: 'TMDB',
     romm: 'RomM',
     local: 'Your own files',
 };
@@ -49,8 +48,6 @@ const FAILING = {
     romm: ['romm', NAMES.romm],
     radarr: ['coming', 'Radarr'],
     sonarr: ['coming', 'Sonarr'],
-    tmdb: ['tmdb', NAMES.tmdb],
-    streaming: ['tmdb', NAMES.tmdb],
     local: ['local', NAMES.local],
 };
 
@@ -90,19 +87,17 @@ export async function notices() {
                 label: `Set up ${NAMES[type]}`,
             });
     }
-    // TMDB and every streaming service ask the same server: together they are one notice
     const failures = new Map();
     for (const { source, type, since } of reading?.failures || []) {
         const [page, what] = FAILING[type] || [];
         // Not set up yet is a notice of its own
         if (sources?.[page]?.configured === false) continue;
-        const isTmdb = page === 'tmdb';
-        const key = isTmdb ? page : `${type}-${source}`;
+        const key = `${type}-${source}`;
         const earlier = failures.get(key)?.since ?? Infinity;
         failures.set(key, {
             page,
             what,
-            name: isTmdb || page === 'local' || !what || what === source ? '' : source,
+            name: page === 'local' || !what || what === source ? '' : source,
             since: Math.min(since, earlier),
         });
     }

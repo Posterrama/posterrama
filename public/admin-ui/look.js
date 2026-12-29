@@ -533,7 +533,10 @@ export async function show(root, app, path) {
             (state.config.mediaServers || []).some(
                 one => one.type === 'plex' && one.enabled && one.musicLibraryNames?.length
             ),
-        tmdb: () => !!(state.config.tmdbSource?.apiKey || state.env.TMDB_API_KEY),
+        // Plex has trailers too, but not at an address that a phone can open
+        youtube: () =>
+            !!state.config.comingSoon?.enabled ||
+            (state.config.mediaServers || []).some(one => one.type === 'jellyfin' && one.enabled),
     };
     const NEEDS = {
         romm: ['Games come from RomM, which is not set up yet.', 'library/romm', 'Set up RomM'],
@@ -542,10 +545,8 @@ export async function show(root, app, path) {
             'library/plex',
             'Set up Plex',
         ],
-        tmdb: [
-            'This needs a free key of TMDB, and there is none yet.',
-            'library/tmdb',
-            'Add a key',
+        youtube: [
+            'Only Jellyfin, Emby and Radarr tell where a trailer is on YouTube. For other titles there is no code: with Plex, let it open IMDb.',
         ],
     };
     const needs = h('div', { style: { display: 'grid', gap: '10px' } });
@@ -566,10 +567,12 @@ export async function show(root, app, path) {
             [...missing].map(id =>
                 note(NEEDS[id][0], {
                     kind: 'warn',
-                    action: button(NEEDS[id][2], {
-                        small: true,
-                        onClick: () => app.go(NEEDS[id][1]),
-                    }),
+                    action:
+                        NEEDS[id][1] &&
+                        button(NEEDS[id][2], {
+                            small: true,
+                            onClick: () => app.go(NEEDS[id][1]),
+                        }),
                 })
             )
         );

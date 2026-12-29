@@ -270,7 +270,7 @@ export async function filmNight(box, { app, screens }) {
                 ? 'Not tonight'
                 : possible.trailer
                   ? 'The trailer of the film, or its poster when there is none'
-                  : 'The poster of the film. For trailers, add a key of TMDB.',
+                  : 'The poster of the film. There are no trailers in your library.',
             film: 'As soon as the film plays, also when that is earlier or later',
             paused: settings.paused
                 ? `“${settings.texts.paused}” for as long as the film is paused`

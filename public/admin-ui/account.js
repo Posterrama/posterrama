@@ -342,7 +342,6 @@ export async function report(app) {
             const sources = (config.mediaServers || [])
                 .filter(one => one.enabled)
                 .map(one => one.type);
-            if (config.tmdbSource?.enabled) sources.push('tmdb');
             parts.push(
                 `## System\n\n- Posterrama ${app.version}\n- Browser: ${navigator.userAgent}\n- Sources: ${sources.join(', ') || 'none'}`
             );

@@ -295,11 +295,7 @@ export async function show(root, app, path) {
                     ),
                     button('Restart', { icon: 'reload', onClick: account.askRestart })
                 ),
-                h(
-                    'p',
-                    { class: 'soft small' },
-                    'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming information by JustWatch. Names and logos belong to their owners.'
-                )
+                h('p', { class: 'soft small' }, 'Names and logos belong to their owners.')
             );
             get('/api/admin/update-check').then(
                 answer =>

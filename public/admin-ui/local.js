@@ -35,7 +35,8 @@ const NAMES = {
     'jellyfin-emby-export': 'Made from Jellyfin',
     // Its name before
     'jellyfin-export': 'Made from Jellyfin',
-    'tmdb-export': 'Made from TMDB',
+    // Only of earlier versions
+    'tmdb-export': 'Made from the internet',
     'romm-export': 'Made from RomM',
 };
 const INSIDE = {
@@ -545,7 +546,6 @@ export async function local(box, { app, sub, changed, counted }) {
             server('plex') && ['plex', 'Plex'],
             server('jellyfin') && ['jellyfin', 'Jellyfin'],
             server('romm') && ['romm', 'RomM'],
-            (now.tmdbSource?.apiKey || now.tmdbSource?.enabled) && ['tmdb', 'TMDB'],
         ].filter(Boolean);
         const intro = h(
             'p',
@@ -560,7 +560,7 @@ export async function local(box, { app, sub, changed, counted }) {
                 intro,
                 note(
                     active
-                        ? 'Turn on Plex, Jellyfin, RomM or TMDB first: posterpacks are made from those.'
+                        ? 'Turn on Plex, Jellyfin or RomM first: posterpacks are made from those.'
                         : 'Turn on your own files first, that is where posterpacks go.',
                     { kind: 'warn' }
                 ),
@@ -586,18 +586,11 @@ export async function local(box, { app, sub, changed, counted }) {
         );
         const sources = h('div');
         const draw = () => {
-            // TMDB has no library of yours; moving posters are made one by one
-            const fits = how === 'all' ? all.filter(([id]) => id !== 'tmdb') : all;
-            if (how === 'all' && !fits.length) {
-                fill(sources);
-                return fill(part, note('This needs Plex, Jellyfin or RomM.', { kind: 'warn' }));
-            }
-            if (!fits.some(([id]) => id === from)) from = fits[0][0];
             fill(
                 sources,
-                fits.length > 1 &&
+                all.length > 1 &&
                     seg(
-                        fits,
+                        all,
                         from,
                         id => {
                             from = id;
@@ -933,7 +926,7 @@ function follow(box, changed) {
             const name =
                 job.type === 'motion-posterpack'
                     ? `Moving poster of ${job.motion?.title || 'a title'}`
-                    : `Posterpacks from ${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM', tmdb: 'TMDB' }[job.sourceType] || job.sourceType}`;
+                    : `Posterpacks from ${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[job.sourceType] || job.sourceType}`;
             const failed = job.results?.totalFailed;
             const text = {
                 queued: 'Waiting',

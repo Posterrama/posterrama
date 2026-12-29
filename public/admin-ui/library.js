@@ -2,7 +2,7 @@
 import { h, fill, icon, button, toggle, loading, note, plural, dialog, poster } from './ui.js';
 import { get, post, loadSettings } from './api.js';
 import { openSearch } from './search.js';
-import { mediaServer, romm, tmdb, turn } from './sources.js';
+import { mediaServer, romm, turn } from './sources.js';
 import { countsOf, howMany, limitsOf, limitsButton, sayOutcome } from './reading.js';
 import { local } from './local.js';
 import { ownPosters, ownPostersLine } from './own-posters.js';
@@ -12,12 +12,6 @@ const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
     { id: 'jellyfin', title: 'Jellyfin', help: 'Also for Emby', from: ['jellyfin'] },
     { id: 'romm', title: 'RomM', help: 'Box art of your games', from: ['romm'] },
-    {
-        id: 'tmdb',
-        title: 'TMDB and streaming',
-        help: 'Popular, new, or on Netflix and others',
-        from: ['tmdb', 'streaming'],
-    },
     {
         id: 'coming',
         title: 'Coming soon',
@@ -38,17 +32,12 @@ const TYPES = [
     ['game', 'Games'],
     ['music', 'Music'],
 ];
-const typeOf = item => {
-    // Titles of TMDB from before an update only have a mediaType
-    const type = item.type || item.mediaType;
-    return ['show', 'tv'].includes(type) ? 'series' : type || 'movie';
-};
+const typeOf = ({ type }) => (['show', 'tv'].includes(type) ? 'series' : type || 'movie');
 const sourceOf = item => {
     const from = String(item.source || item.key || '').toLowerCase();
-    return SOURCES.find(one => one.from.some(name => from.startsWith(name)))?.id || 'tmdb';
+    return SOURCES.find(one => one.from.some(name => from.startsWith(name)))?.id || 'local';
 };
 const isOn = (config, id) => {
-    if (id === 'tmdb') return !!(config.tmdbSource?.enabled || config.streamingSources?.enabled);
     if (id === 'coming') return !!config.comingSoon?.enabled;
     if (id === 'local') return !!config.localDirectory?.enabled;
     return !!(config.mediaServers || []).find(one => one.type === id)?.enabled;
@@ -250,7 +239,6 @@ export async function show(root, app, path) {
         plex: (box, options) => mediaServer(box, 'plex', options),
         jellyfin: (box, options) => mediaServer(box, 'jellyfin', options),
         romm,
-        tmdb,
         coming,
         local,
         [BETWEEN.id]: ownPosters,

@@ -116,6 +116,7 @@ describe('settings', () => {
         const FILE_ONLY = [
             'syncAlignMaxDelayMs', // Does nothing any more
             'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
+            'cinema.promotional.showWatchProviders', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
             'burnInPrevention.pixelShift.intervalMs',
@@ -609,21 +610,19 @@ describe('notices', () => {
         expect(await notices.notices()).toHaveLength(1);
     });
 
-    test('one notice for TMDB with its streaming services, and the right name for the others', async () => {
+    test('the right name for every source that does not answer', async () => {
         const failures = [
-            { source: 'Netflix', type: 'streaming', since: 3000 },
-            { source: 'TMDB', type: 'tmdb', since: 2000 },
-            { source: 'Disney+', type: 'streaming', since: 4000 },
+            { source: 'RomM', type: 'romm', since: 2000 },
             { source: 'Films on their way', type: 'radarr', since: 1000 },
             { source: 'the media sources', since: 1000 },
         ];
         server({
-            '/api/admin/source-status': { body: { tmdb: { enabled: true, configured: true } } },
+            '/api/admin/source-status': { body: { romm: { enabled: true, configured: true } } },
             '/api/admin/refresh-media': { body: { failures } },
         });
         const list = await notices.notices();
         expect(list.map(one => [one.id, one.title, one.open])).toEqual([
-            ['source-tmdb-2000', 'TMDB does not answer', 'library/tmdb'],
+            ['source-romm-RomM-2000', 'RomM does not answer', 'library/romm'],
             ['source-radarr-Films on their way-1000', 'Radarr does not answer', 'library/coming'],
             ['source-undefined-the media sources-1000', 'The library cannot be read', 'library'],
         ]);

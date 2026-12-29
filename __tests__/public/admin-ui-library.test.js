@@ -241,46 +241,26 @@ describe('when Plex cannot be read', () => {
     });
 });
 
-describe('TMDB and streaming', () => {
-    const TMDB = { apiKey: 'EXISTING_TOKEN', enabled: false };
-    const genres = body => ({ '/api/admin/tmdb-genres': { body } });
-
-    test('the country is kept without a streaming service', async () => {
-        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'US' } });
-        const country = () => at('streaming.region').querySelector('[role=combobox]');
-        country().click();
-        await flush();
-        [...document.querySelectorAll('[role=option]')]
-            .find(one => one.textContent === 'Netherlands')
-            .click();
-        await save();
-        expect(saved().config.tmdbSource.watchRegion).toBe('NL');
-        const { config } = saved();
-        leave();
-        await open('tmdb', { ...config, streamingSources: { region: 'US' } });
-        expect(country().textContent).toBe('Netherlands');
-    });
-
-    test('a country from before stays', async () => {
-        await open('tmdb', { tmdbSource: TMDB, streamingSources: { region: 'DE' } });
-        expect(at('streaming.region').querySelector('[role=combobox]').textContent).toBe('Germany');
-    });
-
-    test('genres do not ask for a key that is there', async () => {
-        await open('tmdb', { tmdbSource: TMDB }, genres({ genres: [] }), {});
-        expect(at('genres').textContent).toContain('Cannot be read now. Try the key above.');
-        expect(at('genres').textContent).not.toContain('Save a key first');
-        leave();
-        await open('tmdb', {}, genres({ genres: [] }), {});
-        expect(at('genres').textContent).toContain('Save a key first');
-    });
+test('all titles: a show is a series, and each source has its own number', async () => {
+    const body = [
+        { title: 'Paper', type: 'movie', source: 'plex' },
+        { title: 'Tin', type: 'show', source: 'jellyfin' },
+        { title: 'Own', type: 'movie', source: 'local' },
+    ];
+    await open('titles', {}, { '/get-media': { body } });
+    const chips = [...document.querySelectorAll('.chips .chip')].map(one => one.textContent);
+    expect(chips).toEqual(expect.arrayContaining(['Films2', 'Series1', 'Your own files1']));
 });
 
-test('all titles: a series of TMDB is a series', async () => {
-    const made = more => ({ title: 'Paper', source: 'TMDB', ...more });
-    await open('titles', {}, { '/get-media': { body: [made(), made({ mediaType: 'tv' })] } });
-    const chips = [...document.querySelectorAll('.chips .chip')].map(one => one.textContent);
-    expect(chips).toEqual(expect.arrayContaining(['Films1', 'Series1']));
+test('settings of a source that is gone do not show, and an old address opens Library', async () => {
+    const config = {
+        mediaServers: [plex()],
+        tmdbSource: { enabled: true, category: 'popular' },
+        streamingSources: [{ enabled: true, category: 'streaming_hbo' }],
+    };
+    await open('tmdb', config);
+    expect(document.getElementById('main').textContent).not.toMatch(/tmdb|streaming/i);
+    expect(document.querySelector('.side-list [aria-current]').dataset.id).toBe('titles');
 });
 
 test('the day of a coming title is in the language of the page', async () => {
@@ -421,15 +401,6 @@ describe('a first connection', () => {
         expect(saved().config.mediaServers[0].enabled).toBe(false);
         expect(messages().join()).toContain('Saved, but not in use yet. Wrong token');
     });
-
-    test('of TMDB asks whether it is for posters too', async () => {
-        await open('tmdb', {}, {}, {});
-        type('secret', 'typed-in');
-        await save();
-        expect(dialogs()[0].textContent).toContain('Show posters from TMDB?');
-        await press('Show them', dialogs()[0]);
-        expect(saved().config.tmdbSource).toMatchObject({ enabled: true, apiKey: 'typed-in' });
-    });
 });
 
 describe('the switches in the list', () => {
@@ -437,25 +408,6 @@ describe('the switches in the list', () => {
         document.querySelector(`[aria-label="Use ${name}"]`).click();
         await flush();
     };
-    const TMDB = 'TMDB and streaming';
-
-    test('TMDB off turns both parts off, and on brings back what was on', async () => {
-        const config = {
-            tmdbSource: { enabled: false, apiKey: 'EXISTING_TOKEN' },
-            streamingSources: { enabled: true, netflix: true },
-        };
-        await open('', config);
-        await turn(TMDB);
-        expect(saved().config.streamingSources).toEqual({ enabled: false });
-        expect(saved().config.tmdbSource.enabled).toBe(false);
-        config.streamingSources.enabled = false;
-        leave();
-        await open('', config);
-        await turn(TMDB);
-        expect(saved().config.streamingSources).toEqual({ enabled: true });
-        expect(saved().config.tmdbSource.enabled).toBe(false);
-    });
-
     test.each(['Plex', 'Your own files'])('%s asks before it restarts', async name => {
         await open('', { mediaServers: [plex()], localDirectory: { enabled: true } });
         await turn(name);

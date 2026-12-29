@@ -1317,21 +1317,13 @@ export const TOPICS = {
         {
             id: 'extras',
             title: 'Badges and trailer',
-            help: 'Ratings, awards, where to watch and trailers',
+            help: 'Ratings, awards and trailers',
             fields: [
                 {
                     key: 'cinema.promotional.showRating',
                     label: 'Badge with the rating',
                     type: 'switch',
                     def: false,
-                },
-                {
-                    key: 'cinema.promotional.showWatchProviders',
-                    label: 'Where to watch',
-                    help: 'Logos of the streaming services',
-                    type: 'switch',
-                    def: false,
-                    needs: 'tmdb',
                 },
                 {
                     key: 'cinema.promotional.showAwardsBadge',
@@ -1342,10 +1334,9 @@ export const TOPICS = {
                 {
                     key: 'cinema.promotional.trailer.enabled',
                     label: 'Trailer',
-                    help: 'From YouTube, over the lower part of the poster',
+                    help: 'Over the lower part of the poster, when Plex, Jellyfin, Emby, Radarr or a posterpack has one',
                     type: 'switch',
                     def: false,
-                    needs: 'tmdb',
                 },
                 {
                     key: 'cinema.promotional.trailer.delay',
@@ -1419,7 +1410,7 @@ export const TOPICS = {
                     label: 'Show a QR code',
                     type: 'switch',
                     def: false,
-                    needs: 'tmdb',
+                    needs: 'youtube',
                     needsWhen: opensTrailer,
                 },
                 {
@@ -1429,12 +1420,13 @@ export const TOPICS = {
                     options: [
                         ['trailer', 'The trailer'],
                         ['imdb', 'IMDb'],
-                        ['tmdb', 'TMDB'],
                         ['custom', 'An address of my own'],
                     ],
+                    // Older settings can have a place that is gone
+                    read: stored => (['imdb', 'custom'].includes(stored) ? stored : 'trailer'),
                     def: 'trailer',
                     when: v => v('cinema.promotional.qrCode.enabled'),
-                    needs: 'tmdb',
+                    needs: 'youtube',
                     needsWhen: opensTrailer,
                 },
                 {

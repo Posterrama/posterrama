@@ -20,8 +20,6 @@ const ALSO = {
     'library/jellyfin':
         'jellyfin emby server api key movies series genre rating year quality filter',
     'library/romm': 'romm games roms platforms console box art',
-    'library/tmdb':
-        'tmdb streaming netflix disney prime hbo hulu apple paramount crunchyroll popular trailer key',
     'library/coming': 'radarr sonarr upcoming calendar release premiere expected new',
     'library/local':
         'own files local directory upload posterpack folder motion video backup export download',
@@ -41,7 +39,6 @@ const PAGES = [
     ['library/plex', 'Plex', 'Library', 'library'],
     ['library/jellyfin', 'Jellyfin', 'Library', 'library'],
     ['library/romm', 'RomM (games)', 'Library', 'library'],
-    ['library/tmdb', 'TMDB and streaming services', 'Library', 'library'],
     ['library/coming', 'Coming soon, from Radarr and Sonarr', 'Library', 'library'],
     ['library/local', 'Your own files', 'Library', 'library'],
     [

@@ -49,10 +49,7 @@ export function countsOf(answer) {
     return { available: sum('available'), used: sum('used') };
 }
 
-const SOURCES = {
-    'Local Directory': 'your own files',
-    'Streaming Sources': 'the streaming services',
-};
+const SOURCES = { 'Local Directory': 'your own files' };
 const SERVERS = { plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' };
 
 /** What the titles are: the ones of the media servers, and how many came from somewhere else */

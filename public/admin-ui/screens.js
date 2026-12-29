@@ -845,7 +845,7 @@ export async function show(root, app, path) {
                     h(
                         'p',
                         {},
-                        'Choose where they come from: Plex, Jellyfin, Emby or RomM, a streaming service, or files of your own. After that you hang up your first screen.'
+                        'Choose where they come from: Plex, Jellyfin, Emby or RomM, or files of your own. After that you hang up your first screen.'
                     ),
                     button('Choose where posters come from', {
                         go: true,
