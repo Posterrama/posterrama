@@ -2779,8 +2779,10 @@
         root.style.setProperty('--cinema-bg-blur', `${bg.blurAmount / 16}rem`);
 
         // Track effective background color for ton-sur-ton
-        // Start with solid color as default
-        effectiveBgColor = bg.solidColor || '#000000';
+        // Start with solid color as default. These backgrounds are dark, whatever color is stored
+        effectiveBgColor = ['spotlight', 'starfield', 'curtain'].includes(bg.mode)
+            ? '#000000'
+            : bg.solidColor || '#000000';
 
         // Check if ton-sur-ton frame color is enabled
         const needsTonSurTon =
