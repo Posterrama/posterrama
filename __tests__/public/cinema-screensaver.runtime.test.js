@@ -412,6 +412,19 @@ describe('cinema', () => {
         });
 
         test.each([
+            [7.4567, '7.5'],
+            [7, '7.0'],
+            ['8.25', '8.3'],
+            [80, '8.0'], // A game: out of 100
+            [0, undefined],
+            [undefined, undefined],
+        ])('a rating of %p is shown as %p', async (rating, shown) => {
+            await show({ rating, rottenTomatoes: null }, { promotional: { showRating: true } });
+            expect(text('.cinema-detail-item.rating')).toBe(shown && `★ ${shown}`);
+            expect(text('.cinema-rating-badge .rating-value')).toBe(shown);
+        });
+
+        test.each([
             [{ score: 93 }, 7, '93%', true],
             [{ score: 59 }, 9.6, '59%', false],
             [null, 95, undefined, false],

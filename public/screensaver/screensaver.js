@@ -207,12 +207,6 @@
             if (icon === 'fresh' || icon.startsWith('certified')) return '/icons/rt-fresh.svg';
             return '/icons/rt-rotten.svg';
         };
-        // Rating on a scale of 10 with one decimal, or '' without a usable rating
-        const formatRating = value => {
-            const rating = parseFloat(value);
-            if (!(rating > 0)) return '';
-            return (rating > 10 ? rating / 10 : rating).toFixed(1);
-        };
         const setClearlogo = url => {
             try {
                 const el = $('clearlogo');
@@ -266,7 +260,7 @@
                     window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
                 );
                 setText('year', item?.year ? String(item.year) : '');
-                setText('rating', formatRating(item?.rating));
+                setText('rating', window.PosterramaCore.formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');
                 // Poster
                 if (posterVisible && item?.posterUrl) {

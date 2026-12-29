@@ -932,10 +932,11 @@
             }
 
             // Rating (IMDB/user rating, not RT promotional badge)
-            if (meta.showRating !== false && currentMedia.rating) {
+            const rating = window.PosterramaCore.formatRating(currentMedia.rating);
+            if (meta.showRating !== false && rating) {
                 const ratingEl = document.createElement('span');
                 ratingEl.className = 'cinema-detail-item rating';
-                ratingEl.innerHTML = `<i>★</i> ${escapeHtml(currentMedia.rating)}`;
+                ratingEl.innerHTML = `<i>★</i> ${rating}`;
                 detailsRow.appendChild(ratingEl);
             }
 
@@ -2068,7 +2069,9 @@
         // Get rating from media - check multiple possible field names
         const rtScore = getRtScore(media);
         // IMDB/general rating can be in: imdbRating, rating, audienceScore
-        const imdbRating = media.imdbRating || media.rating || media.audienceScore;
+        const imdbRating = window.PosterramaCore.formatRating(
+            media.imdbRating || media.rating || media.audienceScore
+        );
 
         if (!rtScore && !imdbRating) {
             log('Rating badge skipped - no rating data', { media: media.title });
@@ -2086,10 +2089,9 @@
             `;
             ratingBadgeEl.classList.add(isFresh ? 'fresh' : 'rotten');
         } else if (imdbRating) {
-            const ratingNum = typeof imdbRating === 'number' ? imdbRating : parseFloat(imdbRating);
             ratingBadgeEl.innerHTML = `
                 <span class="rating-icon imdb">⭐</span>
-                <span class="rating-value">${ratingNum.toFixed(1)}</span>
+                <span class="rating-value">${imdbRating}</span>
             `;
             ratingBadgeEl.classList.add('imdb');
         }
