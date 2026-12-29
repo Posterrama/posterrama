@@ -83,7 +83,7 @@ grep NODE_ENV .env
 # 2. Get the latest release. "git pull" stops when an update from the admin panel has replaced files;
 #    this does not. It undoes changes to the code, and leaves settings and media alone.
 git fetch --tags origin && git checkout --force $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' origin/main)
-npm install
+npm install --omit=dev
 
 # 3. Restart server
 pm2 delete posterrama && pm2 start ecosystem.config.js
@@ -124,7 +124,7 @@ jobs:
                   ssh user@server << 'EOF'
                   cd /var/www/posterrama
                   git fetch origin && git checkout --force origin/main
-                  npm install
+                  npm install --omit=dev
                   pm2 delete posterrama
                   pm2 start ecosystem.config.js
                   pm2 save
@@ -155,9 +155,10 @@ sudo bash scripts/manual-update.sh [version]
 This script:
 
 1. Downloads the given version, or the latest one. It stops when it cannot find out which that is.
-2. Backs up configuration (`config.json`, `devices.json`, `profiles.json`, `.env`)
-3. Replaces the code; settings, media and caches stay where they are
-4. Installs dependencies as the owner of the installation
+2. Checks that this machine has a Node.js that the version runs on, and installs its packages in a
+   folder of its own. When one of these fails, nothing has changed.
+3. Backs up configuration (`config.json`, `devices.json`, `profiles.json`, `.env`)
+4. Replaces the code; settings, media and caches stay where they are
 5. Restarts Posterrama in the PM2 of the user that runs it
 
 Versions of this script up to 4.5 restarted the PM2 of root, which could start a second Posterrama.
