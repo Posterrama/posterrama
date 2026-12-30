@@ -466,6 +466,45 @@ for (const [width, height] of [...SIZES, [844, 390], [320, 568]]) {
     });
 }
 
+test('a poster and its film can be saved', async () => {
+    const { page, problems } = await openSite(1280, 720, { part: '/poster/' });
+    await page.waitForSelector('html[data-ready]');
+    // What the page offers to the browser, instead of files in somebody's downloads
+    await page.evaluate(() => {
+        const all = /** @type {any} */ (window);
+        all.saved = [];
+        const make = URL.createObjectURL;
+        URL.createObjectURL = blob => {
+            all.saved.push({ type: blob.type, size: blob.size });
+            return make(blob);
+        };
+        all.HTMLAnchorElement.prototype.click = function () {
+            all.saved.at(-1).name = this.download;
+        };
+    });
+    for (const [button, count] of [
+        ['#save', 1],
+        ['#move', 2],
+    ]) {
+        await page.click(String(button));
+        await page.waitForFunction(
+            wanted => /** @type {any} */ (window).saved.filter(one => one.name).length === wanted,
+            { timeout: 25000 },
+            count
+        );
+        await page.waitForFunction(() => !document.querySelector('.actions button[disabled]'));
+    }
+    const saved = await page.evaluate(() => /** @type {any} */ (window).saved);
+    assert.deepStrictEqual([saved[0].name, saved[0].type], ['You Blinked.jpg', 'image/jpeg']);
+    assert.match(saved[1].name, /^You Blinked\.(mp4|webm)$/);
+    assert.ok(
+        saved.every(one => one.size > 100000),
+        JSON.stringify(saved)
+    );
+    assert.deepStrictEqual(problems, []);
+    await page.close();
+});
+
 test('another star, style and title change the poster', async () => {
     const { page, problems } = await openSite(1280, 720, { part: '/poster/' });
     await page.waitForSelector('html[data-ready]');
