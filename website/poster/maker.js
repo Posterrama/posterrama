@@ -19,14 +19,6 @@ const STARS = [
         names: 'Noor, Sam, Robin',
     },
     {
-        id: 'lion',
-        close: 0.76,
-        who: 'A lion',
-        title: 'Monday',
-        tagline: 'It started without him',
-        names: 'Sam, Robin, Noor',
-    },
-    {
         id: 'robot',
         close: 0.9,
         who: 'A robot',
