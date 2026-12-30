@@ -394,6 +394,103 @@ test('the clips of Front Row play while they are seen, and can be stopped', asyn
     await page.close();
 });
 
+for (const [width, height] of SIZES) {
+    test(`the looks of Front Row can be turned in a window of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height, { part: '/front-row/' });
+        // Which one is in the middle, whether it is whole, and whether nothing is squeezed
+        const middle = () =>
+            page.evaluate(() => {
+                const looks = [...document.querySelectorAll('.looks li')];
+                const place = one => one.getBoundingClientRect();
+                const off = one =>
+                    Math.abs((place(one).left + place(one).right) / 2 - window.innerWidth / 2);
+                const best = looks.reduce((a, b) => (off(b) < off(a) ? b : a));
+                const { left, right } = place(best);
+                return {
+                    nr: looks.indexOf(best),
+                    off: Math.round(off(best)),
+                    whole: left >= 0 && right <= window.innerWidth,
+                    squeezed: looks.filter(one => {
+                        const { width, height } = place(one.querySelector('video'));
+                        return Math.abs(width / height - 720 / 1280) > 0.02;
+                    }).length,
+                };
+            });
+        await page.$eval('.looks', part => part.scrollIntoView({ behavior: 'instant' }));
+        const first = await middle();
+        assert.ok(first.off < 4, `${first.off} beside the middle`);
+        assert.deepEqual([first.whole, first.squeezed], [true, 0]);
+        await page.$eval('.turn [data-step="1"]', one => one.click());
+        await page.waitForFunction(
+            nr => {
+                const { left, right } = document
+                    .querySelectorAll('.looks li')
+                    [nr].getBoundingClientRect();
+                return Math.abs((left + right) / 2 - window.innerWidth / 2) < 4;
+            },
+            { timeout: 5000 },
+            first.nr + 1
+        );
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
+test('no picture or clip of Front Row is missing, cut off or left over', async () => {
+    const folder = path.join(SITE, 'front-row');
+    const texts = [
+        'thanks/index.html',
+        'index.html',
+        'front-row/index.html',
+        'front-row/walk.js',
+        'front-row/front-row.css',
+    ].map(file => fs.readFileSync(path.join(SITE, file), 'utf8'));
+    const names = fs.readdirSync(folder).filter(file => /\.(jpg|webp|mp4)$/.test(file));
+    const isUsed = file =>
+        // The hallway asks for a screen by its name, and then for its clip and its picture
+        texts.some(text => text.includes(file)) ||
+        texts[3].includes(`'${file.replace(/\.\w+$/, '')}'`);
+    assert.deepEqual(
+        names.filter(file => !isUsed(file)),
+        []
+    );
+    for (const [part, query] of [
+        ['/', '.front-row :is(.wide, .tall)'],
+        ['/front-row/', '.act.hung, .looks li'],
+    ]) {
+        const { page, problems } = await openSite(1440, 936, { part });
+        const cut = await page.$$eval(`:is(${query}) :is(video, img)`, all =>
+            all
+                .filter(one => {
+                    const { width, height } = one.getBoundingClientRect();
+                    const own =
+                        Number(one.getAttribute('width')) / Number(one.getAttribute('height'));
+                    return Math.abs(width / height / own - 1) > 0.1;
+                })
+                .map(one => one.getAttribute('src'))
+        );
+        assert.deepEqual(cut, [], part);
+        assert.deepEqual(problems, [], part);
+        await page.close();
+    }
+});
+
+test('without 3D a film of the hallway plays on the landing page', async () => {
+    const { page, problems } = await openSite(1280, 720, { still: false });
+    await page.$eval('.trailer', part => part.scrollIntoView({ behavior: 'instant' }));
+    await page.waitForFunction(() => !document.querySelector('.trailer video').paused, {
+        timeout: 8000,
+    });
+    assert.equal(await page.$('.trailer canvas'), null);
+    // And it rests when nobody sees it
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => document.querySelector('.trailer video').paused, {
+        timeout: 8000,
+    });
+    assert.deepEqual(problems, []);
+    await page.close();
+});
+
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
