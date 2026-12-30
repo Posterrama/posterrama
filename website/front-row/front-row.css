@@ -1013,6 +1013,21 @@ footer a + a {
     }
 }
 
+/* A phone on its side: smaller tickets, so that all of each one shows */
+@media (max-height: 520px) {
+    .is-on .tickets {
+        inset-block-start: 4.4rem;
+    }
+
+    .fan {
+        margin-top: 0.9rem;
+    }
+
+    .is-on .fan i {
+        width: min(20vw, 25vh);
+    }
+}
+
 @media (max-width: 359px) {
     /* There is one below the title, and the price is in the menu */
     .bar .button.small {

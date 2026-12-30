@@ -304,6 +304,52 @@ main code,
     text-underline-offset: 0.3em;
 }
 
+/* A mouse with a wheel that turns: there is more below. In the corner, away from the buttons */
+.cue {
+    position: absolute;
+    right: 0;
+    bottom: calc(clamp(1.75rem, 5vh, 4rem) + 0.4rem);
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    font-weight: 550;
+    text-decoration: none;
+}
+
+.cue::before {
+    content: '';
+    width: 1.5rem;
+    height: 2.4rem;
+    border: 2px solid currentColor;
+    border-radius: 1rem;
+    background: radial-gradient(circle, currentColor 0.18rem, transparent 0.2rem) 50% 0 / 100%
+        1.2rem no-repeat;
+    box-shadow: 0 0 1.4rem rgb(245 238 225 / 0.35);
+    animation: wheel 1.9s infinite;
+}
+
+@keyframes wheel {
+    from {
+        background-position: 50% 0;
+    }
+    60%,
+    to {
+        background-position: 50% 1.1rem;
+    }
+}
+
+@media (max-aspect-ratio: 85/100), (max-width: 760px) {
+    .cue {
+        bottom: 1.8rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .cue .more {
+        display: none;
+    }
+}
+
 /* Words on the screens in the room, positioned from the 3D scene */
 
 .on-screen {
@@ -1727,6 +1773,7 @@ footer {
     }
 
     #on-sleep time {
+        padding-right: 0.7rem;
         font-size: 1.9rem;
     }
 
@@ -1916,8 +1963,74 @@ footer {
     }
 }
 
+/* A tablet standing up: the screens in the scene are larger there than on a phone */
+@media (min-width: 600px) and (max-aspect-ratio: 85/100) {
+    .marquee {
+        font-size: 2.6rem;
+    }
+
+    .credits-line {
+        font-size: 1.1rem;
+    }
+
+    #on-sleep time {
+        padding-right: 0;
+        font-size: 3.6rem;
+    }
+
+    #on-sleep p {
+        font-size: 1.1rem;
+    }
+
+    #on-sleep b {
+        font-size: 3rem;
+    }
+}
+
+/* A phone on its side: a heading and a few lines are all that fits next to the scene */
+@media (max-height: 520px) {
+    .act:not(.hero, .finale) h2 {
+        font-size: 2.6rem;
+    }
+
+    .act:not(.hero, .finale) .copy {
+        gap: 0.9rem;
+    }
+
+    .act ul {
+        display: none;
+    }
+
+    .marquee {
+        font-size: 1.7rem;
+    }
+
+    #on-sleep time {
+        font-size: 1.7rem;
+    }
+
+    #on-sleep p {
+        font-size: 0.75rem;
+    }
+
+    #on-sleep b {
+        font-size: 1.5rem;
+    }
+}
+
+/* The heading stays clear of the bar, also in the moment before the bar slides away */
+@media (min-width: 761px) and (max-height: 760px) {
+    .finale .copy {
+        padding-top: max(1.8rem, 36rem - 77vh);
+    }
+}
+
 /* A low window, such as a phone on its side: installing does not fit in it, so it scrolls along */
 @media (max-height: 640px) {
+    .hero h1 {
+        font-size: min(4.6rem, 17vh);
+    }
+
     .act.finale {
         scroll-margin-top: 0;
     }

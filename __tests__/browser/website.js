@@ -491,6 +491,49 @@ test('without 3D a film of the hallway plays on the landing page', async () => {
     await page.close();
 });
 
+for (const [width, height] of SIZES) {
+    test(`you see at once that you can scroll in a window of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height);
+        const cue = await page.$eval('.hero .cue', one => {
+            const { left, right, top, bottom } = one.getBoundingClientRect();
+            const inside =
+                left >= 0 && right <= window.innerWidth && top > 0 && bottom <= window.innerHeight;
+            // In the corner on the right, away from the buttons
+            const clear = [...document.querySelectorAll('.hero .actions a')].every(
+                button => button.getBoundingClientRect().right + 40 < left
+            );
+            return { inside, clear, corner: right > window.innerWidth * 0.9 };
+        });
+        assert.deepEqual(cue, { inside: true, clear: true, corner: true });
+        await page.click('.hero .cue');
+        await page.waitForFunction(() => window.scrollY > window.innerHeight / 2, {
+            timeout: 5000,
+        });
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
+for (const [width, height] of [...SIZES, [844, 390], [667, 375], [1180, 820]]) {
+    test(`the text beside the scene fits in a window of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height);
+        const cut = await page.$$eval('.act:not(.finale) .copy', all =>
+            all
+                .filter(copy => {
+                    const box = copy.getBoundingClientRect();
+                    return [...copy.children].some(one => {
+                        const { top, bottom, height } = one.getBoundingClientRect();
+                        return height && (top < box.top - 1 || bottom > box.bottom + 1);
+                    });
+                })
+                .map(copy => copy.querySelector('h1, h2').textContent)
+        );
+        assert.deepEqual(cut, []);
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
