@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Put yourself on the poster: free film poster maker</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta
+            name="description"
+            content="One photo of your child, your dog or your best friend, and it is a film poster. Eight styles, free, without an account. Your photo stays on your own device."
+        />
+        <link rel="canonical" href="https://posterrama.app/poster/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://posterrama.app/poster/" />
+        <meta property="og:title" content="Put yourself on the poster" />
+        <meta property="og:description" content="One photo, eight film posters. Free, and your photo stays on your own device." />
+        <meta property="og:image" content="https://posterrama.app/poster/share.jpg" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="theme-color" content="#0b0a0c" />
+        <link rel="icon" href="../img/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
+        <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="maker.css?v=1" />
+        <link rel="stylesheet" href="../menu.css?v=1" />
+        <script type="module" src="maker.js?v=1"></script>
+        <script type="module" src="../menu.js?v=1"></script>
+    </head>
+    <body>
+        <a class="skip" href="#desk">Skip to the photo</a>
+        <header class="bar">
+            <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
+            <nav id="menu" popover aria-label="Main">
+                <a href="../#modes" style="--i: 1">Modes</a>
+                <a href="../#film-night" style="--i: 2">Film night</a>
+                <a class="gold" href="../front-row/" style="--i: 3">Front Row</a>
+                <a href="./" aria-current="page" style="--i: 4">Poster maker</a>
+                <a href="../demo/" style="--i: 5">Live demo</a>
+                <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
+            </nav>
+            <a class="button small" href="../#install">Install</a>
+            <button class="menu-open" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
+        </header>
+        <main>
+            <section class="stage" aria-label="Your poster">
+                <div class="room" aria-hidden="true"></div>
+                <div class="frame"><canvas id="poster" role="img" aria-label="The poster"></canvas></div>
+                <p class="busy" role="status" hidden></p>
+            </section>
+
+            <div class="desk" id="desk" tabindex="-1">
+                <div class="intro">
+                    <h1>Put yourself on the poster</h1>
+                    <p>One photo of your child, your dog or your best friend. We do the rest.</p>
+                    <noscript><p>The posters are drawn in your browser, and that needs JavaScript.</p></noscript>
+                </div>
+
+                <section class="photo" aria-label="Who is on it">
+                    <label class="choose">
+                        <input id="file" type="file" accept="image/*" />
+                        <span>Choose a photo</span>
+                    </label>
+                    <div class="examples" role="group" aria-label="Or try one of these"></div>
+                    <p class="own">Your photo stays on this device. The first one fetches 41&nbsp;MB, to cut out who is in it.</p>
+                </section>
+                <p class="wrong" role="alert" hidden></p>
+
+                <section class="styles" role="radiogroup" aria-label="Style"></section>
+
+                <form class="words" autocomplete="off">
+                    <label class="wide"><span>Title</span><input id="title" maxlength="40" /></label>
+                    <label class="wide"><span>One line below it</span><input id="tagline" maxlength="60" /></label>
+                    <label><span>Who is in it</span><input id="names" maxlength="90" /></label>
+                    <label><span>When and where</span><input id="date" maxlength="50" /></label>
+                </form>
+
+                <div class="actions">
+                    <button id="save" type="button" class="main">Save the poster</button>
+                    <button id="move" type="button">Save it moving</button>
+                    <button id="dice" type="button">Another title</button>
+                </div>
+                <p class="note" role="status"></p>
+                <p class="more">Hang it up on a screen: <a href="../">Posterrama</a> turns any TV or tablet into a film poster, for free.</p>
+            </div>
+        </main>
+    </body>
+</html>
