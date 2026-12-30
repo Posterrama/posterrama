@@ -90,7 +90,8 @@ async function main() {
             unlock = await lockUpdater();
         } catch (error) {
             // Not being able to make the lock is no reason to refuse the update
-            if (error.code === 'ELOCKED') throw new Error('Another update is in progress');
+            if (error.code === 'ELOCKED')
+                throw new Error('Another update is in progress', { cause: error });
             await log('warn', 'no lock', { error: error.message });
         }
         const autoUpdater = require('./updater');

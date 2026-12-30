@@ -63,7 +63,7 @@ module.exports = function createAdminStorageRouter({
         asyncHandler(async (req, res) => {
             if (isDebug) logger.debug('[Admin API] Received request to clear image cache.');
             const imageCacheDir = path.join(DATA_DIR, 'image_cache');
-            let clearedCount = 0;
+            let clearedCount;
 
             try {
                 const files = await fsp.readdir(imageCacheDir);

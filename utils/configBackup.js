@@ -204,7 +204,9 @@ async function assertUsableConfig(file) {
     try {
         restored = JSON.parse(await fsp.readFile(file, 'utf8'));
     } catch (error) {
-        throw new Error(`The config.json in this backup is damaged: ${error.message}`);
+        throw new Error(`The config.json in this backup is damaged: ${error.message}`, {
+            cause: error,
+        });
     }
     const { checkConfigRanges } = require('../config/range-validation');
     const { errors, startupErrors } = checkConfigRanges(restored, null);
@@ -291,7 +293,7 @@ async function updateBackupMetadata(backupId, updates = {}) {
     const dir = await resolveBackupDir(backupId);
 
     const metaPath = path.join(dir, 'meta.json');
-    let meta = {};
+    let meta;
     try {
         const raw = await fsp.readFile(metaPath, 'utf8');
         meta = JSON.parse(raw);
@@ -380,7 +382,8 @@ async function writeScheduleConfigNow(cfg) {
         // damaged or unreadable config with one that only holds the schedule.
         if (error.code !== 'ENOENT') {
             throw new Error(
-                `Backup schedule not saved: cannot read config.json (${error.message})`
+                `Backup schedule not saved: cannot read config.json (${error.message})`,
+                { cause: error }
             );
         }
     }

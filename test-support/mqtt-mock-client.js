@@ -124,11 +124,8 @@ class MockMqttClient extends EventEmitter {
         // Handle overloaded signature
         if (typeof force === 'function') {
             callback = force;
-            force = false;
-            options = {};
         } else if (typeof options === 'function') {
             callback = options;
-            options = {};
         }
 
         this.ended = true;

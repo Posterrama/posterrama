@@ -354,7 +354,7 @@ module.exports = function createAdminConfigRouter({
             restoreStoredSecrets(mergedConfig, existingConfig);
 
             // Detect MQTT changes so we can reconnect the in-process bridge (no full restart required)
-            let mqttChanged = false;
+            let mqttChanged;
             try {
                 mqttChanged =
                     JSON.stringify(existingConfig?.mqtt || null) !==

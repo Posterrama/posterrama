@@ -150,11 +150,10 @@ describe('WebSocket State Machine (Issue #1)', () => {
                 { kind: 'ping', timestamp: 3000 },
             ];
 
-            let state = 'authenticating';
             const processed = [];
 
             // Authenticate
-            state = 'authenticated';
+            const state = 'authenticated';
 
             // Process queue
             if (state === 'authenticated') {
@@ -170,10 +169,9 @@ describe('WebSocket State Machine (Issue #1)', () => {
 
         it('should clear queue on failed authentication', () => {
             const messageQueue = [{ kind: 'ping' }, { kind: 'ping' }];
-            let state = 'authenticating';
 
             // Auth fails
-            state = 'failed';
+            const state = 'failed';
 
             // Clear queue
             if (state === 'failed') {
@@ -238,7 +236,7 @@ describe('WebSocket State Machine (Issue #1)', () => {
         });
 
         it('should clear timeout on successful authentication', () => {
-            let state = 'authenticating';
+            let state;
             const timeoutId = setTimeout(() => {
                 state = 'failed';
             }, 10000);
@@ -305,10 +303,8 @@ describe('WebSocket State Machine (Issue #1)', () => {
         });
 
         it('should allow re-authentication after failure', () => {
-            let state = 'failed';
-
             // Reset connection
-            state = 'pending';
+            const state = 'pending';
 
             const canAuthenticate = state === 'pending';
             expect(canAuthenticate).toBe(true);
@@ -533,10 +529,8 @@ describe('WebSocket State Machine (Issue #1)', () => {
         });
 
         it('should close WebSocket on failed authentication', () => {
-            let state = 'authenticating';
-
             // Auth fails
-            state = 'failed';
+            const state = 'failed';
 
             if (state === 'failed') {
                 mockWs.close(4001, 'Authentication failed');
