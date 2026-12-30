@@ -122,9 +122,13 @@
 
     /** A gold plate with steps in its corners, bulbs along the edge and a rising sun on top */
     function drawSign(sign, height) {
-        sign.querySelector('svg')?.remove();
-        const svg = drawn('svg', { viewBox: `0 -150 1000 ${height + 150}`, 'aria-hidden': 'true' });
-        sign.prepend(svg);
+        sign.querySelectorAll('svg').forEach(old => old.remove());
+        const viewBox = `0 -150 1000 ${height + 150}`;
+        const sheet = name => drawn('svg', { class: name, viewBox, 'aria-hidden': 'true' });
+        const svg = sheet('intermission-plate');
+        const bulbs = [0, 1, 2].map(third => sheet(`intermission-bulbs is-${third}`));
+        const pause = sheet('intermission-pause');
+        sign.prepend(svg, ...bulbs, pause);
         svg.innerHTML = `<defs>
             <linearGradient id="im-gold" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stop-color="#fff0bd"/><stop offset=".3" stop-color="#d9a94e"/>
@@ -173,9 +177,8 @@
         // Paused: the first thing to see
         drawn('circle', { cx: 500, cy: -32, r: 74, fill: 'url(#im-gold)' }, svg);
         drawn('circle', { cx: 500, cy: -32, r: 64, fill: '#170d08' }, svg);
-        const pause = drawn('g', { class: 'intermission-pause', fill: '#ffe9b0' }, svg);
-        drawn('rect', { x: 473, y: -64, width: 18, height: 64, rx: 2 }, pause);
-        drawn('rect', { x: 509, y: -64, width: 18, height: 64, rx: 2 }, pause);
+        drawn('rect', { x: 473, y: -64, width: 18, height: 64, rx: 2, fill: '#ffe9b0' }, pause);
+        drawn('rect', { x: 509, y: -64, width: 18, height: 64, rx: 2, fill: '#ffe9b0' }, pause);
 
         const line = drawn('path', { d: outline(38), fill: 'none' }, svg);
         const length = line.getTotalLength();
@@ -184,9 +187,11 @@
         for (let i = 0; i < count; i++) {
             const { x, y } = line.getPointAtLength((length * i) / count);
             if (Math.hypot(x - 500, y + 32) < 88) continue;
-            const bulb = drawn('g', { class: `intermission-bulb is-${i % 3}` }, svg);
-            drawn('circle', { cx: x, cy: y, r: 25, fill: 'url(#im-warm)' }, bulb);
-            drawn('circle', { cx: x, cy: y, r: 9.5, fill: 'url(#im-bulb)' }, bulb);
+            // Always a little light, and all of it on the picture that comes and goes
+            for (const parent of [drawn('g', { opacity: 0.5 }, svg), bulbs[i % 3]]) {
+                drawn('circle', { cx: x, cy: y, r: 25, fill: 'url(#im-warm)' }, parent);
+                drawn('circle', { cx: x, cy: y, r: 9.5, fill: 'url(#im-bulb)' }, parent);
+            }
         }
     }
 

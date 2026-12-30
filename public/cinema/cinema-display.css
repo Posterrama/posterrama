@@ -1111,9 +1111,9 @@ html:not(.has-material-icons)
     width: calc(var(--poster-width, 66vh) * 1.08);
     height: calc(var(--poster-height, 100vh) * 1.04);
     /* A shadow is what blur(8vmin) makes of a plain color, but is drawn only once. It falls beside
-       its box, as nothing of it shows inside. */
-    margin-left: -100vw;
-    box-shadow: 100vw 0 16vmin var(--ambilight-color, transparent);
+       its box, as nothing of it shows inside: far enough, as the box can be wider than the screen. */
+    margin-left: -200vw;
+    box-shadow: 200vw 0 16vmin var(--ambilight-color, transparent);
 }
 
 /* =================================================================
@@ -4116,6 +4116,9 @@ html.cinema-tint-active::after {
     bottom: 0;
     width: 100%;
     overflow: visible;
+}
+
+.intermission-sign .intermission-plate {
     filter: drop-shadow(0 calc(1 * var(--u)) calc(1.4 * var(--u)) rgba(0, 0, 0, 0.7));
 }
 
@@ -4139,15 +4142,16 @@ html.cinema-tint-active::after {
         0 0 0.8em rgba(255, 140, 40, 0.5);
 }
 
-.intermission-bulb {
+/* One picture for every third of the bulbs, lying over the sign: then nothing is drawn again */
+.intermission-bulbs {
     animation: intermission-bulb 2.4s linear infinite;
 }
 
-.intermission-bulb.is-1 {
+.intermission-bulbs.is-1 {
     animation-delay: -1.6s;
 }
 
-.intermission-bulb.is-2 {
+.intermission-bulbs.is-2 {
     animation-delay: -0.8s;
 }
 
@@ -4318,7 +4322,7 @@ html.cinema-tint-active::after {
     }
     45%,
     85% {
-        opacity: 0.5;
+        opacity: 0;
     }
 }
 
