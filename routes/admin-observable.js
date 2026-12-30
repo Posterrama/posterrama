@@ -4,7 +4,7 @@
  */
 
 const express = require('express');
-const { isOutdatedLogin } = require('../middleware/password-session');
+const { isOfEarlierPassword } = require('../middleware/password-session');
 
 /**
  * @typedef {Object} SessionData
@@ -46,7 +46,7 @@ module.exports = function createAdminObservableRouter({
 
     // The login was checked when the stream was opened; changing the password has to end it too
     function endWhenLoggedOut(res) {
-        if (!isOutdatedLogin(res.req?.session?.user)) return false;
+        if (!isOfEarlierPassword(res.req?.session?.user)) return false;
         adminSseClients.delete(res);
         res.end();
         return true;

@@ -224,7 +224,7 @@ describe('what goes where', () => {
         const { PARTS } = require('../../desktop/scripts/prepare-server');
         const image = fs
             .readFileSync(path.join(root, '.dockerignore'), 'utf8')
-            .split('\n')
+            .split(/\r?\n/)
             .filter(line => line.startsWith('!'))
             .map(line => line.slice(1));
         // Of the scripts only the one for a lost password

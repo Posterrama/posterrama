@@ -16,7 +16,7 @@ const path = require('path');
 const pkg = require('../package.json');
 
 const logger = require('../utils/logger');
-const { createSessionUser, dropHalfLogin } = require('../middleware/password-session');
+const { createSessionUser, forgetHalfway } = require('../middleware/password-session');
 const { takeDeviceAddress } = require('../lib/pending-device');
 
 /**
@@ -629,7 +629,7 @@ module.exports = function createAuthRouter({
             // 2FA was turned off after the first step. Anybody can work out the codes of an empty
             // secret, so start again with the password.
             if (secret.trim() === '') {
-                dropHalfLogin(req.session);
+                forgetHalfway(req.session);
                 return res.redirect('/admin/login');
             }
             const verified = speakeasy.totp.verify({

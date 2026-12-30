@@ -184,6 +184,9 @@ test('saves and stops in an orderly way when the program is killed, with nobody 
     };
     await until(answers);
     child.kill('SIGKILL');
+    await until(async () => !(await answers()));
+    // Windows ends what a program started together with that program, without asking
+    if (process.platform === 'win32') return;
     await until(() => fs.existsSync(`${dir}/exit-code`));
     expect(fs.readFileSync(`${dir}/exit-code`, 'utf8')).toBe('0');
 }, 60000);

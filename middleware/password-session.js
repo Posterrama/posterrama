@@ -25,21 +25,21 @@ function createSessionUser(username) {
 }
 
 /** Whether this login was made with an earlier password. Not for requests without a login. */
-function isOutdatedLogin(user) {
+function isOfEarlierPassword(user) {
     return !!user && user.passwordMark !== currentPasswordMark();
 }
 
 /** Forgets that the password was right and that only the 2FA code is still to come */
-function dropHalfLogin(session) {
+function forgetHalfway(session) {
     delete session.tfa_required;
     delete session.tfa_user;
 }
 
 /** Drops logins made with an earlier password. Belongs right after the session middleware. */
 function dropOutdatedLogin(req, _res, next) {
-    if (isOutdatedLogin(req.session?.user)) delete req.session.user;
-    if (isOutdatedLogin(req.session?.tfa_user)) dropHalfLogin(req.session);
+    if (isOfEarlierPassword(req.session?.user)) delete req.session.user;
+    if (isOfEarlierPassword(req.session?.tfa_user)) forgetHalfway(req.session);
     next();
 }
 
-module.exports = { createSessionUser, dropHalfLogin, dropOutdatedLogin, isOutdatedLogin };
+module.exports = { createSessionUser, forgetHalfway, dropOutdatedLogin, isOfEarlierPassword };

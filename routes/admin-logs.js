@@ -12,7 +12,7 @@ const path = require('path');
 const { pipeline } = require('stream');
 const { DATA_DIR } = require('../config/paths');
 const logger = require('../utils/logger');
-const { isOutdatedLogin } = require('../middleware/password-session');
+const { isOfEarlierPassword } = require('../middleware/password-session');
 
 const MAX_LOGS_LIMIT = 1000;
 
@@ -238,7 +238,7 @@ router.get('/logs/stream', (req, res) => {
 
     // The login was checked when the stream was opened; changing the password has to end it too
     const endWhenLoggedOut = () => {
-        if (!isOutdatedLogin(/** @type {any} */ (req).session?.user)) return false;
+        if (!isOfEarlierPassword(/** @type {any} */ (req).session?.user)) return false;
         stop();
         res.end();
         return true;
