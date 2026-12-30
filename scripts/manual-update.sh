@@ -59,7 +59,7 @@ find_pm2_user() {
 latest_version() {
     # Try GitHub API first
     local version
-    version=$(curl -s -f https://api.github.com/repos/Posterrama/posterrama/releases/latest 2>/dev/null |
+    version=$(curl -sL -f https://api.github.com/repos/Posterrama/posterrama/releases/latest 2>/dev/null |
         sed -nE 's/.*"tag_name": *"([^"]+)".*/\1/p' | head -1) || true
     # The API allows few requests per hour: the releases page forwards to the latest version
     if [ -z "$version" ]; then

@@ -25,6 +25,7 @@ describe('GitHub Service - checkForUpdates', () => {
             assets: [
                 { name: 'posterrama-v1.0.0.zip', browser_download_url: 'https://download.url' },
             ],
+            zipball_url: 'https://zipball.url',
             body: 'Release notes',
             published_at: '2023-01-01T00:00:00Z',
             name: 'Version 1.0.0',
@@ -42,7 +43,7 @@ describe('GitHub Service - checkForUpdates', () => {
             hasUpdate: true,
             updateType: 'minor',
             releaseUrl: 'https://github.com/Posterrama/posterrama/releases/tag/v1.0.0',
-            downloadUrl: 'https://download.url',
+            downloadUrl: 'https://zipball.url',
             releaseNotes: 'Release notes',
             publishedAt: '2023-01-01T00:00:00Z',
             releaseName: 'Version 1.0.0',
@@ -95,11 +96,11 @@ describe('GitHub Service - checkForUpdates', () => {
         expect(result.releaseName).toBe('1.0.0'); // Falls back to tag_name
     });
 
-    test('should find zip asset when available', async () => {
+    test('never takes a program for Mac or Windows for the update of a server', async () => {
         const mockRelease = {
             tag_name: '1.0.0',
             html_url: 'https://github.com/test',
-            assets: [{ name: 'posterrama-v1.0.0.zip', browser_download_url: 'https://zip.url' }],
+            assets: [{ name: 'Posterrama-1.0.0-mac.zip', browser_download_url: 'https://zip.url' }],
             zipball_url: 'https://zipball.url',
             body: 'Notes',
             published_at: '2023-01-01T00:00:00Z',
@@ -110,7 +111,7 @@ describe('GitHub Service - checkForUpdates', () => {
 
         const result = await GitHubService.checkForUpdates('0.9.0');
 
-        expect(result.downloadUrl).toBe('https://zip.url');
+        expect(result.downloadUrl).toBe('https://zipball.url');
     });
 
     test('should handle no update available', async () => {
