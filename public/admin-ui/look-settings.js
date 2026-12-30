@@ -495,6 +495,17 @@ export const TOPICS = {
                     when: layout('filmCards'),
                 },
                 {
+                    key: 'wallartMode.layoutSettings.filmCards.look',
+                    label: 'Look of the card',
+                    type: 'select',
+                    options: [
+                        ['classic', 'Coloured panel beside the picture'],
+                        ['cinema', 'Picture that fills the screen'],
+                    ],
+                    def: 'classic',
+                    when: layout('filmCards'),
+                },
+                {
                     key: 'wallartMode.layoutSettings.filmCards.cardRotationSeconds',
                     label: 'Next card after',
                     brief: v => `Next after ${seconds(v)}`,
@@ -645,7 +656,7 @@ export const TOPICS = {
                     key: 'wallartMode.ambientGradient',
                     label: 'Coloured light over the posters',
                     type: 'switch',
-                    def: true,
+                    def: false,
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.biasAmbientToHero',
@@ -713,6 +724,17 @@ export const TOPICS = {
                     step: 5,
                     def: 15,
                     show: seconds,
+                    when: isCards,
+                },
+                {
+                    key: 'wallartMode.musicMode.artistCards.look',
+                    label: 'Look of the card',
+                    type: 'select',
+                    options: [
+                        ['classic', 'Coloured panel beside the picture'],
+                        ['cinema', 'Picture that fills the screen'],
+                    ],
+                    def: 'classic',
                     when: isCards,
                 },
                 {

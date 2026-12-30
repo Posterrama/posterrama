@@ -11,11 +11,19 @@
         window.PosterramaCore?.sizedImage
             ? window.PosterramaCore.sizedImage(url, width, height)
             : url;
+    // As on the film cards: 'classic', or 'cinema' with a picture that fills the screen
+    let look = 'classic';
+    const isCinema = () => look === 'cinema' && !!window.SpotlightCard;
     const isPortraitScreen = () => window.innerHeight > window.innerWidth;
     const screenImage = url =>
-        sized(url, window.innerWidth, window.innerHeight * (isPortraitScreen() ? 0.35 : 1));
+        isCinema()
+            ? window.SpotlightCard.screenImage(url)
+            : sized(url, window.innerWidth, window.innerHeight);
     // Width of one of the tiles at the bottom: five on a portrait screen, else eight
-    const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
+    const tileWidth = () =>
+        isCinema()
+            ? window.SpotlightCard.tileWidth()
+            : window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth(), tileWidth()); // Covers are square
     // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
     const loadImage = url =>
@@ -59,6 +67,7 @@
             clearInterval(this._albumRotationIntervalId);
             this._artistRotationIntervalId = null;
             this._albumRotationIntervalId = null;
+            window.SpotlightCard?.stop();
             this._next = null;
             this._updateMedia = null;
         },
@@ -84,7 +93,9 @@
                 return { currentPosters: [], usedPosters: new Set() };
             }
 
-            this.setAccentColor(appConfig?.wallartMode?.musicMode?.artistCards?.accentColor);
+            const settings = appConfig?.wallartMode?.musicMode?.artistCards;
+            look = settings?.look === 'cinema' ? 'cinema' : 'classic';
+            this.setAccentColor(settings?.accentColor);
 
             // Group albums by artist, and shuffle artists randomly so we see different ones each session
             const buildArtists = queue =>
@@ -112,7 +123,7 @@
                 overflow: hidden !important;
                 box-sizing: border-box !important;
                 z-index: 1000 !important;
-                padding: 2.5vh !important;
+                padding: ${isCinema() ? 0 : '2.5vh'} !important;
             `;
 
             const currentPosters = [];
@@ -132,12 +143,15 @@
             const showArtist = (card = createCard()) => {
                 console.log('[Artist Cards] Showing artist', currentArtistIndex);
                 clearInterval(this._albumRotationIntervalId);
-                container.innerHTML = '';
-
                 const artistData = artists[currentArtistIndex];
                 console.log('[Artist Cards] Creating card for artist:', artistData.name);
                 currentCard = card;
-                container.appendChild(currentCard);
+                if (isCinema()) {
+                    window.SpotlightCard.show(container, currentCard);
+                } else {
+                    container.innerHTML = '';
+                    container.appendChild(currentCard);
+                }
 
                 // Start album rotation for this artist's card
                 this.startAlbumRotation(currentCard, artistData);
@@ -262,6 +276,7 @@
          * @returns {HTMLElement} Card element
          */
         createArtistCard(artistData, accentColor = DEFAULT_COLOR) {
+            if (isCinema()) return this.createCinemaCard(artistData, accentColor);
             // Detect portrait orientation (9:16 or similar)
             const isPortrait = window.innerHeight > window.innerWidth;
 
@@ -624,6 +639,41 @@
             return card;
         },
 
+        /** The same card with a picture that fills the screen */
+        createCinemaCard(artistData, accentColor) {
+            // Without a photo of the artist an album cover is better than a black card
+            const photo =
+                artistData.photo || artistData.albums.map(album => album.posterUrl).find(Boolean);
+            const seen = new Set();
+            const albums = artistData.albums
+                .map(album => [Math.random(), album])
+                .sort((a, b) => a[0] - b[0])
+                .map(entry => entry[1])
+                .filter(album => {
+                    const id = album.id || album.key || album.posterUrl;
+                    return !seen.has(id) && seen.add(id);
+                })
+                .slice(0, window.SpotlightCard.columns());
+            const count = artistData.albums.length;
+            return window.SpotlightCard.create({
+                className: 'artist-card',
+                gridClass: 'artist-album-grid',
+                name: artistData.name,
+                lines: [
+                    Array.from(artistData.genres).slice(0, 3).join(', '),
+                    `${count} ${count === 1 ? 'Album' : 'Albums'}`,
+                ],
+                titles: albums.slice(0, 5).map(album => album.title),
+                backdrop: photo,
+                color: accentColor,
+                items: albums.map(album => ({
+                    poster: album.posterUrl,
+                    src: tileImage(album.posterUrl),
+                    alt: album.title,
+                })),
+            });
+        },
+
         /**
          * Start automatic album rotation for an artist card
          * @param {HTMLElement} card - The artist card element
@@ -758,6 +808,9 @@
          */
         setAccentColor(color) {
             this._accentColor = color || DEFAULT_COLOR;
+            document
+                .querySelectorAll('.artist-card.spotlight')
+                .forEach(card => window.SpotlightCard.setColor(card, this._accentColor));
             document.querySelectorAll('.artist-card-overlay').forEach(overlay => {
                 overlay.style.background = this.overlayGradient(this._accentColor);
             });
@@ -814,16 +867,16 @@
             }
         }
         
-        .artist-card {
+        .artist-card:not(.spotlight) {
             transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.4s ease;
         }
         
-        .artist-card:hover {
+        .artist-card:not(.spotlight):hover {
             transform: translateY(-8px) scale(1.02);
             box-shadow: 0 24px 64px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.15);
         }
         
-        .artist-card img {
+        .artist-card:not(.spotlight) img {
             transition: opacity 0.3s ease;
         }
     `;

@@ -452,6 +452,26 @@
                       img.src = url;
                   });
 
+        // A tile comes in once it has a picture, in its turn. Without one it comes in empty.
+        const comeIn = (tile, delay, transform = 'scale(1)') => {
+            const start = Date.now();
+            const show = () => {
+                clearTimeout(limit);
+                setTimeout(
+                    () => {
+                        tile.style.opacity = '1';
+                        if (transform) tile.style.transform = transform;
+                    },
+                    Math.max(20, delay - (Date.now() - start))
+                );
+            };
+            const limit = setTimeout(show, 8000);
+            const img = tile.querySelector('img');
+            if (!img || (img.complete && img.naturalWidth)) return show();
+            img.addEventListener('load', show, { once: true });
+            img.addEventListener('error', show, { once: true });
+        };
+
         // Remakes have the same title and another year, and albums can share one too. A film that is
         // in two libraries has two keys, and is still the same film.
         const posterId = poster => {
@@ -1713,7 +1733,7 @@
                                 }
                                 heroEl.style.opacity = '0';
                                 heroEl.style.transition = 'opacity 600ms ease';
-                                setTimeout(() => (heroEl.style.opacity = '1'), 60);
+                                comeIn(heroEl, 60, null);
                                 wallartGrid.appendChild(heroEl);
                                 try {
                                     if (!_state.__contentReadySignaled) {
@@ -1871,10 +1891,7 @@
                                 el.style.transform = 'scale(0.96)';
                                 el.style.transition = 'opacity 520ms ease, transform 600ms ease';
                                 const delay = r * 70 + c * 55 + Math.floor(Math.random() * 50);
-                                setTimeout(() => {
-                                    el.style.opacity = '1';
-                                    el.style.transform = 'scale(1)';
-                                }, delay);
+                                comeIn(el, delay);
                                 wallartGrid.appendChild(el);
                                 try {
                                     if (!_state.__contentReadySignaled) {
@@ -1976,7 +1993,10 @@
                                 ? window.FilmCards.initialize({
                                       container: wallartGrid,
                                       mediaQueue: mediaQueue,
-                                      appConfig: window.appConfig,
+                                      appConfig: {
+                                          ...window.appConfig,
+                                          wallartMode: wallartConfig,
+                                      },
                                       isPreview: window.IS_PREVIEW === true,
                                   })
                                 : null;
@@ -2032,10 +2052,7 @@
                                     el.style.transition =
                                         'opacity 500ms ease, transform 600ms ease';
                                     const delay = (i % cols) * 60 + Math.floor(i / cols) * 40;
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'scale(1)';
-                                    }, delay);
+                                    comeIn(el, delay);
                                 } else if (pack === 'ripple') {
                                     const col = i % cols;
                                     const row = Math.floor(i / cols);
@@ -2047,10 +2064,7 @@
                                     el.style.transform = 'scale(0.94)';
                                     el.style.transition =
                                         'opacity 520ms ease, transform 620ms ease';
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'scale(1)';
-                                    }, delay);
+                                    comeIn(el, delay);
                                 } else if (pack === 'scanline') {
                                     const col = i % cols;
                                     const row = Math.floor(i / cols);
@@ -2060,10 +2074,7 @@
                                         'opacity 420ms ease-out, transform 460ms ease-out';
                                     const delay =
                                         row * 90 + col * 35 + Math.floor(Math.random() * 30);
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'translateY(0)';
-                                    }, delay);
+                                    comeIn(el, delay, 'translateY(0)');
                                 } else {
                                     el.style.animationDelay = `${i * 0.02}s`;
                                     el.style.animation = 'wallartFadeIn 0.6s ease-out forwards';
@@ -2169,8 +2180,13 @@
                             isMusicItem && displayStyle === 'artist-cards' && item.backdropUrl;
                         const imageUrl = useArtistPhoto ? item.backdropUrl : item.posterUrl;
 
-                        // PROGRESSIVE LOADING: Show low-quality thumbnail first, then upgrade to full quality
-                        if (imageUrl) {
+                        // A small tile needs no thumbnail first: that would be as large as the picture
+                        const width = posterWidth * tileSize;
+                        const isSmall = width > 0 && width * (window.devicePixelRatio || 1) <= 500;
+                        if (imageUrl && isSmall) {
+                            img.src = sizedPoster(imageUrl, item, width);
+                        } else if (imageUrl) {
+                            // PROGRESSIVE LOADING: low quality first, then upgrade to full quality
                             // Extract base URL and add quality parameter for thumbnail
                             const thumbUrl = imageUrl.includes('?')
                                 ? `${imageUrl}&quality=30&width=200`
@@ -2511,7 +2527,9 @@
                                 if (
                                     newMusic.artistRotationSeconds !==
                                         oldMusic.artistRotationSeconds ||
-                                    newMusic.albumRotationSeconds !== oldMusic.albumRotationSeconds
+                                    newMusic.albumRotationSeconds !==
+                                        oldMusic.albumRotationSeconds ||
+                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look
                                 )
                                     needsLayoutRebuild = true;
                                 window.ArtistCards?.setAccentColor(
@@ -2580,6 +2598,7 @@
                             const newFilmCards = mergedWallartConfig.layoutSettings.filmCards || {};
                             const filmCardKeys = [
                                 'groupBy',
+                                'look',
                                 'cardRotationSeconds',
                                 'posterRotationSeconds',
                                 'minGroupSize',

@@ -202,7 +202,7 @@
                 },
                 "ambientGradient": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable subtle ambient gradient background overlay"
                 },
                 "layoutSettings": {
@@ -239,6 +239,12 @@
                                     "enum": ["director", "genre", "actor", "collection", "random"],
                                     "default": "director",
                                     "description": "Group films by: director, genre, actor, collection (Plex collections like 'James Bond Collection'), or random (picks random group type each session)"
+                                },
+                                "look": {
+                                    "type": "string",
+                                    "enum": ["classic", "cinema"],
+                                    "default": "classic",
+                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
                                 },
                                 "cardRotationSeconds": {
                                     "type": "integer",
@@ -406,6 +412,12 @@
                             "type": "object",
                             "description": "Artist Cards specific settings",
                             "properties": {
+                                "look": {
+                                    "type": "string",
+                                    "enum": ["classic", "cinema"],
+                                    "default": "classic",
+                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                },
                                 "accentColor": {
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",

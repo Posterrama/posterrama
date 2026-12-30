@@ -13,12 +13,31 @@ console.log('[Film Cards] Script loaded - setting up message listener');
         window.PosterramaCore?.sizedImage
             ? window.PosterramaCore.sizedImage(url, width, height)
             : url;
+    // The look of the cards: 'classic' with a colored panel, or 'cinema' with a picture that fills
+    // the screen (spotlight-card.js)
+    let look = 'classic';
+    const isCinema = () => look === 'cinema' && !!window.SpotlightCard;
     const isPortraitScreen = () => window.innerHeight > window.innerWidth;
+    // A standing screen cuts a piece out of the wide picture, so its height counts there
     const screenImage = url =>
-        sized(url, window.innerWidth, window.innerHeight * (isPortraitScreen() ? 0.35 : 1));
+        isCinema()
+            ? window.SpotlightCard.screenImage(url)
+            : sized(url, window.innerWidth, window.innerHeight);
     // Width of one of the tiles at the bottom: five on a portrait screen, else eight
-    const tileWidth = () => window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
+    const tileWidth = () =>
+        isCinema()
+            ? window.SpotlightCard.tileWidth()
+            : window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth());
+    // A film that is in two libraries is still one film
+    const oncePerFilm = films => {
+        const seen = new Set();
+        return films.filter(film => {
+            if (!film?.title) return true;
+            const id = `${film.type || ''}|${film.title.toLowerCase()}|${film.year || ''}`;
+            return !seen.has(id) && seen.add(id);
+        });
+    };
     // Whether an image can be shown. Without it the server sends a replacement, which this rejects.
     const loadImage = url =>
         window.PosterramaCore?.loadImage
@@ -74,6 +93,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 // ignore
             }
             this._posterRotationIntervalId = null;
+            window.SpotlightCard?.stop();
         },
 
         sampleMedia(items, targetCount) {
@@ -124,11 +144,15 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
             // Admin preview runs inside an iframe and can easily freeze the main admin tab.
             // Keep film-cards preview intentionally lightweight.
-            const selectMedia = queue => (isPreview ? this.sampleMedia(queue, 260) : queue);
+            const selectMedia = queue => {
+                const films = oncePerFilm(queue);
+                return isPreview ? this.sampleMedia(films, 260) : films;
+            };
 
             // Get film cards config
             const filmCardsCfg = appConfig?.wallartMode?.layoutSettings?.filmCards || {};
             const groupBy = filmCardsCfg.groupBy || 'director';
+            look = filmCardsCfg.look === 'cinema' ? 'cinema' : 'classic';
             const minGroupSize = parseInt(filmCardsCfg.minGroupSize) || 3;
             const cardRotationSeconds = parseInt(filmCardsCfg.cardRotationSeconds) || 60;
             const posterRotationSeconds = parseInt(filmCardsCfg.posterRotationSeconds) || 15;
@@ -205,7 +229,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 overflow: hidden !important;
                 box-sizing: border-box !important;
                 z-index: 1000 !important;
-                padding: 2.5vh !important;
+                padding: ${isCinema() ? 0 : '2.5vh'} !important;
             `;
 
             const currentPosters = [];
@@ -230,12 +254,15 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     }
                     this._posterRotationIntervalId = null;
                 }
-                container.innerHTML = '';
-
                 const groupData = groups[currentGroupIndex];
                 console.log('[Film Cards] Creating card for group:', groupData.name);
                 currentCard = card;
-                container.appendChild(currentCard);
+                if (isCinema()) {
+                    window.SpotlightCard.show(container, currentCard);
+                } else {
+                    container.innerHTML = '';
+                    container.appendChild(currentCard);
+                }
 
                 // Start poster rotation for this group's card
                 this._posterRotationIntervalId = this.startPosterRotation(
@@ -627,7 +654,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             // FIRST: Select which posters will be shown (shuffled)
             // In preview, keep the same grid density as the real display.
             // Reducing maxPosters makes each poster tile extremely large.
-            const maxPosters = isPortrait ? 5 : 8;
+            const maxPosters = isCinema() ? window.SpotlightCard.columns() : isPortrait ? 5 : 8;
             const postersToShow = [];
             const usedIds = new Set();
             const targetCount = Math.min(maxPosters, groupData.films.length);
@@ -652,6 +679,15 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 postersToShow.length > 0 && postersToShow[0].backgroundUrl
                     ? postersToShow[0].backgroundUrl
                     : groupData.backdrop;
+
+            if (isCinema())
+                return this.createCinemaCard(
+                    groupData,
+                    groupBy,
+                    accentColor,
+                    postersToShow,
+                    backdropUrl
+                );
 
             // Background layer: Two versions of the same backdrop
             if (backdropUrl) {
@@ -681,6 +717,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     redContainer.appendChild(redPhoto);
 
                     const redOverlay = document.createElement('div');
+                    redOverlay.className = 'film-card-overlay';
                     // Convert hex to RGB for gradient
                     const rgb = this.hexToRgb(accentColor);
                     const darkRgb = {
@@ -1091,6 +1128,33 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             return card;
         },
 
+        /** The same card with a picture that fills the screen */
+        createCinemaCard(groupData, groupBy, accentColor, films, backdrop) {
+            const isGames = groupData.films.every(film => film.type === 'game');
+            const count = groupData.films.length;
+            const labels = { director: 'Director', genre: 'Genre', actor: 'Actor' };
+            const isPerson = groupBy === 'director' || groupBy === 'actor';
+            return window.SpotlightCard.create({
+                className: 'film-card',
+                gridClass: 'film-poster-grid',
+                name: groupData.name,
+                label: labels[groupBy] || 'Collection',
+                lines: [
+                    groupBy !== 'genre' && Array.from(groupData.genres).slice(0, 3).join(', '),
+                    `${count} ${isGames ? 'Game' : 'Film'}${count === 1 ? '' : 's'}`,
+                ],
+                titles: films.slice(0, 5).map(film => film.title),
+                photo: isPerson ? groupData.photo : null,
+                backdrop,
+                color: accentColor,
+                items: films.map(film => ({
+                    poster: film.posterUrl,
+                    src: tileImage(film.posterUrl),
+                    alt: film.title,
+                })),
+            });
+        },
+
         /**
          * Start automatic poster rotation for a film card
          * @param {HTMLElement} card - The film card element
@@ -1134,7 +1198,7 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                 if (!backgroundUrl) return;
                 const url = screenImage(backgroundUrl);
                 if (!(await loadImage(url))) return;
-                card.querySelectorAll('.film-card-backdrop').forEach(bgImg => {
+                card.querySelectorAll('.film-card-backdrop, .spotlight-picture').forEach(bgImg => {
                     // Smooth transition for background change
                     setTimeout(() => {
                         bgImg.style.transition = 'opacity 0.8s ease-in-out';
@@ -1267,26 +1331,9 @@ console.log('[Film Cards] Script loaded - setting up message listener');
                     transform: none;
                 }
             }
-
-            .film-card::before {
-                animation: none !important;
-            }
         }
         
-        @keyframes filmGrain {
-            0%, 100% { transform: translate(0, 0); }
-            10% { transform: translate(-5%, -5%); }
-            20% { transform: translate(-10%, 5%); }
-            30% { transform: translate(5%, -10%); }
-            40% { transform: translate(-5%, 15%); }
-            50% { transform: translate(-10%, 5%); }
-            60% { transform: translate(15%, 0); }
-            70% { transform: translate(0, 10%); }
-            80% { transform: translate(-15%, 0); }
-            90% { transform: translate(10%, 5%); }
-        }
-        
-        .film-card::before {
+        .film-card:not(.spotlight)::before {
             content: '';
             position: absolute;
             top: 0;
@@ -1300,44 +1347,34 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             opacity: 0.15;
             z-index: 10;
             pointer-events: none;
-            animation: filmGrain 8s steps(10) infinite;
             mix-blend-mode: overlay;
         }
         
-        .film-card {
+        .film-card:not(.spotlight) {
             transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.4s ease;
         }
         
-        .film-card:hover {
+        .film-card:not(.spotlight):hover {
             transform: translateY(-8px) scale(1.02);
             box-shadow: 0 24px 64px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.15);
         }
         
-        .film-card img {
+        .film-card:not(.spotlight) img {
             transition: opacity 0.3s ease;
         }
     `;
     document.head.appendChild(style);
 
-    // Listen for live accent color updates from admin interface
-    console.log('[Film Cards] Registering message listener for accent color updates');
+    // Another color from the admin, on the card that is shown
     window.addEventListener('message', event => {
-        console.log('[Film Cards] Received message:', event.data);
-        if (event.data && event.data.type === 'FILMCARDS_ACCENT_COLOR_UPDATE') {
-            const newColor = event.data.color;
-            console.log('[Film Cards] Received live color update:', newColor);
-
-            // Update all overlay elements with new gradient
-            const overlays = document.querySelectorAll('.film-card-overlay');
-            overlays.forEach(overlay => {
-                const rgb = window.FilmCards.hexToRgb(newColor);
-                const darkRgb = {
-                    r: Math.floor(rgb.r * 0.67),
-                    g: Math.floor(rgb.g * 0.67),
-                    b: Math.floor(rgb.b * 0.67),
-                };
-                overlay.style.background = `linear-gradient(135deg, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.92), rgba(${darkRgb.r}, ${darkRgb.g}, ${darkRgb.b}, 0.95))`;
-            });
-        }
+        if (event.data?.type !== 'FILMCARDS_ACCENT_COLOR_UPDATE') return;
+        const { r, g, b } = window.FilmCards.hexToRgb(event.data.color);
+        const dark = [r, g, b].map(value => Math.floor(value * 0.67)).join(', ');
+        document.querySelectorAll('.film-card-overlay').forEach(overlay => {
+            overlay.style.background = `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.92), rgba(${dark}, 0.95))`;
+        });
+        document
+            .querySelectorAll('.film-card.spotlight')
+            .forEach(card => window.SpotlightCard.setColor(card, event.data.color));
     });
 })();

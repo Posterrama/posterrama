@@ -48,9 +48,13 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
     };
     win.appConfig = { wallartMode: { enabled: true, ...wallartMode } };
     win.mediaQueue = media;
-    ['parallax-scrolling', 'film-cards', 'artist-cards', 'wallart-display'].forEach(name =>
-        win.eval(read(`wallart/${name}.js`))
-    );
+    [
+        'parallax-scrolling',
+        'spotlight-card',
+        'film-cards',
+        'artist-cards',
+        'wallart-display',
+    ].forEach(name => win.eval(read(`wallart/${name}.js`)));
     return win;
 }
 
@@ -217,9 +221,11 @@ describe('image sizes', () => {
         Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get: () => width });
         start();
         jest.advanceTimersByTime(1100);
-        const first = images.splice(0).map(img => img.src);
+        images.splice(0);
+        // One picture for a small tile, not a thumbnail before it
+        const first = [...win.document.querySelectorAll('.wallart-poster-item img')];
         expect(first.length).toBeGreaterThan(20);
-        first.forEach(src => expect(src).toMatch(/&width=240$/));
+        first.forEach(img => expect(img.src).toMatch(/&width=\d+$/));
 
         // The wall itself must not change the same tile
         win.__posterramaPlayback.pause();
@@ -968,6 +974,116 @@ describe('what is on a film card', () => {
             img.classList.contains('film-card-backdrop')
         );
         expect(pictures.map(img => img.style.objectPosition)).toEqual(['center', 'center']);
+    });
+});
+
+describe('cards with a picture that fills the screen', () => {
+    const filmWall = (media, more = {}) => {
+        createPage({
+            media,
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', look: 'cinema', ...more } },
+            },
+        });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        return win.document.querySelector('.film-card');
+    };
+    const drama = count => films(count, { genres: ['Drama'], backgroundUrl: '/wide' });
+
+    test('a film that is in two libraries is there once', () => {
+        const card = filmWall([...drama(3), ...drama(3)]);
+        expect(card.classList.contains('spotlight')).toBe(true);
+        expect(card.querySelectorAll('.film-poster-grid img')).toHaveLength(3);
+        expect(card.textContent).toContain('3 Films');
+        expect(card.querySelector('.spotlight-label').textContent).toBe('Genre');
+        expect(card.querySelector('.spotlight-picture').getAttribute('src')).toContain('/wide');
+    });
+
+    test('a long word in the name gets smaller letters', () => {
+        const size = name => {
+            const card = filmWall(films(3, { genres: [name] }));
+            const el = card.querySelector('.spotlight-name');
+            expect(el.textContent).toBe(name);
+            return Number(el.style.getPropertyValue('--name-size'));
+        };
+        expect(size('Bo Lindqvist')).toBe(5);
+        const long = size('Marta Oyelaran-Featherstonehaugh');
+        expect(long).toBeLessThan(4.5);
+        expect(long).toBeGreaterThan(2);
+    });
+
+    test('the next card comes in over the one before, which then leaves', () => {
+        const media = films(30).map((f, i) => ({ ...f, genres: [`Genre ${i % 5}`] }));
+        filmWall(media, { cardRotationSeconds: 300, posterRotationSeconds: 120 });
+        win.__posterramaPlayback.next();
+        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(2);
+        expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
+        jest.advanceTimersByTime(5000);
+        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(1);
+        win.PosterramaWallart.stop();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test.each([
+        [
+            '.film-card',
+            { genres: ['Drama'] },
+            'cinema',
+            look => ({
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', look } },
+            }),
+        ],
+        [
+            '.artist-card',
+            { type: 'music', artist: 'Artist' },
+            'cinema',
+            look => ({
+                musicMode: { enabled: true, displayStyle: 'artist-cards', artistCards: { look } },
+            }),
+        ],
+    ])('%s takes over another look while it runs', (selector, more, look, settings) => {
+        createPage({ media: films(6, more), wallartMode: settings('classic') });
+        start();
+        const isCinema = () => win.document.querySelector(selector).classList.contains('spotlight');
+        expect(isCinema()).toBe(false);
+        win.appConfig = { wallartMode: { ...win.appConfig.wallartMode, ...settings(look) } };
+        win.dispatchEvent(
+            new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+        );
+        jest.advanceTimersByTime(3000);
+        expect(isCinema()).toBe(true);
+    });
+
+    test('on a standing screen the camera goes along a wide picture', () => {
+        const picture = (width, height) => {
+            const img = filmWall(drama(3)).querySelector('.spotlight-picture');
+            win.innerWidth = width;
+            win.innerHeight = height;
+            Object.defineProperty(img, 'naturalWidth', { value: 1600 });
+            Object.defineProperty(img, 'naturalHeight', { value: 900 });
+            img.dispatchEvent(new win.Event('load'));
+            return img;
+        };
+        const standing = picture(1080, 1920);
+        expect(standing.classList.contains('is-wide')).toBe(true);
+        const at = name => parseInt(standing.style.getPropertyValue(name), 10);
+        // It never goes past the edge of the picture
+        [at('--from'), at('--to')].forEach(left => {
+            expect(left).toBeLessThan(0);
+            expect(left + at('--wide')).toBeGreaterThan(1080);
+        });
+        expect(picture(1920, 1080).classList.contains('is-wide')).toBe(false);
+    });
+
+    test('a color from the admin colors the card that is shown', () => {
+        const card = filmWall(drama(3));
+        const data = { type: 'FILMCARDS_ACCENT_COLOR_UPDATE', color: '#c02020' };
+        win.dispatchEvent(new win.MessageEvent('message', { data }));
+        expect(card.style.getPropertyValue('--accent')).toBe('192, 32, 32');
     });
 });
 

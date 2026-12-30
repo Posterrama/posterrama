@@ -592,6 +592,10 @@ module.exports = function createFrontendPagesRouter({
                     `/wallart/wallart-display.js?v=${versions['wallart/wallart-display.js'] || ASSET_VERSION}`
                 )
                 .replace(
+                    /\/wallart\/spotlight-card\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/spotlight-card.js?v=${versions['wallart/spotlight-card.js'] || ASSET_VERSION}`
+                )
+                .replace(
                     /\/wallart\/artist-cards\.js(\?v=[^"'\s>]+)?/g,
                     `/wallart/artist-cards.js?v=${versions['wallart/artist-cards.js'] || ASSET_VERSION}`
                 )
