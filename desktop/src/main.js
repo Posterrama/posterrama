@@ -91,6 +91,13 @@ const keeper = new ServerKeeper({
     },
 });
 
+/** A dialog that belongs to the window when that is open */
+async function inFront(kind, options) {
+    const parent = await admin?.front();
+    app.focus({ steal: true });
+    return parent && !parent.isDestroyed() ? dialog[kind](parent, options) : dialog[kind](options);
+}
+
 /** A question or message; the answer is the number of the button */
 async function ask({ message, detail = '', buttons = ['OK'], type = 'none', cancelId }) {
     if (quiet) {
@@ -99,8 +106,7 @@ async function ask({ message, detail = '', buttons = ['OK'], type = 'none', canc
         );
         return cancelId ?? buttons.length - 1;
     }
-    app.focus({ steal: true });
-    const { response } = await dialog.showMessageBox({
+    const { response } = await inFront('showMessageBox', {
         type: /** @type {any} */ (type),
         title: 'Posterrama',
         message,
@@ -248,8 +254,7 @@ async function showAddress() {
 /** Settings of another Posterrama. The server stands still while its files are replaced. */
 async function takeOver({ first = false } = {}) {
     if (quiet) return false;
-    app.focus({ steal: true });
-    const { canceled, filePaths } = await dialog.showOpenDialog({
+    const { canceled, filePaths } = await inFront('showOpenDialog', {
         title: 'Take over from another Posterrama',
         message:
             'Choose the folder of the other Posterrama, or one of its backups (backups/config)',

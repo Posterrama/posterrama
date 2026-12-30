@@ -33,6 +33,8 @@ function createAdmin({ settings, address, browse, ask, icon }) {
     /** @type {BrowserWindow | null} */
     let win = null;
     let retry;
+    /** Its first picture is ready */
+    let shown = false;
     /** Who waits to hear whether the window may close */
     let asked = null;
 
@@ -131,7 +133,11 @@ function createAdmin({ settings, address, browse, ask, icon }) {
         made.on('resized', remember);
         made.on('moved', remember);
         made.on('close', remember);
-        made.once('ready-to-show', () => made.show());
+        shown = false;
+        made.once('ready-to-show', () => {
+            shown = true;
+            made.show();
+        });
         made.on('closed', () => {
             clearTimeout(retry);
             if (win === made) win = null;
@@ -196,7 +202,24 @@ function createAdmin({ settings, address, browse, ask, icon }) {
                 asked = resolve;
                 win.close();
             }),
-        isOpen: alive,
+        /**
+         * The window that a question belongs to. A question without one stops the whole program on a
+         * Mac, and can be behind the window: then nothing answers any more.
+         * @returns {Promise<BrowserWindow | null>}
+         */
+        front: () =>
+            new Promise(resolve => {
+                if (!alive()) return resolve(null);
+                if (win.isVisible() && !win.isMinimized()) return resolve(win);
+                if (win.isMinimized()) win.restore();
+                const one = win;
+                const late = setTimeout(() => resolve(null), 5000);
+                one.once('show', () => {
+                    clearTimeout(late);
+                    resolve(one);
+                });
+                if (shown) one.show();
+            }),
     };
 }
 
