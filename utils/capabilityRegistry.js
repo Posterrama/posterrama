@@ -764,7 +764,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:transition',
-            options: ['slide', 'kenburns', 'fade'],
+            options: ['slide', 'kenburns', 'travel', 'fade'],
             availableWhen: device => this.getDeviceMode(device) === 'screensaver',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, { transitionEffect: value });

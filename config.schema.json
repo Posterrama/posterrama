@@ -1769,7 +1769,7 @@
         "transitionEffect": {
             "description": "Visual transition effect for background images and posters. Duration is automatically calculated based on transition interval.",
             "type": "string",
-            "enum": ["kenburns", "fade", "slide"],
+            "enum": ["kenburns", "travel", "fade", "slide"],
             "default": "slide"
         },
         "effectPauseTime": {

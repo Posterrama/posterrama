@@ -950,7 +950,7 @@ describe('screensaver', () => {
         };
         const next = () => win.PosterramaScreensaver.showNextBackground({ forceNext: true });
 
-        test.each(['fade', 'slide', 'kenburns'])(
+        test.each(['fade', 'slide', 'kenburns', 'travel'])(
             '%s: the old one stays whole under the new one until that covers it',
             async effect => {
                 await start(effect);
@@ -979,6 +979,29 @@ describe('screensaver', () => {
                 }
             }
         );
+
+        test.each([
+            [540, 960],
+            [960, 540],
+        ])('travelling along never shows an edge at %ix%i', async (width, height) => {
+            await start('travel');
+            Object.assign(win, { innerWidth: width, innerHeight: height });
+            for (let round = 0; round < 20; round++) {
+                next();
+                await jest.advanceTimersByTimeAsync(3000);
+                const { style, classList } = win.activeLayer;
+                const value = name => parseFloat(style.getPropertyValue(`--ss-travel-${name}`));
+                expect(classList.contains('is-travelling')).toBe(true);
+                expect(win.inactiveLayer.classList.contains('is-travelling')).toBe(false);
+                expect(value('from-x')).not.toBe(value('to-x'));
+                for (const end of ['from', 'to']) {
+                    expect(value(`${end}-x`)).toBeLessThanOrEqual(0);
+                    expect(value(`${end}-y`)).toBeLessThanOrEqual(0);
+                    expect(value(`${end}-x`) + value('width')).toBeGreaterThanOrEqual(width);
+                    expect(value(`${end}-y`) + value('height')).toBeGreaterThanOrEqual(height);
+                }
+            }
+        });
 
         test('slow zoom never moves further than its scale leaves room for', async () => {
             await start('kenburns');

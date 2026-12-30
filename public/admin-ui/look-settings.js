@@ -275,11 +275,12 @@ export const TOPICS = {
                     type: 'choice',
                     options: [
                         ['kenburns', 'Slow zoom'],
+                        ['travel', 'Travel along'],
                         ['fade', 'Fade'],
                         ['slide', 'Slide'],
                     ],
                     def: 'slide',
-                    help: 'A slow zoom keeps the artwork moving all the time.',
+                    help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
                 },
             ],
         },
@@ -1900,6 +1901,7 @@ export const LOOKS = {
         { label: 'Calm', set: saver(30, 'kenburns') },
         { label: 'Standard', set: saver(15, 'fade') },
         { label: 'Lively', set: saver(8, 'slide') },
+        { label: 'Cinematic', set: saver(20, 'travel') },
         { label: 'Original', set: saver(12, 'kenburns') },
     ],
     wallart: [

@@ -73,6 +73,43 @@
                 ? window.PosterramaCore.sizedImage(url, width, height)
                 : url;
         const screenImage = url => sized(url, window.innerWidth, window.innerHeight);
+        // The camera travels past the whole picture: larger than the screen, so a wide picture shows
+        // what does not fit on a standing one
+        const TRAVEL_ROOM = 1.12;
+        const travelImage = url => {
+            const height = window.innerHeight * TRAVEL_ROOM;
+            return sized(url, Math.max(window.innerWidth * TRAVEL_ROOM, (height * 16) / 9), height);
+        };
+        const travel = async (layer, url, seconds) => {
+            const picture = new Image();
+            picture.src = url;
+            await picture.decode?.().catch(() => {});
+            const { innerWidth: vw, innerHeight: vh } = window;
+            const shape = picture.naturalWidth / picture.naturalHeight || 16 / 9;
+            const width = Math.max(vw * TRAVEL_ROOM, vh * TRAVEL_ROOM * shape);
+            const height = width / shape;
+            // Around the middle, where most happens, and never faster than is pleasant to look at
+            const way = (room, most) => {
+                const length = Math.min(room, most * seconds);
+                const start = -(room - length) / 2;
+                const ends = [start, start - length];
+                return Math.random() < 0.5 ? ends : ends.reverse();
+            };
+            const [fromX, toX] = way(width - vw, vw * 0.07);
+            const [fromY, toY] = way(height - vh, vh * 0.006);
+            return () => {
+                const set = (name, value) =>
+                    layer.style.setProperty(`--ss-travel-${name}`, `${value.toFixed(1)}px`);
+                layer.classList.add('is-travelling');
+                set('width', width);
+                set('height', height);
+                set('from-x', fromX);
+                set('from-y', fromY);
+                set('to-x', toX);
+                set('to-y', toY);
+                layer.style.animation = `ss-travel ${seconds}s cubic-bezier(0.3, 0, 0.7, 1) forwards`;
+            };
+        };
         const smallPoster = url => {
             const scale = parseFloat(
                 getComputedStyle(document.documentElement).getPropertyValue('--content-scale')
@@ -1066,6 +1103,7 @@
                     const resetLayer = layer => {
                         try {
                             layer.style.animation = 'none';
+                            layer.classList.remove('is-travelling');
                             layer.removeAttribute('data-ken-burns');
                             layer.removeAttribute('data-ss-kenburns');
                             layer.style.transition = 'none';
@@ -1147,15 +1185,18 @@
                         }
                     };
                     // Without its own artwork a title gets its poster as background
+                    const isTravel = getTimings().effect === 'travel';
+                    const backgroundImage = isTravel ? travelImage : screenImage;
                     const loadBackground = async () => {
                         const urls = [nextUrl, nextItem?.posterUrl].filter(isUsableUrl);
                         for (const url of new Set(urls)) {
-                            if (await window.PosterramaCore.loadImage(screenImage(url))) return url;
+                            if (await window.PosterramaCore.loadImage(backgroundImage(url)))
+                                return url;
                             if (loadToken !== _state.loadToken) return null;
                         }
                         return null;
                     };
-                    const show = () => {
+                    const show = startTravel => {
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1169,11 +1210,17 @@
                         try {
                             const { effect, intervalMs, transitionMs } = getTimings();
 
-                            const bgEffect = ['kenburns', 'fade', 'slide'].includes(effect)
+                            const bgEffect = ['kenburns', 'travel', 'fade', 'slide'].includes(
+                                effect
+                            )
                                 ? effect
                                 : 'fade';
 
-                            const effectMs = bgEffect === 'kenburns' ? intervalMs : transitionMs;
+                            // These go on for as long as the picture is there
+                            const isMoving = ['kenburns', 'travel'].includes(bgEffect);
+                            const effectMs = isMoving ? intervalMs : transitionMs;
+                            // Then only what belongs to the film changes, and the clock stays
+                            document.body.classList.toggle('ss-clock-stays', isMoving);
 
                             // Mark transitioning to avoid overlap
                             _state.isTransitioning = !opts.immediate;
@@ -1182,13 +1229,14 @@
                             // Important: for Ken Burns we must NOT reset the outgoing (active) layer,
                             // otherwise it snaps back to the default transform/scale during the fade.
                             // Keep its animation running and only fade its opacity.
-                            if (bgEffect !== 'kenburns') {
+                            if (!isMoving) {
                                 resetLayer(active);
                             }
                             resetLayer(inactive);
 
                             // Prepare inactive background
-                            inactive.style.backgroundImage = cssUrl(screenImage(nextUrl));
+                            inactive.style.backgroundImage = cssUrl(backgroundImage(nextUrl));
+                            startTravel?.();
 
                             active.style.zIndex = '0';
                             inactive.style.zIndex = '1';
@@ -1222,6 +1270,21 @@
                             const halfOutMs = Math.max(160, Math.floor(effectMs / 2));
                             const halfInMs = Math.max(160, effectMs - halfOutMs);
 
+                            // The text and the small poster go, and those of the next film come
+                            const fadeForeground = (outMs, inMs) => {
+                                setSceneVars({ ms: outMs, xPx: 0, opacity: 0 });
+                                setTimeout(() => {
+                                    if (!isCurrent()) return;
+                                    try {
+                                        updateInfo(nextItem);
+                                        api.ensureVisibility();
+                                    } catch (_) {
+                                        /* noop */
+                                    }
+                                    setSceneVars({ ms: inMs, xPx: 0, opacity: 1 });
+                                }, outMs);
+                            };
+
                             // Background transition: the new one appears over the old one, which stays
                             // as it is until it is covered. Fading both lets the dark page through.
                             active.style.transition = 'none';
@@ -1233,18 +1296,7 @@
                                     inactive.style.opacity = '1';
                                 });
 
-                                // Foreground: fade-out then fade-in
-                                setSceneVars({ ms: halfOutMs, xPx: 0, opacity: 0 });
-                                setTimeout(() => {
-                                    if (!isCurrent()) return;
-                                    try {
-                                        updateInfo(nextItem);
-                                        api.ensureVisibility();
-                                    } catch (_) {
-                                        /* noop */
-                                    }
-                                    setSceneVars({ ms: halfInMs, xPx: 0, opacity: 1 });
-                                }, halfOutMs);
+                                fadeForeground(halfOutMs, halfInMs);
 
                                 setTimeout(() => {
                                     if (!isCurrent()) return;
@@ -1311,54 +1363,58 @@
                                 const crossfadeMs = clamp(Math.round(intervalMs * 0.16), 650, 1600);
                                 const safeCrossfadeMs = clamp(crossfadeMs, 350, intervalMs - 400);
 
-                                // Pan as far as the scale leaves room, so no edge comes into view
-                                const zoomIn = Math.random() < 0.75;
-                                const fromScale = zoomIn ? rand(1.03, 1.08) : rand(1.1, 1.17);
-                                const toScale = zoomIn ? rand(1.1, 1.17) : rand(1.03, 1.08);
+                                if (bgEffect === 'kenburns') {
+                                    // Pan as far as the scale leaves room, so no edge comes into view
+                                    const zoomIn = Math.random() < 0.75;
+                                    const fromScale = zoomIn ? rand(1.03, 1.08) : rand(1.1, 1.17);
+                                    const toScale = zoomIn ? rand(1.1, 1.17) : rand(1.03, 1.08);
 
-                                const room = scale => (scale - 1) * 50 - 0.1;
-                                const pan = (most, scale) =>
-                                    rand(-1, 1) * Math.min(most, room(scale));
-                                const fromX = pan(4, fromScale);
-                                const fromY = pan(3, fromScale);
-                                const toX = pan(4, toScale);
-                                const toY = pan(3, toScale);
+                                    const room = scale => (scale - 1) * 50 - 0.1;
+                                    const pan = (most, scale) =>
+                                        rand(-1, 1) * Math.min(most, room(scale));
+                                    const fromX = pan(4, fromScale);
+                                    const fromY = pan(3, fromScale);
+                                    const toX = pan(4, toScale);
+                                    const toY = pan(3, toScale);
 
-                                inactive.setAttribute('data-ss-kenburns', 'true');
-                                inactive.style.setProperty(
-                                    '--ss-kb-from-x',
-                                    `${fromX.toFixed(2)}%`
-                                );
-                                inactive.style.setProperty(
-                                    '--ss-kb-from-y',
-                                    `${fromY.toFixed(2)}%`
-                                );
-                                inactive.style.setProperty('--ss-kb-to-x', `${toX.toFixed(2)}%`);
-                                inactive.style.setProperty('--ss-kb-to-y', `${toY.toFixed(2)}%`);
-                                inactive.style.setProperty(
-                                    '--ss-kb-from-scale',
-                                    String(fromScale.toFixed(3))
-                                );
-                                inactive.style.setProperty(
-                                    '--ss-kb-to-scale',
-                                    String(toScale.toFixed(3))
-                                );
+                                    inactive.setAttribute('data-ss-kenburns', 'true');
+                                    inactive.style.setProperty(
+                                        '--ss-kb-from-x',
+                                        `${fromX.toFixed(2)}%`
+                                    );
+                                    inactive.style.setProperty(
+                                        '--ss-kb-from-y',
+                                        `${fromY.toFixed(2)}%`
+                                    );
+                                    inactive.style.setProperty(
+                                        '--ss-kb-to-x',
+                                        `${toX.toFixed(2)}%`
+                                    );
+                                    inactive.style.setProperty(
+                                        '--ss-kb-to-y',
+                                        `${toY.toFixed(2)}%`
+                                    );
+                                    inactive.style.setProperty(
+                                        '--ss-kb-from-scale',
+                                        String(fromScale.toFixed(3))
+                                    );
+                                    inactive.style.setProperty(
+                                        '--ss-kb-to-scale',
+                                        String(toScale.toFixed(3))
+                                    );
+                                    inactive.style.animation = `ss-kenburns ${intervalMs}ms ease-in-out forwards`;
+                                }
 
                                 inactive.style.opacity = '0';
-                                inactive.style.animation = `ss-kenburns ${intervalMs}ms ease-in-out forwards`;
                                 inactive.style.transition = `opacity ${crossfadeMs}ms ease-in-out`;
                                 requestAnimationFrame(() => {
                                     inactive.style.opacity = '1';
                                 });
 
-                                // Foreground: keep stable (ensure fully visible)
-                                setSceneVars({ ms: 320, xPx: 0, opacity: 1 });
-                                updateInfo(nextItem);
-                                try {
-                                    api.ensureVisibility();
-                                } catch (_) {
-                                    /* noop */
-                                }
+                                fadeForeground(
+                                    Math.round(safeCrossfadeMs * 0.45),
+                                    Math.round(safeCrossfadeMs * 0.9)
+                                );
 
                                 setTimeout(() => {
                                     if (!isCurrent()) return;
@@ -1420,7 +1476,17 @@
                             if (!loaded) return skip();
                             _state.loadedPoster = url;
                         }
-                        show();
+                        const { intervalMs } = getTimings();
+                        const target = window.inactiveLayer || lb;
+                        // A little longer than it stays, so it still moves while it goes
+                        const startTravel =
+                            isTravel &&
+                            (await travel(
+                                target,
+                                backgroundImage(background),
+                                Math.min(120, intervalMs / 1000 + 2)
+                            ));
+                        show(startTravel || undefined);
                     });
                 } catch (_) {
                     /* noop */
@@ -1581,6 +1647,7 @@
                     // Reset styles (safe now because no active Ken Burns)
                     [la, lb].forEach(el => {
                         el.style.animation = 'none';
+                        el.classList.remove('is-travelling');
                         el.style.transition = 'none';
                         el.style.transform = 'none';
                     });
