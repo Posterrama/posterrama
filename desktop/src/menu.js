@@ -79,6 +79,7 @@ const macMenu = act => [
         label: 'Posterrama',
         submenu: [
             { role: 'about' },
+            { label: 'Check for updates…', click: act.update },
             { type: 'separator' },
             { role: 'hide' },
             { role: 'hideOthers' },
@@ -92,6 +93,7 @@ const macMenu = act => [
         submenu: [
             { label: 'Open Posterrama', accelerator: 'Cmd+N', click: act.openAdmin },
             { label: 'Open in the browser', click: act.openInBrowser },
+            { label: 'Address for a TV…', click: act.showAddress },
             { type: 'separator' },
             { role: 'close' },
         ],
@@ -110,6 +112,13 @@ const macMenu = act => [
         ],
     },
     { role: 'windowMenu' },
+    {
+        role: 'help',
+        submenu: [
+            { label: 'Website of Posterrama', click: act.openWebsite },
+            { label: 'Report a problem', click: act.report },
+        ],
+    },
 ];
 
 module.exports = { buildMenu, macMenu };

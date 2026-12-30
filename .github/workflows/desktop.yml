@@ -1,8 +1,10 @@
 name: Program for macOS and Windows
 
-# Builds the program and keeps the files with the run; it publishes nothing. Without secrets the files
-# are not signed. What the secrets are is in desktop/README.md.
+# Builds the program and keeps the files with the run. A new release gets them by itself. Without secrets
+# the files are not signed. What the secrets are is in desktop/README.md.
 on:
+    release:
+        types: [published]
     pull_request:
         paths:
             - 'desktop/**'
@@ -128,3 +130,37 @@ jobs:
                       desktop/dist/out/latest*.yml
                   if-no-files-found: error
                   retention-days: 14
+
+    attach:
+        name: Add the files to the release
+        needs: build
+        if: github.event_name == 'release'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        # Only here, where nothing is installed or built
+        permissions:
+            contents: write
+            actions: read
+        env:
+            GH_TOKEN: ${{ github.token }}
+            GH_REPO: ${{ github.repository }}
+            TAG: ${{ github.event.release.tag_name }}
+        steps:
+            - name: Fetch the files of both programs
+              run: gh run download "$GITHUB_RUN_ID" --dir files
+
+            - name: Look whether everything is there
+              run: |
+                  name="Posterrama-${TAG#v}"
+                  for file in posterrama-macOS/{"$name-mac.dmg","$name-mac.dmg.blockmap",latest-mac.yml} \
+                      posterrama-Windows/{"$name-win.exe","$name-win.exe.blockmap",latest.yml}; do
+                      [ -s "files/$file" ] || { echo "::error::This is missing: $file"; exit 1; }
+                  done
+                  # Servers up to version 5.0.0 take the first zip of a release for their own update
+                  if find files -name '*.zip*' | grep .; then
+                      echo '::error::A release cannot have a zip'
+                      exit 1
+                  fi
+
+            - name: Add them
+              run: gh release upload "$TAG" files/*/* --clobber

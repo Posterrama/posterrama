@@ -122,8 +122,6 @@ function createAdmin({ settings, address, browse, ask, icon }) {
         });
         win = made;
         if (!isMac) made.removeMenu();
-        // While it is open it is a program like any other, with its icon in the Dock
-        if (isMac) void app.dock?.show();
         if (settings.get('window')?.full) made.maximize();
 
         const remember = () => {
@@ -181,8 +179,13 @@ function createAdmin({ settings, address, browse, ask, icon }) {
         );
 
     return {
-        /** Opens the window, or brings it to the front */
-        show() {
+        /**
+         * Opens the window, or brings it to the front. While it is open this is a program like any
+         * other on a Mac, with its menu and its icon in the Dock. That has to be so before the window is
+         * there: otherwise the menu stays away, and the window cannot go to another desktop.
+         */
+        async show() {
+            if (isMac && !app.dock?.isVisible()) await app.dock?.show();
             if (!alive()) open();
             else {
                 if (win.isMinimized()) win.restore();
