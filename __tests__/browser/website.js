@@ -436,6 +436,18 @@ test('the text is there too when the scripts do not run', async () => {
     await usual.close();
 });
 
+test('the text comes too when the page changed after it was loaded', async () => {
+    const { page } = await openSite(1280, 600);
+    await page.evaluate(async () => {
+        const wall = /** @type {HTMLElement} */ (document.querySelector('#wall'));
+        wall.style.marginBottom = '-120px';
+        await new Promise(resolve => setTimeout(resolve, 300));
+        /** @type {any} */ (document.querySelector('.bar [href="#install"]')).click();
+    });
+    await page.waitForSelector('.finale .copy.lit', { timeout: 5000 });
+    await page.close();
+});
+
 for (const [width, height] of [
     [320, 568],
     [360, 640],

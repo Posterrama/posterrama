@@ -247,8 +247,8 @@ test('the search finds a screen by its name, and goes to it', async () => {
         document.querySelector('dialog[open] [role=option]')?.textContent.includes('Your screens')
     );
     await page.keyboard.press('Enter');
-    await page.waitForSelector('.control h2');
-    assert.equal(await page.$eval('.control h2', one => one.textContent), 'Hall');
+    // The page can draw itself again right after it came
+    await page.waitForFunction(() => document.querySelector('.control h2')?.textContent === 'Hall');
 });
 
 test('two profiles cannot have the same name', async () => {
