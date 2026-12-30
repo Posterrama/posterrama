@@ -3,6 +3,8 @@
  * Comprehensive performance tests for critical paths
  */
 
+const path = require('path');
+const { execFileSync } = require('child_process');
 const request = require('supertest');
 const { heapUsedMB } = require('../test-utils/heap');
 
@@ -195,29 +197,40 @@ describe('Performance Benchmarking Suite', () => {
     });
 
     describe('Memory Performance', () => {
-        test('Memory usage remains stable during operations', async () => {
-            const initialMB = heapUsedMB();
-            const { CacheManager } = require('../../utils/cache');
-            const cache = new CacheManager({ ttl: 60000 });
+        // In a Node.js of its own: Jest keeps a note of every timer to find open handles, and each entry
+        // of the cache has one. Those notes were all that this test measured.
+        test('Memory usage remains stable during operations', () => {
+            const answer = execFileSync(
+                process.execPath,
+                [
+                    '--expose-gc',
+                    '-e',
+                    `const { CacheManager } = require('./utils/cache');
+                    const used = () => (gc(), process.memoryUsage().heapUsed / 1024 / 1024);
+                    const round = () => {
+                        const cache = new CacheManager({ ttl: 60000 });
+                        for (let i = 0; i < 10000; i++) cache.set('key-' + i, { data: 'x'.repeat(100) });
+                        const size = cache.cache.size;
+                        cache.clear();
+                        return size;
+                    };
+                    round(); // The first time also loads and prepares code
+                    const before = used();
+                    let size;
+                    for (let i = 0; i < 5; i++) size = round();
+                    require('fs').writeSync(1, 'RESULT ' + JSON.stringify({ size, grown: used() - before }));
+                    process.exit();`,
+                ],
+                {
+                    cwd: path.join(__dirname, '../..'),
+                    env: { ...process.env, LOG_LEVEL: 'error' },
+                    encoding: 'utf8',
+                }
+            );
+            const { size, grown } = JSON.parse(answer.split('RESULT ')[1]);
 
-            // Perform many operations
-            for (let i = 0; i < 10000; i++) {
-                cache.set(`key-${i}`, { data: 'x'.repeat(100) });
-            }
-
-            cache.clear();
-
-            const finalMB = heapUsedMB();
-            const heapDiffMB = finalMB - initialMB;
-
-            console.log(`
-📊 Memory Usage:
-   Initial Heap: ${initialMB.toFixed(2)}MB
-   Final Heap:   ${finalMB.toFixed(2)}MB
-   Difference:   ${heapDiffMB.toFixed(2)}MB
-            `);
-
-            expect(heapDiffMB).toBeLessThan(50);
+            expect(size).toBeGreaterThan(0);
+            expect(grown).toBeLessThan(5);
         });
 
         test('No memory leaks in repeated operations', async () => {
