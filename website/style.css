@@ -1156,26 +1156,198 @@ fieldset input:focus-visible + i {
 .front-row {
     margin-top: clamp(5rem, 14vh, 9rem);
     background: var(--dark);
-    text-align: center;
-    scroll-margin-top: 8vh;
+    scroll-margin-top: 0;
 }
 
-.front-row video {
+.front-row video,
+.front-row li > img {
     display: block;
+    object-fit: cover;
+}
+
+.trailer {
+    position: relative;
+    height: min(100vh, 60vw);
+    height: min(100svh, 60vw);
+    min-height: 34rem;
+    overflow: hidden;
+}
+
+.trailer video {
     width: 100%;
-    max-width: 130rem;
-    height: auto;
-    margin: auto;
+    height: 100%;
 }
 
-.front-row div {
-    padding: clamp(1.5rem, 4vh, 3rem) var(--edge) clamp(3rem, 8vh, 5rem);
+.trailer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(var(--dark), rgb(6 6 7 / 0) 16%),
+        linear-gradient(0deg, var(--dark), rgb(6 6 7 / 0.55) 26%, rgb(6 6 7 / 0) 62%),
+        linear-gradient(80deg, rgb(6 6 7 / 0.7), rgb(6 6 7 / 0) 52%);
 }
 
-.front-row p {
-    max-width: 36rem;
-    margin: 1.2rem auto 1.8rem;
+.trailer > div {
+    position: absolute;
+    z-index: 1;
+    inset: auto var(--edge) clamp(2rem, 6vh, 4rem);
+}
+
+.trailer h2 {
+    font-size: clamp(3.8rem, min(10vw, 20vh), 12.5rem);
+    line-height: 0.84;
+}
+
+.trailer p {
+    max-width: 38rem;
+    margin-top: 1.2rem;
     text-wrap: pretty;
+}
+
+.trailer .go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem 1.4rem;
+    max-width: none;
+    margin-top: 1.6rem;
+}
+
+/* What is in it, and every one of them moves */
+.front-row ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: dense;
+    gap: clamp(0.6rem, 1vw, 1rem);
+    max-width: 120rem;
+    margin: auto;
+    padding: 0 var(--edge);
+    list-style: none;
+}
+
+.front-row li {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: #131317;
+}
+
+.front-row .wide {
+    grid-column: span 2;
+}
+
+.front-row .tall {
+    grid-row: span 2;
+}
+
+/* Each place has the shape of the picture in it, so nothing falls off */
+.front-row li video,
+.front-row .hand {
+    height: auto;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+}
+
+.front-row .tall video {
+    flex: 1 1 0;
+    height: 0;
+    min-height: 0;
+    aspect-ratio: auto;
+}
+
+.front-row .hand,
+.front-row li:not(.tall, .wide) video {
+    aspect-ratio: 4 / 3;
+}
+
+.front-row li > div {
+    padding: clamp(0.8rem, 1.2vw, 1.3rem) clamp(1rem, 1.5vw, 1.6rem);
+}
+
+.front-row h3 {
+    font: 400 clamp(1.9rem, 2.5vw, 3rem) / 0.95 var(--display);
+    text-transform: uppercase;
+}
+
+.front-row li p {
+    margin-top: 0.4rem;
+    font-size: 1rem;
+    line-height: 1.4;
+    color: #d9d1c3;
+}
+
+/* All letters of the board, up to the edge */
+.front-row li video[src*='board'] {
+    object-fit: contain;
+    object-position: top;
+    background: #0a0a0a;
+}
+
+.front-row li video[src*='fear'] {
+    filter: brightness(0.7) saturate(0.75) contrast(1.12);
+}
+
+.front-row .hand {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #4a3560, #1a1426 60%, #101014);
+}
+
+.front-row .hand img {
+    position: absolute;
+    left: 50%;
+    top: 7%;
+    width: auto;
+    height: 86%;
+    translate: -50% 0;
+    rotate: calc(var(--k, 0) * 8deg);
+    transform: translateX(calc(var(--k, 0) * 58%));
+    filter: drop-shadow(0 0.8rem 1rem rgb(0 0 0 / 0.6));
+    transition: transform 0.6s;
+}
+
+.front-row .hand img:first-child {
+    --k: -1;
+}
+
+.front-row .hand img:nth-child(2) {
+    --k: 1;
+}
+
+.front-row li:hover .hand img {
+    transform: translateX(calc(var(--k, 0) * 66%)) translateY(-3%);
+}
+
+@media (max-width: 860px) {
+    .trailer {
+        height: 88vh;
+        height: 88svh;
+    }
+
+    .front-row ul {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .front-row .tall {
+        grid-row: auto;
+    }
+
+    .front-row .tall video {
+        flex: none;
+        height: auto;
+        aspect-ratio: 1 / 2;
+    }
+
+    .front-row li p {
+        display: none;
+    }
+
+    .front-row .wide p {
+        display: block;
+    }
 }
 
 /* The desk: the admin page, by day and by night */

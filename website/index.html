@@ -24,9 +24,9 @@
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=13" />
+        <link rel="stylesheet" href="style.css?v=14" />
         <link rel="stylesheet" href="menu.css?v=1" />
-        <script type="module" src="main.js?v=10"></script>
+        <script type="module" src="main.js?v=11"></script>
         <script type="module" src="menu.js?v=1"></script>
     </head>
     <body>
@@ -267,26 +267,30 @@
                 </section>
 
                 <section class="front-row" id="front-row" aria-labelledby="front-row-title">
-                    <video
-                        src="front-row/house.mp4"
-                        poster="front-row/house.jpg"
-                        width="1600"
-                        height="640"
-                        muted
-                        loop
-                        playsinline
-                        preload="none"
-                        aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."
-                    ></video>
-                    <div>
-                        <h2 id="front-row-title">Or go all the&nbsp;way</h2>
-                        <p>
-                            With Front Row all your screens play together. A light leads your guests to
-                            the film, they have tickets, and afterwards they are in the credits. On sale from
-                            1&nbsp;February 2027.
-                        </p>
-                        <a class="button" href="front-row/">See Front Row</a>
+                    <div class="trailer">
+                        <video poster="front-row/trailer.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A walk through a dark hallway with moving posters, a board with showtimes and a vote. The lights go out, a light flies ahead into a cinema, and the curtain opens.">
+                            <source src="front-row/trailer-av1.mp4" type="video/mp4; codecs=av01.0.12M.08" />
+                            <source src="front-row/trailer.mp4" type="video/mp4" />
+                        </video>
+                        <div>
+                            <h2 id="front-row-title">Or go all the&nbsp;way</h2>
+                            <p>
+                                Posterrama Front Row turns your whole house into a cinema. All your screens play
+                                together, from the first poster in the hallway to the names of your guests in the
+                                credits.
+                            </p>
+                            <p class="go"><a class="button" href="front-row/">Walk through Front Row</a> <span>On sale from 1&nbsp;February&nbsp;2027</span></p>
+                        </div>
                     </div>
+                    <ul>
+                        <li class="tall"><video src="front-row/neon-high.mp4" poster="front-row/neon-high.webp" width="720" height="1440" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video><div><h3>Twelve living looks</h3><p>Neon, rain, smoke, velvet. In the colours of the film.</p></div></li>
+                        <li class="wide"><video src="front-row/vote.mp4" poster="front-row/vote.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Four posters on beams of light, each with its number of votes"></video><div><h3>Guests pick the film</h3><p>They vote on their phone. Every vote lifts a poster.</p></div></li>
+                        <li class="tall"><video src="front-row/board-high.mp4" poster="front-row/board-high.webp" width="720" height="1440" muted loop playsinline preload="none" aria-label="A black board with letters that turn: five films with their times"></video><div><h3>Showtimes</h3><p>Your programme in the hallway, letter by letter.</p></div></li>
+                        <li><span class="hand"><img src="front-row/ticket-1.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="" /><img src="front-row/ticket-3.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="" /><img src="front-row/ticket-2.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="Three tickets, each with a name, a seat and a code" /></span><div><h3>Tickets</h3><p>With their name and their seat.</p></div></li>
+                        <li><video src="front-row/credits.mp4" poster="front-row/credits.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Credits with the names of the guests roll through the beam of a projector"></video><div><h3>Guests in the credits</h3><p>Everybody played a part.</p></div></li>
+                        <li class="wide"><video src="front-row/fear.mp4" poster="front-row/fear.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Large eyes on a dark screen. The lights fail, and somebody stands there"></video><div><h3>The lights fail before a horror film</h3><p>And your screens become a dark hall, in the light of the film.</p></div></li>
+                        <li class="wide"><video src="front-row/interval.mp4" poster="front-row/interval.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A ring of light around a clock that counts down: Intermission"></video><div><h3>A real intermission</h3><p>Press pause. The lamps come up, and a clock counts down on every screen.</p></div></li>
+                    </ul>
                 </section>
 
                 <section class="billing" aria-labelledby="billing-title">

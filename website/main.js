@@ -448,13 +448,15 @@ window.addEventListener('scroll', sweep, { passive: true });
 window.addEventListener('resize', sweep);
 sweep();
 
-/* Front Row: the clip plays while it is seen */
+/* Front Row: the clips play while they are seen */
 
-const clip = $('.front-row video');
-new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting && !still.matches) clip.play().catch(() => {});
-    else clip.pause();
-}).observe(clip);
+const clips = $$('.front-row video');
+const watchClip = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries)
+        if (isIntersecting && !still.matches) target.play().catch(() => {});
+        else target.pause();
+});
+for (const clip of clips) watchClip.observe(clip);
 
 /* Clock on the screensaver, and the copy buttons */
 

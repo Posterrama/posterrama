@@ -11,18 +11,18 @@
         <link rel="canonical" href="https://posterrama.app/front-row/" />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://posterrama.app/front-row/" />
-        <meta property="og:title" content="Every film night deserves an opening night" />
+        <meta property="og:title" content="Turn your whole house into a cinema" />
         <meta property="og:description" content="Front Row makes one cinema of all your Posterrama screens." />
-        <meta property="og:image" content="https://posterrama.app/front-row/opening.jpg" />
+        <meta property="og:image" content="https://posterrama.app/front-row/share.jpg" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="theme-color" content="#060607" />
         <link rel="icon" href="../img/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="front-row.css?v=3" />
+        <link rel="stylesheet" href="front-row.css?v=4" />
         <link rel="stylesheet" href="../menu.css?v=1" />
-        <script type="module" src="front-row.js?v=1"></script>
+        <script type="module" src="front-row.js?v=2"></script>
         <script type="module" src="../menu.js?v=1"></script>
     </head>
     <body>
@@ -30,8 +30,8 @@
         <header class="bar">
             <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
             <nav id="menu" popover aria-label="Main">
-                <a href="#evening" style="--i: 1">The evening</a>
-                <a href="#days" style="--i: 2">Every day</a>
+                <a href="#days" style="--i: 1">Looks</a>
+                <a href="#all" style="--i: 2">Everything in it</a>
                 <a class="gold" href="#price" style="--i: 3">Price</a>
                 <a href="#questions" style="--i: 4">Questions</a>
                 <a href="../" style="--i: 5">Posterrama</a>
@@ -44,117 +44,109 @@
         </header>
 
         <main>
-            <section class="hero">
-                <h1>Every film night deserves an opening&nbsp;night</h1>
-                <p>
-                    Front Row makes one cinema of the screens in your house. A light leads everybody to the
-                    sofa, the hallway goes dark behind them, and the film opens.
-                </p>
-                <div class="film wide">
-                    <video src="house.mp4" poster="house.jpg" width="1600" height="640" autoplay muted loop playsinline aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens with the film Moth."></video>
+            <!-- The walk. With WebGL the words lie over one hallway (walk.js); without it, or for who wants no
+                 movement, every part stands below the other with its own clip -->
+            <section class="walk" id="walk" aria-label="A walk through the house">
+                <div class="stage">
+                    <canvas aria-hidden="true"></canvas>
+                    <div class="beat hero" data-from="-1" data-to="0.075">
+                        <h1>Turn your whole house into a&nbsp;cinema</h1>
+                        <p>Posterrama Front Row. Come in, the hallway is where it starts.</p>
+                        <p class="go"><a class="button" href="#price">Get Front Row</a><span class="cue">Scroll to walk in</span></p>
+                        <video class="clip" src="house.mp4" poster="house.jpg" width="1600" height="640" muted loop playsinline preload="none" aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."></video>
+                    </div>
+                    <article class="beat left" id="evening" data-from="0.135" data-to="0.275">
+                        <h2>Your posters come&nbsp;alive</h2>
+                        <p>Neon that hums on the wall. Rain on the window. Smoke in the colours of the film. Twelve looks, and every one of them moves.</p>
+                        <video class="clip" src="look-neon.mp4" poster="look-neon.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video>
+                    </article>
+                    <article class="beat right" data-from="0.325" data-to="0.46">
+                        <h2>Tonight is on the&nbsp;board</h2>
+                        <p>Showtimes in your own hallway. Letters that fall one by one, or a board full of film.</p>
+                        <video class="clip" src="board.mp4" poster="board.jpg" width="720" height="1080" muted loop playsinline preload="none" aria-label="A black board with letters that turn: five films with their times"></video>
+                    </article>
+                    <article class="beat left" data-from="0.505" data-to="0.625">
+                        <h2>Your guests pick the&nbsp;film</h2>
+                        <p>They scan the code and vote on their phone. Every vote lifts a poster, and nobody can blame you.</p>
+                        <video class="clip" src="vote.mp4" poster="vote.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Four posters on beams of light, each with its number of votes, and a code to scan"></video>
+                    </article>
+                    <article class="beat tickets" data-from="0.65" data-to="0.755">
+                        <h2>Everybody gets a&nbsp;ticket</h2>
+                        <p>With their name and their own seat, on the phone or on paper. Open it at the door, and your screens say hello.</p>
+                        <div class="fan">
+                            <i><img src="ticket-1.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="A golden ticket for Moth: Robin, row A, seat 2" /></i>
+                            <i><img src="ticket-2.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="A ticket with a rainbow for Fathom: Noor, row A, seat 3" /></i>
+                            <i><img src="ticket-3.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="A dark blue ticket for Orbit Nine: Sam, row A, seat 4" /></i>
+                        </div>
+                    </article>
+                    <article class="beat low" data-from="0.785" data-to="0.865">
+                        <h2>Then the lights go&nbsp;out</h2>
+                        <p>A light flies from screen to screen and leads everybody to the sofa. Behind it, your house goes dark.</p>
+                    </article>
+                    <article class="beat end" data-from="2" data-to="3">
+                        <h2>And it opens</h2>
+                        <p>The curtain, the name of your cinema, the film. On every screen, at the same second.</p>
+                        <video class="clip" src="curtain.mp4" poster="curtain.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Numbers count down on a curtain. It opens: Welcome to The Orion, tonight Orbit Nine."></video>
+                    </article>
                 </div>
             </section>
 
-            <section class="evening" id="evening" aria-labelledby="evening-title">
-                <h2 id="evening-title">One evening at The&nbsp;Orion</h2>
-                <p class="lead">The Orion is a living room. Yours gets a name of its own.</p>
-
-                <article class="scene left">
-                    <div class="film tall">
-                        <video src="board.mp4" poster="board.jpg" width="720" height="1080" muted loop playsinline preload="none" aria-label="A black board with letters that turn: five films with their times"></video>
-                    </div>
-                    <div class="words">
-                        <p class="time">17:00</p>
-                        <h3>The programme hangs in the hallway</h3>
-                        <p>Plan your films and the board shows what is on, tonight and the days after. Letter by letter, or with the pictures of the films.</p>
+            <section class="acts" aria-label="The rest of the evening">
+                <article class="act">
+                    <video src="fear.mp4" poster="fear.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Large eyes on a dark screen. The lights fail, and for a moment somebody stands there."></video>
+                    <div>
+                        <h2>A horror film? Look&nbsp;twice.</h2>
+                        <p>In the last minutes your screens become a dark hall, in the light of the film you are about to see. Before a horror film, the lights fail.</p>
                     </div>
                 </article>
-
-                <article class="scene right">
-                    <div class="film">
-                        <video src="vote.mp4" poster="vote.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Four posters on beams of light, each with its number of votes, and a code to scan"></video>
-                    </div>
-                    <div class="words">
-                        <p class="time">19:10</p>
-                        <h3>Your guests choose the film</h3>
-                        <p>They scan the code and vote on their phone. Every vote lifts a poster, and nobody can blame you for the film.</p>
+                <article class="act hung">
+                    <video src="interval.mp4" poster="interval.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A ring of light around a clock that counts down, with the words: Intermission, no peeking at the ending"></video>
+                    <div>
+                        <h2>Press pause, and it is&nbsp;intermission</h2>
+                        <p>The lamps come up a little, and a clock counts down on every screen. Also on the one in the kitchen, where everybody is.</p>
                     </div>
                 </article>
-
-                <article class="scene tickets">
-                    <img src="tickets.webp" width="1960" height="1064" loading="lazy" decoding="async" alt="Three tickets, for Robin, Noor and Sam, each with a seat and a code" />
-                    <div class="words">
-                        <p class="time">19:40</p>
-                        <h3>Everybody has a ticket</h3>
-                        <p>With their name and their own seat. To print, or on the phone. Open it at the door and the screens say hello.</p>
-                    </div>
-                </article>
-            </section>
-
-            <section class="full">
-                <div class="film">
-                    <video src="beam.mp4" poster="beam.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="The beam of a projector above rows of seats, in the blue of the film Fathom"></video>
-                </div>
-                <div class="words">
-                    <p class="time">20:25</p>
-                    <h2>The film lights the room</h2>
-                    <p>The last minutes your screens become a dark hall, in the light of the film you are about to see. With a horror film, look twice when the lights fail.</p>
-                </div>
-            </section>
-
-            <section class="full opening">
-                <div class="film">
-                    <video src="opening.mp4" poster="opening.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Numbers count down on a cinema screen. Then the picture comes closer: Welcome to The Orion, tonight Moth."></video>
-                </div>
-                <div class="words">
-                    <p class="time">20:30</p>
-                    <h2>And then it opens</h2>
-                    <p>Ten seconds of numbers, on every screen at the same moment. With Home Assistant the lamps go out by themselves and the film starts when the show ends.</p>
-                </div>
-            </section>
-
-            <section class="evening late">
-                <article class="scene right">
-                    <div class="film">
-                        <video src="interval.mp4" poster="interval.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A ring of light around a clock that counts down, with the words: Intermission, no peeking at the ending"></video>
-                    </div>
-                    <div class="words">
-                        <p class="time">21:24</p>
-                        <h3>You press pause, and it is intermission</h3>
-                        <p>The lamps come up a little and a clock counts down on every screen, also in the kitchen.</p>
-                    </div>
-                </article>
-                <article class="scene left">
-                    <div class="film">
-                        <video src="credits.mp4" poster="credits.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Credits roll through the beam of a projector: Robin as The One Who Jumped, Sam as The One Who Read the Book"></video>
-                    </div>
-                    <div class="words">
-                        <p class="time">22:47</p>
-                        <h3>Your guests are in the credits</h3>
-                        <p>Everybody played a part. Have your phone ready, because this is what they will film.</p>
+                <article class="act narrow">
+                    <video src="credits.mp4" poster="credits.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Credits roll through the beam of a projector: Robin as The One Who Jumped, Sam as The One Who Read the Book"></video>
+                    <div>
+                        <h2>And then their own names roll&nbsp;by</h2>
+                        <p>Everybody who had a ticket is in the credits, and everybody played a part. Have your phone ready. They will want to film this.</p>
                     </div>
                 </article>
             </section>
 
-            <section class="days" id="days" aria-labelledby="days-title">
-                <div class="intro">
-                    <h2 id="days-title">And all the other days</h2>
-                    <p>Twelve looks for the posters on your wall. They take their colours from the film, and Halloween and Christmas come by themselves.</p>
-                </div>
-                <ul>
-                    <li><img src="look-alive.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster that turns a little in the light" /><b>Living</b><span>Has depth, and wakes up when you walk by</span></li>
-                    <li><img src="look-lightbox.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a metal case with light behind it" /><b>Light box</b><span>As in the foyer, with a tube that starts slowly</span></li>
-                    <li><img src="look-neon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster between two neon tubes on a brick wall" /><b>Neon</b><span>Two tubes in the colours of the poster</span></li>
-                    <li><img src="look-velvet.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a thin gold frame on a heavy curtain" /><b>Velvet</b><span>Heavy cloth, dyed in the colour of the film</span></li>
-                    <li><img src="look-gallery.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on a dark wall, below a small brass lamp" /><b>Gallery</b><span>A dark wall, and a small brass lamp</span></li>
-                    <li><img src="look-walnut.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on wooden slats, with light behind it" /><b>Walnut</b><span>Wooden slats, with warm light from behind</span></li>
-                    <li><img src="look-marble.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on black marble with veins of gold" /><b>Marble</b><span>Black stone, and gold that catches the light</span></li>
-                    <li><img src="look-rain.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on a window with drops of rain, and lamps far away" /><b>Rain</b><span>Drops run down, and bend the lamps outside</span></li>
-                    <li><img src="look-water.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster above dark water, that mirrors it" /><b>Water</b><span>The poster stands above it, and ripples on</span></li>
-                    <li><img src="look-smoke.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a dark studio with coloured smoke" /><b>Smoke</b><span>A dark studio, and two lamps of the film</span></li>
-                    <li><img src="look-halloween.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in the mist, with candles below it" /><b>Halloween</b><span>Mist, in the light of candles</span></li>
-                    <li><img src="look-christmas.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in front of small lamps out of focus, in the snow" /><b>Christmas</b><span>A thousand small lamps, and snow</span></li>
+            <section class="looks" id="days" aria-labelledby="days-title">
+                <div class="glow" aria-hidden="true"><i></i><i></i></div>
+                <h2 id="days-title">Twelve ways to hang a&nbsp;film</h2>
+                <ul tabindex="0" aria-label="The twelve looks">
+                    <li><video src="look-neon.mp4" poster="look-neon.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video><b>Neon</b><span>Two tubes in the colours of the poster</span></li>
+                    <li><video src="look-rain.mp4" poster="look-rain.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster on a window with drops of rain, and lamps far away"></video><b>Rain</b><span>Drops run down, and bend the lamps outside</span></li>
+                    <li><video src="look-alive.mp4" poster="look-alive.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster that turns a little in the light"></video><b>Living</b><span>Has depth, and wakes up when you walk by</span></li>
+                    <li data-glow="look-gallery.webp"><video src="look-velvet.mp4" poster="look-velvet.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster in a thin gold frame on a heavy curtain"></video><b>Velvet</b><span>Heavy cloth, dyed in the colour of the film</span></li>
+                    <li><video src="look-smoke.mp4" poster="look-smoke.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster in a dark studio with coloured smoke"></video><b>Smoke</b><span>A dark studio, and two lamps of the film</span></li>
+                    <li><video src="look-water.mp4" poster="look-water.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster above dark water, that mirrors it"></video><b>Water</b><span>The poster stands above it, and ripples on</span></li>
+                    <li><video src="look-christmas.mp4" poster="look-christmas.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster in front of small lamps out of focus, in the snow"></video><b>Christmas</b><span>A thousand small lamps, and snow</span></li>
+                    <li><video src="look-lightbox.mp4" poster="look-lightbox.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster in a metal case with light behind it"></video><b>Light box</b><span>As in the foyer, with a tube that starts slowly</span></li>
+                    <li><video src="look-walnut.mp4" poster="look-walnut.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster on wooden slats, with light behind it"></video><b>Walnut</b><span>Wooden slats, with warm light from behind</span></li>
+                    <li><video src="look-halloween.mp4" poster="look-halloween.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster in the mist, with candles below it"></video><b>Halloween</b><span>Mist, in the light of candles</span></li>
+                    <li><video src="look-marble.mp4" poster="look-marble.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster on black marble with veins of gold"></video><b>Marble</b><span>Black stone, and gold that catches the light</span></li>
+                    <li><video src="look-gallery.mp4" poster="look-gallery.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster on a dark wall, below a small brass lamp"></video><b>Gallery</b><span>A dark wall, and a small brass lamp</span></li>
                 </ul>
+                <div class="turn">
+                    <button type="button" data-step="-1" aria-label="The look before"><i></i></button>
+                    <button type="button" data-step="1" aria-label="The next look"><i></i></button>
+                </div>
+            </section>
+
+            <section class="all" id="all" aria-labelledby="all-title">
+                <h2 id="all-title">All of this is in&nbsp;it</h2>
+                <div>
+                    <div><h3>The show</h3><ul><li>An opening with the name of your own cinema</li><li>Behind a curtain, in a hall or through the beam of a projector</li><li>Numbers that count down, up to an hour before</li><li>The same picture on every screen, at the same second</li><li>Sound: the numbers, the chime, the thunder</li></ul></div>
+                    <div><h3>Your guests</h3><ul><li>Choose the film with their phone</li><li>See the winner revealed on the big screen</li><li>Get a ticket with their name and seat, in three designs</li><li>Are welcomed by your screens when they open it</li><li>Roll by in the credits, each with a role</li></ul></div>
+                    <div><h3>Your house</h3><ul><li>A light that flies from screen to screen, to the film</li><li>Screens that go out one by one behind it</li><li>A dark hall in the light of the film, in four versions</li><li>Lights that fail before a horror film</li><li>A real intermission, with a clock on every screen</li></ul></div>
+                    <div><h3>Every other day</h3><ul><li>Twelve looks that take their colours from the poster</li><li>Halloween and Christmas, by themselves</li><li>Three boards with showtimes for the hallway</li><li>A made-up programme from your own library</li><li>A poster that wakes up when somebody walks by</li></ul></div>
+                    <div><h3>With Home Assistant</h3><ul><li>Lamps go out when the cinema opens</li><li>And come up softly in the intermission</li><li>A lamp in the colour of the film</li><li>The film starts by itself when the show is over</li></ul></div>
+                </div>
             </section>
 
             <!-- The price and the button to buy are only in this block. When it goes on sale: replace the span with
