@@ -2018,6 +2018,13 @@ footer {
     }
 }
 
+/* The heading stays clear of the bar, also in the moment before the bar slides away */
+@media (min-width: 761px) and (max-height: 760px) {
+    .finale .copy {
+        padding-top: 1.8rem;
+    }
+}
+
 /* A low window, such as a phone on its side: installing does not fit in it, so it scrolls along */
 @media (max-height: 640px) {
     .hero h1 {
