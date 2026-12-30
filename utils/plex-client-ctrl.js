@@ -187,7 +187,8 @@ class PlexClientAdapter {
             // Library sections query
             if (path === '/library/sections' || path === '/library/sections/all') {
                 const library = await this.plex.library();
-                const sections = await library.sections();
+                // Posterrama has no use for photo libraries
+                const sections = (await library.sections()).filter(one => one.type !== 'photo');
 
                 // Convert to legacy format with MediaContainer wrapper
                 return {
@@ -220,9 +221,9 @@ class PlexClientAdapter {
                     if (!params.has('X-Plex-Container-Start')) {
                         params.set('X-Plex-Container-Start', '0');
                     }
-                    const data = await this.plex.query(
-                        `/library/sections/${sectionId}/all?${params}`
-                    );
+                    const data = await this.plex.query({
+                        path: `/library/sections/${sectionId}/all?${params}`,
+                    });
                     const container = data?.MediaContainer || {};
                     const page = container.Metadata || [];
                     const start = Number(params.get('X-Plex-Container-Start')) || 0;
@@ -283,7 +284,7 @@ class PlexClientAdapter {
 
             // Now Playing sessions query: /status/sessions
             if (path === '/status/sessions' || path.startsWith('/status/sessions')) {
-                const data = await this.plex.query('/status/sessions');
+                const data = await this.plex.query({ path: '/status/sessions' });
 
                 // data already contains MediaContainer from Plex API
                 // Extract and normalize the sessions
@@ -303,7 +304,7 @@ class PlexClientAdapter {
 
             // Fallback: use raw query method if available
             if (typeof this.plex.query === 'function') {
-                return await this.plex.query(path);
+                return await this.plex.query({ path });
             }
 
             throw new Error(
