@@ -4,7 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const babel = require('@babel/core');
+const { execFileSync } = require('child_process');
 const { openAdmin, closeAdmin, serve, flush } = require('../../test-support/admin-page');
 
 const FILE = path.join(__dirname, '../../public/admin-ui/app.js');
@@ -35,7 +35,18 @@ beforeAll(async () => {
     serve({ '/api/admin/config': { body: { config: {}, env: {} } }, '/': { body: {} } });
     ui = load('ui');
     const source = fs.readFileSync(FILE, 'utf8').replace(/\bimport\(/g, 'openPage(');
-    const { code } = babel.transformSync(source, { filename: FILE });
+    // Babel is an ES module, which Jest cannot require: a Node.js of its own does it
+    const code = execFileSync(
+        process.execPath,
+        [
+            '-e',
+            `const { transformSync } = require('@babel/core');
+            const source = require('fs').readFileSync(0, 'utf8');
+            process.stdout.write(transformSync(source, { filename: process.argv[1] }).code);`,
+            FILE,
+        ],
+        { input: source, encoding: 'utf8', cwd: path.join(__dirname, '../..') }
+    );
     const openPage = async file => {
         const name = /(\w+)\.js$/.exec(file)[1];
         await flush(pages[name] || 0);
