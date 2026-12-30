@@ -1214,13 +1214,18 @@ has_pm2_service() {
 # Whether the PM2 of this user is running and has Posterrama. Never ask a PM2 that is not running:
 # that starts a second one.
 pm2_has_posterrama() {
-    local ask=($SUDO) home pid
+    local ask=() home pid
     if [[ "$1" == "$POSTERRAMA_USER" ]]; then
         ask=(as_posterrama)
+    elif [[ -n "$SUDO" ]]; then
+        ask=("$SUDO")
     fi
+    # What is between single quotes is for the shell of that user, not for this one
+    # shellcheck disable=SC2016
     home=$("${ask[@]}" bash -c 'echo "$HOME"' 2>/dev/null | tail -n1)
     pid=$($SUDO cat "$home/.pm2/pm2.pid" 2>/dev/null) || return 1
     $SUDO kill -0 "$pid" 2>/dev/null || return 1
+    # shellcheck disable=SC2016
     "${ask[@]}" bash -c 'export PATH=$PATH:/usr/local/bin:/usr/bin:/bin; pm2 describe posterrama' \
         >/dev/null 2>&1
 }
@@ -1345,9 +1350,9 @@ update_posterrama() {
         if [[ "$PM2_USER" == "root" ]]; then
             $SUDO pm2 update
         elif [[ -n "$SUDO" ]]; then
-            $SUDO -u $PM2_USER bash -l -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
+            $SUDO -u "$PM2_USER" bash -l -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
         else
-            su - $PM2_USER -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
+            su - "$PM2_USER" -c "PATH=/usr/local/bin:/usr/bin:/bin pm2 update"
         fi
     fi
 
@@ -1357,9 +1362,9 @@ update_posterrama() {
     if [[ "$PM2_USER" == "root" ]]; then
         $SUDO bash -c "$restart"
     elif [[ -n "$SUDO" ]]; then
-        $SUDO -u $PM2_USER bash -l -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
+        $SUDO -u "$PM2_USER" bash -l -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
     else
-        su - $PM2_USER -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
+        su - "$PM2_USER" -c "export PATH=\$PATH:/usr/local/bin:/usr/bin:/bin; $restart"
     fi
     
     print_success "Application restarted successfully"

@@ -1106,6 +1106,8 @@ if (require.main === module) {
 
         // Start the server regardless of the initial fetch outcome
         const httpServer = app.listen(port, async () => {
+            // Before anything that takes time, or screens that connect at once are turned away
+            initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
             logger.info(`posterrama.app is listening on http://localhost:${port}`);
             if (isDebug)
                 logger.debug(`Debug endpoint is available at http://localhost:${port}/admin/debug`);
@@ -1191,9 +1193,6 @@ if (require.main === module) {
                     `Automatic cache cleanup scheduled every ${cleanupIntervalMinutes} minutes.`
                 );
             }
-
-            // Initialize WebSocket hub once server is listening
-            initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
         });
         runningServers.push(httpServer);
         // Right away: the 'listening' callback above never runs when the port is taken
