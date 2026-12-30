@@ -80,6 +80,10 @@ Open **System → Updates** on the admin page and press **Install**. Your settin
 
 You can also run the install command again. It updates Posterrama and keeps your own files. More ways are in the [deployment guide](docs/DEPLOYMENT-GUIDE.md#scenario-4-updating-by-hand).
 
+## Mac and Windows
+
+Posterrama is also an ordinary program with a window of its own. Download it from the [latest release](https://github.com/Posterrama/posterrama/releases/latest). [How to open it the first time, and what it can do](docs/DESKTOP-APP.md).
+
 ## Android TV
 
 Install the "Dashboard" screensaver from Google Play, choose it in the Android TV settings and give it the address `http://your-posterrama-ip:4000`.

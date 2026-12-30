@@ -10,6 +10,25 @@ Posterrama as a normal program: no terminal, no Docker, nothing else to install.
 **Windows:** open the `.exe`. Windows asks whether Posterrama may use the network. Allow it for
 private networks, otherwise a TV cannot reach it.
 
+## The first time you open it
+
+The program is not registered with Apple or Microsoft, so your computer stops it once. Download it only from
+the [releases of Posterrama](https://github.com/Posterrama/posterrama/releases).
+
+**Mac:**
+
+1. Open Posterrama. The Mac says that it cannot check it. Choose **Done**, not the trash.
+2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Click **Open Anyway** next to Posterrama, and type the password of your Mac. The button is there for about
+   an hour after step 1.
+
+**Windows:** when a blue window says that Windows protected your PC, click **More info** and then **Run
+anyway**.
+
+After that it opens like any other program.
+
+## Set it up
+
 Posterrama opens in a window of its own. The first time you choose a name and a password there. Then you
 connect Plex, Jellyfin or another source.
 
