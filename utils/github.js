@@ -7,6 +7,8 @@ class GitHubService {
         this.owner = 'Posterrama';
         this.repo = 'posterrama';
         this.apiUrl = 'api.github.com';
+        // GitHub keeps this number when the repository gets another name or owner
+        this.repositoryId = 1026289878;
         this.cacheDuration = 5 * 60 * 1000; // 5 minutes
         this.failureDuration = 15 * 60 * 1000; // 15 minutes
         this.cache = {
@@ -20,9 +22,10 @@ class GitHubService {
     /**
      * Make a request to GitHub API
      * @param {string} path - API path
+     * @param {number} [movesLeft] - How often GitHub may still name another address
      * @returns {Promise<Object>} - Response data
      */
-    async makeRequest(path) {
+    async makeRequest(path, movesLeft = 3) {
         return new Promise((resolve, reject) => {
             const options = {
                 hostname: this.apiUrl,
@@ -35,6 +38,12 @@ class GitHubService {
             };
 
             const req = https.request(options, res => {
+                if ([301, 308].includes(res.statusCode) && res.headers?.location) {
+                    res.resume();
+                    const moved = movesLeft > 0 && this.movedTo(res.headers.location);
+                    if (moved) return resolve(this.makeRequest(moved, movesLeft - 1));
+                    return reject(new Error('GitHub names an address that is not this project'));
+                }
                 let data = '';
 
                 res.on('data', chunk => {
@@ -70,6 +79,22 @@ class GitHubService {
 
             req.end();
         });
+    }
+
+    /**
+     * Where the repository went when it has another name or owner. Updates are not signed, so only an
+     * address with the number of this repository counts, never one with just a name.
+     * @param {string} location
+     * @returns {string|null} The new path
+     */
+    movedTo(location) {
+        const own = `https://${this.apiUrl}/`;
+        if (!URL.canParse(location, own)) return null;
+        const url = new URL(location, own);
+        const ours = `/repositories/${this.repositoryId}`;
+        if (url.origin !== new URL(own).origin || url.username || url.password) return null;
+        if (url.pathname !== ours && !url.pathname.startsWith(`${ours}/`)) return null;
+        return url.pathname + url.search;
     }
 
     /**
@@ -160,9 +185,8 @@ class GitHubService {
                 hasUpdate: hasUpdate,
                 updateType: versionDiff, // 'major', 'minor', 'patch', etc.
                 releaseUrl: latestRelease.html_url,
-                downloadUrl:
-                    latestRelease.assets.find(asset => asset.name.includes('.zip'))
-                        ?.browser_download_url || latestRelease.zipball_url,
+                // Always the code itself: the files of a release are programs for Mac and Windows
+                downloadUrl: latestRelease.zipball_url,
                 releaseNotes: latestRelease.body,
                 publishedAt: latestRelease.published_at,
                 releaseName: latestRelease.name || latestRelease.tag_name,

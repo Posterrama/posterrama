@@ -75,8 +75,9 @@ module.exports = {
         icon: 'assets/icon-mac.png',
         target: [
             { target: 'dmg', arch: 'universal' },
-            // What an update is made of
-            { target: 'zip', arch: 'universal' },
+            // What an update of a signed program is made of. Up to version 5.0.0 a server takes the first
+            // zip of a release for its own update, so never put one there while those are around.
+            ...(signedMac ? [{ target: 'zip', arch: 'universal' }] : []),
         ],
         // Without a certificate only the signature that a Mac with Apple silicon asks for
         ...(signedMac ? {} : { identity: '-' }),

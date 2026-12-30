@@ -46,6 +46,20 @@ in iCloud marks files in a way that macOS refuses to sign; then build elsewhere 
 `.github/workflows/desktop.yml` builds both, and keeps the files with the run for two weeks. It
 publishes nothing. To let programs find a newer version, attach **all** files of both artifacts to the release on GitHub, the `latest*.yml` and `.blockmap` files too.
 
+**Never attach a `.zip` to a release.** Servers up to version 5.0.0 take the first zip of a release for their own
+update, and would get the program for the Mac. Without a signature the build makes no zip. Before the first signed
+release, ask whether servers of 5.0.0 and older are still around.
+
+## When the project gets another name or owner
+
+Servers and the installer follow GitHub to the new address since version 5.1.0; servers only when the number of the
+repository is the same (`repositoryId` in `utils/github.js`). Give people time to install that version first. Then:
+
+- never make a new project under the old name: GitHub stops forwarding at once;
+- Docker images are not known to forward: say in the release that `docker-compose.yml` needs the new name;
+- change the names in `install.sh`, `scripts/manual-update.sh`, `utils/updater.js`, `desktop/`, the workflows, the
+  README and the website, and the `CNAME` rules of the domain when the owner changes.
+
 ## Signing
 
 Without secrets everything is built unsigned. Then macOS and Windows warn people who download it, and on a Mac

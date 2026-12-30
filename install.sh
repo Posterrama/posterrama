@@ -510,6 +510,10 @@ latest_release() {
     elif command -v wget >/dev/null 2>&1; then
         version=$(wget -S --spider --max-redirect=0 --timeout=30 "$REPOSITORY/releases/latest" 2>&1 |
             sed -nE "s#^ *[Ll]ocation: .*/releases/tag/($pattern).*#\1#p" | head -n1) || true
+        if [[ -z "$version" ]]; then
+            version=$(wget -qO- --timeout=30 "$RELEASE_API" |
+                sed -nE "s/.*\"tag_name\": *\"($pattern)\".*/\1/p" | head -n1) || true
+        fi
     fi
     echo "$version"
 }

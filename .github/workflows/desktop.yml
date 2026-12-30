@@ -109,7 +109,8 @@ jobs:
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: posterrama-${{ matrix.name }}
-                  # The yml and blockmap files tell a program that there is a newer version
+                  # The yml and blockmap files tell a program that there is a newer version. A zip is only
+                  # made with a signature.
                   path: |
                       desktop/dist/out/*.dmg
                       desktop/dist/out/*.zip
