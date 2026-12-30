@@ -450,13 +450,65 @@ sweep();
 
 /* Front Row: the clips play while they are seen */
 
-const clips = $$('.front-row video');
+const clips = $$('.front-row li video');
 const watchClip = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries)
         if (isIntersecting && !still.matches) target.play().catch(() => {});
         else target.pause();
 });
 for (const clip of clips) watchClip.observe(clip);
+
+/* The hallway of Front Row, drawn here: a film that fills the page is never as sharp as the page */
+
+const hall = $('.trailer');
+const hallFilm = $('video', hall);
+async function openHall() {
+    const { Walk, TOUR, tourAt } = await import('./front-row/walk.js');
+    const view = document.createElement('canvas');
+    view.setAttribute('aria-hidden', 'true');
+    const walk = new Walk(view, 'front-row/');
+    await walk.load();
+    hallFilm.after(view);
+    let isSeen = false;
+    let isLost = false;
+    let frame = 0;
+    let clock = 0;
+    let before = 0;
+    let last = 0;
+    const step = now => {
+        frame = isSeen && !isLost ? requestAnimationFrame(step) : 0;
+        if (!frame) return walk.rest();
+        clock += clamp((now - before) / 1000, 0, 0.1);
+        before = now;
+        const t = clock % TOUR;
+        if (t < last) walk.again();
+        last = t;
+        walk.draw(tourAt(t), clock, true);
+        // Dark between the end and the beginning
+        view.style.opacity = clamp((TOUR - t) / 0.7);
+    };
+    new IntersectionObserver(([{ isIntersecting }]) => {
+        isSeen = isIntersecting;
+        if (!isSeen || frame) return;
+        before = performance.now();
+        frame = requestAnimationFrame(step);
+    }).observe(hall);
+    view.addEventListener('webglcontextlost', () => {
+        isLost = true;
+        view.remove();
+        watchClip.observe(hallFilm);
+    });
+}
+// Only for who comes near it. Without 3D the film does it
+if (!still.matches)
+    new IntersectionObserver(
+        ([{ isIntersecting }], observer) => {
+            if (!isIntersecting) return;
+            observer.disconnect();
+            openHall().catch(() => watchClip.observe(hallFilm));
+        },
+        { rootMargin: '100% 0px' }
+    ).observe(hall);
 
 /* Clock on the screensaver, and the copy buttons */
 

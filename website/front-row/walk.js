@@ -372,6 +372,40 @@ function build(gl) {
     return program;
 }
 
+/** A walk by itself, for the landing page: after so many seconds you are there. It goes on without a jolt */
+export const TOUR = 24;
+const STEPS = [
+    [0, 0],
+    [2.6, 0.02],
+    [5, 0.2],
+    [6.6, 0.235],
+    [8.2, 0.4],
+    [9.2, 0.42],
+    [10.8, 0.57],
+    [11.8, 0.6],
+    [13, 0.73],
+    [15.2, 0.86],
+    [17, 0.95],
+    [18.6, 0.985],
+    [TOUR, 1],
+];
+export function tourAt(seconds) {
+    const t = clamp(seconds, 0, TOUR);
+    let i = 0;
+    while (i < STEPS.length - 2 && STEPS[i + 1][0] <= t) i++;
+    const pace = nr => (STEPS[nr + 1][1] - STEPS[nr][1]) / (STEPS[nr + 1][0] - STEPS[nr][0]);
+    // The speed at a step lies between that of the part before and the part after it
+    const speed = nr => {
+        if (nr === 0 || nr === STEPS.length - 1) return 0;
+        const [a, b] = [pace(nr - 1), pace(nr)];
+        return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+    };
+    const [[from, a], [to, b]] = [STEPS[i], STEPS[i + 1]];
+    const u = (t - from) / (to - from);
+    const bend = (to - from) * u * (1 - u) * (speed(i) * (1 - u) - speed(i + 1) * u);
+    return a + (b - a) * u * u * (3 - 2 * u) + bend;
+}
+
 export class Walk {
     /** @param {HTMLCanvasElement} canvas - @param {string} folder where the clips are */
     constructor(canvas, folder = '') {
@@ -473,6 +507,12 @@ export class Walk {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
         gl.generateMipmap(gl.TEXTURE_2D);
         one.hasPicture = true;
+    }
+
+    /** Once more from the front door, with the lights out */
+    again() {
+        this.wakes = null;
+        for (const one of this.screens) one.lit = 0;
     }
 
     /** Nobody sees it at the moment */

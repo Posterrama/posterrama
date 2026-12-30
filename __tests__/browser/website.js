@@ -475,6 +475,22 @@ test('no picture or clip of Front Row is missing, cut off or left over', async (
     }
 });
 
+test('without 3D a film of the hallway plays on the landing page', async () => {
+    const { page, problems } = await openSite(1280, 720, { still: false });
+    await page.$eval('.trailer', part => part.scrollIntoView({ behavior: 'instant' }));
+    await page.waitForFunction(() => !document.querySelector('.trailer video').paused, {
+        timeout: 8000,
+    });
+    assert.equal(await page.$('.trailer canvas'), null);
+    // And it rests when nobody sees it
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => document.querySelector('.trailer video').paused, {
+        timeout: 8000,
+    });
+    assert.deepEqual(problems, []);
+    await page.close();
+});
+
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));

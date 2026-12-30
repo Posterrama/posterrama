@@ -1173,9 +1173,20 @@ fieldset input:focus-visible + i {
     overflow: hidden;
 }
 
-.trailer video {
+.trailer {
+    background: var(--dark);
+}
+
+.trailer :is(video, canvas) {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
+}
+
+/* The film is only there for who cannot see the hallway itself */
+.trailer video:has(+ canvas) {
+    visibility: hidden;
 }
 
 .trailer::after {
