@@ -106,11 +106,14 @@ if (room) {
 // competes with the scrolling of the browser itself, and then the text shakes.
 function copyVisibility(y) {
     const vh = window.innerHeight;
+    // A link stops below the bar: in a low window that is more than a tenth of it
+    const ahead = Math.max(vh * 0.1, 96);
     spans.forEach(({ copy, from, to }, i) => {
-        const entered = i === 0 || y > from - vh * 0.1;
+        const entered = i === 0 || y > from - ahead;
         const left = i < spans.length - 1 && y > to + vh * 0.1;
         const lit = entered && !left;
-        if (copy.inert === !lit) return;
+        // Both: at the start nothing is inert, and nothing is lit
+        if (copy.inert === !lit && copy.classList.contains('lit') === lit) return;
         copy.classList.toggle('lit', lit);
         copy.inert = !lit;
     });
@@ -154,6 +157,8 @@ window.addEventListener('resize', () => {
 });
 window.addEventListener('load', measure);
 document.fonts?.ready.then(measure);
+// Whatever else moves the acts, such as text in the demo that takes another line
+new ResizeObserver(measure).observe($('main'));
 measure();
 
 window.addEventListener(
