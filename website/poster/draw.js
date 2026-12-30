@@ -163,9 +163,12 @@ export function rim(source, colour, dx, dy, blur = 6, strength = 1) {
  */
 export function place(d, { wide = 0.9, top = 0.24, until = 0.86 } = {}) {
     const { box } = d;
-    let s = (wide * W) / box.w;
+    // Of some stars only the head is there: smaller, or the title hides the mouth
+    let s = (wide * W * (d.close || 1)) / box.w;
     // A little further than the edge, so that neither its light nor its movement shows where it ends
     if (box.left && box.right) s = Math.max(s, (W + 80) / box.w);
+    // Cut off on one side: then the other is often the face, and that stays on the poster
+    else if (box.left || box.right) s = Math.min(s, (W + 5) / box.w);
     let y = top * H;
     if (box.bottom) {
         const wanted = until * H;

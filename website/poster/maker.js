@@ -5,6 +5,36 @@ import { FONTS, STYLES, draw, flat } from './styles.js';
 const $ = what => document.querySelector(what);
 const STARS = [
     {
+        id: 'eagle',
+        who: 'An eagle',
+        title: 'You Blinked',
+        tagline: 'He did not',
+        names: 'Robin, Noor, Sam',
+    },
+    {
+        id: 'astronaut',
+        who: 'An astronaut',
+        title: 'Out of Office',
+        tagline: 'Back in nine years',
+        names: 'Noor, Sam, Robin',
+    },
+    {
+        id: 'lion',
+        close: 0.76,
+        who: 'A lion',
+        title: 'Monday',
+        tagline: 'It started without him',
+        names: 'Sam, Robin, Noor',
+    },
+    {
+        id: 'robot',
+        close: 0.9,
+        who: 'A robot',
+        title: 'I Am Not a Robot',
+        tagline: 'She clicked the box',
+        names: 'Robin, Sam, Noor',
+    },
+    {
         id: 'pearl',
         who: 'The girl with the pearl',
         title: 'She Heard That',
@@ -177,7 +207,7 @@ async function use(photo, say) {
                       )
                   );
         if (mine !== asked) return;
-        state.photo = made;
+        state.photo = { ...made, close: say?.close };
         if (say) for (const name of ['title', 'tagline', 'names']) $(`#${name}`).value = say[name];
         // Somebody else gets a title of their own, unless the visitor wrote one
         else if (STARS.some(one => one.title === $('#title').value)) {
