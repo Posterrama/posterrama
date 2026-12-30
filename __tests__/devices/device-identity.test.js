@@ -281,8 +281,11 @@ describe('reports of screens', () => {
         await store.getAll();
         expect(stored()[0].currentState.title).toBe('First');
         jest.advanceTimersByTime(1000);
-        for (let i = 0; i < 1000 && stored()[0].currentState.title === 'First'; i++) {
-            await new Promise(resolve => setImmediate(resolve));
+        // The disk takes real time, and on a busy machine more than a number of turns
+        jest.useRealTimers();
+        const latest = performance.now() + 4000;
+        while (stored()[0].currentState.title === 'First' && performance.now() < latest) {
+            await new Promise(resolve => setTimeout(resolve, 5));
         }
         expect(stored()[0].currentState.title).toBe('Second');
     });
