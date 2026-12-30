@@ -64,7 +64,7 @@ const safeForJson = value => {
         }
 
         const out = {};
-        let entries = [];
+        let entries;
         try {
             entries = Object.entries(v);
         } catch (e) {

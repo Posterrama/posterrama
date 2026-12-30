@@ -659,7 +659,7 @@ class AutoUpdater {
                 entryCount: entries.length,
             });
         } catch (error) {
-            throw new Error(`Invalid update package: ${error.message}`);
+            throw new Error(`Invalid update package: ${error.message}`, { cause: error });
         }
 
         this.assertNodeVersion(downloadPath);
@@ -799,7 +799,7 @@ class AutoUpdater {
 
             logger.info('Dependencies updated successfully');
         } catch (error) {
-            throw new Error(`Failed to update dependencies: ${error.message}`);
+            throw new Error(`Failed to update dependencies: ${error.message}`, { cause: error });
         }
     }
 
@@ -934,7 +934,7 @@ class AutoUpdater {
 
             logger.info('Update verification successful', { version: packageJson.version });
         } catch (error) {
-            throw new Error(`Update verification failed: ${error.message}`);
+            throw new Error(`Update verification failed: ${error.message}`, { cause: error });
         }
     }
 
@@ -1053,7 +1053,7 @@ class AutoUpdater {
             this.updateStatus.error = error.message;
             this.updateStatus.message = `Rollback failed: ${error.message}`;
             await this.writeStatus();
-            throw new Error(`Rollback failed: ${error.message}`);
+            throw new Error(`Rollback failed: ${error.message}`, { cause: error });
         } finally {
             this.updateInProgress = false;
         }

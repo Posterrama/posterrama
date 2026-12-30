@@ -705,7 +705,7 @@ class JobQueue extends EventEmitter {
                 });
             this.emit('jobProgress', job);
 
-            let items = [];
+            let items;
             try {
                 items = await sourceAdapter.fetchItemsByIds(options.itemIds);
             } catch (e) {

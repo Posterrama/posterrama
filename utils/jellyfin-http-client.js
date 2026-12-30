@@ -688,7 +688,7 @@ class JellyfinHttpClient extends BaseHttpClient {
             const response = await this.http.get(`/Items?${params.toString()}`);
             return response.data.Items || [];
         } catch (error) {
-            throw new Error(`Search failed: ${error.message}`);
+            throw new Error(`Search failed: ${error.message}`, { cause: error });
         }
     }
 
@@ -874,7 +874,9 @@ class JellyfinHttpClient extends BaseHttpClient {
 
             return { qualities: result, partial: failures.length > 0 };
         } catch (error) {
-            throw new Error(`Failed to fetch qualities with counts: ${error.message}`);
+            throw new Error(`Failed to fetch qualities with counts: ${error.message}`, {
+                cause: error,
+            });
         }
     }
 }
