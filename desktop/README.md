@@ -43,8 +43,10 @@ in iCloud marks files in a way that macOS refuses to sign; then build elsewhere 
 
 ## The workflow
 
-`.github/workflows/desktop.yml` builds both, and keeps the files with the run for two weeks. It
-publishes nothing. To let programs find a newer version, attach **all** files of both artifacts to the release on GitHub, the `latest*.yml` and `.blockmap` files too.
+`.github/workflows/desktop.yml` builds both, and keeps the files with the run for two weeks. A new release on
+GitHub gets them by itself, a few minutes after it is published: the programs, and the `latest*.yml` and
+`.blockmap` files with which a program finds a newer version. The tag has to be the version in `package.json`.
+Did it go wrong? Choose **Re-run jobs** in that run; files that are there already are replaced.
 
 **Never attach a `.zip` to a release.** Servers up to version 5.0.0 take the first zip of a release for their own
 update, and would get the program for the Mac. Without a signature the build makes no zip. Before the first signed
