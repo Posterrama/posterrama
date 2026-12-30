@@ -67,7 +67,16 @@ jobs:
             - name: Build without a signature
               if: env.SIGN != 'true'
               working-directory: desktop
+              env:
+                  # Otherwise a proposal gives a program for the Mac without even its own seal
+                  CSC_FOR_PULL_REQUEST: 'true'
               run: npm run ${{ matrix.script }}
+
+            # With a broken seal a Mac says that a downloaded program is damaged, and offers only the trash
+            - name: The seal of the program is whole
+              if: runner.os == 'macOS'
+              working-directory: desktop
+              run: codesign --verify --deep --strict --verbose=2 dist/out/mac-universal/Posterrama.app
 
             - name: Build and sign for macOS
               if: env.SIGN == 'true' && runner.os == 'macOS'

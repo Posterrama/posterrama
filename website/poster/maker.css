@@ -1,0 +1,537 @@
+@font-face {
+    font-family: 'League Gothic';
+    src: url(../fonts/league-gothic.woff2) format('woff2');
+    font-display: block;
+}
+@font-face {
+    font-family: Archivo;
+    src: url(../fonts/archivo.woff2) format('woff2');
+    font-weight: 100 900;
+    font-display: swap;
+}
+/* The letters of the posters. All are free: see the licences in fonts/ */
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-500.woff2) format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-500-ext.woff2) format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-700.woff2) format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-700-ext.woff2) format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-800-italic.woff2) format('woff2');
+    font-weight: 800;
+    font-style: italic;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Jost';
+    src: url(fonts/jost-800-italic-ext.woff2) format('woff2');
+    font-weight: 800;
+    font-style: italic;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Bodoni Moda';
+    src: url(fonts/bodoni-400.woff2) format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Bodoni Moda';
+    src: url(fonts/bodoni-400-ext.woff2) format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Bodoni Moda';
+    src: url(fonts/bodoni-400-italic.woff2) format('woff2');
+    font-weight: 400;
+    font-style: italic;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Bodoni Moda';
+    src: url(fonts/bodoni-400-italic-ext.woff2) format('woff2');
+    font-weight: 400;
+    font-style: italic;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Rokkitt';
+    src: url(fonts/rokkitt-800.woff2) format('woff2');
+    font-weight: 800;
+    font-style: normal;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+@font-face {
+    font-family: 'Rokkitt';
+    src: url(fonts/rokkitt-800-ext.woff2) format('woff2');
+    font-weight: 800;
+    font-style: normal;
+    font-display: block;
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+    font-family: 'Yellowtail';
+    src: url(fonts/yellowtail.woff2) format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+        U+2122;
+}
+:root {
+    --ink: #0b0a0c;
+    --paper: #f4ede0;
+    --soft: #aaa298;
+    --line: rgba(244, 237, 224, 0.16);
+    --gold: #ffc46b;
+    --glow: 255 160 80;
+    --ivory: var(--paper);
+    --display: 'League Gothic', Impact, sans-serif;
+    --edge: clamp(20px, 4vw, 68px);
+    --bar: 74px;
+    color-scheme: dark;
+}
+* {
+    box-sizing: border-box;
+}
+[hidden] {
+    display: none !important;
+}
+body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font:
+        400 16px/1.45 Archivo,
+        system-ui,
+        sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+a {
+    color: inherit;
+}
+.skip {
+    position: fixed;
+    z-index: 20;
+    top: -5rem;
+    left: 1rem;
+    padding: 0.75rem 1rem;
+    background: var(--paper);
+    color: var(--ink);
+}
+.skip:focus {
+    top: 1rem;
+}
+.bar {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--bar);
+    padding: 0 var(--edge);
+}
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding-block: 0.5rem;
+    font-size: 1.15rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+.button {
+    display: inline-block;
+    padding: 0.6rem 1.1rem;
+    border-radius: 0.4rem;
+    background: var(--paper);
+    color: #100d0a;
+    font:
+        650 1rem/1.2 Archivo,
+        system-ui,
+        sans-serif;
+    text-decoration: none;
+}
+.bar nav [aria-current] {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+}
+
+main {
+    margin-top: calc(-1 * var(--bar));
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    padding-top: var(--bar);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    perspective: 1500px;
+}
+/* The wall takes the colour of the poster */
+.room {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(
+            58% 52% at 50% 46%,
+            rgb(var(--glow) / 0.42),
+            rgb(var(--glow) / 0.1) 55%,
+            transparent 80%
+        ),
+        linear-gradient(#0b0a0c, #121015 78%, #060507);
+    transition: opacity 0.5s;
+}
+.frame {
+    position: relative;
+    height: min(100vh - var(--bar) - 64px, 66vw);
+    height: min(100dvh - var(--bar) - 64px, 66vw);
+    aspect-ratio: 2 / 3;
+    border-radius: 3px;
+    transform-style: preserve-3d;
+    will-change: transform;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.12),
+        0 0 90px rgb(var(--glow) / 0.35),
+        0 50px 90px rgb(0 0 0 / 0.75);
+}
+.frame canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+}
+.busy {
+    position: absolute;
+    bottom: 5%;
+    margin: 0;
+    padding: 10px 20px;
+    border-radius: 99px;
+    background: rgb(0 0 0 / 0.72);
+    backdrop-filter: blur(12px);
+}
+
+.desk {
+    padding: calc(var(--bar) + 18px) var(--edge) 40px;
+    align-self: center;
+    max-width: 780px;
+    width: 100%;
+    display: grid;
+    gap: 26px;
+}
+h1 {
+    margin: 0 0 8px;
+    font:
+        400 clamp(46px, 5.4vw, 84px) / 0.9 'League Gothic',
+        Impact,
+        sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+}
+.intro p {
+    margin: 0;
+    color: var(--soft);
+    font-size: 18px;
+}
+
+.own {
+    flex-basis: 100%;
+    margin: -4px 0 0;
+    font-size: 14px;
+    color: var(--soft);
+}
+.more {
+    margin: 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+}
+.more a {
+    color: var(--paper);
+}
+.photo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 18px;
+}
+.choose {
+    position: relative;
+    cursor: pointer;
+}
+.choose input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+}
+.choose span,
+.desk button {
+    font:
+        600 16px/1 Archivo,
+        system-ui,
+        sans-serif;
+    display: inline-block;
+    padding: 16px 24px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: none;
+    color: var(--paper);
+    cursor: pointer;
+}
+.choose span,
+.desk .main {
+    background: var(--paper);
+    color: #16120e;
+    border-color: transparent;
+}
+.choose:hover span,
+.desk .main:hover {
+    background: #fff;
+}
+.desk button:not(.main):hover {
+    border-color: var(--paper);
+}
+.desk button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+:focus-visible,
+.choose:focus-within span,
+.styles label:focus-within canvas {
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
+.examples {
+    display: flex;
+    gap: 8px;
+}
+.desk .examples button {
+    padding: 0;
+    width: 52px;
+    height: 52px;
+    overflow: hidden;
+    border-radius: 50%;
+}
+.examples img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.examples [aria-pressed='true'] {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold);
+}
+.wrong {
+    margin: 0;
+    color: #ffb4a0;
+}
+
+.styles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px 12px;
+}
+.styles label {
+    position: relative;
+    cursor: pointer;
+    text-align: center;
+    font-size: 14px;
+    color: var(--soft);
+}
+.styles input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+}
+.styles canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 3px;
+    background: #1b181c;
+    margin-bottom: 7px;
+    transition:
+        transform 0.25s,
+        box-shadow 0.25s;
+}
+.styles label:hover canvas {
+    transform: translateY(-4px);
+}
+.styles label:has(:checked) {
+    color: var(--paper);
+}
+.styles label:has(:checked) canvas {
+    box-shadow:
+        0 0 0 2px var(--ink),
+        0 0 0 4px var(--gold),
+        0 8px 30px rgb(255 196 107 / 0.3);
+}
+
+.words {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 18px;
+}
+.words .wide {
+    grid-column: 1 / -1;
+}
+.words span {
+    display: block;
+    font-size: 14px;
+    color: var(--soft);
+    margin-bottom: 4px;
+}
+.words input {
+    width: 100%;
+    padding: 11px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--paper);
+    font:
+        500 18px/1.2 Archivo,
+        system-ui,
+        sans-serif;
+    border-radius: 0;
+}
+.words input:focus {
+    outline: 0;
+    border-color: var(--gold);
+    box-shadow: 0 1px var(--gold);
+}
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.note {
+    margin: -10px 0 0;
+    min-height: 1.45em;
+    color: var(--soft);
+}
+
+@media (max-width: 900px) and (orientation: portrait), (max-width: 700px) {
+    main {
+        display: block;
+    }
+    .stage {
+        position: relative;
+        height: auto;
+        padding: calc(var(--bar) + 10px) 0 34px;
+    }
+    .frame {
+        height: auto;
+        width: min(76vw, 47vh);
+    }
+    .busy {
+        bottom: 14px;
+    }
+    .desk {
+        margin: 0 auto;
+        padding-top: 6px;
+        padding-bottom: max(34px, env(safe-area-inset-bottom));
+        gap: 24px;
+    }
+    /* One row to swipe through, right below the poster it changes */
+    .styles {
+        display: flex;
+        overflow-x: auto;
+        margin: 0 calc(-1 * var(--edge));
+        padding: 8px var(--edge) 6px;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        order: -1;
+    }
+    .styles::-webkit-scrollbar {
+        display: none;
+    }
+    .styles label {
+        flex: 0 0 92px;
+        scroll-snap-align: center;
+    }
+}
+@media (max-width: 480px) {
+    .words {
+        grid-template-columns: 1fr;
+    }
+    .actions button {
+        flex: 1 1 40%;
+        padding: 16px 12px;
+    }
+    .actions .main {
+        flex-basis: 100%;
+    }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    .frame {
+        height: calc(100vh - var(--bar) - 20px);
+        height: calc(100dvh - var(--bar) - 20px);
+    }
+    h1 {
+        font-size: 40px;
+    }
+}

@@ -13,6 +13,8 @@ const SITE = path.join(__dirname, '../../website');
 const TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript',
+    '.mjs': 'text/javascript',
+    '.wasm': 'application/wasm',
     '.css': 'text/css',
     '.svg': 'image/svg+xml',
     '.webp': 'image/webp',
@@ -434,6 +436,96 @@ test('the text is there too when the scripts do not run', async () => {
         () => window.getComputedStyle(document.querySelector('#modes .copy')).opacity === '0'
     );
     await usual.close();
+});
+
+for (const [width, height] of [...SIZES, [844, 390], [320, 568]]) {
+    test(`the poster maker fits in a window of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height, { part: '/poster/' });
+        await page.waitForSelector('html[data-ready]');
+        const seen = await page.evaluate(() => {
+            const box = document.querySelector('#poster').getBoundingClientRect();
+            const small = [
+                ...document.querySelectorAll('.desk button, .choose, .desk input'),
+            ].filter(one => one.id !== 'file' && one.getBoundingClientRect().height < 40);
+            return {
+                sideways: document.documentElement.scrollWidth > window.innerWidth,
+                poster: [box.left >= 0, box.top >= 0, box.right <= window.innerWidth],
+                high: box.height / window.innerHeight,
+                small: small.filter(one => one.getAttribute('name') !== 'style').map(one => one.id),
+                stars: document.querySelectorAll('.examples button').length,
+                styles: document.querySelectorAll('.styles label').length,
+            };
+        });
+        assert.deepStrictEqual(problems, []);
+        assert.strictEqual(seen.sideways, false);
+        assert.deepStrictEqual(seen.poster, [true, true, true]);
+        assert.ok(seen.high > 0.4 && seen.high <= 1, `poster of ${seen.high} of the window`);
+        assert.deepStrictEqual(seen.small, []);
+        assert.deepStrictEqual([seen.stars, seen.styles], [6, 8]);
+        await page.close();
+    });
+}
+
+test('a poster and its film can be saved', async () => {
+    const { page, problems } = await openSite(1280, 720, { part: '/poster/' });
+    await page.waitForSelector('html[data-ready]');
+    // What the page offers to the browser, instead of files in somebody's downloads
+    await page.evaluate(() => {
+        const all = /** @type {any} */ (window);
+        all.saved = [];
+        const make = URL.createObjectURL;
+        URL.createObjectURL = blob => {
+            all.saved.push({ type: blob.type, size: blob.size });
+            return make(blob);
+        };
+        all.HTMLAnchorElement.prototype.click = function () {
+            all.saved.at(-1).name = this.download;
+        };
+    });
+    for (const [button, count] of [
+        ['#save', 1],
+        ['#move', 2],
+    ]) {
+        await page.click(String(button));
+        await page.waitForFunction(
+            wanted => /** @type {any} */ (window).saved.filter(one => one.name).length === wanted,
+            { timeout: 25000 },
+            count
+        );
+        await page.waitForFunction(() => !document.querySelector('.actions button[disabled]'));
+    }
+    const saved = await page.evaluate(() => /** @type {any} */ (window).saved);
+    assert.deepStrictEqual([saved[0].name, saved[0].type], ['You Blinked.jpg', 'image/jpeg']);
+    assert.match(saved[1].name, /^You Blinked\.(mp4|webm)$/);
+    assert.ok(
+        saved.every(one => one.size > 100000),
+        JSON.stringify(saved)
+    );
+    assert.deepStrictEqual(problems, []);
+    await page.close();
+});
+
+test('another star, style and title change the poster', async () => {
+    const { page, problems } = await openSite(1280, 720, { part: '/poster/' });
+    await page.waitForSelector('html[data-ready]');
+    const label = () => page.$eval('#poster', one => one.getAttribute('aria-label'));
+    assert.strictEqual(await label(), 'You Blinked, in the style Blockbuster');
+    await page.click('.examples [data-id="robot"]');
+    await page.waitForFunction(() =>
+        document.querySelector('#poster').getAttribute('aria-label').startsWith('I Am Not a Robot')
+    );
+    await page.evaluate(() =>
+        /** @type {any} */ (document.querySelector('[value="electric"]')).click()
+    );
+    await page.$eval('#title', one => /** @type {any} */ (one.value = ''));
+    await page.type('#title', 'Mine');
+    await page.waitForFunction(
+        () =>
+            document.querySelector('#poster').getAttribute('aria-label') ===
+            'Mine, in the style Electric'
+    );
+    assert.deepStrictEqual(problems, []);
+    await page.close();
 });
 
 test('who comes straight to a part of the page reads its text', async () => {

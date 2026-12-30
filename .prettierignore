@@ -60,3 +60,6 @@ private/regression-summary-*.md
 
 # Signed: every byte counts
 test-support/countersign-download/
+
+# Made by somebody else
+website/poster/ort/
