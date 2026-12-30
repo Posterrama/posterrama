@@ -15,6 +15,9 @@ updates:
           # From 30 on it needs Node 22.22.2, while Posterrama supports 22.13
           - dependency-name: jsdom
             versions: ['>=30']
+          # From 8 on it needs Node 24
+          - dependency-name: '@ctrl/plex'
+            versions: ['>=8']
 
     # The program for macOS and Windows
     - package-ecosystem: npm

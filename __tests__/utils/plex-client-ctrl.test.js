@@ -89,6 +89,18 @@ describe('PlexClientAdapter - Legacy Query Interface', () => {
         });
     });
 
+    it('leaves out photo libraries', async () => {
+        mockPlexServer.library.mockResolvedValue({
+            sections: jest.fn().mockResolvedValue([
+                { key: '1', title: 'Films', type: 'movie' },
+                { key: '4', title: 'Photos', type: 'photo' },
+            ]),
+        });
+
+        const { MediaContainer } = await adapter.query('/library/sections');
+        expect(MediaContainer.Directory.map(one => one.title)).toEqual(['Films']);
+    });
+
     describe('query() - Section Content', () => {
         beforeEach(() => {
             mockPlexServer.library.mockResolvedValue({
@@ -144,9 +156,9 @@ describe('PlexClientAdapter - Legacy Query Interface', () => {
                 '/library/sections/1/all?X-Plex-Container-Start=2000&X-Plex-Container-Size=1'
             );
 
-            expect(mockPlexServer.query).toHaveBeenCalledWith(
-                '/library/sections/1/all?X-Plex-Container-Start=2000&X-Plex-Container-Size=1'
-            );
+            expect(mockPlexServer.query).toHaveBeenCalledWith({
+                path: '/library/sections/1/all?X-Plex-Container-Start=2000&X-Plex-Container-Size=1',
+            });
             expect(mockPlexServer.library).not.toHaveBeenCalled();
             expect(result.MediaContainer).toMatchObject({ size: 1, totalSize: 2500 });
             expect(result.MediaContainer.Metadata[0]).toMatchObject({
@@ -281,7 +293,7 @@ describe('PlexClientAdapter - Legacy Query Interface', () => {
 
             const result = await adapter.query('/custom/endpoint');
             expect(result).toEqual({ custom: 'data' });
-            expect(mockPlexServer.query).toHaveBeenCalledWith('/custom/endpoint');
+            expect(mockPlexServer.query).toHaveBeenCalledWith({ path: '/custom/endpoint' });
         });
 
         it('should log debug message for unmapped paths', async () => {
