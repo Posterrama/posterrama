@@ -216,8 +216,56 @@ test('the letters are there at once, so that the menu does not jump', async () =
     await page.close();
 });
 
+for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1024, 768],
+]) {
+    test(`all of the menu can be used in a window of ${width} by ${height}`, async () => {
+        for (const part of ['/', '/front-row/']) {
+            const { page, problems } = await openSite(width, height, { part });
+            const isOpen = () => page.$eval('#menu', menu => menu.matches(':popover-open'));
+            assert.equal(await isOpen(), false);
+            await page.click('.menu-open');
+            assert.equal(await isOpen(), true);
+            const outside = await page.$$eval('#menu a', links =>
+                links
+                    .filter(link => {
+                        const { left, right, top, bottom, height } = link.getBoundingClientRect();
+                        const on = document.elementFromPoint(left + 5, top + height / 2);
+                        return (
+                            on !== link ||
+                            left < 0 ||
+                            right > window.innerWidth ||
+                            top < 0 ||
+                            bottom > window.innerHeight ||
+                            height < 40
+                        );
+                    })
+                    .map(link => link.textContent)
+            );
+            assert.deepEqual(outside, [], part);
+            await page.click('.menu-close');
+            assert.equal(await isOpen(), false);
+            // Choosing a place on this page closes it too, and goes there
+            await page.click('.menu-open');
+            await page.click('#menu [href="#questions"]');
+            assert.equal(await isOpen(), false);
+            await page.waitForFunction(() => {
+                const { top } = document.querySelector('#questions').getBoundingClientRect();
+                return top > -5 && top < window.innerHeight / 2;
+            });
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+    });
+}
+
 test('the admin page can be tried from here, also straight from the menu', async () => {
     const { page } = await openSite(390, 844);
+    await page.tap('.menu-open');
     for (const link of ['.bar .live', '.try-admin a']) {
         assert.equal(await page.$eval(link, one => one.getAttribute('href')), 'demo/');
         assert.ok(await page.$eval(link, one => one.checkVisibility()), link);
@@ -348,7 +396,7 @@ test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
     await page.waitForSelector('.finale .copy.lit');
-    for (const way of ['docker', 'manual', 'linux']) {
+    for (const way of ['docker', 'program', 'manual', 'linux']) {
         await page.click(`[name="install"][value="${way}"]`);
         await page.waitForFunction(
             wanted =>
@@ -405,14 +453,18 @@ for (const [width, height] of [
         );
         await page.waitForSelector('.finale .copy.lit');
         await new Promise(resolve => setTimeout(resolve, 300));
-        const { heading, bar, sideways, lines } = await page.evaluate(() => ({
+        const { heading, bar, sideways, cutOff, lines } = await page.evaluate(() => ({
             heading: document.querySelector('.finale h2').getBoundingClientRect().toJSON(),
             bar: document.querySelector('.bar').getBoundingClientRect().toJSON(),
             sideways: document.documentElement.scrollWidth > window.innerWidth,
+            cutOff: [...document.querySelectorAll('#pick-install span')].filter(one => {
+                const { left, right } = one.getBoundingClientRect();
+                return left < 0 || right > window.innerWidth;
+            }).length,
             // Of the letters themselves: in two lines there are two of them
             lines: (() => {
                 const range = document.createRange();
-                range.selectNodeContents(document.querySelector('.bar .live'));
+                range.selectNodeContents(document.querySelector('.bar .button'));
                 return range.getClientRects().length;
             })(),
         }));
@@ -434,6 +486,7 @@ for (const [width, height] of [
             assert.ok(box.lit && box.top >= 0 && box.bottom <= height + 1, `${part}: ${box.top}`);
         }
         assert.strictEqual(sideways, false);
+        assert.strictEqual(cutOff, 0);
         assert.strictEqual(lines, 1);
         await page.close();
     });

@@ -96,11 +96,28 @@ video {
     top: 1rem;
 }
 
+/* Stays in view: the price is never far away */
 .bar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding: 1.1rem var(--edge);
+}
+
+.bar::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.5rem;
+    z-index: -1;
+    background: linear-gradient(rgb(6 6 7 / 0.92) 35%, rgb(6 6 7 / 0));
+    pointer-events: none;
+}
+
+main section[id] {
+    scroll-margin-top: 5.5rem;
 }
 
 .brand {
@@ -110,6 +127,7 @@ video {
     font-weight: 650;
     font-size: 1.15rem;
     text-decoration: none;
+    padding-block: 0.5rem;
 }
 
 .brand img {
@@ -440,10 +458,35 @@ a.button:hover {
 }
 
 .faq summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.5rem;
     padding: 1.1rem 0;
     font-weight: 600;
     font-size: 1.25rem;
     cursor: pointer;
+    list-style: none;
+}
+
+.faq summary::-webkit-details-marker {
+    display: none;
+}
+
+.faq summary::after {
+    content: '';
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    border: solid var(--soft);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-0.15rem) rotate(45deg);
+    transition: transform 0.3s;
+}
+
+.faq details[open] summary::after {
+    transform: translateY(0.15rem) rotate(225deg);
 }
 
 .faq details p {

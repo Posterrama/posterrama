@@ -20,14 +20,26 @@
         <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="front-row.css?v=2" />
+        <link rel="stylesheet" href="front-row.css?v=3" />
+        <link rel="stylesheet" href="../menu.css?v=1" />
         <script type="module" src="front-row.js?v=1"></script>
+        <script type="module" src="../menu.js?v=1"></script>
     </head>
     <body>
         <a class="skip" href="#price">Skip to the price</a>
         <header class="bar">
             <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
+            <nav id="menu" popover aria-label="Main">
+                <a href="#evening" style="--i: 1">The evening</a>
+                <a href="#days" style="--i: 2">Every day</a>
+                <a class="gold" href="#price" style="--i: 3">Price</a>
+                <a href="#questions" style="--i: 4">Questions</a>
+                <a href="../" style="--i: 5">Posterrama</a>
+                <a href="../demo/" style="--i: 6">Live demo</a>
+                <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
+            </nav>
             <a class="button small" href="#price">Get Front Row</a>
+            <button class="menu-open" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
         </header>
 
         <main>
@@ -42,7 +54,7 @@
                 </div>
             </section>
 
-            <section class="evening" aria-labelledby="evening-title">
+            <section class="evening" id="evening" aria-labelledby="evening-title">
                 <h2 id="evening-title">One evening at The&nbsp;Orion</h2>
                 <p class="lead">The Orion is a living room. Yours gets a name of its own.</p>
 
@@ -123,7 +135,7 @@
                 </article>
             </section>
 
-            <section class="days" aria-labelledby="days-title">
+            <section class="days" id="days" aria-labelledby="days-title">
                 <div class="intro">
                     <h2 id="days-title">And all the other days</h2>
                     <p>Twelve looks for the posters on your wall. They take their colours from the film, and Halloween and Christmas come by themselves.</p>
@@ -168,7 +180,7 @@
                 </p>
             </section>
 
-            <section class="faq" aria-labelledby="faq-title">
+            <section class="faq" id="questions" aria-labelledby="faq-title">
                 <h2 id="faq-title">Before you sit down</h2>
                 <div>
                     <details name="faq" open>

@@ -130,32 +130,9 @@ a {
     font-weight: 650;
     font-size: 1.15rem;
     text-decoration: none;
+    padding-block: 0.5rem;
 }
 
-.bar nav {
-    display: flex;
-    align-items: center;
-    gap: clamp(1rem, 2.4vw, 2.2rem);
-    font-size: 1rem;
-}
-
-.bar nav a {
-    white-space: nowrap;
-}
-
-.bar nav a:not(.button) {
-    text-decoration: none;
-    padding: 0.5rem 0;
-}
-
-/* No room for all: what is on this page is found by scrolling too */
-@media (max-width: 1000px) {
-    .bar nav :is([href='#modes'], [href='#wall'], [href='#questions']) {
-        display: none;
-    }
-}
-
-.bar nav a:not(.button):hover,
 .text-link:hover {
     text-decoration: underline;
     text-underline-offset: 0.3em;
@@ -1415,6 +1392,7 @@ fieldset input:focus-visible + i {
 
 .finale:has([value='linux']:checked) .way:not(.linux),
 .finale:has([value='docker']:checked) .way:not(.docker),
+.finale:has([value='program']:checked) :is(.way:not(.program), .then),
 .finale:has([value='manual']:checked) .way:not(.manual) {
     visibility: hidden;
 }
@@ -1529,10 +1507,6 @@ footer {
 }
 
 @media (max-aspect-ratio: 85/100), (max-width: 760px) {
-    .bar nav a:not(.button, .live) {
-        display: none;
-    }
-
     .act .copy {
         width: auto;
         margin: 0 var(--edge);
@@ -1846,6 +1820,16 @@ footer {
         min-height: 2.6rem;
     }
 
+    /* Four ways next to each other do not fit */
+    #pick-install {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    #pick-install span {
+        justify-content: center;
+    }
+
     .way {
         gap: 0.9rem;
     }
@@ -1860,12 +1844,6 @@ footer {
     .brand {
         font-size: 1rem;
         gap: 0.4rem;
-    }
-
-    .bar nav {
-        gap: 0.8rem;
-        font-size: 0.9rem;
-        white-space: nowrap;
     }
 
     .bar .button.small {
