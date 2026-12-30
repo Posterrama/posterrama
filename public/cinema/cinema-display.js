@@ -306,16 +306,25 @@
         const makeFit = () => {
             clampPlot(0);
             growTo(1);
-            if (shrink(0.3)) return;
+            // What reads well from across a room, also when the text was set to be larger
+            const chosen = parseFloat(footerEl.style.getPropertyValue('--footer-font-size'));
+            const readable = Math.min(0.6, 0.9 / (chosen || 1));
+            if (shrink(readable)) return;
             // Too much text for the bar. The poster gives some room, so that the text stays
             // readable; after that the plot gets shorter.
-            for (const lines of plot ? [0, 2, 1] : [0]) {
-                clampPlot(lines);
-                growTo(2);
-                if (!shrink(0.5)) continue;
-                for (const growth of [1.25, 1.5, 1.75, 2]) {
-                    growTo(growth);
-                    if (shrink(0.5)) return;
+            for (const [smallest, ...plots] of [
+                [readable, 0, 2, 1],
+                [readable * 0.8, 1],
+                [readable * 0.6, 1],
+            ]) {
+                for (const lines of plot ? plots : [0]) {
+                    clampPlot(lines);
+                    growTo(2);
+                    if (!shrink(smallest)) continue;
+                    for (const growth of [1.25, 1.5, 1.75, 2]) {
+                        growTo(growth);
+                        if (shrink(smallest)) return;
+                    }
                 }
             }
             shrink(0.2);
@@ -1404,10 +1413,16 @@
         if (posterCorners.size > 4) posterCorners.delete(posterCorners.keys().next().value);
         const busy = await reading;
         // The trailer plays at the bottom
-        const hasTrailer = cinemaConfig.promotional?.trailer?.enabled && trailerOf(media);
-        return Object.keys(busy)
-            .filter(corner => !hasTrailer || corner.startsWith('top'))
-            .reduce((best, corner) => (busy[corner] < busy[best] * 0.9 ? corner : best));
+        const { trailer, showRating, showAwardsBadge } = cinemaConfig.promotional || {};
+        const hasTrailer = trailer?.enabled && trailerOf(media);
+        const corners = Object.keys(busy).filter(c => !hasTrailer || c.startsWith('top'));
+        // The badges have the top corners. With a trailer the code comes under one of them.
+        const free = corners.filter(
+            c => !(c === 'topLeft' && showRating) && !(c === 'topRight' && showAwardsBadge)
+        );
+        return (free.length ? free : corners).reduce((best, corner) =>
+            busy[corner] < busy[best] * 0.9 ? corner : best
+        );
     }
 
     async function createQRCode(currentMedia) {
@@ -2126,6 +2141,23 @@
         trailerHidden = false;
     }
 
+    // Drawn instead of emoji, which look different on every device
+    const badgeDrawing = shapes => `<svg viewBox="0 0 24 24" aria-hidden="true">${shapes}</svg>`;
+    const BADGE_ICONS = {
+        star: badgeDrawing(
+            '<path fill="currentColor" d="M12 1.8l3.1 6.5 7.1 1-5.2 4.9 1.3 7.1L12 17.9l-6.3 3.4L7 14.2 1.8 9.3l7.1-1z"/>'
+        ),
+        trophy: badgeDrawing(
+            '<path fill="currentColor" d="M6 2h12v2h3.5v3.2a4.8 4.8 0 0 1-4.4 4.8A6 6 0 0 1 13.2 14.900V18H17v4H7v-4h3.800v-3.100A6 6 0 0 1 6.900 12a4.800 4.800 0 0 1-4.400-4.800V4H6zm0 4H4.500v1.200A2.800 2.800 0 0 0 6 9.700zm12 0v3.700a2.800 2.800 0 0 0 1.500-2.500V6z"/>'
+        ),
+        fresh: badgeDrawing(
+            '<circle cx="12" cy="13.500" r="9" fill="#f0442e"/><path fill="#fff" opacity=".28" d="M5.600 12.200a6.600 6.600 0 0 1 3.500-4.400l.7 1.300a5.100 5.100 0 0 0-2.700 3.400z"/><path fill="#5fbf4d" d="M11.200 1.500h1.800l-.2 3c1.700-1.200 3.500-1.400 5-.8-.6 1.700-2 2.900-3.700 3.300 1 .7 1.600 1.700 1.700 2.900-1.900.1-3.300-.7-4-2.100-.8 1.400-2.200 2.200-4.100 2.100.1-1.200.7-2.200 1.700-2.900-1.700-.4-3-1.600-3.600-3.300 1.700-.6 3.700-.3 5.200 1z"/>'
+        ),
+        rotten: badgeDrawing(
+            '<path fill="#7fae3a" d="M12 2.200c1.600 0 1.700 2.600 3.200 3.100s3-1.500 4.200-.4-.7 2.900 0 4.300 3 1.200 3 2.800-2.400 1.500-3 2.900 1.100 3.200 0 4.300-2.900-.9-4.200-.3-1.600 3.100-3.200 3.100-1.700-2.600-3.200-3.100-3 1.400-4.200.3.700-2.900 0-4.300-3-1.300-3-2.900 2.400-1.400 3-2.800-1.100-3.200 0-4.300 2.900 1 4.200.4S10.400 2.200 12 2.200z"/>'
+        ),
+    };
+
     // ===== Rating Badge (Promotional) =====
     let ratingBadgeEl = null;
     function createRatingBadge(media) {
@@ -2159,13 +2191,13 @@
         if (rtScore) {
             const isFresh = rtScore >= 60;
             ratingBadgeEl.innerHTML = `
-                <span class="rating-icon ${isFresh ? 'fresh' : 'rotten'}">${isFresh ? '🍅' : '🤢'}</span>
+                <span class="rating-icon ${isFresh ? 'fresh' : 'rotten'}">${isFresh ? BADGE_ICONS.fresh : BADGE_ICONS.rotten}</span>
                 <span class="rating-value">${escapeHtml(rtScore)}%</span>
             `;
             ratingBadgeEl.classList.add(isFresh ? 'fresh' : 'rotten');
         } else if (imdbRating) {
             ratingBadgeEl.innerHTML = `
-                <span class="rating-icon imdb">⭐</span>
+                <span class="rating-icon imdb">${BADGE_ICONS.star}</span>
                 <span class="rating-value">${imdbRating}</span>
             `;
             ratingBadgeEl.classList.add('imdb');
@@ -2211,25 +2243,22 @@
         awardsBadgeEl.className = 'cinema-awards-badge';
 
         let badgeText = 'Award Winner';
-        let badgeIcon = '🏆';
+        let badgeIcon = BADGE_ICONS.trophy;
 
         if (media.oscarWinner) {
             badgeText = 'Oscar Winner';
-            badgeIcon = '🏆';
         } else if (media.oscarNominated) {
             badgeText = 'Oscar Nominated';
-            badgeIcon = '🎬';
+            badgeIcon = BADGE_ICONS.star;
         } else if (media.emmyWinner) {
             badgeText = 'Emmy Winner';
-            badgeIcon = '📺';
         } else if (media.goldenGlobeWinner) {
             badgeText = 'Golden Globe Winner';
-            badgeIcon = '🌟';
         } else if (media.awards) {
             badgeText = media.awards;
         } else if (rtScore && rtScore >= 90) {
             badgeText = 'Critically Acclaimed';
-            badgeIcon = '⭐';
+            badgeIcon = BADGE_ICONS.star;
         }
 
         awardsBadgeEl.innerHTML = `
@@ -2665,11 +2694,7 @@
         const picture = softPictures.get(key) || makeSoftPicture(posterUrl);
         softPictures.delete(key);
         softPictures.set(key, picture);
-        const [oldest] = softPictures;
-        if (softPictures.size > 4) {
-            softPictures.delete(oldest[0]);
-            oldest[1].then(url => url && URL.revokeObjectURL(url));
-        }
+        if (softPictures.size > 4) softPictures.delete(softPictures.keys().next().value);
         return picture;
     }
     const softness = () => cinemaConfig.background.blurAmount ?? 20;
@@ -2703,8 +2728,8 @@
                 (canvas.height - size[1]) / 2,
                 ...size
             );
-            const blob = await new Promise(resolve => canvas.toBlob(resolve));
-            return blob ? URL.createObjectURL(blob) : '';
+            // Not toBlob: that waits for a moment without work, for seconds on a TV with a trailer
+            return canvas.toDataURL();
         } catch (_) {
             return '';
         }
@@ -2934,97 +2959,58 @@
     }
 
     // ===== Starfield Background Manager =====
-    let starfieldCanvas = null;
-    let starfieldCtx = null;
-    let starfieldAnimationId = null;
-    let starfieldResize = null;
-    let stars = [];
+    // Every layer is drawn once. It twinkles and drifts by fading and moving as a whole, each layer
+    // in its own time, which leaves a TV its hands free for the posters.
+    const STAR_LAYERS = 4;
+    let starfield = null;
 
     function manageStarfield(enabled) {
-        if (enabled && !starfieldCanvas) {
-            // Create canvas for starfield
-            starfieldCanvas = document.createElement('canvas');
-            starfieldCanvas.id = 'cinema-starfield';
-            starfieldCanvas.style.cssText =
-                'position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;';
-            document.body.insertBefore(starfieldCanvas, document.body.firstChild);
-            starfieldCtx = starfieldCanvas.getContext('2d');
-
-            // Initialize stars
-            starfieldResize = () => {
-                // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
-                const { innerWidth: w, innerHeight: h } = window;
-                const scale = Math.min(1, Math.sqrt((1920 * 1080) / (w * h)));
-                starfieldCanvas.width = Math.round(w * scale);
-                starfieldCanvas.height = Math.round(h * scale);
-                initStars();
-                if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
-                animateStarfield();
-            };
-            window.addEventListener('resize', starfieldResize);
-            starfieldResize();
-        } else if (!enabled && starfieldCanvas) {
-            // Remove canvas
-            if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
-            window.removeEventListener('resize', starfieldResize);
-            starfieldResize = null;
-            starfieldCanvas.remove();
-            starfieldCanvas = null;
-            starfieldCtx = null;
-            starfieldAnimationId = null;
-            stars = [];
+        if (enabled && !starfield) {
+            starfield = document.createElement('div');
+            starfield.id = 'cinema-starfield';
+            for (let i = 0; i < STAR_LAYERS; i++)
+                starfield.append(document.createElement('canvas'));
+            document.body.insertBefore(starfield, document.body.firstChild);
+            window.addEventListener('resize', drawStars);
+            drawStars();
+        } else if (!enabled && starfield) {
+            window.removeEventListener('resize', drawStars);
+            starfield.remove();
+            starfield = null;
         }
     }
 
-    function initStars() {
-        stars = [];
-        const numStars = Math.floor((starfieldCanvas.width * starfieldCanvas.height) / 4000);
-        for (let i = 0; i < numStars; i++) {
-            stars.push({
-                x: Math.random() * starfieldCanvas.width,
-                y: Math.random() * starfieldCanvas.height,
-                radius: Math.random() * 1.5 + 0.5,
-                alpha: Math.random() * 0.8 + 0.2,
-                speed: Math.random() * 0.02 + 0.005,
-                twinkleSpeed: Math.random() * 0.03 + 0.01,
-                twinklePhase: Math.random() * Math.PI * 2,
-            });
-        }
-    }
-
-    function animateStarfield() {
-        if (!starfieldCtx || !starfieldCanvas) return;
-        if (window.__posterramaPoweredOff) {
-            starfieldAnimationId = requestAnimationFrame(animateStarfield);
-            return;
-        }
-
-        starfieldCtx.fillStyle = '#000';
-        starfieldCtx.fillRect(0, 0, starfieldCanvas.width, starfieldCanvas.height);
-
-        stars.forEach(star => {
-            // Twinkle effect
-            star.twinklePhase += star.twinkleSpeed;
-            const twinkle = Math.sin(star.twinklePhase) * 0.3 + 0.7;
-            const alpha = star.alpha * twinkle;
-
-            starfieldCtx.beginPath();
-            starfieldCtx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
-            starfieldCtx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-            starfieldCtx.fill();
-
-            // Slow drift
-            star.y += star.speed;
-            if (star.y > starfieldCanvas.height) {
-                star.y = 0;
-                star.x = Math.random() * starfieldCanvas.width;
+    function drawStars() {
+        // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
+        const { innerWidth: w, innerHeight: h } = window;
+        const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt((1920 * 1080) / (w * h)));
+        for (const canvas of starfield.children) {
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale * 1.06); // As high as in the CSS: it drifts
+            const ctx = canvas.getContext('2d');
+            if (!ctx) continue;
+            const count = (canvas.width * canvas.height) / 4000 / STAR_LAYERS;
+            for (let i = 0; i < count; i++) {
+                const [x, y] = [Math.random() * canvas.width, Math.random() * canvas.height];
+                const radius = Math.random() * 1.5 + 0.5;
+                const tint = ['255, 255, 255', '255, 255, 255', '196, 216, 255', '255, 226, 190'][
+                    i % 4
+                ];
+                const alpha = Math.random() * 0.8 + 0.2;
+                // One in twelve is near: it has a soft shine around it
+                if (i % 12 === 0) {
+                    const shine = ctx.createRadialGradient(x, y, 0, x, y, radius * 7);
+                    shine.addColorStop(0, `rgba(${tint}, ${alpha * 0.45})`);
+                    shine.addColorStop(1, `rgba(${tint}, 0)`);
+                    ctx.fillStyle = shine;
+                    ctx.fillRect(x - radius * 7, y - radius * 7, radius * 14, radius * 14);
+                }
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${tint}, ${alpha})`;
+                ctx.fill();
             }
-        });
-
-        // Reduced motion: draw the stars once, without twinkling or drifting
-        starfieldAnimationId = prefersReducedMotion()
-            ? null
-            : requestAnimationFrame(animateStarfield);
+        }
     }
 
     // ===== Background Settings =====

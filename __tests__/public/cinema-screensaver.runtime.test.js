@@ -512,7 +512,7 @@ describe('cinema', () => {
         };
 
         test('keeps the usual bar as long as the text fits', async () => {
-            await start(2, 3);
+            await start(2, 1);
             const usual = Math.round(Math.min(width, height) * 0.11);
             expect(px('--poster-bottom')).toBe(usual);
             expect(plot().className).toBe('cinema-movie-plot');
@@ -534,8 +534,12 @@ describe('cinema', () => {
                 win.innerWidth = width;
                 win.innerHeight = height;
             });
-            const { width: w, height: h } = win.document.getElementById('cinema-starfield');
-            return [w, h];
+            // Every layer, without the bit it drifts over
+            const layers = [...win.document.querySelectorAll('#cinema-starfield canvas')];
+            expect(layers.length).toBeGreaterThan(0);
+            const sizes = layers.map(({ width: w, height: h }) => `${w},${Math.round(h / 1.06)}`);
+            expect(new Set(sizes).size).toBe(1);
+            return sizes[0].split(',').map(Number);
         };
         expect(await size(1920, 1080)).toEqual([1920, 1080]);
         expect(await size(1366, 768)).toEqual([1366, 768]);

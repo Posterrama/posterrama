@@ -465,13 +465,13 @@ body[data-orientation='portrait-flipped'] #poster {
 .cinema-header.decoration-frame.text-effect-fire {
     border-image: linear-gradient(180deg, #ffcc00, #ff6600, #ff0000, #990000) 1;
     box-shadow: 0 0 10px rgba(255, 100, 0, 0.6);
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
 }
 
 .cinema-header.decoration-underline.text-effect-fire::after {
     background: linear-gradient(90deg, #ffcc00, #ff6600, #ff0000);
     box-shadow: 0 0 8px rgba(255, 100, 0, 0.6);
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
 }
 
 /* Ice effect for decorations */
@@ -493,7 +493,10 @@ body[data-orientation='portrait-flipped'] #poster {
     bottom: 0;
     left: 0;
     width: 100%;
-    height: var(--poster-bottom, 0);
+    /* Up to the poster itself, which some styles make smaller than its place */
+    height: calc(
+        var(--poster-bottom, 0px) + (var(--poster-height, 100vh) - var(--cinema-card-height)) * 0.45
+    );
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -549,6 +552,14 @@ body[data-orientation='portrait-flipped'] #poster {
 .cinema-footer.dual-row.layout-spacious .cinema-footer-specs {
     margin-top: calc(0.5 * var(--fu));
     --footer-scale: 1.35;
+}
+
+/* On a standing screen this line would be the widest, and keep all of the text small */
+@media (max-aspect-ratio: 1/1) {
+    .cinema-footer.dual-row .cinema-footer-specs.cinema-footer-specs {
+        --footer-scale: 0.95;
+        margin-top: calc(0.2 * var(--fu));
+    }
 }
 
 /* =================================================================
@@ -640,9 +651,10 @@ body[data-orientation='portrait-flipped'] #poster {
     line-height: 1.25;
 }
 
-/* The gap above is meant for items next to each other, not for wrapped lines */
-.cinema-footer .cinema-footer-movie-info {
-    row-gap: calc(0.2 * var(--fu));
+/* The gap above is meant for items next to each other, not for wrapped lines. Also over the gaps
+   of the layouts further on. */
+.cinema-footer .cinema-footer-movie-info.cinema-footer-movie-info {
+    row-gap: calc(0.25 * var(--fu));
 }
 
 .cinema-movie-details {
@@ -1574,6 +1586,59 @@ body.cinema-poster-neon #poster-wrapper::before {
 @keyframes neonPulse {
     from {
         opacity: 0;
+    }
+}
+
+/* Stars: layers that twinkle and drift, each in its own time */
+#cinema-starfield {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background: #000;
+    pointer-events: none;
+}
+#cinema-starfield canvas {
+    position: absolute;
+    top: -6%;
+    left: 0;
+    width: 100%;
+    height: 106%;
+    animation:
+        starsTwinkle 5s ease-in-out infinite alternate,
+        starsDrift 110s ease-in-out infinite alternate;
+}
+#cinema-starfield canvas:nth-child(2) {
+    animation-duration: 7s, 150s;
+    animation-delay:
+        -3s,
+        -40s;
+}
+#cinema-starfield canvas:nth-child(3) {
+    animation-duration: 3.4s, 190s;
+    animation-delay:
+        -1s,
+        -90s;
+}
+#cinema-starfield canvas:nth-child(4) {
+    animation-duration: 9s, 240s;
+    animation-delay:
+        -6s,
+        -20s;
+}
+@keyframes starsTwinkle {
+    from {
+        opacity: 0.35;
+    }
+}
+@keyframes starsDrift {
+    to {
+        transform: translateY(5.6%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #cinema-starfield canvas {
+        animation: none;
     }
 }
 
@@ -2732,8 +2797,8 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
 /* Rating Badge */
 .cinema-rating-badge {
     position: fixed;
-    top: calc(var(--poster-top, 0) + 1.5rem);
-    left: 2rem;
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
+    left: var(--corner-side);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2745,8 +2810,19 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
     font-family: var(--cinema-font-family, 'Bebas Neue', sans-serif);
 }
 
-.cinema-rating-badge .rating-icon {
-    font-size: 1.5rem;
+.cinema-rating-badge .rating-icon,
+.cinema-awards-badge .award-icon {
+    display: flex;
+    color: #f5c518;
+}
+.cinema-rating-badge svg {
+    width: 1.6rem;
+    height: 1.6rem;
+}
+.cinema-awards-badge svg {
+    width: 1.35rem;
+    height: 1.35rem;
+    color: #1a1a1a;
 }
 
 .cinema-rating-badge .rating-value {
@@ -2790,8 +2866,8 @@ body.cinema-poster-only .cinema-qr-code {
 /* Awards Badge */
 .cinema-awards-badge {
     position: fixed;
-    top: calc(var(--poster-top, 0) + 1.5rem);
-    right: 2rem;
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
+    right: var(--corner-side);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2800,11 +2876,19 @@ body.cinema-poster-only .cinema-qr-code {
     border-radius: 0.5rem;
     box-shadow: 0 0.25rem 0.9375rem rgba(255, 193, 7, 0.4);
     z-index: 100;
-    animation: awardShine 3s ease-in-out infinite;
 }
 
-.cinema-awards-badge .award-icon {
-    font-size: 1.3rem;
+/* The shine comes and goes as a layer of its own */
+.cinema-awards-badge::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+        0 0.25rem 1.5625rem rgba(255, 193, 7, 0.7),
+        0 0 1.875rem rgba(255, 215, 0, 0.3);
+    animation: awardShine 3s ease-in-out infinite;
 }
 
 .cinema-awards-badge .award-text {
@@ -2819,12 +2903,10 @@ body.cinema-poster-only .cinema-qr-code {
 @keyframes awardShine {
     0%,
     100% {
-        box-shadow: 0 0.25rem 0.9375rem rgba(255, 193, 7, 0.4);
+        opacity: 0;
     }
     50% {
-        box-shadow:
-            0 0.25rem 1.5625rem rgba(255, 193, 7, 0.7),
-            0 0 1.875rem rgba(255, 215, 0, 0.3);
+        opacity: 1;
     }
 }
 
@@ -2864,41 +2946,45 @@ body.cinema-poster-only .cinema-qr-code {
     left: 2rem;
 }
 
+/* The corners of the poster itself, for what lies on it */
+body {
+    --corner-side: calc((100vw - var(--cinema-card-width)) / 2 + 0.9rem);
+    --corner-end: calc((var(--poster-height, 100vh) - var(--cinema-card-height)) / 2 + 0.9rem);
+}
+
 /* The smart place: in a corner of the poster itself, which JS chooses, or beside the poster when the
    screen is wide */
-.cinema-qr-code.position-smart {
-    --qr-side: calc((100vw - var(--cinema-card-width)) / 2 + 0.9rem);
-    --qr-end: calc((var(--poster-height, 100vh) - var(--cinema-card-height)) / 2 + 0.9rem);
-}
 .cinema-qr-code.position-smart.position-topLeft,
 .cinema-qr-code.position-smart.position-topRight {
-    top: calc(var(--poster-top, 0px) + var(--qr-end));
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
 }
 .cinema-qr-code.position-smart.position-bottomLeft,
 .cinema-qr-code.position-smart.position-bottomRight {
-    bottom: calc(var(--poster-bottom, 0px) + var(--qr-end));
+    bottom: calc(var(--poster-bottom, 0px) + var(--corner-end));
 }
 .cinema-qr-code.position-smart.position-topLeft,
 .cinema-qr-code.position-smart.position-bottomLeft {
-    left: var(--qr-side);
+    left: var(--corner-side);
 }
 .cinema-qr-code.position-smart.position-topRight,
 .cinema-qr-code.position-smart.position-bottomRight {
-    right: var(--qr-side);
+    right: var(--corner-side);
 }
 @media (min-aspect-ratio: 5/4) {
     .cinema-qr-code.position-smart.position-smart {
         top: auto;
         right: auto;
         left: calc(50% + var(--cinema-card-width) / 2 + 1.75rem);
-        bottom: calc(var(--poster-bottom, 0px) + var(--qr-end) - 0.9rem);
+        bottom: calc(var(--poster-bottom, 0px) + var(--corner-end) - 0.9rem);
     }
 }
 
 /* The badge in the same corner makes room: the code with its edge (1.5rem), and 1rem in between */
 body.cinema-qr-at-topLeft .cinema-rating-badge,
 body.cinema-qr-at-topRight .cinema-awards-badge {
-    top: calc(var(--poster-top, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
+    top: calc(
+        var(--poster-top, 0px) + var(--corner-end) + 2.25rem + var(--cinema-qr-size, 6.25rem)
+    );
 }
 /* Next to it on a low screen */
 @media (max-height: 600px) and (orientation: landscape) {
@@ -3160,14 +3246,17 @@ body.cinema-qr-at-bottomRight .cinema-trailer-overlay {
 
 .cinema-header-text.text-effect-gradient-rainbow {
     background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3, #54a0ff, #5f27cd);
-    background-size: 200% 100%;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
     /* A text shadow would be painted on top of the gradient */
     text-shadow: none;
+    animation: rainbowTurn 12s linear infinite;
+}
+
+/* On the bar, as a browser has to draw a shadow and moving colors in one filter again and again */
+.cinema-header.text-effect-gradient-rainbow {
     filter: var(--text-shadow-filter, none);
-    animation: gradientShift 3s ease infinite;
 }
 
 .cinema-header-text.text-effect-gradient-gold {
@@ -3204,15 +3293,12 @@ body.cinema-qr-at-bottomRight .cinema-trailer-overlay {
     filter: var(--text-shadow-filter, none);
 }
 
-@keyframes gradientShift {
-    0% {
-        background-position: 0% 50%;
+@keyframes rainbowTurn {
+    from {
+        filter: hue-rotate(0deg);
     }
-    50% {
-        background-position: 100% 50%;
-    }
-    100% {
-        background-position: 0% 50%;
+    to {
+        filter: hue-rotate(360deg);
     }
 }
 
@@ -3325,16 +3411,29 @@ body.cinema-qr-at-bottomRight .cinema-trailer-overlay {
     background-clip: text;
     /* A text shadow would be painted on top of the gradient */
     text-shadow: none;
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
     filter: drop-shadow(0 0 10px rgba(255, 100, 0, 0.6));
 }
 
 @keyframes fireFlicker {
-    0% {
-        filter: drop-shadow(0 -2px 10px rgba(255, 100, 0, 0.6)) brightness(1);
-    }
+    0%,
     100% {
-        filter: drop-shadow(0 -4px 15px rgba(255, 50, 0, 0.8)) brightness(1.1);
+        opacity: 1;
+    }
+    13% {
+        opacity: 0.86;
+    }
+    27% {
+        opacity: 0.97;
+    }
+    41% {
+        opacity: 0.8;
+    }
+    58% {
+        opacity: 1;
+    }
+    72% {
+        opacity: 0.88;
     }
 }
 
@@ -3638,16 +3737,16 @@ body.cinema-qr-at-bottomRight .cinema-trailer-overlay {
     0% {
         opacity: 0;
         transform: scale(1.2);
-        filter: brightness(0.3) blur(5px);
+        filter: brightness(0.3);
     }
     50% {
         opacity: 0.7;
-        filter: brightness(0.8) blur(2px);
+        filter: brightness(0.8);
     }
     100% {
         opacity: 1;
         transform: scale(1);
-        filter: brightness(1) blur(0);
+        filter: brightness(1);
     }
 }
 
