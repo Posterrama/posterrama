@@ -101,7 +101,7 @@ On Debian, Ubuntu or Raspberry Pi OS (64-bit):
 ```bash
 sudo apt-get update
 sudo apt-get install -y git curl build-essential
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 git clone https://github.com/Posterrama/posterrama.git

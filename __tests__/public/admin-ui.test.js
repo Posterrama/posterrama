@@ -586,6 +586,20 @@ describe('notices', () => {
         expect((await notices.notices()).map(one => one.title)).not.toContain('Hall is offline');
     });
 
+    test('says in time that the next versions need a newer Node.js', async () => {
+        server({
+            '/api/admin/update-check': {
+                body: { nodeUpgrade: { version: '22.13.0', needed: 24, installer: true } },
+            },
+        });
+        // It asks about versions once per visit, so this is a visit of its own
+        let visit;
+        jest.isolateModules(() => (visit = require('../../public/admin-ui/notices.js')));
+        const [one] = await visit.notices();
+        expect(one).toMatchObject({ title: 'Node.js 24 is needed soon', open: 'system/updates' });
+        expect(one.text).toContain('runs on Node.js 22.13.0 here');
+    });
+
     test('a version that waits for a restart is told until it runs, or the notice is closed', async () => {
         const answer = restartNeeded =>
             server({
