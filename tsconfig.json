@@ -9,7 +9,7 @@
 
         // Module resolution
         "module": "commonjs",
-        "target": "ES2020",
+        "target": "ES2022",
         "moduleResolution": "node",
         "resolveJsonModule": true,
         "esModuleInterop": true,

@@ -163,7 +163,7 @@ class RommHttpClient {
         } catch (error) {
             const logger = require('./logger');
             logger.error('[RommHttpClient] Authentication failed:', error.message);
-            throw new Error(`RomM authentication failed: ${error.message}`);
+            throw new Error(`RomM authentication failed: ${error.message}`, { cause: error });
         }
     }
 

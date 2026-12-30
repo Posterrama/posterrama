@@ -176,7 +176,7 @@ describe('Source Error Metrics Routes (#97)', () => {
             });
 
             // Verify metrics are gone
-            response = await request(app).get('/api/metrics/source-errors/plex').expect(404);
+            await request(app).get('/api/metrics/source-errors/plex').expect(404);
         });
 
         test('should return 400 for invalid source', async () => {

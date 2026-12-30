@@ -178,7 +178,6 @@ class PlexSource {
             params: { serverName: this.server.name },
         });
         if (allLibraries.size === 0) throw new Error('The server lists no libraries');
-        let allItems = [];
         this.chosen ||= this.readChosen(chosenGroups(this.server), allLibraries);
 
         // Parallelize library queries for better performance
@@ -247,7 +246,7 @@ class PlexSource {
 
         // Wait for all library queries to complete
         const libraryResults = await Promise.all(libraryPromises);
-        allItems = libraryResults.flat();
+        const allItems = libraryResults.flat();
         rememberTitles(this.listed, allItems, type);
 
         if (this.isDebug) {

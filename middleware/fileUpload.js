@@ -221,8 +221,8 @@ function createStorage(config, only) {
 function openZip(file) {
     try {
         return new AdmZip(file);
-    } catch (_) {
-        throw new Error('This is not a zip file, or it is damaged');
+    } catch (cause) {
+        throw new Error('This is not a zip file, or it is damaged', { cause });
     }
 }
 
