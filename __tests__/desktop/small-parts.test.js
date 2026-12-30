@@ -149,7 +149,7 @@ describe('menu', () => {
     test('a Mac can copy, paste and close the window with the keyboard', () => {
         const all = macMenu({}).flatMap(({ role, submenu = [] }) => [role, ...submenu]);
         const roles = all.map(one => one?.role || one);
-        expect(roles).toEqual(expect.arrayContaining(['editMenu', 'close', 'quit']));
+        expect(roles).toEqual(expect.arrayContaining(['editMenu', 'windowMenu', 'close', 'quit']));
     });
 });
 

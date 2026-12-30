@@ -87,8 +87,6 @@ module.exports = {
         entitlementsInherit: 'assets/entitlements.mac.plist',
         notarize: notarised,
         extendInfo: {
-            // Only an icon in the menu bar
-            LSUIElement: true,
             NSLocalNetworkUsageDescription:
                 'Posterrama fetches your posters from the media server in your home, and shows them on your TVs.',
         },
