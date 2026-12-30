@@ -2021,7 +2021,7 @@ footer {
 /* The heading stays clear of the bar, also in the moment before the bar slides away */
 @media (min-width: 761px) and (max-height: 760px) {
     .finale .copy {
-        padding-top: 1.8rem;
+        padding-top: max(1.8rem, 36rem - 77vh);
     }
 }
 
