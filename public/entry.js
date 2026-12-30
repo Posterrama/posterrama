@@ -107,8 +107,8 @@
                 headers: { Accept: 'application/json' },
                 body: new URLSearchParams(fields),
             });
-        } catch (_) {
-            throw new Error('Posterrama does not answer. Check whether it is running.');
+        } catch (cause) {
+            throw new Error('Posterrama does not answer. Check whether it is running.', { cause });
         }
         var data = await response.json().catch(function () {
             return null;

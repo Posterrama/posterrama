@@ -11,7 +11,6 @@ jest.mock('../../utils/logger');
 
 describe('Performance Benchmarking Suite', () => {
     let app;
-    let server;
 
     // Performance thresholds (in milliseconds)
     const THRESHOLDS = {
@@ -30,12 +29,6 @@ describe('Performance Benchmarking Suite', () => {
         // Import app without starting server
         const serverModule = require('../../server');
         app = serverModule.app || serverModule;
-    });
-
-    afterAll(async () => {
-        if (server) {
-            await new Promise(resolve => server.close(resolve));
-        }
     });
 
     /**

@@ -17,7 +17,7 @@ describe('Install Script Integration Tests', () => {
         try {
             await fs.access(installScriptPath);
         } catch (err) {
-            throw new Error(`install.sh not found at ${installScriptPath}`);
+            throw new Error(`install.sh not found at ${installScriptPath}`, { cause: err });
         }
     });
 

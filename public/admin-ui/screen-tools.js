@@ -1027,8 +1027,8 @@ export const other = screens =>
             const text = form.elements.payload.value.trim();
             try {
                 if (text) payload = JSON.parse(text);
-            } catch (_) {
-                throw new Error('This is not valid JSON');
+            } catch (cause) {
+                throw new Error('This is not valid JSON', { cause });
             }
             await command(screens, form.elements.type.value.trim(), { payload, done: 'Sent' });
         },

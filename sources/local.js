@@ -459,7 +459,7 @@ class LocalDirectorySource {
             const motionRoot = path.join(base, this.directories.motion);
             if (!(await fs.pathExists(motionRoot))) continue;
 
-            let entries = [];
+            let entries;
             try {
                 entries = await fs.readdir(motionRoot, { withFileTypes: true });
             } catch (e) {
@@ -474,7 +474,7 @@ class LocalDirectorySource {
                 if (ent.name === this.directories.system) continue;
 
                 const packDir = path.join(motionRoot, ent.name);
-                let packEntries = [];
+                let packEntries;
                 try {
                     packEntries = await fs.readdir(packDir, { withFileTypes: true });
                 } catch (_) {
@@ -656,7 +656,7 @@ class LocalDirectorySource {
             const motionRoot = path.join(base, this.directories.motion);
             if (!(await fs.pathExists(motionRoot))) continue;
 
-            let entries = [];
+            let entries;
             try {
                 entries = await fs.readdir(motionRoot, { withFileTypes: true });
             } catch (e) {

@@ -395,8 +395,8 @@ export async function show(root, app, path) {
                 const next = isByPlace(keep.screens) ? 'no' : 'yes';
                 try {
                     localStorage.setItem(BY_PLACE, next);
-                } catch (_) {
-                    throw new Error('This browser does not remember choices');
+                } catch (cause) {
+                    throw new Error('This browser does not remember choices', { cause });
                 }
                 draw();
             },
