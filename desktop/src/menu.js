@@ -32,7 +32,8 @@ function buildMenu(now, act) {
               ]
             : []),
         line,
-        { label: 'Open the admin', enabled: running, click: act.openAdmin },
+        { label: 'Open Posterrama', enabled: now.state !== 'failed', click: act.openAdmin },
+        { label: 'Open in the browser', enabled: running, click: act.openInBrowser },
         { label: 'Address for a TV…', enabled: running, click: act.showAddress },
         {
             label: 'Show posters on this computer',
@@ -72,4 +73,43 @@ function buildMenu(now, act) {
     ];
 }
 
-module.exports = { buildMenu };
+/** The bar at the top of a Mac while the window is open. Without it, copying and pasting do nothing. */
+const macMenu = act => [
+    {
+        label: 'Posterrama',
+        submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+        ],
+    },
+    {
+        label: 'File',
+        submenu: [
+            { label: 'Open Posterrama', accelerator: 'Cmd+N', click: act.openAdmin },
+            { label: 'Open in the browser', click: act.openInBrowser },
+            { type: 'separator' },
+            { role: 'close' },
+        ],
+    },
+    { role: 'editMenu' },
+    {
+        label: 'View',
+        submenu: [
+            { role: 'reload' },
+            { type: 'separator' },
+            { role: 'resetZoom' },
+            { role: 'zoomIn' },
+            { role: 'zoomOut' },
+            { type: 'separator' },
+            { role: 'togglefullscreen' },
+        ],
+    },
+    { role: 'windowMenu' },
+];
+
+module.exports = { buildMenu, macMenu };

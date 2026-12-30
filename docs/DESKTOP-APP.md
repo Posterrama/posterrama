@@ -5,23 +5,26 @@ Posterrama as a normal program: no terminal, no Docker, nothing else to install.
 
 ## Start
 
-**Mac:** open the `.dmg`, drag Posterrama to Applications and open it. Its icon appears in the menu bar at
-the top of the screen.
+**Mac:** open the `.dmg`, drag Posterrama to Applications and open it.
 
-**Windows:** open the `.exe`. The icon appears next to the clock; it can be behind the small arrow. Windows
-asks whether Posterrama may use the network. Allow it for private networks, otherwise a TV cannot reach it.
+**Windows:** open the `.exe`. Windows asks whether Posterrama may use the network. Allow it for
+private networks, otherwise a TV cannot reach it.
 
-The first time, your browser opens a page where you choose a name and a password. Then you connect Plex,
-Jellyfin or another source.
+Posterrama opens in a window of its own. The first time you choose a name and a password there. Then you
+connect Plex, Jellyfin or another source.
+
+Close the window whenever you like: your screens go on. Posterrama stays behind its icon, in the menu bar at
+the top of a Mac or next to the clock of Windows, where it can be behind the small arrow.
 
 A Mac also asks whether Posterrama may find devices on your local network. Allow it: that is how it gets
 your posters.
 
 ## The menu
 
-Click the icon for:
+Click the icon on a Mac. On Windows a click opens Posterrama, and the right button gives the menu:
 
-- **Open the admin**: all settings of Posterrama.
+- **Open Posterrama**: the window with your screens and all settings.
+- **Open in the browser**: the same pages in your own browser.
 - **Address for a TV**: open this address in the browser of the TV, or scan the code with a phone or tablet.
 - **Show posters on this computer**: full screen, on every display you choose. Press Esc to stop. A display
   you have chosen shows posters again the next time Posterrama starts.
@@ -33,7 +36,7 @@ Click the icon for:
 - **Check for a newer version**.
 - **Quit Posterrama**: also stops the posters on your TVs.
 
-Opening the program again while it runs opens the admin.
+Opening the program again while it runs brings back the window.
 
 ## Take over from another Posterrama
 

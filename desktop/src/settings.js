@@ -3,8 +3,10 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULTS = {
-    /** The first page has been opened in the browser */
+    /** The admin has been opened for the first time */
     welcomed: false,
+    /** Where the window of the admin was: { x, y, width, height, full } */
+    window: null,
     keepAwake: true,
     /** Displays with posters: { id, label } */
     posters: [],

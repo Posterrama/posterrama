@@ -7,6 +7,7 @@ of its own. For users there is [docs/DESKTOP-APP.md](../docs/DESKTOP-APP.md).
 
 - `src/main.js`: the icon, the menu, the questions, and starting and ending everything.
 - `src/server-keeper.js`: starts the server, brings it back, and gives up after five failures in a row.
+- `src/admin-window.js`: the window with the admin; what it decides without a screen is in `src/window-rules.js`.
 - `src/posters.js`: the windows with posters.
 - `src/take-over.js`: takes over settings with `utils/configBackup.js` of the server, in a process of its own.
 - `src/updates.js`: newer versions of the program, with electron-updater.

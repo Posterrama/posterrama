@@ -39,12 +39,6 @@ function wantedPort(dataDir) {
     }
 }
 
-/** Whether there is an admin account */
-function isSetUp(dataDir) {
-    const env = read(path.join(dataDir, '.env'));
-    return !!envValue(env, 'ADMIN_USERNAME') && !!envValue(env, 'ADMIN_PASSWORD_HASH');
-}
-
 const isEmpty = dataDir =>
     !['.env', 'config.json'].some(name => fs.existsSync(path.join(dataDir, name)));
 
@@ -71,4 +65,4 @@ function writeFirstSettings(dataDir, serverDir, port) {
     return true;
 }
 
-module.exports = { envValue, isEmpty, isSetUp, wantedPort, writeFirstSettings };
+module.exports = { isEmpty, wantedPort, writeFirstSettings };

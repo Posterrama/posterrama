@@ -21,9 +21,10 @@ const {
     Tray,
 } = require('electron');
 const { homeAddresses } = require('./address');
+const { createAdmin } = require('./admin-window');
 const data = require('./data-folder');
 const { explain } = require('./explain');
-const { buildMenu } = require('./menu');
+const { buildMenu, macMenu } = require('./menu');
 const { findPort, portNews } = require('./ports');
 const { ServerKeeper } = require('./server-keeper');
 const { Settings } = require('./settings');
@@ -69,9 +70,9 @@ let quitting = false;
 let leaving = false; // The computer shuts down, so nothing may wait
 let awake = -1;
 let posters;
+let admin;
 let updates;
 let settings;
-let firstRun = true;
 let portTaken = 0; // The port that another program had at the last start
 
 const keeper = new ServerKeeper({
@@ -135,6 +136,7 @@ function drawMenu() {
                     tryAgain: () => void keeper.start(),
                     showLog: () => void openFile(logFile),
                     openAdmin,
+                    openInBrowser,
                     showAddress,
                     togglePosters: id => posters.toggle(id),
                     toggleAtLogin,
@@ -183,7 +185,13 @@ function stayAwake() {
     }
 }
 
+/** The window with all of Posterrama in it; while the server still starts it says so */
 function openAdmin() {
+    if (quiet) return note('window: admin');
+    admin?.show();
+}
+
+function openInBrowser() {
     if (keeper.state === 'running') void browse(`${keeper.address}/admin`);
 }
 
@@ -298,18 +306,10 @@ async function takeOver({ first = false } = {}) {
 const workerFile = name =>
     path.join(__dirname, name).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
-/** The first page in the browser, and a word about another port */
+/** What there is to say about another port */
 async function afterStart() {
     const port = keeper.port;
     const wanted = data.wantedPort(dataDir);
-    if (firstRun) {
-        firstRun = false;
-        const isNew = !settings.get('welcomed') || !data.isSetUp(dataDir);
-        if (isNew && !startedAtLogin()) {
-            openAdmin();
-            settings.set('welcomed', true);
-        }
-    }
     const before = settings.get('awayOn');
     const news = portNews({ port, wanted, taken: portTaken, wasAway: !!before });
     const away = port === wanted ? 0 : port;
@@ -331,7 +331,7 @@ async function explainFailure() {
         ...(action === 'folder' ? [['Open the folder', () => openFile(dataDir)]] : []),
         ['Try again', () => keeper.start()],
         ['Show the log', () => openFile(logFile)],
-        ['Close', () => {}],
+        ['Close', () => admin.close()],
     ];
     const choice = await ask({
         type: 'warning',
@@ -374,6 +374,17 @@ async function begin() {
         address: () => (keeper.state === 'running' && !quiet ? keeper.address : null),
         changed: drawMenu,
     });
+    admin = createAdmin({
+        settings,
+        address: () => (keeper.state === 'running' ? keeper.address : null),
+        browse,
+        ask,
+        icon: isMac ? undefined : asset('icon.png'),
+    });
+    if (isMac)
+        Menu.setApplicationMenu(
+            Menu.buildFromTemplate(/** @type {any} */ (macMenu({ openAdmin, openInBrowser })))
+        );
     const { posterrama = {} } = require('../package.json');
     updates = createUpdates({
         updater: require('electron-updater').autoUpdater,
@@ -382,6 +393,7 @@ async function begin() {
         ask,
         openPage: browse,
         beforeInstall: async () => {
+            if (!(await admin.close())) throw new Error('Something is not saved yet.');
             quitting = true;
             posters.closeAll();
             await keeper.stop();
@@ -395,8 +407,8 @@ async function begin() {
 
     const icon = nativeImage.createFromPath(asset(isMac ? 'trayTemplate.png' : 'tray.png'));
     tray = new Tray(icon);
-    // On Windows a normal click does nothing by itself
-    if (!isMac) tray.on('click', () => tray.popUpContextMenu());
+    // On Windows a normal click opens the program, and the right button the menu
+    if (!isMac) tray.on('click', openAdmin);
     drawMenu();
 
     keeper.on('state', state => {
@@ -404,6 +416,7 @@ async function begin() {
         drawMenu();
         if (state !== 'running') return;
         posters.serverRuns();
+        admin.serverRuns();
         void afterStart();
     });
     keeper.on('failed', () => void explainFailure());
@@ -411,7 +424,7 @@ async function begin() {
     if (!settings.get('welcomed') && data.isEmpty(dataDir)) {
         const choice = await ask({
             message: 'Welcome to Posterrama',
-            detail: 'It lives in the menu bar or the tray, and opens in your browser.\n\nHave you used Posterrama on another computer? Then you can take over its settings and screens.'.replace(
+            detail: 'Close the window and your screens go on: Posterrama stays in the menu bar or the tray.\n\nHave you used Posterrama on another computer? Then you can take over its settings and screens.'.replace(
                 'the menu bar or the tray',
                 isMac ? 'the menu bar' : 'the tray next to the clock'
             ),
@@ -420,6 +433,9 @@ async function begin() {
         });
         if (choice === 1) await takeOver({ first: true });
     }
+    settings.set('welcomed', true);
+    // Who opens a program wants to see it. Together with the computer it starts out of sight.
+    if (!startedAtLogin()) openAdmin();
     await keeper.start();
     if (app.isPackaged) updates.everyDay();
 }
@@ -428,7 +444,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
     if (isMac) app.dock?.hide();
-    // Somebody opens it again: there is no window to show, so show the admin
+    // Somebody opens it again, or clicks on it in the Dock
     app.on('second-instance', openAdmin);
     app.on('activate', openAdmin);
     // The icon stays when the last window is closed
@@ -438,8 +454,14 @@ if (!app.requestSingleInstanceLock()) {
         if (quitting || leaving) return;
         event.preventDefault();
         quitting = true;
-        posters?.closeAll();
-        void keeper.stop().finally(() => app.quit());
+        void (async () => {
+            // Something in the window can still have to be saved
+            if (admin && !(await admin.close())) return void (quitting = false);
+            posters?.closeAll();
+            await keeper.stop();
+        })()
+            .catch(() => {})
+            .finally(() => quitting && app.quit());
     });
     void app.whenReady().then(() => {
         powerMonitor.on('shutdown', () => (leaving = true));

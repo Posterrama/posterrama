@@ -7,9 +7,10 @@ const path = require('path');
 const { homeAddresses } = require('../../desktop/src/address');
 const data = require('../../desktop/src/data-folder');
 const { explain } = require('../../desktop/src/explain');
-const { buildMenu } = require('../../desktop/src/menu');
+const { buildMenu, macMenu } = require('../../desktop/src/menu');
 const { findPort, isFree, portNews } = require('../../desktop/src/ports');
 const { Settings } = require('../../desktop/src/settings');
+const { visibleBounds, whereTo } = require('../../desktop/src/window-rules');
 
 const root = path.resolve(__dirname, '../..');
 let dir;
@@ -62,14 +63,6 @@ describe('files of the server', () => {
         write('.env', 'SERVER_PORT=nonsense\n');
         write('config.json', 'damaged');
         expect(data.wantedPort(dir)).toBe(4000);
-    });
-
-    test('knows whether there is an admin account', () => {
-        expect(data.isSetUp(dir)).toBe(false);
-        write('.env', 'ADMIN_USERNAME=\nADMIN_PASSWORD_HASH=\n');
-        expect(data.isSetUp(dir)).toBe(false);
-        write('.env', "ADMIN_USERNAME=somebody\nADMIN_PASSWORD_HASH='made-up'\n");
-        expect(data.isSetUp(dir)).toBe(true);
     });
 
     test('a first start on another port keeps that port, and never replaces settings', () => {
@@ -130,7 +123,8 @@ describe('menu', () => {
         const act = { togglePosters: jest.fn() };
         const menu = buildMenu(now, act);
         expect(menu[0].label).toBe('Posterrama runs on port 4000');
-        expect(find(menu, 'Open the admin').enabled).toBe(true);
+        expect(find(menu, 'Open Posterrama').enabled).toBe(true);
+        expect(find(menu, 'Open in the browser').enabled).toBe(true);
         const [projector] = find(menu, 'Show posters on this computer').submenu;
         expect(projector).toMatchObject({ label: 'Projector', checked: true });
         projector.click();
@@ -142,7 +136,47 @@ describe('menu', () => {
         expect(menu[0].label).toBe('Posterrama does not start');
         expect(find(menu, 'Try again')).toBeDefined();
         expect(find(menu, 'Show the log')).toBeDefined();
-        expect(find(menu, 'Open the admin').enabled).toBe(false);
+        expect(find(menu, 'Open Posterrama').enabled).toBe(false);
+        expect(find(menu, 'Open in the browser').enabled).toBe(false);
+    });
+
+    test('while the server starts the window can already be opened', () => {
+        const menu = buildMenu({ ...now, state: 'starting' }, {});
+        expect(find(menu, 'Open Posterrama').enabled).toBe(true);
+        expect(find(menu, 'Open in the browser').enabled).toBe(false);
+    });
+
+    test('a Mac can copy, paste and close the window with the keyboard', () => {
+        const all = macMenu({}).flatMap(({ role, submenu = [] }) => [role, ...submenu]);
+        const roles = all.map(one => one?.role || one);
+        expect(roles).toEqual(expect.arrayContaining(['editMenu', 'close', 'quit']));
+    });
+});
+
+describe('the window of the admin', () => {
+    const base = 'http://localhost:4000';
+
+    test('keeps its own pages, and gives the rest to the browser', () => {
+        expect(whereTo(`${base}/cinema`, base)).toBe('here');
+        expect(whereTo('https://github.com/Posterrama/posterrama', base)).toBe('browser');
+        expect(whereTo('mailto:somebody@example.com', base)).toBe('browser');
+        // Looks like it, and is not
+        expect(whereTo('http://localhost.example.com:4000/', base)).toBe('browser');
+        for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'about:blank', 'nonsense'])
+            expect(whereTo(url, base)).toBe('nowhere');
+        expect(whereTo(`${base}/admin`, null)).toBe('browser');
+    });
+
+    test('comes back where it was, unless that display is gone', () => {
+        const laptop = { x: 0, y: 25, width: 1440, height: 875 };
+        const right = { x: 1440, y: 0, width: 1920, height: 1080 };
+        const saved = { x: 1600, y: 100, width: 1200, height: 800, full: false };
+        const { full, ...bounds } = saved;
+        expect(full).toBe(false);
+        expect(visibleBounds(saved, [laptop, right])).toEqual(bounds);
+        expect(visibleBounds(saved, [laptop])).toEqual({ width: 1200, height: 800 });
+        expect(visibleBounds(null, [laptop])).toEqual({});
+        expect(visibleBounds(/** @type {any} */ ({ x: 'a' }), [laptop])).toEqual({});
     });
 });
 
