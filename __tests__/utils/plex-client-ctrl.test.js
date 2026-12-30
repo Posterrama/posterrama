@@ -301,7 +301,7 @@ describe('PlexClientAdapter - Legacy Query Interface', () => {
 
             await adapter.query('/unmapped/path');
             // Just ensure query completes without error
-            expect(mockPlexServer.query).toHaveBeenCalledWith('/unmapped/path');
+            expect(mockPlexServer.query).toHaveBeenCalledWith({ path: '/unmapped/path' });
         });
     });
 
