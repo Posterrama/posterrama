@@ -194,7 +194,7 @@ function stayAwake() {
 /** The window with all of Posterrama in it; while the server still starts it says so */
 function openAdmin() {
     if (quiet) return note('window: admin');
-    admin?.show();
+    void admin?.show();
 }
 
 function openInBrowser() {
@@ -388,7 +388,21 @@ async function begin() {
     });
     if (isMac)
         Menu.setApplicationMenu(
-            Menu.buildFromTemplate(/** @type {any} */ (macMenu({ openAdmin, openInBrowser })))
+            Menu.buildFromTemplate(
+                /** @type {any} */ (
+                    macMenu({
+                        openAdmin,
+                        openInBrowser,
+                        showAddress,
+                        update: () => void updates.check(),
+                        openWebsite: () => void browse('https://posterrama.app'),
+                        report: () =>
+                            void browse(
+                                'https://github.com/Posterrama/posterrama/issues/new/choose'
+                            ),
+                    })
+                )
+            )
         );
     const { posterrama = {} } = require('../package.json');
     updates = createUpdates({
@@ -441,6 +455,7 @@ async function begin() {
     settings.set('welcomed', true);
     // Who opens a program wants to see it. Together with the computer it starts out of sight.
     if (!startedAtLogin()) openAdmin();
+    else if (isMac) app.dock?.hide();
     await keeper.start();
     if (app.isPackaged) updates.everyDay();
 }
@@ -448,7 +463,6 @@ async function begin() {
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
-    if (isMac) app.dock?.hide();
     // Somebody opens it again, or clicks on it in the Dock
     app.on('second-instance', openAdmin);
     app.on('activate', openAdmin);
