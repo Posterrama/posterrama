@@ -169,6 +169,7 @@ module.exports = [
             '*.html',
             'public/assets/',
             'public/vendor/',
+            'website/poster/ort/',
             'dist/',
             'desktop/dist/',
             'build/',

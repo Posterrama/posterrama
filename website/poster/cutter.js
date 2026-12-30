@@ -203,15 +203,25 @@ function clean(pixels, mask, w, h) {
     for (let i = 0; i < mask.length; i++) pixels[i * 4 + 3] = Math.round(mask[i] * 255);
 }
 
-async function cut({ little, w, h, large, width, height }, tell) {
-    const session = await open(tell);
+/** How much of every pixel is somebody, 0 to 1 */
+async function look(session, { w, h, pixels }) {
     const input = new Float32Array(3 * w * h);
     for (let i = 0; i < w * h; i++)
-        for (let c = 0; c < 3; c++) input[c * w * h + i] = little[i * 4 + c] / 127.5 - 1;
+        for (let c = 0; c < 3; c++) input[c * w * h + i] = pixels[i * 4 + c] / 127.5 - 1;
     const answer = await session.run({
         [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, h, w]),
     });
-    const mask = Float32Array.from(answer[session.outputNames[0]].data);
+    return Float32Array.from(answer[session.outputNames[0]].data);
+}
+
+async function cut({ looks, large, width, height }, tell) {
+    const session = await open(tell);
+    const [{ w, h }] = looks;
+    const mask = await look(session, looks[0]);
+    for (const one of looks.slice(1)) {
+        const other = larger(await look(session, one), one.w, one.h, w, h);
+        for (let i = 0; i < mask.length; i++) mask[i] = Math.max(mask[i], other[i]);
+    }
     if (tidy(mask, w, h) < 0.015) return { found: false };
     clean(large, sharpen(larger(mask, w, h, width, height), large, width, height), width, height);
     return { found: true, pixels: large };
