@@ -117,6 +117,22 @@ test('on a phone Save is above the menu at the bottom', async () => {
     await page.setViewport(DESKTOP);
 });
 
+test('on a phone on its side all of the menu is in view', async () => {
+    await go(page, 'screens', '.screen');
+    await page.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true });
+    const cut = await page.$$eval('#nav a, #nav button', all =>
+        all
+            .filter(one => one.checkVisibility())
+            .filter(one => {
+                const { top, bottom } = one.getBoundingClientRect();
+                return top < 0 || bottom > window.innerHeight;
+            })
+            .map(one => one.textContent)
+    );
+    assert.deepEqual(cut, []);
+    await page.setViewport(DESKTOP);
+});
+
 test('all of a menu is in view when the window has room for it', async () => {
     const cut = () =>
         page.evaluate(() => {
