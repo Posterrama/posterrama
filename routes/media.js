@@ -27,7 +27,7 @@ const {
     fetchImage,
 } = require('./helpers/image-origin');
 
-const { publicItems } = require('./helpers/public-item');
+const { publicItems, screenItems, pickSome } = require('./helpers/public-item');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
 
@@ -275,7 +275,8 @@ module.exports = function createMediaRouter({
         res.json = body => {
             if (Array.isArray(body)) {
                 const items = body.map(hidePaths);
-                return json(isYes(req.query.full) ? items : publicItems(items));
+                if (isYes(req.query.full)) return json(items);
+                return json(req.query.sample ? screenItems(items) : publicItems(items));
             }
             if (body?.result) return json({ ...body, result: hidePaths(body.result) });
             return json(hidePaths(body));
@@ -1412,6 +1413,15 @@ module.exports = function createMediaRouter({
      *           use: no subtitles, reviews, chapters, crew details or extra artwork, and at most
      *           20 cast members with name, role and thumbUrl.
      *       - in: query
+     *         name: sample
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 2000
+     *         description: >
+     *           For a screen: at most this many titles, chosen at random, each with only what a
+     *           screen shows. Without it the whole playlist comes.
+     *       - in: query
      *         name: mode
      *         schema:
      *           type: string
@@ -1926,6 +1936,8 @@ module.exports = function createMediaRouter({
                     const wantsComing = req.query.titles === 'coming';
                     filtered = filtered.filter(item => !!item.comingSoon === wantsComing);
                 }
+
+                if (req.query?.sample) filtered = pickSome(filtered, Number(req.query.sample));
 
                 // Enrich items with extras if requested
                 if (req.query?.includeExtras === true) {

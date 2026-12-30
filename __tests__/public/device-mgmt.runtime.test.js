@@ -205,6 +205,25 @@ describe('starting', () => {
             expect(bodies('/api/devices/heartbeat').length).toBeGreaterThan(0);
         });
 
+        test('is connected with the card when somebody asks for that', async () => {
+            await load(
+                answers({
+                    ...bypass,
+                    '/api/devices/pair': () => ({ deviceId: 'd9', secret: 's9' }),
+                })
+            );
+            expect(card()).toBeNull();
+            const done = win.PosterramaDevice.showSetup();
+            expect(card()).not.toBeNull();
+            win.document.getElementById('pr-pair-code').value = '123 456';
+            win.document.getElementById('pr-do-pair').click();
+            await jest.advanceTimersByTimeAsync(1000);
+            await done;
+            expect(card()).toBeNull();
+            expect(win.localStorage.getItem('posterrama.device.id')).toBe('d9');
+            expect(win.localStorage.getItem('posterrama.device.chosen')).toBe('yes');
+        });
+
         test('one that was in the list before its address was exempted is left alone', async () => {
             win = createWindow();
             win.localStorage.setItem('posterrama.device.id', 'd1');

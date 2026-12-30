@@ -151,12 +151,12 @@ function followGamesOnly() {
  */
 async function fetchMediaItems() {
     try {
-        const count = 12; // fetch multiple items so screensaver can rotate
+        const count = 300; // Enough for hours; every refresh brings others
         const type = (window.appConfig && window.appConfig.type) || 'movies';
 
         // Build absolute URL for better Safari/iOS compatibility
         const baseUrl = window.location.origin;
-        let url = `${baseUrl}/get-media?count=${count}&type=${encodeURIComponent(type)}`;
+        let url = `${baseUrl}/get-media?count=${count}&sample=${count}&type=${encodeURIComponent(type)}`;
 
         // Avoid any server-side cache during boot to prevent stale media on first paint.
         url += `&nocache=1&cb=${Date.now()}`;

@@ -53,6 +53,38 @@ const LEFT_OUT = new Set([
     'writersDetailed',
 ]);
 
+// What only the admin and the film cards use. A screen that shows posters does without.
+const LEFT_OUT_ON_SCREENS = new Set([
+    'absoluteIndex',
+    'audienceRatingImage',
+    'collections',
+    'countries',
+    'directorsDetailed',
+    'extras',
+    'grandparentThumb',
+    'grandparentTitle',
+    'guids',
+    'index',
+    'lastViewedAt',
+    'leafCount',
+    'library',
+    'parentIndex',
+    'parentTitle',
+    'ratingCount',
+    'ratingImage',
+    'slug',
+    'theme',
+    'themeUrl',
+    'titleSort',
+    'updatedAt',
+    'usage',
+    'userRating',
+    'viewCount',
+    'viewOffset',
+    'viewedLeafCount',
+]);
+const CAST_ON_SCREENS = 5;
+
 // The pages show the first few of the cast. The film cards also bring films together by actor, so
 // whoever plays in more than one of the titles is always told as well.
 const CAST_SHOWN = 20;
@@ -106,4 +138,43 @@ function publicItems(items) {
     return items.map(item => publicItem(item, known));
 }
 
-module.exports = { publicItems };
+/**
+ * A screen shows one title after another, and a TV has little memory and a slow processor. So it
+ * gets a part of the library, with of each title only what it shows.
+ * @param {any[]} items @returns {any[]}
+ */
+function screenItems(items) {
+    return items.map(item => {
+        if (!item || typeof item !== 'object') return item;
+        const result = {};
+        for (const [field, value] of Object.entries(item)) {
+            if (value === null || LEFT_OUT.has(field) || LEFT_OUT_ON_SCREENS.has(field)) continue;
+            result[field] = value;
+        }
+        // Of these a screen reads the first
+        for (const field of ['audioTracks', 'videoStreams'])
+            if (Array.isArray(result[field])) result[field] = result[field].slice(0, 1);
+        if (Array.isArray(result.cast))
+            result.cast = result.cast
+                .slice(0, CAST_ON_SCREENS)
+                .map(person => (nameOf(person) ? { name: nameOf(person) } : person));
+        return result;
+    });
+}
+
+/**
+ * A number of titles, each with the same chance
+ * @template T
+ * @param {T[]} items @param {number} count @param {() => number} [random] @returns {T[]}
+ */
+function pickSome(items, count, random = Math.random) {
+    if (items.length <= count) return items;
+    const all = items.slice();
+    for (let i = 0; i < count; i++) {
+        const j = i + Math.floor(random() * (all.length - i));
+        [all[i], all[j]] = [all[j], all[i]];
+    }
+    return all.slice(0, count);
+}
+
+module.exports = { publicItems, screenItems, pickSome };

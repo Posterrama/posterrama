@@ -271,18 +271,32 @@
                 content.every(el => el.scrollWidth <= el.clientWidth + 1)
             );
         };
+        // Every try makes the browser lay out the page, which a TV needs milliseconds for: look for
+        // the largest size that fits by halving, not one by one
         const shrink = smallest => {
-            for (let unit = target; unit >= target * smallest; unit *= 0.94) {
-                footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
-                if (fits()) return true;
+            const sizes = [];
+            for (let unit = target; unit >= target * smallest; unit *= 0.94) sizes.push(unit);
+            const use = index =>
+                footerEl.style.setProperty('--footer-unit', `${sizes[index].toFixed(2)}px`);
+            const isFine = index => {
+                use(index);
+                return fits();
+            };
+            let fine = sizes.length - 1;
+            if (!isFine(fine)) return false;
+            if (isFine(0)) return true;
+            for (let tooLarge = 0; fine - tooLarge > 1;) {
+                const half = (fine + tooLarge) >> 1;
+                if (isFine(half)) fine = half;
+                else tooLarge = half;
             }
-            return false;
+            use(fine);
+            return true;
         };
         const growTo = growth => {
             if (growth === footerGrowth) return;
             footerGrowth = growth;
             updatePosterLayout();
-            fitHeader();
         };
         const plot = footerEl.querySelector('.cinema-movie-plot');
         const clampPlot = lines => {
@@ -290,19 +304,26 @@
             if (plot) plot.classList.toggle('clamped', lines > 0);
         };
 
-        clampPlot(0);
-        growTo(1);
-        if (shrink(0.3)) return;
-        // Too much text for the bar. The poster gives some room, so that the text stays readable;
-        // after that the plot gets shorter.
-        for (const lines of plot ? [0, 2, 1] : [0]) {
-            clampPlot(lines);
-            for (const growth of [1.25, 1.5, 1.75, 2]) {
-                growTo(growth);
-                if (shrink(0.5)) return;
+        const makeFit = () => {
+            clampPlot(0);
+            growTo(1);
+            if (shrink(0.3)) return;
+            // Too much text for the bar. The poster gives some room, so that the text stays
+            // readable; after that the plot gets shorter.
+            for (const lines of plot ? [0, 2, 1] : [0]) {
+                clampPlot(lines);
+                growTo(2);
+                if (!shrink(0.5)) continue;
+                for (const growth of [1.25, 1.5, 1.75, 2]) {
+                    growTo(growth);
+                    if (shrink(0.5)) return;
+                }
             }
-        }
-        shrink(0.2);
+            shrink(0.2);
+        };
+        const before = footerGrowth;
+        makeFit();
+        if (footerGrowth !== before) fitHeader(); // Its bar has another height
     }
 
     // Material icons are only shown once their font works
@@ -2546,8 +2567,131 @@
         });
     }
 
+    // ===== The blurred background =====
+    const softPictures = new Map(); // The last few, also the one of the poster that comes next
+
+    const pictureFilter = blur => {
+        const { overlay } = cinemaConfig.poster || {};
+        if (overlay === 'monochrome') return `grayscale(1) ${blur} brightness(0.4)`;
+        if (overlay === 'vintage') return `grayscale(1) ${blur} contrast(1.1) brightness(0.35)`;
+        return `${blur} brightness(0.4)`;
+    };
+
+    /**
+     * The poster as a blurred background, small, because a blur has no detail. Resolves to '' when
+     * the browser cannot do that; then the stylesheet blurs the poster itself.
+     */
+    function softPicture(posterUrl) {
+        const key = [
+            posterUrl,
+            window.innerWidth,
+            window.innerHeight,
+            pictureFilter(softness()),
+        ].join();
+        const picture = softPictures.get(key) || makeSoftPicture(posterUrl);
+        softPictures.delete(key);
+        softPictures.set(key, picture);
+        const [oldest] = softPictures;
+        if (softPictures.size > 4) {
+            softPictures.delete(oldest[0]);
+            oldest[1].then(url => url && URL.revokeObjectURL(url));
+        }
+        return picture;
+    }
+    const softness = () => cinemaConfig.background.blurAmount ?? 20;
+
+    async function makeSoftPicture(posterUrl) {
+        const blurAmount = softness();
+        const { innerWidth: w, innerHeight: h } = window;
+        if (!(blurAmount > 0) || !(w > 0) || !(h > 0)) return '';
+        try {
+            // At least three pixels of blur, or it shows that the picture is small
+            const width = Math.round(Math.min(960, Math.max(160, (3 * w * 1.1) / blurAmount)));
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = Math.max(1, Math.round((width * h) / w));
+            const ctx = canvas.getContext('2d');
+            if (!('filter' in ctx)) return '';
+            const img = new Image();
+            img.src = posterUrl;
+            await img.decode();
+            // As background-size: cover
+            const scale = Math.max(
+                canvas.width / img.naturalWidth,
+                canvas.height / img.naturalHeight
+            );
+            const size = [img.naturalWidth * scale, img.naturalHeight * scale];
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.filter = pictureFilter(`blur(${(blurAmount * width) / (w * 1.1)}px)`);
+            ctx.drawImage(
+                img,
+                (canvas.width - size[0]) / 2,
+                (canvas.height - size[1]) / 2,
+                ...size
+            );
+            const blob = await new Promise(resolve => canvas.toBlob(resolve));
+            return blob ? URL.createObjectURL(blob) : '';
+        } catch (_) {
+            return '';
+        }
+    }
+
+    /** Keeps a copy of what is on the screen on top of what comes, and lets it fade away */
+    function leaveBehind() {
+        document.querySelectorAll('.cinema-leaving').forEach(old => old.remove());
+        if (prefersReducedMotion()) return;
+        const fade = (copy, parent, before) => {
+            copy.removeAttribute('id');
+            copy.classList.add('cinema-leaving');
+            copy.addEventListener('animationend', () => copy.remove());
+            parent.insertBefore(copy, before);
+        };
+        const { body } = document;
+        if (body.classList.contains('cinema-bg-soft')) {
+            const copy = document.createElement('div');
+            copy.className = 'cinema-bg-before';
+            copy.style.backgroundImage = body.style.getPropertyValue('--cinema-soft-url');
+            fade(copy, body, body.firstChild);
+        }
+        const poster = document.getElementById('poster');
+        if (poster?.style.backgroundImage && poster.style.backgroundImage !== 'none') {
+            const look = getComputedStyle(poster);
+            const copy = document.createElement('div');
+            const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = poster;
+            copy.style.cssText = `position:absolute;z-index:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+            for (const name of [
+                'backgroundImage',
+                'backgroundSize',
+                'backgroundPosition',
+                'backgroundRepeat',
+                'backgroundColor',
+                'border',
+                'borderRadius',
+                'boxShadow',
+                'filter',
+            ])
+                copy.style[name] = look[name];
+            fade(copy, poster.parentElement, poster);
+        }
+        if (ambilightEl) {
+            const copy = ambilightEl.cloneNode();
+            const color = document.documentElement.style.getPropertyValue('--ambilight-color');
+            copy.style.setProperty('--ambilight-color', color);
+            fade(copy, body, ambilightEl);
+            ambilightEl.animate?.([{ opacity: 0 }, {}], { duration: 900, easing: 'ease-out' });
+        }
+    }
+
     // ===== Extract Dominant Color from Image =====
+    const posterColors = new Map(); // The last few, also the one of the poster that comes next
     function extractDominantColor(imageUrl) {
+        const color = posterColors.get(imageUrl) || readDominantColor(imageUrl);
+        posterColors.delete(imageUrl);
+        posterColors.set(imageUrl, color);
+        if (posterColors.size > 4) posterColors.delete(posterColors.keys().next().value);
+        return color;
+    }
+    function readDominantColor(imageUrl) {
         return new Promise(resolve => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
@@ -2749,7 +2893,14 @@
                 '';
             if (!posterUrl) forgetPosterColors();
             else {
-                root.style.setProperty('--cinema-poster-url', cssUrl(posterForScreen(posterUrl)));
+                const screenUrl = posterForScreen(posterUrl);
+                root.style.setProperty('--cinema-poster-url', cssUrl(screenUrl));
+                if (bg.mode === 'blurred') {
+                    const soft = await softPicture(screenUrl);
+                    if (token !== backgroundToken) return;
+                    document.body.style.setProperty('--cinema-soft-url', soft && cssUrl(soft));
+                    document.body.classList.toggle('cinema-bg-soft', !!soft);
+                }
 
                 // Extract dominant color if not provided
                 // Also extract if ton-sur-ton is enabled (for frame color)
@@ -2819,6 +2970,7 @@
 
     /** Without a poster the background has nothing of the title before it */
     function forgetPosterColors() {
+        document.body.classList.remove('cinema-bg-soft');
         [
             '--cinema-poster-url',
             '--cinema-ambient-color',
@@ -3346,6 +3498,28 @@
         return window.PosterramaCore ? window.PosterramaCore.sizedImage(url, width) : url;
     }
 
+    /** What the background needs of a poster, which has to be loaded already */
+    function prepareLook(media) {
+        const url = posterForScreen(media.posterUrl);
+        return Promise.all([
+            media.dominantColor || extractDominantColor(url),
+            cinemaConfig.background.mode === 'blurred' && softPicture(url),
+        ]);
+    }
+
+    // The next poster is ready before its turn, so that it also comes at once with the remote
+    let nextTimer = null;
+    function prepareNext() {
+        clearTimeout(nextTimer);
+        nextTimer = setTimeout(async () => {
+            const next = mediaQueue[(currentMediaIndex + 1) % mediaQueue.length];
+            if (!next?.posterUrl || nowPlayingActive || isPinned || pinnedByConfig) return;
+            if (window.__posterramaPoweredOff || document.visibilityState !== 'visible') return;
+            const loaded = await window.PosterramaCore?.loadImage(posterForScreen(next.posterUrl));
+            if (loaded && !isUpdateInProgress) prepareLook(next);
+        }, 3000);
+    }
+
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
     /** A picture of the owner between the titles; what is behind it stays as it was */
@@ -3428,6 +3602,12 @@
             // Skip a poster that cannot be loaded, unless it has to be this one
             if (!loadedPoster && mediaQueue.includes(media) && !nowPlayingActive && !isPinned)
                 return false;
+            // Everything is made while nothing moves, so that the change itself runs smoothly
+            if (loadedPoster) {
+                await prepareLook(media);
+                if (pendingUpdate) return true;
+                leaveBehind();
+            }
         }
 
         log('Updating cinema display', media);
@@ -3532,6 +3712,7 @@
         const posterEl = document.getElementById('poster');
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
+        let startTransition = null;
         showTitleCard(media?.posterUrl || motionUrl ? null : media);
         if (posterEl && media && media.posterUrl) {
             const url = posterForScreen(media.posterUrl);
@@ -3539,13 +3720,14 @@
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
             const animClass = `cinema-anim-${selectedTransition}`;
+            startTransition = () => document.body.classList.add(animClass);
             document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
 
             // Remove all animation classes first
             ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
             // Force reflow to restart animation
             void posterEl.offsetWidth;
-            document.body.classList.add(animClass);
+            if (!loadedPoster) startTransition();
 
             debug(`Cinema Update #${updateId} TRANSITION`, {
                 title: media.title,
@@ -3564,7 +3746,7 @@
             const thumbUrl = media.posterUrl.includes('?')
                 ? `${media.posterUrl}&quality=30&width=400`
                 : `${media.posterUrl}?quality=30&width=400`;
-            posterSampleUrl = thumbUrl;
+            posterSampleUrl = loadedPoster ? url : thumbUrl;
 
             debug(`Cinema Update #${updateId} THUMBNAIL loading`, {
                 url: thumbUrl,
@@ -3643,6 +3825,10 @@
         createRatingBadge(cinemaMedia);
         createAwardsBadge(cinemaMedia);
         createTrailerOverlay(cinemaMedia);
+
+        // Only now, with all of the work done: the browser draws the first frame after this
+        if (loadedPoster) startTransition?.();
+        prepareNext();
 
         // Trigger immediate heartbeat to reflect new media
         triggerLiveBeat();
@@ -4531,7 +4717,8 @@
             queueHasGames = isGamesOnly;
 
             // Build URL with appropriate parameter
-            let url = `/get-media?count=50&type=${encodeURIComponent(type)}&mode=cinema`;
+            // Enough for hours; every refresh brings others
+            let url = `/get-media?count=300&sample=300&type=${encodeURIComponent(type)}&mode=cinema`;
             if (isGamesOnly) {
                 url += '&gamesOnly=true';
             } else {

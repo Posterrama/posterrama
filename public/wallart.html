@@ -386,6 +386,9 @@
                         const layoutVariant = window.appConfig?.wallartMode?.layoutVariant;
                         if (layoutVariant === 'filmCards') {
                             url += '&filmCards=1';
+                        } else if (!musicMode) {
+                            // Every refresh of the list brings others
+                            url += '&sample=600';
                         }
                     }
                     

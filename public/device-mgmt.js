@@ -70,6 +70,7 @@
         // Connected with a code from an address that needs no registration
         chosen: 'posterrama.device.chosen',
     };
+    let onBypassList = false; // Addresses that need no registration, see init()
 
     const state = {
         enabled: false,
@@ -262,6 +263,7 @@
             try {
                 if (id) store.setItem(STORAGE_KEYS.id, id);
                 if (secret) store.setItem(STORAGE_KEYS.secret, secret);
+                if (onBypassList) store.setItem(STORAGE_KEYS.chosen, 'yes');
                 liveDbg('  ✅ localStorage save success');
             } catch (e) {
                 console.error('  ❌ localStorage save failed:', e);
@@ -2619,10 +2621,17 @@
                 return false;
             }
         };
-        if (bypass && !isChosen()) {
+        onBypassList = bypass === true;
+        if (onBypassList && !isChosen()) {
             console.info('[DeviceMgmt] Bypass active (probe) – skipping initialization.');
             state.enabled = false;
-            window.PosterramaDevice = { init: () => {}, getState: () => null, bypass: true };
+            // Somebody can still ask for the card, such as in the menu of the app for the TV
+            window.PosterramaDevice = {
+                init: () => {},
+                getState: () => null,
+                bypass: true,
+                showSetup: () => showWelcomeOverlay(),
+            };
             return;
         }
 
@@ -2654,11 +2663,6 @@
                         const data = await res.json();
                         // Save new identity and reload
                         await saveIdentity(data.deviceId, data.secret);
-                        try {
-                            if (bypass) getStorage()?.setItem(STORAGE_KEYS.chosen, 'yes');
-                        } catch (_) {
-                            // no storage: then the identity is not kept either
-                        }
                         state.deviceId = data.deviceId;
                         state.deviceSecret = data.secret;
                         // Clean the URL to avoid repeating
