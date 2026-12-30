@@ -6,6 +6,8 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement;
+// The text of the page only waits for its turn when this runs, see .scripted in style.css
+root.classList.add('scripted');
 
 const glow = color => root.style.setProperty('--glow', color);
 const clock = () =>
@@ -104,11 +106,14 @@ if (room) {
 // competes with the scrolling of the browser itself, and then the text shakes.
 function copyVisibility(y) {
     const vh = window.innerHeight;
+    // A link stops below the bar: in a low window that is more than a tenth of it
+    const ahead = Math.max(vh * 0.1, 96);
     spans.forEach(({ copy, from, to }, i) => {
-        const entered = i === 0 || y > from - vh * 0.1;
+        const entered = i === 0 || y > from - ahead;
         const left = i < spans.length - 1 && y > to + vh * 0.1;
         const lit = entered && !left;
-        if (copy.inert === !lit) return;
+        // Both: at the start nothing is inert, and nothing is lit
+        if (copy.inert === !lit && copy.classList.contains('lit') === lit) return;
         copy.classList.toggle('lit', lit);
         copy.inert = !lit;
     });
@@ -152,6 +157,8 @@ window.addEventListener('resize', () => {
 });
 window.addEventListener('load', measure);
 document.fonts?.ready.then(measure);
+// Whatever else moves the acts, such as text in the demo that takes another line
+new ResizeObserver(measure).observe($('main'));
 measure();
 
 window.addEventListener(
@@ -440,6 +447,14 @@ line.addEventListener('keydown', e => {
 window.addEventListener('scroll', sweep, { passive: true });
 window.addEventListener('resize', sweep);
 sweep();
+
+/* Front Row: the clip plays while it is seen */
+
+const clip = $('.front-row video');
+new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting && !still.matches) clip.play().catch(() => {});
+    else clip.pause();
+}).observe(clip);
 
 /* Clock on the screensaver, and the copy buttons */
 

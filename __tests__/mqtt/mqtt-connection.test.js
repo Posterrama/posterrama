@@ -154,6 +154,17 @@ describe('MQTT bridge connection', () => {
         expect(client.sent(STATE)).toHaveLength(2);
     });
 
+    test('announces every screen when it starts, so an update brings its new entities by itself', async () => {
+        const added = { id: 'media.details', name: 'Details', entityType: 'sensor' };
+        capabilityRegistry.getAllCapabilities.mockReturnValue([added]);
+        capabilityRegistry.getAvailableCapabilities.mockReturnValue([added]);
+        bridge.config.discovery = { enabled: true };
+        await start();
+        const announced = client.sent('homeassistant/sensor/posterrama_d1/media_details/config');
+        expect(announced).toHaveLength(1);
+        expect(announced[0].options.retain).toBe(true);
+    });
+
     test('has a will, and says goodbye itself on a clean shutdown', async () => {
         await start();
         const { will } = mqtt.connect.mock.calls[0][1];

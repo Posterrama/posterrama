@@ -126,7 +126,7 @@ describe('WebSocket Error Logging - Issue #5', () => {
 
             // Test terminate error logging
             try {
-                logger.debug('🔄 WebSocket: Replacing existing connection', {
+                logger.debug('WebSocket: Replacing existing connection', {
                     deviceId,
                     reason: 'single_connection_policy',
                 });

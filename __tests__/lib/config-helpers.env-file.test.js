@@ -71,6 +71,13 @@ describe('writeEnvFile', () => {
         ['B', 'C', 'D'].forEach(key => delete process.env[key]);
     });
 
+    test('a name that is there twice has one line left, with the new value', async () => {
+        fs.appendFileSync('.env', 'export PLEX_TOKEN=older\nB=2\nB=3\n');
+        await writeEnvFile({ PLEX_TOKEN: 'new' });
+        expect(read()).toEqual({ A: '1', B: '3', PLEX_TOKEN: 'new' });
+        expect(fs.readFileSync('.env', 'utf8').match(/PLEX_TOKEN/g)).toHaveLength(1);
+    });
+
     test('does not log the content of an invalid line', async () => {
         fs.appendFileSync('.env', 'loose-secret-value\n');
         await writeEnvFile({ PLEX_TOKEN: 'x' });

@@ -87,7 +87,10 @@ describe('the online demo', () => {
 
         const publicFiles = path.join(ROOT, 'public');
         const addresses = addressesIn([
-            ...withEnd('.js', path.join(publicFiles, 'admin-ui')),
+            ...withEnd('.js', path.join(publicFiles, 'admin-ui')).filter(
+                // What the demo leaves out needs no answers
+                file => fs.existsSync(path.join(folder, path.relative(publicFiles, file)))
+            ),
             ...['cinema', 'wallart', 'screensaver'].flatMap(mode => [
                 ...withEnd('.js', path.join(publicFiles, mode)),
                 path.join(publicFiles, `${mode}.html`),

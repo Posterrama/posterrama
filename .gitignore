@@ -4,6 +4,10 @@ __tests__/utils/devices.prune*.json
 devices.json
 device-presets.json
 profiles.json
+front-row.json
+front-row.json.damaged-*
+front-row.prpack
+front-row-keys.local.json
 # Environment variables and config files
 # Prevent sensitive data from being committed to Git
 .env
@@ -14,6 +18,7 @@ config.json.*
 # Node dependencies
 # These are installed via `npm install`
 /node_modules
+/desktop/node_modules/
 
 # Build outputs
 dist/

@@ -14,6 +14,7 @@ const { findMissingLibraries } = require('../lib/source-utils');
 const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
 const { PLAYER_SECRETS } = require('../lib/players');
+const { isForSale } = require('../lib/front-row/keys');
 const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -97,6 +98,8 @@ function changesMedia(before, after, env = {}) {
     if (MEDIA_CONFIG_KEYS.some(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
         return true;
     }
+    // Games come from another source
+    if (!before.wallartMode?.gamesOnly !== !after.wallartMode?.gamesOnly) return true;
     const secrets = (after.mediaServers || []).flatMap(s => [s?.tokenEnvVar, s?.passwordEnvVar]);
     return secrets.some(key => key && key in env);
 }
@@ -177,6 +180,9 @@ module.exports = function createAdminConfigRouter({
      *                   type: object
      *                 env:
      *                   type: object
+     *                 frontRow:
+     *                   type: boolean
+     *                   description: There when this Posterrama knows Front Row
      */
     router.get(
         '/api/admin/config',
@@ -258,6 +264,7 @@ module.exports = function createAdminConfigRouter({
                 env: envVarsToExpose,
                 security: { is2FAEnabled: !!(process.env.ADMIN_2FA_SECRET || '').trim() },
                 server: { ipAddress: serverIPAddress },
+                ...(isForSale() && { frontRow: true }),
             });
         })
     );

@@ -42,6 +42,15 @@ function getMetricsPathLabel(req) {
     return normalized.startsWith('/') ? normalized : `/${normalized}`;
 }
 
+/**
+ * The name to count a request under. An address that nothing answers is anything a visitor makes up,
+ * and every name is kept until the next start.
+ */
+function getMetricsName(req, path, statusCode) {
+    const found = req.route || statusCode < 300 || statusCode === 304;
+    return found ? path : '/unmatched';
+}
+
 // Middleware to collect request metrics
 const metricsMiddleware = (req, res, next) => {
     const startTime = Date.now();
@@ -57,6 +66,7 @@ const metricsMiddleware = (req, res, next) => {
         const statusCode = res.statusCode;
         const method = req.method;
         const path = getMetricsPathLabel(req);
+        const name = getMetricsName(req, path, statusCode);
         const cached = res.get?.('X-Cache') === 'HIT';
         const endMemory = process.memoryUsage();
 
@@ -69,10 +79,10 @@ const metricsMiddleware = (req, res, next) => {
 
         // Record the request metrics
         try {
-            metricsManager.recordRequest(method, path, responseTime, statusCode, cached);
+            metricsManager.recordRequest(method, name, responseTime, statusCode, cached);
             metricsManager.recordPrometheusHttpRequest(
                 method,
-                path,
+                name,
                 statusCode,
                 responseTime / 1000
             );
@@ -108,11 +118,11 @@ const metricsMiddleware = (req, res, next) => {
                 req.path === '/get-music-artists';
 
             if (responseTime > 3000 && !isSSE && !isHeavyAdminEndpoint) {
-                logger.warn('🐌 Very slow request', performanceData);
+                logger.warn('Very slow request', performanceData);
             } else if (responseTime > 1500 && !isSSE && !isHeavyAdminEndpoint) {
                 logger.info('⏱️ Slow request', performanceData);
             } else if (statusCode >= 500) {
-                logger.error('💥 Server error', performanceData);
+                logger.error('Server error', performanceData);
             } else if (statusCode >= 400) {
                 // Skip logging 401 errors for admin endpoints - normal when not logged in
                 // But still need to call originalEnd below!
@@ -122,7 +132,7 @@ const metricsMiddleware = (req, res, next) => {
                 const pathOnly = pathForMatch.split('?')[0];
                 const isAdminApi = /(^|\/)api\/admin(\/|$)/.test(pathOnly);
                 if (statusCode !== 401 || !isAdminApi) {
-                    logger.warn('⚠️ Client error', performanceData);
+                    logger.warn('Client error', performanceData);
                 }
             }
             // Removed routine "Request performance" logging

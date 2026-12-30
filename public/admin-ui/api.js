@@ -134,6 +134,20 @@ export async function saveSettings(config, env = {}) {
 
 export const forgetSettings = () => (settings = undefined);
 
+/**
+ * Change settings of a profile. The server replaces all of them, so this starts from what it has
+ * now: a change made on another page is not undone.
+ */
+export async function changeProfile(id, change) {
+    const list = await get('/api/profiles');
+    const profile = Array.isArray(list) && list.find(one => one.id === id);
+    if (!profile) throw new Error('This profile does not exist any more');
+    const next = { ...profile.settings };
+    change(next);
+    await patch(`/api/profiles/${encodeURIComponent(id)}`, { settings: next });
+    return next;
+}
+
 /* ---- Restart ---- */
 
 let restarting = false;
@@ -191,8 +205,11 @@ export async function restart({ text = 'This takes a few seconds.', port, alread
 
 /* ---- Live events ---- */
 
+const AGAIN_MS = 5000;
 const listeners = new Map();
 let source;
+let missed = false; // Whether the connection was lost since the last event
+let again;
 
 export function on(event, handler) {
     if (!listeners.has(event)) listeners.set(event, new Set());
@@ -220,6 +237,25 @@ function connect() {
         });
     };
     for (const name of listeners.keys()) source.watch(name);
+    source.addEventListener('error', () => {
+        missed = true;
+        // It tries again by itself, but not after an answer such as "bad gateway", which a proxy
+        // gives while Posterrama restarts
+        if (source?.readyState !== 2) return;
+        source.close();
+        source = undefined;
+        clearTimeout(again);
+        again = setTimeout(() => !document.hidden && listeners.size && connect(), AGAIN_MS);
+    });
+    source.addEventListener('open', () => {
+        if (missed) catchUp();
+        missed = false;
+    });
+}
+
+/** Something may have changed while there was no connection */
+function catchUp() {
+    for (const handler of listeners.get('config-updated') || []) handler(null);
 }
 
 // A browser keeps at most six connections to one address, for all tabs together. So a page that is
@@ -227,6 +263,7 @@ function connect() {
 let resting;
 function rest() {
     clearTimeout(resting);
+    clearTimeout(again);
     source?.close();
     source = undefined;
 }
@@ -238,8 +275,9 @@ document.addEventListener('visibilitychange', () => {
     clearTimeout(resting);
     if (document.hidden) resting = setTimeout(rest, 20000);
     else if (!source && listeners.size) {
+        clearTimeout(again);
+        missed = false;
         connect();
-        // Something may have changed in the meantime
-        for (const handler of listeners.get('config-updated') || []) handler(null);
+        catchUp();
     }
 });

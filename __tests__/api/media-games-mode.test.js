@@ -91,6 +91,18 @@ describe('games mode', () => {
         mockErrors = 0;
         expect(await titles(app)).toEqual([]);
     });
+
+    test('the games of one platform that fails stay', async () => {
+        const app = createApp();
+        const other = { ...game, key: 'romm_R_2', title: 'Moss Golf' };
+        mockFetchMedia.mockResolvedValue([game, other]);
+        await titles(app);
+        now += 61 * 1000;
+        mockErrors = 1;
+        const added = { ...game, key: 'romm_R_3', title: 'Lamp Chess' };
+        mockFetchMedia.mockResolvedValue([other, added]);
+        expect((await titles(app)).sort()).toEqual(['Lamp Chess', 'Moss Golf', 'Salt Racer']);
+    });
 });
 
 test.each([

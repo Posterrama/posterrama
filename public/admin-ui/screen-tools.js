@@ -18,7 +18,7 @@ import {
     ago,
     poster,
 } from './ui.js';
-import { get, post, patch, del, on, loadSettings } from './api.js';
+import { get, post, patch, del, on, loadSettings, changeProfile } from './api.js';
 import { select } from './fields.js';
 import { playerChips } from './player-choice.js';
 import { TURNS, TURN_HELP } from './look-settings.js';
@@ -38,6 +38,8 @@ export function stateOf(screen) {
 export const isOn = screen => ['live', 'online'].includes(stateOf(screen));
 export const isDark = screen => !!screen.currentState?.poweredOff;
 export const modeOf = screen =>
+    // A screen that is away cannot report yet what was chosen for it
+    (!isOn(screen) && screen.settingsOverride?.mode) ||
     screen.currentState?.mode ||
     screen.clientInfo?.mode ||
     screen.settingsOverride?.mode ||
@@ -88,6 +90,24 @@ export function twins(screen, all) {
 
 /* ---- Commands ---- */
 
+/**
+ * A screen that was on a moment ago can be loading another page. So it gets a few seconds before
+ * this says that it is not there.
+ */
+async function sayLater(screens) {
+    let away = screens;
+    if (screens.some(isOn)) {
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        const now = await Promise.all(
+            screens.map(one => get(api(one.id), { keepLogin: true }).catch(() => one))
+        );
+        away = screens.filter((_, i) => !now[i].wsConnected);
+    }
+    if (!away.length) return;
+    const who = away.length > 1 ? `${plural(away.length, 'screen')} are` : `${nameOf(away[0])} is`;
+    toast(`${who} not connected now and will do this later`);
+}
+
 /** Tell screens to do something and say in one message how that went */
 export async function command(screens, type, { payload = {}, done } = {}) {
     const wait = !type.startsWith('playback.');
@@ -115,26 +135,32 @@ export async function command(screens, type, { payload = {}, done } = {}) {
     if (isServerGone) throw isServerGone;
     if (count('failed')) throw new Error(`${who(count('failed'))} could not be reached`);
     if (count('silent')) warn(`${who(count('silent'))} did not answer in time`);
-    else if (count('later'))
-        toast(
-            `${who(count('later'))} ${count('later') === 1 ? 'is' : 'are'} not connected now and will do this later`
-        );
+    else if (count('later')) sayLater(screens.filter((_, i) => results[i] === 'later'));
     else if (done) toast(many ? `${done}: ${plural(screens.length, 'screen')}` : done);
     return results;
 }
 
+/**
+ * What a screen has of its own now: somebody else, or Home Assistant, can have changed something
+ * meanwhile, and the server replaces all of it.
+ */
+const overrideOf = async screen => {
+    const { settingsOverride: now } = await get(api(screen.id)).catch(() => screen);
+    return JSON.parse(JSON.stringify(now || screen.settingsOverride || {}));
+};
+
 export async function setMode(screens, mode) {
     await Promise.all(
-        screens.map(screen => {
-            const now = screen.settingsOverride || {};
-            return patch(api(screen.id), {
-                settingsOverride: {
-                    ...now,
-                    mode,
-                    cinemaMode: mode === 'cinema',
-                    wallartMode: { ...now.wallartMode, enabled: mode === 'wallart' },
-                },
-            });
+        screens.map(async screen => {
+            const now = await overrideOf(screen);
+            const settingsOverride = {
+                ...now,
+                mode,
+                cinemaMode: mode === 'cinema',
+                wallartMode: { ...now.wallartMode, enabled: mode === 'wallart' },
+            };
+            await patch(api(screen.id), { settingsOverride });
+            screen.settingsOverride = settingsOverride;
         })
     );
     await command(screens, 'mode.navigate', { payload: { mode } });
@@ -173,11 +199,12 @@ export async function clearOwn(screens) {
         text: 'Everything set for this screen alone is removed. It looks like the other screens again.',
         yes: 'Reset',
     });
-    if (!sure) return;
+    if (!sure) return false;
     await Promise.all(
         screens.map(one => patch(api(one.id), { settingsOverride: {}, plexUsername: null }))
     );
     await command(screens, 'core.mgmt.reload', { done: 'Looks like the others again' });
+    return true;
 }
 
 /* ---- On and off times ---- */
@@ -218,8 +245,8 @@ export async function times(screens, profiles) {
         usual: theirs || config.displaySchedule,
         save: async value => {
             await Promise.all(
-                screens.map(screen => {
-                    const settingsOverride = { ...screen.settingsOverride };
+                screens.map(async screen => {
+                    const settingsOverride = await overrideOf(screen);
                     if (value) settingsOverride.displaySchedule = value;
                     else delete settingsOverride.displaySchedule;
                     return patch(api(screen.id), { settingsOverride });
@@ -240,12 +267,11 @@ export async function profileTimes(profile) {
         value: profile.settings?.displaySchedule,
         like: 'As all screens',
         usual: config.displaySchedule,
-        save: async value => {
-            const settings = { ...profile.settings };
-            if (value) settings.displaySchedule = value;
-            else delete settings.displaySchedule;
-            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
-        },
+        save: value =>
+            changeProfile(profile.id, settings => {
+                if (value) settings.displaySchedule = value;
+                else delete settings.displaySchedule;
+            }),
     });
 }
 
@@ -261,8 +287,7 @@ export async function profileTogether(profile) {
                 usual: config.syncEnabled,
             }),
         submit: async () => {
-            const settings = { ...profile.settings, syncEnabled: next };
-            await patch(`/api/profiles/${encodeURIComponent(profile.id)}`, { settings });
+            await changeProfile(profile.id, settings => (settings.syncEnabled = next));
             toast('Saved');
         },
     });
@@ -649,7 +674,7 @@ export function filmPicker(chosen, onPick) {
             },
             () => {}
         );
-    return h('div', { style: { display: 'grid', gap: '10px' } }, now, input, results);
+    return h('div', { class: 'film-picker' }, now, input, results);
 }
 
 export async function own(screens) {
@@ -845,8 +870,8 @@ export async function own(screens) {
             if ((isNew.priority || isNew.person) && screens.some(isWithoutPerson))
                 throw new Error('Choose a person, or another way with more than one viewer');
             await Promise.all(
-                screens.map(screen => {
-                    const next = JSON.parse(JSON.stringify(screen.settingsOverride || {}));
+                screens.map(async screen => {
+                    const next = await overrideOf(screen);
                     if (mode === '') {
                         delete next.mode;
                         delete next.cinemaMode;
@@ -886,6 +911,7 @@ export async function own(screens) {
             if (moved?.length) await command(moved, 'mode.navigate', { payload: { mode } });
             else await command(screens, 'core.mgmt.reload');
             toast('Saved');
+            return { mode: mode === MIXED ? '' : mode };
         },
     });
 }

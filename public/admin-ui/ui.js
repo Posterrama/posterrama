@@ -32,6 +32,7 @@ const ICONS = {
     upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',
     download: 'M12 4v12M7 11l5 5 5-5M4 16v4h16v-4',
     folder: 'M3 6h6l2 2h10v11H3z',
+    seat: 'M7 13V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7M4 10v7h16v-7M7 13h10M6 17v3M18 17v3',
     film: 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4',
     lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
     pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
@@ -70,8 +71,14 @@ function append(node, children) {
 }
 
 export function fill(node, ...children) {
+    const was = node.contains(document.activeElement) && document.activeElement;
     node.replaceChildren();
     append(node, children);
+    // What had the focus is away now: the keyboard goes on in this page, not at the top of it all
+    if (was && was !== node && document.activeElement === document.body) {
+        const next = node.contains(was) ? was : node.closest('.main');
+        next?.focus({ preventScroll: true });
+    }
     return node;
 }
 
@@ -97,6 +104,9 @@ export const small = (url, width) => {
 /** A picture, or what comes in its place when it cannot be loaded (nothing when that gives null) */
 export function image(attributes, otherwise) {
     const node = h('img', { alt: '', ...attributes });
+    // For the places where a picture may only show when all of it is there
+    node.classList.add('wait');
+    node.addEventListener('load', () => node.classList.remove('wait'), { once: true });
     node.addEventListener('error', () => node.replaceWith(...[otherwise?.()].filter(Boolean)), {
         once: true,
     });
@@ -376,7 +386,12 @@ if (typeof document !== 'undefined') {
             target.dataset.tip
         );
         document.body.append(tip);
-        tip.showPopover?.();
+        try {
+            tip.showPopover?.();
+        } catch (_) {
+            // The focus came here because a menu is just opening: not the moment for a tip
+            return hide();
+        }
         const a = target.getBoundingClientRect();
         const top = a.top - tip.offsetHeight - 6;
         tip.style.top = `${top < 8 ? a.bottom + 6 : top}px`;

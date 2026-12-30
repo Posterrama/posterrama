@@ -34,8 +34,7 @@ or off. It only uses cards that Home Assistant has itself.
 
 In Home Assistant, open your dashboard and choose **Edit**, add a section, edit it, choose **Edit in YAML** in
 its menu and replace everything there. The names of your screens are drawn on the tickets, so make the dashboard again
-after you rename or add one. Did you just update Posterrama? Then press **Send again** first, because the
-dashboard uses two new entities.
+after you rename or add one. New entities of an update are in Home Assistant by themselves.
 
 Rather have every control in a plain list? Choose that under **What it looks like**.
 

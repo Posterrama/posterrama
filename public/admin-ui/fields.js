@@ -426,6 +426,7 @@ export const askText = ({
     maxlength = 80,
     optional,
     options,
+    check = () => {},
 }) => {
     const input = h('input', {
         class: 'input',
@@ -452,7 +453,11 @@ export const askText = ({
         title,
         yes,
         content: () => [formField(label, input, help), known],
-        submit: () => ({ text: input.value.trim() }),
+        submit: async () => {
+            const text = input.value.trim();
+            await check(text);
+            return { text };
+        },
     }).then(answer => answer?.text);
 };
 

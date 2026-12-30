@@ -16,7 +16,8 @@ const path = require('path');
 const pkg = require('../package.json');
 
 const logger = require('../utils/logger');
-const { createSessionUser } = require('../middleware/password-session');
+const { createSessionUser, forgetHalfway } = require('../middleware/password-session');
+const { takeDeviceAddress } = require('../lib/pending-device');
 
 /**
  * Store a login before the browser gets its answer. Otherwise the answer leaves first, and a quick
@@ -34,8 +35,7 @@ const saveSession = req =>
  * @property {string} [tempUsername] - Temporary username during 2FA flow
  * @property {boolean} [requirePasswordChange] - Whether user must change password
  * @property {boolean} [tfa_required] - Whether 2FA is required for current login
- * @property {{username: string}} [tfa_user] - Temporary user info during 2FA flow
- * @property {any} [pendingAutoRegister] - Pending auto-registration data
+ * @property {{username: string, passwordMark?: string}} [tfa_user] - Temporary user info during 2FA flow
  * @property {(callback: (err?: any) => void) => void} [regenerate] - Session regeneration method
  * @property {(callback: (err?: any) => void) => void} [destroy] - Session destruction method
  */
@@ -477,7 +477,7 @@ module.exports = function createAuthRouter({
                     // User is valid, but needs to provide a 2FA code.
                     // Set a temporary flag in the session.
                     req.session.tfa_required = true;
-                    req.session.tfa_user = { username: username }; // Store user info temporarily
+                    req.session.tfa_user = createSessionUser(username); // Store user info temporarily
                     await saveSession(req);
                     if (isDebug)
                         logger.debug(
@@ -490,12 +490,6 @@ module.exports = function createAuthRouter({
                     });
                 } else {
                     // No 2FA, log the user in directly. Regenerate session to prevent fixation.
-
-                    // SAVE auto-register data BEFORE session regeneration
-                    const pendingAutoRegister = req.session.pendingAutoRegister;
-                    logger.info(
-                        `[Auto-Register] Saving auto-register data before session regeneration: ${JSON.stringify(pendingAutoRegister)}`
-                    );
 
                     return req.session.regenerate(async err => {
                         if (err) {
@@ -513,30 +507,17 @@ module.exports = function createAuthRouter({
                             logger.debug(`[Admin Login] Login successful for user "${username}".`);
 
                         // Log successful login with detailed context
-                        logger.info('✅ Admin login successful', {
+                        logger.info('Admin login successful', {
                             username,
                             ip: req.ip || req.connection.remoteAddress,
                             userAgent: req.get('user-agent'),
                         });
 
-                        // Check for saved auto-register parameters
-                        if (pendingAutoRegister && pendingAutoRegister.deviceId) {
-                            logger.info(
-                                `[Auto-Register] Restoring auto-register parameters after login: ${JSON.stringify(pendingAutoRegister)}`
-                            );
-                            const autoRegisterUrl = `/admin?auto-register=true&device-id=${encodeURIComponent(pendingAutoRegister.deviceId)}&device-name=${encodeURIComponent(pendingAutoRegister.deviceName || pendingAutoRegister.deviceId)}`;
-                            // No need to clear data since we regenerated the session
-                            return res.status(200).json({
-                                success: true,
-                                requires2FA: false,
-                                redirectTo: autoRegisterUrl,
-                            });
-                        }
-
                         return res.status(200).json({
                             success: true,
                             requires2FA: false,
-                            redirectTo: '/admin',
+                            // To the screen whose QR code was scanned, if any
+                            redirectTo: takeDeviceAddress(req, res) || '/admin',
                         });
                     });
                 }
@@ -645,6 +626,12 @@ module.exports = function createAuthRouter({
             }
 
             const secret = process.env.ADMIN_2FA_SECRET || '';
+            // 2FA was turned off after the first step. Anybody can work out the codes of an empty
+            // secret, so start again with the password.
+            if (secret.trim() === '') {
+                forgetHalfway(req.session);
+                return res.redirect('/admin/login');
+            }
             const verified = speakeasy.totp.verify({
                 secret,
                 encoding: 'base32',
@@ -655,7 +642,6 @@ module.exports = function createAuthRouter({
             if (verified) {
                 // Snapshot user before regenerating session; regeneration creates a new session object
                 const { username } = req.session.tfa_user || {};
-                const pendingAutoRegister = req.session.pendingAutoRegister;
                 // Rotate session on successful 2FA to prevent fixation
                 await new Promise((resolve, reject) => {
                     req.session.regenerate(err => {
@@ -674,22 +660,14 @@ module.exports = function createAuthRouter({
                     );
 
                 // Log successful 2FA login with detailed context
-                logger.info('✅ Admin 2FA login successful', {
+                logger.info('Admin 2FA login successful', {
                     username,
                     ip: req.ip || req.connection.remoteAddress,
                     userAgent: req.get('user-agent'),
                 });
 
-                // Check for pending auto-register parameters
-                if (pendingAutoRegister && pendingAutoRegister.deviceId) {
-                    logger.info(
-                        `[Auto-Register] Restoring auto-register parameters after 2FA: ${JSON.stringify(pendingAutoRegister)}`
-                    );
-                    const autoRegisterUrl = `/admin?auto-register=true&device-id=${encodeURIComponent(pendingAutoRegister.deviceId)}&device-name=${encodeURIComponent(pendingAutoRegister.deviceName || pendingAutoRegister.deviceId)}`;
-                    return res.redirect(autoRegisterUrl);
-                }
-
-                res.redirect('/admin');
+                // To the screen whose QR code was scanned, if any
+                res.redirect(takeDeviceAddress(req, res) || '/admin');
             } else {
                 if (isDebug)
                     logger.debug(
@@ -722,7 +700,7 @@ module.exports = function createAuthRouter({
 
         // Log logout before destroying session
         if (user) {
-            logger.info('👋 Admin logout', {
+            logger.info('Admin logout', {
                 username: user.username,
                 ip: req.ip || req.connection.remoteAddress,
             });

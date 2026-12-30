@@ -65,6 +65,34 @@ test('a display without media still reports its mode', async () => {
     expect(status.title).toBeNull();
 });
 
+describe('a refused heartbeat', () => {
+    const refuse = (status, json) => {
+        const normal = win.fetch;
+        win.fetch = jest.fn(async (url, options) =>
+            url === '/api/devices/heartbeat' ? { ok: false, status, json } : normal(url, options)
+        );
+    };
+    const knowsItself = () => win.localStorage.getItem('posterrama.device.id') === 'd1';
+
+    test('of Posterrama means that the screen was deleted', async () => {
+        await startDevice();
+        refuse(401, async () => ({ error: 'device_not_found' }));
+        await win.PosterramaDevice.beat();
+        expect(knowsItself()).toBe(false);
+    });
+
+    test('of a proxy in front of it does not', async () => {
+        await startDevice();
+        refuse(404, async () => {
+            throw new SyntaxError('404 page not found');
+        });
+        await win.PosterramaDevice.beat();
+        refuse(401, async () => ({ error: 'Unauthorized' }));
+        await win.PosterramaDevice.beat();
+        expect(knowsItself()).toBe(true);
+    });
+});
+
 test('pin and unpin commands reach the display', async () => {
     await startDevice();
     win.__posterramaPlayback = { pin: jest.fn(), unpin: jest.fn() };
@@ -200,6 +228,39 @@ describe('starting', () => {
         up = true;
         await jest.advanceTimersByTimeAsync(31000);
         expect(card()).not.toBeNull();
+    });
+});
+
+describe('the button to connect a screen after all', () => {
+    const button = () => win.document.getElementById('pr-setup-btn');
+    const card = () => win.document.getElementById('pr-welcome-overlay');
+    beforeEach(async () => {
+        win = createWindow();
+        win.localStorage.setItem('posterrama-skip-device-setup', 'true');
+        win.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+        win.eval(source);
+        win.PosterramaDevice.init({});
+        await jest.advanceTimersByTimeAsync(3000);
+    });
+
+    test('comes back when the page takes it away', async () => {
+        button().remove();
+        await jest.advanceTimersByTimeAsync(10);
+        expect(button()).not.toBeNull();
+    });
+
+    test.each([
+        ['a click', () => button().click()],
+        ['a call', () => win.PosterramaDevice.showSetup()],
+    ])('makes room for the card after %s, and is back without a connection', async (_, open) => {
+        open();
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(card()).not.toBeNull();
+        expect(button()).toBeNull();
+        win.document.getElementById('pr-skip-setup').click();
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(card()).toBeNull();
+        expect(win.document.querySelectorAll('#pr-setup-btn')).toHaveLength(1);
     });
 });
 

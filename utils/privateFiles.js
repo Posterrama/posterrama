@@ -16,11 +16,11 @@ const FOLDER_MODE = 0o700;
 const NOT_REPLACEABLE = ['EBUSY', 'EXDEV', 'EACCES', 'EPERM'];
 
 const PRIVATE_FILE =
-    /^(config\.json|devices(\.[\w-]+)*\.json|profiles\.json|device-presets\.json|\.env)(\.backup|\.damaged-[\w-]+)?$/;
+    /^(config\.json|devices(\.[\w-]+)*\.json|profiles\.json|front-row\.json|device-presets\.json|\.env)(\.backup|\.damaged-[\w-]+)?$/;
 
 // What our own writers leave behind when they are killed halfway
 const LEFTOVER =
-    /^\.?(config\.json|devices(\.[\w-]+)*\.json|profiles\.json|\.env(\.backup)?)\.(tmp\.\d+\.\w+|\d+\.tmp|\d+\.\d+\.tmp)$/;
+    /^\.?(config\.json|devices(\.[\w-]+)*\.json|profiles\.json|front-row\.json|\.env(\.backup)?)\.(tmp\.\d+\.\w+|\d+\.tmp|\d+\.\d+\.tmp)$/;
 
 function restrictSync(target, mode) {
     try {

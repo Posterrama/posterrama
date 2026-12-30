@@ -62,6 +62,7 @@ module.exports = function createQualityRatingsRouter({
                         allQualityCounts.set(quality, (allQualityCounts.get(quality) || 0) + count);
                     });
                 } catch (error) {
+                    isPartial = true;
                     logger.warn('[Admin API] Failed to get qualities with counts', {
                         serverName: server.name,
                         serverType: 'plex',
@@ -135,6 +136,7 @@ module.exports = function createQualityRatingsRouter({
                         allQualityCounts.set(quality, (allQualityCounts.get(quality) || 0) + count);
                     });
                 } catch (error) {
+                    isPartial = true;
                     logger.warn('[Admin API] Failed to get qualities with counts', {
                         serverName: server.name,
                         serverType: 'jellyfin',

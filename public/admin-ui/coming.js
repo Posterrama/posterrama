@@ -147,22 +147,29 @@ export async function coming(box, { changed, counted }) {
                 const answer = await useNow(name, () => post('/api/admin/test-arr', typed(type)), {
                     text: `Then posters of the ${PROGRAMS[type].what} it is waiting for come between the others.`,
                 });
-                if (answer.yes) one.enabled = true;
+                if (answer.yes) {
+                    one.enabled = true;
+                    keys.push(`${type}.enabled`);
+                }
                 if (answer.problem) problems.push(answer.problem);
                 decided[type] ||= answer.yes !== undefined;
             }
             const fresh = (await loadSettings(true)).config.comingSoon || {};
             const sources = [...(fresh.sources || [])];
+            // What was not changed here can have been changed on another page
+            const mine = key => (keys.includes(key) ? draft[key] : (fresh[key] ?? draft[key]));
             for (const type of Object.keys(PROGRAMS)) {
                 const { apiKey, ...one } = draft[type];
                 const at = sources.findIndex(source => source.type === type);
                 if (at < 0 && !one.url && !apiKey) continue;
-                const next = {
-                    ...(at < 0 ? { type } : sources[at]),
-                    ...one,
-                    url: one.url.replace(/\/+$/, ''),
-                    ...(apiKey ? { apiKey: apiKey.trim() } : {}),
-                };
+                one.url = one.url.replace(/\/+$/, '');
+                const next = at < 0 ? { type, ...one } : { ...sources[at] };
+                // Turned off as a whole, all of them are shown as off
+                next.enabled = at < 0 ? one.enabled : !!(fresh.enabled && next.enabled);
+                for (const key of Object.keys(one))
+                    if (keys.includes(`${type}.${key}`) || next[key] === undefined)
+                        next[key] = one[key];
+                if (apiKey) next.apiKey = apiKey.trim();
                 if (at < 0) sources.push(next);
                 else sources[at] = next;
                 has[type] ||= !!apiKey;
@@ -171,8 +178,8 @@ export async function coming(box, { changed, counted }) {
                 comingSoon: {
                     ...fresh,
                     enabled: sources.some(one => one.enabled),
-                    daysAhead: draft.daysAhead,
-                    maxItems: draft.maxItems,
+                    daysAhead: mine('daysAhead'),
+                    maxItems: mine('maxItems'),
                     sources,
                 },
             });

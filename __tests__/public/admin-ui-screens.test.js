@@ -549,3 +549,126 @@ test('screens with a profile can show the same or different posters', async () =
     await flush();
     expect(patched).toEqual({ settings: { showPoster: true, syncEnabled: true } });
 });
+
+describe('a mode chosen with the buttons', () => {
+    /** A server that keeps what it is sent, with screens that report `mode` whatever is asked */
+    const start = async ({ patched = async () => {}, queued = false } = {}) => {
+        const stored = [screen('Hall'), screen('Attic')].map(one => ({
+            ...one,
+            wsConnected: true,
+            currentState: { mode: 'screensaver', title: 'A Film' },
+            settingsOverride: {},
+        }));
+        await open(stored);
+        const sent = [];
+        global.fetch = async (url, { method = 'GET', body } = {}) => {
+            const [, id, command] = /devices\/(\w+)(\/command)?/.exec(url) || [];
+            const one = stored.find(device => device.id === id);
+            let answer = String(url).startsWith('/api/devices') ? one || stored : {};
+            if (method === 'PATCH') {
+                await patched(JSON.parse(body));
+                Object.assign(one, JSON.parse(body));
+                sent.push(`${id} ${one.settingsOverride.mode}`);
+            } else if (command) answer = queued ? { queued: true } : { ack: { status: 'ok' } };
+            return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+        };
+        return { stored, sent };
+    };
+    const pick = mode => root().querySelector(`.control .seg [value=${mode}]`).click();
+    const shown = () => root().querySelector('.control .seg [aria-pressed=true]').value;
+    const tile = name =>
+        [...root().querySelectorAll('.screen')]
+            .find(one => one.querySelector('b').textContent === name)
+            .click();
+
+    test('stays chosen while the screen still tells the old one', async () => {
+        await start();
+        pick('cinema');
+        expect(shown()).toBe('cinema');
+        await view.open(['Attic']);
+        expect(shown()).toBe('cinema');
+    });
+
+    test('the last choice is the one that is stored, also when the first takes long', async () => {
+        let first = true;
+        const { sent } = await start({
+            patched: async () => {
+                const ms = first ? 60 : 0;
+                first = false;
+                await flush(ms);
+            },
+        });
+        pick('cinema');
+        await flush(5);
+        pick('wallart');
+        pick('screensaver');
+        await flush(150);
+        expect(sent).toEqual(['Attic cinema', 'Attic screensaver']);
+        expect(shown()).toBe('screensaver');
+    });
+
+    test('also when it is what the screen still shows', async () => {
+        const { sent } = await start({ patched: () => flush(60) });
+        pick('cinema');
+        await flush(5);
+        pick('screensaver');
+        const later = Date.now() + 6000;
+        const clock = jest.spyOn(Date, 'now').mockImplementation(() => later);
+        await view.open(['Attic']);
+        await flush(200);
+        clock.mockRestore();
+        expect(sent).toEqual(['Attic cinema', 'Attic screensaver']);
+        expect(shown()).toBe('screensaver');
+    });
+
+    test('goes back when the server does not answer', async () => {
+        await start();
+        global.fetch = async () => Promise.reject(new TypeError('no server'));
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        pick('cinema');
+        expect(shown()).toBe('cinema');
+        await flush();
+        console.error.mockRestore();
+        expect(shown()).toBe('screensaver');
+    });
+
+    test('goes to the screen it was chosen for', async () => {
+        const { sent } = await start({ patched: () => flush(40) });
+        pick('cinema');
+        tile('Hall');
+        await flush(100);
+        expect(sent).toEqual(['Attic cinema']);
+        expect(shown()).toBe('screensaver');
+    });
+
+    test('a screen that is loading a page is not said to be away', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        try {
+            await jest.advanceTimersByTimeAsync(0);
+            const opening = start({ queued: true });
+            await jest.advanceTimersByTimeAsync(20);
+            const { stored } = await opening;
+            const toasts = () =>
+                [...document.querySelectorAll('.toast')].map(one => one.textContent).join();
+            pick('cinema');
+            await jest.advanceTimersByTimeAsync(4500);
+            expect(toasts()).toBe('');
+            for (const one of stored) one.wsConnected = false;
+            pick('wallart');
+            await jest.advanceTimersByTimeAsync(4500);
+            expect(toasts()).toContain('Attic is not connected now and will do this later');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});
+
+test('the buttons stay the same ones when a screen shows another poster', async () => {
+    const hall = screen('Hall', { currentState: { mode: 'screensaver', title: 'One Film' } });
+    await open([hall]);
+    const next = root().querySelector('.control [data-key=next]');
+    hall.currentState.title = 'Another Film';
+    await view.open(['Hall']);
+    expect(root().querySelector('.control p').textContent).toContain('Another Film');
+    expect(root().querySelector('.control [data-key=next]')).toBe(next);
+});

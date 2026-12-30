@@ -59,7 +59,7 @@ find_pm2_user() {
 latest_version() {
     # Try GitHub API first
     local version
-    version=$(curl -s -f https://api.github.com/repos/Posterrama/posterrama/releases/latest 2>/dev/null |
+    version=$(curl -sL -f https://api.github.com/repos/Posterrama/posterrama/releases/latest 2>/dev/null |
         sed -nE 's/.*"tag_name": *"([^"]+)".*/\1/p' | head -1) || true
     # The API allows few requests per hour: the releases page forwards to the latest version
     if [ -z "$version" ]; then
@@ -106,12 +106,13 @@ else
     VERSION=$(latest_version)
     [ -n "$VERSION" ] || fail "Could not ask GitHub for the latest version. Nothing was changed.
 Try again later, or give the version yourself (see $REPOSITORY/releases):
-  sudo bash scripts/manual-update.sh 5.0.0"
+  sudo bash scripts/manual-update.sh 5.1.0"
     echo -e "${GREEN}Latest version: $VERSION${NC}"
 fi
 
-# Download and extract into a folder of our own, before anything changes
-WORK_DIR=$(mktemp -d)
+# Download and extract into a folder of our own, before anything changes. On the same disk, where there
+# is room for the packages and programs may run.
+WORK_DIR=$(mktemp -d "$INSTALL_DIR/.update.XXXXXX")
 trap 'rm -rf "$WORK_DIR"' EXIT
 echo -e "${YELLOW}Downloading Posterrama $VERSION...${NC}"
 curl -fL --progress-bar "$REPOSITORY/archive/refs/tags/${VERSION}.tar.gz" -o "$WORK_DIR/release.tar.gz" ||
@@ -121,11 +122,30 @@ tar xzf "$WORK_DIR/release.tar.gz" -C "$WORK_DIR/release" --strip-components=1 |
     fail "The download is damaged. Nothing was changed."
 [ -f "$WORK_DIR/release/server.js" ] || fail "The download does not contain Posterrama. Nothing was changed."
 
+# A server with a Node.js that is too old refuses to start
+REQUIRED_NODE=$(sed -nE 's/.*"node": *">=([0-9.]+)".*/\1/p' "$WORK_DIR/release/package.json" 2>/dev/null | head -1) || true
+if [ -n "$REQUIRED_NODE" ]; then
+    NODE_VERSION=$(run_as "$INSTALL_USER" "node --version" 2>/dev/null | tail -1) || true
+    if [ "$(printf '%s\n' "$REQUIRED_NODE" "${NODE_VERSION#v}" | sort -V | head -1)" != "$REQUIRED_NODE" ]; then
+        fail "Posterrama $VERSION needs Node.js $REQUIRED_NODE or newer, and this machine has ${NODE_VERSION:-none}. Nothing was changed.
+Run the installer again, which upgrades Node.js too:
+  curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | sudo bash"
+    fi
+fi
+
+# The packages too, while Posterrama still runs: without them there is nothing to go back to
+echo -e "${YELLOW}Installing dependencies...${NC}"
+if [ "$(id -u)" -eq 0 ]; then
+    chown -R "$INSTALL_USER:" "$WORK_DIR"
+fi
+run_as "$INSTALL_USER" "cd '$WORK_DIR/release' && npm install --omit=dev" ||
+    fail "Could not install the packages of version $VERSION. Nothing was changed."
+
 # Backup current config
 cd "$INSTALL_DIR"
 echo -e "${YELLOW}Backing up configuration...${NC}"
 BACKUP_TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-for file in config.json devices.json profiles.json .env; do
+for file in config.json devices.json profiles.json front-row.json .env; do
     if [ -f "$file" ]; then
         cp -p "$file" "$file.backup.${BACKUP_TIMESTAMP}"
     fi
@@ -135,8 +155,9 @@ done
 echo -e "${YELLOW}Removing old code...${NC}"
 rm -rf node_modules lib routes sources utils middleware services config/__tests__
 
-# Copy new code. A release holds no settings or media, so those stay as they are.
+# Copy new code and its packages. A release holds no settings or media, so those stay as they are.
 echo -e "${YELLOW}Installing new version...${NC}"
+mv "$WORK_DIR/release/node_modules" .
 cp -R "$WORK_DIR/release"/* .
 
 # Fix file ownership - ensure all files are owned by the installation user
@@ -144,10 +165,6 @@ if [ "$(id -u)" -eq 0 ]; then
     echo -e "${YELLOW}Setting file ownership to $INSTALL_USER...${NC}"
     chown -R "$INSTALL_USER:" "$INSTALL_DIR"
 fi
-
-# Install dependencies
-echo -e "${YELLOW}Installing dependencies...${NC}"
-run_as "$INSTALL_USER" "cd '$INSTALL_DIR' && npm install --omit=dev"
 
 # Restart in the PM2 that already runs Posterrama: another one would start a second copy
 if run_as "$INSTALL_USER" "command -v pm2" >/dev/null 2>&1; then

@@ -172,6 +172,7 @@
     let sequentialTransitionIndex = 0; // Index for sequential transition mode
     let isUpdateInProgress = false; // Lock to prevent concurrent updates
     let pendingUpdate = null; // Store pending update if one is in progress
+    const NOTHING = {}; // As an update: take away what is on screen
     let lastUpdateTime = 0; // Track last update timestamp for debugging
     let updateCounter = 0; // Counter for tracking update sequence
 
@@ -2746,7 +2747,8 @@
                 media.thumbnailUrl ||
                 media.thumbnail_url ||
                 '';
-            if (posterUrl) {
+            if (!posterUrl) forgetPosterColors();
+            else {
                 root.style.setProperty('--cinema-poster-url', cssUrl(posterForScreen(posterUrl)));
 
                 // Extract dominant color if not provided
@@ -2813,6 +2815,17 @@
         setFrameColor();
 
         log('Background settings applied', { ...bg, effectiveBgColor });
+    }
+
+    /** Without a poster the background has nothing of the title before it */
+    function forgetPosterColors() {
+        [
+            '--cinema-poster-url',
+            '--cinema-ambient-color',
+            '--cinema-ambient-color-dark',
+            '--cinema-gradient-mid',
+            '--ambilight-color',
+        ].forEach(name => document.documentElement.style.removeProperty(name));
     }
 
     // ===== Transition Selection =====
@@ -3246,7 +3259,7 @@
         const timeSinceLastUpdate = now - lastUpdateTime;
         updateCounter++;
         const updateId = updateCounter;
-        window.PosterramaCore?.apart?.claim(media);
+        window.PosterramaCore?.apart?.claim(media === NOTHING ? null : media);
 
         // Get call source from stack trace
         const stackLines = new Error().stack?.split('\n') || [];
@@ -3346,8 +3359,59 @@
         return true;
     }
 
+    /** The title of something without a poster, as a poster of its own */
+    function showTitleCard(media) {
+        document.getElementById('poster-title')?.remove();
+        const title = String(media?.title || '').trim();
+        const poster = document.getElementById('poster');
+        if (!title || !poster) return;
+        const card = document.createElement('div');
+        card.id = 'poster-title';
+        const name = document.createElement('strong');
+        name.textContent = title;
+        // As large as the longest word and the number of lines leave room for
+        const longest = Math.max(...title.split(/\s+/).map(word => word.length));
+        const size = Math.min(0.17, 1.3 / longest, 1.05 / Math.sqrt(title.length));
+        card.style.setProperty('--title-size', size.toFixed(3));
+        card.appendChild(name);
+        if (media.year) {
+            const year = document.createElement('span');
+            year.textContent = media.year;
+            card.appendChild(year);
+        }
+        poster.appendChild(card);
+    }
+
+    /** The screen as it is before the first title */
+    function clearDisplay() {
+        latestPosterToken++;
+        currentMedia = null;
+        window.__posterramaCurrentMedia = null;
+        window.__posterramaCurrentMediaId = null;
+        window.PosterramaCore?.hideOwnPoster?.();
+        const posterEl = document.getElementById('poster');
+        if (posterEl) {
+            posterEl.style.backgroundImage = '';
+            posterEl.style.filter = '';
+            posterEl.innerHTML = '';
+        }
+        forgetPosterColors();
+        applyBackgroundSettings(null);
+        if (headerShown()) createHeader({ restartEntranceAnimation: true });
+        footerEl?.remove();
+        footerEl = null;
+        document.body.classList.remove('cinema-footer-active');
+        updatePosterLayout();
+        createQRCode(null);
+        createRatingBadge(null);
+        createAwardsBadge(null);
+        createTrailerOverlay(null);
+        triggerLiveBeat();
+    }
+
     async function performCinemaDisplayUpdate(media, updateId = 0) {
         if (media?.ownPoster) return showOwnPoster(media);
+        if (media === NOTHING) return clearDisplay();
 
         debug(`Cinema Update #${updateId} PERFORMING UPDATE`, {
             title: media?.title,
@@ -3468,6 +3532,7 @@
         const posterEl = document.getElementById('poster');
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
+        showTitleCard(media?.posterUrl || motionUrl ? null : media);
         if (posterEl && media && media.posterUrl) {
             const url = posterForScreen(media.posterUrl);
 
@@ -3551,8 +3616,8 @@
                 posterEl.style.filter = '';
             };
             fullImg.src = url;
-        } else if (posterEl && motionUrl) {
-            // A video without a still: not the poster of the title before it around the edges
+        } else if (posterEl) {
+            // Nothing or only a video to show: not the poster of the title before it
             posterEl.style.backgroundImage = 'none';
             posterEl.style.filter = '';
         }
@@ -3757,12 +3822,18 @@
         }
     }
 
+    // What is on screen does not fit the settings any more, for the first answer about what plays
+    let isPosterOutdated = false;
+
     // Start Now Playing or poster rotation, depending on the current settings
     function restartDisplayMode(showPosterNow) {
+        const isOutdated = showPosterNow || isPosterOutdated || nowPlayingActive;
+        isPosterOutdated = false;
         stopNowPlaying();
         stopRotation();
         if (cinemaConfig.pinnedMediaKey) return;
         if (cinemaConfig.nowPlaying?.enabled) {
+            isPosterOutdated = isOutdated;
             startNowPlaying();
             return;
         }
@@ -3774,7 +3845,7 @@
                 if (!pinnedMediaKey && !nowPlaying?.enabled && titles === cinemaConfig.titles)
                     showNextPoster();
             });
-        } else if (showPosterNow || !currentMedia) showNextPoster();
+        } else if (isOutdated || !currentMedia) showNextPoster();
         startRotation();
     }
 
@@ -3823,7 +3894,7 @@
     // Accepts a full config or a partial patch and only rebuilds what actually changed, so an
     // unrelated save never restarts a trailer, an animation or the rotation.
     async function handleConfigUpdate(newConfig) {
-        if (!newConfig.cinema) return;
+        if (!newConfig.cinema && !newConfig.wallartMode) return;
 
         const before = snapshotConfig();
         const wasNowPlaying = nowPlayingActive;
@@ -3836,6 +3907,12 @@
         log('Handling cinema config update', {
             changed: Object.keys(changed).filter(key => changed[key]),
         });
+
+        // Films instead of games, or the other way around
+        if (queueHasGames !== null && queueHasGames !== wantsGames()) {
+            queueHasGames = wantsGames();
+            hasOtherSource = changed.titles = true;
+        }
 
         // Other titles: those from before do not come by any more
         if (changed.titles) {
@@ -4405,8 +4482,14 @@
             mediaQueuePromise = (async () => {
                 for (let attempt = 0; mediaQueue.length === 0; attempt++) {
                     if (attempt > 0) await wait(retryDelay(attempt - 1));
-                    mediaQueue = await fetchMediaQueue();
+                    const items = await fetchMediaQueue();
+                    mediaQueue = items || [];
+                    const { pinnedMediaKey, nowPlaying } = cinemaConfig;
+                    if (items?.length || !hasOtherSource || pinnedMediaKey) continue;
+                    // As when the page starts; Now Playing also works without a library
+                    if (items && !nowPlaying?.enabled) window.PosterramaCore.leaveWithoutMedia();
                 }
+                hasOtherSource = false;
                 mediaQueuePromise = null;
                 return mediaQueue;
             })();
@@ -4417,13 +4500,20 @@
     // Replace the queue without changing what is on screen
     async function refreshMediaQueue() {
         const items = await fetchMediaQueue();
-        if (items.length === 0) return false;
+        if (!items?.length) return false;
         const merged = window.PosterramaCore.mergeMediaQueue(mediaQueue, currentMediaIndex, items);
         mediaQueue = merged.items;
         currentMediaIndex = merged.index;
         return true;
     }
 
+    /** Whether this screen shows games instead of films and series */
+    const wantsGames = () =>
+        (window.appConfig || window.__serverConfig)?.wallartMode?.gamesOnly === true;
+    let queueHasGames = null; // Null until the first request
+    let hasOtherSource = false; // Changed from films to games or back, and nothing has come yet
+
+    /** Resolves to null when the server has no answer (yet) */
     async function fetchMediaQueue() {
         try {
             // Wait for config to be available
@@ -4437,8 +4527,8 @@
             const { titles } = cinemaConfig;
 
             // Check if games mode is active
-            const wallartMode = cfg?.wallartMode || {};
-            const isGamesOnly = wallartMode.gamesOnly === true;
+            const isGamesOnly = wantsGames();
+            queueHasGames = isGamesOnly;
 
             // Build URL with appropriate parameter
             let url = `/get-media?count=50&type=${encodeURIComponent(type)}&mode=cinema`;
@@ -4465,16 +4555,12 @@
             });
             if (!res.ok) {
                 error('Media fetch failed', { status: res.status, statusText: res.statusText });
-                return [];
             }
-            const data = await res.json();
+            const items = await window.PosterramaCore.readMedia(res);
             // Asked for before the choice changed
-            if (titles !== cinemaConfig.titles) return await fetchMediaQueue();
-            const items = Array.isArray(data)
-                ? data
-                : Array.isArray(data?.results)
-                  ? data.results
-                  : [];
+            if (titles !== cinemaConfig.titles || isGamesOnly !== wantsGames())
+                return await fetchMediaQueue();
+            if (!items) return null;
 
             debug('Media fetch result', { count: items.length });
 
@@ -4493,7 +4579,7 @@
             return items;
         } catch (e) {
             error('Failed to fetch media queue', e);
-            return [];
+            return null;
         }
     }
 
@@ -5004,6 +5090,7 @@
                 }
 
                 nowPlayingActive = true;
+                isPosterOutdated = false;
                 nowPlayingSessions = filteredSessions;
 
                 const isShown = one => !!one && sessionIdOf(one) === lastSessionId;
@@ -5078,8 +5165,8 @@
                 }
             } else {
                 // No active sessions
-                const wasActive = nowPlayingActive;
                 const isFirstCheck = !initialNowPlayingCheckDone;
+                const wasActive = nowPlayingActive || (isFirstCheck && isPosterOutdated);
 
                 lastSessionId = null;
                 nowPlayingActive = false;
@@ -5104,9 +5191,17 @@
                         timestamp: new Date().toISOString(),
                     });
                     initialNowPlayingCheckDone = true;
-                    await ensureMediaQueue();
+                    const queue = ensureMediaQueue();
+                    if (wasActive && !mediaQueue.length) {
+                        await Promise.race([queue, wait(3000)]);
+                        if (token !== nowPlayingToken || nowPlayingActive) return;
+                        // Nothing to follow it: the film has ended all the same
+                        if (!mediaQueue.length) updateCinemaDisplay(NOTHING);
+                    }
+                    await queue;
                     // A session can have started, or the settings changed, in the meantime
                     if (token !== nowPlayingToken || nowPlayingActive) return;
+                    isPosterOutdated = false;
 
                     // Return to rotation mode
                     if (wasActive || !currentMedia) showNextPoster();
@@ -5407,6 +5502,8 @@
         updateConfig: handleConfigUpdate,
         getConfig: () => ({ ...cinemaConfig }),
         isPinned: () => isPinned,
+        // A film that plays, or a poster that somebody holds: no moment to load the page again
+        isOccupied: () => nowPlayingActive || (isPinned && !pinnedByConfig),
         getPinnedMediaId: () => pinnedMediaId,
         startRotation,
         stopRotation,
@@ -5527,7 +5624,9 @@
             if (window.__posterramaPoweredOff && !cinemaModeInitialized) return;
 
             // Check if cinema config object exists with settings
-            if (settings.cinema && typeof settings.cinema === 'object') {
+            if (!settings.cinema && settings.wallartMode && cinemaModeInitialized) {
+                handleConfigUpdate(settings); // Can say that it has to be games
+            } else if (settings.cinema && typeof settings.cinema === 'object') {
                 if (IS_PREVIEW_MODE && !cinemaModeInitialized) {
                     // Bootstrap from pushed cinema settings to avoid any initial render using
                     // stale saved config.
@@ -5548,7 +5647,10 @@
 
     // A screen that is turned off plays no trailer; it starts again with the poster
     window.addEventListener('posterrama:power', () => {
-        if (cinemaInitialized) createTrailerOverlay(currentMedia);
+        if (!cinemaInitialized) return;
+        // Not over a picture of the owner: the trailer belongs to the title behind it
+        const isCovered = window.PosterramaCore?.isOwnPosterShown?.();
+        createTrailerOverlay(isCovered ? null : currentMedia);
     });
 
     // Recompute on resize to keep layout correct

@@ -130,21 +130,9 @@ a {
     font-weight: 650;
     font-size: 1.15rem;
     text-decoration: none;
+    padding-block: 0.5rem;
 }
 
-.bar nav {
-    display: flex;
-    align-items: center;
-    gap: clamp(1rem, 2.4vw, 2.2rem);
-    font-size: 1rem;
-}
-
-.bar nav a:not(.button) {
-    text-decoration: none;
-    padding: 0.5rem 0;
-}
-
-.bar nav a:not(.button):hover,
 .text-link:hover {
     text-decoration: underline;
     text-underline-offset: 0.3em;
@@ -214,22 +202,27 @@ main code,
     flex-direction: column;
     justify-content: center;
     gap: 1.6rem;
-    opacity: 0;
     transition: opacity 0.45s;
 }
 
 .act .copy > * {
-    translate: 0 1.6rem;
     transition: translate 0.45s;
 }
 
+/* Only when main.js runs, which brings it back: without it the text is simply there */
+.scripted .act .copy:not(.lit) {
+    opacity: 0;
+}
+
+.scripted .act .copy:not(.lit) > * {
+    translate: 0 1.6rem;
+}
+
 .act .copy.lit {
-    opacity: 1;
     transition-duration: 0.7s;
 }
 
 .act .copy.lit > * {
-    translate: 0 0;
     transition: translate 1.1s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1158,6 +1151,33 @@ fieldset input:focus-visible + i {
     text-transform: uppercase;
 }
 
+/* Front Row: the house as one cinema */
+
+.front-row {
+    margin-top: clamp(5rem, 14vh, 9rem);
+    background: var(--dark);
+    text-align: center;
+    scroll-margin-top: 8vh;
+}
+
+.front-row video {
+    display: block;
+    width: 100%;
+    max-width: 130rem;
+    height: auto;
+    margin: auto;
+}
+
+.front-row div {
+    padding: clamp(1.5rem, 4vh, 3rem) var(--edge) clamp(3rem, 8vh, 5rem);
+}
+
+.front-row p {
+    max-width: 36rem;
+    margin: 1.2rem auto 1.8rem;
+    text-wrap: pretty;
+}
+
 /* The desk: the admin page, by day and by night */
 
 .desk {
@@ -1372,6 +1392,7 @@ fieldset input:focus-visible + i {
 
 .finale:has([value='linux']:checked) .way:not(.linux),
 .finale:has([value='docker']:checked) .way:not(.docker),
+.finale:has([value='program']:checked) :is(.way:not(.program), .then),
 .finale:has([value='manual']:checked) .way:not(.manual) {
     visibility: hidden;
 }
@@ -1486,10 +1507,6 @@ footer {
 }
 
 @media (max-aspect-ratio: 85/100), (max-width: 760px) {
-    .bar nav a:not(.button, .live) {
-        display: none;
-    }
-
     .act .copy {
         width: auto;
         margin: 0 var(--edge);
@@ -1716,6 +1733,22 @@ footer {
     }
 }
 
+/* A low window, such as a phone on its side: installing does not fit in it, so it scrolls along */
+@media (max-height: 640px) {
+    .act.finale {
+        scroll-margin-top: 0;
+    }
+
+    .finale .copy {
+        position: relative;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100svh;
+        /* Below the bar */
+        padding: 5.5rem 0 2.2rem;
+    }
+}
+
 /* A phone: everything below each other */
 @media (max-width: 599px) {
     .wall-intro p {
@@ -1787,11 +1820,34 @@ footer {
         min-height: 2.6rem;
     }
 
+    /* Four ways next to each other do not fit */
+    #pick-install {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    #pick-install span {
+        justify-content: center;
+    }
+
     .way {
         gap: 0.9rem;
     }
 
     .act .small-print {
+        font-size: 0.9rem;
+    }
+}
+
+/* The narrowest phones: the menu next to the name, each in one line */
+@media (max-width: 359px) {
+    .brand {
+        font-size: 1rem;
+        gap: 0.4rem;
+    }
+
+    .bar .button.small {
+        padding: 0.6rem 0.8rem;
         font-size: 0.9rem;
     }
 }

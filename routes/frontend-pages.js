@@ -6,6 +6,7 @@
 const express = require('express');
 const { requestLimiter } = require('../middleware/rateLimiter');
 const { DISPLAY_WITH_SLASH, withoutSlash } = require('../middleware/static-files');
+const { rememberDevice } = require('../lib/pending-device');
 const fs = require('fs');
 const path = require('path');
 
@@ -13,7 +14,6 @@ const path = require('path');
  * @typedef {Object} SessionData
  * @property {Object} [user] - Authenticated user
  * @property {boolean} [tfa_required] - 2FA verification required
- * @property {Object} [pendingAutoRegister] - Pending auto-register data
  */
 
 /**
@@ -329,18 +329,13 @@ module.exports = function createFrontendPagesRouter({
                     `[Auto-Register] QR code scan detected: device-id=${deviceId}, device-name=${deviceName}`
                 );
 
-                req.session.pendingAutoRegister = {
-                    deviceId,
-                    deviceName,
-                    timestamp: Date.now(),
-                };
-
                 if (req.session.user) {
                     logger.info(
                         `[Auto-Register] User authenticated, serving admin panel with auto-register parameters`
                     );
                 } else {
                     logger.info(`[Auto-Register] User not authenticated, redirecting to login`);
+                    rememberDevice(req, res, { deviceId, deviceName });
                     return res.redirect('/admin/login');
                 }
             }

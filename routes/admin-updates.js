@@ -6,7 +6,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const env = require('../config/environment');
-const { APP_DIR, IN_CONTAINER } = require('../config/paths');
+const { APP_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
 const githubService = require('../utils/github');
 const logger = require('../utils/logger');
 const autoUpdater = require('../utils/updater');
@@ -22,6 +22,9 @@ const fsp = fs.promises;
  */
 module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandler, isDebug }) {
     const router = express.Router();
+    // From the request until the updater has ended. It only reports its status after a moment, and a
+    // second updater in that time would work in the same folders.
+    let updaterStarted = false;
 
     /**
      * @swagger
@@ -83,6 +86,10 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                   type: boolean
      *                   description: Posterrama runs in a container, where an update is a new image
      *                   example: false
+     *                 program:
+     *                   type: boolean
+     *                   description: Posterrama runs as a program for macOS or Windows, which updates as a whole
+     *                   example: false
      *                 error:
      *                   type: string
      *                   description: Only when GitHub could not be asked
@@ -120,7 +127,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     });
                 }
 
-                res.json({ ...updateInfo, container: IN_CONTAINER });
+                res.json({ ...updateInfo, container: IN_CONTAINER, program: IN_PROGRAM });
             } catch (error) {
                 logger.debug('Failed to check for updates', { error: error.message });
 
@@ -141,6 +148,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         publishedAt: null,
                         releaseName: null,
                         container: IN_CONTAINER,
+                        program: IN_PROGRAM,
                         error: 'Could not connect to GitHub to check for updates',
                     });
                 } catch (fallbackError) {
@@ -367,7 +375,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *       400:
      *         description: Update already in progress or invalid request
      *       409:
-     *         description: Posterrama runs in a container, where the image has to be updated
+     *         description: Posterrama runs in a container or as a program, which are updated as a whole
      *       500:
      *         description: Failed to start update process
      */
@@ -388,8 +396,14 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                 if (autoUpdater.refusal)
                     return res.status(409).json({ error: autoUpdater.refusal });
 
+                if (updaterStarted) {
+                    return res.status(400).json({ error: 'Update already in progress' });
+                }
+                updaterStarted = true;
+
                 // The update runs in another process, so ask the status it reports
                 if ((await autoUpdater.readStatus()).isUpdating) {
+                    updaterStarted = false;
                     return res.status(400).json({ error: 'Update already in progress' });
                 }
 
@@ -421,6 +435,11 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         detached: true,
                         stdio: 'ignore',
                     });
+                    child.once('exit', () => (updaterStarted = false));
+                    child.once('error', error => {
+                        updaterStarted = false;
+                        logger.error('The updater process did not start', { error: error.message });
+                    });
                     child.unref();
                     logger.info('Updater process started via detached spawn', {
                         runner,
@@ -430,6 +449,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         deferStop: underPM2,
                     });
                 } catch (spawnError) {
+                    updaterStarted = false;
                     logger.error('Failed to start updater process (detached spawn)', {
                         error: spawnError.message,
                     });
@@ -443,6 +463,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     updateId: Date.now().toString(),
                 });
             } catch (error) {
+                updaterStarted = false;
                 logger.error('Failed to start update process', { error: error.message });
                 res.status(500).json({ error: 'Failed to start update process' });
             }
@@ -536,7 +557,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *       400:
      *         description: An update is in progress
      *       409:
-     *         description: Posterrama runs in a container, where the image has to be updated
+     *         description: Posterrama runs in a container or as a program, which are updated as a whole
      *       500:
      *         description: The rollback could not start, for example because there is no backup
      */
@@ -550,7 +571,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     return res.status(409).json({ error: autoUpdater.refusal });
 
                 // The update runs in another process, so ask the status it reports
-                if ((await autoUpdater.readStatus()).isUpdating) {
+                if (updaterStarted || (await autoUpdater.readStatus()).isUpdating) {
                     return res
                         .status(400)
                         .json({ error: 'Cannot rollback while update is in progress' });

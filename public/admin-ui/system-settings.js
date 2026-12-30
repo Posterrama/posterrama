@@ -180,6 +180,13 @@ export const TOPICS = [
                 restart: true,
             },
             {
+                key: 'announce.enabled',
+                label: 'Let TVs find Posterrama',
+                help: 'The app for TVs then finds this address by itself. Only on your own network',
+                type: 'switch',
+                def: true,
+            },
+            {
                 key: 'siteServer.enabled',
                 label: 'Public page on another port',
                 help: 'A presentation page without access to the settings',
@@ -346,6 +353,17 @@ export const TOPICS = [
             },
         ],
     },
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+    {
+        id: 'front-row',
+        title: 'Front Row',
+        help: 'Extras for your own cinema',
+        also: 'licence license key buy bought order paid extras cinema opening countdown lights',
+        glyph: 'seat',
+        only: 'frontRow',
+        fields: [],
+    },
+    // <<< Front Row
     {
         id: 'access',
         title: 'Your account',
@@ -379,6 +397,9 @@ export const TOPICS = [
         glyph: 'help',
     },
 ];
+
+/** The topics that this Posterrama has. `only` names something in the answer with the settings. */
+export const topicsOf = settings => TOPICS.filter(({ only }) => !only || settings?.[only]);
 
 export const allSystemFields = () =>
     TOPICS.flatMap(topic => (topic.fields || []).map(field => ({ topic, field })));

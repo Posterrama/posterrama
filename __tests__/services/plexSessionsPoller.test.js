@@ -79,7 +79,7 @@ describe('PlexSessionsPoller', () => {
 
             expect(poller.isRunning).toBe(true);
             expect(poller.errorCount).toBe(0);
-            expect(logger.info).toHaveBeenCalledWith('🎬 Starting Plex sessions poller', {
+            expect(logger.info).toHaveBeenCalledWith('Starting Plex sessions poller', {
                 interval: '10000ms',
             });
         });

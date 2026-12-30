@@ -14,6 +14,7 @@ const { CD_COVERS, GAMES, draw } = require('./demo/covers');
 const ROOT = path.join(__dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
 const { version } = require('../package.json');
+const withFrontRow = require('./lib/frontRowForSale')();
 
 const MODES = ['cinema', 'wallart', 'screensaver'];
 /* What the admin and the displays use; not the login, the setup and the service worker */
@@ -62,6 +63,19 @@ const goTo = text =>
         return all.replaceAll(real, here);
     }, text);
 
+/* What public/ and the server have for Front Row stays out until it is for sale: a part between
+   “>>> Front Row” and “<<< Front Row”, and else every line that names it */
+const FRONT_ROW = /front[ -]?row/i;
+const MARKED = /^[ \t]*\/\/ >>> Front Row[^]*?\/\/ <<< Front Row.*\n/gm;
+const withoutFrontRow = text =>
+    withFrontRow || !FRONT_ROW.test(text)
+        ? text
+        : text
+              .replace(MARKED, '')
+              .split('\n')
+              .filter(line => !FRONT_ROW.test(line))
+              .join('\n');
+
 const read = file => fs.readFileSync(file, 'utf8');
 const stamp = text =>
     text.replaceAll('{{ASSET_VERSION}}', version).replaceAll('{{APP_VERSION}}', version);
@@ -81,13 +95,14 @@ function copy(from, to, depth = 0) {
     if (fs.statSync(from).isDirectory()) {
         fs.mkdirSync(to, { recursive: true });
         for (const name of fs.readdirSync(from))
-            if (!name.startsWith('.')) copy(path.join(from, name), path.join(to, name), depth + 1);
+            if (!name.startsWith('.') && (withFrontRow || !FRONT_ROW.test(name)))
+                copy(path.join(from, name), path.join(to, name), depth + 1);
         return;
     }
     const kind = path.extname(from);
     if (kind === '.css') return fs.writeFileSync(to, css(read(from), depth));
     if (kind !== '.js') return fs.copyFileSync(from, to);
-    fs.writeFileSync(to, goTo(stamp(read(from))));
+    fs.writeFileSync(to, goTo(stamp(withoutFrontRow(read(from)))));
 }
 
 /* ---- The layer: one script from scripts/demo and the parts of the server that it uses ---- */
@@ -130,7 +145,7 @@ function bundle(entry) {
             );
         let source = read(path.join(ROOT, name));
         if (name.endsWith('.json')) source = `module.exports = ${source.trim()};`;
-        source = source
+        source = withoutFrontRow(source)
             .replace(/^export const (\w+) =/gm, 'const $1 = exports.$1 =')
             .replace(/\brequire\((\/\*.*?\*\/ )?\(?'([^']+)'\)?\)/g, (_all, _type, wanted) => {
                 const found = nameOf(wanted, name);

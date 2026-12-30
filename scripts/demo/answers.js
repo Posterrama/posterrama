@@ -90,6 +90,8 @@ function start(base, storage) {
             cacheManager: null,
         })
     );
+    // Front Row is not part of the demo
+    routes['GET /api/admin/front-row'] = (req, res) => res.json({ available: false });
     live.start();
 }
 

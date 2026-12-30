@@ -134,7 +134,7 @@ function registerConnection(ws, deviceId) {
     const existing = deviceToSocket.get(deviceId);
     if (existing && existing !== ws) {
         try {
-            logger.debug('🔄 WebSocket: Replacing existing connection', {
+            logger.debug('WebSocket: Replacing existing connection', {
                 deviceId,
                 reason: 'single_connection_policy',
             });
@@ -158,7 +158,7 @@ function registerConnection(ws, deviceId) {
         metrics.recordWsConnectionChange(1);
     }
 
-    logger.debug('🟢 WebSocket: Device connected', {
+    logger.debug('WebSocket: Device connected', {
         deviceId,
         totalConnections: deviceToSocket.size,
         timestamp: new Date().toISOString(),
@@ -238,7 +238,7 @@ function unregister(ws) {
         // Cleanup rate limiter tracking (Issue #5 fix)
         rateLimiter.cleanup(deviceId);
 
-        logger.debug('🔴 WebSocket: Device disconnected', {
+        logger.debug('WebSocket: Device disconnected', {
             deviceId,
             cleanedUpAcks,
             totalConnections: deviceToSocket.size,
@@ -294,7 +294,7 @@ function disconnectDevice(deviceId) {
 function sendToDevice(deviceId, message) {
     const ws = deviceToSocket.get(deviceId);
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-        logger.warn('📡 [sendToDevice] FAILED: device not connected', {
+        logger.warn('[sendToDevice] FAILED: device not connected', {
             deviceId,
             messageType: message.type || message.kind,
             reason: !ws ? 'no_socket' : 'socket_not_open',
@@ -304,8 +304,9 @@ function sendToDevice(deviceId, message) {
     }
 
     sendJson(ws, message);
-    if (message.kind === 'other-screens') return true; // Comes with every poster
-    logger.info('📡 [sendToDevice] SUCCESS: message sent', {
+    // These come with every poster, and with everybody who walks past
+    if (['other-screens', 'front-row'].includes(message.kind)) return true;
+    logger.info('[sendToDevice] SUCCESS: message sent', {
         deviceId,
         messageType: message.type || message.kind,
         messageKind: message.kind,

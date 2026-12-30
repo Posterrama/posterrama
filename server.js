@@ -1,6 +1,6 @@
 // First: explains an unsupported Node.js version before a dependency fails on it
 require('./lib/check-node-version').checkNodeVersion(process.version, console.error, process.exit);
-const { DATA_DIR, CONFIG_FILE, useDataDir } = require('./config/paths');
+const { DATA_DIR, CONFIG_FILE, IN_PROGRAM, useDataDir } = require('./config/paths');
 useDataDir();
 
 const logger = require('./utils/logger');
@@ -22,7 +22,7 @@ const {
 } = require('./lib/config-helpers');
 const { sseDbg, getLocalIPAddress, getAvatarPath } = require('./lib/utils-helpers');
 const { cleanup: cleanupHelper } = require('./lib/server-helpers');
-const { createShutdownHandler } = require('./lib/graceful-shutdown');
+const { createShutdownHandler, stopWithProgram } = require('./lib/graceful-shutdown');
 const { initializeWebSocketServer, initializeSSEServer } = require('./lib/realtime-server');
 const {
     asyncHandler,
@@ -132,7 +132,7 @@ const __shouldHardFailOnInvalidConfig = __isMainModule && !__isJestRun;
 try {
     const validation = validateConfig(configJson);
     if (!validation.valid) {
-        logger.error('❌ Configuration validation failed:');
+        logger.error('Configuration validation failed:');
         validation.errors.forEach(err => {
             logger.error(`  - ${err.path}: ${err.message}`);
         });
@@ -143,9 +143,9 @@ try {
             logger.warn('[Test/Module Mode] Continuing despite invalid config.json');
         }
     }
-    logger.info('✅ Configuration validated successfully');
+    logger.info('Configuration validated successfully');
 } catch (error) {
-    logger.error('❌ Configuration validation error:', error.message);
+    logger.error('Configuration validation error:', error.message);
     logger.error('Please check your config.json file for syntax errors.');
     if (__shouldHardFailOnInvalidConfig) {
         process.exit(1);
@@ -196,6 +196,7 @@ const { restartMqttBridge, stopMqttBridge } = require('./lib/mqtt-bridge-manager
 global.__restartMqttBridge = restartMqttBridge;
 global.__stopMqttBridge = stopMqttBridge;
 
+const { createAnnouncer } = require('./lib/announce');
 const { startSessionPollers } = require('./lib/session-pollers');
 const { startSiteServer } = require('./lib/site-server');
 const { startSyncTicker } = require('./lib/sync-ticker');
@@ -725,6 +726,17 @@ app.use('/api/profiles', createProfilesRouter({ adminAuth, cacheManager }));
 // An evening at the cinema on the chosen screens
 app.use(require('./routes/film-night')({ config, isAuthenticated, asyncHandler, cacheManager }));
 
+// Posterrama Front Row: extras in a signed file of their own, for who has a licence
+const frontRow = require('./lib/front-row/start')({
+    config,
+    isAuthenticated,
+    cacheManager,
+    getTitles: () => getPlaylistCache().cache,
+    onRefresh: onPlaylistRefresh,
+});
+app.use(require('./routes/front-row')({ frontRow, isAuthenticated }));
+app.use(frontRow.router);
+
 // Public configuration route (modularized)
 const createConfigPublicRouter = require('./routes/config-public');
 const profilesStore = require('./utils/profilesStore');
@@ -737,6 +749,7 @@ app.use(
         isDebug,
         deviceStore,
         profilesStore,
+        frontRow,
     })
 );
 
@@ -759,15 +772,28 @@ app.use('/', authRouter);
 // Device management routes (modularized, feature-flagged)
 // Device management is always enabled.
 // Bypass behavior is handled separately via IP allow list and client-side skip flows.
+// All screens of a house can share one address, and come on together after a power cut
 const deviceRegisterLimiter = createRateLimiter(
     60 * 1000,
-    10,
+    60,
     'Too many device registrations from this IP, please try again later.'
 );
 const devicePairClaimLimiter = createRateLimiter(
     60 * 1000,
     10,
     'Too many pairing attempts from this IP, please try again later.'
+);
+// Second line of defence that ignores X-Forwarded-For, which anybody at home can make up: counts wrong
+// codes per network connection. All screens behind one proxy share it, so it is wide and soon over.
+const failedPairLimiter = createRateLimiter(
+    60 * 1000,
+    30,
+    'Too many wrong pairing codes, please try again in a minute.',
+    {
+        skipSuccessfulRequests: true,
+        standardHeaders: false,
+        keyGenerator: req => String(req.socket?.remoteAddress || 'unknown'),
+    }
 );
 
 const createDevicesRouter = require('./routes/devices');
@@ -781,7 +807,7 @@ app.use(
         testSessionShim,
         deviceBypassMiddleware,
         deviceRegisterLimiter,
-        devicePairClaimLimiter,
+        devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
         asyncHandler,
         ApiError,
         logger,
@@ -860,6 +886,7 @@ const prepareRestore = createRestorePreparer({
     schedulePlaylistRefresh: schedulePlaylistBackgroundRefresh,
     refreshPlaylist: () => refreshPlaylistCache({ reason: 'settings' }),
     restartMqtt: restartMqttBridge,
+    restartFrontRow: () => frontRow.begin({ atStart: false }),
     reloadDisplays: () =>
         wsHub.broadcast({ kind: 'command', type: 'core.mgmt.reload', payload: {} }),
 });
@@ -1027,6 +1054,8 @@ app.use(
 
 /** HTTP servers to stop on shutdown */
 const runningServers = [];
+/** Tells the apps for TVs where this Posterrama is */
+let announcer = null;
 
 // Start the server only if this script is run directly (e.g., `node server.js`)
 // and not when it's imported by another script (like our tests).
@@ -1077,6 +1106,8 @@ if (require.main === module) {
 
         // Start the server regardless of the initial fetch outcome
         const httpServer = app.listen(port, async () => {
+            // Before anything that takes time, or screens that connect at once are turned away
+            initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
             logger.info(`posterrama.app is listening on http://localhost:${port}`);
             if (isDebug)
                 logger.debug(`Debug endpoint is available at http://localhost:${port}/admin/debug`);
@@ -1162,9 +1193,6 @@ if (require.main === module) {
                     `Automatic cache cleanup scheduled every ${cleanupIntervalMinutes} minutes.`
                 );
             }
-
-            // Initialize WebSocket hub once server is listening
-            initializeWebSocketServer({ httpServer, wsHub, deviceStore, logger });
         });
         runningServers.push(httpServer);
         // Right away: the 'listening' callback above never runs when the port is taken
@@ -1198,7 +1226,7 @@ if (require.main === module) {
                     await global.__restartMqttBridge('startup');
                 }
             } catch (e) {
-                logger.error('❌ Failed to initialize MQTT bridge:', e);
+                logger.error('Failed to initialize MQTT bridge:', e);
             }
         })();
 
@@ -1215,7 +1243,23 @@ if (require.main === module) {
 
     // Note: The rest of the startup logic (intervals, cleanup) will be moved inside the app.listen callback
 
+    frontRow.begin();
+    process.on('uncaughtException', error => {
+        if (frontRow.blame(error)) return;
+        // As Node.js does without this handler
+        console.error(error);
+        process.exit(1);
+    });
+
     startSiteServer({ config, port, publicDir, isDebug, runningServers });
+
+    announcer = createAnnouncer({
+        isOn: () => config.toJSON()?.announce?.enabled !== false,
+        port,
+        version: pkg.version,
+        logger,
+    });
+    void announcer.start();
 }
 
 // Cleanup function for proper shutdown and test cleanup
@@ -1240,6 +1284,8 @@ if (!__isJestRun && require.main === module) {
             stopRefreshRetries,
             clearPlaylistRefreshInterval,
             () => localDirectorySource?.stopFileWatcher(),
+            () => frontRow.stop(),
+            () => announcer?.stop(),
         ],
         flush: [
             () => deviceStore.flush?.(),
@@ -1252,6 +1298,7 @@ if (!__isJestRun && require.main === module) {
     });
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
+    if (IN_PROGRAM) stopWithProgram(shutdown);
 }
 
 // --- Admin SSE: /api/admin/events (logs + alerts) ---

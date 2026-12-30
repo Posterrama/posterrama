@@ -192,3 +192,37 @@ describe('on the page Screens', () => {
         ]);
     });
 });
+
+test('the times and the posters of a profile leave its look as it is now', async () => {
+    const tools = load('screen-tools');
+    const seen = { id: 'p1', name: 'Film room', settings: { cinema: { header: 'old' } } };
+    let now = { ...seen, settings: { cinema: { header: 'new' } } };
+    serve({
+        '/api/admin/config': { body: { config: {}, env: {} } },
+        '/api/profiles': (sent, method) => {
+            if (method === 'PATCH') now = { ...now, ...sent };
+            return [now];
+        },
+    });
+    const answer = async text => {
+        await flush();
+        const buttons = [...document.querySelectorAll('dialog[open] button')];
+        buttons.find(one => one.textContent === text).click();
+        await flush();
+        buttons.find(one => one.textContent === 'Save').click();
+        await flush();
+    };
+    void tools.profileTimes(seen);
+    await answer('Own times');
+    expect(now.settings).toEqual({
+        cinema: { header: 'new' },
+        displaySchedule: expect.objectContaining({ enabled: true }),
+    });
+    void tools.profileTogether(seen);
+    await answer('Always different');
+    expect(now.settings).toMatchObject({
+        cinema: { header: 'new' },
+        displaySchedule: { enabled: true },
+        syncEnabled: 'different',
+    });
+});

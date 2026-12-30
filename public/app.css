@@ -264,6 +264,11 @@ code,
     flex-direction: column;
 }
 
+/* Only so that the keyboard goes on from here */
+.main:focus {
+    outline: 0;
+}
+
 .head {
     display: flex;
     flex-wrap: wrap;
@@ -453,8 +458,13 @@ code,
     color: var(--soft);
 }
 
-.seg button:hover {
+.seg button:not(:disabled, [aria-pressed='true']):hover {
     color: var(--ink);
+}
+
+.seg button:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .seg button[aria-pressed='true'] {
@@ -1110,7 +1120,7 @@ input[type='checkbox']:disabled {
 /* The cross has no letters to line up with, so it keeps its place next to the first line */
 .toast .link + button {
     align-self: flex-start;
-    margin-top: 4px;
+    margin-top: -6px;
 }
 
 .toast.warn {
@@ -1127,8 +1137,9 @@ input[type='checkbox']:disabled {
 }
 
 .toast button {
-    width: 36px;
-    height: 28px;
+    width: 44px;
+    height: 44px;
+    margin-block: -10px;
     border: 0;
     background: none;
 }
@@ -1573,6 +1584,32 @@ dialog.sheet::backdrop {
         position: absolute;
         top: 2px;
         right: 0;
+    }
+}
+
+/* A phone on its side: all of the menu in view, without scrolling in it */
+@media (width > 720px) and (height <= 480px) {
+    .nav {
+        gap: 2px;
+        padding-block: 8px;
+    }
+
+    .nav .brand {
+        display: none;
+    }
+
+    .nav-item {
+        flex: none;
+        min-height: 44px;
+    }
+
+    .nav-foot {
+        gap: 2px;
+        padding-top: 8px;
+    }
+
+    .nav-foot .version {
+        display: none;
     }
 }
 

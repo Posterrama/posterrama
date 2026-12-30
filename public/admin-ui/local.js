@@ -4,6 +4,7 @@ import {
     fill,
     icon,
     button,
+    busy,
     seg,
     toast,
     warn,
@@ -391,7 +392,11 @@ export async function local(box, { app, sub, changed, counted }) {
                 {},
                 h(
                     'button',
-                    { type: 'button', class: 'file', onClick: () => show(path) },
+                    {
+                        type: 'button',
+                        class: 'file',
+                        onClick: event => busy(event.currentTarget, () => show(path)),
+                    },
                     h('span', { class: 'thumb' }, icon('folder')),
                     h(
                         'span',
@@ -445,7 +450,11 @@ export async function local(box, { app, sub, changed, counted }) {
                         ? h('b', { 'aria-current': 'page' }, name)
                         : h(
                               'button',
-                              { type: 'button', class: 'link', onClick: () => show(to) },
+                              {
+                                  type: 'button',
+                                  class: 'link',
+                                  onClick: event => busy(event.currentTarget, () => show(to)),
+                              },
                               name
                           ),
                 ])
@@ -514,6 +523,7 @@ export async function local(box, { app, sub, changed, counted }) {
                     { class: 'form' },
                     button('Read the folder again', {
                         icon: 'reload',
+                        class: 'as-wide-as-needed',
                         onClick: async () => {
                             const answer = await post('/api/local/scan');
                             await show(folder);
@@ -553,7 +563,8 @@ export async function local(box, { app, sub, changed, counted }) {
             'A posterpack is one zip with the poster, the background, the logo and the details of a title. With posterpacks your screens keep going while your server is off, and you can take them along to another Posterrama.'
         );
         const jobs = h('div', { class: 'jobs' });
-        const stop = follow(jobs, changed);
+        // While they are off the server knows of none, and would write a warning in its log
+        const stop = active ? follow(jobs, changed) : { end() {} };
         if (!active || !all.length) {
             fill(
                 inner,
@@ -570,7 +581,7 @@ export async function local(box, { app, sub, changed, counted }) {
         }
         let from = all[0][0];
         let how = 'all';
-        const part = h('div', { class: 'side-content wide' });
+        let part = h('div');
         const kinds = seg(
             [
                 ['all', 'Many at once'],
@@ -599,6 +610,10 @@ export async function local(box, { app, sub, changed, counted }) {
                         { 'aria-label': 'From' }
                     )
             );
+            // A new place each time: what still loads for the choice before stays out of this one
+            const place = h('div', { class: 'side-content wide' });
+            part.replaceWith(place);
+            part = place;
             if (how === 'all') many(part, from, stop);
             else some(part, from, how === 'motion', stop);
         };

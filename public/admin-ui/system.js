@@ -24,20 +24,22 @@ import {
 import { get, post, patch, del, loadSettings, saveSettings, restart, on } from './api.js';
 import { getPath, setPath, select } from './fields.js';
 import { settingsForm } from './form.js';
-import { TOPICS } from './system-settings.js';
+import { topicsOf } from './system-settings.js';
 import * as account from './account.js';
 import { openSearch } from './search.js';
 import { sayOutcome } from './reading.js';
 import { logs, performance, pictures } from './reports.js';
+import { frontRow } from './front-row.js';
 
 const block = (title, ...rest) =>
     h('section', { class: 'block' }, h('div', { class: 'title' }, h('h2', {}, title)), rest);
 
 export async function show(root, app, path) {
+    const topics = topicsOf(await loadSettings().catch(() => null));
     const list = h(
         'nav',
         { class: 'side-list', 'aria-label': 'System' },
-        TOPICS.map(topic =>
+        topics.map(topic =>
             h(
                 'a',
                 { href: `#system/${topic.id}`, 'data-id': topic.id },
@@ -79,7 +81,7 @@ export async function show(root, app, path) {
     let at;
 
     async function open(next) {
-        const id = TOPICS.some(topic => topic.id === next[0]) ? next[0] : '';
+        const id = topics.some(topic => topic.id === next[0]) ? next[0] : '';
         // Stored pictures are a page of their own below the storage settings
         const deeper = id === 'storage' && next[1] === 'pictures' ? 'pictures' : '';
         const where = deeper ? `${id}/${deeper}` : id;
@@ -91,7 +93,7 @@ export async function show(root, app, path) {
         for (const end of stop) end();
         stop = [];
         root.classList.toggle('sub', !!id);
-        const topic = TOPICS.find(one => one.id === (id || 'overview'));
+        const topic = topics.find(one => one.id === (id || 'overview'));
         app.title('system', deeper ? 'Stored pictures' : id && topic.title);
         for (const link of list.children)
             if (link.dataset.id === topic.id) link.setAttribute('aria-current', 'page');
@@ -436,13 +438,14 @@ export async function show(root, app, path) {
                         ? [
                               h('h3', { class: 'big' }, `Version ${answer.latestVersion}`),
                               answer.container && newImage(answer),
-                              !answer.container &&
+                              answer.program && newProgram(answer),
+                              !asWhole(answer) &&
                                   h(
                                       'p',
                                       {},
                                       `You use ${answer.currentVersion}. A copy of it is kept, so that you can go back. Screens lose their connection for a moment while Posterrama restarts.`
                                   ),
-                              !answer.container &&
+                              !asWhole(answer) &&
                                   h(
                                       'div',
                                       { class: 'group' },
@@ -486,7 +489,7 @@ export async function show(root, app, path) {
                             )
                         )
                 );
-                return !!answer?.container;
+                return asWhole(answer);
             };
             const copies = async () => {
                 const kept = await get('/api/admin/update/backups').catch(() => []);
@@ -555,9 +558,9 @@ export async function show(root, app, path) {
                 );
             };
             const now = await get('/api/admin/update/status').catch(() => null);
-            const container = await (now?.isUpdating ? follow() : start(now));
-            // A container has no copies: there you go back by naming an older image
-            if (!container) await copies();
+            const whole = await (now?.isUpdating ? follow() : start(now));
+            // No copies then: with a container you go back by naming an older image
+            if (!whole) await copies();
         },
 
         async behaviour(box, topic) {
@@ -719,6 +722,12 @@ export async function show(root, app, path) {
         logs: report(logs),
         performance: report(performance),
         pictures: report(pictures),
+
+        // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+        async 'front-row'(box) {
+            stop.push(await frontRow(box, app));
+        },
+        // <<< Front Row
 
         async storage(box, topic) {
             const mine = await settings(topic);
@@ -1112,6 +1121,7 @@ const FILES = {
     'config.json': 'Settings',
     'devices.json': 'Screens',
     'profiles.json': 'Profiles',
+    'front-row.json': 'Front Row',
     'device-presets.json': 'Starting values for new screens',
     '.env': 'Passwords and keys',
 };
@@ -1283,6 +1293,18 @@ async function makeDashboard() {
         ],
     });
 }
+
+/** In a container or as a program, the app does not replace its own files */
+const asWhole = answer => !!(answer?.container || answer?.program);
+
+const newProgram = ({ currentVersion }) => [
+    h(
+        'p',
+        {},
+        `You use ${currentVersion}. On the computer that runs Posterrama, click the Posterrama icon in the menu bar or the taskbar, and choose “Check for a newer version”.`
+    ),
+    h('p', { class: 'soft' }, 'Your settings, screens and posters stay.'),
+];
 
 /** How to update in a container, where a new version is a new image */
 const newImage = ({ currentVersion }) => [

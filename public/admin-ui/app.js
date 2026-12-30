@@ -129,8 +129,18 @@ function accountMenu() {
     ];
 }
 
+/** What is after # in the address; as it is when it cannot be decoded, such as “100% Wolf” */
+function address() {
+    const text = location.hash.slice(1);
+    try {
+        return decodeURIComponent(text);
+    } catch (_) {
+        return text;
+    }
+}
+
 async function route() {
-    const hash = decodeURIComponent(location.hash.slice(1)).replace(/^\/+/, '');
+    const hash = address().replace(/^\/+/, '');
     const [first, ...rest] = hash.split('/');
     const id = PAGES.some(page => page.id === first) ? first : null;
     if (!id) {
@@ -140,8 +150,22 @@ async function route() {
         return route();
     }
     if (current?.page === id && current.view.open) {
-        await current.view.open(rest);
-        here = location.hash;
+        const { view } = current;
+        const asked = location.hash;
+        try {
+            await view.open(rest);
+            here = location.hash;
+            // What was pressed is gone now: the keyboard goes on in the new part
+            if (current?.view === view && document.activeElement === document.body)
+                main.focus({ preventScroll: true });
+        } catch (error) {
+            // Somebody can have gone on to another page by now
+            if (current?.view !== view || location.hash !== asked) return;
+            if (error.silent) return;
+            view.leave?.();
+            current = undefined;
+            notOpened(id, error);
+        }
         return;
     }
     const mine = ++turn;
@@ -162,7 +186,11 @@ async function route() {
     // Not over the page of a later turn: another page may be open by then
     const wait = setTimeout(() => mine === turn && fill(main, loading()), 200);
     try {
-        const module = await page.load();
+        const module = await page.load().catch(error => {
+            // The words of the browser are about modules, and differ from one to the next
+            if (!(error instanceof TypeError)) throw error;
+            throw new Error('Posterrama does not answer. Is it running?', { cause: error });
+        });
         if (mine !== turn) return;
         const root = h('div', { style: { display: 'contents' } });
         const view = (await module.show(root, app, rest)) || {};
@@ -176,22 +204,26 @@ async function route() {
     } catch (error) {
         clearTimeout(wait);
         if (mine !== turn || error.silent) return;
-        console.error(error);
-        fill(
-            main,
+        notOpened(id, error);
+    }
+}
+
+function notOpened(id, error) {
+    console.error(error);
+    fill(
+        main,
+        h(
+            'div',
+            { class: 'body' },
             h(
                 'div',
-                { class: 'body' },
-                h(
-                    'div',
-                    { class: 'empty' },
-                    h('h1', {}, `${page.label} could not be opened`),
-                    h('p', { class: 'soft' }, error.message),
-                    button('Try again', { go: true, onClick: () => route() })
-                )
+                { class: 'empty' },
+                h('h1', {}, `${PAGES.find(one => one.id === id).label} could not be opened`),
+                h('p', { class: 'soft' }, error.message),
+                button('Try again', { go: true, onClick: () => route() })
             )
-        );
-    }
+        )
+    );
 }
 
 window.addEventListener('hashchange', () => {

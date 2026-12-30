@@ -15,7 +15,16 @@ try {
 const logger = require('./logger');
 const { createExportLogger } = require('./export-logger');
 const { recentTester } = require('./recently-added');
+const { ffmpegPath } = require('./ffmpeg-path');
 const { getJellyfinClient } = require('../lib/jellyfin-helpers');
+const { resolveServerBase } = require('../routes/helpers/image-origin');
+
+/** Address of a Plex server, with https where it needs that */
+function plexAddress(server) {
+    if (!server) return null;
+    const base = resolveServerBase({ ...server, port: server.port || 32400 });
+    return server.url || (base && `${base.origin}${base.basePath}`);
+}
 
 function isProbablyImageBuffer(buf) {
     try {
@@ -528,8 +537,141 @@ class JobQueue extends EventEmitter {
 
         const isItemSelectionMode = Array.isArray(options?.itemIds) && options.itemIds.length > 0;
 
+        // Apply optional filtering based on options (mirrors Admin filter logic)
+        const parseCsv = v =>
+            String(v || '')
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+        const yearTester = expr => {
+            if (!expr) return null;
+            const parts = String(expr)
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+            const ranges = [];
+            for (const p of parts) {
+                const m1 = p.match(/^\d{4}$/);
+                const m2 = p.match(/^(\d{4})\s*-\s*(\d{4})$/);
+                if (m1) {
+                    const y = Number(m1[0]);
+                    if (y >= 1900) ranges.push([y, y]);
+                } else if (m2) {
+                    const a = Number(m2[1]);
+                    const b = Number(m2[2]);
+                    if (a >= 1900 && b >= a) ranges.push([a, b]);
+                }
+            }
+            if (!ranges.length) return null;
+            return y => ranges.some(([a, b]) => y >= a && y <= b);
+        };
+        const mapResToLabel = reso => {
+            const r = (reso || '').toString().toLowerCase();
+            if (!r || r === 'sd') return 'SD';
+            if (r === '720' || r === 'hd' || r === '720p') return '720p';
+            if (r === '1080' || r === '1080p' || r === 'fullhd') return '1080p';
+            if (r === '4k' || r === '2160' || r === '2160p' || r === 'uhd') return '4K';
+            return r.toUpperCase();
+        };
+        const yearOk = yearTester(options?.yearFilter || '');
+        const mediaType = (options?.mediaType || 'all').toLowerCase();
+        const filtersPlex = options?.filtersPlex || {};
+        const filtersJellyfin = options?.filtersJellyfin || {};
+        const allowedGenresP = parseCsv(filtersPlex.genres);
+        const allowedRatingsP = parseCsv(filtersPlex.ratings).map(r => r.toUpperCase());
+        const recent = recentTester(sourceType === 'jellyfin' ? filtersJellyfin : filtersPlex);
+        const allowedQualP = parseCsv(filtersPlex.qualities);
+        const allowedGenresJ = parseCsv(filtersJellyfin.genres);
+        const allowedRatingsJ = parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase());
+
+        const excludeCounters = {
+            mediaType: 0,
+            year: 0,
+            recent: 0,
+            plex_genre: 0,
+            plex_rating: 0,
+            plex_quality: 0,
+            jellyfin_genre: 0,
+            jellyfin_rating: 0,
+        };
+
+        /** Whether a title passes the filters; also when only its line in the library is known */
+        const isWanted = it => {
+            // Media type filter (movie/show)
+            if (mediaType !== 'all') {
+                const t = (it.type || '').toLowerCase();
+                // If type not provided by adapter, infer "movie" as default
+                if (t && t !== mediaType) {
+                    excludeCounters.mediaType++;
+                    return false;
+                }
+            }
+            // Year filter
+            if (yearOk) {
+                const y = Number(it.year);
+                if (!Number.isFinite(y) || !yearOk(y)) {
+                    excludeCounters.year++;
+                    return false;
+                }
+            }
+            if (recent && !recent(it.addedAtMs)) {
+                excludeCounters.recent++;
+                return false;
+            }
+            // Source-specific filters
+            if (sourceType === 'plex') {
+                if (allowedGenresP.length) {
+                    const g = Array.isArray(it.genre || it.genres)
+                        ? (it.genre || it.genres).map(x => String(x).toLowerCase())
+                        : [];
+                    if (!allowedGenresP.some(need => g.includes(String(need).toLowerCase()))) {
+                        excludeCounters.plex_genre++;
+                        return false;
+                    }
+                }
+                if (allowedRatingsP.length) {
+                    const r = it.contentRating || null;
+                    const norm = r ? String(r).trim().toUpperCase() : '';
+                    if (!norm || !allowedRatingsP.includes(norm)) {
+                        excludeCounters.plex_rating++;
+                        return false;
+                    }
+                }
+                // Shows have no quality of their own
+                if (allowedQualP.length && it.type !== 'show') {
+                    const lbl = it.qualityLabel || mapResToLabel(it.videoResolution);
+                    if (lbl && !allowedQualP.includes(lbl)) {
+                        excludeCounters.plex_quality++;
+                        return false;
+                    }
+                }
+            } else if (sourceType === 'jellyfin') {
+                if (allowedGenresJ.length) {
+                    const g = Array.isArray(it.genre || it.genres)
+                        ? (it.genre || it.genres).map(x => String(x).toLowerCase())
+                        : [];
+                    if (!allowedGenresJ.some(need => g.includes(String(need).toLowerCase()))) {
+                        excludeCounters.jellyfin_genre++;
+                        return false;
+                    }
+                }
+                if (allowedRatingsJ.length) {
+                    const r = it.officialRating || it.contentRating || null;
+                    const norm = r ? String(r).trim().toUpperCase() : '';
+                    if (!norm || !allowedRatingsJ.includes(norm)) {
+                        excludeCounters.jellyfin_rating++;
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        const limit = Number(options?.limit);
+        const hasLimit = !isItemSelectionMode && Number.isFinite(limit) && limit > 0;
+
         // Get all items from selected libraries (bulk mode), or fetch only selected items (picker mode)
         const allItems = [];
+        let failure = null;
 
         if (isItemSelectionMode) {
             if (!sourceAdapter.fetchItemsByIds) {
@@ -621,19 +763,31 @@ class JobQueue extends EventEmitter {
                 });
         } else {
             for (const libraryId of libraryIds) {
-                if (job.cancelRequested) break;
+                const room = hasLimit ? limit - allItems.length : Infinity;
+                if (job.cancelRequested || room <= 0) break;
                 try {
                     job.logs.push(`Fetching items from library: ${libraryId}`);
                     this.emit('jobProgress', job);
 
+                    let hasMusic = false;
+                    const wants = item => {
+                        if (!['artist', 'album', 'track'].includes(item?.type))
+                            return isWanted(item);
+                        hasMusic = true;
+                        return false;
+                    };
+                    // The filters and the limit go along: the details of a title take three requests
                     const fetched = await sourceAdapter.fetchLibraryItems(
                         libraryId,
-                        () => !!job.cancelRequested
+                        () => !!job.cancelRequested,
+                        {
+                            wants,
+                            limit: room,
+                            genres: sourceType === 'jellyfin' ? allowedGenresJ : allowedGenresP,
+                        }
                     );
-                    const items = fetched.filter(
-                        item => !['artist', 'album', 'track'].includes(item?.type)
-                    );
-                    if (items.length < fetched.length) {
+                    const items = fetched.filter(wants);
+                    if (hasMusic) {
                         job.logs.push(
                             `Skipped library ${libraryId}: posterpacks cannot be made from music`
                         );
@@ -650,6 +804,7 @@ class JobQueue extends EventEmitter {
                             count: items.length,
                         });
                 } catch (error) {
+                    failure = error;
                     job.logs.push(`Error fetching library ${libraryId}: ${error.message}`);
                     logger.error(`JobQueue: Error fetching library ${libraryId}:`, error);
                     if (job.exportLogger)
@@ -667,156 +822,20 @@ class JobQueue extends EventEmitter {
             return;
         }
 
-        // Apply optional filtering based on options (mirrors Admin filter logic)
-        const parseCsv = v =>
-            String(v || '')
-                .split(',')
-                .map(s => s.trim())
-                .filter(Boolean);
-        const yearTester = expr => {
-            if (!expr) return null;
-            const parts = String(expr)
-                .split(',')
-                .map(s => s.trim())
-                .filter(Boolean);
-            const ranges = [];
-            for (const p of parts) {
-                const m1 = p.match(/^\d{4}$/);
-                const m2 = p.match(/^(\d{4})\s*-\s*(\d{4})$/);
-                if (m1) {
-                    const y = Number(m1[0]);
-                    if (y >= 1900) ranges.push([y, y]);
-                } else if (m2) {
-                    const a = Number(m2[1]);
-                    const b = Number(m2[2]);
-                    if (a >= 1900 && b >= a) ranges.push([a, b]);
-                }
-            }
-            if (!ranges.length) return null;
-            return y => ranges.some(([a, b]) => y >= a && y <= b);
-        };
-        const mapResToLabel = reso => {
-            const r = (reso || '').toString().toLowerCase();
-            if (!r || r === 'sd') return 'SD';
-            if (r === '720' || r === 'hd' || r === '720p') return '720p';
-            if (r === '1080' || r === '1080p' || r === 'fullhd') return '1080p';
-            if (r === '4k' || r === '2160' || r === '2160p' || r === 'uhd') return '4K';
-            return r.toUpperCase();
-        };
-        const yearOk = yearTester(options?.yearFilter || '');
-        const mediaType = (options?.mediaType || 'all').toLowerCase();
-        const filtersPlex = options?.filtersPlex || {};
-        const filtersJellyfin = options?.filtersJellyfin || {};
-        const allowedGenresP = parseCsv(filtersPlex.genres);
-        const allowedRatingsP = parseCsv(filtersPlex.ratings).map(r => r.toUpperCase());
-        const recent = recentTester(sourceType === 'jellyfin' ? filtersJellyfin : filtersPlex);
-        const allowedQualP = parseCsv(filtersPlex.qualities);
-        const allowedGenresJ = parseCsv(filtersJellyfin.genres);
-        const allowedRatingsJ = parseCsv(filtersJellyfin.ratings).map(r => r.toUpperCase());
-
-        const excludeCounters = {
-            mediaType: 0,
-            year: 0,
-            recent: 0,
-            plex_genre: 0,
-            plex_rating: 0,
-            plex_quality: 0,
-            jellyfin_genre: 0,
-            jellyfin_rating: 0,
-        };
-
-        const filtered = isItemSelectionMode
-            ? allItems
-            : allItems.filter(it => {
-                  // Media type filter (movie/show)
-                  if (mediaType !== 'all') {
-                      const t = (it.type || '').toLowerCase();
-                      // If type not provided by adapter, infer "movie" as default
-                      if (t && t !== mediaType) {
-                          excludeCounters.mediaType++;
-                          return false;
-                      }
-                  }
-                  // Year filter
-                  if (yearOk) {
-                      const y = Number(it.year);
-                      if (!Number.isFinite(y) || !yearOk(y)) {
-                          excludeCounters.year++;
-                          return false;
-                      }
-                  }
-                  if (recent && !recent(it.addedAtMs)) {
-                      excludeCounters.recent++;
-                      return false;
-                  }
-                  // Source-specific filters
-                  if (sourceType === 'plex') {
-                      if (allowedGenresP.length) {
-                          const g = Array.isArray(it.genre || it.genres)
-                              ? (it.genre || it.genres).map(x => String(x).toLowerCase())
-                              : [];
-                          if (
-                              !allowedGenresP.some(need => g.includes(String(need).toLowerCase()))
-                          ) {
-                              excludeCounters.plex_genre++;
-                              return false;
-                          }
-                      }
-                      if (allowedRatingsP.length) {
-                          const r = it.contentRating || null;
-                          const norm = r ? String(r).trim().toUpperCase() : '';
-                          if (!norm || !allowedRatingsP.includes(norm)) {
-                              excludeCounters.plex_rating++;
-                              return false;
-                          }
-                      }
-                      // Shows have no quality of their own
-                      if (allowedQualP.length && it.type !== 'show') {
-                          const lbl = it.qualityLabel || mapResToLabel(it.videoResolution);
-                          if (lbl && !allowedQualP.includes(lbl)) {
-                              excludeCounters.plex_quality++;
-                              return false;
-                          }
-                      }
-                  } else if (sourceType === 'jellyfin') {
-                      if (allowedGenresJ.length) {
-                          const g = Array.isArray(it.genre || it.genres)
-                              ? (it.genre || it.genres).map(x => String(x).toLowerCase())
-                              : [];
-                          if (
-                              !allowedGenresJ.some(need => g.includes(String(need).toLowerCase()))
-                          ) {
-                              excludeCounters.jellyfin_genre++;
-                              return false;
-                          }
-                      }
-                      if (allowedRatingsJ.length) {
-                          const r = it.officialRating || it.contentRating || null;
-                          const norm = r ? String(r).trim().toUpperCase() : '';
-                          if (!norm || !allowedRatingsJ.includes(norm)) {
-                              excludeCounters.jellyfin_rating++;
-                              return false;
-                          }
-                      }
-                  }
-                  return true;
-              });
-
         // Apply limit if provided (bulk mode only). When generating from selected items,
         // always process the full selection.
-        const limit = Number(options?.limit);
-        const itemsToProcess =
-            !isItemSelectionMode && Number.isFinite(limit) && limit > 0
-                ? filtered.slice(0, limit)
-                : filtered;
+        const itemsToProcess = hasLimit ? allItems.slice(0, limit) : allItems;
 
         job.totalItems = itemsToProcess.length;
         job.logs.push(`Total items to process: ${job.totalItems}`);
         if (job.exportLogger) {
             await job.exportLogger.info('Filter summary', {
                 sourceType,
-                requested: allItems.length,
-                kept: filtered.length,
+                requested: Object.values(excludeCounters).reduce(
+                    (sum, count) => sum + count,
+                    allItems.length
+                ),
+                kept: allItems.length,
                 limit: Number.isFinite(limit) && limit > 0 ? limit : null,
                 toProcess: job.totalItems,
                 excludeCounters,
@@ -838,6 +857,7 @@ class JobQueue extends EventEmitter {
                 });
                 throw new Error('No items found for selected items');
             }
+            if (failure) throw new Error(`Could not read the libraries: ${failure.message}`);
             throw new Error('No items found in selected libraries');
         }
 
@@ -903,9 +923,7 @@ class JobQueue extends EventEmitter {
                         const { enrichJellyfinItemWithExtras } = require('../lib/jellyfin-helpers');
 
                         // Find server config (don't require enabled=true, since we're already processing items from it)
-                        const serverConfig = (this.config.mediaServers || []).find(
-                            s => s.type === sourceType
-                        );
+                        const serverConfig = this.findServer(sourceType, item);
 
                         if (serverConfig) {
                             logger.info(`JobQueue: Enriching ${item.title} with extras...`, {
@@ -1032,19 +1050,6 @@ class JobQueue extends EventEmitter {
                 .replace(/\s+/g, ' ')
                 .trim()
                 .slice(0, 180);
-        };
-
-        const resolveFfmpegBinary = () => {
-            try {
-                const ffmpegPath = /** @type {any} */ (require('ffmpeg-static'));
-                if (typeof ffmpegPath === 'string' && ffmpegPath) return ffmpegPath;
-                if (ffmpegPath && typeof ffmpegPath.path === 'string' && ffmpegPath.path) {
-                    return ffmpegPath.path;
-                }
-            } catch (_) {
-                /* ignore */
-            }
-            return 'ffmpeg';
         };
 
         /**
@@ -1184,7 +1189,7 @@ class JobQueue extends EventEmitter {
                 await fsp.writeFile(motionPathOnDisk, Buffer.alloc(1024, 0x11));
             } else {
                 update(60, 'Generating motion video');
-                const ffmpegBin = resolveFfmpegBinary();
+                const ffmpegBin = ffmpegPath();
                 const fps = 30;
                 const totalFrames = Math.max(1, Math.round(seconds * fps));
                 await spawnPromise(ffmpegBin, [
@@ -1302,7 +1307,7 @@ class JobQueue extends EventEmitter {
             basicDownloads.push(
                 (async () => {
                     const posterData = await this._withInflightLimit(() =>
-                        this.downloadAsset(item.poster, sourceType, exportLogger)
+                        this.downloadAsset(item.poster, sourceType, exportLogger, item)
                     );
                     if (posterData) {
                         zip.file('poster.jpg', posterData);
@@ -1418,7 +1423,7 @@ class JobQueue extends EventEmitter {
             basicDownloads.push(
                 (async () => {
                     const backgroundData = await this._withInflightLimit(() =>
-                        this.downloadAsset(item.background, sourceType, exportLogger)
+                        this.downloadAsset(item.background, sourceType, exportLogger, item)
                     );
                     if (
                         backgroundData &&
@@ -1452,7 +1457,7 @@ class JobQueue extends EventEmitter {
             basicDownloads.push(
                 (async () => {
                     const clearlogoData = await this._withInflightLimit(() =>
-                        this.downloadAsset(logoUrl, sourceType, exportLogger)
+                        this.downloadAsset(logoUrl, sourceType, exportLogger, item)
                     );
                     if (clearlogoData) {
                         zip.file('clearlogo.png', clearlogoData);
@@ -1475,7 +1480,7 @@ class JobQueue extends EventEmitter {
         // Download banner if available (primarily for TV shows)
         if (item.bannerUrl) {
             const bannerData = await this._withInflightLimit(() =>
-                this.downloadAsset(item.bannerUrl, sourceType, exportLogger)
+                this.downloadAsset(item.bannerUrl, sourceType, exportLogger, item)
             );
             if (bannerData) {
                 zip.file('banner.jpg', bannerData);
@@ -1491,7 +1496,7 @@ class JobQueue extends EventEmitter {
         // Download hero image if available (wide promotional image)
         if (item.heroUrl) {
             const heroData = await this._withInflightLimit(() =>
-                this.downloadAsset(item.heroUrl, sourceType, exportLogger)
+                this.downloadAsset(item.heroUrl, sourceType, exportLogger, item)
             );
             if (heroData) {
                 zip.file('hero.jpg', heroData);
@@ -1507,7 +1512,7 @@ class JobQueue extends EventEmitter {
         // Download composite image if available (collection/series composite)
         if (item.compositeUrl) {
             const compositeData = await this._withInflightLimit(() =>
-                this.downloadAsset(item.compositeUrl, sourceType, exportLogger)
+                this.downloadAsset(item.compositeUrl, sourceType, exportLogger, item)
             );
             if (compositeData) {
                 zip.file('composite.jpg', compositeData);
@@ -1523,7 +1528,7 @@ class JobQueue extends EventEmitter {
         // Download square background if available (1:1 aspect ratio background)
         if (item.backgroundSquareUrl) {
             const squareData = await this._withInflightLimit(() =>
-                this.downloadAsset(item.backgroundSquareUrl, sourceType, exportLogger)
+                this.downloadAsset(item.backgroundSquareUrl, sourceType, exportLogger, item)
             );
             if (squareData) {
                 zip.file('background-square.jpg', squareData);
@@ -1547,7 +1552,7 @@ class JobQueue extends EventEmitter {
                         const url = fanQueue.shift();
                         const iLocal = idxFan++;
                         const fanartData = await this._withInflightLimit(() =>
-                            this.downloadAsset(url, sourceType, exportLogger)
+                            this.downloadAsset(url, sourceType, exportLogger, item)
                         );
                         if (fanartData) {
                             zip.file(`fanart-${iLocal + 1}.jpg`, fanartData);
@@ -1566,7 +1571,7 @@ class JobQueue extends EventEmitter {
 
         if (includeAssets?.discart && item.discart) {
             const discartData = await this._withInflightLimit(() =>
-                this.downloadAsset(item.discart, sourceType, exportLogger)
+                this.downloadAsset(item.discart, sourceType, exportLogger, item)
             );
             if (discartData) {
                 zip.file('disc.png', discartData);
@@ -1611,16 +1616,10 @@ class JobQueue extends EventEmitter {
                     });
 
                     // For Plex, we need to fetch the trailer metadata to get the actual video file URL
-                    const serverConfig = (this.config.mediaServers || []).find(
-                        s => s.type === 'plex'
-                    );
+                    const serverConfig = this.findServer('plex', item);
 
                     // Build URL and get token from environment
-                    const plexUrl =
-                        serverConfig?.url ||
-                        (serverConfig?.hostname
-                            ? `http://${serverConfig.hostname}:${serverConfig.port || 32400}`
-                            : null);
+                    const plexUrl = plexAddress(serverConfig);
                     const plexToken =
                         serverConfig?.token ||
                         (serverConfig?.tokenEnvVar ? process.env[serverConfig.tokenEnvVar] : null);
@@ -1727,9 +1726,7 @@ class JobQueue extends EventEmitter {
                 logger.info(`JobQueue: Attempting Jellyfin trailer download for ${item.title}`);
                 try {
                     // Find Jellyfin server config (don't require enabled, we're already processing its items)
-                    const serverConfig = (this.config.mediaServers || []).find(
-                        s => s.type === 'jellyfin'
-                    );
+                    const serverConfig = this.findServer('jellyfin', item);
 
                     if (!serverConfig) {
                         logger.warn(
@@ -1826,12 +1823,8 @@ class JobQueue extends EventEmitter {
             });
             try {
                 // Get Plex config
-                const serverConfig = (this.config.mediaServers || []).find(s => s.type === 'plex');
-                const plexUrl =
-                    serverConfig?.url ||
-                    (serverConfig?.hostname
-                        ? `http://${serverConfig.hostname}:${serverConfig.port || 32400}`
-                        : null);
+                const serverConfig = this.findServer('plex', item);
+                const plexUrl = plexAddress(serverConfig);
                 const plexToken =
                     serverConfig?.token ||
                     (serverConfig?.tokenEnvVar ? process.env[serverConfig.tokenEnvVar] : null);
@@ -1907,9 +1900,7 @@ class JobQueue extends EventEmitter {
 
                 if (themeSongId) {
                     // Find Jellyfin server config (don't require enabled, we're already processing its items)
-                    const serverConfig = (this.config.mediaServers || []).find(
-                        s => s.type === 'jellyfin'
-                    );
+                    const serverConfig = this.findServer('jellyfin', item);
 
                     if (serverConfig) {
                         const client = await getJellyfinClient(serverConfig);
@@ -1986,7 +1977,7 @@ class JobQueue extends EventEmitter {
             });
             try {
                 const themeData = await this._withInflightLimit(() =>
-                    this.downloadAsset(item.themeUrl, sourceType, exportLogger)
+                    this.downloadAsset(item.themeUrl, sourceType, exportLogger, item)
                 );
 
                 if (themeData && themeData.length > 1024) {
@@ -2053,7 +2044,7 @@ class JobQueue extends EventEmitter {
                         }
                         try {
                             let data = await this._withInflightLimit(() =>
-                                this.downloadAsset(p.thumbUrl, sourceType, exportLogger)
+                                this.downloadAsset(p.thumbUrl, sourceType, exportLogger, item)
                             );
                             // Skip obviously broken downloads (e.g. 1KB fallbacks)
                             if (data && data.length > 2048) {
@@ -2346,9 +2337,10 @@ class JobQueue extends EventEmitter {
         filename = filename
             .replace(/[<>:"/\\|?*]/g, '') // Remove invalid characters
             .replace(/\s+/g, ' ') // Normalize spaces
+            .replace(/^[\s.]+/, '') // A name with a dot in front is a hidden file: "...And Justice"
             .trim();
 
-        return `${filename}.zip`;
+        return `${filename || 'Unknown'}.zip`;
     }
 
     /**
@@ -2356,9 +2348,10 @@ class JobQueue extends EventEmitter {
      * @param {string} assetUrl - Asset URL (can be full URL or path)
      * @param {string} sourceType - Source type
      * @param {Object|null} exportLogger - Optional logger
+     * @param {{serverName?: string}|null} [item] - The title it belongs to
      * @returns {Promise<Buffer>} Asset data
      */
-    async downloadAsset(assetUrl, sourceType, exportLogger = null) {
+    async downloadAsset(assetUrl, sourceType, exportLogger = null, item = null) {
         // Configurable retry params
         const maxRetries = Number(
             process.env.POSTERPACK_DOWNLOAD_RETRIES ||
@@ -2387,7 +2380,7 @@ class JobQueue extends EventEmitter {
 
         if (assetUrl && !isAbsoluteUrl && !isAlreadyProxied) {
             // Get server name from config
-            const serverConfig = (this.config.mediaServers || []).find(s => s.type === sourceType);
+            const serverConfig = this.findServer(sourceType, item);
             const serverName =
                 serverConfig?.name || (sourceType === 'plex' ? 'Plex Server' : 'Jellyfin');
 
@@ -2481,6 +2474,18 @@ class JobQueue extends EventEmitter {
         }
 
         return null;
+    }
+
+    /**
+     * The media server that a title comes from: with several of one kind, its addresses and numbers
+     * mean something else on the others
+     * @param {string} sourceType
+     * @param {{serverName?: string}|null} item
+     * @returns {any}
+     */
+    findServer(sourceType, item) {
+        const servers = (this.config.mediaServers || []).filter(s => s.type === sourceType);
+        return servers.find(s => s.name === item?.serverName) || servers[0];
     }
 
     /**

@@ -1,7 +1,7 @@
 // Search through every setting, action and title, by what it is called and what it does.
 import { h, fill, icon, dialog, toast } from './ui.js';
 import { allLookFields, MODES } from './look-settings.js';
-import { allSystemFields, TOPICS as SYSTEM } from './system-settings.js';
+import { allSystemFields, topicsOf } from './system-settings.js';
 import { getPath, describe } from './fields.js';
 import { get, loadSettings } from './api.js';
 import * as account from './account.js';
@@ -75,11 +75,11 @@ const choices = ({ options }) =>
         .map(([, label]) => label)
         .join(' ');
 
-function all(config) {
+function all({ config, ...about }) {
     const list = [];
     for (const [path, label, where, glyph] of PAGES)
         list.push({ label, where, glyph, text: words(`${label} ${ALSO[path]}`), path, main: true });
-    for (const topic of SYSTEM)
+    for (const topic of topicsOf(about))
         list.push({
             label: topic.title,
             where: 'System',
@@ -236,12 +236,29 @@ function goTo(app, item, list, config) {
 }
 
 export async function openSearch(app) {
-    const { config } = await loadSettings().catch(() => ({ config: {} }));
-    const list = all(config);
+    const settings = await loadSettings().catch(() => ({ config: {} }));
+    const { config } = settings;
+    const list = all(settings);
     let titles = [];
+    let screens = [];
     let found = [];
     let at = 0;
     let show = () => {};
+    get('/api/devices')
+        .then(devices => {
+            screens = (Array.isArray(devices) ? devices : [])
+                .filter(one => one.name)
+                .map(one => ({
+                    label: one.name,
+                    where: one.location ? `Your screens › ${one.location}` : 'Your screens',
+                    glyph: 'screens',
+                    text: words(`${one.name} ${one.location || ''} screen`),
+                    path: `screens/${encodeURIComponent(one.id)}`,
+                    main: true,
+                }));
+            show();
+        })
+        .catch(() => {});
     get('/get-media?includeExtras=false')
         .then(media => {
             const known = new Map();
@@ -252,7 +269,7 @@ export async function openSearch(app) {
                         where: 'In your library',
                         glyph: 'library',
                         text: words(`${item.title} ${item.year || ''}`),
-                        path: `library/titles/${item.title.replace(/\//g, ' ')}`,
+                        path: `library/titles/${encodeURIComponent(item.title.replace(/\//g, ' '))}`,
                         value: item.year ? String(item.year) : '',
                     });
             titles = [...known.values()];
@@ -266,8 +283,8 @@ export async function openSearch(app) {
             const input = h('input', {
                 class: 'input',
                 type: 'search',
-                placeholder: 'A setting or a film, such as clock',
-                'aria-label': 'Search settings and titles',
+                placeholder: 'A setting, a screen or a film',
+                'aria-label': 'Search settings, screens and titles',
                 'aria-controls': 'search-results',
                 autofocus: true,
                 onInput: () => {
@@ -285,7 +302,10 @@ export async function openSearch(app) {
                 const query = input.value.trim();
                 // Settings first; of a large library only the best matches
                 found = query
-                    ? [...find(list, query).slice(0, 40), ...find(titles, query).slice(0, 8)]
+                    ? [
+                          ...find([...screens, ...list], query).slice(0, 40),
+                          ...find(titles, query).slice(0, 8),
+                      ]
                     : list.filter(item => item.main);
                 fill(
                     results,

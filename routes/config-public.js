@@ -12,6 +12,7 @@ const { normalizeCinematicTransitions } = require('../utils/cinema-transition-co
 const { filmNight } = require('../lib/film-night-runner');
 const { ownPostersForScreen } = require('../utils/own-posters');
 const { chosenPlayers, playerServers } = require('../lib/players');
+const { version } = require('../package.json');
 
 /**
  * @typedef {Object} ConfigRequestExtensions
@@ -41,6 +42,7 @@ const playingFor = (nowPlaying, config) => ({
  * @param {boolean} deps.isDebug - Debug mode flag
  * @param {Object} deps.deviceStore - Device storage
  * @param {Object} [deps.profilesStore] - Profiles storage
+ * @param {{forScreens: () => any}} [deps.frontRow] - The paid extras
  * @returns {express.Router} Configured router
  */
 module.exports = function createConfigPublicRouter({
@@ -50,6 +52,7 @@ module.exports = function createConfigPublicRouter({
     isDebug,
     deviceStore,
     profilesStore,
+    frontRow,
 }) {
     const router = express.Router();
 
@@ -711,6 +714,10 @@ module.exports = function createConfigPublicRouter({
                 // best-effort; never block /get-config
             }
 
+            // Whether there are extras of Front Row for this screen to load
+            const extras = frontRow?.forScreens();
+            if (extras) merged = { ...merged, frontRow: extras };
+
             merged.ownPosters = await ownPostersForScreen(config, merged.ownPosters);
 
             const nowPlaying = merged.cinema?.nowPlaying;
@@ -720,6 +727,7 @@ module.exports = function createConfigPublicRouter({
             // Build final payload and ensure it's safe to stringify
             const finalPayload = {
                 ...merged,
+                version, // A screen with the scripts of another version loads its page again
                 _debug: isDebug
                     ? {
                           isMobile,

@@ -16,7 +16,7 @@ import {
     plural,
     poster,
 } from './ui.js';
-import { get, post, patch, del, loadSettings, saveSettings, on } from './api.js';
+import { get, post, patch, del, loadSettings, saveSettings, changeProfile, on } from './api.js';
 import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
 import { askPlayers, playerChips } from './player-choice.js';
 import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
@@ -884,10 +884,14 @@ export async function show(root, app, path) {
         if (state.history.length) state.history.at(-1).at = 0;
         if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
-            const settings = clone(profile.settings) || {};
-            for (const key of KEYS) setPath(settings, key, clone(getPath(sent, key)));
-            await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { settings });
-            profile.settings = settings;
+            profile.settings = await changeProfile(profile.id, settings => {
+                // Only what was changed here, and the usual value for what was never stored
+                for (const key of KEYS)
+                    if (keys.includes(key) || getPath(settings, key) === undefined)
+                        setPath(settings, key, clone(getPath(sent, key)));
+            });
+            // Somebody changed something else in it meanwhile: show that too
+            missed ||= !!differing(complete(profile.settings), sent).length;
         } else {
             // On top of what the server has now, so a change made elsewhere is not undone
             const { config } = await loadSettings(true);
@@ -912,7 +916,20 @@ export async function show(root, app, path) {
             if (!wrong().length && !(drawn && changedKeys().length)) draw();
         }
         await catchUp();
-        toast(where ? `Saved in “${where}”` : 'Saved. Your screens follow within a few seconds.');
+        // A screen with a mode of its own does not go along with this one
+        const own =
+            !where && keys.some(key => /^(cinemaMode|wallartMode\.enabled)$/.test(key))
+                ? (await get('/api/devices').catch(() => [])).filter(
+                      one => one.settingsOverride?.mode
+                  ).length
+                : 0;
+        toast(
+            where
+                ? `Saved in “${where}”`
+                : own
+                  ? `Saved. Your screens follow within a few seconds, but ${plural(own, 'screen')} ${own > 1 ? 'keep the mode that they have themselves' : 'keeps the mode that it has itself'}.`
+                  : 'Saved. Your screens follow within a few seconds.'
+        );
     }
 
     /* ---- For which screens ---- */
@@ -973,6 +990,7 @@ export async function show(root, app, path) {
             label: 'Name',
             value: name(),
             yes: 'Rename',
+            check: isFree(state.target),
         });
         if (!next) return;
         await patch(`/api/profiles/${encodeURIComponent(state.target)}`, { name: next });
@@ -1066,12 +1084,24 @@ export async function show(root, app, path) {
 }
 
 /** Make a profile that starts as the look of all screens. Resolves with its id. */
+/** Two profiles with the same name cannot be told apart when a screen gets one */
+const isFree = own => async name => {
+    const list = await get('/api/profiles').catch(() => []);
+    const plain = text =>
+        String(text || '')
+            .trim()
+            .toLowerCase();
+    if (list.some(one => one.id !== own && plain(one.name) === plain(name)))
+        throw new Error(`There is a profile “${name}” already. Choose another name.`);
+};
+
 export async function newProfile() {
     const name = await askText({
         title: 'New profile',
         label: 'Name',
         yes: 'Create',
         help: 'A look for some of your screens, for example “Kids room”. It starts as the look of all screens.',
+        check: isFree(),
     });
     if (!name) return;
     const { config } = await loadSettings(true);

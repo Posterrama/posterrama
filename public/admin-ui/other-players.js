@@ -193,12 +193,26 @@ export async function otherPlayers(box, { app, changed }) {
                 const answer = await useNow(name, () => test(part), {
                     text: 'Then your screens show what plays there.',
                 });
-                if (answer.yes) draft[part].enabled = true;
+                if (answer.yes) {
+                    draft[part].enabled = true;
+                    keys.push(`${part}.enabled`);
+                }
                 if (answer.problem) problems.push(answer.problem);
                 decided[part] ||= answer.yes !== undefined;
             }
             const { password, ...ofKodi } = player;
             const { token, ...ofHome } = house;
+            ofKodi.hostname = ofKodi.hostname.replace(/\/+$/, '');
+            ofHome.url = ofHome.url.replace(/\/+$/, '');
+            const stored = (await loadSettings(true)).config.players || {};
+            // Only what was changed here: the rest can have been changed on another page. A part
+            // that is new is stored as a whole.
+            const mine = (part, all, stored) =>
+                Object.fromEntries(
+                    Object.entries(all).filter(
+                        ([key]) => !stored || keys.includes(`${part}.${key}`)
+                    )
+                );
             const change = {
                 ...(password && { [SECRETS.kodi]: password.trim() }),
                 ...(token && { [SECRETS.home]: token.trim() }),
@@ -206,11 +220,8 @@ export async function otherPlayers(box, { app, changed }) {
             const answer = await saveSettings(
                 {
                     players: {
-                        kodi: { ...ofKodi, hostname: ofKodi.hostname.replace(/\/+$/, '') },
-                        homeAssistant: {
-                            ...ofHome,
-                            url: ofHome.url.replace(/\/+$/, ''),
-                        },
+                        kodi: mine('kodi', ofKodi, stored.kodi),
+                        homeAssistant: mine('home', ofHome, stored.homeAssistant),
                     },
                 },
                 change

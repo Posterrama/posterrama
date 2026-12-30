@@ -155,24 +155,32 @@ class RommSource {
     }
 
     /**
-     * Get available platforms from RomM server
+     * The platforms of the RomM server. Rejects when it does not answer.
      * @returns {Promise<Array>} Array of platform objects
+     */
+    async listPlatforms() {
+        const client = await this.getClient();
+        const platforms = await executeWithRetry(() => client.getPlatforms(), {
+            source: 'romm',
+            operation: 'getPlatforms',
+            params: { serverName: this.server.name },
+        });
+
+        return platforms.map(platform => ({
+            id: platform.id,
+            slug: platform.slug,
+            name: platform.display_name || platform.name,
+            romCount: platform.rom_count || 0,
+        }));
+    }
+
+    /**
+     * Get available platforms from RomM server
+     * @returns {Promise<Array>} Array of platform objects; empty when it does not answer
      */
     async getAvailablePlatforms() {
         try {
-            const client = await this.getClient();
-            const platforms = await executeWithRetry(() => client.getPlatforms(), {
-                source: 'romm',
-                operation: 'getPlatforms',
-                params: { serverName: this.server.name },
-            });
-
-            return platforms.map(platform => ({
-                id: platform.id,
-                slug: platform.slug,
-                name: platform.display_name || platform.name,
-                romCount: platform.rom_count || 0,
-            }));
+            return await this.listPlatforms();
         } catch (error) {
             logSourceError(logger, {
                 source: `romm:${this.server.name}`,
@@ -500,11 +508,11 @@ class RommSource {
                 (Array.isArray(platforms) && platforms.length === 0)
             ) {
                 // Fetch all platforms if no selection
-                const allPlatforms = await this.getAvailablePlatforms();
+                const allPlatforms = await this.listPlatforms();
                 platformsToFetch = allPlatforms.map(p => p.id);
             } else if (this.server.selectedPlatforms && this.server.selectedPlatforms.length > 0) {
                 // Use configured platforms
-                const allPlatforms = await this.getAvailablePlatforms();
+                const allPlatforms = await this.listPlatforms();
                 // The admin stores ids; a config written by hand may have slugs
                 platformsToFetch = allPlatforms
                     .filter(p =>

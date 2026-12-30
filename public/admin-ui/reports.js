@@ -55,6 +55,7 @@ export async function logs(box) {
         if (level === 'warn' && kind === 'info') return false;
         return !query || JSON.stringify(line).toLowerCase().includes(query);
     };
+    const capital = word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     const draw = line => {
         const kind = kindOf(line.level);
         const rest = Object.entries(line).filter(
@@ -72,7 +73,7 @@ export async function logs(box) {
             h(
                 'span',
                 { class: `kind ${kind}` },
-                { error: 'Error', warn: 'Warning' }[kind] || String(line.level).toLowerCase()
+                { error: 'Error', warn: 'Warning' }[kind] || capital(String(line.level))
             ),
             h('span', { class: 'text' }, text.split('\n')[0])
         );

@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { isOfEarlierPassword } = require('../middleware/password-session');
 
 /**
  * @typedef {Object} SessionData
@@ -43,10 +44,19 @@ module.exports = function createAdminObservableRouter({
     // Admin SSE clients set (for live updates)
     const adminSseClients = new Set(); // Set<res>
 
+    // The login was checked when the stream was opened; changing the password has to end it too
+    function endWhenLoggedOut(res) {
+        if (!isOfEarlierPassword(res.req?.session?.user)) return false;
+        adminSseClients.delete(res);
+        res.end();
+        return true;
+    }
+
     // Broadcast function (can be called externally)
     function broadcastAdminEventInternal(event, payload) {
         const line = `event: ${event}\n` + `data: ${JSON.stringify(payload || {})}\n\n`;
         for (const res of adminSseClients) {
+            if (endWhenLoggedOut(res)) continue;
             try {
                 res.write(line);
             } catch (_) {
@@ -199,11 +209,7 @@ module.exports = function createAdminObservableRouter({
 
                 const oldLevel = logger.level;
 
-                // Update Winston log level and all transports
-                logger.level = level;
-                logger.transports.forEach(transport => {
-                    transport.level = level;
-                });
+                logger.setLevel(level);
 
                 const observableReq = /** @type {ObservableRequest} */ (req);
                 logger.info('Log level updated', {
@@ -401,6 +407,7 @@ module.exports = function createAdminObservableRouter({
 
             // Heartbeat to keep connection alive
             const hb = setInterval(() => {
+                if (endWhenLoggedOut(res)) return clearInterval(hb);
                 try {
                     res.write(`event: ping\n` + `data: {"t":${Date.now()}}\n\n`);
                 } catch (_) {

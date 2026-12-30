@@ -1,0 +1,109 @@
+/* The first seconds of the window, while the server starts */
+
+@font-face {
+    font-family: 'League Gothic';
+    src: url('fonts/league-gothic.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: Archivo;
+    src: url('fonts/archivo.woff2') format('woff2');
+    font-weight: 100 900;
+}
+
+:root {
+    color-scheme: dark light;
+
+    --bg: #0c0a09;
+    --line: #352d27;
+    --ink: #f5eee1;
+    --soft: #b8ad9d;
+    --glow: #ff8a5c;
+}
+
+@media (prefers-color-scheme: light) {
+    :root {
+        --bg: #fff;
+        --line: #d8d0c3;
+        --ink: #17120e;
+        --soft: #5f564a;
+        --glow: #b93f16;
+    }
+}
+
+body {
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    margin: 0;
+    background: radial-gradient(60vmin 40vmin at 50% 45%, rgb(255 138 92 / 0.16), transparent)
+        var(--bg);
+    color: var(--ink);
+    font:
+        400 17px/1.45 Archivo,
+        system-ui,
+        sans-serif;
+    text-align: center;
+    user-select: none;
+    -webkit-app-region: drag;
+}
+
+main {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    animation: in 0.6s ease-out;
+}
+
+h1 {
+    margin: 14px 0 0;
+    font:
+        400 64px/1 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+}
+
+p {
+    margin: 0;
+    color: var(--soft);
+}
+
+/* A strip of light that goes back and forth */
+i {
+    position: relative;
+    width: 200px;
+    height: 3px;
+    margin-top: 22px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line);
+}
+
+i::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: 2px;
+    background: var(--glow);
+    animation: sweep 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes sweep {
+    to {
+        transform: translateX(150%);
+    }
+}
+
+@keyframes in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    main,
+    i::before {
+        animation: none;
+    }
+}

@@ -24,8 +24,10 @@
         <link rel="apple-touch-icon" href="img/icon-192.png?v=2" />
         <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="style.css?v=10" />
-        <script type="module" src="main.js?v=6"></script>
+        <link rel="stylesheet" href="style.css?v=13" />
+        <link rel="stylesheet" href="menu.css?v=1" />
+        <script type="module" src="main.js?v=10"></script>
+        <script type="module" src="menu.js?v=1"></script>
     </head>
     <body>
         <a class="skip" href="#install">Skip to install</a>
@@ -33,15 +35,18 @@
 
         <header class="bar">
             <a class="brand" href="#top"><img src="img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
-            <nav aria-label="Main">
-                <a href="#modes">Modes</a>
-                <a href="#wall">On your wall</a>
-                <a href="#film-night">Film night</a>
-                <a href="#questions">Questions</a>
-                <a href="https://github.com/Posterrama/posterrama">GitHub</a>
-                <a class="live" href="demo/">Live demo</a>
-                <a class="button small" href="#install">Install</a>
+            <nav id="menu" popover aria-label="Main">
+                <a href="#modes" style="--i: 1">Modes</a>
+                <a href="#wall" style="--i: 2">On your wall</a>
+                <a href="#film-night" style="--i: 3">Film night</a>
+                <a class="gold" href="front-row/" style="--i: 4">Front Row</a>
+                <a href="#questions" style="--i: 5">Questions</a>
+                <a class="live" href="demo/" style="--i: 6">Live demo</a>
+                <a href="https://github.com/Posterrama/posterrama" style="--i: 7">GitHub</a>
+                <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
             </nav>
+            <a class="button small" href="#install">Install</a>
+            <button class="menu-open" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
         </header>
 
         <!-- Text that sits on the screens inside the 3D room -->
@@ -260,6 +265,29 @@
                     </div>
                 </section>
 
+                <section class="front-row" id="front-row" aria-labelledby="front-row-title">
+                    <video
+                        src="front-row/house.mp4"
+                        poster="front-row/house.jpg"
+                        width="1600"
+                        height="640"
+                        muted
+                        loop
+                        playsinline
+                        preload="none"
+                        aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."
+                    ></video>
+                    <div>
+                        <h2 id="front-row-title">Or go all the&nbsp;way</h2>
+                        <p>
+                            With Front Row all your screens play together. A light leads your guests to
+                            the film, they have tickets, and afterwards they are in the credits. On sale from
+                            1&nbsp;February 2027.
+                        </p>
+                        <a class="button" href="front-row/">See Front Row</a>
+                    </div>
+                </section>
+
                 <section class="billing" aria-labelledby="billing-title">
                     <h2 id="billing-title">Starring the library you already have</h2>
                     <dl>
@@ -317,8 +345,8 @@
                             <p>
                                 No. Jellyfin, Emby and RomM work too, on their own or together. Or use
                                 no server at all and upload your own posters. Only some extras ask for a
-                                certain one: showing what is playing right now works with Plex and
-                                Jellyfin, and album covers come from Plex.
+                                certain one: showing what is playing right now works with Plex,
+                                Jellyfin, Kodi and Home Assistant, and album covers come from Plex.
                             </p>
                         </details>
                         <details name="faq">
@@ -374,8 +402,9 @@
                         <details name="faq">
                             <summary>Is it free?</summary>
                             <p>
-                                Yes, all of it. Posterrama is open source under the GPL 3.0. There is no paid
-                                version, and nothing to sign up for.
+                                Yes. Everything on this page but Front Row is free and open source, under the
+                                GPL 3.0, with nothing to sign up for. Front Row is an extra for home
+                                cinemas that you buy once. What is free stays free.
                             </p>
                         </details>
                         <details name="faq">
@@ -398,6 +427,7 @@
                         <legend class="hidden">Install on</legend>
                         <label><input type="radio" name="install" value="linux" checked /><span>Linux</span></label>
                         <label><input type="radio" name="install" value="docker" /><span>Docker</span></label>
+                        <label><input type="radio" name="install" value="program" /><span>Mac &amp; Windows</span></label>
                         <label><input type="radio" name="install" value="manual" /><span>By hand</span></label>
                     </fieldset>
                     <div class="ways">
@@ -426,13 +456,22 @@ docker compose up -d</code>
                                 <kbd>docker compose pull</kbd> and then the last line again.
                             </p>
                         </div>
+                        <!-- The files of the program are with the release itself -->
+                        <div class="way program">
+                            <p>A program with a window of its own. Open it, connect your library, and hang up the first poster.</p>
+                            <a class="button" href="https://github.com/Posterrama/posterrama/releases/latest">Download the program</a>
+                            <p class="small-print">
+                                For macOS and for Windows 10 and 11. Your computer stops it the first time:
+                                <a href="https://github.com/Posterrama/posterrama/blob/main/docs/DESKTOP-APP.md#the-first-time-you-open-it">this is how you open it</a>.
+                            </p>
+                        </div>
                         <div class="way manual">
                             <p>For any other machine with git and Node.js 22.13 or newer.</p>
                             <div class="command">
                                 <code>git clone https://github.com/Posterrama/posterrama.git
 cd posterrama
 git checkout $(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*')
-npm install
+npm install --omit=dev
 npm start</code>
                                 <button type="button">Copy</button>
                             </div>
@@ -442,7 +481,7 @@ npm start</code>
                             </p>
                         </div>
                     </div>
-                    <p class="small-print">Then open port 4000 of that machine in a browser, with <kbd>/admin</kbd> behind it.</p>
+                    <p class="small-print then">Then open port 4000 of that machine in a browser, with <kbd>/admin</kbd> behind it.</p>
                 </div>
             </section>
         </main>

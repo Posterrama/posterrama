@@ -6,10 +6,37 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const AdmZip = require('adm-zip');
+const { once } = require('events');
+const { pipeline } = require('stream');
+const { listZip, openZipEntry } = require('../utils/zip-reader');
 const logger = require('../utils/logger');
 
 const fsp = fs.promises;
+
+// As large as an upload may be. A small zip can hold a "picture" of many GB.
+const MAX_PICTURE_BYTES = 100 * 1024 * 1024;
+const VIDEOS = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
+const PICTURES = ['jpg', 'jpeg', 'png', 'webp'];
+const EXTENSIONS = {
+    trailer: VIDEOS,
+    motion: VIDEOS,
+    theme: ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'],
+};
+
+/**
+ * The file in a posterpack for this kind of picture, video or music: at the top or in a folder
+ * @param {import('../utils/zip-reader').ZipEntry[]} entries
+ * @param {string} entryKey
+ */
+function findEntry(entries, entryKey) {
+    const name = entryKey === 'thumbnail' ? '(thumb|thumbnail)' : entryKey;
+    for (const ext of EXTENSIONS[entryKey] || PICTURES) {
+        const re = new RegExp(`(^|/)${name}\\.${ext}$`, 'i');
+        const found = entries.find(e => re.test(e.entryName));
+        if (found) return found;
+    }
+    return null;
+}
 
 /**
  * @param {Object} deps - Dependencies
@@ -144,31 +171,19 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                 res.setHeader('Content-Type', ctype);
                 res.setHeader('Cache-Control', 'public, max-age=86400');
 
-                const size = st.size;
-                const range = req.headers.range;
-
-                // Range support for video/audio
-                if (range && /^bytes=\d*-\d*$/.test(range)) {
-                    const [startStr, endStr] = range.replace(/bytes=/, '').split('-');
-                    const start = startStr ? parseInt(startStr, 10) : 0;
-                    const end = endStr ? parseInt(endStr, 10) : size - 1;
-                    const safeStart = Number.isFinite(start) ? Math.max(0, start) : 0;
-                    const safeEnd = Number.isFinite(end) ? Math.min(size - 1, end) : size - 1;
-                    if (safeStart > safeEnd || safeStart >= size) {
-                        res.setHeader('Content-Range', `bytes */${size}`);
-                        return res.sendStatus(416);
+                // Handles ranges, closes the file when a browser stops halfway, and reports a file
+                // that cannot be read
+                res.sendFile(fileFull, { dotfiles: 'allow' }, err => {
+                    if (!err) return;
+                    const { status, headers, message } = /** @type {any} */ (err);
+                    if (status !== 416 && !res.destroyed) {
+                        logger.warn('[Local Folderpack] Cannot send file', { error: message });
                     }
-
-                    res.status(206);
-                    res.setHeader('Accept-Ranges', 'bytes');
-                    res.setHeader('Content-Range', `bytes ${safeStart}-${safeEnd}/${size}`);
-                    res.setHeader('Content-Length', safeEnd - safeStart + 1);
-                    fs.createReadStream(fileFull, { start: safeStart, end: safeEnd }).pipe(res);
-                    return;
-                }
-
-                res.setHeader('Content-Length', size);
-                fs.createReadStream(fileFull).pipe(res);
+                    if (res.headersSent) return;
+                    res.removeHeader('Cache-Control');
+                    if (headers) res.set(headers);
+                    res.sendStatus(status || 500);
+                });
             } catch (err) {
                 logger.error('[Local Folderpack] Failed to stream entry', {
                     error: err?.message || String(err),
@@ -299,12 +314,9 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
 
                 if (!zipFull) return res.status(404).send('ZIP not found');
 
-                // Open ZIP and locate the requested entry (case-insensitive, top-level or nested)
-                let zip;
                 let entries;
                 try {
-                    zip = new AdmZip(zipFull);
-                    entries = zip.getEntries();
+                    entries = await listZip(zipFull);
                 } catch (e) {
                     logger.error('[Local Posterpack] Corrupted or invalid ZIP file', {
                         zipPath: zipFull,
@@ -315,42 +327,52 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                 }
 
                 // Validate ZIP has entries
-                if (!entries || entries.length === 0) {
+                if (entries.length === 0) {
                     logger.warn('[Local Posterpack] Empty ZIP file', { zipPath: zipFull });
                     return res.status(404).send('Entry not found in ZIP');
                 }
 
-                // Preferred extensions order based on entry type
-                let exts;
-                if (entryKey === 'trailer' || entryKey === 'motion') {
-                    exts = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
-                } else if (entryKey === 'theme') {
-                    exts = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'];
-                } else {
-                    exts = ['jpg', 'jpeg', 'png', 'webp'];
-                }
-                let target = null;
-                for (const ext of exts) {
-                    const re = new RegExp(
-                        `(^|/)${entryKey === 'thumbnail' ? '(thumb|thumbnail)' : entryKey}\\.${ext}$`,
-                        'i'
-                    );
-                    target = entries.find(e => re.test(e.entryName));
-                    if (target) break;
-                }
-
+                const target = findEntry(entries, entryKey);
                 if (!target) return res.status(404).send('Entry not found in ZIP');
+                const { size } = target;
+                if (size === 0) {
+                    logger.warn('[Local Posterpack] Empty entry data', {
+                        zipPath: zipFull,
+                        entry: target.entryName,
+                    });
+                    return res.status(404).send('Entry contains no data');
+                }
+                if (!EXTENSIONS[entryKey] && size > MAX_PICTURE_BYTES) {
+                    logger.warn('[Local Posterpack] Picture is too large', {
+                        zipPath: zipFull,
+                        entry: target.entryName,
+                        size,
+                    });
+                    return res.status(413).send('Picture is too large');
+                }
 
-                // Extract data with error handling
-                let data;
+                // Support HTTP Range for video/audio entries (required for motion posters)
+                let part = null;
+                if (typeof req.headers.range === 'string' && EXTENSIONS[entryKey]) {
+                    const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+                    const [from, to] = match ? [match[1], match[2]] : ['', ''];
+                    // "bytes=-500" is the last 500 bytes
+                    const start = from ? Number(from) : to ? Math.max(0, size - Number(to)) : 0;
+                    const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+                    if (!match || start >= size || start > end) {
+                        res.setHeader('Content-Range', `bytes */${size}`);
+                        return res.status(416).end();
+                    }
+                    part = { start, end };
+                }
+
+                /** @type {import('stream').Readable|null} */
+                let stream = null;
                 try {
-                    data = target.getData();
-                    if (!data || data.length === 0) {
-                        logger.warn('[Local Posterpack] Empty entry data', {
-                            zipPath: zipFull,
-                            entry: target.entryName,
-                        });
-                        return res.status(404).send('Entry contains no data');
+                    if (req.method !== 'HEAD') {
+                        stream = await openZipEntry(zipFull, target, part || {});
+                        // A damaged file shows at the first bytes, while there can still be an answer
+                        await once(stream, 'readable');
                     }
                 } catch (e) {
                     logger.error('[Local Posterpack] Failed to extract entry from ZIP', {
@@ -365,37 +387,22 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                 const ctype = mime.lookup(target.entryName) || 'application/octet-stream';
                 res.setHeader('Content-Type', ctype);
                 res.setHeader('Cache-Control', 'public, max-age=86400');
-
-                // Support HTTP Range for video/audio entries (required for motion posters)
-                const wantsRange =
-                    typeof req.headers.range === 'string' &&
-                    (entryKey === 'motion' || entryKey === 'trailer' || entryKey === 'theme');
-                if (wantsRange) {
-                    const size = data.length;
-                    const range = req.headers.range;
-                    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-                    if (!match) {
-                        res.setHeader('Content-Range', `bytes */${size}`);
-                        return res.status(416).end();
-                    }
-                    const start = match[1] ? parseInt(match[1], 10) : 0;
-                    const end = match[2] ? parseInt(match[2], 10) : size - 1;
-                    const safeStart = Number.isFinite(start) ? start : 0;
-                    const safeEnd = Number.isFinite(end) ? end : size - 1;
-                    if (safeStart >= size || safeStart > safeEnd) {
-                        res.setHeader('Content-Range', `bytes */${size}`);
-                        return res.status(416).end();
-                    }
-                    const finalEnd = Math.min(safeEnd, size - 1);
+                res.setHeader('Content-Length', part ? part.end - part.start + 1 : size);
+                if (part) {
                     res.status(206);
                     res.setHeader('Accept-Ranges', 'bytes');
-                    res.setHeader('Content-Range', `bytes ${safeStart}-${finalEnd}/${size}`);
-                    res.setHeader('Content-Length', finalEnd - safeStart + 1);
-                    return res.end(data.subarray(safeStart, finalEnd + 1));
+                    res.setHeader('Content-Range', `bytes ${part.start}-${part.end}/${size}`);
                 }
-
-                res.setHeader('Content-Length', data.length);
-                return res.end(data);
+                if (!stream) return res.end();
+                // Also closes the file when the browser stops halfway
+                pipeline(stream, res, err => {
+                    if (!err || err.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
+                    logger.warn('[Local Posterpack] Stopped halfway', {
+                        zipPath: zipFull,
+                        entry: target.entryName,
+                        error: err.message,
+                    });
+                });
             } catch (err) {
                 logger.error('[Local Posterpack] Failed to stream zip entry', {
                     error: err.message,
@@ -470,11 +477,9 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                 }
                 if (!zipFull) return res.sendStatus(404);
 
-                let zip;
                 let entries;
                 try {
-                    zip = new AdmZip(zipFull);
-                    entries = zip.getEntries();
+                    entries = await listZip(zipFull);
                 } catch (e) {
                     logger.error('[Local Posterpack HEAD] Failed to open ZIP', {
                         zipPath: zipFull,
@@ -482,34 +487,7 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                     });
                     return res.sendStatus(500);
                 }
-
-                // Check for empty ZIP
-                if (!entries || entries.length === 0) {
-                    return res.sendStatus(404);
-                }
-
-                // Check extensions based on entry type
-                let exts;
-                if (entryKey === 'trailer' || entryKey === 'motion') {
-                    exts = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
-                } else if (entryKey === 'theme') {
-                    exts = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'];
-                } else {
-                    exts = ['jpg', 'jpeg', 'png', 'webp'];
-                }
-                let found = false;
-                for (const ext of exts) {
-                    const re = new RegExp(
-                        `(^|/)${entryKey === 'thumbnail' ? '(thumb|thumbnail)' : entryKey}\\.${ext}$`,
-                        'i'
-                    );
-                    if (entries.some(e => re.test(e.entryName))) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) return res.sendStatus(404);
-                return res.sendStatus(200);
+                return res.sendStatus(findEntry(entries, entryKey) ? 200 : 404);
             } catch (e) {
                 logger.error('[Local Posterpack HEAD] Unexpected error', {
                     error: e.message,

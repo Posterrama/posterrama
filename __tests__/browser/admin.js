@@ -22,7 +22,7 @@ const SECRET = speakeasy.generateSecret({ length: 20 }).base32;
 const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
 const DESKTOP = { width: 1440, height: 900 };
 
-let plex, server, browser, page;
+let plex, server, browser, page, hall;
 const dirs = [];
 const start = async options => {
     const dir = createAppFolder(options);
@@ -91,7 +91,9 @@ before(async () => {
         method: 'POST',
         body: { name: 'Hall', installId: 'made-up', hardwareId: 'made-up' },
     });
-    assert.ok(made.ok, await made.text());
+    const text = await made.text();
+    assert.ok(made.ok, text);
+    hall = JSON.parse(text);
     page = await open(`${server.url}/admin`);
     await login(page);
     await page.waitForSelector('.screen');
@@ -112,6 +114,22 @@ test('on a phone Save is above the menu at the bottom', async () => {
     await pause(200);
     assert.equal(await onTop(await button(page, 'Save', '.savebar')), 'itself');
     await press(page, 'Undo', '.savebar');
+    await page.setViewport(DESKTOP);
+});
+
+test('on a phone on its side all of the menu is in view', async () => {
+    await go(page, 'screens', '.screen');
+    await page.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true });
+    const cut = await page.$$eval('#nav a, #nav button', all =>
+        all
+            .filter(one => one.checkVisibility())
+            .filter(one => {
+                const { top, bottom } = one.getBoundingClientRect();
+                return top < 0 || bottom > window.innerHeight;
+            })
+            .map(one => one.textContent)
+    );
+    assert.deepEqual(cut, []);
     await page.setViewport(DESKTOP);
 });
 
@@ -191,6 +209,9 @@ test('Look: messages leave the buttons free, and Large is in the middle', async 
         await pause(400);
         for (const name of ['Undo', 'Save'])
             assert.equal(await onTop(await button(page, name, '.head')), 'itself', name);
+        if (viewport === DESKTOP)
+            for (const name of ['Screensaver', 'Cinema'])
+                assert.equal(await onTop(await button(page, name, '.look-panel')), 'itself', name);
     }
     await page.setViewport(DESKTOP);
     await press(page, 'Cinema', '.look-panel');
@@ -203,6 +224,125 @@ test('Look: messages leave the buttons free, and Large is in the middle', async 
     });
     assert.ok(left > 50 && Math.abs(left - right) < 2, `${left} left, ${right} right`);
     await page.evaluate(() => document.exitFullscreen());
+});
+
+test('the film of tonight can be searched, and is shown when it is chosen', async () => {
+    await go(page, 'screens/film-night', '.film-picker');
+    const input = await page.waitForSelector('.film-picker input', { visible: true });
+    const title = 'Seven Quiet Trains';
+    await input.type('quiet');
+    await (await page.waitForSelector('.film-picker .pick button', { visible: true })).click();
+    const chosen = await page.waitForSelector('.film-picker .chip', { visible: true });
+    assert.equal(await chosen.evaluate(node => node.textContent.trim()), title);
+    await chosen.click();
+    await go(page, 'screens', '.screen');
+});
+
+test('the search finds a screen by its name, and goes to it', async () => {
+    await go(page, 'system', '#main');
+    await press(page, 'Search', '#nav');
+    await page.waitForSelector('dialog[open] input[type=search]');
+    await page.type('dialog[open] input[type=search]', 'hall');
+    await page.waitForFunction(() =>
+        document.querySelector('dialog[open] [role=option]')?.textContent.includes('Your screens')
+    );
+    await page.keyboard.press('Enter');
+    // The page can draw itself again right after it came
+    await page.waitForFunction(() => document.querySelector('.control h2')?.textContent === 'Hall');
+});
+
+test('two profiles cannot have the same name', async () => {
+    const make = async name => {
+        await go(page, 'screens', '.screen');
+        await go(page, 'screens/profiles', '.lead');
+        await press(page, 'New profile', '#main');
+        await page.waitForSelector('dialog[open] .input');
+        await page.type('dialog[open] .input', name);
+        await press(page, 'Create');
+    };
+    await make('Kids room');
+    await page.waitForFunction(() => location.hash.startsWith('#look/profile/'));
+    await make('kids ROOM');
+    await page.waitForFunction(
+        () => /already/.test(document.querySelector('dialog[open] .error')?.textContent || ''),
+        { timeout: 10000 }
+    );
+    await page.keyboard.press('Escape');
+    const all = await (await server.admin('/api/profiles')).json();
+    assert.equal(all.length, 1);
+});
+
+test('a very long name of a screen or a place stays on a phone', async () => {
+    const long = 'W'.repeat(100);
+    const change = body => server.admin(`/api/devices/${hall.deviceId}`, { method: 'PATCH', body });
+    assert.ok((await change({ name: long, location: long })).ok);
+    const other = await server.admin('/api/devices/register', {
+        method: 'POST',
+        body: { name: 'Attic', location: 'Upstairs', installId: 'second', hardwareId: 'second' },
+    });
+    assert.ok(other.ok, await other.text());
+    await page.evaluate(() => localStorage.setItem('posterrama-screens-by-place', 'yes'));
+    await page.setViewport(PHONE);
+    await go(page, 'screens', '.screen');
+    await page.waitForFunction(
+        long => [...document.querySelectorAll('.place h2')].some(one => one.textContent === long),
+        { timeout: 10000 },
+        long
+    );
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(wide <= PHONE.width, `${wide} wide`);
+    await page.setViewport(DESKTOP);
+    assert.ok((await change({ name: 'Hall', location: '' })).ok);
+});
+
+test('a chosen mode stays chosen while the screen is still busy with it', async () => {
+    const reports = async mode => {
+        const answer = await fetch(`${server.url}/api/devices/heartbeat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...hall, installId: 'made-up', hardwareId: 'made-up', mode }),
+        });
+        assert.ok(answer.ok, await answer.text());
+    };
+    const chosen = () =>
+        page.$eval('.control .seg [aria-pressed=true]', one => /** @type {any} */ (one).value);
+    const until = mode =>
+        page.waitForFunction(
+            mode =>
+                /** @type {any} */ (document.querySelector('.control .seg [aria-pressed=true]'))
+                    ?.value === mode,
+            { timeout: 20000 },
+            mode
+        );
+    await reports('wallart');
+    await go(page, 'screens', '.screen');
+    await page.reload();
+    await page.waitForSelector('.screen');
+    if (!(await page.$('.control .seg'))) await page.click('.screen');
+    await until('wallart');
+    await (await button(page, 'Cinema', '.control')).focus();
+    await page.keyboard.press('Enter');
+    // A real screen needs a few seconds, and tells the old mode until then
+    for (let i = 0; i < 6; i++) {
+        assert.equal(await chosen(), 'cinema');
+        if (i % 2) await reports('wallart');
+        await pause(500);
+    }
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cinema');
+    await reports('cinema');
+    await pause(2500);
+    assert.equal(await chosen(), 'cinema');
+    // What it does later is shown again
+    await reports('wallart');
+    await until('wallart');
+    // And its name can be read with the mouse on it
+    await page.hover('.control .seg [aria-pressed=true]');
+    await pause(300);
+    const [ink, ground] = await page.$eval('.control .seg [aria-pressed=true]', one => {
+        const { color, backgroundColor } = getComputedStyle(one);
+        return [color, backgroundColor];
+    });
+    assert.notEqual(ink, ground);
 });
 
 test('the start page tells once when the posters start', async () => {

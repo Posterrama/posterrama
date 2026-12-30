@@ -11,7 +11,7 @@ const dotenv = require('dotenv');
 const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
-const { APP_DIR, DATA_DIR, IN_CONTAINER } = require('../config/paths');
+const { APP_DIR, DATA_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
 
 // The installer makes the app folder the home folder of the service user. What other programs keep
 // there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
@@ -25,6 +25,9 @@ const USER_DATA = [
     '.env',
     'devices.json',
     'profiles.json',
+    'front-row.json',
+    'front-row.prpack',
+    'front-row-keys.local.json',
     'image_cache',
     'sessions',
     'logs',
@@ -34,6 +37,18 @@ const USER_DATA = [
 ];
 
 const EVERYBODY_MAY_WRITE = 0o666;
+
+/** Why the files of the app are not replaced here, or null where that is fine */
+function whyNotHere() {
+    // The code of a container belongs to its image: whatever is changed in it is gone with the
+    // next container
+    if (IN_CONTAINER)
+        return 'Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run: docker compose pull && docker compose up -d. Your settings stay. If you built the image yourself, the README shows how to update it.';
+    // The files of a signed program may not change: the system refuses to open it afterwards
+    if (IN_PROGRAM)
+        return 'Posterrama runs as a program here, and that updates as a whole. Choose "Check for a newer version" in the menu of the Posterrama icon. Your settings stay.';
+    return null;
+}
 
 class AutoUpdater {
     constructor() {
@@ -52,15 +67,13 @@ class AutoUpdater {
         this.tempDir = path.resolve(this.appRoot, 'temp');
         this.statusFile = path.resolve(this.appRoot, 'logs', 'updater-status.json');
         this.deferStop = false;
-        // The code of a container belongs to its image: whatever is changed in it is gone with the
-        // next container
-        this.refusal = IN_CONTAINER
-            ? 'Posterrama runs in a container here, so a new version is a new image. In the folder with docker-compose.yml, run: docker compose pull && docker compose up -d. Your settings stay. If you built the image yourself, the README shows how to update it.'
-            : null;
+        this.refusal = whyNotHere();
         // True from the moment services stop or files change: only then there is something to undo
         this.installTouched = false;
         // Whether PM2 took care of the last (re)start
         this.servicesStarted = false;
+        // What a rollback has to say about packages that could not be installed again
+        this.packagesProblem = null;
         this.targetUid = null;
         this.targetGid = null;
     }
@@ -423,6 +436,7 @@ class AutoUpdater {
                 try {
                     await this.rollback({ partOfUpdate: true });
                     outcome = 'Rolled back to previous version';
+                    if (this.packagesProblem) outcome += `, but ${this.packagesProblem}`;
                     if (
                         this.servicesStarted &&
                         !(await this.waitForApp(updateInfo.currentVersion))
@@ -997,12 +1011,23 @@ class AutoUpdater {
             );
             await this.repairPermissions().catch(() => {});
 
-            // Reinstall dependencies
-            await this.updateDependencies();
+            // Reinstall dependencies. The code is back, and the packages of before can still be there:
+            // without internet this fails, and then Posterrama must not stay off as well.
+            this.packagesProblem = null;
+            let npmError = null;
+            try {
+                await this.updateDependencies();
+            } catch (error) {
+                npmError = error.message;
+                logger.warn('Rollback without new packages', { error: error.message });
+                this.packagesProblem =
+                    'npm could not install its packages. If Posterrama does not work, run "npm install" in its folder and restart it';
+            }
+            const problem = this.packagesProblem ? `, but ${this.packagesProblem}` : '';
 
             // Recorded first: restarting may end this very process
             this.updateStatus.progress = 90;
-            this.updateStatus.message = 'Previous version restored';
+            this.updateStatus.message = `Previous version restored${problem}`;
             await this.writeStatus();
 
             // Start services
@@ -1015,6 +1040,11 @@ class AutoUpdater {
             this.updateStatus.message = this.servicesStarted
                 ? 'Rollback completed successfully'
                 : 'The previous version is back. Restart Posterrama to use it.';
+            if (npmError) {
+                this.updateStatus.phase = 'error';
+                this.updateStatus.error = npmError;
+                this.updateStatus.message = `The previous version is back${problem}`;
+            }
             this.updateStatus.needsRestart = !this.servicesStarted;
             await this.writeStatus();
         } catch (error) {

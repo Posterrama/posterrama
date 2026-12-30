@@ -41,6 +41,21 @@ test('accents and other letters stay as they are', async () => {
     expect(details.title).toBe('Café ünder 日本');
 });
 
+test.each(['Wait... What (2010).jpg', 'Tick~Tock.jpg'])('dots and a wave: %s', async name => {
+    const answer = await upload(name);
+    expect(answer.status).toBe(200);
+    expect(answer.body.uploadedFiles[0].filename).toBe(name);
+});
+
+test.each(['../Outside.jpg', '..\\Outside.jpg'])(
+    'a name never leaves the folder: %s',
+    async name => {
+        await upload(name);
+        expect(await fs.readdir(path.dirname(root))).not.toContain('Outside.jpg');
+        expect(await fs.readdir(root)).toEqual(['posters']);
+    }
+);
+
 test('an accent that a Mac sends apart is the same name', async () => {
     await upload('Café.jpg'.normalize('NFC'));
     const again = await upload('Café.jpg'.normalize('NFD'), { ifExists: 'ask' });

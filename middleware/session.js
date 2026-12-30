@@ -101,9 +101,9 @@ module.exports = function createSessionMiddleware({ isDebug }) {
             logger.error('Generate a strong secret: openssl rand -base64 48');
             process.exit(1);
         } else if (env.server.nodeEnv !== 'test') {
-            logger.warn('⚠️  WARNING: Using development fallback for SESSION_SECRET');
-            logger.warn('⚠️  DO NOT use in production! Set SESSION_SECRET environment variable');
-            logger.warn('⚠️  Generate one with: openssl rand -base64 48');
+            logger.warn('WARNING: Using development fallback for SESSION_SECRET');
+            logger.warn('DO NOT use in production! Set SESSION_SECRET environment variable');
+            logger.warn('Generate one with: openssl rand -base64 48');
         }
     }
 
@@ -115,7 +115,7 @@ module.exports = function createSessionMiddleware({ isDebug }) {
         if (env.server.nodeEnv === 'production') {
             process.exit(1);
         } else {
-            logger.warn('⚠️  Continuing in development, but this is INSECURE!');
+            logger.warn('Continuing in development, but this is INSECURE!');
         }
     }
 

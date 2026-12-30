@@ -10,10 +10,12 @@ on:
             - 'public/**'
             - 'scripts/build-demo.js'
             - 'scripts/demo/**'
+            - 'scripts/lib/frontRowForSale.js'
             - 'config.example.json'
             - 'package.json'
             - 'lib/coming-soon.js'
             - 'lib/film-night*.js'
+            - 'lib/front-row/keys.js'
             - 'lib/players.js'
             - 'routes/config-public.js'
             - 'routes/film-night.js'
@@ -41,15 +43,15 @@ jobs:
             name: github-pages
             url: ${{ steps.deploy.outputs.page_url }}
         steps:
-            - uses: actions/checkout@v7
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24
             # The real admin with made-up data, at posterrama.app/demo/. Needs no packages.
             - run: node scripts/build-demo.js website/demo
-            - uses: actions/configure-pages@v6
-            - uses: actions/upload-pages-artifact@v5
+            - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+            - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
               with:
                   path: website
             - id: deploy
-              uses: actions/deploy-pages@v5
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

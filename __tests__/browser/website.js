@@ -16,6 +16,8 @@ const TYPES = {
     '.css': 'text/css',
     '.svg': 'image/svg+xml',
     '.webp': 'image/webp',
+    '.jpg': 'image/jpeg',
+    '.mp4': 'video/mp4',
     '.png': 'image/png',
     '.woff2': 'font/woff2',
 };
@@ -41,7 +43,7 @@ let server, url, browser;
 before(async () => {
     server = http.createServer((req, res) => {
         const { pathname } = new URL(String(req.url), 'http://site');
-        const file = path.join(SITE, pathname === '/' ? 'index.html' : pathname);
+        const file = path.join(SITE, pathname, pathname.endsWith('/') ? 'index.html' : '');
         if (!file.startsWith(SITE) || !fs.existsSync(file)) return res.writeHead(404).end();
         res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
         fs.createReadStream(file).pipe(res);
@@ -63,7 +65,7 @@ after(async () => {
 });
 
 /** The site in a window, and everything that went wrong in it */
-async function openSite(width, height, { still = true } = {}) {
+async function openSite(width, height, { still = true, part = '/' } = {}) {
     const page = await browser.newPage();
     const problems = [];
     page.on('console', message => {
@@ -81,7 +83,7 @@ async function openSite(width, height, { still = true } = {}) {
     if (still)
         await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await page.setViewport({ width, height, isMobile: width < 800, hasTouch: width < 800 });
-    await page.goto(url, { waitUntil: 'load' });
+    await page.goto(url + part, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready.then(() => {}));
     return { page, problems };
 }
@@ -214,8 +216,56 @@ test('the letters are there at once, so that the menu does not jump', async () =
     await page.close();
 });
 
+for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1024, 768],
+]) {
+    test(`all of the menu can be used in a window of ${width} by ${height}`, async () => {
+        for (const part of ['/', '/front-row/']) {
+            const { page, problems } = await openSite(width, height, { part });
+            const isOpen = () => page.$eval('#menu', menu => menu.matches(':popover-open'));
+            assert.equal(await isOpen(), false);
+            await page.click('.menu-open');
+            assert.equal(await isOpen(), true);
+            const outside = await page.$$eval('#menu a', links =>
+                links
+                    .filter(link => {
+                        const { left, right, top, bottom, height } = link.getBoundingClientRect();
+                        const on = document.elementFromPoint(left + 5, top + height / 2);
+                        return (
+                            on !== link ||
+                            left < 0 ||
+                            right > window.innerWidth ||
+                            top < 0 ||
+                            bottom > window.innerHeight ||
+                            height < 40
+                        );
+                    })
+                    .map(link => link.textContent)
+            );
+            assert.deepEqual(outside, [], part);
+            await page.click('.menu-close');
+            assert.equal(await isOpen(), false);
+            // Choosing a place on this page closes it too, and goes there
+            await page.click('.menu-open');
+            await page.click('#menu [href="#questions"]');
+            assert.equal(await isOpen(), false);
+            await page.waitForFunction(() => {
+                const { top } = document.querySelector('#questions').getBoundingClientRect();
+                return top > -5 && top < window.innerHeight / 2;
+            });
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+    });
+}
+
 test('the admin page can be tried from here, also straight from the menu', async () => {
     const { page } = await openSite(390, 844);
+    await page.tap('.menu-open');
     for (const link of ['.bar .live', '.try-admin a']) {
         assert.equal(await page.$eval(link, one => one.getAttribute('href')), 'demo/');
         assert.ok(await page.$eval(link, one => one.checkVisibility()), link);
@@ -293,11 +343,60 @@ for (const [width, height] of [...SIZES, [1024, 768], [900, 700]]) {
     });
 }
 
+for (const [width, height] of SIZES) {
+    test(`the pages of Front Row fit in a window of ${width} by ${height}`, async () => {
+        for (const part of ['/front-row/', '/thanks/']) {
+            const { page, problems } = await openSite(width, height, { part });
+            const seen = await page.evaluate(async () => {
+                for (const picture of document.images) picture.loading = 'eager';
+                await Promise.all([...document.images].map(one => one.decode()));
+                const inside = one => {
+                    const { left, right } = one.getBoundingClientRect();
+                    return left >= -1 && right <= window.innerWidth + 1;
+                };
+                const words = [...document.querySelectorAll('h1, h2, h3, p, .button, summary')];
+                return {
+                    sideways: document.documentElement.scrollWidth > window.innerWidth,
+                    cutOff: words.filter(one => !inside(one)).map(one => one.textContent),
+                    // Nothing plays for who does not want movement
+                    playing: [...document.querySelectorAll('video')].filter(one => !one.paused)
+                        .length,
+                };
+            });
+            assert.deepEqual(seen, { sideways: false, cutOff: [], playing: 0 }, part);
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+    });
+}
+
+test('the clips of Front Row play while they are seen, and can be stopped', async () => {
+    const { page, problems } = await openSite(1280, 720, { still: false, part: '/front-row/' });
+    const playing = () =>
+        page.$$eval('video', all => all.filter(one => !one.paused).map(one => one.poster));
+    const until = many =>
+        page.waitForFunction(
+            wanted =>
+                [...document.querySelectorAll('video')].filter(one => !one.paused).length > 0 ===
+                wanted,
+            { timeout: 5000 },
+            many
+        );
+    await until(true);
+    assert.match((await playing())[0], /house\.jpg$/);
+    await page.click('.still');
+    await until(false);
+    await page.click('.still');
+    await until(true);
+    assert.deepEqual(problems, []);
+    await page.close();
+});
+
 test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
     await page.waitForSelector('.finale .copy.lit');
-    for (const way of ['docker', 'manual', 'linux']) {
+    for (const way of ['docker', 'program', 'manual', 'linux']) {
         await page.click(`[name="install"][value="${way}"]`);
         await page.waitForFunction(
             wanted =>
@@ -312,3 +411,103 @@ test('installing shows one way at a time', async () => {
     }
     await page.close();
 });
+
+test('the text is there too when the scripts do not run', async () => {
+    const invisible = page =>
+        page.$$eval('.act .copy', all =>
+            all
+                .filter(one => window.getComputedStyle(one).opacity !== '1')
+                .map(one => one.innerText)
+        );
+    // One of them did not arrive
+    const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request =>
+        request.url().includes('scene.js') ? request.abort() : request.continue()
+    );
+    await page.goto(url, { waitUntil: 'load' });
+    assert.deepStrictEqual(await invisible(page), []);
+    await page.close();
+    // And else it waits for its turn
+    const { page: usual } = await openSite(1280, 720);
+    await usual.waitForFunction(
+        () => window.getComputedStyle(document.querySelector('#modes .copy')).opacity === '0'
+    );
+    await usual.close();
+});
+
+test('who comes straight to a part of the page reads its text', async () => {
+    const { page } = await openSite(1280, 720, { part: '/#install' });
+    await page.waitForSelector('.finale .copy.lit', { timeout: 5000 });
+    // And the other way round: what is out of sight cannot be reached with the keyboard
+    assert.strictEqual(await page.$eval('.act .copy', one => 'inert' in one && one.inert), true);
+    await page.close();
+});
+
+test('the text comes too when the page changed after it was loaded', async () => {
+    const { page } = await openSite(1280, 600);
+    await page.evaluate(async () => {
+        const wall = /** @type {HTMLElement} */ (document.querySelector('#wall'));
+        wall.style.marginBottom = '-120px';
+        await new Promise(resolve => setTimeout(resolve, 300));
+        /** @type {any} */ (document.querySelector('.bar [href="#install"]')).click();
+    });
+    await page.waitForSelector('.finale .copy.lit', { timeout: 5000 });
+    await page.close();
+});
+
+for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [568, 320],
+    [667, 375],
+    [844, 390],
+    [640, 400],
+    [1280, 600],
+    [1280, 720],
+]) {
+    test(`installing can be read in a window of ${width} by ${height}`, async () => {
+        const { page } = await openSite(width, height);
+        await page.evaluate(() =>
+            /** @type {any} */ (document.querySelector('.bar [href="#install"]')).click()
+        );
+        await page.waitForSelector('.finale .copy.lit');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const { heading, bar, sideways, cutOff, lines } = await page.evaluate(() => ({
+            heading: document.querySelector('.finale h2').getBoundingClientRect().toJSON(),
+            bar: document.querySelector('.bar').getBoundingClientRect().toJSON(),
+            sideways: document.documentElement.scrollWidth > window.innerWidth,
+            cutOff: [...document.querySelectorAll('#pick-install span')].filter(one => {
+                const { left, right } = one.getBoundingClientRect();
+                return left < 0 || right > window.innerWidth;
+            }).length,
+            // Of the letters themselves: in two lines there are two of them
+            lines: (() => {
+                const range = document.createRange();
+                range.selectNodeContents(document.querySelector('.bar .button'));
+                return range.getClientRects().length;
+            })(),
+        }));
+        const free = Math.max(0, bar.bottom);
+        assert.ok(heading.top >= free - 1, `heading at ${heading.top}, bar until ${free}`);
+        assert.ok(heading.bottom <= height, `heading until ${heading.bottom}`);
+        // All of it comes by while scrolling
+        for (const part of [
+            '#pick-install',
+            '.way.linux .command',
+            '.finale .copy > :last-child',
+        ]) {
+            const box = await page.evaluate(async selector => {
+                document.querySelector(selector).scrollIntoView({ block: 'nearest' });
+                await new Promise(resolve => setTimeout(resolve, 150));
+                const { top, bottom } = document.querySelector(selector).getBoundingClientRect();
+                return { top, bottom, lit: !!document.querySelector('.finale .copy.lit') };
+            }, part);
+            assert.ok(box.lit && box.top >= 0 && box.bottom <= height + 1, `${part}: ${box.top}`);
+        }
+        assert.strictEqual(sideways, false);
+        assert.strictEqual(cutOff, 0);
+        assert.strictEqual(lines, 1);
+        await page.close();
+    });
+}

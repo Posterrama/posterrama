@@ -461,8 +461,11 @@
     function collectClientInfo() {
         try {
             const size = [window.screen?.width || 0, window.screen?.height || 0];
-            // As people see it, so that the admin draws this screen upright
-            if (window.PosterramaTurn?.inside && window.PosterramaTurn.now !== 180) size.reverse();
+            // As people see it, for the admin: not every screen that is turned (an iPad, or by our own
+            // setting) also tells its size that way, but the page always has the right shape
+            const { innerWidth, innerHeight } = window;
+            if (innerWidth && innerHeight && size[1] > size[0] !== innerHeight > innerWidth)
+                size.reverse();
             return {
                 userAgent: navigator.userAgent,
                 screen: {
@@ -552,6 +555,8 @@
                 pinMediaId: pinned === false ? '' : pinMediaId,
                 poweredOff,
                 offUntil,
+                // What hangs in front of the posters, in words: a programme, a show
+                inFront: String(window.__posterramaInFront || '').slice(0, 80),
                 // For "always another poster on every screen"
                 apart: window.PosterramaCore?.apart?.status() ?? null,
                 // Optional media context (used by admin device list for tiny preview)
@@ -600,8 +605,13 @@
             });
             if (!res.ok) {
                 window.PosterramaCore?.apart?.lost();
-                // If the server says unauthorized or not found, our device was likely deleted.
-                if (res.status === 401 || res.status === 404) {
+                // Only Posterrama itself can say that this screen was deleted. While it is down, a
+                // proxy in front of it may answer with 401 or 404 as well.
+                const { error } =
+                    res.status === 401 || res.status === 404
+                        ? (await res.json().catch(() => null)) || {}
+                        : {};
+                if (error === 'device_not_found' || error === 'invalid_secret') {
                     // Mark this hardware ID as deleted to prevent auto-recovery
                     try {
                         const hwId = state.hardwareId || getHardwareId();
@@ -862,6 +872,17 @@
         });
     }
 
+    let setupButtonGuard = null; // Puts the button back when the page takes it away
+
+    /** True when it was there */
+    function removeSetupButton() {
+        setupButtonGuard?.disconnect();
+        setupButtonGuard = null;
+        const btn = document.getElementById('pr-setup-btn');
+        btn?.remove();
+        return !!btn;
+    }
+
     // Add a subtle setup button to the runtime interface for skipped devices
     function addSetupButton() {
         // Only add if not already present
@@ -915,8 +936,7 @@
                 /* ignore localStorage errors */
             }
 
-            // Remove the button
-            btn.remove();
+            removeSetupButton();
 
             // Show setup overlay
             await showWelcomeOverlay();
@@ -945,7 +965,7 @@
         }, 1000);
 
         // Watch for the button being removed or hidden
-        const observer = new MutationObserver(() => {
+        setupButtonGuard = new MutationObserver(() => {
             if (!document.getElementById('pr-setup-btn') || !btn.parentElement) {
                 // Button was removed, add it back
                 if (document.body) {
@@ -953,7 +973,7 @@
                 }
             }
         });
-        observer.observe(document.body, { childList: true, subtree: false });
+        setupButtonGuard.observe(document.body, { childList: true, subtree: false });
     }
 
     // --- WebSocket live control with reliability (Q2 2026 optimization) ---
@@ -1920,6 +1940,8 @@
                     } else if (msg.kind === 'config-updated') {
                         // This screen has other settings now, e.g. in another step of film night
                         window.PosterramaCore?.checkSettings?.();
+                    } else if (msg.kind === 'front-row') {
+                        window.dispatchEvent(new Event('posterrama:front-row'));
                     } else if (msg.kind === 'apply-settings' && msg.payload) {
                         // Apply partial settings live if a global applySettings is exposed
                         try {
@@ -2936,11 +2958,13 @@
             try {
                 // Remove skip flag if set
                 localStorage.removeItem('posterrama-skip-device-setup');
-                // Remove setup button if present
-                const btn = document.getElementById('pr-setup-btn');
-                if (btn) btn.remove();
+                const hadButton = removeSetupButton();
                 // Show setup overlay
-                return showWelcomeOverlay();
+                return showWelcomeOverlay().then(done => {
+                    // Closed without connecting
+                    if (hadButton && !state.deviceId) addSetupButton();
+                    return done;
+                });
             } catch (_) {
                 // ignore showSetup errors
             }

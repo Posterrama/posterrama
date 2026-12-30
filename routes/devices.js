@@ -29,7 +29,7 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.testSessionShim - Test session shim middleware
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
- * @param {Function} deps.devicePairClaimLimiter - Rate limiter for pairing
+ * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
  * @param {Function} deps.ApiError - API error class constructor
  * @param {Object} deps.logger - Logger instance
@@ -286,6 +286,9 @@ module.exports = function createDevicesRouter({
      *                 deviceId:
      *                   type: string
      *                   description: Device ID (when device is found)
+     *                 name:
+     *                   type: string
+     *                   description: Name of the device (only with valid credentials)
      *                 reason:
      *                   type: string
      *                   description: Reason code (device_not_found, secret_required, etc.)
@@ -295,7 +298,7 @@ module.exports = function createDevicesRouter({
      *                 registered_no_secret:
      *                   value: {valid: false, isRegistered: true, deviceId: 'dev_abc123', reason: 'secret_required'}
      *                 valid_credentials:
-     *                   value: {valid: true, isRegistered: true, deviceId: 'dev_abc123'}
+     *                   value: {valid: true, isRegistered: true, deviceId: 'dev_abc123', name: 'Living room'}
      *       400:
      *         description: Missing device identifier (no deviceId, hardwareId, or installId)
      *       401:

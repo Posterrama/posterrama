@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Posterrama Front Row: a cinema in your own house</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="Front Row makes one cinema of all your Posterrama screens: a light that leads your guests to the film, an opening with the name of your cinema, tickets, a vote, an intermission and credits with your guests in them."
+        />
+        <link rel="canonical" href="https://posterrama.app/front-row/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://posterrama.app/front-row/" />
+        <meta property="og:title" content="Every film night deserves an opening night" />
+        <meta property="og:description" content="Front Row makes one cinema of all your Posterrama screens." />
+        <meta property="og:image" content="https://posterrama.app/front-row/opening.jpg" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="theme-color" content="#060607" />
+        <link rel="icon" href="../img/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
+        <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="front-row.css?v=3" />
+        <link rel="stylesheet" href="../menu.css?v=1" />
+        <script type="module" src="front-row.js?v=1"></script>
+        <script type="module" src="../menu.js?v=1"></script>
+    </head>
+    <body>
+        <a class="skip" href="#price">Skip to the price</a>
+        <header class="bar">
+            <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
+            <nav id="menu" popover aria-label="Main">
+                <a href="#evening" style="--i: 1">The evening</a>
+                <a href="#days" style="--i: 2">Every day</a>
+                <a class="gold" href="#price" style="--i: 3">Price</a>
+                <a href="#questions" style="--i: 4">Questions</a>
+                <a href="../" style="--i: 5">Posterrama</a>
+                <a href="../demo/" style="--i: 6">Live demo</a>
+                <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
+            </nav>
+            <a class="button small" href="#price">Get Front Row</a>
+            <button class="menu-open" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
+        </header>
+
+        <main>
+            <section class="hero">
+                <h1>Every film night deserves an opening&nbsp;night</h1>
+                <p>
+                    Front Row makes one cinema of the screens in your house. A light leads everybody to the
+                    sofa, the hallway goes dark behind them, and the film opens.
+                </p>
+                <div class="film wide">
+                    <video src="house.mp4" poster="house.jpg" width="1600" height="640" autoplay muted loop playsinline aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens with the film Moth."></video>
+                </div>
+            </section>
+
+            <section class="evening" id="evening" aria-labelledby="evening-title">
+                <h2 id="evening-title">One evening at The&nbsp;Orion</h2>
+                <p class="lead">The Orion is a living room. Yours gets a name of its own.</p>
+
+                <article class="scene left">
+                    <div class="film tall">
+                        <video src="board.mp4" poster="board.jpg" width="720" height="1080" muted loop playsinline preload="none" aria-label="A black board with letters that turn: five films with their times"></video>
+                    </div>
+                    <div class="words">
+                        <p class="time">17:00</p>
+                        <h3>The programme hangs in the hallway</h3>
+                        <p>Plan your films and the board shows what is on, tonight and the days after. Letter by letter, or with the pictures of the films.</p>
+                    </div>
+                </article>
+
+                <article class="scene right">
+                    <div class="film">
+                        <video src="vote.mp4" poster="vote.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Four posters on beams of light, each with its number of votes, and a code to scan"></video>
+                    </div>
+                    <div class="words">
+                        <p class="time">19:10</p>
+                        <h3>Your guests choose the film</h3>
+                        <p>They scan the code and vote on their phone. Every vote lifts a poster, and nobody can blame you for the film.</p>
+                    </div>
+                </article>
+
+                <article class="scene tickets">
+                    <img src="tickets.webp" width="1960" height="1064" loading="lazy" decoding="async" alt="Three tickets, for Robin, Noor and Sam, each with a seat and a code" />
+                    <div class="words">
+                        <p class="time">19:40</p>
+                        <h3>Everybody has a ticket</h3>
+                        <p>With their name and their own seat. To print, or on the phone. Open it at the door and the screens say hello.</p>
+                    </div>
+                </article>
+            </section>
+
+            <section class="full">
+                <div class="film">
+                    <video src="beam.mp4" poster="beam.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="The beam of a projector above rows of seats, in the blue of the film Fathom"></video>
+                </div>
+                <div class="words">
+                    <p class="time">20:25</p>
+                    <h2>The film lights the room</h2>
+                    <p>The last minutes your screens become a dark hall, in the light of the film you are about to see. With a horror film, look twice when the lights fail.</p>
+                </div>
+            </section>
+
+            <section class="full opening">
+                <div class="film">
+                    <video src="opening.mp4" poster="opening.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Numbers count down on a cinema screen. Then the picture comes closer: Welcome to The Orion, tonight Moth."></video>
+                </div>
+                <div class="words">
+                    <p class="time">20:30</p>
+                    <h2>And then it opens</h2>
+                    <p>Ten seconds of numbers, on every screen at the same moment. With Home Assistant the lamps go out by themselves and the film starts when the show ends.</p>
+                </div>
+            </section>
+
+            <section class="evening late">
+                <article class="scene right">
+                    <div class="film">
+                        <video src="interval.mp4" poster="interval.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A ring of light around a clock that counts down, with the words: Intermission, no peeking at the ending"></video>
+                    </div>
+                    <div class="words">
+                        <p class="time">21:24</p>
+                        <h3>You press pause, and it is intermission</h3>
+                        <p>The lamps come up a little and a clock counts down on every screen, also in the kitchen.</p>
+                    </div>
+                </article>
+                <article class="scene left">
+                    <div class="film">
+                        <video src="credits.mp4" poster="credits.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Credits roll through the beam of a projector: Robin as The One Who Jumped, Sam as The One Who Read the Book"></video>
+                    </div>
+                    <div class="words">
+                        <p class="time">22:47</p>
+                        <h3>Your guests are in the credits</h3>
+                        <p>Everybody played a part. Have your phone ready, because this is what they will film.</p>
+                    </div>
+                </article>
+            </section>
+
+            <section class="days" id="days" aria-labelledby="days-title">
+                <div class="intro">
+                    <h2 id="days-title">And all the other days</h2>
+                    <p>Twelve looks for the posters on your wall. They take their colours from the film, and Halloween and Christmas come by themselves.</p>
+                </div>
+                <ul>
+                    <li><img src="look-alive.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster that turns a little in the light" /><b>Living</b><span>Has depth, and wakes up when you walk by</span></li>
+                    <li><img src="look-lightbox.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a metal case with light behind it" /><b>Light box</b><span>As in the foyer, with a tube that starts slowly</span></li>
+                    <li><img src="look-neon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster between two neon tubes on a brick wall" /><b>Neon</b><span>Two tubes in the colours of the poster</span></li>
+                    <li><img src="look-velvet.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a thin gold frame on a heavy curtain" /><b>Velvet</b><span>Heavy cloth, dyed in the colour of the film</span></li>
+                    <li><img src="look-gallery.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on a dark wall, below a small brass lamp" /><b>Gallery</b><span>A dark wall, and a small brass lamp</span></li>
+                    <li><img src="look-walnut.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on wooden slats, with light behind it" /><b>Walnut</b><span>Wooden slats, with warm light from behind</span></li>
+                    <li><img src="look-marble.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on black marble with veins of gold" /><b>Marble</b><span>Black stone, and gold that catches the light</span></li>
+                    <li><img src="look-rain.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster on a window with drops of rain, and lamps far away" /><b>Rain</b><span>Drops run down, and bend the lamps outside</span></li>
+                    <li><img src="look-water.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster above dark water, that mirrors it" /><b>Water</b><span>The poster stands above it, and ripples on</span></li>
+                    <li><img src="look-smoke.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in a dark studio with coloured smoke" /><b>Smoke</b><span>A dark studio, and two lamps of the film</span></li>
+                    <li><img src="look-halloween.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in the mist, with candles below it" /><b>Halloween</b><span>Mist, in the light of candles</span></li>
+                    <li><img src="look-christmas.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A poster in front of small lamps out of focus, in the snow" /><b>Christmas</b><span>A thousand small lamps, and snow</span></li>
+                </ul>
+            </section>
+
+            <!-- The price and the button to buy are only in this block. When it goes on sale: replace the span with
+                 <a class="button" href="[the address of the checkout at Polar]">Get Front Row</a>, and take the date out of
+                 "How do I get it?" and out of the page before this one -->
+            <section class="price" id="price" aria-labelledby="price-title">
+                <div class="ticket">
+                    <div class="ticket-main">
+                        <h2 id="price-title">Admit one household</h2>
+                        <ul>
+                            <li>Everything on this page, on every screen you have</li>
+                            <li>Every later version, without paying again</li>
+                            <li>For Posterrama on your own server, on a Mac or on Windows, with one licence</li>
+                        </ul>
+                    </div>
+                    <div class="ticket-stub">
+                        <p class="amount">€149</p>
+                        <p>Once. No subscription.</p>
+                        <span class="button off">On sale from 1&nbsp;February&nbsp;2027</span>
+                    </div>
+                </div>
+                <p class="free">
+                    Posterrama itself stays free and open source. Nothing moves from there to Front Row.
+                    <a href="../#install">Install it first</a> and see if it suits your wall.
+                </p>
+            </section>
+
+            <section class="faq" id="questions" aria-labelledby="faq-title">
+                <h2 id="faq-title">Before you sit down</h2>
+                <div>
+                    <details name="faq" open>
+                        <summary>What do I need?</summary>
+                        <p>Posterrama with your films in it, and at least one screen that shows it. More screens make it better: the light through the house needs two. The intermission and the credits need to know what is playing, and that works with Plex, Jellyfin, Kodi and Home Assistant.</p>
+                    </details>
+                    <details name="faq">
+                        <summary>Do I need smart lamps?</summary>
+                        <p>No. Everything on the screens works without. With Home Assistant your lamps join in, the film can start by itself, and a motion sensor can wake a poster up.</p>
+                    </details>
+                    <details name="faq">
+                        <summary>How do I get it?</summary>
+                        <p>You can buy it on this page from 1 February 2027. After you pay you get a mail with your licence. Every licence is made by hand, so give it a day. Paste it in Posterrama under System, Front Row, and the rest goes by itself.</p>
+                    </details>
+                    <details name="faq">
+                        <summary>Does it stay tied to one computer?</summary>
+                        <p>No. The licence is in your name, not on a machine. When you move Posterrama to another computer you use the same one again.</p>
+                    </details>
+                    <details name="faq">
+                        <summary>Does it need the internet?</summary>
+                        <p>Only to fetch Front Row and its newer versions. A film night runs at home, also when the internet is away.</p>
+                    </details>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>The films on this page do not exist. The pictures and the clips were made with Front Row itself.</p>
+            <p><a href="../">Posterrama</a> <a href="https://github.com/Posterrama/posterrama">GitHub</a></p>
+        </footer>
+        <button class="still" type="button" aria-pressed="false">Stop the clips</button>
+    </body>
+</html>
