@@ -112,7 +112,8 @@ function copyVisibility(y) {
         const entered = i === 0 || y > from - ahead;
         const left = i < spans.length - 1 && y > to + vh * 0.1;
         const lit = entered && !left;
-        if (copy.inert === !lit) return;
+        // Both: at the start nothing is inert, and nothing is lit
+        if (copy.inert === !lit && copy.classList.contains('lit') === lit) return;
         copy.classList.toggle('lit', lit);
         copy.inert = !lit;
     });

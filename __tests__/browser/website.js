@@ -436,6 +436,14 @@ test('the text is there too when the scripts do not run', async () => {
     await usual.close();
 });
 
+test('who comes straight to a part of the page reads its text', async () => {
+    const { page } = await openSite(1280, 720, { part: '/#install' });
+    await page.waitForSelector('.finale .copy.lit', { timeout: 5000 });
+    // And the other way round: what is out of sight cannot be reached with the keyboard
+    assert.strictEqual(await page.$eval('.act .copy', one => 'inert' in one && one.inert), true);
+    await page.close();
+});
+
 test('the text comes too when the page changed after it was loaded', async () => {
     const { page } = await openSite(1280, 600);
     await page.evaluate(async () => {
