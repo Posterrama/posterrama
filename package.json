@@ -124,7 +124,7 @@
     },
     "devDependencies": {
         "@babel/core": "^7.29.21",
-        "@babel/plugin-transform-export-namespace-from": "^7.29.17",
+        "@babel/plugin-transform-export-namespace-from": "^8.1.5",
         "@babel/plugin-transform-modules-commonjs": "^7.29.17",
         "@eslint/eslintrc": "^3.3.7",
         "@eslint/js": "^10.0.1",
