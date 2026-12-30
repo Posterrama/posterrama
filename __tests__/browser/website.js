@@ -461,7 +461,7 @@ for (const [width, height] of [...SIZES, [844, 390], [320, 568]]) {
         assert.deepStrictEqual(seen.poster, [true, true, true]);
         assert.ok(seen.high > 0.4 && seen.high <= 1, `poster of ${seen.high} of the window`);
         assert.deepStrictEqual(seen.small, []);
-        assert.deepStrictEqual([seen.stars, seen.styles], [5, 8]);
+        assert.deepStrictEqual([seen.stars, seen.styles], [6, 8]);
         await page.close();
     });
 }

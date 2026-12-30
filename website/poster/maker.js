@@ -19,6 +19,13 @@ const STARS = [
         names: 'Noor, Sam, Robin',
     },
     {
+        id: 'gorilla',
+        who: 'A gorilla',
+        title: 'Tap It Again',
+        tagline: 'He remembers your face',
+        names: 'Sam, Robin, Noor',
+    },
+    {
         id: 'robot',
         close: 0.9,
         who: 'A robot',
