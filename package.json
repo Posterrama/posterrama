@@ -85,7 +85,7 @@
         "archiver": "^8.0.0",
         "axios": "^1.13.2",
         "bcrypt": "^6.0.0",
-        "chokidar": "^4.0.3",
+        "chokidar": "^6.0.1",
         "compression": "^1.8.1",
         "cors": "^2.8.6",
         "dompurify": "^3.3.0",
