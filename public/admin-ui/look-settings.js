@@ -1469,12 +1469,13 @@ export const TOPICS = {
                     label: 'Place',
                     type: 'select',
                     options: [
+                        ['smart', 'Smart: the quietest corner of the poster'],
                         ['bottomRight', 'Bottom right'],
                         ['bottomLeft', 'Bottom left'],
                         ['topRight', 'Top right'],
                         ['topLeft', 'Top left'],
                     ],
-                    def: 'bottomRight',
+                    def: 'smart',
                     when: v => v('cinema.promotional.qrCode.enabled'),
                 },
                 {

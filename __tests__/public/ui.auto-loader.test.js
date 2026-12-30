@@ -102,16 +102,16 @@ describe('public/ui/auto-loader.js', () => {
             document: dom.window.document,
         });
 
-        const api = exportsNs.initAutoLoader({ timeoutMs: 2000, modes: ['screensaver'] });
+        exportsNs.initAutoLoader({ timeoutMs: 2000, modes: ['screensaver'] });
 
         const loader = dom.window.document.getElementById('posterrama-loader');
         expect(loader).not.toBeNull();
         expect(loader.classList.contains('is-active')).toBe(true);
 
-        api.markReady();
+        dom.window.dispatchEvent(new dom.window.Event('posterrama:content-ready'));
 
-        // Hide is triggered; removal is delayed by 260ms
-        jest.advanceTimersByTime(300);
+        // It fades away first
+        jest.advanceTimersByTime(800);
 
         expect(dom.window.document.getElementById('posterrama-loader')).toBeNull();
     });
@@ -194,7 +194,7 @@ describe('public/ui/auto-loader.js', () => {
         expect(dom.window.document.getElementById('posterrama-loader')).not.toBeNull();
 
         loaded();
-        jest.advanceTimersByTime(300);
+        jest.advanceTimersByTime(800);
         expect(dom.window.document.getElementById('posterrama-loader')).toBeNull();
     });
 
@@ -224,7 +224,7 @@ describe('public/ui/auto-loader.js', () => {
         expect(asked[0].element.getAttribute('src')).toBe('/image?path=1&width=400');
 
         asked[0].loaded();
-        jest.advanceTimersByTime(300);
+        jest.advanceTimersByTime(800);
         expect(window.document.getElementById('posterrama-loader')).toBeNull();
     });
 
@@ -244,7 +244,7 @@ describe('public/ui/auto-loader.js', () => {
         const line = window.document.createElement('div');
         line.id = 'wallart-empty';
         window.document.body.appendChild(line);
-        jest.advanceTimersByTime(1100);
+        jest.advanceTimersByTime(1600);
         expect(window.document.getElementById('posterrama-loader')).toBeNull();
     });
 });

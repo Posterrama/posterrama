@@ -1620,8 +1620,14 @@
                                 },
                                 "position": {
                                     "type": "string",
-                                    "enum": ["bottomRight", "bottomLeft", "topRight", "topLeft"],
-                                    "default": "bottomRight",
+                                    "enum": [
+                                        "smart",
+                                        "bottomRight",
+                                        "bottomLeft",
+                                        "topRight",
+                                        "topLeft"
+                                    ],
+                                    "default": "smart",
                                     "description": "QR code position"
                                 },
                                 "size": {
@@ -1647,7 +1653,7 @@
                             "enabled": false,
                             "urlType": "trailer",
                             "url": "",
-                            "position": "bottomRight",
+                            "position": "smart",
                             "size": 100
                         }
                     }

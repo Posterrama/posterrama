@@ -21,6 +21,8 @@ class MessageView(context: Context) : FrameLayout(context) {
 
     init {
         setBackgroundColor(context.getColor(R.color.bg))
+        // Room for a screen on its side, also when the card drifts
+        setPadding(context.dp(36), 0, context.dp(36), 0)
         text.gravity = Gravity.CENTER
         text.maxWidth = context.dp(560)
         card.addView(sign, LinearLayout.LayoutParams(context.dp(84), context.dp(84)))

@@ -36,7 +36,7 @@ import org.json.JSONObject
  * screensaver both show this.
  */
 @SuppressLint("ViewConstructor")
-class PosterScreen(context: Context) : FrameLayout(context) {
+class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) : FrameLayout(context) {
 
     private val settings = Settings(context)
     private val main = Handler(Looper.getMainLooper())
@@ -45,6 +45,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     }
     private val finder = Finder(context)
     private val message = MessageView(context)
+    private val turned = TurnedView(context, message).apply { quarters = settings.quarters }
     private var web: WebView? = null
     private var connection = Connection(SystemClock::elapsedRealtime)
     private var running = false
@@ -59,7 +60,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
 
     init {
         setBackgroundColor(context.getColor(R.color.bg))
-        addView(message, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(turned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     fun start() {
@@ -97,6 +98,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     private val ready = Runnable {
         if (connection.look == Connection.Look.LOADING) {
             connection.pageReady()
+            followTurn()
             message.hide()
             if (isFocusedByNobody()) focusPage()
             again()
@@ -353,9 +355,21 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** The page turns itself when the server says so. It remembers how, for the start without a server. */
+    private fun followTurn() = askPage("(window.PosterramaTurn||{}).now||0") { answer ->
+        val quarters = (answer?.toIntOrNull() ?: return@askPage) / 90
+        if (quarters == settings.quarters) return@askPage
+        settings.quarters = quarters
+        turned.quarters = quarters
+        onTurned(quarters)
+    }
+
     // --- For the menu ---
 
-    /** Asks something of the page; null when there is none, or when it hangs */
+    /**
+     * Asks something of the page; null when there is none, or when it hangs. A picture that is
+     * turned is a page in a frame (turn.js of the server), and then the question goes there.
+     */
     fun askPage(script: String, onAnswer: (String?) -> Unit) {
         val page = web
         if (page == null || !showsPosters) return onAnswer(null)
@@ -365,7 +379,11 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             waiting = false
         }
         main.postDelayed({ answer(null) }, 1_500)
-        page.evaluateJavascript(script) { answer(it?.takeIf { text -> text != "null" }) }
+        // Not with eval(), which the server forbids its pages
+        val there = "(document.getElementById('turned')||{}).contentWindow||window"
+        val asked = "(window=>((document,location,PosterramaDevice)=>($script))" +
+            "(window.document,window.location,window.PosterramaDevice))($there)"
+        page.evaluateJavascript(asked) { answer(it?.takeIf { text -> text != "null" }) }
     }
 
     /** The name of this TV in the admin; null when it is not in the list of screens */

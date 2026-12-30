@@ -43,9 +43,14 @@ class MainActivity : Activity() {
         settings = Settings(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
-        screen = PosterScreen(this)
-        root.addView(screen, fill())
-        setContentView(root)
+        val turned = TurnedView(this, root).apply { quarters = settings.quarters }
+        screen = PosterScreen(this) { turned.quarters = it }
+        setContentView(
+            FrameLayout(this).apply {
+                addView(screen, fill())
+                addView(turned, fill())
+            },
+        )
         hideBars()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
@@ -192,7 +197,7 @@ class MainActivity : Activity() {
         if (menuConnected) null else item(R.string.menu_connect) {
             closeMenu()
             // The page has its own card for this. It starts afresh to report as the new screen.
-            screen.askPage("Promise.resolve(PosterramaDevice.showSetup()).then(()=>location.reload());1") {}
+            screen.askPage("Promise.resolve(PosterramaDevice.showSetup()).then(()=>location.reload()),1") {}
         },
         item(R.string.menu_reload) {
             closeMenu()

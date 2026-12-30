@@ -165,7 +165,7 @@
                 "enabled": false,
                 "urlType": "trailer",
                 "url": "",
-                "position": "bottomRight",
+                "position": "smart",
                 "size": 100
             }
         },

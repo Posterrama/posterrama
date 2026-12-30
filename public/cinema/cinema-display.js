@@ -145,7 +145,7 @@
             qrCode: {
                 enabled: false,
                 url: '',
-                position: 'bottomRight',
+                position: 'smart',
                 size: 100,
             },
         },
@@ -228,21 +228,20 @@
         probe.style.cssText = headerEl.style.cssText;
         probe.style.setProperty('--header-fit', '1');
         probe.style.setProperty('visibility', 'hidden', 'important');
-        probe.innerHTML = '<span class="cinema-header-text"></span>';
+        probe.innerHTML =
+            '<span class="cinema-header-text"></span><i style="position:absolute;height:var(--header-room)"></i>';
         probe.firstChild.textContent = headerFitText;
         document.body.appendChild(probe);
         const width = probe.firstChild.offsetWidth;
         const fontSize = parseFloat(window.getComputedStyle(probe).fontSize) || 0;
+        const room = probe.lastChild.offsetHeight;
         probe.remove();
         // A frame or underline needs more height than the text alone
-        const lines = /decoration-/.test(headerEl.className) ? 1.45 : 1;
-        const barHeight = parseFloat(
-            document.documentElement.style.getPropertyValue('--poster-top')
-        );
+        const lines = /decoration-/.test(headerEl.className) ? 1.45 : 1.15;
         const fit = Math.min(
             1,
             width > 0 ? (window.innerWidth * 0.94) / width : 1,
-            fontSize > 0 && barHeight > 0 ? barHeight / (fontSize * lines) : 1
+            fontSize > 0 && room > 0 ? room / (fontSize * lines) : 1
         );
         headerEl.style.setProperty('--header-fit', fit.toFixed(3));
     }
@@ -1350,8 +1349,65 @@
         ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].forEach(corner =>
             document.body.classList.toggle(`cinema-qr-at-${corner}`, corner === position)
         );
-        if (position)
+        if (sizeInRem)
             document.documentElement.style.setProperty('--cinema-qr-size', `${sizeInRem}rem`);
+    }
+
+    /**
+     * How much there is to see in each corner of a poster, as large as the code: lines, faces and
+     * letters count, an even sky does not.
+     * @returns {Promise<Record<string, number>>}
+     */
+    async function readCorners(posterUrl) {
+        const busy = { bottomRight: 0, bottomLeft: 0, topRight: 0, topLeft: 0 };
+        const [w, h] = [60, 90];
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = posterUrl;
+        try {
+            await Promise.race([
+                img.decode(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
+            ]);
+            const canvas = document.createElement('canvas');
+            Object.assign(canvas, { width: w, height: h });
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, w, h);
+            const { data } = ctx.getImageData(0, 0, w, h);
+            const light = (x, y) => {
+                const at = (y * w + x) * 4;
+                return data[at] * 0.3 + data[at + 1] * 0.59 + data[at + 2] * 0.11;
+            };
+            const [cornerWidth, cornerHeight] = [w * 0.3, h * 0.2];
+            for (const corner of Object.keys(busy))
+                for (let i = 1; i < cornerWidth; i++)
+                    for (let j = 1; j < cornerHeight; j++) {
+                        const x = corner.endsWith('Left') ? i : w - i - 1;
+                        const y = corner.startsWith('top') ? j : h - j - 1;
+                        busy[corner] +=
+                            Math.abs(light(x, y) - light(x - 1, y)) +
+                            Math.abs(light(x, y) - light(x, y - 1));
+                    }
+        } catch (_) {
+            // Then all corners are the same, and the first one is taken
+        }
+        return busy;
+    }
+
+    const posterCorners = new Map(); // The last few, also the one of the poster that comes next
+    async function quietCorner(media) {
+        if (!media?.posterUrl) return 'bottomRight';
+        const url = posterForScreen(media.posterUrl);
+        const reading = posterCorners.get(url) || readCorners(url);
+        posterCorners.delete(url);
+        posterCorners.set(url, reading);
+        if (posterCorners.size > 4) posterCorners.delete(posterCorners.keys().next().value);
+        const busy = await reading;
+        // The trailer plays at the bottom
+        const hasTrailer = cinemaConfig.promotional?.trailer?.enabled && trailerOf(media);
+        return Object.keys(busy)
+            .filter(corner => !hasTrailer || corner.startsWith('top'))
+            .reduce((best, corner) => (busy[corner] < busy[best] * 0.9 ? corner : best));
     }
 
     async function createQRCode(currentMedia) {
@@ -1404,10 +1460,16 @@
             makeRoomForQRCode(null);
             return;
         }
-        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
-        const sizeInRem = (qrConfig.size || 100) / 16;
-        const position = qrConfig.position || 'bottomRight';
-        makeRoomForQRCode(position, sizeInRem);
+        const isSmart = !['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].includes(
+            qrConfig.position
+        );
+        const position = isSmart ? await quietCorner(currentMedia) : qrConfig.position;
+        if (token !== qrToken) return;
+        // On a wide screen the smart place is beside the poster, where nothing has to move for it
+        const isBeside = isSmart && !!window.matchMedia?.('(min-aspect-ratio: 5/4)').matches;
+        // In rem, which grows with the screen. On the poster itself it is a bit smaller.
+        const sizeInRem = ((qrConfig.size || 100) / 16) * (isSmart && !isBeside ? 0.8 : 1);
+        makeRoomForQRCode(isBeside ? null : position, sizeInRem);
 
         // Determine QR code colors - always use ton-sur-ton (never plain white/black)
         const footerTypo = cinemaConfig.footer?.typography || {};
@@ -1456,7 +1518,7 @@
 
         // Set background color on container to match QR background (light tone as border)
         qrCodeEl = document.createElement('div');
-        qrCodeEl.className = `cinema-qr-code position-${position}`;
+        qrCodeEl.className = `cinema-qr-code position-${position}${isSmart ? ' position-smart' : ''}`;
         qrCodeEl.style.backgroundColor = lightTon;
         qrCodeEl.appendChild(img);
         document.body.appendChild(qrCodeEl);
@@ -1520,14 +1582,26 @@
             seekTo: seconds => (video.currentTime = seconds),
             destroy() {
                 video.onloadeddata = video.onerror = video.onended = null;
+                clearTimeout(patience);
                 video.pause();
                 // Also stops the download
                 video.removeAttribute('src');
                 video.load();
             },
         };
+        // Now and then a browser never answers for a video, until it is asked for as another one
+        let patience = setTimeout(() => {
+            video.src = `${url}&again=1`;
+            patience = setTimeout(onError, 15000);
+        }, 5000);
         // Of some files a browser can only play the sound
-        video.onloadeddata = () => (video.videoWidth ? onReady(player) : onError());
+        video.onloadeddata = () => {
+            clearTimeout(patience);
+            if (!video.videoWidth) return onError();
+            const shape = Math.min(Math.max(video.videoWidth / video.videoHeight, 4 / 3), 2.4);
+            video.parentElement?.style.setProperty('aspect-ratio', shape.toFixed(3));
+            onReady(player);
+        };
         video.onerror = onError;
         video.onended = () => onEnded(player);
         video.src = url;
@@ -2637,8 +2711,140 @@
     }
 
     /** Keeps a copy of what is on the screen on top of what comes, and lets it fade away */
+    function copyOf(poster) {
+        const look = getComputedStyle(poster);
+        const copy = document.createElement('div');
+        const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = poster;
+        copy.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+        for (const name of [
+            'backgroundImage',
+            'backgroundSize',
+            'backgroundPosition',
+            'backgroundRepeat',
+            'backgroundColor',
+            'border',
+            'borderRadius',
+            'boxShadow',
+            'filter',
+        ])
+            copy.style[name] = look[name];
+        return copy;
+    }
+
+    /**
+     * The transitions that show the new poster in another shape than its own: a circle that opens
+     * (lensIris, and ripple with rings around it) or pieces that fly in (shatter). They are made of
+     * layers that only move and fade, which every TV does without a hitch.
+     */
+    function openShape(transition) {
+        document.querySelectorAll('.cinema-shape').forEach(old => old.remove());
+        const poster = document.getElementById('poster');
+        if (!['ripple', 'lensIris', 'shatter'].includes(transition) || !poster?.animate) return;
+        if (prefersReducedMotion()) return;
+        const duration = (Number(cinemaConfig.poster?.transitionDuration) || 1.5) * 1000;
+        const { offsetWidth: w, offsetHeight: h } = poster;
+        const holder = copyOf(poster);
+        const make = (parent, css, className = '') => {
+            const el = document.createElement('div');
+            el.className = className;
+            el.style.cssText = css;
+            return parent.appendChild(el);
+        };
+        // The filter once for the whole, and in it copies of the poster without it
+        const picture = holder.cloneNode();
+        Object.assign(picture.style, { filter: 'none', boxShadow: 'none', left: 0, top: 0 });
+        const { left, top, filter } = holder.style;
+        holder.style.cssText = `left:${left};top:${top};width:${w}px;height:${h}px;filter:${filter}`;
+        holder.className = 'cinema-shape';
+
+        if (transition === 'shatter') {
+            const columns = 3;
+            const rows = 5;
+            const [cw, ch] = [w / columns, h / rows];
+            for (let i = 0; i < columns * rows * 2; i++) {
+                const column = (i >> 1) % columns;
+                const row = Math.floor((i >> 1) / columns);
+                const [x, y] = [column * cw, row * ch];
+                const piece = make(
+                    holder,
+                    `left:${x}px;top:${y}px;width:${cw}px;height:${ch}px;will-change:transform,opacity`
+                );
+                // Half of the rectangle, a hair larger so that no line shows between the pieces
+                const isUpper = i % 2 === 0;
+                const half = isUpper ? '-1% -1%,102% -1%,-1% 102%' : '101% -2%,101% 101%,-2% 101%';
+                const cut = make(piece, `inset:0;clip-path:polygon(${half})`);
+                const part = cut.appendChild(picture.cloneNode());
+                part.style.left = `${-x}px`;
+                part.style.top = `${-y}px`;
+                // From outside to where it belongs; what is nearest to the middle comes first
+                const dx = x + cw * (isUpper ? 0.33 : 0.66) - w / 2;
+                const dy = y + ch * (isUpper ? 0.33 : 0.66) - h / 2;
+                const turn = () => Math.round((Math.random() - 0.5) * 220);
+                const away =
+                    `perspective(${2 * h}px) translate3d(${dx * 0.9}px,${dy * 0.55}px,${h * 0.35}px) ` +
+                    `rotateX(${turn()}deg) rotateY(${turn()}deg) rotate(${turn() / 3}deg)`;
+                piece.animate(
+                    [
+                        { transform: away, opacity: 0 },
+                        { opacity: 1, offset: 0.45 },
+                        { transform: `perspective(${2 * h}px)`, opacity: 1 },
+                    ],
+                    {
+                        duration: duration * 0.62,
+                        delay: (Math.hypot(dx, dy) / Math.hypot(w, h)) * duration * 0.36,
+                        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+                        fill: 'both',
+                    }
+                );
+            }
+        } else {
+            const size = Math.hypot(w, h) * 1.02;
+            const place = `left:${(w - size) / 2}px;top:${(h - size) / 2}px;width:${size}px;height:${size}px;will-change:transform`;
+            const lens = make(holder, place, 'cinema-shape-lens');
+            const inside = lens.appendChild(picture);
+            Object.assign(inside.style, {
+                left: `${(size - w) / 2}px`,
+                top: `${(size - h) / 2}px`,
+                willChange: 'transform',
+            });
+            // The circle grows and the picture in it shrinks as much, so that it stands still. In
+            // small steps, as between two of them the one is not exactly the opposite of the other.
+            const steps = [];
+            for (let scale = 0.02; scale < 1; scale *= 1.1) steps.push(scale);
+            steps.push(1);
+            const when = scale => 1 - Math.pow(1 - (scale - 0.02) / 0.98, 1 / 2);
+            const grow = of =>
+                steps.map(scale => ({ transform: `scale(${of(scale)})`, offset: when(scale) }));
+            const timing = { duration: duration * 0.9, fill: 'both' };
+            lens.animate(
+                grow(scale => scale),
+                timing
+            );
+            inside.animate(
+                grow(scale => 1 / scale),
+                timing
+            );
+            if (transition === 'ripple')
+                for (const delay of [0, 0.14, 0.28])
+                    make(holder, place, 'cinema-shape-ring').animate(
+                        [
+                            { transform: 'scale(0.02)', opacity: 0.9 },
+                            { transform: 'scale(1)', opacity: 0 },
+                        ],
+                        {
+                            duration: duration * 0.72,
+                            delay: delay * duration,
+                            easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)',
+                            fill: 'both',
+                        }
+                    );
+        }
+        poster.parentElement.appendChild(holder);
+        setTimeout(() => holder.remove(), duration + 60);
+    }
+
     function leaveBehind() {
-        document.querySelectorAll('.cinema-leaving').forEach(old => old.remove());
+        document.querySelectorAll('.cinema-leaving, .cinema-shape').forEach(old => old.remove());
         if (prefersReducedMotion()) return;
         const fade = (copy, parent, before) => {
             copy.removeAttribute('id');
@@ -2655,22 +2861,8 @@
         }
         const poster = document.getElementById('poster');
         if (poster?.style.backgroundImage && poster.style.backgroundImage !== 'none') {
-            const look = getComputedStyle(poster);
-            const copy = document.createElement('div');
-            const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = poster;
-            copy.style.cssText = `position:absolute;z-index:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-            for (const name of [
-                'backgroundImage',
-                'backgroundSize',
-                'backgroundPosition',
-                'backgroundRepeat',
-                'backgroundColor',
-                'border',
-                'borderRadius',
-                'boxShadow',
-                'filter',
-            ])
-                copy.style[name] = look[name];
+            const copy = copyOf(poster);
+            copy.style.zIndex = 0;
             fade(copy, poster.parentElement, poster);
         }
         if (ambilightEl) {
@@ -3504,6 +3696,7 @@
         return Promise.all([
             media.dominantColor || extractDominantColor(url),
             cinemaConfig.background.mode === 'blurred' && softPicture(url),
+            cinemaConfig.promotional?.qrCode?.enabled && quietCorner(media),
         ]);
     }
 
@@ -3720,7 +3913,10 @@
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
             const animClass = `cinema-anim-${selectedTransition}`;
-            startTransition = () => document.body.classList.add(animClass);
+            startTransition = () => {
+                document.body.classList.add(loadedPoster ? animClass : 'cinema-anim-fade');
+                if (loadedPoster) openShape(selectedTransition);
+            };
             document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
 
             // Remove all animation classes first
@@ -5873,6 +6069,7 @@
                 // Force reflow to restart animation (and any pseudo-element overlays tied to body class)
                 void posterEl.offsetWidth;
                 document.body.classList.add(animClass);
+                openShape(transition);
 
                 log('Previewed cinematic transition', { transition });
                 break;

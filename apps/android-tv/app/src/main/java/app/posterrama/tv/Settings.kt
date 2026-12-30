@@ -27,6 +27,11 @@ class Settings(context: Context) {
         get() = store.getString("display", null) ?: "/screensaver"
         set(value) = save { putString("display", value) }
 
+    /** How far the server turns the picture to the right, in quarters, for a TV that hangs on its side */
+    var quarters: Int
+        get() = store.getInt("quarters", 0)
+        set(value) = save { putInt("quarters", value) }
+
     var startsWithTv: Boolean
         get() = store.getBoolean("startsWithTv", false)
         set(value) = save { putBoolean("startsWithTv", value) }
