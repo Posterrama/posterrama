@@ -189,6 +189,19 @@
                     "default": "flip",
                     "description": "Animation style used for grid updates"
                 },
+                "show": {
+                    "type": "string",
+                    "enum": ["none", "bigPicture", "together", "wave", "random"],
+                    "default": "none",
+                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, or a wave of new posters"
+                },
+                "showMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60,
+                    "default": 5,
+                    "description": "Minutes between two of those shows"
+                },
                 "layoutVariant": {
                     "type": "string",
                     "enum": ["classic", "heroGrid", "filmCards"],

@@ -193,6 +193,7 @@ img[src*='/own-posters/'] {
     line-height: 1.5;
 }
 .spotlight-titles {
+    max-width: 25vw;
     margin-top: calc(1 * var(--u));
     color: rgba(255, 255, 255, 0.62);
     font-size: calc(1.15 * var(--u));
@@ -316,4 +317,158 @@ img[src*='/own-posters/'] {
             opacity: 1;
         }
     }
+}
+
+/* ============================================
+   SCROLLING WITH DEPTH (parallax-scrolling.js)
+   ============================================ */
+#parallax-perspective-container {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+    z-index: 10000;
+}
+.parallax-layer {
+    position: absolute;
+    inset: 0;
+}
+/* Every row starts below the screen and leaves it at the top */
+.parallax-row {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    will-change: transform;
+    animation: parallaxRow 60s linear infinite;
+}
+.is-paused .parallax-row {
+    animation-play-state: paused;
+}
+.parallax-poster {
+    position: absolute;
+    top: 0;
+    overflow: hidden;
+    border-radius: 0.5vmax;
+    background: #111;
+    box-shadow: 0 0.4vmax 1.6vmax rgba(0, 0, 0, 0.7);
+}
+.parallax-poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+/* Further away is darker */
+.parallax-poster::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, var(--shade, 0));
+}
+@keyframes parallaxRow {
+    to {
+        transform: translateY(var(--travel));
+    }
+}
+
+/* ============================================
+   WHAT THE WHOLE WALL DOES TOGETHER (wall-shows.js)
+   ============================================ */
+.wall-show {
+    position: fixed;
+    inset: 0;
+    z-index: 10002;
+    overflow: hidden;
+    pointer-events: none;
+}
+.wall-card,
+.wall-loose {
+    position: absolute;
+    background: #000;
+}
+.wall-card {
+    perspective: 1100px;
+}
+.wall-card-inner {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+.wall-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background-color: #000;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    backface-visibility: hidden;
+}
+.wall-face.is-back {
+    transform: rotateY(180deg);
+}
+.wall-whole,
+.wall-whole-shade,
+.wall-scene {
+    position: absolute;
+    inset: 0;
+}
+.wall-whole,
+.wall-scene {
+    overflow: hidden;
+    background: #000;
+}
+.wall-whole-shade {
+    background: linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.88) 0%,
+        rgba(0, 0, 0, 0.35) 22%,
+        transparent 45%
+    );
+}
+.wall-title {
+    position: absolute;
+    left: 6vmin;
+    right: 6vmin;
+    bottom: 6vmin;
+    color: #fff;
+    font-family: 'Inter', system-ui, sans-serif;
+}
+.wall-title-name {
+    font-size: 9vmin;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.035em;
+}
+.wall-title-about {
+    margin-top: 2vmin;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 3vmin;
+}
+.wall-loose {
+    background: none;
+    will-change: transform, opacity;
+}
+.wall-loose.is-hero {
+    z-index: 3;
+    box-shadow: 0 0 9vmin 2vmin rgba(0, 0, 0, 0.85);
+}
+.wall-why {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 7vmin 3vmin 2.4vmin;
+    background: linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.92) 0%,
+        rgba(0, 0, 0, 0.6) 55%,
+        transparent 100%
+    );
+    color: #fff;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 3.2vmin;
+    font-weight: 600;
+    text-align: center;
 }

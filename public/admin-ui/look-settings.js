@@ -600,6 +600,34 @@ export const TOPICS = {
                     show: v => (v ? `${v} of 10` : 'Steady'),
                     when: isTiled,
                 },
+                {
+                    key: 'wallartMode.show',
+                    label: 'The whole wall together, now and then',
+                    type: 'select',
+                    tall: true,
+                    options: [
+                        ['none', 'No'],
+                        ['bigPicture', 'All posters become one big picture'],
+                        ['together', 'A film with the titles that belong to it'],
+                        ['wave', 'A wave of new posters'],
+                        ['random', 'A different one each time'],
+                    ],
+                    def: 'none',
+                    when: v => isTiled(v) && isWall(v),
+                },
+                {
+                    key: 'wallartMode.showMinutes',
+                    label: 'How often',
+                    type: 'range',
+                    min: 1,
+                    max: 60,
+                    def: 5,
+                    show: v => `Every ${v === 1 ? 'minute' : `${v} minutes`}`,
+                    when: v =>
+                        isTiled(v) &&
+                        isWall(v) &&
+                        !['none', undefined].includes(v('wallartMode.show')),
+                },
                 ...[
                     [
                         'layerCount',
