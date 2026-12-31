@@ -285,6 +285,28 @@ export const TOPICS = {
             ],
         },
         {
+            id: 'guess',
+            title: 'Guess the film',
+            help: 'A game for everybody in the room',
+            when: v => !v(GAMES.key),
+            summary: v =>
+                ({ sometimes: 'Now and then', always: 'Every film' })[v('guessTheFilm')] || 'Off',
+            fields: [
+                {
+                    key: 'guessTheFilm',
+                    label: 'Films without their name',
+                    type: 'choice',
+                    options: [
+                        ['off', 'Off'],
+                        ['sometimes', 'Now and then'],
+                        ['always', 'Every film'],
+                    ],
+                    def: 'off',
+                    help: 'The scene is out of focus and gets sharper with every hint. Then comes the answer. Now and then is one in four. Best when a film stays 20 seconds or longer.',
+                },
+            ],
+        },
+        {
             id: 'details',
             title: 'What you see',
             help: 'Poster, logo, details and ratings',

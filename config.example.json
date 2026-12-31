@@ -220,6 +220,7 @@
         }
     },
     "transitionEffect": "slide",
+    "guessTheFilm": "off",
     "effectPauseTime": 3,
     "uiScaling": {
         "global": 100,

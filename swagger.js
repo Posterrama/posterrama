@@ -879,6 +879,12 @@ function generateSwaggerSpec(req = null, { frontRow = isForSale() } = {}) {
                                 description:
                                     'Whether metadata text (tagline, year, etc.) should be displayed.',
                             },
+                            guessTheFilm: {
+                                type: 'string',
+                                enum: ['off', 'sometimes', 'always'],
+                                description:
+                                    'Screensaver game: a film comes in without its name, with hints one by one and then the answer. One in four titles with "sometimes".',
+                            },
                             showRottenTomatoes: {
                                 type: 'boolean',
                                 description:

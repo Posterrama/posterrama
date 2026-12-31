@@ -270,6 +270,7 @@ module.exports = function createConfigPublicRouter({
                 showRottenTomatoes: config.showRottenTomatoes !== false,
                 rottenTomatoesMinimumScore: config.rottenTomatoesMinimumScore || 0,
                 transitionEffect: config.transitionEffect || 'kenburns',
+                guessTheFilm: config.guessTheFilm || 'off',
                 effectPauseTime: config.effectPauseTime || 2,
                 kenBurnsEffect: config.kenBurnsEffect || { enabled: true, durationSeconds: 20 },
                 uiScaling: config.uiScaling || {

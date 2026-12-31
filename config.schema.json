@@ -1772,6 +1772,12 @@
             "enum": ["kenburns", "travel", "fade", "slide"],
             "default": "slide"
         },
+        "guessTheFilm": {
+            "description": "Screensaver game: a film comes in without its name, with its scene out of focus and hints that arrive one by one, and then the answer. 'sometimes' does that with one in four titles, 'always' with every title that has a scene and enough hints.",
+            "type": "string",
+            "enum": ["off", "sometimes", "always"],
+            "default": "off"
+        },
         "effectPauseTime": {
             "description": "Time to pause after effect completes before next transition in seconds (not applied to Ken Burns effect).",
             "type": "number",
