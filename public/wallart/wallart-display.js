@@ -669,8 +669,9 @@
                 .then(found => {
                     if (_state.mediaFetchPromise !== promise) return;
                     _state.mediaFetchPromise = null;
-                    // It waits for this list: not until it looks again
-                    if (found && _state.startTimer) {
+                    // It waits for this list: not until it looks again. Without a title in it the
+                    // wall would ask again at once, and go on doing that.
+                    if (found && window.mediaQueue?.length && _state.startTimer) {
                         clearTimeout(_state.startTimer);
                         _state.startTimer = null;
                         return api.start(_state.wallartConfig);

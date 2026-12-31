@@ -1389,7 +1389,10 @@ describe('settings that change while the wall is running', () => {
                 layoutSettings: { filmCards: { groupBy: 'genre', look: 'portrait' } },
             },
         });
-        win.fetchMedia = jest.fn(async () => true);
+        win.fetchMedia = jest.fn(async () => {
+            win.mediaQueue = films(6, { cast: [{ name: 'Actor 1' }] });
+            return true;
+        });
         start();
         const filmCards = more => {
             const own = { groupBy: 'genre', look: 'portrait', ...more };
@@ -1409,6 +1412,15 @@ describe('settings that change while the wall is running', () => {
         filmCards({ look: 'cover', groupBy: 'actor' });
         await jest.advanceTimersByTimeAsync(1000);
         expect(win.fetchMedia).toHaveBeenCalledTimes(1);
+    });
+
+    test('a server without titles is asked now and then, not over and over', async () => {
+        createPage({ media: [], wallartMode: { layoutVariant: 'classic' } });
+        win.fetchMedia = jest.fn(async () => true);
+        start();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(win.fetchMedia.mock.calls.length).toBeGreaterThan(1);
+        expect(win.fetchMedia.mock.calls.length).toBeLessThan(10);
     });
 
     test('artist cards get other times', async () => {

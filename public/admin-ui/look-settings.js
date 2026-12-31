@@ -211,6 +211,9 @@ const percent = v => `${v}%`;
 const namesOf = players => players.map(one => one.name || one.id).join(', ');
 const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
+/** A screensaver without a complete design */
+const isOwnSaver = v => (v('screensaverMode.design') || 'classic') === 'classic';
+const hasClock = v => v('clockWidget') || v('screensaverMode.design') === 'time';
 /** Cinema without a complete design: everything around the poster is chosen separately */
 const isClassic = v => (v('cinema.design') || 'classic') === 'classic';
 /** A premiere and a scene fade as a whole: there is no poster that changes */
@@ -298,6 +301,25 @@ export const TOPICS = {
     screensaver: [
         GAMES_ON,
         {
+            id: 'design',
+            title: 'Design',
+            help: 'A complete picture, or everything chosen by yourself',
+            fields: [
+                {
+                    key: 'screensaverMode.design',
+                    label: 'Design',
+                    type: 'choice',
+                    options: [
+                        ['title', 'Title and time'],
+                        ['wide', 'Widescreen'],
+                        ['time', 'The time'],
+                        ['classic', 'My own'],
+                    ],
+                    def: 'classic',
+                },
+            ],
+        },
+        {
             id: 'pictures',
             title: 'Pictures',
             help: 'How long a film stays and how the next one appears',
@@ -323,6 +345,7 @@ export const TOPICS = {
                         ['slide', 'Slide'],
                     ],
                     def: 'fade',
+                    when: v => v('screensaverMode.design') !== 'time',
                     help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
                 },
             ],
@@ -354,20 +377,34 @@ export const TOPICS = {
             title: 'What you see',
             help: 'Poster, logo, details and ratings',
             fields: [
-                { key: 'showPoster', label: 'Poster', type: 'switch', def: true },
+                {
+                    key: 'showPoster',
+                    label: 'Poster',
+                    type: 'switch',
+                    def: true,
+                    when: isOwnSaver,
+                },
                 {
                     key: 'showMetadata',
                     label: 'Title and details',
                     help: 'Title, tagline, year, rating and age rating',
                     type: 'switch',
                     def: true,
+                    when: v => v('screensaverMode.design') !== 'time',
                 },
-                { key: 'showClearLogo', label: 'Logo of the film', type: 'switch', def: true },
+                {
+                    key: 'showClearLogo',
+                    label: 'Logo of the film',
+                    type: 'switch',
+                    def: true,
+                    when: isOwnSaver,
+                },
                 {
                     key: 'showRottenTomatoes',
                     label: 'Rotten Tomatoes rating',
                     type: 'switch',
                     def: true,
+                    when: isOwnSaver,
                 },
                 {
                     key: 'rottenTomatoesMinimumScore',
@@ -390,7 +427,13 @@ export const TOPICS = {
             id: 'clock',
             title: 'Clock',
             fields: [
-                { key: 'clockWidget', label: 'Show a clock', type: 'switch', def: true },
+                {
+                    key: 'clockWidget',
+                    label: 'Show a clock',
+                    type: 'switch',
+                    def: true,
+                    when: v => v('screensaverMode.design') !== 'time',
+                },
                 {
                     key: 'clockFormat',
                     label: 'Notation',
@@ -400,7 +443,7 @@ export const TOPICS = {
                         ['12h', '8:15 PM'],
                     ],
                     def: '24h',
-                    when: v => v('clockWidget'),
+                    when: hasClock,
                 },
                 {
                     key: 'clockTimezone',
@@ -409,13 +452,14 @@ export const TOPICS = {
                     options: ZONES,
                     read: zone,
                     def: 'auto',
-                    when: v => v('clockWidget'),
+                    when: hasClock,
                 },
             ],
         },
         {
             id: 'size',
             title: 'Size',
+            when: isOwnSaver,
             help: 'Bigger on a large TV far away, smaller on a wide monitor',
             summary: v => {
                 const parts = ['global', 'content', 'clearlogo', 'clock'];
@@ -1939,7 +1983,8 @@ function and(one, two) {
 
 /* ---- Ready-made looks: what they change, as settings ---- */
 
-const saver = (interval, effect) => ({
+const saver = (interval, effect, design = 'classic') => ({
+    'screensaverMode.design': design,
     transitionIntervalSeconds: interval,
     transitionEffect: effect,
 });
@@ -2018,6 +2063,9 @@ const design = name => ({
 
 export const LOOKS = {
     screensaver: [
+        { label: 'Title and time', set: saver(30, 'kenburns', 'title') },
+        { label: 'Widescreen', set: saver(30, 'kenburns', 'wide') },
+        { label: 'The time', set: saver(30, 'fade', 'time') },
         { label: 'Calm', set: saver(30, 'kenburns') },
         { label: 'Standard', set: saver(15, 'fade') },
         { label: 'Lively', set: saver(8, 'slide') },

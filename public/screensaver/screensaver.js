@@ -57,6 +57,7 @@
                 snap[key] = JSON.stringify(config[key]);
             });
             snap.orientation = config.screensaverMode?.orientation || 'auto';
+            snap.design = config.screensaverMode?.design || 'classic';
             return snap;
         };
         const prefersReducedMotion = () => {
@@ -86,7 +87,9 @@
             const picture = new Image();
             picture.src = url;
             await picture.decode?.().catch(() => {});
-            const { innerWidth: vw, innerHeight: vh } = window;
+            // Of the layer: with a design it can be lower than the screen
+            const vw = layer.clientWidth || window.innerWidth;
+            const vh = layer.clientHeight || window.innerHeight;
             const shape = picture.naturalWidth / picture.naturalHeight || 16 / 9;
             const width = Math.max(vw * TRAVEL_ROOM, vh * TRAVEL_ROOM * shape);
             const height = width / shape;
@@ -306,7 +309,68 @@
                 /* noop */
             }
         };
+        // The designs (designs.js): one composition instead of the texts, the poster and the clock
+        const designOf = () => {
+            const design = window.appConfig?.screensaverMode?.design;
+            return design && design !== 'classic' ? design : '';
+        };
+        let _designs = null;
+        const loadDesigns = () => {
+            if (window.PosterramaScreensaverDesigns)
+                return Promise.resolve(window.PosterramaScreensaverDesigns);
+            const own = document.querySelector('script[src*="screensaver.js"]');
+            const version = /\?.*/.exec(own?.getAttribute('src') || '')?.[0] || '';
+            const add = (tag, about) =>
+                new Promise(resolve => {
+                    const node = document.createElement(tag);
+                    node.onload = () => resolve(true);
+                    node.onerror = () => {
+                        node.remove();
+                        resolve(false);
+                    };
+                    Object.assign(node, about);
+                    document.head.appendChild(node);
+                });
+            _designs =
+                _designs ||
+                (async () => {
+                    add('link', {
+                        rel: 'stylesheet',
+                        href: `/screensaver/designs.css${version}`,
+                    });
+                    await add('script', { src: `/pictures.js${version}` });
+                    await add('script', { src: `/screensaver/designs.js${version}` });
+                    const all = window.PosterramaScreensaverDesigns;
+                    if (!all) _designs = null; // The next title tries again
+                    return all || null;
+                })();
+            return _designs;
+        };
+        /** The design with this title, or the own arrangement when there is none */
+        const updateDesign = async item => {
+            const design = designOf();
+            const mark = () => {
+                const { classList } = document.body;
+                const isOn = !!design && !!window.PosterramaScreensaverDesigns && !isGuessing();
+                classList.toggle('ss-designed', isOn);
+                for (const name of ['title', 'wide', 'time'])
+                    classList.toggle(`ss-design-is-${name}`, isOn && name === design);
+                return isOn;
+            };
+            if (!mark()) window.PosterramaScreensaverDesigns?.clear();
+            if (!design || isGuessing()) return;
+            const all = await loadDesigns();
+            // Another title, or a game, can have come in the meantime
+            if (!all || item !== _state.shownItem || design !== designOf() || !mark()) return;
+            _clockUpdateFn?.();
+            await all.show(design, item, {
+                details: window.appConfig?.showMetadata !== false,
+                clock: window.appConfig?.clockWidget !== false,
+                soon: window.PosterramaCore?.comingSoonText?.(item) || '',
+            });
+        };
         const updateInfo = item => {
+            updateDesign(item);
             try {
                 const metaVisible = window.appConfig?.showMetadata !== false;
                 const posterVisible = window.appConfig?.showPoster !== false;
@@ -574,10 +638,19 @@
 
                                 if (hoursEl) hoursEl.textContent = hoursStr;
                                 if (minutesEl) minutesEl.textContent = minutes;
-                                setText(
-                                    'time-ampm',
-                                    format === '12h' ? (now.getHours() < 12 ? 'AM' : 'PM') : ''
-                                );
+                                const half =
+                                    format === '12h' ? (now.getHours() < 12 ? 'AM' : 'PM') : '';
+                                setText('time-ampm', half);
+                                window.PosterramaScreensaverDesigns?.tick({
+                                    hours: format === '12h' ? String(hours) : hoursStr,
+                                    minutes,
+                                    half,
+                                    date: now.toLocaleDateString([], {
+                                        weekday: 'long',
+                                        day: 'numeric',
+                                        month: 'long',
+                                    }),
+                                });
                             } catch (e) {
                                 console.error('[Clock] Error in updateClock:', e);
                                 // Fallback to simple local time on error - but respect format!
@@ -611,6 +684,7 @@
                     }
 
                     if (isGuessOn()) loadGuess();
+                    if (designOf()) loadDesigns();
 
                     // Seed a random starting index so refresh doesn't always begin at same item
                     try {
@@ -1326,6 +1400,7 @@
                             _guess = game;
                             _titlesSinceGuess = game ? 0 : _titlesSinceGuess + 1;
                             if (!game) return updateInfo(nextItem);
+                            updateDesign(nextItem); // Not over a game
                             game.start({
                                 ms: until - Date.now(),
                                 onAnswer: () => {
@@ -1628,6 +1703,14 @@
                             _state.loadedPoster = url;
                             _state.loadedPosterSize = [loaded.naturalWidth, loaded.naturalHeight];
                         }
+                        if (designOf() && !game) {
+                            const ready = loadDesigns().then(all =>
+                                all?.prepare(designOf(), nextItem)
+                            );
+                            // Without its logo rather than late
+                            await Promise.race([ready, new Promise(go => setTimeout(go, 4000))]);
+                            if (loadToken !== _state.loadToken) return;
+                        }
                         const { intervalMs } = getTimings();
                         const target = window.inactiveLayer || lb;
                         // A little longer than it stays, so it still moves while it goes
@@ -1874,7 +1957,7 @@
                     // Screensaver orientation (auto/portrait/landscape/flipped variants)
                     if (changed('orientation')) applyOrientation(after.orientation);
 
-                    if (!needsRestart && !hasVisualChanges) {
+                    if (!needsRestart && !hasVisualChanges && !changed('design')) {
                         return;
                     }
 
@@ -1893,6 +1976,9 @@
                             api.ensureVisibility();
                         }
                     }
+
+                    const isOfDesign = ['design', 'showMetadata', 'clockWidget'].some(changed);
+                    if (isOfDesign && _state.shownItem) updateDesign(_state.shownItem);
 
                     // At once, as somebody wants to see what it does; or the answer when it is off
                     if (changed('guessTheFilm')) {

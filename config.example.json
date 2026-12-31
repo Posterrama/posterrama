@@ -205,6 +205,10 @@
         }
     },
     "transitionEffect": "fade",
+    "screensaverMode": {
+        "design": "title",
+        "orientation": "auto"
+    },
     "guessTheFilm": "off",
     "effectPauseTime": 3,
     "uiScaling": {

@@ -1,0 +1,302 @@
+/* The designs of the screensaver (designs.js). --v is a hundredth of the short side of the screen;
+   --dark, --mid and --light come from the picture. */
+@font-face {
+    font-family: 'League Gothic';
+    src: url('/fonts/league-gothic.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('/fonts/archivo.woff2') format('woff2');
+    font-weight: 400 800;
+    font-display: swap;
+}
+
+/* The texts of the own arrangement are not there */
+body.ss-designed #info-container,
+body.ss-designed #clearlogo-container,
+body.ss-designed #clock-widget-container {
+    display: none !important;
+}
+
+#screensaver-design {
+    --v: 1vmin;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    overflow: hidden;
+    pointer-events: none;
+    color: #fff;
+    font-family: 'Archivo', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+#screensaver-design .lights,
+#screensaver-design .pictures,
+#screensaver-design .light,
+#screensaver-design .shade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+/* What belongs to the film goes along with the fade of its picture */
+#screensaver-design .film {
+    position: absolute;
+    opacity: var(--ss-scene-opacity);
+    transform: translate3d(var(--ss-scene-x), 0, 0);
+    transition:
+        opacity var(--ss-scene-ms) var(--ss-scene-ease),
+        transform var(--ss-scene-ms) var(--ss-scene-ease);
+    will-change: transform, opacity;
+}
+#screensaver-design .logo {
+    display: block;
+    object-fit: contain;
+    object-position: 0 100%;
+}
+#screensaver-design .logo.is-white {
+    filter: brightness(0) invert(1);
+}
+#screensaver-design .name {
+    font:
+        400 calc(var(--fit) * var(--v)) / 0.95 'League Gothic',
+        Impact,
+        sans-serif;
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+#screensaver-design .meta {
+    font-weight: 500;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.86);
+}
+#screensaver-design .clock {
+    position: absolute;
+    font-family: 'League Gothic', Impact, sans-serif;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+}
+#screensaver-design .half {
+    margin-left: 0.25em;
+    font-size: 0.45em;
+    letter-spacing: 0.04em;
+}
+#screensaver-design.without-clock .clock {
+    display: none;
+}
+
+/* ---- The logo of the film, and the time ---- */
+.ss-design-title .shade {
+    background:
+        linear-gradient(
+            to top,
+            rgba(0, 0, 0, 0.82) 0,
+            rgba(0, 0, 0, 0.52) 18%,
+            rgba(0, 0, 0, 0.17) 38%,
+            transparent 54%
+        ),
+        linear-gradient(to right, rgba(0, 0, 0, 0.42), transparent 50%),
+        radial-gradient(40% 34% at 100% 0, rgba(0, 0, 0, 0.5), transparent);
+}
+.ss-design-title .film {
+    left: calc(7 * var(--v));
+    right: calc(7 * var(--v));
+    bottom: calc(7.5 * var(--v));
+}
+#screensaver-design.ss-design-title .logo {
+    max-width: calc(58 * var(--v));
+    max-height: calc(24 * var(--v));
+}
+.ss-design-title .meta {
+    margin-top: calc(3.4 * var(--v));
+    font-size: calc(2.5 * var(--v));
+}
+.ss-design-title .clock {
+    top: calc(6 * var(--v));
+    right: calc(7 * var(--v));
+    font-size: calc(9 * var(--v));
+}
+
+/* ---- As broad as in the cinema ---- */
+#screensaver-design.ss-design-wide {
+    --top: 8.5vh;
+    --high: calc(100vw / 2.39);
+}
+body.ss-design-is-wide .screensaver-layer {
+    top: 8.5vh;
+    bottom: auto;
+    height: calc(100vw / 2.39);
+    background-attachment: scroll;
+}
+.ss-design-wide .black {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: #000;
+}
+.ss-design-wide .above {
+    top: 0;
+    height: var(--top);
+}
+.ss-design-wide .below {
+    top: calc(var(--top) + var(--high) - 1px);
+    bottom: 0;
+}
+.ss-design-wide .film {
+    left: calc(6 * var(--v));
+    right: calc(30 * var(--v));
+    top: calc(var(--top) + var(--high));
+    bottom: 0;
+    display: flex;
+    align-items: center;
+}
+#screensaver-design.ss-design-wide .name {
+    flex: none;
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: calc(8 * var(--v));
+    line-height: 1.1;
+}
+.ss-design-wide .meta {
+    margin-left: calc(4 * var(--v));
+    font-size: calc(2.1 * var(--v));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#screensaver-design.ss-design-wide .meta {
+    color: rgb(var(--light));
+}
+.ss-design-wide .clock {
+    right: calc(6 * var(--v));
+    top: calc(var(--top) + var(--high));
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    font-size: calc(8 * var(--v));
+}
+.ss-design-wide .half {
+    align-self: center;
+}
+
+/* ---- The film inside the figures of the time ---- */
+body.ss-design-is-time .screensaver-layer {
+    visibility: hidden;
+}
+#screensaver-design.ss-design-time {
+    background: #060607;
+}
+.ss-design-time .light,
+.ss-design-time .digits {
+    opacity: 0;
+    transition: opacity 1.4s ease-in-out;
+}
+.ss-design-time .is-on {
+    opacity: 1;
+}
+.ss-design-time .light {
+    background: radial-gradient(90% 120% at 50% 40%, rgb(var(--mid)), rgb(var(--dark)) 75%);
+}
+.ss-design-time .digits {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    transform: translateY(-56%);
+    padding: calc(2 * var(--v)) 0;
+    text-align: center;
+    font:
+        400 calc(98 * var(--v)) / 0.86 'League Gothic',
+        Impact,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: transparent;
+    background-color: rgb(var(--light));
+    background-position: 50% 35%;
+    background-size: cover;
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+.ss-design-time .film {
+    left: calc(7 * var(--v));
+    bottom: calc(5.5 * var(--v));
+    max-width: 60%;
+}
+#screensaver-design.ss-design-time .logo {
+    max-width: calc(40 * var(--v));
+    max-height: calc(11 * var(--v));
+}
+#screensaver-design.ss-design-time .name {
+    font-size: calc(var(--fit) * 0.55 * var(--v));
+}
+.ss-design-time .meta {
+    display: none; /* The time is what this one is about */
+}
+.ss-design-time .date {
+    position: absolute;
+    right: calc(7 * var(--v));
+    bottom: calc(5.5 * var(--v));
+    font-size: calc(2.5 * var(--v));
+    font-weight: 500;
+    color: rgb(var(--light));
+}
+
+@media (orientation: portrait) {
+    #screensaver-design.ss-design-title .logo {
+        max-width: calc(74 * var(--v));
+        max-height: calc(30 * var(--v));
+    }
+    .ss-design-title .meta {
+        font-size: calc(2.9 * var(--v));
+    }
+
+    #screensaver-design.ss-design-wide {
+        --top: 20vh;
+        --high: 105vw;
+    }
+    body.ss-design-is-wide .screensaver-layer {
+        top: 20vh;
+        height: 105vw;
+    }
+    .ss-design-wide .film {
+        right: calc(6 * var(--v));
+        top: calc(var(--top) + var(--high) + 5 * var(--v));
+        display: block;
+    }
+    #screensaver-design.ss-design-wide .name {
+        max-width: none;
+        white-space: normal;
+        font-size: calc(min(11, var(--fit)) * var(--v));
+    }
+    .ss-design-wide .meta {
+        margin: calc(2.4 * var(--v)) 0 0;
+        font-size: calc(2.9 * var(--v));
+    }
+    .ss-design-wide .clock {
+        top: 0;
+        bottom: auto;
+        right: calc(6 * var(--v));
+        height: 20vh;
+        font-size: calc(9 * var(--v));
+    }
+
+    .ss-design-time .digits {
+        font-size: calc(58 * var(--v));
+    }
+    .ss-design-time .film,
+    .ss-design-time .date {
+        bottom: calc(12 * var(--v));
+    }
+    .ss-design-time .date {
+        font-size: calc(2.9 * var(--v));
+    }
+}

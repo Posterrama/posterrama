@@ -148,7 +148,9 @@
         for (let i = 0; i < data.length; i += 4) {
             if (data[i + 3] < 128) continue;
             seen++;
-            if (Math.max(data[i], data[i + 1], data[i + 2]) > 95) bright++;
+            const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+            // A deep red or blue is darker to the eye than its number
+            if (0.3 * r + 0.59 * g + 0.11 * b > 90 || Math.max(r, g, b) > 170) bright++;
         }
         return seen > 0 && bright < seen * 0.12;
     };

@@ -109,6 +109,12 @@
             "description": "Screensaver mode settings - displays single poster with metadata and effects",
             "type": "object",
             "properties": {
+                "design": {
+                    "type": "string",
+                    "enum": ["classic", "title", "wide", "time"],
+                    "default": "classic",
+                    "description": "A complete design: the logo of the film with the time, a picture as broad as in the cinema, or the film inside the figures of the time. With 'classic' the poster, texts, logo and clock are chosen separately."
+                },
                 "orientation": {
                     "type": "string",
                     "enum": [
@@ -124,6 +130,7 @@
             },
             "additionalProperties": false,
             "default": {
+                "design": "classic",
                 "orientation": "auto"
             }
         },

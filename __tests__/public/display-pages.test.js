@@ -38,6 +38,7 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
                 'cinema/intermission.js',
                 'cinema/scenes.js',
                 'cinema/designs.js',
+                'screensaver/designs.js',
                 'pictures.js'
             );
         expect(files.length).toBeGreaterThan(4);

@@ -1507,6 +1507,19 @@ class CapabilityRegistry {
         }
 
         // Screensaver orientation
+        this.register('settings.screensaverMode.design', {
+            name: 'Design',
+            category: 'settings',
+            entityType: 'select',
+            icon: 'mdi:palette-advanced',
+            options: ['title', 'wide', 'time', 'classic'],
+            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
+            commandHandler: (deviceId, value) =>
+                applyAndPersistSettings(deviceId, { screensaverMode: { design: value } }),
+            stateGetter: device =>
+                this.getModeSetting(device, 'screensaverMode', 'design', 'classic'),
+        });
+
         this.register('settings.screensaverMode.orientation', {
             name: 'Orientation',
             category: 'settings',
