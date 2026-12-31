@@ -49,7 +49,11 @@ beforeEach(async () => {
         return { ok: status === 200, status, json: async () => answer.body };
     });
     window.PosterramaDevice = { getState: () => ({ deviceId: 'me', deviceSecret: 'secret' }) };
-    window.PosterramaCore = { navigateToMode: jest.fn() };
+    window.PosterramaCore = {
+        navigateToMode: jest.fn(),
+        fetchConfig: jest.fn(async () => ({ mode: 'cinema' })),
+        getActiveMode: config => config.mode || 'wallart',
+    };
     window.applySettings = jest.fn();
     window.posterramaApp = { postMessage: jest.fn() };
     window.appConfig = {
@@ -193,4 +197,6 @@ test('forgetting everything asks once more', async () => {
     await press('Enter');
     await jest.advanceTimersByTimeAsync(600);
     expect(sent).toEqual([{ reset: true }]);
+    // To the posters at once, not to the start page
+    expect(window.PosterramaCore.navigateToMode.mock.calls).toEqual([['cinema']]);
 });

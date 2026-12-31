@@ -109,8 +109,8 @@ body[data-mode='screensaver'] #info-container::before {
     bottom: 0;
     left: -50vw;
     right: -50vw;
-    height: 50vh;
-    max-height: 480px;
+    height: max(50vh, 75vw * 0.5);
+    max-height: 60vh;
     background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.45) 45%, transparent);
     z-index: -1;
     pointer-events: none;

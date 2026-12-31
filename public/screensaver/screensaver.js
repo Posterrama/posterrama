@@ -22,6 +22,7 @@
             isTransitioning: false,
             posterToken: 0,
             loadedPoster: null, // Address of the last small poster that is ready to be shown
+            loadedPosterSize: [2, 3],
             transitionToken: 0,
             loadToken: 0,
             loadingSince: 0,
@@ -158,6 +159,14 @@
                 /* noop */
             }
         };
+        // Not every poster is 2:3. It keeps its width and stands on the same line as the text.
+        const setPosterShape = (width, height) => {
+            const shape = width / height;
+            const { style } = document.documentElement;
+            if (shape >= 0.64 && shape <= 1.1) {
+                style.setProperty('--poster-shape', shape.toFixed(4));
+            } else style.removeProperty('--poster-shape');
+        };
         const setPoster = url => {
             // In the refactored screensaver, we render the poster on the single #poster element
             try {
@@ -167,6 +176,7 @@
                 const token = ++_state.posterToken;
                 if (url && _state.loadedPoster === smallPoster(url)) {
                     poster.style.backgroundImage = cssUrl(_state.loadedPoster);
+                    setPosterShape(..._state.loadedPosterSize);
                     poster.style.filter = 'none';
                 } else if (url) {
                     // PROGRESSIVE LOADING: Show thumbnail first for instant feedback
@@ -183,6 +193,7 @@
                     fullImg.onload = () => {
                         if (token !== _state.posterToken) return;
                         poster.style.backgroundImage = cssUrl(fullImg.src);
+                        setPosterShape(fullImg.naturalWidth, fullImg.naturalHeight);
                         poster.style.filter = 'none';
                     };
                     fullImg.onerror = () => {
@@ -198,15 +209,17 @@
                 /* noop */
             }
         };
-        // Rotten Tomatoes badge helpers (mirrors legacy behavior)
+        // The tomato stands behind the year and the rating, or on the poster without texts
         let _rtBadge = null;
         let _rtIcon = null;
+        let _rtScore = null;
         const ensureRtBadgeAttached = () => {
             try {
-                const poster = $('poster');
-                if (!poster) return null;
+                const texts = window.appConfig?.showMetadata !== false && $('meta-info');
+                const place = texts || $('poster');
+                if (!place) return null;
                 if (!_rtBadge) {
-                    _rtBadge = document.createElement('div');
+                    _rtBadge = document.createElement('span');
                     _rtBadge.id = 'rt-badge';
                 }
                 if (!_rtIcon) {
@@ -219,9 +232,14 @@
                         _rtBadge.style.display = 'none';
                     };
                 }
-                if (!_rtIcon.isConnected) _rtBadge.appendChild(_rtIcon);
-                if (!_rtBadge.isConnected || _rtBadge.parentNode !== poster) {
-                    poster.appendChild(_rtBadge);
+                if (!_rtScore) {
+                    _rtScore = document.createElement('span');
+                    _rtScore.id = 'rt-score';
+                    _rtBadge.append(_rtIcon, _rtScore);
+                }
+                if (_rtBadge.parentNode !== place) {
+                    if (texts) $('rating').after(_rtBadge);
+                    else place.append(_rtBadge);
                 }
                 return _rtBadge;
             } catch (_) {
@@ -355,8 +373,17 @@
                     const iconUrl = allowRt ? getRtIconUrl(item?.rottenTomatoes) : '';
                     if (badge) {
                         badge.classList.toggle('visible', !!iconUrl);
-                        badge.style.display = iconUrl ? 'block' : 'none';
+                        badge.style.display = iconUrl ? '' : 'none';
                         if (iconUrl) _rtIcon.src = iconUrl;
+                        // A percentage, or nothing when the server only knows fresh or rotten
+                        const { score, rating } = item?.rottenTomatoes || {};
+                        const percent = Math.round(parseFloat(score || rating));
+                        const known = !!iconUrl && percent > 10 && percent <= 100;
+                        _rtScore.textContent = known ? `${percent}%` : '';
+                        // Plex gives the same score as its own rating: once is enough
+                        const stars = $('rating');
+                        if (known && Math.round(parseFloat(stars?.textContent) * 10) === percent)
+                            stars.textContent = '';
                     }
                 } catch (_) {
                     /* noop */
@@ -388,8 +415,14 @@
             const room =
                 (box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom)) / (scale || 1);
             const isTooHigh = () => text.offsetHeight > room;
-            if (!(room > 0) || !isTooHigh()) return;
             const size = parseFloat(getComputedStyle(title).fontSize);
+            // Not higher than the poster next to it, when a somewhat smaller title is enough
+            const poster = $('poster')?.offsetHeight / (scale || 1);
+            for (const part of [0.85, 0.7]) {
+                if (!(poster > 0) || text.offsetHeight <= poster) break;
+                title.style.fontSize = `${size * part}px`;
+            }
+            if (!(room > 0) || !isTooHigh()) return;
             for (const part of [0.9, 0.8, 0.7, 0.6]) {
                 title.style.fontSize = `${size * part}px`;
                 if (!isTooHigh()) return;
@@ -1475,6 +1508,7 @@
                             if (loadToken !== _state.loadToken) return;
                             if (!loaded) return skip();
                             _state.loadedPoster = url;
+                            _state.loadedPosterSize = [loaded.naturalWidth, loaded.naturalHeight];
                         }
                         const { intervalMs } = getTimings();
                         const target = window.inactiveLayer || lb;
@@ -1531,12 +1565,15 @@
                     // Apply UI scaling via CSS custom properties
                     try {
                         const uiScaling = window.appConfig?.uiScaling || {};
-                        // The global scale multiplies the one of each element
-                        // and everything grows with a screen above 1920x1080, also when it is upright
+                        // The poster and the texts take the same part of every screen, a TV of 960
+                        // pixels wide or a monitor of 4K, and a larger part of an upright one.
+                        // The global scale multiplies the one of each element.
                         const { innerWidth: w, innerHeight: h } = window;
                         const screenScale = Math.max(
-                            1,
-                            Math.min(Math.max(w, h) / 1920, Math.min(w, h) / 1080)
+                            0.62,
+                            h > w
+                                ? 1.6 * Math.min(w / 1080, h / 1920)
+                                : 1.5 * Math.min(w / 1920, h / 1080)
                         );
                         const scaleOf = key =>
                             screenScale *

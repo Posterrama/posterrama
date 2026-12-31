@@ -327,7 +327,7 @@
     };
 
     /**
-     * Resolves to true once an image can be shown at once, and to false when it cannot be loaded.
+     * Resolves to the image once it can be shown at once, and to false when it cannot be loaded.
      * @param {string} url
      * @param {AbortSignal} [signal] - To stop waiting
      */
@@ -342,7 +342,7 @@
             return await new Promise(resolve => {
                 const img = new Image();
                 if (signal) signal.addEventListener('abort', () => resolve(false));
-                img.onload = () => resolve(true);
+                img.onload = () => resolve(img);
                 img.onerror = () => resolve(false);
                 img.src = url;
             });

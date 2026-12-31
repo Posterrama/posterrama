@@ -339,7 +339,11 @@ class Menu {
                 const answer = await this.send({ reset: true });
                 if (answer.error) return;
                 this.remember();
-                location.href = '/'; // Which mode it is, the server knows
+                // Which mode the others have, the server knows. Not by way of the start page, which
+                // is for a computer and stays on a TV for a while.
+                const { PosterramaCore: core } = window;
+                const config = await core.fetchConfig().catch(() => null);
+                core.navigateToMode(core.getActiveMode(config || this.settings));
             },
         });
         return node;

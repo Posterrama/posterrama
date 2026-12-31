@@ -872,6 +872,8 @@ describe('screensaver', () => {
                 '<div id="text-wrapper"><h1 id="title"></h1><p id="tagline"></p></div></div>',
             { '/image?': image }
         );
+        // Here a scale of 100% is just that
+        Object.assign(win, { innerWidth: 1920 / 1.5, innerHeight: 1080 / 1.5 });
         const style = win.document.createElement('style');
         style.textContent = '#title { font-size: 50px } #info-container { padding-bottom: 50px }';
         win.document.head.append(style);
@@ -1035,17 +1037,22 @@ describe('screensaver', () => {
     });
 
     describe('item details', () => {
-        async function show(item) {
+        async function show(item, texts = '<span id="rating"></span>', settings = {}) {
             createPage(
                 'screensaver',
                 '<div id="layer-a" class="screensaver-layer"></div>' +
                     '<div id="layer-b" class="screensaver-layer"></div>' +
                     '<img id="clearlogo"><div id="info-container"><div id="poster-wrapper">' +
-                    '<div id="poster"></div></div><span id="rating"></span>' +
+                    '<div id="poster"></div></div>' +
+                    texts +
                     '<span id="content-rating"></span></div>',
                 { '/image?': image }
             );
-            win.appConfig = { showRottenTomatoes: true, transitionIntervalSeconds: 60 };
+            win.appConfig = {
+                showRottenTomatoes: true,
+                transitionIntervalSeconds: 60,
+                ...settings,
+            };
             win.mediaQueue = [{ ...movies(1)[0], ...item }];
             win.eval(read('screensaver/screensaver.js'));
             win.PosterramaScreensaver.start();
@@ -1064,11 +1071,49 @@ describe('screensaver', () => {
         ])('Rotten Tomatoes %j shows %s', async (rottenTomatoes, icon) => {
             await show({ rottenTomatoes });
             expect(el('rt-icon').getAttribute('src')).toBe(`/icons/${icon}`);
-            expect(el('rt-badge').style.display).toBe('block');
+            expect(el('rt-badge').style.display).toBe('');
 
             el('rt-icon').dispatchEvent(new win.Event('error'));
             await jest.advanceTimersByTimeAsync(9000);
             expect(el('rt-badge').style.display).toBe('none');
+        });
+
+        test.each([
+            // The rating of Plex is the same score: once is enough
+            [{ rating: 8.2, rottenTomatoes: { score: 82 } }, '', '82%'],
+            [{ rating: 7.4, rottenTomatoes: { score: 91 } }, '7.4', '91%'],
+            // Only fresh or rotten is known
+            [{ rating: 7.4, rottenTomatoes: { icon: 'fresh' } }, '7.4', ''],
+        ])('the tomato of %j stands in the line of the texts', async (item, rating, score) => {
+            await show(item, '<div id="meta-info"><span id="rating"></span></div>');
+            expect(el('rt-badge').parentNode.id).toBe('meta-info');
+            expect([el('rating').textContent, el('rt-score').textContent]).toEqual([rating, score]);
+        });
+
+        test('without texts the tomato stands on the poster', async () => {
+            await show(
+                { rottenTomatoes: { score: 82 } },
+                '<div id="meta-info"><span id="rating"></span></div>',
+                { showMetadata: false }
+            );
+            expect(el('rt-badge').parentNode.id).toBe('poster');
+        });
+
+        test.each([
+            [[1000, 1414], '0.7072'],
+            [[600, 600], '1.0000'],
+            [[1920, 1080], ''],
+        ])('a poster of %j gets its own shape', async ([width, height], shape) => {
+            await show({});
+            for (const [name, value] of Object.entries({
+                naturalWidth: width,
+                naturalHeight: height,
+            }))
+                Object.defineProperty(win.HTMLImageElement.prototype, name, { get: () => value });
+            win.PosterramaScreensaver.showNextBackground({ forceNext: true });
+            await jest.advanceTimersByTimeAsync(5000);
+            const { style } = win.document.documentElement;
+            expect(style.getPropertyValue('--poster-shape')).toBe(shape);
         });
 
         test('nothing is shown for missing ratings and logos', async () => {
@@ -1204,27 +1249,32 @@ describe('screensaver', () => {
 
         test('the global scale applies to every element', async () => {
             await startScreen({ uiScaling: { global: 200, content: 50, clock: 150 } });
-            const scale = name => win.document.documentElement.style.getPropertyValue(name);
-            expect(scale('--content-scale')).toBe('1');
-            expect(scale('--clock-scale')).toBe('3');
-            expect(scale('--clearlogo-scale')).toBe('2');
+            const scale = name => Number(win.document.documentElement.style.getPropertyValue(name));
+            const screen = scale('--screen-scale');
+            expect(scale('--content-scale')).toBeCloseTo(screen);
+            expect(scale('--clock-scale')).toBeCloseTo(3 * screen);
+            expect(scale('--clearlogo-scale')).toBeCloseTo(2 * screen);
         });
 
+        // The poster is 270 high at a scale of 1
         test.each([
-            [1366, 768, 1],
-            [1920, 1080, 1],
-            [2560, 1080, 1],
-            [3840, 2160, 2],
-            [2160, 3840, 2],
-        ])('on a screen of %ix%i everything is %i times as large', async (width, height, times) => {
+            ['a TV', 960, 540, 0.375],
+            ['a laptop', 1366, 768, 0.375],
+            ['a monitor', 1920, 1080, 0.375],
+            ['a wide monitor', 2560, 1080, 0.375],
+            ['a TV of 4K', 3840, 2160, 0.375],
+            ['an upright TV', 540, 960, 0.225],
+            ['an upright monitor', 2160, 3840, 0.225],
+            ['a phone', 390, 844, 0.2],
+        ])('%s has its poster in the same proportion', async (_name, width, height, part) => {
             await startScreen({ uiScaling: { content: 150 } });
             win.innerWidth = width;
             win.innerHeight = height;
             win.dispatchEvent(new win.Event('resize'));
             const scale = name => Number(win.document.documentElement.style.getPropertyValue(name));
-            expect(scale('--screen-scale')).toBe(times);
-            expect(scale('--content-scale')).toBe(1.5 * times);
-            expect(scale('--clock-scale')).toBe(times);
+            expect((scale('--screen-scale') * 270) / height).toBeCloseTo(part, 2);
+            expect(scale('--content-scale')).toBeCloseTo(1.5 * scale('--screen-scale'));
+            expect(scale('--clock-scale')).toBe(scale('--screen-scale'));
         });
 
         test('the 12-hour clock says AM or PM', async () => {
