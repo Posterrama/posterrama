@@ -861,9 +861,13 @@ body.cinema-poster-polaroid #poster-wrapper::before {
 }
 /* The gloss over the picture, that lies a little deeper than the paper */
 body.cinema-poster-polaroid #poster-wrapper::after {
-    width: var(--cinema-picture-width);
-    height: calc(var(--cinema-picture-width) * 1.5);
-    margin: calc(var(--cinema-card-width) * -0.8) 0 0 calc(var(--cinema-picture-width) / -2);
+    box-sizing: content-box;
+    width: calc(var(--cinema-picture-width) - 2px);
+    height: calc(var(--cinema-picture-width) * 1.5 - 2px);
+    margin: calc(var(--cinema-card-width) * -0.8 - 2px) 0 0
+        calc(var(--cinema-picture-width) / -2 - 2px);
+    /* A TV draws the edge of a turned picture as little steps: the paper lies just over it */
+    border: 3px solid #f7f3eb;
     background: linear-gradient(
         112deg,
         transparent 34%,
@@ -871,10 +875,10 @@ body.cinema-poster-polaroid #poster-wrapper::after {
         rgba(255, 255, 255, 0.04) 58%,
         transparent 59%
     );
+    background-clip: padding-box;
     box-shadow:
         inset 0 0 0 1px rgba(0, 0, 0, 0.27),
-        inset 0 2px 5px rgba(0, 0, 0, 0.6),
-        0 1px 0 rgba(255, 255, 255, 0.9);
+        inset 0 2px 5px rgba(0, 0, 0, 0.6);
 }
 body.cinema-poster-polaroid #poster {
     width: var(--cinema-picture-width) !important;
