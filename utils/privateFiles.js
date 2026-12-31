@@ -22,6 +22,8 @@ const PRIVATE_FILE =
 const LEFTOVER =
     /^\.?(config\.json|devices(\.[\w-]+)*\.json|profiles\.json|front-row\.json|\.env(\.backup)?)\.(tmp\.\d+\.\w+|\d+\.tmp|\d+\.\d+\.tmp)$/;
 
+const UPDATE_BACKUP = /^posterrama-backup-/;
+
 function restrictSync(target, mode) {
     try {
         if ((fs.statSync(target).mode & 0o777) !== mode) fs.chmodSync(target, mode);
@@ -72,11 +74,16 @@ const list = folder => {
  * @param {string} rootDir - Folder with config.json
  * @param {Object} [options]
  * @param {string} [options.sessionsDir] - Folder with the login sessions
+ * @param {string} [options.updateBackupsDir] - Folder with the backups of the updater
  * @param {string[]} [options.files] - Other private files, outside rootDir
  */
 function protectPrivateFiles(
     rootDir,
-    { sessionsDir = path.join(rootDir, 'sessions'), files = [] } = {}
+    {
+        sessionsDir = path.join(rootDir, 'sessions'),
+        updateBackupsDir = path.join(rootDir, 'backups'),
+        files = [],
+    } = {}
 ) {
     for (const file of files) restrictSync(file, FILE_MODE);
     for (const entry of list(rootDir)) {
@@ -93,6 +100,10 @@ function protectPrivateFiles(
             }
         }
     }
+    // A backup of the updater holds everything, also in folders of older versions
+    for (const backup of list(updateBackupsDir))
+        if (backup.isDirectory() && UPDATE_BACKUP.test(backup.name))
+            restrictSync(path.join(updateBackupsDir, backup.name), FOLDER_MODE);
     if (!fs.existsSync(sessionsDir)) return;
     restrictSync(sessionsDir, FOLDER_MODE);
     for (const entry of list(sessionsDir)) {

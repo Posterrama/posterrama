@@ -139,6 +139,65 @@ describe('configBackup utilities', () => {
         });
     });
 
+    describe('a full disk', () => {
+        const full = () => Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+        const live = () => fs.readFile(path.join(root, 'devices.json'), 'utf8');
+        const folders = () => fs.readdir(path.join(root, 'backups', 'config'));
+        afterEach(() => jest.restoreAllMocks());
+
+        test('nothing is put back when the current file cannot be kept', async () => {
+            const { createBackup, restoreFile } = require('../../utils/configBackup');
+            const { id } = await createBackup();
+            await fs.writeFile(path.join(root, 'devices.json'), 'now');
+            jest.spyOn(fs, 'copyFile').mockRejectedValue(full());
+            await expect(restoreFile(id, 'devices.json')).rejects.toThrow('Nothing was put back');
+            expect(await live()).toBe('now');
+        });
+
+        test('putting back does not leave half a file', async () => {
+            const { createBackup, restoreFile } = require('../../utils/configBackup');
+            const { id } = await createBackup();
+            await fs.writeFile(path.join(root, 'devices.json'), 'now');
+            jest.spyOn(require('fs'), 'writeFileSync').mockImplementation(() => {
+                throw full();
+            });
+            await expect(restoreFile(id, 'devices.json')).rejects.toThrow('no space left');
+            expect(await live()).toBe('now');
+        });
+
+        test('a backup that failed does not count as one', async () => {
+            const { createBackup, listBackups } = require('../../utils/configBackup');
+            const { id } = await createBackup();
+            jest.spyOn(fs, 'copyFile').mockRejectedValue(full());
+            await expect(createBackup()).rejects.toThrow('no space left');
+            expect(await folders()).toEqual([id]);
+            expect(await listBackups()).toHaveLength(1);
+        });
+
+        test('one that was stopped halfway is cleared away later', async () => {
+            const { cleanupOldBackups, listBackups } = require('../../utils/configBackup');
+            const base = path.join(root, 'backups', 'config');
+            for (const [name, hours] of [
+                ['.unfinished-old', 2],
+                ['.unfinished-new', 0],
+            ]) {
+                await fs.mkdir(path.join(base, name), { recursive: true });
+                const at = new Date(Date.now() - hours * 3600 * 1000);
+                await fs.utimes(path.join(base, name), at, at);
+            }
+            expect(await listBackups()).toEqual([]);
+            await cleanupOldBackups(5);
+            expect(await folders()).toEqual(['.unfinished-new']);
+        });
+    });
+
+    test('two backups in the same second are two backups', async () => {
+        const { createBackup, listBackups } = require('../../utils/configBackup');
+        const ids = [(await createBackup()).id, (await createBackup()).id];
+        expect(new Set(ids).size).toBe(2);
+        expect(await listBackups()).toHaveLength(2);
+    });
+
     test('device-presets.json from an older backup can still be listed and restored', async () => {
         const { listBackups, restoreFile } = require('../../utils/configBackup');
         const id = '20250101-000000';

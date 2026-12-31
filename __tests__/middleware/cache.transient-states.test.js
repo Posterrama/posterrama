@@ -49,7 +49,7 @@ describe('API Cache - Transient State Handling', () => {
                 expect(res.set).toHaveBeenCalledWith('X-Cache', 'SKIP');
 
                 // Verify the response is not in cache
-                const cacheKey = apiCache.generateKey(req);
+                const cacheKey = [...apiCache.cache.keys()][0];
                 const cached = apiCache.get(cacheKey);
                 expect(cached).toBeNull();
 
@@ -90,7 +90,7 @@ describe('API Cache - Transient State Handling', () => {
             setTimeout(() => {
                 expect(res.set).toHaveBeenCalledWith('X-Cache', 'SKIP');
 
-                const cacheKey = apiCache.generateKey(req);
+                const cacheKey = [...apiCache.cache.keys()][0];
                 const cached = apiCache.get(cacheKey);
                 expect(cached).toBeNull();
 
@@ -127,7 +127,7 @@ describe('API Cache - Transient State Handling', () => {
             setTimeout(() => {
                 expect(res.set).toHaveBeenCalledWith('X-Cache', 'MISS');
 
-                const cacheKey = apiCache.generateKey(req);
+                const cacheKey = [...apiCache.cache.keys()][0];
                 const cached = apiCache.get(cacheKey);
                 expect(cached).toEqual(successResponse);
 
@@ -211,8 +211,7 @@ describe('API Cache - Transient State Handling', () => {
 
             setTimeout(() => {
                 // Verify building response was not cached
-                const cacheKey = apiCache.generateKey(req);
-                expect(apiCache.get(cacheKey)).toBeNull();
+                expect(apiCache.cache.size).toBe(0);
 
                 // Simulate second request after playlist is ready
                 const resAfterLoad = {
@@ -234,7 +233,7 @@ describe('API Cache - Transient State Handling', () => {
 
                 setTimeout(() => {
                     // Verify successful response IS cached
-                    const cached = apiCache.get(cacheKey);
+                    const cached = apiCache.get([...apiCache.cache.keys()][0]);
                     expect(cached).toEqual(successData);
                     expect(resAfterLoad.set).toHaveBeenCalledWith('X-Cache', 'MISS');
 

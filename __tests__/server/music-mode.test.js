@@ -54,7 +54,7 @@ test('the admin can choose from the music of the server', async () => {
     expect(anybody.status).toBe(401);
 });
 
-test('gives an empty list when Plex is gone', async () => {
+test('keeps the albums it had when Plex is gone', async () => {
     await plex.stop();
-    expect(await albums('&count=7')).toEqual([]);
+    expect((await albums('&count=7')).length).toBeGreaterThan(0);
 }, 60000);

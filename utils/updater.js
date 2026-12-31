@@ -12,6 +12,7 @@ const semver = require('semver');
 const logger = require('./logger');
 const githubService = require('./github');
 const { APP_DIR, DATA_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
+const { FOLDER_MODE } = require('./privateFiles');
 
 // The installer makes the app folder the home folder of the service user. What other programs keep
 // there is not part of Posterrama: PM2, for one, has the sockets of its running daemon in .pm2.
@@ -515,6 +516,8 @@ class AutoUpdater {
         ];
 
         try {
+            // The settings are in it, with their tokens: only for Posterrama itself
+            await fs.mkdir(backupPath, { recursive: true, mode: FOLDER_MODE });
             await this.copyDirectory(this.appRoot, backupPath, excludePatterns);
         } catch (error) {
             // Half a backup is never listed, so nothing else would clean it up

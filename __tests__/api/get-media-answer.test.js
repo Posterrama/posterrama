@@ -106,6 +106,10 @@ describe('/get-media', () => {
         const app = createApp({ items: [film], query: validateGetMediaQuery });
         const { body } = await request(app).get('/get-media').query({ musicMode: value });
         expect(body).toEqual([{ title: 'An album' }]);
+        // Screens share it: every album of a library is a lot of work for Plex
+        for (const count of [3, 20, 50])
+            await request(app).get('/get-media').query({ musicMode: value, count });
+        expect(music).toHaveBeenCalledTimes(1);
         music.mockRestore();
     });
 
@@ -145,15 +149,13 @@ describe('/get-media', () => {
             expect(films).toHaveBeenCalledTimes(1);
         });
 
-        test('screens that want another number do not push each other out', async () => {
-            answer(['One']);
-            answer(['One', 'Two']);
+        test('another number is not another question to Plex', async () => {
+            answer(['One', 'Two', 'Three']);
             const app = createApp({ items: [film] });
-            for (let i = 0; i < 3; i++) {
-                expect(await ask(app, 10)).toEqual(['One']);
-                expect(await ask(app, 20)).toEqual(['One', 'Two']);
-            }
-            expect(films).toHaveBeenCalledTimes(2);
+            expect(await ask(app, 1)).toEqual(['One']);
+            expect(await ask(app, 2)).toEqual(['One', 'Two']);
+            expect(await ask(app)).toEqual(['One', 'Two', 'Three']);
+            expect(films).toHaveBeenCalledTimes(1);
         });
 
         test('half an answer is not kept', async () => {

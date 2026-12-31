@@ -3,7 +3,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const { DATA_DIR } = require('../config/paths');
 const { auditLog } = require('./auditLogger');
-const { FILE_MODE, restrictFile } = require('./privateFiles');
+const { FILE_MODE, replaceFileSync, restrictFile } = require('./privateFiles');
 const fileLocks = require('./fileLocks');
 
 // Only for tests: another folder for the files that are copied and for the copies. It does not move
@@ -64,11 +64,36 @@ async function resolveBackupDir(backupId) {
     return dir;
 }
 
+/** A backup that is being made. When that fails it must not count as one. */
+const UNFINISHED = /^\.unfinished-/;
+
 async function createBackup(options = {}) {
     await ensureDir(BACKUP_DIR);
-    const id = nowId();
-    const dir = path.join(BACKUP_DIR, id);
-    await ensureDir(dir);
+    let at = Date.now();
+    while (await statIfExists(path.join(BACKUP_DIR, nowId(new Date(at))))) at += 1000;
+    const id = nowId(new Date(at));
+    const dir = await fsp.mkdtemp(path.join(BACKUP_DIR, '.unfinished-'));
+    try {
+        const meta = await fillBackup(id, dir, options);
+        await fsp.rename(dir, path.join(BACKUP_DIR, id));
+        auditLog(
+            'backup.created',
+            {
+                backupId: id,
+                label: meta.label,
+                files: meta.files.length,
+                trigger: options.label?.includes('Auto-backup') ? 'auto' : 'manual',
+            },
+            options.auditContext
+        );
+        return meta;
+    } catch (error) {
+        await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+        throw error;
+    }
+}
+
+async function fillBackup(id, dir, options) {
     const files = [];
     for (const name of FILE_WHITELIST) {
         const src = path.join(ROOT, name);
@@ -94,19 +119,6 @@ async function createBackup(options = {}) {
         encoding: 'utf8',
         mode: FILE_MODE,
     });
-
-    // Audit log
-    auditLog(
-        'backup.created',
-        {
-            backupId: id,
-            label: meta.label,
-            files: files.length,
-            trigger: options.label?.includes('Auto-backup') ? 'auto' : 'manual',
-        },
-        options.auditContext
-    );
-
     return meta;
 }
 
@@ -114,7 +126,7 @@ async function listBackups() {
     await ensureDir(BACKUP_DIR);
     const entries = await fsp.readdir(BACKUP_DIR).catch(() => []);
     const items = [];
-    for (const id of entries) {
+    for (const id of entries.filter(name => !UNFINISHED.test(name))) {
         const dir = path.join(BACKUP_DIR, id);
         const st = await statIfExists(dir);
         if (!st || !st.isDirectory()) continue;
@@ -157,6 +169,14 @@ async function cleanupOldBackups(keep = 5, maxAgeDays = 0) {
     // Determine backups to delete based on count and/or age
     const toDelete = [];
     const now = Date.now();
+    // Left behind by a process that was stopped halfway
+    for (const name of await fsp.readdir(BACKUP_DIR).catch(() => []))
+        if (UNFINISHED.test(name)) {
+            const dir = path.join(BACKUP_DIR, name);
+            const st = await statIfExists(dir);
+            if (st && now - st.mtimeMs > 60 * 60 * 1000)
+                await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+        }
     const maxAgeMs = Number(maxAgeDays) > 0 ? Number(maxAgeDays) * 24 * 60 * 60 * 1000 : 0;
 
     for (let i = 0; i < list.length; i++) {
@@ -270,12 +290,15 @@ async function restoreFileNow(backupId, fileName, auditContext) {
             const safedir = await safetyCopyDir(backupId, fileName);
             await fsp.copyFile(dst, path.join(safedir, fileName));
             await restrictFile(path.join(safedir, fileName));
-        } catch (_) {
-            /* ignore safety copy failure */
+        } catch (cause) {
+            // What is there now would be gone for good
+            throw new Error(
+                `Nothing was put back: the current ${fileName} could not be copied first (${cause.message})`,
+                { cause }
+            );
         }
     }
-    await fsp.copyFile(src, dst);
-    await restrictFile(dst);
+    replaceFileSync(dst, await fsp.readFile(src));
 
     auditLog('backup.restored', { backupId, fileName }, auditContext);
 

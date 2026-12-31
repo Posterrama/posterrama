@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { LRUCache } = require('lru-cache');
 const logger = require('../utils/logger');
 const deepMerge = require('../utils/deep-merge');
 const { replaceDays } = require('../utils/display-schedule');
@@ -58,7 +59,7 @@ module.exports = function createConfigPublicRouter({
 
     // Throttle high-frequency logs (e.g. /get-config polling) to avoid PM2 log flooding.
     // Keyed by a stable identifier to allow per-device/IP suppression windows.
-    const throttledLogState = new Map();
+    const throttledLogState = new LRUCache({ max: 500 });
     const logThrottled = (level, key, message, meta, windowMs) => {
         const now = Date.now();
         const last = throttledLogState.get(key) || 0;
@@ -132,12 +133,13 @@ module.exports = function createConfigPublicRouter({
     };
 
     /** Which device is asking: by header, or in the address for whoever cannot send headers */
+    const asId = value => (value ? String(value).slice(0, 200) : undefined);
     const identify = req => ({
-        deviceId: req.get('X-Device-Id') || req.query.deviceId,
+        deviceId: asId(req.get('X-Device-Id') || req.query.deviceId),
         installIds: [...new Set([...getBrowserIds(req.headers).reverse(), req.query.installId])]
-            .filter(Boolean)
-            .map(String),
-        hardwareId: req.get('X-Hardware-Id') || req.query.hardwareId,
+            .map(asId)
+            .filter(Boolean),
+        hardwareId: asId(req.get('X-Hardware-Id') || req.query.hardwareId),
     });
 
     const serveCached = cacheMiddleware({

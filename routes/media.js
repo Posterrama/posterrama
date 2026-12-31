@@ -28,6 +28,8 @@ const {
 } = require('./helpers/image-origin');
 
 const { publicItems, screenItems, pickSome } = require('./helpers/public-item');
+const { createSharedAnswers } = require('../utils/shared-answer');
+const { mapLimit } = require('../utils/map-limit');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
 
@@ -112,99 +114,45 @@ function trackFallback(reason, context, logger) {
     });
 }
 
+/** How the extras of an item are found, by the kind of its server */
+const EXTRAS = {
+    plex: { separator: '-', read: enrichPlexItemWithExtras },
+    jellyfin: { separator: '_', read: enrichJellyfinItemWithExtras },
+};
+const EXTRAS_FIELDS = ['extras', 'trailer', 'theme', 'themeUrl'];
+const EXTRAS_AT_ONCE = 6;
+
 /**
- * Enrich media items with extras (trailers, theme music) on-demand.
- * Only enriches Plex and Jellyfin items.
- *
- * @param {Array} items - Media items from playlist cache
- * @param {Object} config - Application configuration
- * @param {Object} logger - Logger instance
- * @param {boolean} isDebug - Debug mode flag
- * @returns {Promise<Array>} Enriched items
+ * Items with their extras (trailers, theme music). Anybody can ask for this, and it takes a server
+ * two questions for every item: a few at a time, and not again for the same one.
+ * @param {any[]} items
+ * @param {any[]} servers - From the settings
+ * @param {{get: Function}} answers - Shared answers, by server and item
+ * @param {{debug: Function}} logger
+ * @returns {Promise<any[]>} In the same order
  */
-async function enrichItemsWithExtras(items, config, logger, isDebug) {
-    if (!Array.isArray(items) || items.length === 0) {
-        return items;
-    }
-
-    // Group items by server to batch API calls efficiently
-    const plexItems = [];
-    const jellyfinItems = [];
-    const otherItems = [];
-
-    items.forEach(item => {
-        const source = (item.source || item.serverType || '').toString().toLowerCase();
-        const key = (item.key || '').toString().toLowerCase();
-
-        if (source === 'plex' || key.startsWith('plex-')) {
-            plexItems.push(item);
-        } else if (source === 'jellyfin' || key.startsWith('jellyfin_')) {
-            jellyfinItems.push(item);
-        } else {
-            // Local and other sources don't have extras
-            otherItems.push(item);
-        }
-    });
-
-    // Enrich Plex items in parallel (with reasonable concurrency)
-    const enrichedPlex = await Promise.all(
-        plexItems.map(async item => {
-            try {
-                // Extract server name from key (format: plex-ServerName-12345)
-                const keyParts = item.key.split('-');
-                if (keyParts.length < 3) return item;
-
-                const serverName = keyParts.slice(1, -1).join('-');
-                const serverConfig = config.mediaServers?.find(
-                    s => s.name === serverName && s.type === 'plex' && s.enabled
-                );
-
-                if (!serverConfig) return item;
-
-                return await enrichPlexItemWithExtras(item, serverConfig, null, isDebug);
-            } catch (err) {
-                if (isDebug)
-                    logger.debug(
-                        `[enrichItemsWithExtras] Error enriching Plex item: ${err.message}`
-                    );
+function withExtras(items, servers, answers, logger) {
+    return mapLimit(items, EXTRAS_AT_ONCE, async item => {
+        const key = String(item?.key || '');
+        const type = Object.keys(EXTRAS).find(one => key.startsWith(one + EXTRAS[one].separator));
+        if (!type) return item;
+        const { separator, read } = EXTRAS[type];
+        const name = key.split(separator).slice(1, -1).join(separator);
+        const server = servers.find(one => one.name === name && one.type === type && one.enabled);
+        if (!server) return item;
+        const { value } = await answers.get([key, server.url || server.hostname], async () => {
+            const full = await read(item, server, null).catch(error => {
+                logger.debug(`No extras for ${key}: ${error.message}`);
                 return item;
-            }
-        })
-    );
-
-    // Enrich Jellyfin items in parallel
-    const enrichedJellyfin = await Promise.all(
-        jellyfinItems.map(async item => {
-            try {
-                // Extract server name from key (format: jellyfin_ServerName_abc123)
-                const keyParts = item.key.split('_');
-                if (keyParts.length < 3) return item;
-
-                const serverName = keyParts.slice(1, -1).join('_');
-                const serverConfig = config.mediaServers?.find(
-                    s => s.name === serverName && s.type === 'jellyfin' && s.enabled
-                );
-
-                if (!serverConfig) return item;
-
-                return await enrichJellyfinItemWithExtras(item, serverConfig, null);
-            } catch (err) {
-                if (isDebug)
-                    logger.debug(
-                        `[enrichItemsWithExtras] Error enriching Jellyfin item: ${err.message}`
-                    );
-                return item;
-            }
-        })
-    );
-
-    // Combine all enriched items (maintaining original order)
-    const enrichedMap = new Map();
-    [...enrichedPlex, ...enrichedJellyfin].forEach(item => {
-        enrichedMap.set(item.key, item);
+            });
+            const found = EXTRAS_FIELDS.filter(field => full[field] !== undefined);
+            return {
+                value: Object.fromEntries(found.map(field => [field, full[field]])),
+                keep: true,
+            };
+        });
+        return { ...item, ...value };
     });
-
-    return items.map(item => enrichedMap.get(item.key) || item);
 }
 
 /**
@@ -284,13 +232,15 @@ module.exports = function createMediaRouter({
         next();
     });
 
-    // Games of the last successful answer of RomM
-    const GAMES_FRESH_MS = 60 * 1000;
-    let lastGames = { key: '', items: [], at: 0 };
-    const FILM_CARDS_FRESH_MS = 30 * 60 * 1000; // The content of a library rarely changes
-    /** Films for the film cards by server settings and number: each screen can ask for its own */
-    /** @type {Map<string, {at: number, films: Promise<object[]>}>} */
-    const filmCards = new Map();
+    // What a screen can ask a server for directly. Each setting of a server gives another answer.
+    const gameAnswers = createSharedAnswers({ freshMs: 60 * 1000 });
+    const filmAnswers = createSharedAnswers({ freshMs: 30 * 60 * 1000 });
+    const albumAnswers = createSharedAnswers({ freshMs: 5 * 60 * 1000, retryMs: 15 * 1000 });
+    const artistAnswers = createSharedAnswers({ freshMs: 5 * 60 * 1000 });
+    // Anybody can choose a number: a few sizes, so that not every number is another question
+    const FILMS = 1000;
+    const albumsFor = count => [50, 100, 250, 500].find(size => size >= count) || 1000;
+    const extrasAnswers = createSharedAnswers({ freshMs: 60 * 60 * 1000, max: 2000 });
 
     // Displays ask for these modes on every refresh, also when there is only Jellyfin
     const missingPlexNoted = new Set();
@@ -1534,31 +1484,27 @@ module.exports = function createMediaRouter({
                         `[Games Mode] Fetching up to ${count} games from platforms: ${platforms.join(', ') || '(all)'}`
                     );
 
-                    // While RomM is down, keep showing the games it had before
-                    const gamesKey = JSON.stringify([
-                        rommServer.url,
-                        platforms,
-                        rommServer.filters,
-                    ]);
-                    const known = lastGames.key === gamesKey ? lastGames : null;
-                    let games = known?.items || [];
-                    if (!known || Date.now() - known.at > GAMES_FRESH_MS) {
-                        const fetched = await rommSource
-                            .fetchMedia(platforms, 'game', ROMM_GAMES_LIMIT)
-                            .catch(error => {
-                                logger.warn(`[Games Mode] RomM is not available: ${error.message}`);
-                                return [];
-                            });
-                        const failed = rommSource.metrics?.errorCount > 0;
-                        // One platform that fails keeps the games it had
-                        const received = new Set(fetched.map(game => game.key));
-                        games = fetched.concat(
-                            failed ? games.filter(game => !received.has(game.key)) : []
-                        );
-                        // Also when RomM is down: not every display has to wait for that
-                        if (games.length || !failed)
-                            lastGames = { key: gamesKey, items: games, at: Date.now() };
-                    }
+                    const { value: games } = await gameAnswers.get(
+                        [rommServer.url, platforms, rommServer.filters],
+                        async (/** @type {any[]} */ before = []) => {
+                            const fetched = await rommSource
+                                .fetchMedia(platforms, 'game', ROMM_GAMES_LIMIT)
+                                .catch(error => {
+                                    logger.warn(
+                                        `[Games Mode] RomM is not available: ${error.message}`
+                                    );
+                                    return [];
+                                });
+                            const failed = rommSource.metrics?.errorCount > 0;
+                            // While RomM is down, or one platform of it, keep the games it had
+                            const received = new Set(fetched.map(game => game.key));
+                            const all = fetched.concat(
+                                failed ? before.filter(game => !received.has(game.key)) : []
+                            );
+                            // Also when RomM is down: not every display has to wait for that
+                            return { value: all, keep: all.length > 0 || !failed };
+                        }
+                    );
 
                     // Also include locally generated RomM posterpacks (complete/romm-export and manual)
                     // so game mode rotation can use posterpack assets.
@@ -1723,15 +1669,26 @@ module.exports = function createMediaRouter({
                     // Fetch music albums (default to 50, can be overridden by query param)
                     const count = parseInt(req.query?.count, 10) || 50;
 
-                    logger.info(
-                        `[Music Mode] Fetching ${count} albums from libraries: ${musicLibraries.length ? musicLibraries.join(', ') : '(all)'}`
+                    const settings = musicSettings(musicFilters, musicMode);
+                    const { value: albums } = await albumAnswers.get(
+                        [plexServer, settings, albumsFor(count)],
+                        async (/** @type {any[]} */ before = []) => {
+                            logger.info(
+                                `[Music Mode] Fetching albums from libraries: ${musicLibraries.length ? musicLibraries.join(', ') : '(all)'}`
+                            );
+                            const found = await plexSource.fetchMusic(
+                                musicLibraries,
+                                albumsFor(count),
+                                settings
+                            );
+                            const failed = plexSource.metrics?.errorCount > 0;
+                            return {
+                                value: found.length || !failed ? found : before,
+                                keep: found.length > 0 || !failed,
+                            };
+                        }
                     );
-
-                    const musicAlbums = await plexSource.fetchMusic(
-                        musicLibraries,
-                        count,
-                        musicSettings(musicFilters, musicMode)
-                    );
+                    const musicAlbums = albums.slice(0, count);
 
                     logger.info(`[Music Mode] Returning ${musicAlbums.length} music albums`);
 
@@ -1771,64 +1728,40 @@ module.exports = function createMediaRouter({
 
                     const count = parseInt(req.query?.count, 10) || 1000;
 
-                    const cacheKey = JSON.stringify([plexServer, count]);
-                    const known = filmCards.get(cacheKey);
-                    if (known && Date.now() - known.at < FILM_CARDS_FRESH_MS) {
-                        const cacheAge = Math.round((Date.now() - known.at) / 1000);
-                        const films = await known.films;
-                        if (!films.length) return next();
-                        logger.info(
-                            `[Film Cards Mode] Returning ${films.length} cached movies (age: ${cacheAge}s)`
-                        );
-                        res.set('X-Cache', 'HIT');
-                        res.set('X-Cache-Age', `${cacheAge}s`);
-                        return res.json(films);
-                    }
-
-                    // Cache miss - fetch from Plex
-                    logger.info(
-                        `[Film Cards Mode] Fetching ${count} movies from libraries: ${movieLibraries.join(', ')}`
-                    );
-
-                    // Initialize Plex source with all required dependencies
-                    const plexSource = new PlexSourceClass(
+                    const { value: films, age } = await filmAnswers.get(
                         plexServer,
-                        getPlexClient,
-                        processPlexItem,
-                        getPlexLibraries,
-                        shuffleArray,
-                        config.rottenTomatoesMinimumScore || 0,
-                        isDebug
+                        async (/** @type {any[]} */ before = []) => {
+                            logger.info(
+                                `[Film Cards Mode] Fetching movies from libraries: ${movieLibraries.join(', ')}`
+                            );
+                            const plexSource = new PlexSourceClass(
+                                plexServer,
+                                getPlexClient,
+                                processPlexItem,
+                                getPlexLibraries,
+                                shuffleArray,
+                                config.rottenTomatoesMinimumScore || 0,
+                                isDebug
+                            );
+                            const movies = await plexSource.fetchMedia(
+                                movieLibraries,
+                                'movie',
+                                FILMS
+                            );
+                            // A few titles without details are no reason to read everything again
+                            const complete = plexSource.fetchErrors.every(({ minor }) => minor);
+                            return {
+                                value: movies.length || complete ? movies : before,
+                                keep: movies.length > 0 && complete,
+                            };
+                        }
                     );
-
-                    // Screens that ask at the same time share one answer
-                    const entry = {
-                        at: Date.now(),
-                        films: plexSource.fetchMedia(movieLibraries, 'movie', count),
-                    };
-                    filmCards.delete(cacheKey);
-                    filmCards.set(cacheKey, entry);
-                    const [oldest] = filmCards.keys();
-                    if (filmCards.size > 5) filmCards.delete(oldest);
-
-                    let complete = false;
-                    let movies;
-                    try {
-                        movies = await entry.films;
-                        // A few titles without details are no reason to read everything again
-                        complete =
-                            movies.length > 0 && plexSource.fetchErrors.every(({ minor }) => minor);
-                    } finally {
-                        if (!complete && filmCards.get(cacheKey) === entry)
-                            filmCards.delete(cacheKey);
-                    }
                     // Plex is down, or nothing passes the filters
-                    if (!movies.length) return next();
+                    if (!films.length) return next();
 
-                    logger.info(`[Film Cards Mode] Returning ${movies.length} movies`);
-
-                    res.set('X-Cache', 'MISS');
-                    return res.json(movies);
+                    res.set('X-Cache', age === null ? 'MISS' : 'HIT');
+                    if (age !== null) res.set('X-Cache-Age', `${Math.round(age / 1000)}s`);
+                    return res.json(films.slice(0, count));
                 } catch (err) {
                     logger.error(`[Film Cards Mode] Failed to fetch movies: ${err.message}`, {
                         error: err.stack,
@@ -1941,7 +1874,12 @@ module.exports = function createMediaRouter({
 
                 // Enrich items with extras if requested
                 if (req.query?.includeExtras === true) {
-                    filtered = await enrichItemsWithExtras(filtered, config, logger, isDebug);
+                    filtered = await withExtras(
+                        filtered,
+                        config.mediaServers || [],
+                        extrasAnswers,
+                        logger
+                    );
                 }
 
                 return res.json(filtered);
@@ -1992,9 +1930,20 @@ module.exports = function createMediaRouter({
     );
 
     const MAX_ARTISTS = 200;
-    const ARTISTS_FRESH_MS = 5 * 60 * 1000;
-    /** @type {{key: string, at: number, albums?: Promise<any[]>}} The last answer */
-    let artistAlbums = { key: '', at: 0 };
+
+    /** The albums of the first so many artists of every music library */
+    function ofFirstArtists(albums, count) {
+        /** @type {Map<string, Set<string>>} */
+        const artists = new Map();
+        return albums.filter(album => {
+            const library = `${album.serverName}/${album.librarySectionID}`;
+            if (!artists.has(library)) artists.set(library, new Set());
+            const chosen = artists.get(library);
+            const artist = String(album.artistId || album.artist);
+            if (chosen.size < count) chosen.add(artist);
+            return chosen.has(artist);
+        });
+    }
 
     async function readArtistAlbums(servers, artistCount) {
         const PlexSource = require('../sources/plex');
@@ -2058,19 +2007,12 @@ module.exports = function createMediaRouter({
             if (servers.length === 0) return res.json([]);
 
             // Screens that ask at about the same time get the same artists
-            const key = JSON.stringify([servers, artistCount]);
-            if (artistAlbums.key !== key || Date.now() - artistAlbums.at > ARTISTS_FRESH_MS) {
-                artistAlbums = {
-                    key,
-                    at: Date.now(),
-                    albums: readArtistAlbums(servers, artistCount),
-                };
-            }
-            const mine = artistAlbums;
-            const albums = await mine.albums;
-            // Nothing found, or a server did not answer: try again the next time
-            if (albums.length === 0 && artistAlbums === mine) artistAlbums = { key: '', at: 0 };
-            res.json(albums);
+            const size = [1, 50].find(one => one >= artistCount) || MAX_ARTISTS;
+            const { value: albums } = await artistAnswers.get([servers, size], async () => {
+                const found = await readArtistAlbums(servers, size);
+                return { value: found, keep: found.length > 0 };
+            });
+            res.json(size === artistCount ? albums : ofFirstArtists(albums, artistCount));
         })
     );
 
