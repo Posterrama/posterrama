@@ -2,6 +2,7 @@
 const express = require('express');
 const request = require('supertest');
 const { startFakeKodi, startFakeHomeAssistant } = require('../../test-support/fakePlayers');
+const { startFakeKaleidescape } = require('../../test-support/fakeKaleidescape');
 
 let mockStored;
 jest.mock('../../lib/config-helpers', () => ({
@@ -96,6 +97,28 @@ test('Kodi and the chosen players of Home Assistant are there when they are in u
     ]);
 });
 
+test('the players of a home cinema are there with their own names, also when they are off', async () => {
+    const one = { type: 'kaleidescape', enabled: true, hostname: '192.168.1.40' };
+    const { players } = await list({
+        players: {
+            devices: [
+                { ...one, id: 'one', name: 'Film room' },
+                { ...one, id: 'two' },
+                { ...one, id: 'three', enabled: false },
+            ],
+        },
+    });
+    expect(players).toEqual([
+        {
+            id: 'kaleidescape:one',
+            name: 'Film room',
+            source: 'kaleidescape',
+            playing: false,
+        },
+        { id: 'kaleidescape:two', name: 'Kaleidescape', source: 'kaleidescape', playing: false },
+    ]);
+});
+
 test('a Plex that does not answer still leaves the players that were seen', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     query = () => new Promise(() => {});
@@ -169,9 +192,43 @@ describe('connecting', () => {
         }
     });
 
+    test('Kaleidescape: the player, one in standby, and the server that keeps the films', async () => {
+        const player = await startFakeKaleidescape();
+        try {
+            const { hostname, port } = player.settings;
+            const ask = async () => (await connect({ type: 'kaleidescape', hostname, port })).body;
+            expect(await ask()).toEqual({
+                success: true,
+                message: 'Kaleidescape Strato “Film room” answers',
+            });
+            player.isOn = false;
+            expect((await ask()).message).toBe('Kaleidescape answers, and is in standby now');
+            Object.assign(player, { isOn: true, isServer: true });
+            expect((await ask()).error).toContain('Type the address of the player itself');
+            expect(player.forbidden).toEqual([]);
+        } finally {
+            await player.stop();
+        }
+    });
+
+    test('the port may be typed with the address', async () => {
+        const player = await startFakeKaleidescape();
+        try {
+            const hostname = `127.0.0.1:${player.settings.port}`;
+            expect((await connect({ type: 'kaleidescape', hostname })).body.success).toBe(true);
+        } finally {
+            await player.stop();
+        }
+    });
+
     test('says in words what is wrong', async () => {
         const error = async body => (await connect(body)).body.error;
-        expect(await error({ type: 'plex' })).toBe('Choose Kodi or Home Assistant');
+        expect(await error({ type: 'plex' })).toBe('Choose which kind of player it is');
+        expect(await error({ type: 'constructor' })).toBe('Choose which kind of player it is');
+        expect(await error({ type: 'kaleidescape' })).toBe('Type the address first');
+        expect(await error({ type: 'kaleidescape', hostname: '127.0.0.1', port: 1 })).toContain(
+            'Nothing answers at 127.0.0.1:1'
+        );
         expect(await error({ type: 'kodi' })).toBe('Type the address first');
         expect(await error({ type: 'kodi', hostname: '127.0.0.1', port: 1 })).toContain(
             'Nothing answers at 127.0.0.1:1'

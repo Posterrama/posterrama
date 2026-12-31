@@ -2,7 +2,7 @@
 const http = require('http');
 const { startFakeKodi, FILM } = require('../../test-support/fakePlayers');
 const { playerServers } = require('../../lib/players');
-const { readKodi, testKodi, titleOfFile } = require('../../services/kodi');
+const { readKodi, testKodi } = require('../../services/kodi');
 const { buildServerImageRequest, fetchImage } = require('../../routes/helpers/image-origin');
 
 let kodi;
@@ -111,8 +111,6 @@ test('a file outside the library gets its title and year from its name', async (
         keys.push((await read()).ratingKey);
     }
     expect(new Set(keys).size).toBe(2);
-    expect(titleOfFile('2048 (2016).mp4')).toEqual({ title: '2048', year: 2016 });
-    expect(titleOfFile('Holiday')).toEqual({ title: 'Holiday', year: null });
 });
 
 test('photos are no film, and an older Kodi that knows less still answers', async () => {

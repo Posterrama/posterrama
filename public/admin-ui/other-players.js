@@ -1,9 +1,11 @@
-// Library: players that Posterrama asks itself what they play, Kodi and those of Home Assistant.
+// Library: players that Posterrama asks itself what they play: those of a home cinema, Kodi and those
+// of Home Assistant.
 import { h, fill, button, toast, warn, note } from './ui.js';
 import { post, loadSettings, saveSettings } from './api.js';
 import { finish } from './reading.js';
 import { settingsForm } from './form.js';
 import { useNow, wrong, live, gone } from './sources.js';
+import { cinemaPlayers, cinemaPlayersInUse } from './cinema-players.js';
 
 const KODI_PORT = 8080;
 const MOST = 20;
@@ -12,12 +14,17 @@ const NAMES = { kodi: 'Kodi', home: 'Home Assistant' };
 const isHttps = address => /^https:\/\//i.test(address || '');
 
 /** For the list of the library: what is in use */
-export function otherPlayersLine({ players = {} }) {
+export function otherPlayersLine(config) {
+    const { players = {} } = config;
     const inUse = [
         players.kodi?.enabled && NAMES.kodi,
         players.homeAssistant?.enabled && NAMES.home,
+        ...cinemaPlayersInUse(config),
     ].filter(Boolean);
-    return inUse.join(' and ') || 'Kodi and Home Assistant, for Now playing';
+    return (
+        inUse.join(', ').replace(/, ([^,]*)$/, ' and $1') ||
+        'Kodi, Home Assistant, Kaleidescape and more, for Now playing'
+    );
 }
 
 const ownCertificate = (part, address) => ({
@@ -262,6 +269,9 @@ export async function otherPlayers(box, { app, changed }) {
             )
         )
     );
+    const cinema = h('section', { class: 'block' });
+    cinemaPlayers(cinema, { config, changed });
+    form.node.prepend(cinema);
     fill(
         box,
         !config.cinema?.nowPlaying?.enabled &&

@@ -358,8 +358,10 @@ Object.assign(routes, {
     },
     'POST /api/admin/test-arr': () => done('It answers'),
     'POST /api/admin/test-player': ({ body }) => ({
-        ...done(`${body.type === 'kodi' ? 'Kodi' : 'Home Assistant'} answers`),
-        ...(body.type !== 'kodi' && {
+        ...done(
+            `${{ kodi: 'Kodi', homeassistant: 'Home Assistant' }[body.type] || 'Your player'} answers`
+        ),
+        ...(body.type === 'homeassistant' && {
             players: [
                 { id: 'media_player.kitchen', name: 'Kitchen speaker' },
                 { id: 'media_player.living_room', name: 'Living room TV' },

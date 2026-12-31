@@ -1,5 +1,6 @@
 /**
- * The players that "Now playing" can follow, and the connection with Kodi and Home Assistant
+ * The players that "Now playing" can follow, and the connection with Kodi, Home Assistant and the
+ * players of a home cinema
  */
 
 const express = require('express');
@@ -13,10 +14,15 @@ const {
     KODI_PORT,
     KODI_PASSWORD,
     HOME_ASSISTANT_TOKEN,
+    DEVICE_TYPES,
+    deviceServer,
+    deviceServers,
+    playerId,
     playerServers,
 } = require('../lib/players');
 const { testKodi, kodiPlayer } = require('../services/kodi');
 const { listHomeAssistantPlayers } = require('../services/homeAssistant');
+const { DEVICES } = require('../services/devices');
 
 // The admin waits for it, and a server that is off can take minutes
 const ANSWER_WITHIN_MS = 3000;
@@ -97,6 +103,29 @@ module.exports = function createPlayersRouter({
             .map(one => one.Name);
     }
 
+    /** A player of a home cinema: what it says about itself, in a sentence */
+    async function testDevice(type, { hostname, port }) {
+        const { name } = DEVICE_TYPES[type];
+        const server = deviceServer({ id: 'test', type, hostname, port });
+        if (!server) throw new ApiError(400, 'Type the address first');
+        try {
+            return await DEVICES[type].test(server);
+        } catch (error) {
+            logger.warn(`[${name} Test] Failed: ${error.code || error.status || 'no player'}`);
+            if (error.isPlain) throw new ApiError(400, error.message);
+            throw new ApiError(
+                400,
+                error.status === 404
+                    ? `Something answers there, but it is not ${name}. Are the address and the port right?`
+                    : connectionProblem(error, {
+                          name,
+                          address: server.hostname,
+                          port: server.port,
+                      })
+            );
+        }
+    }
+
     /**
      * @swagger
      * /api/players:
@@ -127,7 +156,7 @@ module.exports = function createPlayersRouter({
      *                         type: string
      *                       source:
      *                         type: string
-     *                         enum: [plex, jellyfin, kodi, homeassistant]
+     *                         enum: [plex, jellyfin, kodi, homeassistant, kaleidescape, zidoo, dune]
      *                       detail:
      *                         type: string
      *                         description: The app or kind of device
@@ -153,12 +182,19 @@ module.exports = function createPlayersRouter({
             ]);
             const others = playerServers(config);
             const homeAssistant = others.find(one => one.type === HOME_ASSISTANT);
-            const isInUse = ({ id, source }) =>
-                source === HOME_ASSISTANT
-                    ? !!homeAssistant?.entities.includes(id.slice(HOME_ASSISTANT.length + 1))
-                    : source === KODI
-                      ? others.some(one => one.type === KODI)
-                      : servers.some(([type]) => type === source);
+            const devices = deviceServers(config).map(one => ({
+                id: String(playerId(one.type, one)),
+                name: one.label,
+                source: one.type,
+            }));
+            const isInUse = ({ id, source }) => {
+                if (source === HOME_ASSISTANT)
+                    return !!homeAssistant?.entities.includes(id.slice(HOME_ASSISTANT.length + 1));
+                if (source === KODI) return others.some(one => one.type === KODI);
+                return (
+                    devices.some(one => one.id === id) || servers.some(([type]) => type === source)
+                );
+            };
             const playing = new Set(
                 [
                     global.__posterramaSessionsPoller,
@@ -175,6 +211,7 @@ module.exports = function createPlayersRouter({
                     source: HOME_ASSISTANT,
                 });
             players.set(kodiPlayer().id, kodiPlayer());
+            for (const one of devices) players.set(one.id, one);
             // Our own list has the newest names
             for (const one of [...fromPlex, ...(global.__posterramaSeenPlayers?.list() || [])])
                 players.set(one.id, { ...players.get(one.id), ...one });
@@ -198,10 +235,11 @@ module.exports = function createPlayersRouter({
      * @swagger
      * /api/admin/test-player:
      *   post:
-     *     summary: Test the connection with Kodi or Home Assistant
+     *     summary: Test the connection with Kodi, Home Assistant or a player of a home cinema
      *     description: >
      *       Only reads. What is left out is taken from the stored settings, so a stored password or
-     *       token does not have to be sent again. Home Assistant also gives its media players.
+     *       token does not have to be sent again. Home Assistant also gives its media players. The
+     *       players of a home cinema are asked in the way that the manuals of their makers describe.
      *     tags: ['Admin']
      *     security:
      *       - bearerAuth: []
@@ -216,14 +254,14 @@ module.exports = function createPlayersRouter({
      *             properties:
      *               type:
      *                 type: string
-     *                 enum: [kodi, homeassistant]
+     *                 enum: [kodi, homeassistant, kaleidescape, zidoo, dune]
      *               hostname:
      *                 type: string
-     *                 description: Kodi
+     *                 description: Kodi or a player of a home cinema
      *                 example: 192.168.1.20
      *               port:
      *                 type: integer
-     *                 description: Kodi
+     *                 description: Kodi or a player of a home cinema; what is usual when left out
      *                 example: 8080
      *               username:
      *                 type: string
@@ -274,9 +312,11 @@ module.exports = function createPlayersRouter({
         express.json(),
         asyncHandler(async (req, res) => {
             const { type, ...typed } = req.body || {};
+            if (Object.hasOwn(DEVICE_TYPES, String(type)))
+                return res.json({ success: true, message: await testDevice(type, typed) });
             const isKodi = type === KODI;
             if (!isKodi && type !== HOME_ASSISTANT)
-                throw new ApiError(400, 'Choose Kodi or Home Assistant');
+                throw new ApiError(400, 'Choose which kind of player it is');
             const name = isKodi ? 'Kodi' : 'Home Assistant';
             const { players = {} } = await readConfig();
             const stored = (isKodi ? players.kodi : players.homeAssistant) || {};

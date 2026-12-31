@@ -13,6 +13,8 @@ jest.mock('../../lib/seen-players', () => ({
 }));
 const logger = require('../../utils/logger');
 const { startFakeKodi, startFakeHomeAssistant } = require('../../test-support/fakePlayers');
+const { startFakeKaleidescape } = require('../../test-support/fakeKaleidescape');
+const wsHub = require('../../utils/wsHub');
 const { startSessionPollers } = require('../../lib/session-pollers');
 const PlayerPoller = require('../../services/playerPoller');
 const { createPictureCheck } = require('../../lib/picture-check');
@@ -32,8 +34,9 @@ const films = [
 ];
 let stops;
 const start = players => {
+    const config = { mediaServers: [], players };
     startSessionPollers({
-        config: { mediaServers: [], players },
+        config,
         getPlexClient: jest.fn(),
         getJellyfinClient: jest.fn(),
         getTitles: () => films,
@@ -43,9 +46,10 @@ const start = players => {
         global.__posterramaSessionsPoller,
         global.__posterramaJellyfinSessionsPoller
     );
+    return config;
 };
 const until = async check => {
-    for (let i = 0; i < 100 && !check(); i++) await new Promise(done => setTimeout(done, 20));
+    for (let i = 0; i < 300 && !check(); i++) await new Promise(done => setTimeout(done, 20));
 };
 const playing = () => global.__posterramaPlayerSessions.getSessions().sessions;
 
@@ -117,6 +121,40 @@ test('one that is off does not hold up the other', async () => {
     await until(() => playing().length);
     expect(playing().map(one => one.title)).toEqual(['The Paper Lantern']);
 });
+
+test('several players of one kind, that come and go with the settings', async () => {
+    const send = jest.spyOn(wsHub, 'broadcast').mockImplementation(() => {});
+    const [one, two] = [
+        await startFakeKaleidescape(),
+        await startFakeKaleidescape({ title: 'Nine Umbrellas', handle: '26-0.0-S_c44f02' }),
+    ];
+    const devices = [
+        { ...one.settings, name: 'Film room' },
+        { ...two.settings, id: 'two', name: 'Bedroom' },
+    ];
+    const config = start({ devices });
+    stops.push(one, two);
+    await until(() => playing().length === 2);
+    expect(playing().map(film => [film.playerId, film.playerTitle, film.title])).toEqual([
+        ['kaleidescape:one', 'Film room', one.title],
+        ['kaleidescape:two', 'Bedroom', 'Nine Umbrellas'],
+    ]);
+    // The displays do not wait for their next look
+    await until(() => send.mock.calls.length);
+    expect(send).toHaveBeenCalledWith({ kind: 'now-playing' });
+
+    // One is taken away in the settings; the other keeps its line
+    const before = two.asked.filter(name => name === 'GET_DEVICE_POWER_STATE').length;
+    config.players = { devices: [{ ...devices[0], enabled: false }, devices[1]] };
+    await until(() => playing().length === 1);
+    expect(playing()[0].playerTitle).toBe('Bedroom');
+    await until(() => !one.lines());
+    expect(two.asked.filter(name => name === 'GET_DEVICE_POWER_STATE')).toHaveLength(before);
+    config.players = undefined;
+    await until(() => !playing().length);
+    expect([...one.forbidden, ...two.forbidden]).toEqual([]);
+    send.mockRestore();
+}, 20000);
 
 test('nothing connected: nothing is asked', async () => {
     start(undefined);

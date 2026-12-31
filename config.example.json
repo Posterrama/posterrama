@@ -292,7 +292,8 @@
             "url": "",
             "entities": [],
             "insecureHttps": false
-        }
+        },
+        "devices": []
     },
     "siteServer": {
         "enabled": false,

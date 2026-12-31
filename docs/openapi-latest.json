@@ -15680,7 +15680,10 @@
                                                             "plex",
                                                             "jellyfin",
                                                             "kodi",
-                                                            "homeassistant"
+                                                            "homeassistant",
+                                                            "kaleidescape",
+                                                            "zidoo",
+                                                            "dune"
                                                         ]
                                                     },
                                                     "detail": {
@@ -15730,8 +15733,8 @@
         },
         "/api/admin/test-player": {
             "post": {
-                "summary": "Test the connection with Kodi or Home Assistant",
-                "description": "Only reads. What is left out is taken from the stored settings, so a stored password or token does not have to be sent again. Home Assistant also gives its media players.\n",
+                "summary": "Test the connection with Kodi, Home Assistant or a player of a home cinema",
+                "description": "Only reads. What is left out is taken from the stored settings, so a stored password or token does not have to be sent again. Home Assistant also gives its media players. The players of a home cinema are asked in the way that the manuals of their makers describe.\n",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -15748,16 +15751,22 @@
                                 "properties": {
                                     "type": {
                                         "type": "string",
-                                        "enum": ["kodi", "homeassistant"]
+                                        "enum": [
+                                            "kodi",
+                                            "homeassistant",
+                                            "kaleidescape",
+                                            "zidoo",
+                                            "dune"
+                                        ]
                                     },
                                     "hostname": {
                                         "type": "string",
-                                        "description": "Kodi",
+                                        "description": "Kodi or a player of a home cinema",
                                         "example": "192.168.1.20"
                                     },
                                     "port": {
                                         "type": "integer",
-                                        "description": "Kodi",
+                                        "description": "Kodi or a player of a home cinema; what is usual when left out",
                                         "example": 8080
                                     },
                                     "username": {
