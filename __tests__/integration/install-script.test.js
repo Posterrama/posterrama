@@ -99,8 +99,11 @@ describe('Install Script Integration Tests', () => {
             afterInstall = installed,
             failing = false,
             system = 'Debian GNU/Linux',
+            next = '',
         }) => {
-            const content = await fs.readFile(installScriptPath, 'utf8');
+            let content = await fs.readFile(installScriptPath, 'utf8');
+            if (next)
+                content = content.replace(/^NEXT_NODE_MAJOR=\d+$/m, `NEXT_NODE_MAJOR=${next}`);
             const functions = content.slice(0, content.indexOf('# Function to install Git'));
             const bin = path.join(testDir, 'bin');
             await fs.mkdir(bin, { recursive: true });
@@ -148,7 +151,7 @@ describe('Install Script Integration Tests', () => {
             const result = await runInstall({ installed: '20.11.1', afterInstall: '24.12.0' });
             expect(result.failed).toBe(false);
             expect(result.output).toMatch(
-                /20\.11\.1 is too old: Posterrama needs version 22\.13 or newer/
+                /20\.11\.1 is too old: Posterrama needs version 24\.11 or newer/
             );
             expect(result.calls).toMatch(/nodesource/);
             expect(result.calls).toMatch(/apt-get install -y nodejs/);
@@ -156,21 +159,25 @@ describe('Install Script Integration Tests', () => {
         });
 
         test('upgrades a version that works now, but not for the next versions', async () => {
-            const result = await runInstall({ installed: '22.13.0', afterInstall: '24.12.0' });
+            const result = await runInstall({
+                installed: '24.12.0',
+                afterInstall: '26.3.0',
+                next: '26',
+            });
             expect(result.output).toMatch(
-                /22\.13\.0 still works, but the next versions of Posterrama need version 24/
+                /24\.12\.0 still works, but the next versions of Posterrama need version 26/
             );
             expect(result.output).toMatch(/UPGRADED=true/);
         });
 
         test.each([
-            ['the packages give the same one', { afterInstall: '22.13.0' }],
+            ['the packages give the same one', { afterInstall: '24.12.0' }],
             ['the packages cannot be installed', { failing: true }],
             ['there are no packages for this system', { system: 'Arch Linux' }],
         ])('goes on with a version that still works when %s', async (_name, more) => {
-            const result = await runInstall({ installed: '22.13.0', ...more });
+            const result = await runInstall({ installed: '24.12.0', next: '26', ...more });
             expect(result.failed).toBe(false);
-            expect(result.output).toMatch(/still v22\.13\.0/);
+            expect(result.output).toMatch(/still v24\.12\.0/);
             expect(result.output).toMatch(/UPGRADED=false/);
         });
 
@@ -186,7 +193,7 @@ describe('Install Script Integration Tests', () => {
             expect(content).toContain(`\nNEXT_NODE_MAJOR=${NEXT_MAJOR}\n`);
         });
 
-        test.each(['24.0.0', '25.1.0'])('keeps an existing version %s', async installed => {
+        test.each(['24.11.0', '25.1.0'])('keeps an existing version %s', async installed => {
             const result = await runInstall({ installed, afterInstall: '24.12.0' });
             expect(result.calls).toBe('');
             expect(result.output).toMatch(/UPGRADED=false/);
@@ -195,8 +202,8 @@ describe('Install Script Integration Tests', () => {
         // engines.node in package.json asks for more than just the major version
         test('upgrades an early version of the right major', async () => {
             const { engines } = require('../../package.json');
-            expect(engines.node).toBe('>=22.13.0');
-            const result = await runInstall({ installed: '22.12.0', afterInstall: '24.12.0' });
+            expect(engines.node).toBe('>=24.11.0');
+            const result = await runInstall({ installed: '24.10.0', afterInstall: '24.12.0' });
             expect(result.output).toMatch(/UPGRADED=true/);
         });
 

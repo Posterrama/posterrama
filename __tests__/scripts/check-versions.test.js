@@ -54,7 +54,7 @@ test.each([
     ['package-lock.json', `"version": "${version}"`, '"version": "1.2.3"'],
     ['website/index.html', /Node\.js \d+\.\d+ or newer/, 'Node.js 22 or newer'],
     ['README.md', /Node\.js \d+\.\d+ or newer/, 'Node.js 20 or newer'],
-    ['CONTRIBUTING.md', /Node\.js \d+\.\d+ or newer/, 'Node.js 24.1 or newer'],
+    ['CONTRIBUTING.md', /Node\.js \d+\.\d+ or newer/, 'Node.js 24.12 or newer'],
     ['install.sh', /REQUIRED_NODE_MINOR=\d+/, 'REQUIRED_NODE_MINOR=1'],
     ['.github/workflows/ci.yml', /node: \[\d+/, 'node: [20'],
 ])('finds a wrong number in %s and repairs it', (file, from, to) => {
@@ -100,14 +100,14 @@ test('leaves text about earlier versions alone', () => {
 
 test('changes a new version and a new oldest Node.js everywhere at once', () => {
     setVersion(copy, '12.34.56');
-    change('package.json', /"node": ">=[^"]+"/, '"node": ">=24.2.0"');
+    change('package.json', /"node": ">=[^"]+"/, '"node": ">=26.2.0"');
     expect(check().length).toBeGreaterThan(10);
 
     check({ write: true });
     expect(check()).toEqual([]);
     expect(JSON.parse(read('docs/openapi-latest.json')).info.version).toBe('12.34.56');
     expect(JSON.parse(read('package-lock.json')).packages[''].version).toBe('12.34.56');
-    expect(read('website/index.html')).toContain('Node.js 24.2 or newer');
-    expect(read('README.md')).toContain('setup_24.x');
+    expect(read('website/index.html')).toContain('Node.js 26.2 or newer');
+    expect(read('README.md')).toContain('setup_26.x');
     expect(() => setVersion(copy, 'newest')).toThrow('is not a version');
 });

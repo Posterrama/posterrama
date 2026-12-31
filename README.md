@@ -90,7 +90,7 @@ Install the "Dashboard" screensaver from Google Play, choose it in the Android T
 
 ## Requirements
 
-- Linux, macOS or Windows with Node.js 22.13 or newer
+- Linux, macOS or Windows with Node.js 24.11 or newer
 - 2 GB of memory; 4 GB or more for libraries above 5,000 items
 - 2 GB of storage, plus room for cached images
 
