@@ -269,9 +269,8 @@ describe('films of this day', () => {
     test('come soon after the start and say how long ago it was', async () => {
         await open({ media: [...others, FILM], cinema: { scenes } });
         expect(asked[0]).toContain('day=12-31');
-        win.__posterramaPlayback.next();
-        await later(3000);
-        if (win.__posterramaCurrentMedia.title !== 'Orbit Nine') {
+        // The films are shuffled: it can also be the first one
+        for (let i = 0; i < 2 && win.__posterramaCurrentMedia.title !== 'Orbit Nine'; i++) {
             win.__posterramaPlayback.next();
             await later(3000);
         }

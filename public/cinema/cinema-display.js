@@ -4899,6 +4899,9 @@
                 log('First poster - randomized start index', { index: currentMediaIndex });
             } else {
                 currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
+                // The one of this day that is on the screen now was taken out of its turn
+                if (mediaQueue[currentMediaIndex].key === currentMedia?.key)
+                    currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
             }
             currentMediaIndex = notElsewhere(currentMediaIndex, 1);
             const nextMedia = mediaQueue[currentMediaIndex];
