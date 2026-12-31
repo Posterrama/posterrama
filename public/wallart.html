@@ -184,6 +184,7 @@
     <script defer src="device-mgmt.js?v=20250825a"></script>
     <script defer src="/core.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/wall-shows.js?v={{ASSET_VERSION}}"></script>
+    <script defer src="/wallart/colour-shows.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/poster-change.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/spotlight-card.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/artist-cards.js?v={{ASSET_VERSION}}"></script>
@@ -372,6 +373,9 @@
                                 count = 1000;
                             } else {
                                 count = Math.max(60, Math.min(400, Math.floor((window.innerWidth * window.innerHeight) / 8000)));
+                                // These are of many small posters together
+                                const show = window.appConfig?.wallartMode?.show;
+                                if (['mosaic', 'rainbow', 'random'].includes(show)) count = Math.max(count, 160);
                             }
                         }
                         

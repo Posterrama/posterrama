@@ -611,6 +611,8 @@ export const TOPICS = {
                         ['bigPicture', 'All posters become one big picture'],
                         ['together', 'A film with the titles that belong to it'],
                         ['wave', 'A wave of new posters'],
+                        ['mosaic', 'Hundreds of small posters become one large poster'],
+                        ['rainbow', 'All posters in the colours of the rainbow'],
                         ['random', 'A different one each time'],
                     ],
                     def: 'none',

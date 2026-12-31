@@ -45,7 +45,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Eight frame styles, film grain, velvet curtains, starfields and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
 <tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi or a media player in Home Assistant, and goes back to your own posters when the film ends. Choose which players count, for every screen or for one.</td></tr>
 <tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen when your media server or Radarr has one, or let visitors open it on their phone.</td></tr>
-<tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move.</td></tr>
+<tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move, and now and then the whole wall plays along: one big picture, a mosaic of hundreds of posters, or a rainbow.</td></tr>
 <tr><td><b>Music</b></td><td>Album covers from Plex, edge to edge or one artist at a time. Mix recent, popular and random albums.</td></tr>
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
 <tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>

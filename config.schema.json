@@ -191,9 +191,17 @@
                 },
                 "show": {
                     "type": "string",
-                    "enum": ["none", "bigPicture", "together", "wave", "random"],
+                    "enum": [
+                        "none",
+                        "bigPicture",
+                        "together",
+                        "wave",
+                        "mosaic",
+                        "rainbow",
+                        "random"
+                    ],
                     "default": "none",
-                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, or a wave of new posters"
+                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, a wave of new posters, hundreds of small posters become one large poster, or all posters lie in the order of the rainbow"
                 },
                 "showMinutes": {
                     "type": "integer",
