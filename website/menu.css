@@ -113,7 +113,8 @@
     background:
         linear-gradient(90deg, rgb(6 6 7 / 0.86) 15%, rgb(6 6 7 / 0.1)),
         #060607 url('posters/orbit-nine-wide.webp') 62% 50% / cover no-repeat;
-    animation: menu-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Like a screen that comes down */
+    animation: menu-down 0.8s cubic-bezier(0.22, 0.8, 0.2, 1);
 }
 
 .bar nav:popover-open a {
@@ -122,8 +123,8 @@
     font: 400 clamp(2.5rem, min(11.5vw, 7.6vh), 5rem) / 1
         var(--display, 'League Gothic', sans-serif);
     text-transform: uppercase;
-    animation: menu-line 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-    animation-delay: calc(0.03s * var(--i, 0));
+    animation: menu-line 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(0.18s + 0.05s * var(--i, 0));
 }
 
 .bar nav:popover-open :is(a:hover, .gold) {
@@ -159,7 +160,19 @@ html:has(.bar nav:popover-open) {
     }
 }
 
-@keyframes menu-in {
+@keyframes menu-down {
+    from {
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes menu-up {
+    to {
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes menu-bar {
     from {
         opacity: 0;
     }
@@ -168,8 +181,18 @@ html:has(.bar nav:popover-open) {
 @keyframes menu-line {
     from {
         opacity: 0;
-        transform: translateX(-1.2rem);
+        transform: translateY(1.6rem);
     }
+}
+
+/* menu.js: it goes up again, and the links in the bar come back softly */
+.bar nav.leaves:popover-open {
+    pointer-events: none;
+    animation: menu-up 0.55s cubic-bezier(0.6, 0, 0.75, 0.4) forwards;
+}
+
+.bar nav.was-open:not(:popover-open) {
+    animation: menu-bar 0.5s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -179,8 +202,9 @@ html:has(.bar nav:popover-open) {
         transition-property: none;
     }
 
+    .bar nav,
     .bar nav:popover-open,
     .bar nav:popover-open a {
-        animation: none;
+        animation: none !important;
     }
 }
