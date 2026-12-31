@@ -452,7 +452,12 @@ export async function show(root, app, path) {
             const status = h('span', { class: 'state' });
             node = h(
                 'button',
-                { type: 'button', class: 'screen', onClick: event => choose(screen.id, event) },
+                {
+                    type: 'button',
+                    class: 'screen',
+                    onClick: event => choose(screen.id, event),
+                    onDblclick: () => !keep.several && app.go(`look/screen/${screen.id}`),
+                },
                 frame,
                 h('span', { class: 'tag' }, name, status)
             );
@@ -681,6 +686,12 @@ export async function show(root, app, path) {
                     : act('power', 'Turn off', 'power', 'power.off', expect({ poweredOff: true }), {
                           disabled: off,
                       }),
+                one &&
+                    button('Settings', {
+                        icon: 'look',
+                        'data-key': 'settings',
+                        onClick: () => app.go(`look/screen/${one.id}`),
+                    }),
                 moreOf
             )
         );
@@ -708,7 +719,7 @@ export async function show(root, app, path) {
                 icon: 'help',
                 run: () => tools.details(one, profiles.list),
             },
-            { label: 'Look', icon: 'look', run: () => chooseProfile(list) },
+            { label: 'Profile', icon: 'look', run: () => chooseProfile(list) },
             {
                 label: one ? 'Only for this screen' : 'Only for these screens',
                 icon: 'pin',

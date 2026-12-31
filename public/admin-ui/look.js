@@ -18,6 +18,7 @@ import {
 } from './ui.js';
 import { get, post, patch, del, loadSettings, saveSettings, changeProfile, on } from './api.js';
 import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
+import { nameOf, clearOwn, overrideOf } from './screen-tools.js';
 import { askPlayers, playerChips } from './player-choice.js';
 import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
 
@@ -30,6 +31,7 @@ const LISTS = [
     'cinema.presets.footerTexts',
     'cinema.presets.customStyles',
 ];
+const MODE_KEYS = ['cinemaMode', 'wallartMode.enabled'];
 const MOMENT_KEYS = MOMENTS.map(one => `cinema.header.contextHeaders.${one.id}`);
 /** Everything this page can change; the rest of the settings stays untouched */
 export const KEYS = [
@@ -41,16 +43,19 @@ export const KEYS = [
         ...LISTS,
     ]),
 ];
+const ONE = 'screen:';
+const isOne = target => target.startsWith(ONE);
 const DISPLAY = [...new Set(KEYS.map(key => key.split('.')[0]))];
 
 /* The draft outlives the page, so looking something up elsewhere does not lose it */
 const state = {
-    target: '', // '' for every screen, else the id of a profile
+    target: '', // '' for every screen, else the id of a profile, or ONE and the id of a screen
     base: null,
     draft: null,
     config: null, // all settings of the server
     env: {},
     profiles: [],
+    screens: [],
     history: [],
     topic: '',
     direction: '',
@@ -93,16 +98,44 @@ function over(config, own) {
 const differing = (one, other) => KEYS.filter(key => !same(getPath(one, key), getPath(other, key)));
 const changedKeys = () => (state.draft ? differing(state.base, state.draft) : []);
 
-/** What the server has now, for every screen or for one profile */
+/** What one screen shows: the look of all screens, over it its profile, and over that its own */
+function ofScreen(config, profiles, screen) {
+    const own = clone(screen.settingsOverride) || {};
+    // Somebody can have asked for a mode with this word alone
+    if (MODES.some(([mode]) => mode === own.mode)) {
+        setPath(own, 'cinemaMode', own.mode === 'cinema');
+        setPath(own, 'wallartMode.enabled', own.mode === 'wallart');
+    }
+    const profile = profiles.find(one => one.id === screen.profileId);
+    const all = over(over(config, profile?.settings || {}), own);
+    // The texts and looks that were kept are there for every screen
+    for (const key of LISTS) setPath(all, key, clone(getPath(config, key)));
+    return all;
+}
+
+/** What the server has now, for every screen, for one profile or for one screen */
 async function read(target) {
-    const { config, env } = await loadSettings(true);
-    const list = await get('/api/profiles').catch(() => []);
-    const profiles = Array.isArray(list) ? list : [];
+    const listOf = address =>
+        get(address)
+            .then(list => (Array.isArray(list) ? list : []))
+            .catch(() => []);
+    const [{ config, env }, profiles, screens] = await Promise.all([
+        loadSettings(true),
+        listOf('/api/profiles'),
+        listOf('/api/devices'),
+    ]);
     const profile = profiles.find(one => one.id === target);
+    const screen = isOne(target) && screens.find(one => ONE + one.id === target);
     return {
-        about: { config, env: env || {}, profiles },
-        target: profile ? target : '',
-        base: complete(profile ? over(config, profile.settings || {}) : config),
+        about: { config, env: env || {}, profiles, screens },
+        target: profile || screen ? target : '',
+        base: complete(
+            screen
+                ? ofScreen(config, profiles, screen)
+                : profile
+                  ? over(config, profile.settings || {})
+                  : config
+        ),
     };
 }
 
@@ -116,15 +149,22 @@ async function load(target = state.target) {
     });
 }
 
+const targetIn = ([what, id]) =>
+    !id ? '' : what === 'profile' ? id : what === 'screen' ? ONE + id : '';
+
 export async function show(root, app, path) {
     if (!changedKeys().length) await load();
-    // A profile can be opened from elsewhere: #look/profile/<id>
-    if (path[0] === 'profile') {
-        if (path[1] !== state.target && (await mayLeave())) await load(path[1]);
+    // A profile or a screen can be opened from elsewhere: #look/profile/<id>, #look/screen/<id>
+    const asked = targetIn(path);
+    if (asked) {
+        if (asked !== state.target && (await mayLeave())) await load(asked);
         history.replaceState(null, '', '#look');
         path = [];
     }
     state.topic = path[0] || '';
+
+    const theScreen = () => state.screens.find(one => ONE + one.id === state.target);
+    const isProfile = () => state.target && !isOne(state.target);
 
     const v = key => {
         const known = FIELDS.find(one => one.field.key === key)?.field;
@@ -214,6 +254,8 @@ export async function show(root, app, path) {
         if (mode === 'cinema' || quarter()) return true;
         // These two follow the shape of the screen, so here both shapes can be tried
         if (state.direction) return state.direction === 'portrait';
+        const { w, h: high } = theScreen()?.clientInfo?.screen || {};
+        if (w > 0 && high > 0) return high > w;
         const key = mode === 'wallart' ? 'wallartMode.orientation' : 'screensaverMode.orientation';
         return String(getPath(state.draft, key)).includes('portrait');
     };
@@ -870,6 +912,22 @@ export async function show(root, app, path) {
     ];
 
     /* ---- Save ---- */
+    async function saveForAll(keys, sent) {
+        // On top of what the server has now, so a change made elsewhere is not undone
+        const { config } = await loadSettings(true);
+        const send = {};
+        for (const top of new Set(keys.map(key => key.split('.')[0])))
+            send[top] = clone(config[top]);
+        for (const key of keys) setPath(send, key, clone(getPath(sent, key)));
+        // A setting that was never stored gets its usual value along with its neighbours. Not from
+        // one screen: that would give its own look to all of them.
+        for (const key of KEYS) {
+            const top = key.split('.')[0];
+            if (!theScreen() && top in send && getPath(send, key) === undefined)
+                setPath(send, key, clone(getPath(sent, key)));
+        }
+        await saveSettings(send);
+    }
     async function store() {
         if (wrong().length) return void drawn?.wrong();
         const keys = changedKeys();
@@ -890,9 +948,23 @@ export async function show(root, app, path) {
         const sent = clone(state.draft);
         const was = state.base;
         const where = state.target && name();
+        const only = theScreen();
         const done = new Set(state.history);
         if (state.history.length) state.history.at(-1).at = 0;
-        if (state.target) {
+        if (only) {
+            const kept = keys.filter(key => LISTS.includes(key));
+            if (kept.length) await saveForAll(kept, sent);
+            // On top of what it has now: it can have been changed on the screen itself meanwhile
+            const settingsOverride = await overrideOf(only);
+            for (const key of keys)
+                if (!kept.includes(key)) setPath(settingsOverride, key, clone(getPath(sent, key)));
+            if (keys.some(key => MODE_KEYS.includes(key))) {
+                settingsOverride.mode = modeOf(sent);
+                for (const key of MODE_KEYS) setPath(settingsOverride, key, getPath(sent, key));
+            }
+            await patch(`/api/devices/${encodeURIComponent(only.id)}`, { settingsOverride });
+            only.settingsOverride = settingsOverride;
+        } else if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
             profile.settings = await changeProfile(profile.id, settings => {
                 // Only what was changed here: the rest goes along with the look of all screens
@@ -901,19 +973,7 @@ export async function show(root, app, path) {
             // Somebody changed something else in it meanwhile: show that too
             missed ||= !!differing(complete(over(state.config, profile.settings)), sent).length;
         } else {
-            // On top of what the server has now, so a change made elsewhere is not undone
-            const { config } = await loadSettings(true);
-            const send = {};
-            for (const top of new Set(keys.map(key => key.split('.')[0])))
-                send[top] = clone(config[top]);
-            for (const key of keys) setPath(send, key, clone(getPath(sent, key)));
-            // A setting that was never stored gets its usual value along with its neighbours
-            for (const key of KEYS) {
-                const top = key.split('.')[0];
-                if (top in send && getPath(send, key) === undefined)
-                    setPath(send, key, clone(getPath(sent, key)));
-            }
-            await saveSettings(send);
+            await saveForAll(keys, sent);
         }
         // Unless other settings were opened in the meantime
         if (state.base === was) {
@@ -926,22 +986,27 @@ export async function show(root, app, path) {
         await catchUp();
         // A screen with a mode of its own does not go along with this one
         const own =
-            !where && keys.some(key => /^(cinemaMode|wallartMode\.enabled)$/.test(key))
+            !where && keys.some(key => MODE_KEYS.includes(key))
                 ? (await get('/api/devices').catch(() => [])).filter(
                       one => one.settingsOverride?.mode
                   ).length
                 : 0;
         toast(
-            where
-                ? `Saved in “${where}”`
-                : own
-                  ? `Saved. Your screens follow within a few seconds, but ${plural(own, 'screen')} ${own > 1 ? 'keep the mode that they have themselves' : 'keeps the mode that it has itself'}.`
-                  : 'Saved. Your screens follow within a few seconds.'
+            only
+                ? `Saved, only for “${where}”`
+                : where
+                  ? `Saved in “${where}”`
+                  : own
+                    ? `Saved. Your screens follow within a few seconds, but ${plural(own, 'screen')} ${own > 1 ? 'keep the mode that they have themselves' : 'keeps the mode that it has itself'}.`
+                    : 'Saved. Your screens follow within a few seconds.'
         );
     }
 
     /* ---- For which screens ---- */
-    const name = () => state.profiles.find(one => one.id === state.target)?.name || 'All screens';
+    const name = () =>
+        theScreen()
+            ? nameOf(theScreen())
+            : state.profiles.find(one => one.id === state.target)?.name || 'All screens';
     async function chooseTarget() {
         const profiles = state.profiles.map(one => ({
             label: one.name || 'Without a name',
@@ -950,6 +1015,12 @@ export async function show(root, app, path) {
         }));
         menu(target, [
             { label: 'All screens', icon: state.target ? 'screens' : 'check', run: () => open('') },
+            state.screens.length && { title: 'Only one screen' },
+            ...state.screens.map(one => ({
+                label: nameOf(one),
+                icon: ONE + one.id === state.target ? 'check' : 'screens',
+                run: () => open(ONE + one.id),
+            })),
             profiles.length && { title: 'Profiles, for some of your screens' },
             ...profiles,
             'line',
@@ -958,8 +1029,17 @@ export async function show(root, app, path) {
                 icon: 'plus',
                 run: () => newProfile().then(id => id && open(id)),
             },
-            state.target && { label: `Rename “${name()}”`, icon: 'edit', run: rename },
-            state.target && {
+            theScreen() &&
+                Object.keys(theScreen().settingsOverride || {}).length && {
+                    label: 'Same as the other screens',
+                    icon: 'undo',
+                    run: async () =>
+                        (await mayLeave()) &&
+                        (await clearOwn([theScreen()])) &&
+                        open(state.target, true),
+                },
+            isProfile() && { label: `Rename “${name()}”`, icon: 'edit', run: rename },
+            isProfile() && {
                 label: `Remove “${name()}”`,
                 icon: 'trash',
                 danger: true,
@@ -1058,6 +1138,20 @@ export async function show(root, app, path) {
         changed();
         draw();
     };
+    // Something else was chosen on the screen itself, with its remote control
+    const stopScreen = on(
+        'device-updated',
+        debounce(async () => {
+            const known = theScreen();
+            const now =
+                known &&
+                (await get(`/api/devices/${encodeURIComponent(known.id)}`).catch(() => null));
+            if (!now || known !== theScreen()) return;
+            if (same(now.settingsOverride || {}, known.settingsOverride || {})) return;
+            if (busyHere()) missed = true;
+            else await busy(save, follow);
+        }, 500)
+    );
     const catchUp = async () => missed && follow().catch(() => {});
     const stop = on('config-updated', () => {
         if (busyHere()) missed = true;
@@ -1074,9 +1168,12 @@ export async function show(root, app, path) {
             openPreview();
             changed();
         },
-        open(next) {
-            if (next[0] === 'profile')
-                return open(next[1]).then(() => history.replaceState(null, '', '#look'));
+        async open(next) {
+            const wanted = targetIn(next);
+            if (wanted) {
+                if (wanted !== state.target) await open(wanted);
+                return history.replaceState(null, '', '#look');
+            }
             state.topic = next[0] || '';
             toMode(next[1]);
             draw(true);
@@ -1087,6 +1184,7 @@ export async function show(root, app, path) {
             document.removeEventListener('fullscreenchange', place);
             send.cancel();
             stop();
+            stopScreen();
         },
     };
 }
