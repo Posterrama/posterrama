@@ -48,6 +48,7 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
     };
     win.appConfig = { wallartMode: { enabled: true, ...wallartMode } };
     win.mediaQueue = media;
+    win.eval(read('pictures.js'));
     [
         'parallax-scrolling',
         'wall-shows',

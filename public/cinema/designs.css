@@ -1,0 +1,688 @@
+/* The designs of cinema (designs.js). --v is a hundredth of the short side of the screen; --dark,
+   --mid, --wall and --light come from the poster. */
+@font-face {
+    font-family: 'League Gothic';
+    src: url('/fonts/league-gothic.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('/fonts/archivo.woff2') format('woff2');
+    font-weight: 400 800;
+    font-display: swap;
+}
+
+/* With a design, the poster and the texts of the own arrangement are not there */
+body.cinema-designed {
+    background: #050506 !important;
+}
+body.cinema-designed #info-container,
+body.cinema-designed .cinema-header,
+body.cinema-designed .cinema-footer,
+body.cinema-designed .cinema-ambilight,
+body.cinema-designed .cinema-vignette,
+body.cinema-designed .cinema-bg-before,
+body.cinema-designed #starfield-canvas,
+body.cinema-designed .cinema-rating-badge,
+body.cinema-designed .cinema-awards-badge,
+body.cinema-designed::before,
+body.cinema-designed::after {
+    display: none !important;
+}
+
+#cinema-design {
+    --v: 1vmin;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 1.1s ease;
+    background: #050506;
+    color: #fff;
+    font-family: 'Archivo', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+#cinema-design.is-on {
+    opacity: 1;
+}
+/* Light enough for the margins below to win */
+.design-stage *,
+.design-stage *::after {
+    box-sizing: border-box;
+    margin: 0;
+}
+#cinema-design img,
+#cinema-design video,
+#cinema-design canvas {
+    display: block;
+}
+
+/* Layers that cover everything */
+#cinema-design .rooms,
+#cinema-design .texts,
+#cinema-design .signs,
+#cinema-design .one,
+#cinema-design .room,
+#cinema-design .edge,
+#cinema-design .card,
+#cinema-design .glow,
+#cinema-design .shade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+#cinema-design .one {
+    opacity: 0;
+    transition: opacity 1.1s ease;
+}
+#cinema-design .one.is-on {
+    opacity: 1;
+}
+#cinema-design .words-of-film {
+    transition-duration: 0.7s;
+}
+#cinema-design .card {
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 1.3s ease-out;
+    background: rgb(var(--dark));
+}
+#cinema-design .card.is-on {
+    opacity: 1;
+}
+#cinema-design .card.is-gone {
+    opacity: 0;
+    transition: opacity 0.8s ease-in;
+}
+
+/* What is written */
+#cinema-design .kind:empty,
+#cinema-design .hour:empty {
+    display: none;
+}
+#cinema-design .kind {
+    font-size: calc(1.9 * var(--v));
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgb(var(--light));
+}
+#cinema-design .meta {
+    font-size: calc(2.1 * var(--v));
+    font-weight: 500;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.84);
+}
+#cinema-design .plate {
+    display: flex;
+    justify-content: center;
+}
+#cinema-design .fact {
+    padding: 0 calc(3.6 * var(--v));
+    text-align: center;
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+#cinema-design .fact:first-child {
+    border-left: 0;
+}
+#cinema-design .value {
+    font:
+        400 calc(5.2 * var(--v)) / 1 'League Gothic',
+        Impact,
+        sans-serif;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+#cinema-design .label {
+    margin-top: calc(1.1 * var(--v));
+    font-size: calc(1.35 * var(--v));
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgb(var(--light));
+}
+#cinema-design .name {
+    font:
+        400 calc(var(--fit) * var(--v)) / 0.95 'League Gothic',
+        Impact,
+        sans-serif;
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+#cinema-design .logo {
+    display: block;
+    max-width: 100%;
+    object-fit: contain;
+}
+#cinema-design .logo.is-white {
+    filter: brightness(0) invert(1);
+}
+#cinema-design .still {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+    animation: design-near 40s linear forwards;
+}
+@keyframes design-near {
+    from {
+        transform: scale(1.001);
+    }
+    to {
+        transform: scale(1.07);
+    }
+}
+
+/* Where a poster is: in a case or in a frame */
+#cinema-design .place {
+    position: relative;
+    overflow: hidden;
+    background: #0b0b0c;
+}
+#cinema-design .place > img,
+#cinema-design .place > video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+#cinema-design .blank {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(3 * var(--v));
+    padding: 8%;
+    text-align: center;
+    font-size: calc(2.6 * var(--v));
+    background: radial-gradient(90% 45% at 50% 0, #4a4036, transparent), #16130f;
+}
+
+/* ---- A lit poster case ---- */
+#cinema-design.design-lightbox {
+    --w: 84;
+}
+.design-lightbox .room {
+    background: rgb(var(--dark));
+}
+.design-lightbox .air {
+    position: absolute;
+    left: -18%;
+    top: -6%;
+    width: 136%;
+    height: 112%;
+    opacity: 0.95;
+}
+.design-lightbox .edge {
+    background: radial-gradient(
+        62% 56% at 50% 47%,
+        transparent 55%,
+        rgb(var(--dark) / 0.72) 82%,
+        rgb(var(--dark)) 112%
+    );
+}
+.design-lightbox .case {
+    position: absolute;
+    left: 50%;
+    top: 47.5%;
+    width: calc(var(--w) * var(--v));
+    height: calc(var(--w) * 1.5 * var(--v));
+    margin: calc(var(--w) * -0.75 * var(--v)) 0 0 calc(var(--w) * -0.5 * var(--v));
+    padding: calc(1.1 * var(--v));
+    border-radius: calc(0.5 * var(--v));
+    background: linear-gradient(135deg, #2c2b2d, #0b0b0c 40%, #1d1c1e);
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.09),
+        0 0 calc(9 * var(--v)) rgba(255, 238, 208, 0.16),
+        0 calc(4 * var(--v)) calc(9 * var(--v)) rgba(0, 0, 0, 0.6);
+}
+.design-lightbox .place {
+    width: 100%;
+    height: 100%;
+    box-shadow:
+        0 0 0 calc(0.28 * var(--v)) rgba(255, 252, 244, 0.92),
+        0 0 calc(1.6 * var(--v)) rgba(255, 250, 235, 0.6);
+}
+.design-lightbox .glass {
+    position: absolute;
+    top: calc(1.1 * var(--v));
+    right: calc(1.1 * var(--v));
+    bottom: calc(1.1 * var(--v));
+    left: calc(1.1 * var(--v));
+    background:
+        linear-gradient(
+            112deg,
+            rgba(255, 255, 255, 0.12),
+            rgba(255, 255, 255, 0.03) 26%,
+            transparent 38%
+        ),
+        radial-gradient(80% 70% at 50% 45%, rgba(255, 250, 240, 0.09), transparent);
+}
+.design-lightbox .sign {
+    position: absolute;
+    left: calc(5 * var(--v));
+    right: calc(5 * var(--v));
+    top: calc((100vh - (var(--w) * 1.5 + 5) * var(--v)) / 4 - 0.5em);
+    text-align: center;
+    font:
+        400 calc(var(--fit) * var(--v)) / 1 'League Gothic',
+        Impact,
+        sans-serif;
+    letter-spacing: 0.2em;
+    text-indent: 0.2em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #fffaf0;
+    text-shadow:
+        0 0 calc(0.5 * var(--v)) rgba(255, 244, 222, 0.6),
+        0 0 calc(3 * var(--v)) rgba(255, 226, 180, 0.5);
+}
+.design-lightbox .plate {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(5.4 * var(--v));
+}
+
+/* ---- Framed, under a lamp ---- */
+#cinema-design.design-museum {
+    --w: 74;
+    --top: 19;
+}
+.design-museum .room {
+    background:
+        linear-gradient(
+            to bottom,
+            rgba(0, 0, 0, 0.3),
+            transparent 25%,
+            transparent 70%,
+            rgba(0, 0, 0, 0.3)
+        ),
+        rgb(var(--wall));
+}
+.design-museum .beam {
+    position: absolute;
+    left: 50%;
+    top: -6%;
+    width: calc(150 * var(--v));
+    height: calc(170 * var(--v));
+    margin-left: calc(-75 * var(--v));
+    background: radial-gradient(
+        50% 50% at 50% 46%,
+        rgba(255, 232, 200, 0.4) 0,
+        rgba(255, 232, 200, 0.26) 45%,
+        rgba(255, 232, 200, 0.08) 75%,
+        transparent 100%
+    );
+}
+.design-museum .lamp {
+    position: absolute;
+    left: 50%;
+    top: calc((var(--top) - 6) * var(--v));
+    width: calc(26 * var(--v));
+    height: calc(1.5 * var(--v));
+    margin-left: calc(-13 * var(--v));
+    border-radius: 99px;
+    background: linear-gradient(#8a7650, #3b2f1c);
+    box-shadow: 0 calc(0.6 * var(--v)) calc(4 * var(--v)) calc(0.8 * var(--v))
+        rgba(255, 228, 184, 0.65);
+}
+.design-museum .lamp::after {
+    content: '';
+    position: absolute;
+    left: 49%;
+    top: 100%;
+    width: 2%;
+    height: calc(4.6 * var(--v));
+    background: linear-gradient(#5c4c2f, #2c2315);
+}
+.design-museum .case {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--top) * var(--v));
+    width: calc(var(--w) * var(--v));
+    margin-left: calc(var(--w) * -0.5 * var(--v));
+    padding: calc(1.7 * var(--v));
+    background: linear-gradient(135deg, #2a2522, #110f0e 45%, #1f1b19);
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 calc(5 * var(--v)) calc(8 * var(--v)) rgba(0, 0, 0, 0.55),
+        0 calc(1 * var(--v)) calc(2 * var(--v)) rgba(0, 0, 0, 0.5);
+}
+.design-museum .mat {
+    padding: calc(5.4 * var(--v)) calc(5.4 * var(--v)) calc(6.4 * var(--v));
+    background: #f1ece2;
+    box-shadow: inset 0 calc(0.4 * var(--v)) calc(1.2 * var(--v)) rgba(0, 0, 0, 0.45);
+}
+.design-museum .place {
+    height: 0;
+    padding-bottom: 150%;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.design-museum .place > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+.design-museum .glass {
+    position: absolute;
+    top: calc(1.7 * var(--v));
+    right: calc(1.7 * var(--v));
+    bottom: calc(1.7 * var(--v));
+    left: calc(1.7 * var(--v));
+    background: linear-gradient(
+        115deg,
+        rgba(255, 255, 255, 0.15),
+        rgba(255, 255, 255, 0.03) 24%,
+        transparent 34%
+    );
+}
+.design-museum .brass {
+    position: absolute;
+    left: 50%;
+    top: calc((var(--top) + var(--w) * 1.5 + 11.5) * var(--v));
+    max-width: 84%;
+    transform: translateX(-50%);
+    padding: calc(1.9 * var(--v)) calc(4.4 * var(--v));
+    text-align: center;
+    white-space: nowrap;
+    color: #2c210f;
+    background: linear-gradient(100deg, #b0935a, #e9d6a4 32%, #c7a966 58%, #dfc88f 78%, #a78848);
+    border-radius: calc(0.35 * var(--v));
+    box-shadow:
+        0 calc(0.5 * var(--v)) calc(1.2 * var(--v)) rgba(0, 0, 0, 0.5),
+        inset 0 0 0 1px rgba(255, 246, 214, 0.55);
+}
+.design-museum .title {
+    font:
+        400 calc(var(--fit) * var(--v)) / 1.1 'League Gothic',
+        Impact,
+        sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.design-museum .small {
+    margin-top: calc(0.6 * var(--v));
+    font-size: calc(1.7 * var(--v));
+    font-weight: 600;
+}
+.design-museum .floor {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3.6%;
+    background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.35));
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* ---- The poster melts into the screen ---- */
+.design-premiere .glow {
+    background: radial-gradient(120% 60% at 50% 60%, rgb(var(--mid) / 0.9), transparent);
+}
+.design-premiere .melt,
+.design-premiere .moving {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+}
+.design-premiere .moving {
+    height: 150vw;
+    object-fit: cover;
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 38%);
+    mask-image: linear-gradient(to top, transparent, #000 38%);
+}
+.design-premiere .words {
+    position: absolute;
+    left: calc(7 * var(--v));
+    right: calc(7 * var(--v));
+    bottom: calc(6.5 * var(--v));
+    text-align: center;
+}
+.design-premiere .tag {
+    margin: calc(1.8 * var(--v)) auto calc(1.6 * var(--v));
+    font:
+        400 calc(var(--fit) * var(--v)) / 1.02 'League Gothic',
+        Impact,
+        sans-serif;
+    letter-spacing: 0.005em;
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+.design-premiere .plate {
+    margin-top: calc(4 * var(--v));
+}
+
+/* ---- A picture of the film ---- */
+.design-scene .shade {
+    background:
+        linear-gradient(
+            to top,
+            rgb(var(--dark)) 0,
+            rgb(var(--dark) / 0.95) 17%,
+            rgb(var(--dark) / 0.62) 32%,
+            rgb(var(--dark) / 0.18) 48%,
+            transparent 60%
+        ),
+        linear-gradient(to bottom, rgb(var(--dark) / 0.75), transparent 24%);
+}
+.design-scene .top {
+    position: absolute;
+    left: calc(7 * var(--v));
+    right: calc(7 * var(--v));
+    top: calc(6 * var(--v));
+    text-align: center;
+}
+.design-scene .hour {
+    margin-top: calc(0.8 * var(--v));
+    font:
+        400 calc(8 * var(--v)) / 1 'League Gothic',
+        Impact,
+        sans-serif;
+}
+.design-scene .words {
+    position: absolute;
+    left: calc(7 * var(--v));
+    right: calc(7 * var(--v));
+    bottom: calc(7 * var(--v));
+    text-align: center;
+}
+#cinema-design.design-scene .logo {
+    margin: 0 auto calc(5 * var(--v));
+    max-width: calc(76 * var(--v));
+    max-height: calc(34 * var(--v));
+}
+.design-scene .name {
+    margin-bottom: calc(4 * var(--v));
+}
+.design-scene .cast {
+    margin-bottom: calc(2.2 * var(--v));
+    font:
+        400 calc(3.4 * var(--v)) / 1.3 'League Gothic',
+        Impact,
+        sans-serif;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: rgb(var(--light));
+}
+.design-scene .cast span {
+    display: inline-block;
+    margin: 0 calc(1.3 * var(--v));
+}
+#cinema-design.design-scene .strong {
+    margin-top: calc(1 * var(--v));
+    font-weight: 650;
+    color: #fff;
+}
+
+@media (orientation: portrait) {
+    #cinema-design .meta {
+        font-size: calc(2.6 * var(--v));
+    }
+    #cinema-design .kind {
+        font-size: calc(2.1 * var(--v));
+    }
+}
+@media (orientation: landscape) {
+    #cinema-design.design-lightbox {
+        --w: 54;
+    }
+    .design-lightbox .case {
+        top: 50%;
+        left: 34%;
+    }
+    .design-lightbox .edge {
+        background: radial-gradient(
+            52% 72% at 34% 50%,
+            transparent 45%,
+            rgb(var(--dark) / 0.7) 85%,
+            rgb(var(--dark)) 118%
+        );
+    }
+    .design-lightbox .air {
+        left: -30%;
+        width: 128%;
+    }
+    .design-lightbox .sign {
+        left: calc(34% + 40 * var(--v));
+        right: calc(4 * var(--v));
+        top: auto;
+        bottom: 53%;
+        text-align: left;
+        text-indent: 0;
+        letter-spacing: 0.06em;
+    }
+    .design-lightbox .plate {
+        left: calc(34% + 40 * var(--v));
+        right: auto;
+        bottom: auto;
+        top: 51%;
+    }
+    #cinema-design .fact:first-child {
+        padding-left: 0;
+    }
+
+    #cinema-design.design-museum {
+        --w: 47;
+        --top: 13;
+    }
+    .design-museum .mat {
+        padding: calc(3 * var(--v));
+    }
+    .design-museum .brass {
+        left: calc(50% + 34 * var(--v));
+        top: calc(58 * var(--v));
+        max-width: calc(50% - 38 * var(--v));
+        transform: none;
+    }
+
+    .design-premiere .melt,
+    .design-premiere .moving {
+        left: auto;
+        right: 0;
+        width: auto;
+        height: 100%;
+    }
+    .design-premiere .moving {
+        width: 66.7vh;
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 34%);
+        mask-image: linear-gradient(to right, transparent, #000 34%);
+    }
+    .design-premiere .words {
+        right: auto;
+        bottom: auto;
+        top: 50%;
+        width: calc(98 * var(--v));
+        transform: translateY(-50%);
+        text-align: left;
+    }
+    .design-premiere .tag {
+        margin: calc(3 * var(--v)) 0;
+        line-height: 0.96;
+    }
+    #cinema-design.design-premiere .plate {
+        justify-content: flex-start;
+        margin-top: calc(7 * var(--v));
+    }
+
+    .design-scene .words {
+        right: auto;
+        width: calc(92 * var(--v));
+        text-align: left;
+    }
+    #cinema-design.design-scene .logo {
+        margin-left: 0;
+        max-width: calc(66 * var(--v));
+        max-height: calc(28 * var(--v));
+        object-position: 0 100%;
+    }
+    .design-scene .cast span:first-child {
+        margin-left: 0;
+    }
+    .design-scene .top {
+        text-align: right;
+    }
+}
+
+/* Over a design: a trailer lies on the poster, a code in its quietest corner or beside it. The
+   measures of the poster come from designs.js. */
+body[data-design] .cinema-trailer-overlay {
+    left: calc(var(--design-left) + var(--cinema-card-width) / 2);
+    width: calc(var(--cinema-card-width) * 0.94);
+    bottom: calc(var(--design-bottom) + var(--cinema-card-width) * 0.03);
+}
+body[data-design='scene'] .cinema-qr-code.position-smart.position-smart {
+    top: calc(5 * 1vmin);
+    right: calc(5 * 1vmin);
+    bottom: auto;
+    left: auto;
+}
+@media (orientation: portrait) {
+    body[data-design='premiere'] .cinema-trailer-overlay,
+    body[data-design='scene'] .cinema-trailer-overlay {
+        top: 24vh;
+        bottom: auto;
+    }
+}
+@media (orientation: landscape) {
+    body[data-design='lightbox'] .cinema-qr-code.position-smart.position-smart {
+        top: auto;
+        right: auto;
+        bottom: var(--design-bottom);
+        left: calc(34% + 40vmin);
+    }
+    body[data-design='museum'] .cinema-qr-code.position-smart.position-smart {
+        right: auto;
+        bottom: auto;
+        top: 73vmin; /* Under the plate */
+        left: calc(50% + 34vmin);
+    }
+    body[data-design='premiere'] .cinema-qr-code.position-smart.position-smart {
+        top: auto;
+        right: 71vmin; /* Beside the poster: the words can come far down */
+        bottom: 7vmin;
+        left: auto;
+    }
+    body[data-design='scene'] .cinema-qr-code.position-smart.position-smart {
+        top: 12vmin;
+        right: 7vmin;
+    }
+    body[data-design='scene'] .cinema-trailer-overlay {
+        left: auto;
+        right: 7vmin;
+        bottom: 7vmin;
+        width: 76vmin;
+        transform: none;
+    }
+}

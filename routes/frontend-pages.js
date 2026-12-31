@@ -551,6 +551,10 @@ module.exports = function createFrontendPagesRouter({
                     /cinema-display\.js\?v=\{\{ASSET_VERSION\}\}/g,
                     `cinema-display.js?v=${versions['cinema/cinema-display.js'] || ASSET_VERSION}`
                 )
+                .replace(
+                    /changes\.(css|js)\?v=\{\{ASSET_VERSION\}\}/g,
+                    (_, kind) => `changes.${kind}?v=${versions[`changes.${kind}`] || ASSET_VERSION}`
+                )
                 .replace(/\{\{ASSET_VERSION\}\}/g, ASSET_VERSION);
 
             // Inject debug viewer if enabled
@@ -602,6 +606,10 @@ module.exports = function createFrontendPagesRouter({
                 .replace(
                     /\/wallart\/poster-change\.js(\?v=[^"'\s>]+)?/g,
                     `/wallart/poster-change.js?v=${versions['wallart/poster-change.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/pictures\.js(\?v=[^"'\s>]+)?/g,
+                    `/pictures.js?v=${versions['pictures.js'] || ASSET_VERSION}`
                 )
                 .replace(
                     /\/wallart\/cards\.js(\?v=[^"'\s>]+)?/g,

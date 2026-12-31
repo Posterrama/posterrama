@@ -95,22 +95,34 @@ const FONTS = [
     ['bold', 'Bold (Lilita One)'],
 ];
 export const TRANSITIONS = [
-    ['fade', 'Fade'],
-    ['slideUp', 'Slide up'],
-    ['cinematic', 'Cinematic reveal'],
-    ['lightFlare', 'Light flare'],
-    ['shatter', 'Shatter'],
-    ['unfold', 'Unfold'],
-    ['swing', 'Swing'],
-    ['ripple', 'Ripple'],
-    ['curtainReveal', 'Curtain'],
-    ['filmGate', 'Film gate'],
-    ['projectorFlicker', 'Projector flicker'],
-    ['parallaxFloat', 'Float'],
-    ['dollyIn', 'Dolly in'],
-    ['splitFlap', 'Split flap'],
-    ['lensIris', 'Lens iris'],
+    ['dissolve', 'Through the dark'],
+    ['lamp', 'The lamp goes out'],
+    ['roll', 'One long roll'],
+    ['sweep', 'Band of light'],
+    ['slats', 'Turning slats'],
+    ['flap', 'Departure board'],
+    ['depth', 'Out of the depth'],
 ];
+
+/** The names of these until 5.2, that a screen of its own can still have */
+const CHANGES_BEFORE = {
+    fade: 'dissolve',
+    cinematic: 'dissolve',
+    lensIris: 'dissolve',
+    projectorFlicker: 'lamp',
+    slideUp: 'roll',
+    filmGate: 'roll',
+    lightFlare: 'sweep',
+    curtainReveal: 'sweep',
+    shatter: 'slats',
+    unfold: 'flap',
+    splitFlap: 'flap',
+    swing: 'depth',
+    ripple: 'depth',
+    parallaxFloat: 'depth',
+    dollyIn: 'depth',
+};
+const change = stored => CHANGES_BEFORE[stored] || stored;
 
 /** Texts that always can be chosen above and below the poster */
 export const TEXTS = [
@@ -199,6 +211,10 @@ const percent = v => `${v}%`;
 const namesOf = players => players.map(one => one.name || one.id).join(', ');
 const minutes = v => (v === 1 ? '1 minute' : `${v} minutes`);
 
+/** Cinema without a complete design: everything around the poster is chosen separately */
+const isClassic = v => (v('cinema.design') || 'classic') === 'classic';
+/** A premiere and a scene fade as a whole: there is no poster that changes */
+const changes = v => !['premiere', 'scene'].includes(v('cinema.design'));
 const isWall = v => !v('wallartMode.musicMode.enabled');
 const isMusic = v => !!v('wallartMode.musicMode.enabled');
 const layout = name => v => v('wallartMode.layoutVariant') === name;
@@ -883,9 +899,30 @@ export const TOPICS = {
     cinema: [
         GAMES_ON,
         {
+            id: 'design',
+            title: 'Design',
+            help: 'A complete picture, or everything chosen by yourself',
+            fields: [
+                {
+                    key: 'cinema.design',
+                    label: 'Design',
+                    type: 'select',
+                    options: [
+                        ['lightbox', 'Lit poster case'],
+                        ['premiere', 'Premiere'],
+                        ['scene', 'Scene from the film'],
+                        ['museum', 'Framed, under a lamp'],
+                        ['classic', 'My own arrangement'],
+                    ],
+                    def: 'classic',
+                },
+            ],
+        },
+        {
             id: 'poster',
             title: 'Poster',
             help: 'Frame, style and finish',
+            when: isClassic,
             fields: [
                 {
                     key: 'cinema.globalEffects.hideAllUI',
@@ -997,6 +1034,7 @@ export const TOPICS = {
             id: 'background',
             title: 'Background',
             help: 'What is behind the poster, and the glow around it',
+            when: isClassic,
             fields: [
                 {
                     key: 'cinema.background.mode',
@@ -1114,6 +1152,7 @@ export const TOPICS = {
             id: 'letters',
             title: 'Letters',
             help: 'For both texts at once; each can still differ',
+            when: isClassic,
             fields: [
                 {
                     key: 'cinema.globalEffects.fontFamily',
@@ -1281,6 +1320,7 @@ export const TOPICS = {
                         },
                     ],
                     def: 'none',
+                    when: isClassic,
                 },
                 {
                     key: 'cinema.header.typography.entranceAnimation',
@@ -1331,7 +1371,8 @@ export const TOPICS = {
                         },
                     ],
                     def: 'none',
-                    when: v => v('cinema.header.typography.textEffect') !== 'marquee',
+                    when: v =>
+                        isClassic(v) && v('cinema.header.typography.textEffect') !== 'marquee',
                 },
                 {
                     key: 'cinema.header.typography.decoration',
@@ -1343,7 +1384,7 @@ export const TOPICS = {
                         ['underline', 'Underline'],
                     ],
                     def: 'none',
-                    when: v => decorates(v),
+                    when: v => isClassic(v) && decorates(v),
                 },
             ].map((field, i) =>
                 i ? { ...field, when: and(v => v('cinema.header.enabled'), field.when) } : field
@@ -1353,6 +1394,7 @@ export const TOPICS = {
             id: 'bottom',
             title: 'Below the poster',
             help: 'Film details, the tagline or a text of your own',
+            when: isClassic,
             fields: [
                 {
                     key: 'cinema.footer.enabled',
@@ -1398,7 +1440,10 @@ export const TOPICS = {
         {
             id: 'details',
             title: 'Film details',
-            when: v => v('cinema.footer.enabled') && v('cinema.footer.type') === 'metadata',
+            when: v =>
+                isClassic(v) &&
+                v('cinema.footer.enabled') &&
+                v('cinema.footer.type') === 'metadata',
             fields: [
                 ...[
                     ['showYear', 'Year', true],
@@ -1449,12 +1494,14 @@ export const TOPICS = {
                     label: 'Badge with the rating',
                     type: 'switch',
                     def: false,
+                    when: isClassic,
                 },
                 {
                     key: 'cinema.promotional.showAwardsBadge',
                     label: 'Awards',
                     type: 'switch',
                     def: false,
+                    when: isClassic,
                 },
                 {
                     key: 'cinema.promotional.trailer.enabled',
@@ -1582,7 +1629,7 @@ export const TOPICS = {
                         ['topLeft', 'Top left'],
                     ],
                     def: 'smart',
-                    when: v => v('cinema.promotional.qrCode.enabled'),
+                    when: v => isClassic(v) && v('cinema.promotional.qrCode.enabled'),
                 },
                 {
                     key: 'cinema.promotional.qrCode.size',
@@ -1623,23 +1670,31 @@ export const TOPICS = {
                         ['single', 'Always the same'],
                     ],
                     def: 'random',
+                    when: changes,
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.singleTransition',
                     label: 'Effect',
                     type: 'select',
                     options: TRANSITIONS,
-                    def: 'fade',
-                    when: v => v('cinema.poster.cinematicTransitions.selectionMode') === 'single',
+                    def: 'dissolve',
+                    read: change,
+                    when: v =>
+                        changes(v) &&
+                        v('cinema.poster.cinematicTransitions.selectionMode') === 'single',
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.enabledTransitions',
                     label: 'Effects to choose from',
                     type: 'multi',
                     options: TRANSITIONS,
-                    def: ['fade', 'cinematic', 'dollyIn'],
-                    atLeast: 'fade',
-                    when: v => v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
+                    def: ['dissolve', 'lamp', 'sweep', 'depth'],
+                    atLeast: 'dissolve',
+                    read: stored =>
+                        Array.isArray(stored) ? [...new Set(stored.map(change))] : stored,
+                    when: v =>
+                        changes(v) &&
+                        v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
                 },
                 {
                     key: 'cinema.poster.transitionDuration',
@@ -1648,7 +1703,8 @@ export const TOPICS = {
                     min: 0.5,
                     max: 5,
                     step: 0.5,
-                    def: 1.5,
+                    def: 2,
+                    when: changes,
                     show: v => `${v} seconds`,
                 },
             ],
@@ -1932,6 +1988,7 @@ const cinema = (poster, background, light, letters) => {
     const [colorFilter, contrast, brightness] = light;
     const [fontFamily, textColor, textEffect, tonSurTonIntensity] = letters;
     const set = {
+        'cinema.design': 'classic',
         'cinema.poster.style': style,
         'cinema.poster.overlay': overlay,
         'cinema.poster.frameColorMode': frameColorMode,
@@ -1950,6 +2007,14 @@ const cinema = (poster, background, light, letters) => {
     if (tonSurTonIntensity) set['cinema.globalEffects.tonSurTonIntensity'] = tonSurTonIntensity;
     return set;
 };
+
+/** A complete design, in its own colours */
+const design = name => ({
+    'cinema.design': name,
+    'cinema.globalEffects.colorFilter': 'none',
+    'cinema.globalEffects.contrast': 100,
+    'cinema.globalEffects.brightness': 100,
+});
 
 export const LOOKS = {
     screensaver: [
@@ -1988,6 +2053,10 @@ export const LOOKS = {
         { label: 'Disco', set: music('covers-only', 'flip', 'ludicrous') },
     ],
     cinema: [
+        { label: 'Lit poster case', set: design('lightbox') },
+        { label: 'Premiere', set: design('premiere') },
+        { label: 'Scene', set: design('scene') },
+        { label: 'Museum', set: design('museum') },
         {
             label: 'Original',
             set: cinema(

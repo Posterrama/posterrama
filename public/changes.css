@@ -1,0 +1,96 @@
+/* How one poster makes way for the next (changes.js) */
+.change,
+.change .change-strip,
+.change .change-clip,
+.change .change-room,
+.change .change-face,
+.change .change-veil,
+.change .change-bloom,
+.change .change-edge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+.change {
+    z-index: 5;
+    overflow: hidden;
+    border-radius: inherit;
+    background: #050506;
+    perspective: 120vmin;
+    pointer-events: none;
+}
+.change .change-poster {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: var(--change-fit, cover);
+    backface-visibility: hidden;
+}
+.change .change-veil {
+    z-index: 3;
+    background: #050506;
+    opacity: 0;
+}
+.change .change-bloom {
+    z-index: 4;
+    background: radial-gradient(70% 60% at 50% 45%, #fff6e4, rgba(255, 246, 228, 0));
+    opacity: 0;
+}
+.change .change-gap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 6%;
+    background: linear-gradient(#cdbd9c, #fffaf0 30%, #fffaf0 70%, #cdbd9c);
+}
+.change .change-clip {
+    z-index: 2;
+    overflow: hidden;
+}
+.change .change-edge {
+    z-index: 3;
+    opacity: 0;
+    background: linear-gradient(
+        to left,
+        rgba(255, 248, 232, 0.95) 0,
+        rgba(255, 244, 222, 0.5) 1.2%,
+        rgba(255, 240, 212, 0.22) 7%,
+        transparent 24%
+    );
+}
+.change .change-room {
+    z-index: 2;
+    transform-style: preserve-3d; /* No background: slats that turn would go through it */
+}
+.change .change-slat {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    transform-style: preserve-3d;
+}
+.change .change-face {
+    overflow: hidden;
+    backface-visibility: hidden;
+}
+.change .change-half {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    z-index: 2;
+    overflow: hidden;
+    backface-visibility: hidden;
+}
+.change .change-falls {
+    z-index: 4;
+    transform-origin: 50% 100%;
+}
+.change .change-lands {
+    z-index: 4;
+    transform-origin: 50% 0;
+}

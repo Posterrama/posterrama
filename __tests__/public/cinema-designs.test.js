@@ -1,0 +1,207 @@
+/**
+ * Cinema: the complete designs. What each shows of a film, what it does without a picture or a
+ * text, and that the own arrangement comes back as it was.
+ */
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
+const MINUTE = 60000;
+const person = i => ({ name: `Actor Number ${i}`, role: `Role ${i}`, thumbUrl: `/image?face${i}` });
+const FILM = {
+    key: 'plex-1',
+    title: 'Orbit Nine',
+    type: 'movie',
+    year: 2016,
+    releaseDate: '2016-12-31',
+    tagline: 'Eight came back',
+    contentRating: 'PG-13',
+    runtimeMs: 118 * MINUTE,
+    qualityLabel: '4K',
+    hasHDR: true,
+    posterUrl: '/image?server=Plex&path=/p1',
+    backgroundUrl: '/image?server=Plex&path=/b1',
+    clearLogoUrl: '/image?server=Plex&path=/l1',
+    studios: ['Paper Moon'],
+    directors: ['Mara Lindqvist'],
+    cast: [1, 2, 3, 4, 5].map(person),
+};
+
+let win;
+let gone; // Pictures that are not there
+let asked;
+const later = ms => jest.advanceTimersByTimeAsync(ms);
+
+async function open({ media = [FILM], cinema } = {}) {
+    const config = { cinemaMode: true, cinema: { rotationIntervalMinutes: 5, ...cinema } };
+    win = new JSDOM(
+        '<!DOCTYPE html><body data-mode="cinema"><div id="poster-wrapper"><div id="poster"></div></div><script src="/cinema/cinema-display.js?v=1"></script></body>',
+        { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://example.test/cinema' }
+    ).window;
+    ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'].forEach(name => {
+        win[name] = (...args) => global[name](...args);
+    });
+    win.Date = Date;
+    win.requestAnimationFrame = fn => global.setTimeout(fn, 16);
+    win.cancelAnimationFrame = id => global.clearTimeout(id);
+    win.matchMedia = () => ({ matches: false, addEventListener() {} });
+    win.console = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
+    win.HTMLCanvasElement.prototype.getContext = () => null;
+    win.Image = function () {
+        const img = win.document.createElement('img');
+        Object.defineProperty(img, 'src', {
+            get: () => img.getAttribute('src') || '',
+            set: value => {
+                img.setAttribute('src', value);
+                global.setTimeout(() => img.dispatchEvent(new win.Event('load')), 5);
+            },
+        });
+        for (const side of ['naturalWidth', 'naturalHeight'])
+            Object.defineProperty(img, side, { get: () => 1000 });
+        img.decode = async () => {};
+        return img;
+    };
+    asked = [];
+    win.fetch = jest.fn(async url => {
+        const address = decodeURIComponent(String(url));
+        if (address.includes('/get-media')) asked.push(address);
+        const body = address.includes('/get-media') ? media : config;
+        return {
+            ok: !gone.some(one => address.includes(one)),
+            status: 200,
+            url: address,
+            headers: { get: () => null },
+            json: async () => JSON.parse(JSON.stringify(body)),
+            text: async () => '',
+            blob: async () => ({}),
+        };
+    });
+    // What a browser does with <script src>
+    const append = win.document.head.appendChild.bind(win.document.head);
+    win.document.head.appendChild = node => {
+        append(node);
+        const file = /(cinema\/designs|pictures)\.js/.exec(node.src || '')?.[0];
+        if (file) win.eval(read(file));
+        if (node.onload) global.setTimeout(node.onload, 1);
+        return node;
+    };
+    win.appConfig = config;
+    win.eval(read('core.js'));
+    win.eval(read('changes.js'));
+    win.eval(read('cinema/cinema-display.js'));
+    win.document.dispatchEvent(new win.Event('DOMContentLoaded'));
+    await later(4000);
+}
+const stage = () => win.document.getElementById('cinema-design');
+const design = () => win.document.body.dataset.design;
+const said = selector =>
+    stage()?.querySelector(`.one.is-on ${selector}, .card.is-on ${selector}`)?.textContent;
+const facts = () =>
+    [...stage().querySelectorAll('.is-on .fact')].map(one =>
+        [...one.children].map(part => part.textContent)
+    );
+const change = async cinema => {
+    win.cinemaDisplay.updateConfig({ cinema });
+    await later(4000);
+};
+const film = async more => {
+    win.cinemaDisplay.update({ ...FILM, key: 'plex-2', ...more });
+    await later(7000);
+};
+
+beforeEach(() => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 12) });
+    gone = [];
+});
+afterEach(() => {
+    jest.useRealTimers();
+    win.close();
+});
+
+test('nothing of it is loaded with an arrangement of your own', async () => {
+    await open();
+    expect(win.PosterramaDesigns).toBeUndefined();
+    expect(stage()).toBeNull();
+    expect(win.document.querySelector('.cinema-header').textContent).toBe('Now Playing');
+});
+
+describe('each design', () => {
+    test('a lit case has the text above the poster and the facts below it', async () => {
+        await open({ cinema: { design: 'lightbox' } });
+        expect(design()).toBe('lightbox');
+        expect(said('.sign')).toBe('Now Playing');
+        expect(stage().querySelector('.place > img').src).toContain('p1');
+        expect(facts().slice(0, 2)).toEqual([
+            ['1h 58', 'Running time'],
+            ['PG-13', 'Certificate'],
+        ]);
+    });
+
+    test('a frame has a plate with who made it', async () => {
+        await open({ cinema: { design: 'museum' } });
+        expect(said('.title')).toBe('Orbit Nine');
+        expect(said('.small')).toContain('2016');
+        await film({ title: 'Orbit Ten (2018)', year: 2018 });
+        expect(said('.title')).toBe('Orbit Ten');
+    });
+
+    test('a premiere has the tagline, or else the title', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        expect(said('.tag')).toBe('Eight came back');
+        await film({ tagline: '', title: 'Paper Moons' });
+        expect(said('.tag')).toBe('Paper Moons');
+    });
+
+    test('a scene has the logo of the film and who is in it', async () => {
+        await open({ cinema: { design: 'scene' } });
+        expect(stage().querySelector('.is-on .still').src).toContain('b1');
+        expect(stage().querySelector('.is-on .logo').src).toContain('l1');
+        expect(stage().querySelectorAll('.is-on .cast span')).toHaveLength(4);
+        gone = ['l1'];
+        await film({ clearLogoUrl: null });
+        expect(said('.name')).toBe('Orbit Nine');
+    });
+});
+
+test('without a scene there is the poster, and without a poster its title', async () => {
+    await open({ cinema: { design: 'scene' } });
+    await film({ backgroundUrl: null });
+    expect(design()).toBe('premiere');
+    await film({ key: 'plex-3', backgroundUrl: null, posterUrl: null });
+    expect(design()).toBe('lightbox');
+    expect(stage().querySelector('.blank').textContent).toContain('Orbit Nine');
+});
+
+test('another design, other words and no words show at once', async () => {
+    await open({ cinema: { design: 'lightbox', header: { enabled: true, text: 'Now Playing' } } });
+    await change({ header: { enabled: true, text: 'Tonight' } });
+    expect(said('.sign')).toBe('Tonight');
+    await change({ design: 'scene' });
+    expect(design()).toBe('scene');
+    expect(said('.kind')).toBe('Tonight');
+    await change({ header: { enabled: false, text: 'Tonight' } });
+    expect(said('.kind')).toBe('');
+    expect(win.document.querySelectorAll('#cinema-design')).toHaveLength(1);
+});
+
+test('the own arrangement comes back as it was', async () => {
+    await open({ cinema: { design: 'museum' } });
+    expect(win.document.body.style.getPropertyValue('--cinema-card-width')).not.toBe('');
+    await change({ design: 'classic' });
+    expect(stage()).toBeNull();
+    expect(design()).toBeUndefined();
+    expect(win.document.body.className).not.toMatch(/design/);
+    expect(win.document.body.style.getPropertyValue('--cinema-card-width')).toBe('');
+    expect(win.document.getElementById('poster').style.backgroundImage).toContain('p1');
+});
+
+test('the next film takes the place of the one before, and nothing stays behind', async () => {
+    await open({ cinema: { design: 'lightbox' } });
+    for (const n of [2, 3, 4]) await film({ key: `plex-${n}`, posterUrl: `/image?path=/p${n}` });
+    const posters = [...stage().querySelectorAll('.place img')].map(img => img.src);
+    expect(posters).toHaveLength(1);
+    expect(posters[0]).toContain('p4');
+    expect(stage().querySelectorAll('.texts > *')).toHaveLength(1);
+    expect(stage().querySelectorAll('.rooms > *')).toHaveLength(1);
+});

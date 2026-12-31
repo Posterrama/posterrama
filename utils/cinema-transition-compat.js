@@ -1,9 +1,28 @@
+/** The changes of the poster in cinema (public/changes.js) */
+const TRANSITIONS = ['dissolve', 'lamp', 'roll', 'sweep', 'slats', 'flap', 'depth'];
+
+/** What the names of before became: those until 5.2, and those until 4.0 */
 const LEGACY_TRANSITION_MAP = {
-    zoomIn: 'dollyIn',
-    spotlight: 'lensIris',
-    rackFocus: 'cinematic',
-    lightSweep: 'lightFlare',
-    smokeFade: 'fade',
+    fade: 'dissolve',
+    cinematic: 'dissolve',
+    lensIris: 'dissolve',
+    projectorFlicker: 'lamp',
+    slideUp: 'roll',
+    filmGate: 'roll',
+    lightFlare: 'sweep',
+    curtainReveal: 'sweep',
+    shatter: 'slats',
+    unfold: 'flap',
+    splitFlap: 'flap',
+    swing: 'depth',
+    ripple: 'depth',
+    parallaxFloat: 'depth',
+    dollyIn: 'depth',
+    zoomIn: 'depth',
+    spotlight: 'dissolve',
+    rackFocus: 'dissolve',
+    lightSweep: 'sweep',
+    smokeFade: 'dissolve',
 };
 
 const mapTransition = t => (LEGACY_TRANSITION_MAP[t] ? LEGACY_TRANSITION_MAP[t] : t);
@@ -40,7 +59,7 @@ function normalizeCinematicTransitions(cfg) {
             if (!next.includes(mapped)) next.push(mapped);
         }
         if (next.length === 0) {
-            next.push('dollyIn');
+            next.push('dissolve');
             changed = true;
         }
         ct.enabledTransitions = next;
@@ -49,7 +68,7 @@ function normalizeCinematicTransitions(cfg) {
     // If we're in single mode, ensure singleTransition is non-empty
     if (ct.selectionMode === 'single') {
         if (typeof ct.singleTransition !== 'string' || ct.singleTransition.trim().length === 0) {
-            ct.singleTransition = 'dollyIn';
+            ct.singleTransition = 'dissolve';
             changed = true;
         }
     }
@@ -58,6 +77,7 @@ function normalizeCinematicTransitions(cfg) {
 }
 
 module.exports = {
+    TRANSITIONS,
     LEGACY_TRANSITION_MAP,
     normalizeCinematicTransitions,
 };

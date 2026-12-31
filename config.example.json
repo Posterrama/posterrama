@@ -61,6 +61,7 @@
     "cinemaMode": false,
     "cinemaOrientation": "auto",
     "cinema": {
+        "design": "lightbox",
         "orientation": "auto",
         "header": {
             "enabled": true,
@@ -175,11 +176,11 @@
             "style": "floating",
             "overlay": "none",
             "cinematicTransitions": {
-                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                 "selectionMode": "random",
-                "singleTransition": "fade"
+                "singleTransition": "dissolve"
             },
-            "transitionDuration": 1.5,
+            "transitionDuration": 2,
             "frameColor": "#333333",
             "frameColorMode": "custom",
             "frameWidth": 8

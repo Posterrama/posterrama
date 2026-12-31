@@ -86,9 +86,9 @@
             frameColorMode: 'custom', // custom, tonSurTonLight, tonSurTonDark
             frameWidth: 8, // pixels
             cinematicTransitions: {
-                enabledTransitions: ['fade', 'cinematic', 'dollyIn'],
+                enabledTransitions: ['dissolve', 'lamp', 'sweep', 'depth'],
                 selectionMode: 'random', // random, sequential, smart, single
-                singleTransition: 'fade',
+                singleTransition: 'dissolve',
             },
         },
         // === NEW: Background settings ===
@@ -141,6 +141,8 @@
             brightness: 100, // 50-150
             hideAllUI: false, // only the poster, without text and badges
         },
+        // A complete composition (designs.js), or 'classic': everything below is chosen separately
+        design: 'classic',
         // === More to see of a film than its poster, see scenes.js ===
         scenes: {
             teaser: 'never', // never, turns, always
@@ -377,8 +379,9 @@
 
     // "Poster only" leaves the space of the header and footer to the poster
     function posterOnly() {
-        return cinemaConfig.globalEffects?.hideAllUI === true;
+        return cinemaConfig.globalEffects?.hideAllUI === true && !isDesigned();
     }
+    const isDesigned = () => !!cinemaConfig.design && cinemaConfig.design !== 'classic';
     function headerShown() {
         return !!cinemaConfig.header?.enabled && !posterOnly();
     }
@@ -825,6 +828,7 @@
     // Some texts depend on the time, such as late at night or how long a film still takes to come,
     // and the same film can stay for hours
     setInterval(() => {
+        if (isDesigned() && currentMedia) return window.PosterramaDesigns?.say(designWords());
         if (headerEl && headerShown() && getContextAwareHeaderText() !== shownHeaderText)
             createHeader({ restartEntranceAnimation: true });
     }, 60000);
@@ -1277,9 +1281,9 @@
             makeRoomForQRCode(null);
             return;
         }
-        const isSmart = !['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].includes(
-            qrConfig.position
-        );
+        const isSmart =
+            isDesigned() ||
+            !['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].includes(qrConfig.position);
         const position = isSmart ? await quietCorner(currentMedia) : qrConfig.position;
         if (token !== qrToken) return;
         // On a wide screen the smart place is beside the poster, where nothing has to move for it
@@ -1653,8 +1657,11 @@
             trailerEl.className = 'cinema-trailer-overlay';
 
             // For floating and fullBleed styles, calculate 95% of actual visible poster width
+            // (a design has its own measures, see designs.css)
             const posterStyle = cinemaConfig.poster?.style || 'floating';
-            if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
+            const isMeasured =
+                !isDesigned() && (posterStyle === 'floating' || posterStyle === 'fullBleed');
+            if (isMeasured) {
                 trailerEl.style.setProperty('width', `${trailerWidth()}px`, 'important');
             }
 
@@ -1672,7 +1679,7 @@
             });
 
             // Re-apply width after DOM insertion to ensure it sticks
-            if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
+            if (isMeasured) {
                 trailerEl.style.cssText = `width: ${trailerWidth()}px !important;`;
             }
 
@@ -2503,138 +2510,18 @@
 
     const DRAW_TIME = 120;
 
-    /** Keeps a copy of what is on the screen on top of what comes, and lets it fade away */
-    function copyOf(poster) {
-        const look = getComputedStyle(poster);
-        const copy = document.createElement('div');
-        const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = poster;
-        copy.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-        for (const name of [
-            'backgroundImage',
-            'backgroundSize',
-            'backgroundPosition',
-            'backgroundRepeat',
-            'backgroundColor',
-            'border',
-            'borderRadius',
-            'boxShadow',
-            'filter',
-        ])
-            copy.style[name] = look[name];
-        return copy;
-    }
-
     /**
-     * The transitions that show the new poster in another shape than its own: a circle that opens
-     * (lensIris, and ripple with rings around it) or pieces that fly in (shatter). They are made of
-     * layers that only move and fade, which every TV does without a hitch.
+     * Plays the change to the next poster over the place of the present one (changes.js). What was
+     * there goes on being seen until the next one has come.
      */
-    function openShape(transition) {
-        document.querySelectorAll('.cinema-shape').forEach(old => old.remove());
-        const poster = document.getElementById('poster');
-        if (!['ripple', 'lensIris', 'shatter'].includes(transition) || !poster?.animate) return;
-        if (prefersReducedMotion()) return;
-        const duration = (Number(cinemaConfig.poster?.transitionDuration) || 1.5) * 1000;
-        const { offsetWidth: w, offsetHeight: h } = poster;
-        const holder = copyOf(poster);
-        const make = (parent, css, className = '') => {
-            const el = document.createElement('div');
-            el.className = className;
-            el.style.cssText = css;
-            return parent.appendChild(el);
-        };
-        // The filter once for the whole, and in it copies of the poster without it
-        const picture = holder.cloneNode();
-        Object.assign(picture.style, { filter: 'none', boxShadow: 'none', left: 0, top: 0 });
-        const { left, top, filter } = holder.style;
-        holder.style.cssText = `left:${left};top:${top};width:${w}px;height:${h}px;filter:${filter}`;
-        holder.className = 'cinema-shape';
-
-        if (transition === 'shatter') {
-            const columns = 3;
-            const rows = 5;
-            const [cw, ch] = [w / columns, h / rows];
-            for (let i = 0; i < columns * rows * 2; i++) {
-                const column = (i >> 1) % columns;
-                const row = Math.floor((i >> 1) / columns);
-                const [x, y] = [column * cw, row * ch];
-                const piece = make(
-                    holder,
-                    `left:${x}px;top:${y}px;width:${cw}px;height:${ch}px;will-change:transform,opacity`
-                );
-                // Half of the rectangle, a hair larger so that no line shows between the pieces
-                const isUpper = i % 2 === 0;
-                const half = isUpper ? '-1% -1%,102% -1%,-1% 102%' : '101% -2%,101% 101%,-2% 101%';
-                const cut = make(piece, `inset:0;clip-path:polygon(${half})`);
-                const part = cut.appendChild(picture.cloneNode());
-                part.style.left = `${-x}px`;
-                part.style.top = `${-y}px`;
-                // From outside to where it belongs; what is nearest to the middle comes first
-                const dx = x + cw * (isUpper ? 0.33 : 0.66) - w / 2;
-                const dy = y + ch * (isUpper ? 0.33 : 0.66) - h / 2;
-                const turn = () => Math.round((Math.random() - 0.5) * 220);
-                const away =
-                    `perspective(${2 * h}px) translate3d(${dx * 0.9}px,${dy * 0.55}px,${h * 0.35}px) ` +
-                    `rotateX(${turn()}deg) rotateY(${turn()}deg) rotate(${turn() / 3}deg)`;
-                piece.animate(
-                    [
-                        { transform: away, opacity: 0 },
-                        { opacity: 1, offset: 0.45 },
-                        { transform: `perspective(${2 * h}px)`, opacity: 1 },
-                    ],
-                    {
-                        duration: duration * 0.62,
-                        delay: (Math.hypot(dx, dy) / Math.hypot(w, h)) * duration * 0.36,
-                        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-                        fill: 'both',
-                    }
-                );
-            }
-        } else {
-            const size = Math.hypot(w, h) * 1.02;
-            const place = `left:${(w - size) / 2}px;top:${(h - size) / 2}px;width:${size}px;height:${size}px;will-change:transform`;
-            const lens = make(holder, place, 'cinema-shape-lens');
-            const inside = lens.appendChild(picture);
-            Object.assign(inside.style, {
-                left: `${(size - w) / 2}px`,
-                top: `${(size - h) / 2}px`,
-                willChange: 'transform',
-            });
-            // The circle grows and the picture in it shrinks as much, so that it stands still. In
-            // small steps, as between two of them the one is not exactly the opposite of the other.
-            const steps = [];
-            for (let scale = 0.02; scale < 1; scale *= 1.1) steps.push(scale);
-            steps.push(1);
-            const when = scale => 1 - Math.pow(1 - (scale - 0.02) / 0.98, 1 / 2);
-            const grow = of =>
-                steps.map(scale => ({ transform: `scale(${of(scale)})`, offset: when(scale) }));
-            const timing = { duration: duration * 0.9, fill: 'both' };
-            lens.animate(
-                grow(scale => scale),
-                timing
-            );
-            inside.animate(
-                grow(scale => 1 / scale),
-                timing
-            );
-            if (transition === 'ripple')
-                for (const delay of [0, 0.14, 0.28])
-                    make(holder, place, 'cinema-shape-ring').animate(
-                        [
-                            { transform: 'scale(0.02)', opacity: 0.9 },
-                            { transform: 'scale(1)', opacity: 0 },
-                        ],
-                        {
-                            duration: duration * 0.72,
-                            delay: delay * duration,
-                            easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)',
-                            fill: 'both',
-                        }
-                    );
-        }
-        poster.parentElement.appendChild(holder);
-        // Later than its movement, which can wait a moment (startWhenDrawn)
-        setTimeout(() => holder.remove(), duration + 600);
+    function changePoster(before, url, name, started) {
+        const place = document.getElementById('poster');
+        const changes = window.PosterramaChanges;
+        if (!place || !changes || !before) return started();
+        const make = src => Object.assign(new Image(), { src });
+        const { backgroundSize } = getComputedStyle(place);
+        place.style.setProperty('--change-fit', /cover/.test(backgroundSize) ? 'cover' : 'contain');
+        changes.play(place, make(before), make(url), { name, ms: changeTime(), started });
     }
 
     /**
@@ -2657,7 +2544,7 @@
     }
 
     function leaveBehind() {
-        document.querySelectorAll('.cinema-leaving, .cinema-shape').forEach(old => old.remove());
+        document.querySelectorAll('.cinema-leaving').forEach(old => old.remove());
         if (prefersReducedMotion()) return;
         const fade = (copy, parent, before) => {
             copy.removeAttribute('id');
@@ -2672,12 +2559,6 @@
             copy.style.backgroundImage = body.style.getPropertyValue('--cinema-soft-url');
             fade(copy, body, body.firstChild);
         }
-        const poster = document.getElementById('poster');
-        if (poster?.style.backgroundImage && poster.style.backgroundImage !== 'none') {
-            const copy = copyOf(poster);
-            copy.style.zIndex = 0;
-            fade(copy, poster.parentElement, poster);
-        }
         if (ambilightEl) {
             const copy = ambilightEl.cloneNode();
             const color = document.documentElement.style.getPropertyValue('--ambilight-color');
@@ -2685,6 +2566,38 @@
             fade(copy, body, ambilightEl);
             ambilightEl.animate?.([{ opacity: 0 }, {}], { duration: 900, easing: 'ease-out' });
         }
+    }
+
+    /**
+     * The words around the poster belong to it: those of the present one leave while it is still
+     * there, the next ones come when half of the change is done. Never two through each other.
+     * @returns {() => void} To call when the new header and footer are made
+     */
+    function changeWords() {
+        const pairs = [() => headerEl, () => footerEl].map(now => {
+            const old = now();
+            return { now, text: old?.textContent, copy: old?.cloneNode(true) };
+        });
+        return () => {
+            const ms = changeTime();
+            for (const { now, text, copy } of pairs) {
+                const fresh = now();
+                if (!fresh?.animate || !copy || fresh.textContent === text) continue;
+                copy.classList.add('cinema-words-before');
+                fresh.parentElement?.insertBefore(copy, fresh);
+                const gone = () => copy.remove();
+                copy.animate([{}, { opacity: 0 }], {
+                    duration: ms * 0.38,
+                    fill: 'forwards',
+                }).finished.then(gone, gone);
+                fresh.animate([{ opacity: 0 }, {}], {
+                    duration: ms * 0.4,
+                    delay: ms * 0.5,
+                    fill: 'backwards',
+                    easing: 'ease-out',
+                });
+            }
+        };
     }
 
     // ===== Extract Dominant Color from Image =====
@@ -2948,62 +2861,61 @@
 
     // ===== Transition Selection =====
     // All available transitions
+    const ALL_TRANSITIONS = ['dissolve', 'lamp', 'roll', 'sweep', 'slats', 'flap', 'depth'];
+    // The names of before 5.3, and of before 4.0. changes.js has the same list.
     const LEGACY_TRANSITION_MAP = {
-        zoomIn: 'dollyIn',
-        spotlight: 'lensIris',
-        rackFocus: 'cinematic',
-        lightSweep: 'lightFlare',
-        smokeFade: 'fade',
+        fade: 'dissolve',
+        cinematic: 'dissolve',
+        lensIris: 'dissolve',
+        projectorFlicker: 'lamp',
+        slideUp: 'roll',
+        filmGate: 'roll',
+        lightFlare: 'sweep',
+        curtainReveal: 'sweep',
+        shatter: 'slats',
+        unfold: 'flap',
+        splitFlap: 'flap',
+        swing: 'depth',
+        ripple: 'depth',
+        parallaxFloat: 'depth',
+        dollyIn: 'depth',
+        zoomIn: 'depth',
+        spotlight: 'dissolve',
+        rackFocus: 'dissolve',
+        lightSweep: 'sweep',
+        smokeFade: 'dissolve',
     };
-    const mapTransition = t => (LEGACY_TRANSITION_MAP[t] ? LEGACY_TRANSITION_MAP[t] : t);
+    const mapTransition = t => LEGACY_TRANSITION_MAP[t] || t;
+    const changeTime = () => (Number(cinemaConfig.poster?.transitionDuration) || 2) * 1000;
 
-    const ALL_TRANSITIONS = [
-        'fade',
-        'slideUp',
-        'cinematic',
-        'lightFlare',
-        'shatter',
-        'unfold',
-        'swing',
-        'ripple',
-        'curtainReveal',
-        'filmGate',
-        'projectorFlicker',
-        'parallaxFloat',
-        'dollyIn',
-        'splitFlap',
-        'lensIris',
-    ];
-
-    // Genre to transition mapping for smart mode
+    // What fits the kind of film, for smart mode
     const GENRE_TRANSITION_MAP = {
-        action: ['shatter', 'swing', 'dollyIn', 'filmGate'],
-        adventure: ['unfold', 'slideUp', 'dollyIn', 'parallaxFloat'],
-        thriller: ['lensIris', 'shatter', 'cinematic', 'projectorFlicker'],
-        horror: ['shatter', 'lensIris', 'ripple', 'projectorFlicker'],
-        comedy: ['swing', 'slideUp', 'fade', 'splitFlap'],
-        romance: ['fade', 'lightFlare', 'unfold', 'lensIris', 'dollyIn'],
-        drama: ['cinematic', 'fade', 'lensIris', 'dollyIn', 'unfold'],
-        documentary: ['fade', 'slideUp', 'cinematic', 'filmGate'],
-        animation: ['swing', 'ripple', 'dollyIn', 'splitFlap'],
-        fantasy: ['lightFlare', 'unfold', 'ripple', 'lensIris'],
-        'sci-fi': ['lightFlare', 'shatter', 'ripple', 'lensIris', 'filmGate'],
-        'science fiction': ['lightFlare', 'shatter', 'ripple', 'lensIris', 'filmGate'],
-        mystery: ['lensIris', 'cinematic', 'fade', 'filmGate'],
-        crime: ['lensIris', 'shatter', 'cinematic', 'filmGate'],
-        family: ['fade', 'slideUp', 'swing', 'curtainReveal'],
-        music: ['ripple', 'lightFlare', 'swing', 'projectorFlicker'],
-        war: ['shatter', 'cinematic', 'lensIris', 'filmGate'],
-        western: ['unfold', 'slideUp', 'cinematic', 'curtainReveal'],
-        history: ['unfold', 'fade', 'cinematic', 'filmGate'],
+        action: ['slats', 'depth', 'roll'],
+        adventure: ['depth', 'sweep', 'roll'],
+        thriller: ['lamp', 'dissolve', 'slats'],
+        horror: ['lamp', 'dissolve'],
+        comedy: ['flap', 'roll', 'slats'],
+        romance: ['dissolve', 'sweep'],
+        drama: ['dissolve', 'sweep', 'lamp'],
+        documentary: ['dissolve', 'roll'],
+        animation: ['flap', 'slats', 'depth'],
+        fantasy: ['sweep', 'depth'],
+        'sci-fi': ['depth', 'sweep', 'slats'],
+        'science fiction': ['depth', 'sweep', 'slats'],
+        mystery: ['lamp', 'dissolve'],
+        crime: ['lamp', 'slats', 'dissolve'],
+        family: ['roll', 'flap'],
+        music: ['slats', 'lamp'],
+        war: ['dissolve', 'slats'],
+        western: ['roll', 'sweep'],
+        history: ['sweep', 'dissolve'],
     };
 
-    // Once the poster is there its transition is over, so that the poster gets its own look back,
+    // Once the first poster has faded in that is over, so that the poster gets its own look back,
     // such as the pulse of the neon edge
     document.addEventListener('animationend', event => {
-        if (event.target?.id !== 'poster' || event.pseudoElement) return;
-        if (!String(event.animationName).startsWith('cinema')) return;
-        ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
+        if (event.target?.id === 'poster' && event.animationName === 'cinemaFade')
+            document.body.classList.remove('cinema-anim-fade');
     });
 
     /**
@@ -3011,7 +2923,13 @@
      * @param {Object} media - Current media object (for smart mode genre matching)
      * @returns {string} - The selected transition name
      */
+    let previewed = ''; // Somebody wants to see this one
     function selectTransition(media = null) {
+        if (previewed) {
+            const wanted = previewed;
+            previewed = '';
+            return wanted;
+        }
         const transitions = cinemaConfig.poster?.cinematicTransitions || {};
         const mode = transitions.selectionMode || 'random';
         const enabledTransitions = (transitions.enabledTransitions || ['fade']).map(t =>
@@ -3022,7 +2940,7 @@
         // Filter to only include valid transitions
         const validTransitions = enabledTransitions.filter(t => ALL_TRANSITIONS.includes(t));
         if (validTransitions.length === 0) {
-            return 'fade'; // Fallback
+            return 'dissolve'; // Fallback
         }
 
         switch (mode) {
@@ -3030,7 +2948,7 @@
                 // Use the specified single transition
                 return ALL_TRANSITIONS.includes(singleTransition)
                     ? singleTransition
-                    : validTransitions[0] || 'fade';
+                    : validTransitions[0] || 'dissolve';
 
             case 'sequential': {
                 // Cycle through enabled transitions in order
@@ -3274,6 +3192,9 @@
         if (config.titles !== undefined) {
             cinemaConfig.titles = config.titles;
         }
+        if (config.design !== undefined) {
+            cinemaConfig.design = config.design;
+        }
         CONFIG_SECTIONS.forEach(section => {
             if (isPlainObject(config[section])) {
                 cinemaConfig[section] = mergeDeep(cinemaConfig[section] || {}, config[section]);
@@ -3298,6 +3219,7 @@
         applyBackgroundSettings(null); // No media yet at init
         applyPosterSettings();
         applyGlobalEffects(); // Apply global color filters
+        markDesign();
 
         // Create cinema UI elements
         // Skip initial header creation if ton-sur-ton is enabled - it will be created
@@ -3493,9 +3415,12 @@
             if (window.__posterramaPoweredOff || document.visibilityState !== 'visible') return;
             const loaded = await window.PosterramaCore?.loadImage(posterForScreen(next.posterUrl));
             if (loaded && !isUpdateInProgress) prepareLook(next);
+            if (loaded && isDesigned())
+                window.PosterramaDesigns?.prepare(cinemaConfig.design, next);
         }, 3000);
     }
 
+    let shownPosterUrl = ''; // The picture of the poster on the screen, for the change to the next
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
     /** A picture of the owner between the titles; what is behind it stays as it was */
@@ -3546,6 +3471,8 @@
             posterEl.style.filter = '';
             posterEl.innerHTML = '';
         }
+        shownPosterUrl = '';
+        window.PosterramaDesigns?.clear();
         forgetPosterColors();
         applyBackgroundSettings(null);
         if (headerShown()) createHeader({ restartEntranceAnimation: true });
@@ -3572,6 +3499,7 @@
 
         // Keep the poster on screen until the next one has loaded
         const onScreen = document.getElementById('poster')?.style.backgroundImage;
+        const before = shownPosterUrl;
         let loadedPoster = false;
         const picture = new Image();
         if (onScreen && media?.posterUrl) {
@@ -3693,25 +3621,20 @@
         const posterEl = document.getElementById('poster');
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
-        let startTransition = null;
         showTitleCard(media?.posterUrl || motionUrl ? null : media);
         if (posterEl && media && media.posterUrl) {
             const url = posterForScreen(media.posterUrl);
 
-            // Select transition based on configured mode and apply it
-            const selectedTransition = selectTransition(media);
-            const animClass = `cinema-anim-${selectedTransition}`;
-            startTransition = () => {
-                document.body.classList.add(loadedPoster ? animClass : 'cinema-anim-fade');
-                if (loadedPoster) openShape(selectedTransition);
-            };
+            // Select the change that belongs to the settings
+            const selectedTransition = isDesigned() ? '' : selectTransition(media);
             document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
 
-            // Remove all animation classes first
-            ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
-            // Force reflow to restart animation
-            void posterEl.offsetWidth;
-            if (!loadedPoster) startTransition();
+            // The first poster fades in; the others change (changes.js)
+            document.body.classList.remove('cinema-anim-fade');
+            if (!loadedPoster) {
+                void posterEl.offsetWidth;
+                document.body.classList.add('cinema-anim-fade');
+            }
 
             debug(`Cinema Update #${updateId} TRANSITION`, {
                 title: media.title,
@@ -3738,7 +3661,12 @@
                 title: media.title,
             });
 
-            posterEl.style.backgroundImage = cssUrl(loadedPoster ? url : thumbUrl);
+            const put = () => {
+                posterEl.style.backgroundImage = cssUrl(loadedPoster ? url : thumbUrl);
+            };
+            if (loadedPoster && !isDesigned()) changePoster(before, url, selectedTransition, put);
+            else put();
+            shownPosterUrl = url;
             if (!motionUrl && !loadedPoster) {
                 posterEl.style.filter = 'blur(3px)';
                 posterEl.style.transition = 'filter 0.5s ease-out';
@@ -3796,6 +3724,11 @@
         // Must await to ensure effectiveBgColor is set before ton-sur-ton calculation
         await applyBackgroundSettings(media, { samplePosterUrl: posterSampleUrl });
 
+        if (isDesigned()) await showInDesign(media, cinemaMedia);
+
+        document.querySelectorAll('.cinema-words-before').forEach(old => old.remove());
+        const wordsAreNew = loadedPoster && !isDesigned() ? changeWords() : null;
+
         // Update header - always refresh when media changes for context-aware headers
         // Also needed if ton-sur-ton is enabled (needs effectiveBgColor from background)
         if (headerShown()) {
@@ -3804,18 +3737,16 @@
 
         // Update footer with current media info
         createFooter(cinemaMedia);
+        wordsAreNew?.();
 
         // Create/update promotional elements
         createQRCode(cinemaMedia);
-        createRatingBadge(cinemaMedia);
-        createAwardsBadge(cinemaMedia);
+        createRatingBadge(isDesigned() ? null : cinemaMedia);
+        createAwardsBadge(isDesigned() ? null : cinemaMedia);
         createTrailerOverlay(cinemaMedia);
 
         // Only now, with all of the work done: the browser draws the first frame after this
-        if (loadedPoster) {
-            startTransition?.();
-            startWhenDrawn();
-        }
+        if (loadedPoster) startWhenDrawn();
         updateScenes(cinemaMedia);
         prepareNext();
 
@@ -4021,6 +3952,7 @@
             orientation: cinemaConfig.orientation,
             rotation: cinemaConfig.rotationIntervalMinutes,
             turns: turnMinutes(),
+            design: cinemaConfig.design || 'classic',
             pinned: cinemaConfig.pinnedMediaKey || null,
             titles: cinemaConfig.titles,
             nowPlayingPolling: [
@@ -4105,6 +4037,11 @@
                 if (changed.turns) startNowPlayingRotation();
             } else if (changed.rotation && currentMedia) startRotation();
         }
+
+        if (changed.design) {
+            markDesign();
+            if (currentMedia) updateCinemaDisplay(currentMedia);
+        } else if (isDesigned() && changed.header) window.PosterramaDesigns?.say(designWords());
 
         if (changed.orientation) {
             applyCinemaOrientation(cinemaConfig.orientation);
@@ -4354,13 +4291,16 @@
     }
 
     const parts = {};
-    /** Something that most screens do without: only loaded when it is needed */
+    const partVersion = () => {
+        const own = document.querySelector('script[src*="cinema-display.js"]');
+        return /\?.*/.exec(own?.getAttribute('src') || '') || '';
+    };
+    /** Something that not every screen needs: only loaded when it is needed */
     function loadPart(name) {
         if (parts[name]) return parts[name];
         parts[name] = new Promise(resolve => {
-            const own = document.querySelector('script[src*="cinema-display.js"]');
             const script = document.createElement('script');
-            script.src = `/cinema/${name}.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
+            script.src = `/${name.includes('/') ? name.slice(1) : `cinema/${name}`}.js${partVersion()}`;
             script.onload = resolve;
             script.onerror = () => {
                 warn(`Failed to load ${name}`);
@@ -4369,6 +4309,55 @@
             document.head.appendChild(script);
         });
         return parts[name];
+    }
+    const loadStyle = file =>
+        new Promise(resolve => {
+            if (document.querySelector(`link[href^="/${file}"]`)) return resolve();
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = `/${file}${partVersion()}`;
+            link.onload = link.onerror = resolve;
+            document.head.appendChild(link);
+        });
+
+    // ===== A complete design instead of a poster with texts around it (designs.js) =====
+    async function loadDesigns() {
+        await Promise.all([loadPart('/pictures'), loadStyle('cinema/designs.css')]);
+        await loadPart('designs');
+        return window.PosterramaDesigns;
+    }
+    function markDesign() {
+        const { classList } = document.body;
+        [...classList].forEach(one => /^cinema-design/.test(one) && classList.remove(one));
+        if (isDesigned()) classList.add('cinema-designed', `cinema-design-${cinemaConfig.design}`);
+        else window.PosterramaDesigns?.clear();
+    }
+
+    /** At what time the film that is playing is over, such as "Ends 22:41" */
+    function endsAt(session = timelineSession) {
+        const left = Number(session?.duration) - Number(session?.viewOffset);
+        if (!nowPlayingActive || !(left > 0) || left > 12 * 3600000) return '';
+        const time = new Date(Date.now() + left);
+        return `Ends ${time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+    const designWords = () => ({
+        words: cinemaConfig.header?.enabled ? getContextAwareHeaderText() : '',
+        ends: endsAt(),
+    });
+
+    async function showInDesign(media, film) {
+        const designs = await loadDesigns();
+        if (!isDesigned() || media !== currentMedia) return;
+        document.body.classList.add('cinema-designed');
+        await designs.show(
+            cinemaConfig.design,
+            { ...film, motionUrl: media.motionPosterUrl || media.motionUrl || '' },
+            {
+                ...designWords(),
+                change: selectTransition(media),
+                ms: changeTime(),
+            }
+        );
     }
 
     // ===== The teaser poster, the cast and the day a film came out =====
@@ -5747,6 +5736,7 @@
      * @param {object} session - Plex/Jellyfin session with viewOffset, duration, and state
      */
     function updateTimelineBorderProgress(session) {
+        if (isDesigned() && currentMedia) window.PosterramaDesigns?.say(designWords());
         timelineSession = session;
         updateIntermission();
         if (!window.PosterramaTimelineBorder) return;
@@ -5974,15 +5964,8 @@
                 if (!transition) return;
                 if (!ALL_TRANSITIONS.includes(transition)) return;
 
-                const posterEl = document.getElementById('poster');
-                if (!posterEl) return;
-
-                const animClass = `cinema-anim-${transition}`;
-                ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
-                // Force reflow to restart animation (and any pseudo-element overlays tied to body class)
-                void posterEl.offsetWidth;
-                document.body.classList.add(animClass);
-                openShape(transition);
+                previewed = transition;
+                showNextPoster();
 
                 log('Previewed cinematic transition', { transition });
                 break;

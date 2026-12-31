@@ -466,7 +466,7 @@ describe('address of the poster', () => {
             bridge.handleDeviceCommand('dev-scene', 'settings_uiScaling_clock', '120'),
             bridge.handleDeviceCommand('dev-scene', 'settings_uiScaling_content', '90'),
             bridge.handleDeviceCommand('dev-scene', 'settings_transitionEffect', 'fade'),
-            ...['fade', 'slideUp', 'swing'].map(one =>
+            ...['dissolve', 'roll', 'slats'].map(one =>
                 bridge.handleDeviceCommand(
                     'dev-scene',
                     `settings_cinema_poster_cinematicTransitions_enabled_${one}`,
@@ -475,8 +475,8 @@ describe('address of the poster', () => {
             ),
         ]);
         const { enabledTransitions } = device.settingsOverride.cinema.poster.cinematicTransitions;
-        expect(enabledTransitions).toContain('cinematic');
-        for (const one of ['fade', 'slideUp', 'swing'])
+        expect(enabledTransitions).toContain('lamp');
+        for (const one of ['dissolve', 'roll', 'slats'])
             expect(enabledTransitions).not.toContain(one);
         expect(device.settingsOverride).toMatchObject({
             mode: 'cinema',

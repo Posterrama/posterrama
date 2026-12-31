@@ -12,141 +12,23 @@
 (function () {
     'use strict';
 
-    const isTall = () => window.innerHeight > window.innerWidth;
-    /** A hundredth of the short side of the screen: the unit of every size here and in cards.css */
-    const unit = () => Math.min(window.innerWidth, window.innerHeight) / 100;
-    const sized = (url, units) =>
-        window.PosterramaCore?.sizedImage
-            ? window.PosterramaCore.sizedImage(url, units * unit())
-            : url;
+    const {
+        isTall,
+        unit,
+        sized,
+        load,
+        el,
+        picture,
+        canvas,
+        penOf,
+        paletteOf,
+        pixels,
+        hueOf,
+        paint,
+        airOf,
+        isDarkLogo,
+    } = window.PosterramaPictures;
     const isResting = () => window.__posterramaPaused || window.__posterramaPoweredOff;
-
-    const loadPlain = url =>
-        new Promise(resolve => {
-            const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = () => resolve(false);
-            img.src = url;
-        });
-    /** The picture, or false. Without it the server sends a replacement, which core.js rejects. */
-    const load = async url =>
-        url ? (window.PosterramaCore?.loadImage || loadPlain)(url) : Promise.resolve(false);
-
-    const el = (className, content, tag = 'div') => {
-        const one = document.createElement(tag);
-        if (className) one.className = className;
-        if (Array.isArray(content)) one.append(...content.filter(Boolean));
-        else if (content) one.textContent = content;
-        return one;
-    };
-    const picture = (url, alt = '') => {
-        const img = document.createElement('img');
-        img.alt = alt;
-        img.decoding = 'async';
-        if (url) img.src = url;
-        return img;
-    };
-    const canvas = (width, height) => {
-        const one = document.createElement('canvas');
-        one.width = Math.max(1, Math.round(width));
-        one.height = Math.max(1, Math.round(height));
-        return one;
-    };
-    const penOf = one => {
-        try {
-            return one.getContext('2d', { willReadFrequently: true });
-        } catch (_) {
-            return null;
-        }
-    };
-
-    /* ------------------------------------ Colours of a picture ------------------------------- */
-
-    const toHsl = (r, g, b) => {
-        const max = Math.max(r, g, b) / 255;
-        const min = Math.min(r, g, b) / 255;
-        const light = (max + min) / 2;
-        const span = max - min;
-        if (!span) return [0, 0, light];
-        const [x, y, z] = [r / 255, g / 255, b / 255];
-        let hue = (x - y) / span + 4;
-        if (max === x) hue = ((y - z) / span + 6) % 6;
-        else if (max === y) hue = (z - x) / span + 2;
-        return [hue * 60, span / (1 - Math.abs(2 * light - 1)), light];
-    };
-    const toRgb = (hue, strength, light) =>
-        [0, 8, 4].map(n => {
-            const k = (n + hue / 30) % 12;
-            const reach = strength * Math.min(light, 1 - light);
-            return Math.round(255 * (light - reach * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
-        });
-
-    /** The colours of a card with this hue: null for a grey picture */
-    const paletteOf = hue => {
-        const isGrey = hue === null;
-        const tint = (strength, light) => toRgb(hue || 0, isGrey ? 0.05 : strength, light);
-        return {
-            dark: tint(0.42, 0.062),
-            mid: tint(0.46, 0.2),
-            wall: tint(0.2, 0.17),
-            light: tint(0.82, 0.78),
-            half: tint(0.5, 0.46),
-            high: tint(0.5, 0.95),
-        };
-    };
-
-    /** Pixels of a picture, made small. Null when the browser does not let us look. */
-    const pixels = (img, size) => {
-        const small = canvas(size, size);
-        const pen = penOf(small);
-        if (!pen || !img) return null;
-        try {
-            pen.drawImage(img, 0, 0, size, size);
-            return pen.getImageData(0, 0, size, size).data;
-        } catch (_) {
-            return null;
-        }
-    };
-
-    /** The colour that a picture is remembered by: of everything that is coloured, the most */
-    const hueOf = data => {
-        if (!data) return null;
-        const parts = new Array(24).fill(0);
-        for (let i = 0; i < data.length; i += 4) {
-            const [hue, strength, light] = toHsl(data[i], data[i + 1], data[i + 2]);
-            const weight = strength * (1 - Math.abs(2 * light - 1));
-            if (weight >= 0.06) parts[Math.floor(hue / 15) % 24] += weight * weight;
-        }
-        const sums = parts.map((own, i) => own + (parts[(i + 1) % 24] + parts[(i + 23) % 24]) / 2);
-        const most = Math.max(...sums);
-        return most < 6 ? null : sums.indexOf(most) * 15 + 7.5;
-    };
-
-    const paint = (card, palette) => {
-        for (const name of ['dark', 'mid', 'wall', 'light'])
-            card.style.setProperty(`--${name}`, palette[name].join(' '));
-    };
-
-    /** The soft light of a picture. Small, so that the browser smears it out by itself. */
-    const airOf = img => {
-        const data = pixels(img, 10);
-        const small = canvas(10, 10);
-        const large = canvas(64, 64);
-        large.className = 'air';
-        const [from, to] = [penOf(small), penOf(large)];
-        if (!data || !from || !to) return large;
-        const out = from.createImageData(10, 10);
-        for (let i = 0; i < data.length; i += 4) {
-            const [hue, strength, light] = toHsl(data[i], data[i + 1], data[i + 2]);
-            const rgb = toRgb(hue, Math.min(0.85, strength * 1.3), Math.min(0.46, light * 0.7));
-            out.data.set([...rgb, 255], i);
-        }
-        from.putImageData(out, 0, 0);
-        to.imageSmoothingEnabled = true;
-        to.imageSmoothingQuality = 'high';
-        to.drawImage(small, 1, 1, 8, 8, 0, 0, 64, 64);
-        return large;
-    };
 
     const breath = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -202,19 +84,6 @@
         pen.fillStyle = edge;
         pen.fillRect(0, 0, out.width, out.height);
         return out;
-    };
-
-    /** Whether the letters of a logo are too dark for a dark card */
-    const isDarkLogo = img => {
-        const data = pixels(img, 32);
-        if (!data) return false;
-        let [seen, bright] = [0, 0];
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 128) continue;
-            seen++;
-            if (Math.max(data[i], data[i + 1], data[i + 2]) > 95) bright++;
-        }
-        return seen > 0 && bright < seen * 0.12;
     };
 
     /* ------------------------------------------- Letters ------------------------------------- */

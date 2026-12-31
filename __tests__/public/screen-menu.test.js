@@ -143,7 +143,7 @@ test('several to choose from: each has a switch, one stays, and a new one shows 
         cinemaMode: true,
         cinema: {
             poster: {
-                cinematicTransitions: { selectionMode: 'random', enabledTransitions: ['fade'] },
+                cinematicTransitions: { selectionMode: 'random', enabledTransitions: ['dissolve'] },
             },
         },
     };

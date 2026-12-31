@@ -31,7 +31,7 @@ function choices(one) {
 }
 
 test('there are settings to check', () => {
-    expect(settings.length).toBeGreaterThan(70);
+    expect(settings.length).toBeGreaterThan(65);
     expect(settings.every(one => choices(one).length)).toBe(true);
 });
 

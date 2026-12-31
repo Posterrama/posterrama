@@ -16,49 +16,11 @@ const { CONFIG_FILE } = require('../config/paths');
 const { deviceStatus } = require('./deviceStatus');
 const { createMutex } = require('./asyncMutex');
 const { changeDevice } = require('./changeDevice');
+const { TRANSITIONS, LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
 
 const evenings = createMutex();
 
-let _cachedCinemaCinematicTransitionOptions = null;
 let _cachedCinemaCinematicSelectionModeOptions = null;
-
-function getCinemaCinematicTransitionOptions() {
-    if (Array.isArray(_cachedCinemaCinematicTransitionOptions)) {
-        return _cachedCinemaCinematicTransitionOptions;
-    }
-    try {
-        const schema = require('../config.schema.json');
-        const enumList =
-            schema?.properties?.cinema?.properties?.poster?.properties?.cinematicTransitions
-                ?.properties?.singleTransition?.enum;
-        if (Array.isArray(enumList) && enumList.every(v => typeof v === 'string')) {
-            _cachedCinemaCinematicTransitionOptions = enumList;
-            return enumList;
-        }
-    } catch (_) {
-        // Schema not available
-    }
-
-    // Fallback (keep in sync with config.schema.json)
-    _cachedCinemaCinematicTransitionOptions = [
-        'fade',
-        'slideUp',
-        'cinematic',
-        'lightFlare',
-        'shatter',
-        'unfold',
-        'swing',
-        'ripple',
-        'curtainReveal',
-        'filmGate',
-        'projectorFlicker',
-        'parallaxFloat',
-        'dollyIn',
-        'splitFlap',
-        'lensIris',
-    ];
-    return _cachedCinemaCinematicTransitionOptions;
-}
 
 function getCinemaCinematicSelectionModeOptions() {
     if (Array.isArray(_cachedCinemaCinematicSelectionModeOptions)) {
@@ -1404,21 +1366,23 @@ class CapabilityRegistry {
             },
         });
 
+        this.register('settings.cinema.design', {
+            name: 'Design',
+            category: 'settings',
+            entityType: 'select',
+            icon: 'mdi:palette-advanced',
+            options: ['lightbox', 'premiere', 'scene', 'museum', 'classic'],
+            availableWhen: device => this.getDeviceMode(device) === 'cinema',
+            commandHandler: (deviceId, value) =>
+                applyAndPersistSettings(deviceId, { cinema: { design: value } }),
+            stateGetter: device => this.getCinemaSetting(device, 'design', 'classic'),
+        });
+
         // Cinema poster cinematic transitions
-        const cinemaTransitionOptions = getCinemaCinematicTransitionOptions();
+        const cinemaTransitionOptions = TRANSITIONS;
         const cinemaSelectionModeOptions = getCinemaCinematicSelectionModeOptions();
 
-        const mapLegacyCinemaTransition = t => {
-            try {
-                // Lazy require (keeps registry lightweight)
-                const { LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
-                return LEGACY_TRANSITION_MAP && LEGACY_TRANSITION_MAP[t]
-                    ? LEGACY_TRANSITION_MAP[t]
-                    : t;
-            } catch (_) {
-                return t;
-            }
-        };
+        const mapLegacyCinemaTransition = t => LEGACY_TRANSITION_MAP[t] || t;
 
         this.register('settings.cinema.poster.cinematicTransitions.selectionMode', {
             name: 'Cinematic Transition Mode',
@@ -1451,7 +1415,7 @@ class CapabilityRegistry {
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 const mapped = mapLegacyCinemaTransition(value);
-                const next = cinemaTransitionOptions.includes(mapped) ? mapped : 'fade';
+                const next = cinemaTransitionOptions.includes(mapped) ? mapped : 'dissolve';
                 return applyAndPersistSettings(deviceId, {
                     cinema: { poster: { cinematicTransitions: { singleTransition: next } } },
                 });
@@ -1460,10 +1424,10 @@ class CapabilityRegistry {
                 const raw = this.getCinemaSetting(
                     device,
                     'poster.cinematicTransitions.singleTransition',
-                    'fade'
+                    'dissolve'
                 );
                 const mapped = mapLegacyCinemaTransition(raw);
-                return cinemaTransitionOptions.includes(mapped) ? mapped : 'fade';
+                return cinemaTransitionOptions.includes(mapped) ? mapped : 'dissolve';
             },
         });
 
@@ -1508,7 +1472,7 @@ class CapabilityRegistry {
                         }
 
                         if (next.length === 0) {
-                            next = ['dollyIn'];
+                            next = ['dissolve'];
                         }
 
                         // Preserve schema option ordering

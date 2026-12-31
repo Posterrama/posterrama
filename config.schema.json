@@ -482,6 +482,12 @@
             "description": "Cinema mode overlays and presentation settings (header/footer, marquee, specs, ambilight).",
             "type": "object",
             "properties": {
+                "design": {
+                    "type": "string",
+                    "enum": ["classic", "lightbox", "premiere", "scene", "museum"],
+                    "default": "classic",
+                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, or framed under a lamp. With 'classic' the poster, background, letters and texts are chosen separately."
+                },
                 "globalEffects": {
                     "type": "object",
                     "description": "Global visual effects and typography master controls (synced to header/footer)",
@@ -1264,24 +1270,16 @@
                                     "items": {
                                         "type": "string",
                                         "enum": [
-                                            "fade",
-                                            "slideUp",
-                                            "cinematic",
-                                            "lightFlare",
-                                            "shatter",
-                                            "unfold",
-                                            "swing",
-                                            "ripple",
-                                            "curtainReveal",
-                                            "filmGate",
-                                            "projectorFlicker",
-                                            "parallaxFloat",
-                                            "dollyIn",
-                                            "splitFlap",
-                                            "lensIris"
+                                            "dissolve",
+                                            "lamp",
+                                            "roll",
+                                            "sweep",
+                                            "slats",
+                                            "flap",
+                                            "depth"
                                         ]
                                     },
-                                    "default": ["fade", "cinematic", "dollyIn"],
+                                    "default": ["dissolve", "lamp", "sweep", "depth"],
                                     "description": "List of enabled transitions to use"
                                 },
                                 "selectionMode": {
@@ -1293,38 +1291,30 @@
                                 "singleTransition": {
                                     "type": "string",
                                     "enum": [
-                                        "fade",
-                                        "slideUp",
-                                        "cinematic",
-                                        "lightFlare",
-                                        "shatter",
-                                        "unfold",
-                                        "swing",
-                                        "ripple",
-                                        "curtainReveal",
-                                        "filmGate",
-                                        "projectorFlicker",
-                                        "parallaxFloat",
-                                        "dollyIn",
-                                        "splitFlap",
-                                        "lensIris"
+                                        "dissolve",
+                                        "lamp",
+                                        "roll",
+                                        "sweep",
+                                        "slats",
+                                        "flap",
+                                        "depth"
                                     ],
-                                    "default": "fade",
+                                    "default": "dissolve",
                                     "description": "The transition to use when selectionMode is 'single'"
                                 }
                             },
                             "additionalProperties": false,
                             "default": {
-                                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                                "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                                 "selectionMode": "random",
-                                "singleTransition": "fade"
+                                "singleTransition": "dissolve"
                             }
                         },
                         "transitionDuration": {
                             "type": "number",
                             "minimum": 0.5,
                             "maximum": 5,
-                            "default": 1.5,
+                            "default": 2,
                             "description": "Transition animation duration in seconds"
                         },
                         "frameColor": {
@@ -1351,11 +1341,11 @@
                     "default": {
                         "style": "floating",
                         "cinematicTransitions": {
-                            "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                            "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                             "selectionMode": "random",
-                            "singleTransition": "fade"
+                            "singleTransition": "dissolve"
                         },
-                        "transitionDuration": 1.5,
+                        "transitionDuration": 2,
                         "frameColor": "#333333",
                         "frameColorMode": "custom",
                         "frameWidth": 8
@@ -1709,7 +1699,7 @@
                     "style": "floating",
                     "overlay": "none",
                     "animation": "fade",
-                    "transitionDuration": 1.5,
+                    "transitionDuration": 2,
                     "frameColor": "#333333",
                     "frameColorMode": "custom",
                     "frameWidth": 8
