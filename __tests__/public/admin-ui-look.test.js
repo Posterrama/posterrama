@@ -381,6 +381,23 @@ test('what hangs on the wall is one choice, one step back, and says what is miss
     expect(stored.wallartMode).toMatchObject({ gamesOnly: false, musicMode: { enabled: true } });
 });
 
+test('a topic begins at its top, and on the way back the list is where it was', async () => {
+    await open(cinema());
+    const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    window.scrollY = 900;
+    await view.open(['bottom']);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+    window.scrollY = 300;
+    scrollTo.mockClear();
+    // Another choice in the same topic moves nothing
+    await view.open(['bottom']);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await view.open([]);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 900);
+    window.scrollY = 0;
+    scrollTo.mockRestore();
+});
+
 test('the same groups in the same order in every mode, each with something in it', async () => {
     const names = settings.GROUPS.map(([id]) => id);
     for (const topics of Object.values(settings.TOPICS)) {

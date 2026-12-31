@@ -740,7 +740,26 @@ export async function show(root, app, path) {
         );
     };
 
+    let drawnTopic = null;
+    let listAt = 0; // How far the list was scrolled when a topic was opened
+    /** A topic begins at its top, and on the way back the list is where it was */
+    function keepPlace(before) {
+        const now = state.topic || null;
+        if (now === drawnTopic) return;
+        if (drawnTopic === null) listAt = before;
+        drawnTopic = now;
+        if (!now) return window.scrollTo(0, listAt);
+        // On a phone the example stays above it
+        const preview = panel.parentElement?.querySelector('.look-preview');
+        const { top } = panel.getBoundingClientRect();
+        const isBelow =
+            preview && preview.getBoundingClientRect().left === panel.getBoundingClientRect().left;
+        const most = isBelow ? top + window.scrollY - preview.offsetHeight : 0;
+        if (before > most) window.scrollTo(0, Math.max(0, most));
+    }
+
     function draw(focus) {
+        const before = window.scrollY;
         const mode = modeOf(state.draft);
         const topic = topics().find(one => one.id === state.topic);
         app.title('look', topic?.title);
@@ -872,7 +891,7 @@ export async function show(root, app, path) {
                 )
             );
         }
-        panel.scrollTop = 0;
+        keepPlace(before);
     }
 
     const LETTERS = [

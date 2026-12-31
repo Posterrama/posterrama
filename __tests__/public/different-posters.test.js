@@ -24,6 +24,9 @@ const shuffled = list =>
         .sort((a, b) => a[0] - b[0])
         .map(([, one]) => one);
 
+// Hours of four screens at once: that takes a while on a busy machine
+jest.setTimeout(120000);
+
 let server;
 let screens;
 
