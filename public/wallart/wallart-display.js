@@ -619,6 +619,48 @@
         };
 
         // Fetch media through the page helper, with at most one request at a time
+        // Another layout is another wall. The one that hangs there stays until the pictures of the new
+        // one have arrived, and fades then: a television needs a moment, and black says nothing.
+        let oldWall = null;
+        const dropOldWall = (fade = 0) => {
+            if (!oldWall) return;
+            const { node, timer } = oldWall;
+            oldWall = null;
+            clearInterval(timer);
+            node.style.setProperty('transition', `opacity ${fade}ms ease`, 'important');
+            node.style.setProperty('opacity', '0', 'important');
+            setTimeout(() => node.remove(), fade);
+        };
+        const keepOldWall = () => {
+            const grid = document.getElementById('wallart-grid');
+            if (!grid || oldWall) return; // One that was not ready yet never hung there
+            const look = getComputedStyle(grid);
+            const kept = [
+                'position',
+                'top',
+                'left',
+                'width',
+                'height',
+                'display',
+                'background-color',
+            ];
+            const values = kept.map(name => [name, look.getPropertyValue(name)]);
+            grid.id = 'wallart-grid-before';
+            for (const [name, value] of [...values, ['z-index', '9000']])
+                grid.style.setProperty(name, value, 'important');
+            const since = Date.now();
+            const timer = setInterval(() => {
+                const wall =
+                    document.getElementById('wallart-grid') ||
+                    document.getElementById('parallax-perspective-container');
+                const pictures = wall ? [...wall.querySelectorAll('img')] : [];
+                const there = pictures.filter(one => one.complete && one.naturalWidth).length;
+                const isReady = wall?.children.length && there >= pictures.length * 0.8;
+                if (isReady || Date.now() - since > 8000) dropOldWall(500);
+            }, 100);
+            oldWall = { node: grid, timer };
+        };
+
         const requestMedia = () => {
             if (_state.mediaFetchPromise || typeof window.fetchMedia !== 'function') return;
             const promise = Promise.resolve()
@@ -627,7 +669,14 @@
                 .then(found => {
                     if (_state.mediaFetchPromise !== promise) return;
                     _state.mediaFetchPromise = null;
+                    // It waits for this list: not until it looks again
+                    if (found && _state.startTimer) {
+                        clearTimeout(_state.startTimer);
+                        _state.startTimer = null;
+                        return api.start(_state.wallartConfig);
+                    }
                     if (found !== false) return;
+                    dropOldWall();
                     sayEmpty(true);
                     window.PosterramaCore?.leaveWithoutMedia?.();
                 });
@@ -2555,7 +2604,9 @@
                         const needsMediaRefetch =
                             oldGamesOnly !== newGamesOnly ||
                             oldMusicEnabled !== newMusicEnabled ||
-                            oldLayoutVariant !== newLayoutVariant ||
+                            // Only the film cards have a list of their own
+                            (oldLayoutVariant === 'filmCards') !==
+                                (newLayoutVariant === 'filmCards') ||
                             // artist-cards uses a different endpoint
                             (oldMusicStyle === 'artist-cards') !==
                                 (newMusicStyle === 'artist-cards') ||
@@ -2723,6 +2774,7 @@
 
                         if (needsLayoutRebuild) {
                             // Stop current cycle to avoid conflicts
+                            keepOldWall();
                             api.stop();
 
                             // Reset retry counter so a few rapid preview toggles can't permanently

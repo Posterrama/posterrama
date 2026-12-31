@@ -173,8 +173,13 @@ export async function show(root, app, path) {
     }
     state.topic = path[0] || '';
 
-    const theScreen = () => state.screens.find(one => ONE + one.id === state.target);
-    const isProfile = () => state.target && !isOne(state.target);
+    // Functions, because the question about what is not saved comes before all of this
+    function theScreen() {
+        return state.screens.find(one => ONE + one.id === state.target);
+    }
+    function isProfile() {
+        return state.target && !isOne(state.target);
+    }
 
     const v = key => {
         const known = FIELDS.find(one => one.field.key === key)?.field;
@@ -990,10 +995,11 @@ export async function show(root, app, path) {
     }
 
     /* ---- For which screens ---- */
-    const name = () =>
-        theScreen()
+    function name() {
+        return theScreen()
             ? nameOf(theScreen())
             : state.profiles.find(one => one.id === state.target)?.name || 'All screens';
+    }
     async function chooseTarget() {
         const profiles = state.profiles.map(one => ({
             label: one.name || 'Without a name',

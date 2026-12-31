@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const path = require('path');
 
 // Import enrichment functions for extras support
+const { forFilmCards } = require('../lib/film-cards');
 const { enrichPlexItemWithExtras } = require('../lib/plex-helpers');
 const {
     enrichJellyfinItemWithExtras,
@@ -1788,7 +1789,8 @@ module.exports = function createMediaRouter({
 
                     res.set('X-Cache', age === null ? 'MISS' : 'HIT');
                     if (age !== null) res.set('X-Cache-Age', `${Math.round(age / 1000)}s`);
-                    return res.json(films.slice(0, count));
+                    const all = isYes(req.query?.full);
+                    return res.json((all ? films : forFilmCards(films)).slice(0, count));
                 } catch (err) {
                     logger.error(`[Film Cards Mode] Failed to fetch movies: ${err.message}`, {
                         error: err.stack,

@@ -317,6 +317,21 @@ test('a double click on a screen opens all its settings, and changes only that s
     assert.equal((await own()).transitionIntervalSeconds, 33);
     assert.equal((await own()).mode, 'wallart');
 
+    // What is not saved yet asks first, also from another page
+    await press(page, 'Cinema', '.look-panel');
+    await go(page, 'screens', '.screen');
+    await (await page.waitForSelector('.screen')).click({ count: 2 });
+    await isFor('Hall');
+    await press(page, 'For: Hall', '.look-title');
+    await press(page, 'All screens', '.menu');
+    await press(page, 'Leave them');
+    await isFor('all screens');
+    await press(page, 'Cinema', '.look-panel');
+    await go(page, 'screens', '.screen');
+    await (await page.waitForSelector('.screen')).click({ count: 2 });
+    await press(page, 'Leave them');
+    await isFor('Hall');
+
     // And back, by the button at the screen and the menu above
     await go(page, 'screens', '.screen');
     await (await page.waitForSelector('.screen')).click();

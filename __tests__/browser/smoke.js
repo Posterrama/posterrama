@@ -446,3 +446,48 @@ test('a known TV that has the app anew stays in its own mode, also when it needs
     assert.deepStrictEqual(opened, ['/screensaver']);
     await context.close();
 });
+
+test('another layout of the wall: the old posters stay until the new ones are there', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const settings = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: false,
+        wallartMode: { enabled: true, density: 'medium', layoutVariant: 'classic' },
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: ['127.0.0.1'] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(settings));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    await page.goto(`${server.url}/wallart`);
+    const hangs = () =>
+        [...document.querySelectorAll('#wallart-grid img, #wallart-grid-before img')].some(
+            img => img.complete && img.naturalWidth
+        );
+    await page.waitForFunction(hangs, { timeout: 15000 });
+    for (const layoutVariant of ['heroGrid', 'classic']) {
+        const empty = await page.evaluate(
+            async (layoutVariant, hangs) => {
+                const isThere = new Function(`return (${hangs})()`);
+                window.applySettings({ wallartMode: { layoutVariant } });
+                let times = 0;
+                for (const end = Date.now() + 2500; Date.now() < end;) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                    if (!isThere()) times++;
+                }
+                return times;
+            },
+            layoutVariant,
+            hangs.toString()
+        );
+        assert.strictEqual(empty, 0, `${layoutVariant}: the wall was empty for a moment`);
+    }
+    // And the old one is gone
+    await page.waitForFunction(() => !document.getElementById('wallart-grid-before'), {
+        timeout: 10000,
+    });
+    await context.close();
+});
