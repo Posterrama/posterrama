@@ -2742,8 +2742,8 @@
                             },
                             "type": {
                                 "type": "string",
-                                "enum": ["kaleidescape", "zidoo", "dune", "rvolution"],
-                                "description": "rvolution is for R_volution and Zappiti Neo."
+                                "maxLength": 40,
+                                "description": "kaleidescape, zidoo, dune, or rvolution for R_volution and Zappiti Neo. Another one, of a newer version, is left alone."
                             },
                             "enabled": { "type": "boolean", "default": false },
                             "name": {

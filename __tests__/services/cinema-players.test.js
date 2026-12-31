@@ -105,6 +105,11 @@ describe('Zidoo', () => {
         expect(
             await play({ title: 'Slow Weather', path: 'http://192.168.1.9/stream/7' })
         ).toMatchObject({ title: 'Slow Weather', year: null });
+        await player.stop();
+        // Started by an app of Emby or Jellyfin
+        expect(
+            await play({ title: 'Slow Weather', path: '/emby/videos/33370/stream.bluray' })
+        ).toMatchObject({ title: 'Slow Weather', year: null });
     });
 
     test.each([
@@ -218,6 +223,15 @@ describe.each(['dune', 'rvolution'])('Dune HD and what is made with it: %s', typ
         ],
     ])('%s', async (_, playback_url, playback_caption, expected) => {
         expect(await play({ playback_url, playback_caption })).toMatchObject(expected);
+    });
+
+    test('something very long that it shows does not hold up the server', async () => {
+        const start = Date.now();
+        const playback_caption = `Slow Weather${' '.repeat(200000)}x`;
+        expect(await play({ playback_url: '', playback_caption })).toMatchObject({
+            title: 'Slow Weather',
+        });
+        expect(Date.now() - start).toBeLessThan(1500);
     });
 
     test('paused, also as an older version tells it', async () => {

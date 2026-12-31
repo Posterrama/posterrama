@@ -105,8 +105,8 @@ function soundOf(text) {
 
 function toSession(server, video, known) {
     const { title: called, path, output } = video;
-    // The address of a stream says nothing about the film
-    const isStream = /^https?:/i.test(path);
+    // The address of a stream says nothing about the film, such as /emby/videos/33370/stream.bluray
+    const isStream = /^https?:|\/videos\/[^/]+\/stream\b/i.test(path);
     const file = titleOfFile((!isStream && path) || called);
     const found = known || {
         type: file.series ? 'episode' : 'movie',

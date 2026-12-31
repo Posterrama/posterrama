@@ -211,6 +211,16 @@ describe('connecting', () => {
         }
     });
 
+    test('the port may be typed with the address', async () => {
+        const player = await startFakeKaleidescape();
+        try {
+            const hostname = `127.0.0.1:${player.settings.port}`;
+            expect((await connect({ type: 'kaleidescape', hostname })).body.success).toBe(true);
+        } finally {
+            await player.stop();
+        }
+    });
+
     test('says in words what is wrong', async () => {
         const error = async body => (await connect(body)).body.error;
         expect(await error({ type: 'plex' })).toBe('Choose which kind of player it is');

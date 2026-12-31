@@ -1,7 +1,9 @@
 /**
  * What is playing on a Dune HD, over its "IP control" on port 80, and on the players that are made
  * with it: those of R_volution, and the Zappiti Neo. Written from the overview that Dune HD publishes
- * (protocol version 5); not tried on a real player.
+ * (protocol version 5); not tried on a real player. The overview does not have `playback_state`,
+ * `playback_url` and the size of the video: those are known from what others made for these players.
+ * That R_volution and Zappiti answer in the same way is an assumption.
  *
  *     GET /cgi-bin/do?cmd=status
  *
@@ -16,6 +18,7 @@ const { qualityFromSize } = require('../utils/video-quality');
 const { askPlayer } = require('./playerRequest');
 
 const STATUS = '/cgi-bin/do?cmd=status';
+const MAX_CAPTION = 500;
 const PICTURE = /\.(jpe?g|png|gif|bmp)$/i;
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -71,7 +74,7 @@ function aboutOf(url, caption) {
 
 function toSession(server, status) {
     const url = status.playback_url || '';
-    const caption = (status.playback_caption || '').trim();
+    const caption = (status.playback_caption || '').slice(0, MAX_CAPTION).trim();
     const { title, year, series, season, episode } = aboutOf(url, caption);
     if (!title) return null;
     const picture = status.playback_picture || '';

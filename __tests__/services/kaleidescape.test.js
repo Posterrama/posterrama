@@ -373,6 +373,35 @@ describe('a player', () => {
         await until(session);
     });
 
+    test('stopped while a poster is looked for: it does not go on looking', async () => {
+        let ready;
+        const finish = jest.fn(() => new Promise(done => (ready = () => done([]))));
+        await begin({}, { finish });
+        await until(() => ready);
+        connection.stop();
+        ready();
+        await wait(QUICK.silence * 2);
+        expect(finish).toHaveBeenCalledTimes(1);
+    });
+
+    test('a pause: nothing is asked that keeps its screen saver away', async () => {
+        await begin({ mode: 1 });
+        await until(() => session()?.state === 'paused');
+        const before = asked('GET_PLAY_STATUS');
+        await until(() => asked('GET_TIME') > 1);
+        expect(asked('GET_PLAY_STATUS')).toBe(before);
+        player.mode = 2;
+        player.tellStatus();
+        await until(() => session().state === 'playing');
+    });
+
+    test('a line that is far too long is left out', () => {
+        const start = Date.now();
+        const text = `01/!/000:TITLE_NAME:${' '.repeat(60000)}:/00\r\n01/2/000:TIME:1:/00\r\n`;
+        expect(createReader()(Buffer.from(text)).map(one => one.name)).toEqual(['TIME']);
+        expect(Date.now() - start).toBeLessThan(1000);
+    });
+
     test('stopped is stopped', async () => {
         await begin();
         await until(session);

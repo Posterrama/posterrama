@@ -1047,7 +1047,7 @@ describe('The players of a home cinema', () => {
         await open('players', { players: { devices: [film, other] } }, good, {});
         label('Change Kaleidescape').click();
         await flush();
-        put('port', '10001');
+        put('hostname', '192.168.1.40:10001');
         await press('Connect', dialogs()[0]);
         await flush();
         expect(devices().devices).toEqual([{ ...film, name: '', port: 10001 }, other]);

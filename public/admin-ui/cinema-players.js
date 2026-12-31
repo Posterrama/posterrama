@@ -120,17 +120,15 @@ export function cinemaPlayers(box, { config, changed }) {
                 field('Port', port, 'Only when it is another one than usual'),
             ],
             submit: async () => {
-                const next = {
-                    ...player,
-                    type,
-                    name: name.value.trim(),
-                    hostname: hostname.value
-                        .trim()
-                        .replace(/^https?:\/\//i, '')
-                        .replace(/\/.*$/, ''),
-                };
+                const address = hostname.value
+                    .trim()
+                    .replace(/^https?:\/\//i, '')
+                    .replace(/\/.*$/, '');
+                // 192.168.1.40:11080
+                const [, host = address, typed] = /^([^:]+):(\d+)$/.exec(address) || [];
+                const next = { ...player, type, name: name.value.trim(), hostname: host };
                 delete next.port;
-                if (Number(port.value)) next.port = Number(port.value);
+                if (Number(port.value || typed)) next.port = Number(port.value || typed);
                 const message = await answers(next);
                 if (!message) return false;
                 await change(list => {
@@ -199,7 +197,7 @@ export function cinemaPlayers(box, { config, changed }) {
             'p',
             { class: 'soft' },
             'Kaleidescape, Zidoo, Dune HD, R_volution and Zappiti Neo. Posterrama only asks what plays, and never operates them. ',
-            'This was made from what the makers write about them, and not tried on real ones yet. ',
+            'This was made from what the makers and others write about them, and not tried on real ones yet. ',
             h('a', { href: ISSUES, target: '_blank', rel: 'noopener' }, 'Tell us how it goes'),
             '.'
         ),

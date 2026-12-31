@@ -9,6 +9,7 @@
 const ESCAPES = { n: '\n', r: '\r', t: '\t' };
 // A message has at most 1024 characters (page 16); one that goes on and on is not from this player
 const MAX_WAITING = 16 * 1024;
+const MAX_MESSAGE = 4 * 1024;
 
 /**
  * Split at a character, but not where it is escaped. What is escaped stays as it is.
@@ -79,7 +80,10 @@ function createReader() {
         waiting = lines.pop() ?? '';
         if (waiting.length > MAX_WAITING)
             throw Object.assign(new Error('Not Kaleidescape'), { status: 404 });
-        return lines.map(parseMessage).filter(one => one !== null);
+        return lines
+            .filter(line => line.length <= MAX_MESSAGE)
+            .map(parseMessage)
+            .filter(one => one !== null);
     };
 }
 

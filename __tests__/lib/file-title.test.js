@@ -22,6 +22,8 @@ test.each([
     ['/x/Nine Umbrellas (2021)/BDMV/STREAM/00800.m2ts', 'Nine Umbrellas', 2021],
     ['/x/Nine Umbrellas 2021/VIDEO_TS/VIDEO_TS.IFO', 'Nine Umbrellas', 2021],
     ['C:\\Films\\Paper Lantern (2019).mkv', 'Paper Lantern', 2019],
+    // Not an episode
+    ['Slow.Weather.2010.4x3.mkv', 'Slow Weather', 2010],
     ['', '', null],
     ['.mkv', '', null],
     [null, '', null],

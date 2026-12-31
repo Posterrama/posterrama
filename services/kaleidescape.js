@@ -65,7 +65,8 @@ class Line extends EventEmitter {
         this.isClosed = false;
         this.heardAt = Date.now();
         const read = createReader();
-        const socket = net.connect({ host: hostname, port });
+        // An IPv6 address has brackets in a URL only
+        const socket = net.connect({ host: hostname.replace(/^\[|\]$/g, ''), port });
         this.socket = socket;
         socket.setNoDelay(true);
         socket.setKeepAlive(true, times.silence);
@@ -265,6 +266,8 @@ class KaleidescapeConnection extends EventEmitter {
 
     stop() {
         this.isRunning = false;
+        // A poster that is still looked for has nobody to tell any more
+        this.turn++;
         for (const timer of [this.retry, this.watch, this.patience, this.later])
             clearTimeout(timer);
         this.line?.close();
@@ -398,7 +401,8 @@ class KaleidescapeConnection extends EventEmitter {
     async check(line) {
         if (this.isOn && (this.isUnsure || (this.now.mode && !this.now.title)))
             return this.catchUp(line);
-        if (this.isOn && this.now.mode) {
+        // The player tells when a pause ends. Until then its screen saver may come (page 102).
+        if (this.isOn && this.now.mode && this.now.mode !== MODE.paused) {
             const { status, fields } = await line.ask('GET_PLAY_STATUS');
             if (status === '000') this.hearStatus(fields);
             else if (status === STANDBY) this.turnOff();
@@ -409,6 +413,8 @@ class KaleidescapeConnection extends EventEmitter {
         if (status === STANDBY) this.turnOff();
         // It came on without telling
         else if (!this.isOn) await this.greet(line);
+        // Also in a long pause the image proxy keeps knowing its cover
+        else this.show();
     }
 
     /* ---- What is playing ---- */
@@ -555,6 +561,7 @@ class KaleidescapeConnection extends EventEmitter {
 
     /** Make ready what the screens may see, and tell when that is something else than before */
     show(isMoved = false) {
+        if (!this.isRunning) return;
         const session = this.isPlaying() ? toSession(this.server, this.now) : null;
         const next = JSON.stringify(session);
         if (next === this.shown) {
