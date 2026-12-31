@@ -266,7 +266,7 @@ export const TOPICS = {
                     min: 5,
                     max: 300,
                     step: 1,
-                    def: 10,
+                    def: 15,
                     show: seconds,
                 },
                 {
@@ -279,7 +279,7 @@ export const TOPICS = {
                         ['fade', 'Fade'],
                         ['slide', 'Slide'],
                     ],
-                    def: 'slide',
+                    def: 'fade',
                     help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
                 },
             ],
@@ -1616,7 +1616,7 @@ export const TOPICS = {
                     label: 'Effects to choose from',
                     type: 'multi',
                     options: TRANSITIONS,
-                    def: TRANSITIONS.map(([id]) => id),
+                    def: ['fade', 'cinematic', 'dollyIn'],
                     atLeast: 'fade',
                     when: v => v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
                 },
@@ -2036,7 +2036,7 @@ export const LOOKS = {
                 ['shadowBox', 'none', '#1a1a2e'],
                 ['spotlight', 'dramatic'],
                 ['none', 115, 105],
-                ['bold', '#ffd700', 'dramatic']
+                ['bold', '#f2dcaa', 'dramatic']
             ),
         },
         {

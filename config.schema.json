@@ -41,7 +41,7 @@
             "description": "How many seconds each poster is visible.",
             "type": "integer",
             "minimum": 5,
-            "default": 10
+            "default": 15
         },
         "backgroundRefreshMinutes": {
             "description": "How often (in minutes) the entire media library is re-fetched. 0 to disable.",
@@ -926,7 +926,7 @@
                                 "Now Playing",
                                 "Home Cinema",
                                 "Feature Presentation",
-                                "Super Cool"
+                                "Now Showing"
                             ]
                         },
                         "footerTexts": {
@@ -980,7 +980,7 @@
                             "Now Playing",
                             "Home Cinema",
                             "Feature Presentation",
-                            "Super Cool"
+                            "Now Showing"
                         ],
                         "footerTexts": [
                             "Coming Soon",
@@ -1267,23 +1267,7 @@
                                             "lensIris"
                                         ]
                                     },
-                                    "default": [
-                                        "fade",
-                                        "slideUp",
-                                        "cinematic",
-                                        "lightFlare",
-                                        "shatter",
-                                        "unfold",
-                                        "swing",
-                                        "ripple",
-                                        "curtainReveal",
-                                        "filmGate",
-                                        "projectorFlicker",
-                                        "parallaxFloat",
-                                        "dollyIn",
-                                        "splitFlap",
-                                        "lensIris"
-                                    ],
+                                    "default": ["fade", "cinematic", "dollyIn"],
                                     "description": "List of enabled transitions to use"
                                 },
                                 "selectionMode": {
@@ -1317,23 +1301,7 @@
                             },
                             "additionalProperties": false,
                             "default": {
-                                "enabledTransitions": [
-                                    "fade",
-                                    "slideUp",
-                                    "cinematic",
-                                    "lightFlare",
-                                    "shatter",
-                                    "unfold",
-                                    "swing",
-                                    "ripple",
-                                    "curtainReveal",
-                                    "filmGate",
-                                    "projectorFlicker",
-                                    "parallaxFloat",
-                                    "dollyIn",
-                                    "splitFlap",
-                                    "lensIris"
-                                ],
+                                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
                                 "selectionMode": "random",
                                 "singleTransition": "fade"
                             }
@@ -1369,23 +1337,7 @@
                     "default": {
                         "style": "floating",
                         "cinematicTransitions": {
-                            "enabledTransitions": [
-                                "fade",
-                                "slideUp",
-                                "cinematic",
-                                "lightFlare",
-                                "shatter",
-                                "unfold",
-                                "swing",
-                                "ripple",
-                                "curtainReveal",
-                                "filmGate",
-                                "projectorFlicker",
-                                "parallaxFloat",
-                                "dollyIn",
-                                "splitFlap",
-                                "lensIris"
-                            ],
+                            "enabledTransitions": ["fade", "cinematic", "dollyIn"],
                             "selectionMode": "random",
                             "singleTransition": "fade"
                         },
@@ -1730,7 +1682,7 @@
                         "Now Playing",
                         "Home Cinema",
                         "Feature Presentation",
-                        "Super Cool"
+                        "Now Showing"
                     ],
                     "footerTexts": [
                         "Coming Soon",
@@ -1771,7 +1723,7 @@
             "description": "Visual transition effect for background images and posters. Duration is automatically calculated based on transition interval.",
             "type": "string",
             "enum": ["kenburns", "travel", "fade", "slide"],
-            "default": "slide"
+            "default": "fade"
         },
         "guessTheFilm": {
             "description": "Screensaver game: a film comes in without its name, with its scene out of focus and hints that arrive one by one, and then the answer. 'sometimes' does that with one in four titles, 'always' with every title that has a scene and enough hints.",

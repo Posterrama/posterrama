@@ -84,23 +84,7 @@
             frameColorMode: 'custom', // custom, tonSurTonLight, tonSurTonDark
             frameWidth: 8, // pixels
             cinematicTransitions: {
-                enabledTransitions: [
-                    'fade',
-                    'slideUp',
-                    'cinematic',
-                    'lightFlare',
-                    'shatter',
-                    'unfold',
-                    'swing',
-                    'ripple',
-                    'curtainReveal',
-                    'filmGate',
-                    'projectorFlicker',
-                    'parallaxFloat',
-                    'dollyIn',
-                    'splitFlap',
-                    'lensIris',
-                ],
+                enabledTransitions: ['fade', 'cinematic', 'dollyIn'],
                 selectionMode: 'random', // random, sequential, smart, single
                 singleTransition: 'fade',
             },
