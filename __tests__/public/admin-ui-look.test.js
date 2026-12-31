@@ -384,6 +384,13 @@ test('what hangs on the wall is one choice, one step back, and says what is miss
 test('a topic begins at its top, and on the way back the list is where it was', async () => {
     await open(cinema());
     const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    // On a computer the example stands beside the panel, on a phone above it
+    let isPhone = false;
+    const box = jest.spyOn(window.Element.prototype, 'getBoundingClientRect');
+    box.mockImplementation(function () {
+        const isPanel = this.classList.contains('look-panel');
+        return { left: isPanel && !isPhone ? 700 : 0, top: isPanel ? -300 : 0 };
+    });
     window.scrollY = 900;
     await view.open(['bottom']);
     expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
@@ -394,7 +401,16 @@ test('a topic begins at its top, and on the way back the list is where it was', 
     expect(scrollTo).not.toHaveBeenCalled();
     await view.open([]);
     expect(scrollTo).toHaveBeenLastCalledWith(0, 900);
+
+    isPhone = true;
+    window.scrollY = 900;
+    await view.open(['bottom']);
+    // The panel begins at 600: the example above it stays in view
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 600);
+    await view.open([]);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 900);
     window.scrollY = 0;
+    box.mockRestore();
     scrollTo.mockRestore();
 });
 

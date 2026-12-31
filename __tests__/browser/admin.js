@@ -58,7 +58,15 @@ const button = (one, text, inside = '') =>
         text,
         inside
     );
-const press = async (one, text, inside) => (await button(one, text, inside)).click();
+const press = async (one, text, inside) => {
+    try {
+        await (await button(one, text, inside)).click();
+    } catch (error) {
+        // The page was drawn again between finding the button and pressing it: press the new one
+        if (!/detached/.test(error.message)) throw error;
+        await (await button(one, text, inside)).click();
+    }
+};
 const go = (one, page, there) => {
     return Promise.all([
         one.waitForSelector(there, { timeout: 15000 }),
