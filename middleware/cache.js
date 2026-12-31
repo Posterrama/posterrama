@@ -260,9 +260,17 @@ const cacheMiddleware = {
         // Only what makes a difference: every other word would be one more copy of the same list
         keyGenerator: req =>
             `media ${req.path || req.url} ${JSON.stringify(
-                ['source', 'mode', 'sample', 'includeExtras', 'excludeGames', 'titles', 'full'].map(
-                    name => String(req.query?.[name] ?? '').toLowerCase()
-                )
+                [
+                    'source',
+                    'mode',
+                    'sample',
+                    'includeExtras',
+                    'excludeGames',
+                    'titles',
+                    'full',
+                    'faces',
+                    'day',
+                ].map(name => String(req.query?.[name] ?? '').toLowerCase())
             )}`,
     }),
 

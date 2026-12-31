@@ -157,6 +157,12 @@
             brightness: 100, // 50-150
             hideAllUI: false, // only the poster, without text and badges
         },
+        // === More to see of a film than its poster, see scenes.js ===
+        scenes: {
+            teaser: 'never', // never, turns, always
+            cast: false,
+            anniversary: false,
+        },
     };
 
     // ===== State =====
@@ -479,6 +485,20 @@
         return window.PosterramaCore?.comingSoonText?.(media) || '';
     }
 
+    const twoDigits = number => String(number).padStart(2, '0');
+    /** Month and day, such as "12-31", as in a release date */
+    function dayOfToday(now = new Date()) {
+        return `${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}`;
+    }
+
+    /** How many years ago this came out, when that was on this very day. Otherwise 0. */
+    function yearsToday(media) {
+        const [, year, day] = /^(\d{4})-(\d\d-\d\d)/.exec(media?.releaseDate || '') || [];
+        // The first of January is what the media servers say when they only know the year
+        if (!day || day === '01-01' || day !== dayOfToday()) return 0;
+        return Math.max(0, new Date().getFullYear() - Number(year));
+    }
+
     // ===== Context-Aware Header Text Selection =====
     /**
      * Determines the appropriate header text based on current context.
@@ -500,6 +520,10 @@
         // The owner can have own words for it
         const words = (ctx?.enabled && ctx.comingSoon) || 'Coming soon';
         if (coming) return coming.replace('Coming soon', () => words);
+
+        const years =
+            !nowPlayingActive && cinemaConfig.scenes?.anniversary && yearsToday(currentMedia);
+        if (years) return `${years} ${years === 1 ? 'year' : 'years'} ago today`;
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
@@ -3453,6 +3477,7 @@
         'metadata',
         'promotional',
         'globalEffects',
+        'scenes',
     ];
 
     const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -3711,6 +3736,7 @@
     async function showOwnPoster(item) {
         const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
         if (!shown || pendingUpdate) return shown;
+        updateScenes(null);
         createTrailerOverlay(null);
         window.__posterramaCurrentMediaId = item.id;
         window.__posterramaCurrentMedia = { ...item, mediaId: item.id };
@@ -3765,6 +3791,7 @@
         createRatingBadge(null);
         createAwardsBadge(null);
         createTrailerOverlay(null);
+        updateScenes(null);
         triggerLiveBeat();
     }
 
@@ -4023,6 +4050,7 @@
             startTransition?.();
             startWhenDrawn();
         }
+        updateScenes(cinemaMedia);
         prepareNext();
 
         // Trigger immediate heartbeat to reflect new media
@@ -4260,6 +4288,7 @@
             background: cinemaConfig.background,
             metadata: cinemaConfig.metadata,
             globalEffects: cinemaConfig.globalEffects,
+            scenes: cinemaConfig.scenes,
             posterOnly: posterOnly(),
             qrCode,
             trailer,
@@ -4329,6 +4358,23 @@
 
         if (IS_PREVIEW_MODE && changed.intermission) previewIntermission();
         else if (changed.intermission || changed.header) updateIntermission();
+        if (changed.scenes) {
+            // Who chooses something in the admin sees it at once
+            const { scenes } = cinemaConfig;
+            const old = JSON.parse(before.scenes || '{}');
+            const chosen = SCENES.find(
+                ([key]) => scenes[key] !== old[key] && isWanted(scenes[key])
+            );
+            updateScenes(currentMedia && mapMediaToCinemaFormat(currentMedia), chosen?.[1]);
+            if (headerShown()) createHeader();
+            // The list holds the faces and the films of today only for who asks for them
+            if (scenes.cast !== old.cast || scenes.anniversary !== old.anniversary)
+                refreshMediaQueue().then(isNew => {
+                    if (!isNew || !IS_PREVIEW_MODE || chosen?.[1] !== 'cast') return;
+                    sceneFirst = 'cast'; // The film on the screen came without its faces
+                    showNextPoster();
+                });
+        }
         if (changed.globalEffects) applyGlobalEffects();
         // Everything that "poster only" shows or hides
         if (changed.posterOnly) changed.header = changed.footer = true;
@@ -4539,22 +4585,80 @@
     });
 
     // ===== Intermission =====
-    let intermissionScript = null;
 
     function loadIntermission() {
-        if (intermissionScript) return intermissionScript;
-        intermissionScript = new Promise(resolve => {
+        return loadPart('intermission');
+    }
+
+    const parts = {};
+    /** Something that most screens do without: only loaded when it is needed */
+    function loadPart(name) {
+        if (parts[name]) return parts[name];
+        parts[name] = new Promise(resolve => {
             const own = document.querySelector('script[src*="cinema-display.js"]');
             const script = document.createElement('script');
-            script.src = `/cinema/intermission.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
+            script.src = `/cinema/${name}.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
             script.onload = resolve;
             script.onerror = () => {
-                warn('Failed to load the intermission');
-                intermissionScript = null; // The next look at what is playing tries again
+                warn(`Failed to load ${name}`);
+                parts[name] = null; // The next time that it is needed it tries again
             };
             document.head.appendChild(script);
         });
-        return intermissionScript;
+        return parts[name];
+    }
+
+    // ===== The teaser poster, the cast and the day a film came out =====
+    const SCENES = [
+        ['teaser', 'teaser'],
+        ['cast', 'cast'],
+        ['anniversary', 'years'],
+    ];
+    const isWanted = value => !!value && value !== 'never';
+    const USUAL_TURN_MS = 5 * 60000; // For a poster that never leaves by itself
+    let scenesFor = 0;
+
+    let sceneFirst = null; // What the next film begins with
+
+    async function updateScenes(media, first = sceneFirst) {
+        const mine = ++scenesFor;
+        sceneFirst = null;
+        const { teaser, cast, anniversary } = cinemaConfig.scenes || {};
+        if (!media || !SCENES.some(([key]) => isWanted(cinemaConfig.scenes?.[key])))
+            return window.PosterramaScenes?.stop();
+        await loadPart('scenes');
+        if (mine !== scenesFor) return;
+        const minutes = nowPlayingActive
+            ? nowPlayingSessions.length > 1 && turnMinutes()
+            : cinemaConfig.rotationIntervalMinutes;
+        window.PosterramaScenes.start(media, {
+            teaser,
+            cast,
+            // To choose it in the admin shows how it looks, also when no film has its day
+            years: anniversary
+                ? yearsToday(media) || (IS_PREVIEW_MODE && first === 'years' && yearsOf(media))
+                : null,
+            turnMs: minutes > 0 ? minutes * 60000 : USUAL_TURN_MS,
+            coming: comingSoonText(media),
+            onlyPoster: posterOnly(),
+            isBusy: () => !!trailerEl && !trailerHidden,
+            first,
+        });
+    }
+    const yearsOf = media =>
+        new Date().getFullYear() - (parseInt(media?.releaseDate, 10) || new Date().getFullYear());
+
+    const TITLES_BETWEEN = 4;
+    let titlesSince = TITLES_BETWEEN - 1; // Soon after the start, and then now and then
+    let lastOfToday = -1;
+    /** A film that came out on this day comes between the others */
+    function nextOfToday() {
+        if (!cinemaConfig.scenes?.anniversary || titlesSince++ < TITLES_BETWEEN) return null;
+        const films = mediaQueue.filter(yearsToday);
+        if (!films.length) return null;
+        titlesSince = 0;
+        const film = films[++lastOfToday % films.length];
+        return film.key === currentMedia?.key ? null : film;
     }
 
     /** The curtain closes while the film on the screen is paused, and opens when it goes on */
@@ -4921,6 +5025,8 @@
             }
 
             if (titles) url += `&titles=${encodeURIComponent(titles)}`;
+            if (cinemaConfig.scenes?.cast) url += '&faces=1';
+            if (cinemaConfig.scenes?.anniversary) url += `&day=${dayOfToday()}`;
 
             // Preview must be “fresh” to avoid showing stale selections from cached responses.
             if (IS_PREVIEW_MODE) {
@@ -5008,6 +5114,14 @@
             if (own) {
                 log('Showing an own poster', { title: own.title });
                 updateCinemaDisplay(own);
+                return;
+            }
+
+            const ofToday = nextOfToday();
+            if (ofToday) {
+                log('Showing a film of this day', { title: ofToday.title });
+                stepPoster = showNextPoster;
+                updateCinemaDisplay(ofToday);
                 return;
             }
 

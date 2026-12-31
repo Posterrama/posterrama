@@ -913,6 +913,39 @@ export const TOPICS = {
             ],
         },
         {
+            id: 'scenes',
+            title: 'More of the film',
+            help: 'A teaser poster, the cast, and films of this day',
+            fields: [
+                {
+                    key: 'cinema.scenes.teaser',
+                    label: 'Teaser poster',
+                    help: 'Made of a scene from the film, with its logo, tagline and names. Makes room for a trailer',
+                    type: 'select',
+                    options: [
+                        ['never', 'No'],
+                        ['turns', 'In turns with the poster'],
+                        ['always', 'Instead of the poster'],
+                    ],
+                    def: 'never',
+                },
+                {
+                    key: 'cinema.scenes.cast',
+                    label: 'Meet the cast',
+                    help: 'Portraits of the actors, with who they play',
+                    type: 'switch',
+                    def: false,
+                },
+                {
+                    key: 'cinema.scenes.anniversary',
+                    label: 'Today in the cinema',
+                    help: 'Films that came out on this day come by more often, with how many years ago that was',
+                    type: 'switch',
+                    def: false,
+                },
+            ],
+        },
+        {
             id: 'background',
             title: 'Background',
             help: 'What is behind the poster, and the glow around it',

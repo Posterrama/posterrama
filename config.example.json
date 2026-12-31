@@ -116,6 +116,11 @@
                 "iconSet": "tabler"
             }
         },
+        "scenes": {
+            "teaser": "never",
+            "cast": false,
+            "anniversary": false
+        },
         "ambilight": {
             "enabled": true,
             "strength": 60

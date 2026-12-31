@@ -983,6 +983,30 @@
                         "customStyles": []
                     }
                 },
+                "scenes": {
+                    "type": "object",
+                    "description": "More to see of a film than its poster",
+                    "properties": {
+                        "teaser": {
+                            "type": "string",
+                            "enum": ["never", "turns", "always"],
+                            "default": "never",
+                            "description": "Teaser poster made of a scene, the logo, the tagline and the names: never, turns (in turns with the usual poster) or always (instead of it)"
+                        },
+                        "cast": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Show the portraits, names and roles of the cast for a part of the time"
+                        },
+                        "anniversary": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Films that came out on this day come more often, with how many years ago that was"
+                        }
+                    },
+                    "additionalProperties": false,
+                    "default": { "teaser": "never", "cast": false, "anniversary": false }
+                },
                 "ambilight": {
                     "type": "object",
                     "properties": {
