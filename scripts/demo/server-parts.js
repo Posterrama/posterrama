@@ -26,6 +26,8 @@ module.exports = {
         randomUUID: () =>
             window.crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     },
+    // Only for addresses that somebody types; nothing is connected here
+    net: { isIPv6: text => /^[\da-f:]*:[\da-f:]*$/i.test(text) },
     // Nobody stays on this page long enough to have to forget something
     'lru-cache': {
         LRUCache: class extends Map {

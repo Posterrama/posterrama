@@ -173,6 +173,12 @@ html:has(.bar nav:popover-open) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    /* These pages make every change very short; the bar would be too high for that moment */
+    .bar nav,
+    .bar nav * {
+        transition-property: none;
+    }
+
     .bar nav:popover-open,
     .bar nav:popover-open a {
         animation: none;
