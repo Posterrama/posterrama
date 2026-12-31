@@ -22,6 +22,7 @@ const PARTS = [
     'admin-ui',
     ...MODES,
     'fonts',
+    'help',
     'ui',
     'icons',
     'vendor',

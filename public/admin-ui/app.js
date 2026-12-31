@@ -10,6 +10,7 @@ const PAGES = [
     { id: 'look', label: 'Look', load: () => import('./look.js') },
     { id: 'library', label: 'Library', load: () => import('./library.js') },
     { id: 'system', label: 'System', load: () => import('./system.js') },
+    { id: 'help', label: 'Help', load: () => import('./help.js') },
 ];
 
 // Addresses from before 5.0 that people may have saved
@@ -73,6 +74,18 @@ function buildNav() {
         'aria-haspopup': 'menu',
         onClick: () => menu(me, accountMenu()),
     });
+    const links = PAGES.map(({ id, label }) => {
+        const link = h(
+            'a',
+            { class: 'nav-item', href: `#${id}`, title: label },
+            icon(id),
+            h('span', {}, label),
+            h('span', { class: 'count', hidden: true })
+        );
+        items.set(id, link);
+        return link;
+    });
+    const help = links.pop();
     fill(
         nav,
         h(
@@ -81,20 +94,11 @@ function buildNav() {
             h('img', { src: '/icons/posterrama-icon.svg', alt: '' }),
             h('span', {}, 'Posterrama')
         ),
-        PAGES.map(({ id, label }) => {
-            const link = h(
-                'a',
-                { class: 'nav-item', href: `#${id}`, title: label },
-                icon(id),
-                h('span', {}, label),
-                h('span', { class: 'count', hidden: true })
-            );
-            items.set(id, link);
-            return link;
-        }),
+        links,
         h(
             'div',
             { class: 'nav-foot' },
+            help,
             search,
             me,
             h('div', { class: 'version extra' }, `Version ${app.version}`)

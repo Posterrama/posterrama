@@ -1,0 +1,330 @@
+<!-- The help of Posterrama: one text for the admin (public/help/help.js) and for posterrama.app/help
+     (scripts/build-help.js). A section is a topic.
+       data-go="system/updates"  a page of the admin; only a name on the website
+       href="#updates"           another topic
+       <var>address</var>        the address of this Posterrama -->
+<section id="start" data-group="Start here" data-sub="From nothing to posters on your wall, in four steps" data-also="first begin setup new quick guide manual">
+    <h2>First steps</h2>
+    <p class="lead">Posterrama runs on one computer in your house. Every screen that opens its address shows posters.</p>
+    <ol class="steps">
+        <li><b>Install it.</b> On a small server, in Docker, or as a program on your Mac or Windows computer. <a href="#install">How to install</a></li>
+        <li><b>Make your login.</b> Open <var>address</var><code>/admin</code> and choose a name and a password.</li>
+        <li><b>Connect your library.</b> Plex, Jellyfin, Emby or RomM. Or upload posters of your own. <a href="#library">Connect your library</a></li>
+        <li><b>Hang up a screen.</b> Put the app on your TV, or open the address in any browser. <a href="#add-screen">Add a screen</a></li>
+    </ol>
+    <figure><img src="img/screens.webp" width="1280" height="800" alt="The page Screens: five rooms, each with a picture of what hangs there" /><figcaption>Screens: what hangs in each room, right now</figcaption></figure>
+    <h3>Where is what?</h3>
+    <dl>
+        <dt data-go="screens">Screens</dt><dd>Your screens, what they show now, and film night.</dd>
+        <dt data-go="look">Look</dt><dd>How it looks: the mode, the colours, the letters and the movement.</dd>
+        <dt data-go="library">Library</dt><dd>Where the posters come from.</dd>
+        <dt data-go="system">System</dt><dd>Updates, backups, Home Assistant and your account.</dd>
+    </dl>
+    <p class="tip">Looking for one setting? Press <kbd>/</kbd> in the admin and type what it does, such as “clock” or “QR code”.</p>
+</section>
+
+<section id="install" data-group="Start here" data-sub="Linux, Docker, Mac, Windows or by hand" data-also="raspberry pi ubuntu debian nas synology unraid server download dmg exe setup">
+    <h2>Install Posterrama</h2>
+    <p class="lead">Take a computer that is always on. When it sleeps, your screens get nothing new.</p>
+    <h3>Linux and Raspberry Pi</h3>
+    <p>One command. It works on Ubuntu, Debian, 64-bit Raspberry Pi OS, Fedora, CentOS, RHEL, Rocky Linux and AlmaLinux.</p>
+    <pre>curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash</pre>
+    <h3>Docker</h3>
+    <p>For 64-bit Intel, AMD and ARM machines. Your settings and posters stay in one volume.</p>
+    <pre>mkdir posterrama &amp;&amp; cd posterrama
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Posterrama/posterrama/main/docker-compose.example.yml
+docker compose up -d</pre>
+    <h3>Mac and Windows</h3>
+    <p>A program with a window of its own. <a href="https://github.com/Posterrama/posterrama/releases/latest">Download it</a>: the file that ends in <code>.dmg</code> is for a Mac, the one that ends in <code>.exe</code> for Windows 10 and 11.</p>
+    <p>The program is not registered with Apple or Microsoft, so your computer stops it the first time.</p>
+    <dl>
+        <dt>Mac</dt><dd>Choose <b>Done</b>, not the trash. Then open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</dd>
+        <dt>Windows</dt><dd>Click <b>More info</b> and then <b>Run anyway</b>. Allow it on private networks, otherwise a TV cannot reach it.</dd>
+    </dl>
+    <h3>Something else</h3>
+    <p>Any machine with git and Node.js 22.13 or newer can run it: see <a href="https://github.com/Posterrama/posterrama#manual-install">the manual install</a>.</p>
+    <p class="tip">Count on 2 GB of memory, or 4 GB for a library above 5,000 titles.</p>
+</section>
+
+<section id="library" data-group="Start here" data-sub="Plex, Jellyfin, Emby and RomM" data-also="token api key movies series music games genres filter collections playlists source connect">
+    <h2>Connect your library</h2>
+    <p class="lead">Posterrama only reads. It never changes or deletes anything in your library.</p>
+    <figure><img src="img/library.webp" width="1280" height="800" alt="The page Library with all titles, and the sources at the left" /></figure>
+    <dl>
+        <dt data-go="library/plex">Plex</dt><dd>Its address, port 32400 and your token. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/">How to find your token</a></dd>
+        <dt data-go="library/jellyfin">Jellyfin and Emby</dt><dd>Its address, the port and an API key. Make that key in Jellyfin or Emby, under Dashboard, API keys.</dd>
+        <dt data-go="library/romm">RomM</dt><dd>Its address and your login there, for the box art of your games.</dd>
+    </dl>
+    <h3>Choose what may hang on the wall</h3>
+    <p>Below the connection you choose libraries, collections, playlists, genres, age ratings and years. Choose nothing, and everything comes by.</p>
+    <h3>New titles</h3>
+    <p>Posterrama looks for them by itself. How often is under <a data-go="system/storage">Refresh and storage</a>. Do you not want to wait? Press <b>Read again</b> on the page <a data-go="library">Library</a>.</p>
+</section>
+
+<section id="add-screen" data-group="Start here" data-sub="A TV, a tablet, a monitor: anything with a browser" data-also="pair register code device tablet ipad kiosk connect">
+    <h2>Add a screen</h2>
+    <p class="lead">A screen shows posters as soon as it opens the address. Connect it, and you can also give it a look of its own.</p>
+    <ol class="steps">
+        <li>Open <var>address</var> on the new screen and choose <b>Show the posters</b>. On a TV, open <a href="#tv-app">the app</a>.</li>
+        <li>The screen shows <b>Connect this screen</b>, with a code to scan. Scan it with your phone, log in and give the screen a name. Done.</li>
+        <li>No phone at hand? Press <a data-go="screens/add">Add a screen</a> on the page Screens. You get a code of six numbers. Type it on the new screen.</li>
+    </ol>
+    <figure><img src="img/connect.webp" width="1280" height="720" alt="A TV with the card Connect this screen: a place for the code, and a QR code beside it" /></figure>
+    <h3>Posters at once</h3>
+    <p>At first a browser gets a welcome page at the address. Choose <b>Posters at once</b> under <a data-go="system/address">Address and network</a>, and a TV shows posters without anything behind the address.</p>
+    <h3>Every room its own look</h3>
+    <p>Make a <a data-go="screens/profiles">profile</a>, such as “Kids’ room”, and choose which screens use it.</p>
+</section>
+
+<section id="tv-app" data-group="On your TV" data-sub="Google TV, Android TV and Fire TV" data-also="android apk install download downloader sideload firestick chromecast shield sony philips tcl adb">
+    <h2>The app for your TV</h2>
+    <p class="lead">The best way to show posters on a TV: no browser around it, and it comes back by itself after a power cut.</p>
+    <figure><img src="img/tv-app.webp" width="1280" height="720" alt="The app on a TV: Choose your Posterrama, with the server that it found" /></figure>
+    <dl>
+        <dt>It works on</dt><dd>TVs, boxes and sticks with <b>Google TV</b> or <b>Android TV</b> (Android 9 or newer), and <b>Fire TV</b> with Fire OS 7 or newer.</dd>
+        <dt>It does not on</dt><dd>Fire TV sticks with <b>Vega OS</b>, such as the Fire TV Stick 4K Select. Those take no Android apps. The TV tells what it has under Settings &gt; My Fire TV &gt; About.</dd>
+        <dt>Samsung, LG</dt><dd>These have another system. Connect a stick with Google TV to one.</dd>
+    </dl>
+    <h3>Put it on the TV, with only the remote control</h3>
+    <p>The app is not in the shops yet. A small free app, <b>Downloader</b> by AFTVnews, fetches it for you.</p>
+    <ol class="steps">
+        <li>Open the shop of your TV, look for <b>Downloader</b> and install it.</li>
+        <li><b>Only on a Fire TV:</b> go to Settings &gt; My Fire TV &gt; About and press OK seven times on the name of your device. Go back, open <b>Developer options</b>, then <b>Install unknown apps</b>, and turn on Downloader.</li>
+        <li>Open Downloader and type this address: <code class="big">posterrama.app/tv</code></li>
+        <li>Press <b>Download</b>. On Google TV the TV asks whether Downloader may install apps: choose <b>Settings</b>, allow it, and go back.</li>
+        <li>Choose <b>Install</b>, and open <b>Posterrama</b>.</li>
+    </ol>
+    <p class="tip">Afterwards you can take that permission away again, and delete Downloader.</p>
+    <h3>The first time</h3>
+    <p>The app shows every Posterrama that it finds in your house. Choose yours with OK. Does it find none? Type the address, such as <code>192.168.1.20</code>. Then <a href="#add-screen">connect the screen</a>.</p>
+    <h3>A newer version</h3>
+    <p>Do the same steps again. The app keeps your server and its settings.</p>
+    <details>
+        <summary>With a computer instead</summary>
+        <p>Download <a href="https://github.com/Posterrama/posterrama/releases/latest/download/posterrama-tv.apk">posterrama-tv.apk</a>, turn on USB debugging or Wireless debugging on the TV, and use Google’s tool adb:</p>
+        <pre>adb connect 192.168.1.30:5555
+adb install -r posterrama-tv.apk</pre>
+        <p>Turn debugging off again when you are done. <a href="https://github.com/Posterrama/posterrama/blob/main/docs/ANDROID-TV.md">All the details</a></p>
+    </details>
+</section>
+
+<section id="remote" data-group="On your TV" data-sub="What the buttons do, and the menu on the TV itself" data-also="buttons keys keyboard menu ok back pause next">
+    <h2>With the remote control</h2>
+    <dl class="keys">
+        <dt><kbd>◀</kbd> <kbd>▶</kbd></dt><dd>The poster before, and the next one</dd>
+        <dt><kbd>OK</kbd></dt><dd>Pause, and go on</dd>
+        <dt><kbd>Back</kbd></dt><dd>The menu. The menu button does this too, and so does holding OK.</dd>
+    </dl>
+    <figure><img src="img/tv-menu.webp" width="1280" height="720" alt="A film poster on a TV, with the menu This screen beside it" /><figcaption>The menu lies beside the poster, so you see what you change</figcaption></figure>
+    <h3>Change the look from the sofa</h3>
+    <p>The menu changes this one screen: the mode, a ready-made look, colours, letters and the direction of the picture. First <a href="#add-screen">connect the screen</a>; otherwise it has no look of its own.</p>
+    <p>In a browser on a computer, the <kbd>M</kbd> key opens the same menu.</p>
+    <p class="tip">A screen in a public place? Turn off “Choose the look on the screen itself” under <a data-go="system/behaviour">Behaviour of screens</a>.</p>
+</section>
+
+<section id="turned" data-group="On your TV" data-sub="A TV that hangs on its side, like a real film poster" data-also="portrait landscape rotate orientation vertical direction sideways upside down">
+    <h2>Hang a TV upright</h2>
+    <p class="lead">Most TVs do not know that they hang on their side. Posterrama turns the picture for them.</p>
+    <ol class="steps">
+        <li>Open the menu on the TV with <kbd>Back</kbd> and choose <b>Screen direction</b>. In the admin it is under <a data-go="look/screen/cinema">Look</a>.</li>
+        <li>Choose <b>Turn the picture</b> and take a quarter turn, right or left.</li>
+        <li>Is it upside down? Then take the other quarter turn.</li>
+    </ol>
+    <p>The picture loads again for a moment, and the menu comes back where you were.</p>
+    <p class="tip">Ask the maker of your TV whether it may hang upright. Not every TV gets rid of its heat that way.</p>
+</section>
+
+<section id="other-screens" data-group="On your TV" data-sub="Tablets, monitors, a Raspberry Pi and other TVs" data-also="browser kiosk chromium ipad android tablet samsung lg monitor frame fullscreen">
+    <h2>Other screens</h2>
+    <dl>
+        <dt>Tablet or iPad</dt><dd>Open <var>address</var> and choose “Add to Home Screen” in the browser. From there it opens without the bars of the browser. Set the tablet to never sleep.</dd>
+        <dt>Computer</dt><dd>Open the address and press <kbd>F11</kbd> for the whole screen. The program for Mac and Windows can do it by itself: <b>Show posters on this computer</b> in its menu.</dd>
+        <dt>Raspberry Pi</dt><dd>Let Chromium start with the address, in kiosk mode: <code>chromium --kiosk <var>address</var></code></dd>
+        <dt>Samsung, LG</dt><dd>The browser of the TV can work, but often gets no updates any more. A stick with Google TV and <a href="#tv-app">the app</a> is safer and smoother.</dd>
+    </dl>
+</section>
+
+<section id="cinema" data-group="What hangs on the wall" data-sub="One film, like the light box at a cinema" data-also="poster frame header footer effects letters fonts trailer qr badge teaser cast">
+    <h2>Cinema</h2>
+    <p class="lead">One poster at a time, in the light it deserves. At its best on an upright screen.</p>
+    <figure><img src="img/cinema.webp" width="1280" height="800" alt="The page Look with Cinema: a poster on a standing screen, and the settings beside it" /></figure>
+    <h3>Start with a look</h3>
+    <p>Choose Cinema under <a data-go="look">Look</a> and try the ready-made looks. Then change what you like. The screen beside it follows at once; your wall waits until you press <b>Save</b>.</p>
+    <h3>Worth a try</h3>
+    <dl>
+        <dt data-go="look/poster/cinema">Poster</dt><dd>The frame, its colour and its finish. Or only the poster, without any text.</dd>
+        <dt data-go="look/top/cinema">Text above the poster</dt><dd>“Now Playing”, or a text of your own. It can fit the moment: another one late at night or in the weekend.</dd>
+        <dt data-go="look/scenes/cinema">More of the film</dt><dd>A teaser made of a scene, portraits of the cast, and films that came out on this day.</dd>
+        <dt data-go="look/extras/cinema">Badges and trailer</dt><dd>Plays the trailer when your library, Radarr or a posterpack has one.</dd>
+        <dt data-go="look/code/cinema">QR code</dt><dd>Visitors scan it for the trailer, IMDb or an address of your own.</dd>
+        <dt data-go="look/change/cinema">Next poster</dt><dd>How long a film stays, and how it makes way for the next one.</dd>
+    </dl>
+</section>
+
+<section id="wallart" data-group="What hangs on the wall" data-sub="A wall full of posters that keeps changing" data-also="grid tiles animation music albums games covers collage mosaic rainbow director genre cards">
+    <h2>Wallart</h2>
+    <p class="lead">Your whole collection, and it never stands still.</p>
+    <figure><img src="img/wallart.webp" width="1280" height="800" alt="The page Look with Wallart: one large poster beside a wall of smaller ones" /></figure>
+    <dl>
+        <dt data-go="look/layout/wallart">Layout</dt><dd>All equal, one large poster with a crowd around it, or film cards: one director or genre with its films.</dd>
+        <dt data-go="look/movement/wallart">Movement</dt><dd>How posters change, how fast, and how regular. Now and then the whole wall can do something together.</dd>
+        <dt data-go="look/content/wallart">What is on the wall</dt><dd><b>Only music</b> hangs up the album covers of your Plex library. <b>Only games</b> shows box art from RomM.</dd>
+    </dl>
+    <p class="tip">Does an older TV stutter? Take fewer posters and a calmer movement.</p>
+</section>
+
+<section id="screensaver" data-group="What hangs on the wall" data-sub="Artwork from edge to edge, with a clock if you like" data-also="background fanart clock time guess game kenburns zoom">
+    <h2>Screensaver</h2>
+    <p class="lead">Full-screen scenes of your films, with the title, the year and the rating.</p>
+    <figure><img src="img/screensaver.webp" width="1280" height="800" alt="The page Look with the screensaver: a scene from edge to edge, with a poster and the title" /></figure>
+    <dl>
+        <dt data-go="look/pictures/screensaver">Pictures</dt><dd>How long a film stays, and how the picture moves.</dd>
+        <dt data-go="look/details/screensaver">What you see</dt><dd>The poster, the title and the logo of the film.</dd>
+        <dt data-go="look/clock/screensaver">Clock</dt><dd>With 12 or 24 hours, and the time zone you want.</dd>
+        <dt data-go="look/guess/screensaver">Guess the film</dt><dd>A film comes in without its name, out of focus, with a hint every few seconds. Who sees it first?</dd>
+    </dl>
+    <p>Can your TV use Posterrama as its own screensaver? The app has that in its menu, under <b>Server and TV app</b>. Not every TV allows it.</p>
+</section>
+
+<section id="own" data-group="What hangs on the wall" data-sub="Your own posters, announcements and what is on its way" data-also="upload picture posterpack zip motion video announcement house rules radarr sonarr coming soon">
+    <h2>Your own posters and more</h2>
+    <h3>Your own files</h3>
+    <p>Drop posters, backgrounds, videos (mp4, webm) and posterpacks (zip) on the page <a data-go="library/local">Your own files</a>. They hang between the rest.</p>
+    <h3>Posterpacks</h3>
+    <p>A posterpack is one zip with the artwork and the details of a film. Make them from your library with <b>Make posterpacks</b>, and they still work when your media server is off.</p>
+    <h3>Announcements</h3>
+    <p>The house rules, or a poster for your own cinema night: <a data-go="library/announcements">an announcement</a> comes by once every so many titles.</p>
+    <h3>Coming soon</h3>
+    <p>Connect Radarr or Sonarr under <a data-go="library/coming">Coming soon</a>, and films that are on their way hang between your posters, with the day they come.</p>
+</section>
+
+<section id="now-playing" data-group="An evening at the cinema" data-sub="The poster of the film that plays right now" data-also="watching plex jellyfin kodi home assistant kaleidescape zidoo dune intermission pause progress users">
+    <h2>Now playing</h2>
+    <p class="lead">Start a film, and its poster hangs beside the door. When it ends, your own posters come back.</p>
+    <ol class="steps">
+        <li>Choose Cinema for that screen.</li>
+        <li>Turn on <b>Show what is playing</b> under <a data-go="look/playing/cinema">Now playing</a>.</li>
+        <li>Is there more than one player in the house? Choose which ones count, for example only the one in your film room.</li>
+    </ol>
+    <p>It works with Plex and Jellyfin. For Kodi, Home Assistant or a player of a home cinema, fill in the connection under <a data-go="library/players">Other players</a> first.</p>
+    <h3>Intermission</h3>
+    <p>Pause the film and the curtain closes, with a sign and how long the film still takes. A line around the screen can fill up as the film goes on.</p>
+    <p class="tip">Kaleidescape, Zidoo and Dune HD are made from what their makers and others write. Nobody has tried them on a real one yet: <a href="https://github.com/Posterrama/posterrama/issues">tell us how it goes</a>.</p>
+</section>
+
+<section id="film-night" data-group="An evening at the cinema" data-sub="Your screens build up to the film, and wait for you" data-also="schedule evening trailer coming soon intermission night plan start">
+    <h2>Film night</h2>
+    <p class="lead">Pick a film and a time. Your screens do the rest, and go back to normal afterwards.</p>
+    <figure><img src="img/film-night.webp" width="1280" height="800" alt="The page Film night: the screens that take part, the time and the film, and the evening in order below" /></figure>
+    <ol class="steps">
+        <li>Open <a data-go="screens/film-night">Film night</a> and choose the screens that take part.</li>
+        <li>Choose the time, and the film if you like.</li>
+        <li>Press <b>Plan the evening</b>, or <b>Start now</b>.</li>
+    </ol>
+    <p>First come posters of what is on its way, then the trailer or poster of your film. When you start the film, the screens say so. Pause it, and there is an intermission.</p>
+    <p>Are you late? The screens wait for the film; they follow what is playing.</p>
+</section>
+
+<section id="front-row" data-group="An evening at the cinema" data-sub="The extra for home cinemas" data-also="premium paid licence license buy vote tickets showtimes looks">
+    <h2>Front Row</h2>
+    <p class="lead">An extra that you buy once, for who wants the whole cinema: moving looks, a board with showtimes, tickets, and guests who vote for the film.</p>
+    <p>Everything else in this help is free and stays free. Front Row is on sale from 1 February 2027. <a href="https://posterrama.app/front-row/">Walk through Front Row</a></p>
+</section>
+
+<section id="times" data-group="Every day" data-sub="Dark at night, awake when you are" data-also="schedule power off on sleep night burn-in oled plasma protect energy same different sync">
+    <h2>Times, OLED and several screens</h2>
+    <h3>On and off times</h3>
+    <p>Under <a data-go="system/behaviour">Behaviour of screens</a> you choose when screens go dark and come back, for each day if you like. A <a data-go="screens/profiles">profile</a> can have times of its own.</p>
+    <p>A dark screen shows black and loads nothing. The TV itself stays on.</p>
+    <h3>OLED and plasma</h3>
+    <p>Turn on <b>Protect against burn-in</b> on the same page. The picture moves a few pixels now and then. It lowers the risk, but nobody can promise that a still picture never leaves a trace.</p>
+    <h3>The same poster everywhere, or never the same</h3>
+    <p>With <b>Posters on several screens</b>, all screensavers change to the same film at the same moment, or every screen gets another one.</p>
+</section>
+
+<section id="home-assistant" data-group="Every day" data-sub="Every screen in your smart home, without YAML" data-also="mqtt mosquitto broker automation smart home dashboard switch">
+    <h2>Home Assistant</h2>
+    <ol class="steps">
+        <li>In Home Assistant, install the <b>Mosquitto broker</b> add-on and add the <b>MQTT</b> integration.</li>
+        <li>In Posterrama, open <a data-go="system/home">Home Assistant</a> and turn on <b>Connect to Home Assistant</b>.</li>
+        <li>Fill in the address of Home Assistant, port 1883 and a login. Press <b>Try the connection</b>, and save.</li>
+        <li>Your screens are now in Home Assistant, under Settings, Devices &amp; services, MQTT.</li>
+    </ol>
+    <p>Each screen has its poster, buttons, switches and settings. <b>Make a dashboard</b> gives you a page with a cinema ticket for every screen.</p>
+    <p>Examples for automations are in the <a href="https://github.com/Posterrama/posterrama/blob/main/docs/MQTT-SETUP-GUIDE.md">Home Assistant guide</a>.</p>
+</section>
+
+<section id="updates" data-group="Every day" data-sub="Get what is new, and go back if you have to" data-also="upgrade version install docker compose pull backup restore undo previous">
+    <h2>Updates and backups</h2>
+    <h3>Get the newest version</h3>
+    <dl>
+        <dt>Linux server</dt><dd>Open <a data-go="system/updates">Updates</a> and press <b>Install</b>. Your settings, screens and posters stay.</dd>
+        <dt>Docker</dt><dd><code>docker compose pull</code> and then <code>docker compose up -d</code></dd>
+        <dt>Mac and Windows</dt><dd>Choose <b>Check for a newer version</b> in the menu of the program.</dd>
+        <dt>TV app</dt><dd><a href="#tv-app">Install it again</a> over the one you have.</dd>
+    </dl>
+    <h3>Back to the version before</h3>
+    <p>Each update keeps the version you had. Press <b>Go back to the last one</b> under <a data-go="system/updates">Updates</a>.</p>
+    <h3>Backups of your settings</h3>
+    <p>Posterrama can make a <a data-go="system/backups">backup</a> every day of your settings, screens and profiles. <b>Put back</b> returns to one of them. Your posters and your library are not in it.</p>
+</section>
+
+<section id="safe" data-group="Every day" data-sub="Your login, and Posterrama outside your house" data-also="password security 2fa two-step login proxy https public port internet network">
+    <h2>Login and safety</h2>
+    <dl>
+        <dt data-go="system/access">Password</dt><dd>Change it under Your account. You log in again afterwards.</dd>
+        <dt data-go="system/access">Two-step login</dt><dd>Asks for a code from an app on your phone as well. Wise when Posterrama can be reached from outside.</dd>
+    </dl>
+    <h3>From outside your house</h3>
+    <p>Posterrama is made for your own network. The posters need no login, so everybody who knows the address can see them. Do you want to reach it from elsewhere? Use a VPN, or put a proxy with https in front of it.</p>
+    <h3>Forgot your password?</h3>
+    <p>On the computer where Posterrama runs, in its folder, make a new one and restart Posterrama:</p>
+    <pre>node scripts/reset-admin-password.js</pre>
+    <p>In Docker:</p>
+    <pre>docker exec posterrama node scripts/reset-admin-password.js
+docker restart posterrama</pre>
+</section>
+
+<section id="no-posters" data-group="When something is wrong" data-sub="A black screen, or a message instead of films" data-also="empty black blank nothing error missing titles stopped working offline">
+    <h2>I see no posters</h2>
+    <ol class="steps">
+        <li><b>Look at your library.</b> Does the page <a data-go="library">Library</a> show titles? If not, open the source at the left and press <b>Connect</b>.</li>
+        <li><b>Look at your choices.</b> A genre, a year and a collection together can leave nothing. Choose nothing to show everything.</li>
+        <li><b>Look at the times.</b> Is the screen dark by its <a data-go="system/behaviour">on and off times</a>, or turned off on the page <a data-go="screens">Screens</a>?</li>
+        <li><b>Load the screen again.</b> Reload the page in its browser, or close the app on the TV and open it again.</li>
+    </ol>
+    <h3>A title is missing</h3>
+    <p>New films come after the next reading of your library. Press <b>Read again</b> on the page <a data-go="library">Library</a>. A film without a poster in Plex or Jellyfin stays away.</p>
+</section>
+
+<section id="not-found" data-group="When something is wrong" data-sub="The TV does not find Posterrama, or loses it" data-also="connection network address firewall wifi cannot reach right back port offline">
+    <h2>A screen cannot reach Posterrama</h2>
+    <dl>
+        <dt>Same network?</dt><dd>The TV and Posterrama have to be on the same network. A guest network is often apart from the rest.</dd>
+        <dt>Right address?</dt><dd>On this Posterrama it is <var>address</var>. On a TV, <code>localhost</code> does not work: that is the TV itself.</dd>
+        <dt>Firewall?</dt><dd>On Windows, allow Posterrama on private networks.</dd>
+        <dt>In Docker?</dt><dd>The app then only finds Posterrama on port 4000. Typing the address always works.</dd>
+        <dt>“The posters will be right back”</dt><dd>The TV lost the connection and keeps trying. Is the computer with Posterrama on?</dd>
+    </dl>
+    <p class="tip">Give the computer with Posterrama a fixed address in your router. Then the address on your screens never changes.</p>
+</section>
+
+<section id="slow" data-group="When something is wrong" data-sub="Stuttering, blurry pictures or a trailer without sound" data-also="performance slow stutter lag blurry quality sound trailer autoplay memory old tv">
+    <h2>It stutters, or there is no sound</h2>
+    <h3>The movement is not smooth</h3>
+    <p>Use <a href="#tv-app">the app</a> instead of the browser of the TV. In Wallart, take fewer posters and another movement. In Cinema, a calmer effect between two posters helps.</p>
+    <h3>Pictures come late</h3>
+    <p>Give copies of posters more room under <a data-go="system/storage">Refresh and storage</a>. After the first time they come from the disk.</p>
+    <h3>The trailer has no sound</h3>
+    <p>Turn off <b>Without sound</b> under <a data-go="look/extras/cinema">Badges and trailer</a>. Many browsers still refuse sound that nobody asked for; the TV app allows it.</p>
+</section>
+
+<section id="ask" data-group="When something is wrong" data-sub="How to tell us what goes wrong" data-also="bug issue github support contact log question idea">
+    <h2>Ask or report something</h2>
+    <p class="lead">Did you not find it here? We would like to know.</p>
+    <ol class="steps">
+        <li>Open <a data-go="system/help">System, Help</a> and press <b>Report</b>. You read the report yourself before you send it.</li>
+        <li>Or ask it on <a href="https://github.com/Posterrama/posterrama/issues">GitHub</a>. Look first whether somebody else asked it before.</li>
+    </ol>
+    <p>The <a data-go="system/logs">log</a> says what Posterrama did and what went wrong. It can hold titles from your library, so look before you share it.</p>
+</section>
