@@ -973,6 +973,18 @@ fieldset input:focus-visible + i {
     text-wrap: pretty;
 }
 
+.more li:nth-child(1) {
+    --lit: #ff6f61;
+}
+
+.more li:nth-child(2) {
+    --lit: #b18cff;
+}
+
+.more li:nth-child(3) {
+    --lit: #6fc4c9;
+}
+
 .programme .note {
     margin: clamp(3rem, 8vh, 5rem) auto 0;
     max-width: 34rem;
@@ -1863,6 +1875,27 @@ footer {
 
     .programme img {
         width: min(62vw, 16rem);
+    }
+
+    /* Beside its text, so that the page stays short */
+    .more ol {
+        gap: 3rem;
+    }
+
+    .more li {
+        grid-template: 'picture name' auto 'picture text' 1fr / 36% 1fr;
+        column-gap: 1.6rem;
+        justify-items: start;
+        text-align: left;
+    }
+
+    .more img {
+        grid-area: picture;
+        width: 100%;
+    }
+
+    .more h3 {
+        margin-top: 0.6rem;
     }
 
     .faq {

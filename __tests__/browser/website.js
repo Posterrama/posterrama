@@ -224,6 +224,7 @@ for (const [width, height] of [
     [844, 390],
     [768, 1024],
     [1024, 768],
+    [1440, 900],
 ]) {
     test(`all of the menu can be used in a window of ${width} by ${height}`, async () => {
         for (const part of ['/', '/front-row/']) {
