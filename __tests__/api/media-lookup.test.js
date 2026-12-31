@@ -3,6 +3,9 @@
  * Tests for public media lookup endpoint used by Cinema pinning.
  */
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const express = require('express');
 const request = require('supertest');
 
@@ -24,14 +27,14 @@ class NotFoundError extends Error {
     }
 }
 
-function createTestApp({ playlistItems }) {
+function createTestApp({ playlistItems, config = {} }) {
     const app = express();
     app.use(express.json());
 
     const createMediaRouter = require('../../routes/media');
 
     const router = createMediaRouter({
-        config: { mediaServers: [] },
+        config: { mediaServers: [], ...config },
         logger: {
             info: jest.fn(),
             error: jest.fn(),
@@ -138,5 +141,39 @@ describe('GET /api/media/lookup', () => {
         const longKey = 'x'.repeat(513);
         const res = await request(app).get('/api/media/lookup').query({ key: longKey }).expect(400);
         expect(res.body).toMatchObject({ statusCode: 400 });
+    });
+
+    describe('of a picture somebody added', () => {
+        let rootPath;
+        const lookup = key =>
+            request(createTestApp({ playlistItems: [], config: { localDirectory: { rootPath } } }))
+                .get('/api/media/lookup')
+                .query({ key })
+                .expect(200);
+
+        beforeAll(() => {
+            rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'own-posters-'));
+            fs.mkdirSync(path.join(rootPath, 'own'));
+            fs.writeFileSync(path.join(rootPath, 'own', 'studio-you blinked.jpg'), 'picture');
+            fs.writeFileSync(path.join(rootPath, 'secret.jpg'), 'picture');
+        });
+        afterAll(() => fs.rmSync(rootPath, { recursive: true }));
+
+        it('gives it as something that can hang on a screen', async () => {
+            const key = 'own-poster:studio-you blinked.jpg';
+            const { body } = await lookup(key);
+            expect(body.result).toMatchObject({ key, type: 'poster', title: '' });
+            expect(body.result.posterUrl).toMatch(
+                /^\/own-posters\/studio-you%20blinked\.jpg\?v=\d+$/
+            );
+        });
+
+        it.each(['gone.jpg', '../secret.jpg', '', 'studio-you blinked'])(
+            'gives nothing for %j',
+            async name => {
+                const { body } = await lookup(`own-poster:${name}`);
+                expect(body).toEqual({ result: null });
+            }
+        );
     });
 });

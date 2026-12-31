@@ -35,6 +35,7 @@ const {
     pickSome,
 } = require('./helpers/public-item');
 const { createSharedAnswers } = require('../utils/shared-answer');
+const { findOwnPoster } = require('../utils/own-posters');
 const { mapLimit } = require('../utils/map-limit');
 const { isAdminRequest } = require('../lib/auth-helpers');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
@@ -1168,7 +1169,7 @@ module.exports = function createMediaRouter({
      *         schema:
      *           type: string
      *         required: true
-     *         description: Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId)
+     *         description: Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId), or own-poster:name.jpg for a picture you added
      *     responses:
      *       200:
      *         description: Lookup result
@@ -1198,6 +1199,10 @@ module.exports = function createMediaRouter({
                 // @ts-ignore - ApiError is constructable
                 throw new ApiError(400, 'Invalid key');
             }
+
+            // A picture that somebody added, which hangs on a screen like a film
+            const own = await findOwnPoster(config, key);
+            if (own !== undefined) return res.json({ result: own });
 
             const cacheEntry = getPlaylistCache?.();
             const items = Array.isArray(cacheEntry?.cache) ? cacheEntry.cache : [];
