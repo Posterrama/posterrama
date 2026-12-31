@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private var menuConnected = true
     private var chooser: ChooserView? = null
     private var hint: TextView? = null
+    private var opening = false
     private val main = Handler(Looper.getMainLooper())
 
     // OK waits until it is let go, as holding it opens the menu
@@ -43,9 +44,15 @@ class MainActivity : Activity() {
         settings = Settings(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
-        screen = PosterScreen(this)
-        root.addView(screen, fill())
-        setContentView(root)
+        val turned = TurnedView(this, root).apply { quarters = settings.quarters }
+        screen = PosterScreen(this) { turned.quarters = it }
+        screen.onAppMenu = ::openAppMenu
+        setContentView(
+            FrameLayout(this).apply {
+                addView(screen, fill())
+                addView(turned, fill())
+            },
+        )
         hideBars()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
@@ -61,6 +68,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         main.removeCallbacksAndMessages(null)
+        opening = false
         hideHint()
         closeMenu()
         screen.stop()
@@ -154,10 +162,21 @@ class MainActivity : Activity() {
 
     // --- The menu ---
 
+    /** That of the page, and otherwise the one of the app */
     private fun openMenu() {
-        if (menu != null || chooser != null) return
+        if (menu != null || chooser != null || opening) return
         hideHint()
         settings.knowsMenu = true
+        opening = true
+        screen.openPageMenu { there ->
+            opening = false
+            if (!there) openAppMenu()
+        }
+    }
+
+    private fun openAppMenu() {
+        if (menu != null || chooser != null) return
+        if (screen.showsPageMenu) screen.closePageMenu()
         val view = MenuView(this)
         menu = view
         menuConnected = true
@@ -192,7 +211,7 @@ class MainActivity : Activity() {
         if (menuConnected) null else item(R.string.menu_connect) {
             closeMenu()
             // The page has its own card for this. It starts afresh to report as the new screen.
-            screen.askPage("Promise.resolve(PosterramaDevice.showSetup()).then(()=>location.reload());1") {}
+            screen.askPage("Promise.resolve(PosterramaDevice.showSetup()).then(()=>location.reload()),1") {}
         },
         item(R.string.menu_reload) {
             closeMenu()
@@ -259,6 +278,7 @@ class MainActivity : Activity() {
         when {
             menu != null -> closeMenu()
             chooser != null -> if (settings.server == null) leave() else closeChooser()
+            screen.showsPageMenu -> screen.pageMenuBack()
             // Back first closes the card "Connect this screen" of the page
             else -> screen.askPage(CLOSE_CARD) { if (it != "true") openMenu() }
         }
@@ -271,7 +291,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode in MENU_KEYS) {
-            if (event.action == KeyEvent.ACTION_UP) if (menu == null) openMenu() else closeMenu()
+            if (event.action == KeyEvent.ACTION_UP) toggleMenu()
             return true
         }
         if (okOpenedMenu && event.keyCode in OK_KEYS) {
@@ -280,8 +300,14 @@ class MainActivity : Activity() {
             return true
         }
         val withPage = menu == null && chooser == null
-        if (withPage && event.keyCode in OK_KEYS) return pressOk(event)
+        if (withPage && !screen.showsPageMenu && event.keyCode in OK_KEYS) return pressOk(event)
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun toggleMenu() = when {
+        menu != null -> closeMenu()
+        screen.showsPageMenu -> screen.closePageMenu()
+        else -> openMenu()
     }
 
     private fun pressOk(event: KeyEvent): Boolean {

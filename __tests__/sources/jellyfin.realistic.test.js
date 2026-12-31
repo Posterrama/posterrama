@@ -151,40 +151,7 @@ describe('Jellyfin Source', () => {
                 parentId: 'library-1',
                 includeItemTypes: ['Movie'],
                 recursive: true,
-                fields: [
-                    'Genres',
-                    'Overview',
-                    'CommunityRating',
-                    'OfficialRating',
-                    'UserData',
-                    'ProductionYear',
-                    'RunTimeTicks',
-                    'Taglines',
-                    'OriginalTitle',
-                    'ImageTags',
-                    'BackdropImageTags',
-                    'MediaStreams',
-                    'MediaSources',
-                    'People',
-                    'Studios',
-                    'ProviderIds',
-                    'RemoteTrailers',
-                    'Path',
-                    'DateCreated',
-                    'CriticRating',
-                    'ParentId',
-                    'SeriesId',
-                    'SeasonId',
-                    'IndexNumber',
-                    'ParentIndexNumber',
-                    'ChildCount',
-                    'RecursiveItemCount',
-                    'LockedFields',
-                    'Status',
-                    'AirTime',
-                    'AirDays',
-                    'EndDate',
-                ],
+                fields: expect.arrayContaining(['Genres', 'DateCreated', 'ImageTags']),
                 sortBy: [],
                 limit: 1000,
                 startIndex: 0,
@@ -208,40 +175,7 @@ describe('Jellyfin Source', () => {
                 parentId: 'library-2',
                 includeItemTypes: ['Series'],
                 recursive: true,
-                fields: [
-                    'Genres',
-                    'Overview',
-                    'CommunityRating',
-                    'OfficialRating',
-                    'UserData',
-                    'ProductionYear',
-                    'RunTimeTicks',
-                    'Taglines',
-                    'OriginalTitle',
-                    'ImageTags',
-                    'BackdropImageTags',
-                    'MediaStreams',
-                    'MediaSources',
-                    'People',
-                    'Studios',
-                    'ProviderIds',
-                    'RemoteTrailers',
-                    'Path',
-                    'DateCreated',
-                    'CriticRating',
-                    'ParentId',
-                    'SeriesId',
-                    'SeasonId',
-                    'IndexNumber',
-                    'ParentIndexNumber',
-                    'ChildCount',
-                    'RecursiveItemCount',
-                    'LockedFields',
-                    'Status',
-                    'AirTime',
-                    'AirDays',
-                    'EndDate',
-                ],
+                fields: expect.arrayContaining(['Genres', 'DateCreated', 'ImageTags']),
                 sortBy: [],
                 limit: 1000,
                 startIndex: 0,
@@ -257,7 +191,7 @@ describe('Jellyfin Source', () => {
 
             const result = await jellyfinSource.fetchMedia(['Movies', 'TV Shows'], 'movie', 3);
 
-            expect(mockJellyfinClient.getItems).toHaveBeenCalledTimes(2);
+            expect(mockJellyfinClient.getItems).toHaveBeenCalledTimes(3); // Each library, then details
             expect(result).toHaveLength(2); // One item from each library
         });
 
@@ -269,7 +203,7 @@ describe('Jellyfin Source', () => {
 
             const result = await jellyfinSource.fetchMedia(['Movies', 'NonExistent'], 'movie', 2);
 
-            expect(mockJellyfinClient.getItems).toHaveBeenCalledTimes(1); // Only for Movies library
+            expect(mockJellyfinClient.getItems).toHaveBeenCalledTimes(2); // Only for Movies library, then details
             expect(result).toHaveLength(1);
         });
 

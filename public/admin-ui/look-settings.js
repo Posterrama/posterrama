@@ -275,11 +275,12 @@ export const TOPICS = {
                     type: 'choice',
                     options: [
                         ['kenburns', 'Slow zoom'],
+                        ['travel', 'Travel along'],
                         ['fade', 'Fade'],
                         ['slide', 'Slide'],
                     ],
                     def: 'slide',
-                    help: 'A slow zoom keeps the artwork moving all the time.',
+                    help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
                 },
             ],
         },
@@ -495,6 +496,17 @@ export const TOPICS = {
                     when: layout('filmCards'),
                 },
                 {
+                    key: 'wallartMode.layoutSettings.filmCards.look',
+                    label: 'Look of the card',
+                    type: 'select',
+                    options: [
+                        ['classic', 'Coloured panel beside the picture'],
+                        ['cinema', 'Picture that fills the screen'],
+                    ],
+                    def: 'classic',
+                    when: layout('filmCards'),
+                },
+                {
                     key: 'wallartMode.layoutSettings.filmCards.cardRotationSeconds',
                     label: 'Next card after',
                     brief: v => `Next after ${seconds(v)}`,
@@ -589,6 +601,34 @@ export const TOPICS = {
                     show: v => (v ? `${v} of 10` : 'Steady'),
                     when: isTiled,
                 },
+                {
+                    key: 'wallartMode.show',
+                    label: 'The whole wall together, now and then',
+                    type: 'select',
+                    tall: true,
+                    options: [
+                        ['none', 'No'],
+                        ['bigPicture', 'All posters become one big picture'],
+                        ['together', 'A film with the titles that belong to it'],
+                        ['wave', 'A wave of new posters'],
+                        ['random', 'A different one each time'],
+                    ],
+                    def: 'none',
+                    when: v => isTiled(v) && isWall(v),
+                },
+                {
+                    key: 'wallartMode.showMinutes',
+                    label: 'How often',
+                    type: 'range',
+                    min: 1,
+                    max: 60,
+                    def: 5,
+                    show: v => `Every ${v === 1 ? 'minute' : `${v} minutes`}`,
+                    when: v =>
+                        isTiled(v) &&
+                        isWall(v) &&
+                        !['none', undefined].includes(v('wallartMode.show')),
+                },
                 ...[
                     [
                         'layerCount',
@@ -645,7 +685,7 @@ export const TOPICS = {
                     key: 'wallartMode.ambientGradient',
                     label: 'Coloured light over the posters',
                     type: 'switch',
-                    def: true,
+                    def: false,
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.biasAmbientToHero',
@@ -713,6 +753,17 @@ export const TOPICS = {
                     step: 5,
                     def: 15,
                     show: seconds,
+                    when: isCards,
+                },
+                {
+                    key: 'wallartMode.musicMode.artistCards.look',
+                    label: 'Look of the card',
+                    type: 'select',
+                    options: [
+                        ['classic', 'Coloured panel beside the picture'],
+                        ['cinema', 'Picture that fills the screen'],
+                    ],
+                    def: 'classic',
                     when: isCards,
                 },
                 {
@@ -1469,12 +1520,13 @@ export const TOPICS = {
                     label: 'Place',
                     type: 'select',
                     options: [
+                        ['smart', 'Smart: the quietest corner of the poster'],
                         ['bottomRight', 'Bottom right'],
                         ['bottomLeft', 'Bottom left'],
                         ['topRight', 'Top right'],
                         ['topLeft', 'Top left'],
                     ],
-                    def: 'bottomRight',
+                    def: 'smart',
                     when: v => v('cinema.promotional.qrCode.enabled'),
                 },
                 {
@@ -1849,6 +1901,7 @@ export const LOOKS = {
         { label: 'Calm', set: saver(30, 'kenburns') },
         { label: 'Standard', set: saver(15, 'fade') },
         { label: 'Lively', set: saver(8, 'slide') },
+        { label: 'Cinematic', set: saver(20, 'travel') },
         { label: 'Original', set: saver(12, 'kenburns') },
     ],
     wallart: [

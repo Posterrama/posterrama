@@ -89,7 +89,10 @@ describe('AutoUpdater - Filesystem Operations', () => {
 
             await AutoUpdater.createBackup();
 
-            expect(fs.mkdir).toHaveBeenCalledTimes(1); // Only creates specific backup dir
+            // The folder of all backups, only for this user, and the one of this backup in it
+            const made = fs.mkdir.mock.calls;
+            expect(made).toHaveLength(2);
+            expect(made[1][0].startsWith(made[0][0])).toBe(true);
         });
     });
 

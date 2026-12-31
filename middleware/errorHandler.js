@@ -1,5 +1,6 @@
 const path = require('path');
 const logger = require('../utils/logger');
+const { createLogLimit, short } = require('../utils/logLimit');
 
 const NOT_FOUND_PAGE = path.join(__dirname, '..', 'public', 'not-found.html');
 
@@ -69,6 +70,9 @@ function levenshteinDistance(str1, str2) {
     return matrix[str2.length][str1.length];
 }
 
+const mayLogMissing = createLogLimit('addresses that do not exist');
+const mayLogRefused = createLogLimit('requests that were not right');
+
 // Find similar endpoints for suggestions
 function findSimilarEndpoints(requestedPath) {
     const knownEndpoints = [
@@ -81,6 +85,8 @@ function findSimilarEndpoints(requestedPath) {
         '/get-config',
         '/get-media',
     ];
+
+    if (requestedPath.length > 100) return []; // Comparing takes longer with every character
 
     // Special handling for common typos
     if (requestedPath.includes('get-config')) {
@@ -149,10 +155,11 @@ function error(err, req, res, _next) {
     } else if (statusCode < 500) {
         // In development, log client errors as error level to aid debugging and satisfy tests
         const logFn = process.env.NODE_ENV === 'development' ? logger.error : logger.warn;
-        logFn(
-            `[Error Handler] Caught error for ${req.method} ${req.path}: ${err.message}`,
-            logPayload
-        );
+        if (mayLogRefused())
+            logFn(
+                `[Error Handler] Caught error for ${req.method} ${short(req.path)}: ${short(err.message)}`,
+                logPayload
+            );
     } else {
         // In development and test, ensure we log server errors at error level (tests expect this)
         logger.error(
@@ -213,16 +220,17 @@ function notFoundHandler(req, res, _next) {
     const requested = req.path;
 
     // Log the 404
-    logger.warn(`Route ${method} ${requested} not found`, {
-        ip: req.ip,
-        method,
-        path: requested,
-        requestId,
-        stack: new Error(`Route ${method} ${requested} not found`).stack,
-        statusCode: 404,
-        timestamp,
-        userAgent: req.get('User-Agent'),
-    });
+    if (mayLogMissing())
+        logger.warn(`Route ${method} ${short(requested)} not found`, {
+            ip: req.ip,
+            requestId,
+            statusCode: 404,
+            timestamp,
+            userAgent: short(req.get('User-Agent')),
+        });
+
+    // It can be there tomorrow, such as a file of the next version
+    res.setHeader('Cache-Control', 'no-store');
 
     // Somebody who mistypes an address in a browser gets a page, programs get JSON
     const isPage = ['GET', 'HEAD'].includes(method) && !/^\/api(\/|$)/.test(requested);

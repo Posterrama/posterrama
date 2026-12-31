@@ -1,21 +1,22 @@
 /**
- * Parallax Scrolling Mode for Wallart
+ * Scrolling with depth: layers of posters that move up, each at its own pace. The nearest posters
+ * are the largest, with room in between to look through to the layers behind.
  *
- * Implements true parallax depth effect with continuous vertical scrolling.
- * Multiple layers scroll at different speeds creating 3D depth perception.
- *
- * Architecture:
- * - 2-4 depth layers (configurable)
- * - Each layer is an independent scrolling container
- * - Background layers scroll slower than foreground
- * - Infinite scroll with dynamic poster loading
- * - GPU-accelerated transforms for smooth 60fps
+ * Every row moves on its own with an endless CSS animation, so the graphics chip does all the work
+ * and nothing is drawn again while it moves. A row that has left the screen at the top goes on from
+ * below the screen, and gets other posters there.
  */
 
 (function () {
     'use strict';
 
-    // Module state
+    const GAP = 0.09; // Between the posters, of their width
+    // Width of a poster on a plane at the screen, of the width of the screen
+    const WIDTHS = {
+        wide: { low: 0.17, medium: 0.135, high: 0.105, ludicrous: 0.08 },
+        standing: { low: 0.26, medium: 0.2, high: 0.155, ludicrous: 0.115 },
+    };
+
     const state = {
         isActive: false,
         layers: [],
@@ -24,185 +25,111 @@
         posterQueue: [],
         allPosters: [],
         placed: null, // Own posters used so far, while the wall is being filled
-        boost: 0, // Extra distance to scroll quickly after "next" (pixels)
-        animationFrame: null,
-        lastTime: 0,
-        scrollSpeed: 20, // Base pixels per second
+        boost: null, // Animation frame while it scrolls ahead
+        checkTimer: null,
+        rate: 1,
     };
 
+    const speed = () => Math.max(0.1, parseFloat(state.config.speed) || 1);
+
     /**
-     * Initialize parallax scrolling mode
-     * @param {Object} config - Configuration from window.appConfig.wallartMode
-     * @param {Array} posters - Array of poster items to display
+     * @param {Object} config - wallartMode of the settings
+     * @param {Array} posters - Items to show
      */
     function init(config, posters) {
-        console.log('[ParallaxScrolling] Initializing with config:', config);
-
-        // Clean up any existing instance
         cleanup();
-
         state.config = config.parallaxDepth || {};
         state.density = config.density;
         setPosters(posters);
-        state.boost = 0;
         state.isActive = true;
-
-        // Create layer containers
         state.placed = [];
         createLayers();
         state.placed = null;
-
-        // Start animation loop
-        startScrolling();
-
-        console.log('[ParallaxScrolling] Initialized with', state.layers.length, 'layers');
+        setRate(speed());
+        checkPause();
+        state.checkTimer = setInterval(checkPause, 250);
     }
 
-    /**
-     * Create depth layer containers
-     */
+    // All rows stop and go on together
+    function checkPause() {
+        const container = document.getElementById('parallax-perspective-container');
+        const isPaused = !!(window.__posterramaPaused || window.__posterramaPoweredOff);
+        container?.classList.toggle('is-paused', isPaused);
+    }
+
     function createLayers() {
-        const layerCount = parseInt(state.config.layerCount) || 3;
-        const perspective = parseInt(state.config.perspective) || 1000;
-        const depthScale = parseFloat(state.config.depthScale) || 1.3;
-
-        // Create perspective container
-        const perspectiveContainer = document.createElement('div');
-        perspectiveContainer.id = 'parallax-perspective-container';
-        perspectiveContainer.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
-            perspective: ${perspective}px;
-            perspective-origin: 50% 50%;
-            transform-style: preserve-3d;
-            background: #000;
-            z-index: 10000;
-        `;
-
-        // Create each depth layer
-        for (let i = 0; i < layerCount; i++) {
-            const layer = createLayer(i, layerCount, depthScale);
-            perspectiveContainer.appendChild(layer.container);
+        const container = document.createElement('div');
+        container.id = 'parallax-perspective-container';
+        const count = parseInt(state.config.layerCount) || 3;
+        for (let i = 0; i < count; i++) {
+            const layer = createLayer(i, count);
+            container.appendChild(layer.container);
             state.layers.push(layer);
         }
-
-        document.body.appendChild(perspectiveContainer);
+        document.body.appendChild(container);
     }
 
     /**
-     * Create a single depth layer
-     * @param {number} layerIndex - Layer index (0 = background)
-     * @param {number} totalLayers - Total number of layers
-     * @param {number} depthScale - Scale multiplier for depth
-     * @returns {Object} Layer object with container and state
+     * @param {number} index - 0 is the one at the back
+     * @param {number} count - Number of layers
      */
-    function createLayer(layerIndex, totalLayers, depthScale) {
+    function createLayer(index, count) {
+        const { innerWidth: screenWidth, innerHeight: screenHeight } = window;
+        const depth = count > 1 ? index / (count - 1) : 0.5; // 0 at the back, 1 in front
+        const perspective = parseInt(state.config.perspective) || 1000;
+        const depthScale = parseFloat(state.config.depthScale) || 1.3;
+        // What is nearer than the screen looks larger, and passes by faster. The posters are laid
+        // out in the size in which they are seen: enlarging them would make them blurry.
+        const nearness =
+            (1 + depth * (depthScale - 1)) *
+            (perspective / Math.max(perspective - (-200 + depth * 400), perspective / 4));
+
+        const widths = WIDTHS[screenHeight > screenWidth ? 'standing' : 'wide'];
+        const wanted = screenWidth * (widths[state.density] || widths.high) * nearness;
+        const columns = Math.max(1, Math.round(screenWidth / (wanted * (1 + GAP))));
+        const width = Math.round(screenWidth / columns / (1 + GAP));
+        const gap = screenWidth / columns - width;
+        const rowHeight = Math.round(width * 1.5 + gap);
+
+        // In front there is room to look through: every other place, and one in three behind that
+        const fromFront = count - 1 - index;
+        const open = count === 1 ? 0 : fromFront === 0 ? 2 : fromFront === 1 && count > 2 ? 3 : 0;
+        const isFilled = (row, column) =>
+            !open || (open === 2 ? (row + column) % 2 === 0 : (row + column) % 3 !== 0);
+        // The pattern goes on from the last row to the first one
+        let rows = Math.ceil(screenHeight / rowHeight) + 2;
+        while (open && rows % open) rows++;
+
         const container = document.createElement('div');
         container.className = 'parallax-layer';
-        container.dataset.layer = layerIndex;
-
-        // Calculate depth position and scale
-        const depthRatio = totalLayers > 1 ? layerIndex / (totalLayers - 1) : 0.5; // 0 to 1
-        const translateZ = -200 + depthRatio * 400; // -200 to +200
-        const scale = 1 + depthRatio * (depthScale - 1); // Scale increases with depth
-
-        // Speed multiplier: background slower, foreground faster
-        const speedMultiplier = 0.3 + depthRatio * 0.7; // 0.3x to 1.0x
-
-        // Calculate responsive grid columns based on viewport
-        const viewportWidth = window.innerWidth;
-        const viewportHeight = window.innerHeight;
-
-        // Determine optimal poster width based on resolution
-        let posterWidth;
-        if (viewportWidth >= 3840) {
-            // 4K and above: smaller posters, more columns
-            posterWidth = 280;
-        } else if (viewportWidth >= 2560) {
-            // 2K: medium posters
-            posterWidth = 250;
-        } else if (viewportWidth >= 1920) {
-            // 1080p: standard posters
-            posterWidth = 220;
-        } else {
-            // Lower resolutions: larger posters
-            posterWidth = 200;
-        }
-        const densityScale = { low: 1.6, medium: 1.25, high: 1, ludicrous: 0.75 };
-        posterWidth = Math.round(posterWidth * (densityScale[state.density] || 1));
-
-        const columns = Math.max(1, Math.floor(viewportWidth / (posterWidth + 20))); // 20px gap
-        const gap = 20;
-        const padding = 20;
-
-        // The layer moves up by one row at most, then its first row is moved to the bottom. So it
-        // needs to cover the screen (1.6x to make up for the perspective), plus a spare row above
-        // and below.
-        const posterHeight = Math.round(posterWidth * 1.5); // 2:3 aspect ratio
-        const rowHeight = posterHeight + gap;
-        const rowsNeeded = Math.ceil((viewportHeight * 1.6) / rowHeight) + 2;
-        const posterCount = columns * rowsNeeded;
-
-        container.style.cssText = `
-            position: absolute;
-            top: ${-rowHeight}px;
-            left: 0;
-            width: 100%;
-            height: ${rowsNeeded * rowHeight}px;
-            transform: ${layerTransform(0, translateZ, scale)};
-            will-change: transform;
-            display: grid;
-            grid-template-columns: repeat(${columns}, ${posterWidth}px);
-            gap: ${gap}px;
-            padding: ${padding}px;
-            align-content: start;
-            justify-content: center;
-        `;
-
-        // Posters are shown small, so load thumbnails instead of the originals. What is nearer than
-        // the screen looks larger.
-        const perspective = parseInt(state.config.perspective) || 1000;
-        const nearness = perspective / Math.max(perspective - translateZ, perspective / 4);
-        const imageWidth = posterWidth * scale * nearness;
-
-        // Fill layer with calculated poster count
-        console.log(
-            `[ParallaxScrolling] Layer ${layerIndex}: ${columns} columns × ${rowsNeeded} rows = ${posterCount} posters`
+        container.dataset.layer = index;
+        container.style.setProperty(
+            '--shade',
+            (0.62 * (1 - depth) * (count > 1 ? 1 : 0)).toFixed(2)
         );
 
-        for (let i = 0; i < posterCount; i++) {
-            const poster = getNextPoster();
-            if (!poster) {
-                console.warn(
-                    `[ParallaxScrolling] Not enough posters for layer ${layerIndex}, only got ${i}/${posterCount}`
-                );
-                break;
+        // In pixels per second
+        const pace = screenHeight * 0.021 * (0.3 + depth * 0.7) * nearness;
+        const cycle = (rows * rowHeight) / pace;
+        const layer = { container, columns, rowHeight, width, imageWidth: width };
+        container.style.setProperty('--travel', `${-rows * rowHeight}px`);
+
+        for (let r = 0; r < rows; r++) {
+            const row = document.createElement('div');
+            row.className = 'parallax-row';
+            row.style.cssText = `top: ${(rows - 1) * rowHeight}px; height: ${rowHeight}px; animation-duration: ${cycle.toFixed(3)}s; animation-delay: ${(-(cycle * (rows - 1 - r)) / rows).toFixed(3)}s;`;
+            for (let c = 0; c < columns; c++) {
+                if (!isFilled(r, c)) continue;
+                const poster = getNextPoster();
+                if (!poster) break;
+                const el = createPosterElement(poster, width, layer.imageWidth);
+                el.style.left = `${Math.round(c * (width + gap) + gap / 2)}px`;
+                row.appendChild(el);
             }
-
-            const posterEl = createPosterElement(poster, posterWidth, imageWidth);
-            container.appendChild(posterEl);
+            row.addEventListener('animationiteration', () => renewRow(layer, row));
+            container.appendChild(row);
         }
-
-        return {
-            container,
-            layerIndex,
-            speedMultiplier,
-            columns,
-            rowHeight,
-            imageWidth,
-            scrollPosition: 0,
-            translateZ,
-            scale,
-        };
-    }
-
-    function layerTransform(offset, translateZ, scale) {
-        // The offset comes last, so it is in unscaled pixels like the row height
-        return `translateZ(${translateZ}px) scale(${scale}) translateY(${-offset}px)`;
+        return layer;
     }
 
     // Our own image proxy can deliver a thumbnail, other URLs are used as they are
@@ -241,35 +168,13 @@
         img.alt = poster.title || 'Poster';
     }
 
-    /**
-     * Create a poster element
-     * @param {Object} poster - Poster data
-     * @param {number} width - Poster width in pixels
-     * @param {number} imageWidth - Width of the image to request
-     * @returns {HTMLElement} Poster element
-     */
-    function createPosterElement(poster, width = 250, imageWidth = 400) {
+    function createPosterElement(poster, width, imageWidth) {
         const posterEl = document.createElement('div');
         posterEl.className = 'parallax-poster';
-        const height = Math.round(width * 1.5);
-        posterEl.style.cssText = `
-            width: ${width}px;
-            height: ${height}px;
-            background: #111;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-        `;
-
+        posterEl.style.width = `${width}px`;
+        posterEl.style.height = `${Math.round(width * 1.5)}px`;
         const img = document.createElement('img');
         setPosterImage(img, poster, imageWidth);
-        img.style.cssText = `
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        `;
-
         posterEl.appendChild(img);
         return posterEl;
     }
@@ -348,140 +253,67 @@
         return poster || null;
     }
 
-    /**
-     * Start scrolling animation loop
-     */
-    function startScrolling() {
-        state.lastTime = performance.now();
-
-        function animate(currentTime) {
-            if (!state.isActive) return;
-
-            // In seconds. Capped, so the wall does not jump after the page has been hidden.
-            const deltaTime = Math.min(0.1, (currentTime - state.lastTime) / 1000);
-            state.lastTime = currentTime;
-
-            // Update each layer
-            if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
-                updateLayers(deltaTime);
-
-            state.animationFrame = requestAnimationFrame(animate);
-        }
-
-        state.animationFrame = requestAnimationFrame(animate);
-    }
-
-    /**
-     * Update all layers' scroll positions
-     * @param {number} deltaTime - Time since last frame in seconds
-     */
-    function updateLayers(deltaTime) {
-        const speed = parseFloat(state.config.speed) || 1.0;
-        let distance = state.scrollSpeed * speed * deltaTime;
-
-        // "Next" scrolls ahead quickly, easing out
-        if (state.boost > 0) {
-            const step = Math.min(state.boost, Math.max(1, state.boost * deltaTime * 4));
-            state.boost -= step;
-            distance += step;
-        }
-
-        state.layers.forEach(layer => {
-            layer.scrollPosition += distance * layer.speedMultiplier;
-
-            // Once a full row has scrolled off the screen, reuse it at the bottom. The layer jumps
-            // back by exactly one row at the same moment, so nothing visibly moves.
-            while (layer.scrollPosition >= layer.rowHeight) {
-                layer.scrollPosition -= layer.rowHeight;
-                recycleFirstRow(layer);
-            }
-
-            layer.container.style.transform = layerTransform(
-                layer.scrollPosition,
-                layer.translateZ,
-                layer.scale
-            );
-        });
-    }
-
-    /**
-     * Move the first row of a layer to the bottom and give it new posters
-     * @param {Object} layer - Layer object
-     */
-    function recycleFirstRow(layer) {
-        // Collect the posters on screen in all layers to prevent duplicates
+    /** Other posters for a row that is below the screen now */
+    function renewRow(layer, row) {
+        // What is on screen in all layers, to prevent duplicates
         const visiblePosters = new Set();
         state.layers.forEach(({ container }) => {
-            container.querySelectorAll('.parallax-poster img').forEach(img => {
-                visiblePosters.add(img.dataset.poster);
-            });
+            container
+                .querySelectorAll('.parallax-poster img')
+                .forEach(img => visiblePosters.add(img.dataset.poster));
         });
-
-        for (let i = 0; i < layer.columns; i++) {
-            const posterEl = layer.container.firstElementChild;
-            if (!posterEl) return;
-            const img = posterEl.querySelector('img');
+        row.querySelectorAll('img').forEach(img => {
             const newPoster = getNextPoster(visiblePosters);
-            if (img && newPoster) {
-                visiblePosters.delete(img.dataset.poster);
-                replacePosterImage(img, newPoster, layer.imageWidth);
-                visiblePosters.add(newPoster.posterUrl);
-            }
-            layer.container.appendChild(posterEl);
-        }
+            if (!newPoster) return;
+            visiblePosters.delete(img.dataset.poster);
+            replacePosterImage(img, newPoster, layer.imageWidth);
+            visiblePosters.add(newPoster.posterUrl);
+        });
     }
 
-    /**
-     * Scroll ahead quickly by about one row (remote control "next")
-     */
+    // How fast all rows go, 1 as in the style. They keep their place.
+    function setRate(rate) {
+        state.rate = rate;
+        state.layers.forEach(({ container }) =>
+            container
+                .querySelectorAll('.parallax-row')
+                .forEach(row =>
+                    row.getAnimations?.().forEach(animation => animation.updatePlaybackRate(rate))
+                )
+        );
+    }
+
+    /** Scroll ahead quickly for a moment (remote control "next") */
     function advance() {
-        if (state.layers.length > 0) state.boost = state.layers[0].rowHeight;
+        cancelAnimationFrame(state.boost);
+        const start = performance.now();
+        const step = now => {
+            const done = Math.min(1, (now - start) / 1800);
+            // Quickly up to speed, slowly back
+            setRate(speed() * (1 + 26 * Math.sin(Math.PI * Math.sqrt(done)) ** 2));
+            state.boost = done < 1 ? requestAnimationFrame(step) : null;
+            if (done === 1) setRate(speed());
+        };
+        state.boost = requestAnimationFrame(step);
     }
 
-    /**
-     * Stop scrolling and clean up
-     */
     function cleanup() {
-        console.log('[ParallaxScrolling] Cleaning up');
-
         state.isActive = false;
-
-        if (state.animationFrame) {
-            cancelAnimationFrame(state.animationFrame);
-            state.animationFrame = null;
-        }
-
-        // Remove container
-        const container = document.getElementById('parallax-perspective-container');
-        if (container) {
-            container.remove();
-        }
-
-        // Reset state
+        cancelAnimationFrame(state.boost);
+        clearInterval(state.checkTimer);
+        state.checkTimer = null;
+        document.getElementById('parallax-perspective-container')?.remove();
         state.layers = [];
-        state.scrollPosition = 0;
         state.posterQueue = [];
         state.allPosters = [];
     }
 
-    /**
-     * Update configuration on the fly
-     * @param {Object} newConfig - New parallax configuration
-     */
+    /** Another speed, while it goes on. Everything else needs new layers. */
     function updateConfig(newConfig) {
-        console.log('[ParallaxScrolling] Updating config:', newConfig);
-
         state.config = newConfig;
-
-        // Update perspective
-        const container = document.getElementById('parallax-perspective-container');
-        if (container) {
-            const perspective = parseInt(newConfig.perspective) || 1000;
-            container.style.perspective = `${perspective}px`;
-        }
+        setRate(speed());
     }
 
-    // Export public API
     window.ParallaxScrolling = {
         init,
         cleanup,
@@ -490,6 +322,4 @@
         advance,
         isActive: () => state.isActive,
     };
-
-    console.log('[ParallaxScrolling] Module loaded');
 })();

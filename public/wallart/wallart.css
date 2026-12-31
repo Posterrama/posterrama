@@ -85,3 +85,390 @@ img[src*='/own-posters/'] {
     object-fit: contain !important;
     background: #000 !important;
 }
+
+/* ============================================
+   SPOTLIGHT - The card of a director, a genre or an artist (spotlight-card.js)
+   Only fades and moves, so that a TV can do it without a hitch
+   ============================================ */
+.spotlight {
+    --u: min(1vw, 1.7778vh);
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #070505;
+    opacity: 0;
+    font-family: 'Inter', system-ui, sans-serif;
+}
+.spotlight.is-ready {
+    opacity: 1;
+    animation: spotlightIn 1.3s ease;
+}
+.spotlight.spotlight-leaving {
+    animation: none;
+}
+.spotlight-picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    animation: spotlightCloser 45s ease-in-out infinite alternate;
+}
+.spotlight-picture.is-wide {
+    top: -1%;
+    right: auto;
+    width: var(--wide);
+    max-width: none;
+    height: 102%;
+    transform: translateX(var(--from));
+    animation: spotlightAlong 50s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+/* The chosen color behind the text. It flows into the picture, which stays clear beyond it. */
+.spotlight-color {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        100deg,
+        rgba(var(--accent-dark), 0.97) 0%,
+        rgba(var(--accent), 0.95) 20%,
+        rgba(var(--accent), 0.8) 32%,
+        rgba(var(--accent), 0.3) 44%,
+        rgba(var(--accent), 0) 54%
+    );
+}
+.spotlight-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        rgba(5, 3, 3, 0.94) 0%,
+        rgba(5, 3, 3, 0.62) 22%,
+        transparent 48%
+    );
+}
+.spotlight-text {
+    position: absolute;
+    top: calc(5 * var(--u));
+    left: 5vw;
+    width: 38vw;
+    color: #fff;
+}
+.spotlight-photo {
+    display: block;
+    width: calc(9 * var(--u));
+    height: calc(9 * var(--u));
+    margin-bottom: calc(1.6 * var(--u));
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow:
+        0 0 0 calc(0.18 * var(--u)) rgba(255, 233, 168, 0.85),
+        0 calc(0.6 * var(--u)) calc(2.4 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+.spotlight-label {
+    margin-bottom: calc(0.7 * var(--u));
+    color: rgba(255, 255, 255, 0.72);
+    font-size: calc(1.1 * var(--u));
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+}
+.spotlight-name {
+    margin-bottom: calc(1.3 * var(--u));
+    color: #ffe3a1;
+    font-size: calc(var(--name-size, 5) * var(--u));
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+    text-shadow: 0 calc(0.2 * var(--u)) calc(1.6 * var(--u)) rgba(0, 0, 0, 0.45);
+}
+.artist-card .spotlight-name {
+    color: #fff;
+}
+.spotlight-line {
+    color: rgba(255, 255, 255, 0.88);
+    font-size: calc(1.45 * var(--u));
+    font-weight: 500;
+    line-height: 1.5;
+}
+.spotlight-titles {
+    max-width: 25vw;
+    margin-top: calc(1 * var(--u));
+    color: rgba(255, 255, 255, 0.62);
+    font-size: calc(1.15 * var(--u));
+    line-height: 1.6;
+}
+.spotlight-grid {
+    position: absolute;
+    left: 5vw;
+    right: 5vw;
+    bottom: calc(3.4 * var(--u));
+    display: flex;
+    gap: 1.4vw;
+}
+.spotlight-grid img {
+    flex: 0 0 calc((100% - 6 * 1.4vw) / 7);
+    width: 0;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+    border-radius: calc(0.5 * var(--u));
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.09),
+        0 calc(0.6 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+.spotlight-grid.artist-album-grid img {
+    aspect-ratio: 1;
+}
+.spotlight-grid img.is-missing {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
+}
+
+@media (orientation: portrait) {
+    .spotlight {
+        --u: min(1vw, 0.5625vh);
+    }
+    .spotlight-color {
+        background: linear-gradient(
+            172deg,
+            rgba(var(--accent-dark), 0.97) 0%,
+            rgba(var(--accent), 0.95) 15%,
+            rgba(var(--accent), 0.8) 25%,
+            rgba(var(--accent), 0.3) 35%,
+            rgba(var(--accent), 0) 44%
+        );
+    }
+    .spotlight-shade {
+        background: linear-gradient(
+            0deg,
+            rgba(5, 3, 3, 0.95) 0%,
+            rgba(5, 3, 3, 0.6) 18%,
+            transparent 38%
+        );
+    }
+    .spotlight-text {
+        top: calc(8 * var(--u));
+        width: 90vw;
+    }
+    .spotlight-photo {
+        width: calc(22 * var(--u));
+        height: calc(22 * var(--u));
+        margin-bottom: calc(4 * var(--u));
+        box-shadow:
+            0 0 0 calc(0.45 * var(--u)) rgba(255, 233, 168, 0.85),
+            0 calc(1.5 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, 0.6);
+    }
+    .spotlight-label {
+        margin-bottom: calc(1.6 * var(--u));
+        font-size: calc(2.7 * var(--u));
+    }
+    .spotlight-name {
+        margin-bottom: calc(2.8 * var(--u));
+        text-shadow: 0 calc(0.4 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.45);
+    }
+    .spotlight-line {
+        font-size: calc(3.7 * var(--u));
+    }
+    .spotlight-grid {
+        bottom: calc(6 * var(--u));
+        gap: 2.4vw;
+    }
+    .spotlight-grid img {
+        flex-basis: calc((100% - 3 * 2.4vw) / 4);
+        border-radius: calc(1.2 * var(--u));
+    }
+}
+
+@keyframes spotlightIn {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes spotlightCloser {
+    to {
+        transform: scale(1.09);
+    }
+}
+@keyframes spotlightAlong {
+    from {
+        transform: translateX(var(--from));
+    }
+    to {
+        transform: translateX(var(--to));
+    }
+}
+@keyframes spotlightTile {
+    from {
+        opacity: 0;
+        transform: translateY(12%);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .spotlight-picture,
+    .spotlight-picture.is-wide {
+        animation: none;
+    }
+    @keyframes spotlightTile {
+        to {
+            opacity: 1;
+        }
+    }
+}
+
+/* ============================================
+   SCROLLING WITH DEPTH (parallax-scrolling.js)
+   ============================================ */
+#parallax-perspective-container {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+    z-index: 10000;
+}
+.parallax-layer {
+    position: absolute;
+    inset: 0;
+}
+/* Every row starts below the screen and leaves it at the top */
+.parallax-row {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    will-change: transform;
+    animation: parallaxRow 60s linear infinite;
+}
+.is-paused .parallax-row {
+    animation-play-state: paused;
+}
+.parallax-poster {
+    position: absolute;
+    top: 0;
+    overflow: hidden;
+    border-radius: 0.5vmax;
+    background: #111;
+    box-shadow: 0 0.4vmax 1.6vmax rgba(0, 0, 0, 0.7);
+}
+.parallax-poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+/* Further away is darker */
+.parallax-poster::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, var(--shade, 0));
+}
+@keyframes parallaxRow {
+    to {
+        transform: translateY(var(--travel));
+    }
+}
+
+/* ============================================
+   WHAT THE WHOLE WALL DOES TOGETHER (wall-shows.js)
+   ============================================ */
+.wall-show {
+    position: fixed;
+    inset: 0;
+    z-index: 10002;
+    overflow: hidden;
+    pointer-events: none;
+}
+.wall-card,
+.wall-loose {
+    position: absolute;
+    background: #000;
+}
+.wall-card {
+    perspective: 1100px;
+}
+.wall-card-inner {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+.wall-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background-color: #000;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    backface-visibility: hidden;
+}
+.wall-face.is-back {
+    transform: rotateY(180deg);
+}
+.wall-whole,
+.wall-whole-shade,
+.wall-scene {
+    position: absolute;
+    inset: 0;
+}
+.wall-whole,
+.wall-scene {
+    overflow: hidden;
+    background: #000;
+}
+.wall-whole-shade {
+    background: linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.88) 0%,
+        rgba(0, 0, 0, 0.35) 22%,
+        transparent 45%
+    );
+}
+.wall-title {
+    position: absolute;
+    left: 6vmin;
+    right: 6vmin;
+    bottom: 6vmin;
+    color: #fff;
+    font-family: 'Inter', system-ui, sans-serif;
+}
+.wall-title-name {
+    font-size: 9vmin;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.035em;
+}
+.wall-title-about {
+    margin-top: 2vmin;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 3vmin;
+}
+.wall-loose {
+    background: none;
+    will-change: transform, opacity;
+}
+.wall-loose.is-hero {
+    z-index: 3;
+    box-shadow: 0 0 9vmin 2vmin rgba(0, 0, 0, 0.85);
+}
+.wall-why {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 7vmin 3vmin 2.4vmin;
+    background: linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.92) 0%,
+        rgba(0, 0, 0, 0.6) 55%,
+        transparent 100%
+    );
+    color: #fff;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 3.2vmin;
+    font-weight: 600;
+    text-align: center;
+}

@@ -150,7 +150,7 @@
             "minimatch": "^11.0.8"
         },
         "swagger-jsdoc": {
-            "glob": "^14.0.9"
+            "glob": "^15.0.4"
         }
     },
     "engines": {

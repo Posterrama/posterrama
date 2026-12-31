@@ -121,6 +121,15 @@ function picture(screen, library, defaults) {
     return frame;
 }
 
+/** One screen that tells something strange does not take the others with it */
+function pictureOf(screen, library, defaults) {
+    try {
+        return picture(screen, library, defaults);
+    } catch (_) {
+        return empty('film');
+    }
+}
+
 /** Another picture in a frame: the one before stays until the new one can be seen, not a black hole */
 function swap(frame, next) {
     const mine = (frame.turn = {});
@@ -472,7 +481,7 @@ export async function show(root, app, path) {
         ]);
         if (node.mark !== mark) {
             node.mark = mark;
-            swap(node.parts.frame, picture(screen, keep.library, defaults));
+            swap(node.parts.frame, pictureOf(screen, keep.library, defaults));
         }
         return node;
     };

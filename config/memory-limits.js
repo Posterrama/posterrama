@@ -15,7 +15,8 @@ function availableMemoryMb() {
 }
 
 /**
- * A library of 30,000 titles needs about 700 MB in all, so also the smallest machine gets that much.
+ * Also the smallest machine gets enough for a library of 30,000 titles, with several screens and the
+ * pictures that go with it.
  * Without a limit Node.js would clean up too late on a small machine.
  * @param {number} [memoryMb] - Memory of the machine
  * @returns {{heapMb: number, restartMb: number}} Heap of Node.js, and the use at which PM2 restarts

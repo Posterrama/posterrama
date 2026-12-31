@@ -27,6 +27,25 @@ class Settings(context: Context) {
         get() = store.getString("display", null) ?: "/screensaver"
         set(value) = save { putString("display", value) }
 
+    /** How far the server turns the picture to the right, in quarters, for a TV that hangs on its side */
+    var quarters: Int
+        get() = store.getInt("quarters", 0)
+        set(value) = save { putInt("quarters", value) }
+
+    /**
+     * How the server can show that it is the one that knows this TV: the number of the screen there,
+     * and what is left of its secret. The secret itself is not kept here.
+     */
+    var proof: ServerProof?
+        get() {
+            val id = store.getString("proofId", null) ?: return null
+            return ServerProof(id, store.getString("proofKey", null) ?: return null)
+        }
+        set(value) = save {
+            putString("proofId", value?.id)
+            putString("proofKey", value?.key)
+        }
+
     var startsWithTv: Boolean
         get() = store.getBoolean("startsWithTv", false)
         set(value) = save { putBoolean("startsWithTv", value) }

@@ -2,6 +2,7 @@
  * RomM media source for posterrama.app
  * Handles fetching and processing game ROMs from a RomM server.
  */
+const config = require('../config/');
 const logger = require('../utils/logger');
 const RommHttpClient = require('../utils/romm-http-client');
 const { logSourceError, metadataExtractors } = require('../utils/source-error-context');
@@ -93,7 +94,7 @@ class RommSource {
                 password: password,
                 basePath: url.pathname !== '/' ? url.pathname : '',
                 insecureHttps: this.server.insecureHttps || false,
-                timeout: this.server.timeout || 15000,
+                timeout: this.server.timeout || config.getTimeout('externalApiRomm'),
             });
 
             // Authenticate on first use with retry

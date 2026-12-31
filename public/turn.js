@@ -99,6 +99,17 @@
     frame.onload = focus;
     window.addEventListener('focus', focus);
     // Browsers do not show a page inside itself, hence the addition
-    frame.src =
+    var address =
         location.pathname + (location.search ? location.search + '&' : '?') + 'turned=' + now;
+    frame.src = address;
+    // A page that starts again while this one was still empty can get the empty one back from the
+    // browser. Nobody is there to notice a black screen, so it looks for itself.
+    setInterval(function () {
+        try {
+            if (frame.contentWindow.location.href === 'about:blank')
+                frame.contentWindow.location.replace(address);
+        } catch (_) {
+            /* An error page of the browser: core.js and the app see to that */
+        }
+    }, 5000);
 })();

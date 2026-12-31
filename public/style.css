@@ -45,6 +45,19 @@ img.lazy-error {
 
 /* --- Global Styles & Fonts & Variables --- */
 
+/* The letters of the screensaver: those of a film poster, and one for the small lines */
+@font-face {
+    font-family: 'League Gothic';
+    src: url('/fonts/league-gothic.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('/fonts/archivo.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+}
+
 :root {
     --plex-orange: #e5a00d;
     --background-color: rgb(30, 30, 30);
@@ -54,10 +67,16 @@ img.lazy-error {
     --text-color-strong: rgba(255, 255, 255, 0.85);
 
     /* UI Scaling variables - defaults to 1 (100%) */
-    --screen-scale: 1; /* Above 1920x1080: how much larger the screen is. Part of the three below */
+    /* The same picture on every screen: how large it is follows from its size, set by
+       screensaver.js. Part of the three below */
+    --screen-scale: 1;
     --content-scale: 1;
     --clearlogo-scale: 1;
     --clock-scale: 1;
+
+    /* As much room on every side of the screensaver, for the clock, the logo and the texts */
+    --edge: calc(50px * var(--screen-scale));
+    --poster-shape: 0.6667; /* Its width by its height; screensaver.js knows the real one */
 }
 
 html,
@@ -215,23 +234,28 @@ body {
 /* --- Widgets (Clock & ClearLogo) --- */
 #clock-widget-container {
     position: fixed;
-    top: calc(30px * var(--screen-scale));
-    left: calc(50px * var(--screen-scale)); /* Align with poster and controls margin */
+    top: var(--edge);
+    left: var(--edge);
     z-index: 10;
     display: none; /* Hide by default to prevent FOUC */
 }
 
 #time-widget {
-    font-size: 2.2em;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.92);
+    font-family: 'League Gothic', Impact, sans-serif;
+    font-size: 46px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    margin: -0.13em 0 0 -0.03em; /* The digits themselves on the edge, not the room around them */
+    color: rgba(255, 255, 255, 0.94);
     /* Sharp for the edges and wide behind it, so it can be read on light artwork too */
     text-shadow:
         0 1px 3px rgba(0, 0, 0, 0.75),
         0 2px 18px rgba(0, 0, 0, 0.6);
     display: flex;
     align-items: baseline;
-    gap: 0.2em;
+    gap: 0.12em;
     transform: scale(var(--clock-scale));
     transform-origin: top left;
 }
@@ -245,8 +269,8 @@ body {
 
 #clearlogo-container {
     position: fixed;
-    top: calc(30px * var(--screen-scale));
-    right: calc(40px * var(--screen-scale));
+    top: var(--edge);
+    right: var(--edge);
     z-index: 10;
     max-width: 250px;
     max-height: 120px;
@@ -270,14 +294,14 @@ body {
 #info-container {
     position: fixed;
     bottom: 0px;
-    left: calc(50px * var(--screen-scale));
+    left: var(--edge);
     /* Use right instead of fixed width for better responsiveness */
-    right: calc(50px * var(--screen-scale));
+    right: var(--edge);
     top: 50px; /* Add top constraint to prevent overflow at top */
     max-width: none; /* Remove max-width constraint */
     display: flex;
     align-items: flex-end;
-    gap: calc(40px * var(--content-scale)); /* Scale gap with content */
+    gap: calc(28px * var(--content-scale)); /* Scale gap with content */
     z-index: 5;
     opacity: 0;
     transform: translateY(20px);
@@ -285,7 +309,7 @@ body {
         opacity 0.8s ease-out,
         transform 0.8s ease-out;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-    padding-bottom: calc(50px * var(--screen-scale));
+    padding-bottom: var(--edge);
     overflow: visible; /* Allow shadows to be visible */
 }
 
@@ -302,19 +326,12 @@ body {
 #poster-wrapper {
     flex-shrink: 0;
     position: relative;
-    display: flex;
-    align-items: flex-end; /* Align poster to bottom of wrapper */
-    justify-content: flex-start; /* Align poster to left of wrapper */
-    /* Use viewport height for responsive sizing */
-    height: min(
-        calc(70vh - 100px),
-        calc(270px * var(--content-scale))
-    ); /* 70% viewport minus margins, max scaled size */
-    width: min(
-        calc((70vh - 100px) * 0.667),
-        calc(180px * var(--content-scale))
-    ); /* Maintain 2:3 aspect ratio */
-    padding-left: 15px; /* Extra space for left shadow */
+    width: calc(180px * var(--content-scale));
+    height: calc(180px * var(--content-scale) / var(--poster-shape));
+}
+#poster-link {
+    display: block;
+    height: 100%;
 }
 
 #poster {
@@ -326,7 +343,7 @@ body {
     background-size: contain;
     background-position: center center;
     background-repeat: no-repeat;
-    border-radius: 8px;
+    border-radius: calc(6px * var(--content-scale));
     position: relative;
     z-index: 1;
     box-shadow: 0 15px 25px rgba(0, 0, 0, 0.45);
@@ -337,40 +354,39 @@ body.screensaver-mode #poster {
     box-shadow: -8px 15px 30px rgba(0, 0, 0, 0.6); /* Left and bottom shadow for depth */
 }
 
-/* Extra space for shadow in screensaver mode */
-body.screensaver-mode #poster-wrapper {
-    padding-left: 20px; /* More space for left shadow */
-    margin-left: -10px; /* Compensate positioning */
-}
-
 /* Poster layers for smooth transitions in cinema mode */
 .poster-layer {
     display: none; /* Hide poster layers, use simple poster only */
 }
 
+/* Between the rating and the age, or on the poster when there are no texts */
 #rt-badge {
-    position: absolute;
-    bottom: -5px;
-    right: -8px;
-    line-height: 0;
-    z-index: 10;
-    opacity: 0;
-    transform: translateY(10px);
-    transition:
-        opacity 0.4s ease-out,
-        transform 0.4s ease-out;
-    transition-delay: 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1;
     pointer-events: none;
 }
 
-#rt-badge.visible {
-    opacity: 1;
-    transform: translateY(0);
+#rt-icon {
+    width: 1.15em;
+    height: 1.15em;
 }
 
-#rt-icon {
-    width: 24px; /* A bit larger for better visibility */
-    height: 24px; /* A bit larger for better visibility */
+#rt-score:empty {
+    display: none;
+}
+
+#poster > #rt-badge {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 10;
+    font-size: 1.3em;
+}
+
+#poster > #rt-badge #rt-score {
+    display: none;
 }
 
 #poster::before {
@@ -397,55 +413,94 @@ body.screensaver-mode #poster-wrapper {
     box-shadow: 0 20px 30px rgba(0, 0, 0, 0.5); /* Hover shadow also less high */
 }
 
+/* All sizes here are for a poster of 180 wide; the scale makes them fit the screen */
 #text-wrapper {
-    flex-grow: 1;
-    min-width: 0; /* Allow text to shrink */
-    padding-bottom: 0;
+    /* Up to the edge of the screen. This width is scaled as well. */
+    --text-room: calc(
+        (100vw - 2 * var(--edge) - var(--text-end, 0px)) / var(--content-scale) - 208px
+    );
+    box-sizing: border-box;
+    flex: none;
+    width: max-content;
+    max-width: min(600px, var(--text-room));
+    font-family: 'Archivo', sans-serif;
+    font-size: 16px;
     transform: scale(var(--content-scale));
     transform-origin: bottom left;
-    padding-left: calc(30px * var(--content-scale)); /* Extra spacing for shadow */
 }
 
 #title {
-    font-size: 3.2em; /* A bit smaller for a more subtle look */
+    font-family: 'League Gothic', Impact, sans-serif;
+    /* Smaller when there is no room for a word of some eleven letters */
+    font-size: min(66px, max(30px, var(--text-room) / 4.6));
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 0.98;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.96);
+    margin: 0;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+/* These letters are not there for every script; the ordinary ones are much wider */
+#title.is-other-script {
+    font-family: 'Archivo', sans-serif;
+    font-size: min(42px, max(22px, var(--text-room) / 7));
     font-weight: 700;
-    color: var(--text-color-strong); /* Original color */
-    margin: 0; /* Margin removed to bring the tagline even closer */
-    line-height: 1.1;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); /* Subtle shadow for readability */
+    line-height: 1.15;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 #tagline {
-    font-size: 1.3em;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    font-size: 21px;
     font-style: italic;
-    color: var(--text-color-muted);
-    margin: 0 0 20px 0; /* Extra margin for shadow space */
     font-weight: 400;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); /* Add shadow for readability */
-    padding: 0 8px 8px 8px; /* Padding on all sides for shadow */
-    margin-left: -8px; /* Compensate for left padding */
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.82);
+    /* Room for the shadow and the slant of the last letter, within what is cut off */
+    margin: 8px -8px 0;
+    padding: 0 8px;
+    text-wrap: pretty;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+#tagline:empty {
+    display: none;
 }
 
 #meta-info {
-    font-size: 1.1em; /* More transparent for subtlety */
-    font-weight: 400;
-    color: var(--text-color-semi-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin-top: 14px;
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.84);
+}
+
+#meta-info > :empty {
+    display: none;
 }
 
 #meta-info #rating::before {
     content: '★';
     color: var(--plex-orange);
-    margin: 0 6px 0 15px;
+    margin-right: 6px;
 }
 
-/* No star without a rating */
-#meta-info #rating:empty::before {
-    content: none;
-}
-
-#content-rating:not(:empty) {
-    margin-left: 15px;
-    padding: 1px 7px;
+#content-rating {
+    padding: 3px 7px;
     border: 1px solid currentColor;
     border-radius: 4px;
     font-size: 0.85em;
@@ -545,159 +600,16 @@ body[data-mode='screensaver'] #pr-setup-btn {
     height: 24px;
 }
 
-/* Desktop-specific poster positioning (override mobile changes) */
-@media (min-width: 769px) {
-    #poster-wrapper {
-        padding-left: 15px !important;
-        margin-left: 0 !important;
-        width: calc(180px * var(--content-scale)) !important;
-        height: calc(270px * var(--content-scale)) !important;
-        min-width: 180px !important;
-        min-height: 270px !important;
-        position: relative !important;
-        display: flex !important;
-        align-items: flex-end !important;
-        justify-content: flex-start !important;
-    }
-
-    body.screensaver-mode #poster-wrapper {
-        padding-left: calc(20px * var(--screen-scale)) !important;
-        margin-left: calc(-10px * var(--screen-scale)) !important;
-    }
-
-    #poster {
-        width: 180px !important;
-        height: 270px !important;
-        transform: scale(var(--content-scale)) !important;
-        transform-origin: bottom left !important;
-        background-size: contain !important;
-        position: relative !important;
-        top: auto !important;
-        left: auto !important;
-        margin: 0 !important;
-    }
-
-    .poster-layer {
-        display: none !important; /* Hide poster layers on desktop too */
-    }
-    /* Poster layers are hidden, no screensaver specific rules needed */
-
-    #text-wrapper {
-        /* Extra space for shadow. The screen scale is applied again by the transform. */
-        padding-left: calc(30px * var(--content-scale) / var(--screen-scale)) !important;
-    }
-}
-
 /* --- Media Queries for Mobile Devices --- */
 @media (max-width: 768px) {
-    /* Override content scaling for mobile */
-    :root {
-        --content-scale: 1 !important;
-    }
-
-    /* Fix poster layers for mobile */
-    .poster-layer {
-        display: none; /* Hide poster layers on mobile too */
-    }
-
-    /* Adjust promo box for smaller screens */
-
     /* Hide the sidebar and logo on small screens */
     #branding-container {
         display: none !important;
     }
 
-    /* Adjust the main information container for mobile - keep horizontal layout */
-    #info-container {
-        flex-direction: row; /* Keep poster and text side by side like desktop */
-        align-items: flex-end; /* Align at the bottom */
-        justify-content: flex-start; /* Align to left */
-        text-align: left; /* Left align text like desktop */
-        bottom: 0;
-        left: 0;
-        right: 0;
-        width: auto;
-        padding: 0 15px 25px 15px; /* More bottom padding for the dropshadow */
-        gap: 16px; /* Nice comfortable gap between poster and text on mobile */
-        box-sizing: border-box;
-    }
-
-    #poster-wrapper {
-        filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.4));
-        padding-left: 0 !important; /* Remove left padding that adds extra space */
-    }
-
-    #poster-wrapper,
-    #poster {
-        /* 2:3, about a quarter of the screen width */
-        width: 26vw !important;
-        height: 39vw !important;
-        min-width: 80px !important;
-        min-height: 120px !important;
-        max-width: 160px !important;
-        max-height: 240px !important;
-    }
-
     /* Disable poster hover effects on touch devices */
     #poster-wrapper:hover #poster::before {
         opacity: 0;
-    }
-    #poster-wrapper:hover {
-        filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.4));
-    }
-    /* Keep the scaling transform even on hover for touch devices */
-
-    /* Adjust text sizes and layout for mobile horizontal layout */
-    #text-wrapper {
-        text-align: left; /* Left align like desktop */
-        width: auto; /* Let it take remaining space */
-        flex: 1; /* Take up remaining space after poster */
-        min-width: 0; /* Allow text to wrap/shrink */
-        padding-left: 25px !important; /* Extra padding for shadow on mobile */
-        transform: none !important; /* Remove scaling transform on mobile */
-        transform-origin: unset !important; /* Reset transform origin */
-    }
-
-    #title {
-        /* min, ideal, max - smaller for mobile */
-        font-size: clamp(1.1rem, 4vw, 1.4rem);
-        overflow-wrap: anywhere; /* A very long word does not fit next to the poster */
-        line-height: 1.1;
-        margin-bottom: 4px; /* Compact spacing */
-    }
-
-    #tagline {
-        font-size: clamp(0.7rem, 2.5vw, 0.9rem);
-        margin-bottom: 12px; /* Extra space for shadow */
-        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); /* Scaled shadow for mobile */
-        padding: 0 6px 6px 6px; /* Padding for shadow space on mobile */
-        margin-left: -6px; /* Compensate for left padding */
-    }
-
-    #meta-info {
-        font-size: clamp(0.6rem, 2vw, 0.8rem);
-    }
-
-    /* Position the clock and clearlogo differently */
-    #clock-widget-container {
-        left: 15px;
-        top: 15px;
-        padding-left: 0; /* Reset desktop alignment */
-    }
-    #time-widget {
-        font-size: clamp(1.2rem, 4.5vw, 1.5rem); /* Clock made smaller */
-    }
-
-    #clearlogo-container {
-        right: 15px;
-        top: 15px;
-        display: flex; /* Helps with vertical alignment */
-        align-items: center; /* Centers the logo vertically in the container */
-        /* Scalable with a maximum */
-        max-width: clamp(100px, 35vw, 150px);
-    }
-    #clearlogo {
-        max-height: 72px;
     }
 
     /* Ensure controls container is above everything */
@@ -716,13 +628,6 @@ body[data-mode='screensaver'] #pr-setup-btn {
     }
 }
 
-/* The poster in line with the clock. Narrower screens move the whole block instead. */
-@media (min-width: 431px) and (max-width: 768px) {
-    body.screensaver-mode #poster-wrapper {
-        margin-left: 0;
-    }
-}
-
 /* --- Cinema Mode Styles --- */
 
 /* Cinema mode - hide all overflow and scrollbars */
@@ -738,131 +643,6 @@ body[data-mode='screensaver'] #pr-setup-btn {
 /* Cinema mode header space */
 
 /* Cinema mode - poster takes full screen, orientation handled by poster-wrapper */
-
-/* Desktop adjustments for regular mode only */
-@media (min-width: 769px) {
-    #text-wrapper {
-        display: flex !important;
-        flex-direction: column !important;
-        justify-content: flex-end !important;
-        max-height: none !important;
-        overflow: visible !important;
-        height: auto !important;
-        flex: none !important;
-        /* Limit to 1/3 of screen width, but leave room for a long word on narrow screens */
-        max-width: 33vw !important;
-        max-width: max(33vw, min(560px, 50vw)) !important;
-        /* Whatever the scale, end at the edge of the screen (this width is scaled as well) */
-        max-width: min(
-            max(33vw / var(--screen-scale), min(560px, 50vw / var(--screen-scale))),
-            calc(
-                (100vw - 110px * var(--screen-scale) - 220px * var(--content-scale)) /
-                    var(--content-scale)
-            )
-        ) !important;
-        word-wrap: break-word !important;
-    }
-
-    #text-wrapper #title {
-        /* Smaller when a large scale leaves no room for a word of some eleven letters */
-        font-size: min(
-            3.2em,
-            max(
-                1.4em,
-                calc(
-                    (
-                            (100vw - 110px * var(--screen-scale) - 220px * var(--content-scale)) /
-                                var(--content-scale) - 30px * var(--content-scale) /
-                                var(--screen-scale)
-                        ) /
-                        6.2
-                )
-            )
-        );
-        order: 1 !important;
-        flex-shrink: 0 !important; /* Never shrink title */
-        flex: none !important;
-        word-wrap: break-word !important;
-        margin: 0 0 8px 0 !important;
-    }
-
-    #text-wrapper #tagline {
-        order: 2 !important;
-        flex: 1 !important;
-        overflow: visible !important; /* Allow shadow to show */
-        display: -webkit-box !important;
-        -webkit-line-clamp: 6 !important; /* Limit tagline to ~6 lines on desktop */
-        line-clamp: 6 !important;
-        -webkit-box-orient: vertical !important;
-        text-overflow: ellipsis !important;
-        margin: 8px 0 16px 0 !important; /* More bottom margin for shadow space */
-        word-wrap: break-word !important;
-        hyphens: auto !important;
-        min-height: 0 !important;
-        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6) !important; /* Ensure shadow shows */
-        padding: 0 8px 8px 8px !important; /* Padding on all sides for shadow space */
-        margin-left: -8px !important; /* Compensate for left padding */
-    }
-
-    #text-wrapper #meta-info {
-        order: 3 !important;
-        flex-shrink: 0 !important; /* Never shrink year/rating line */
-        flex: none !important;
-        word-wrap: break-word !important;
-        margin: 8px 0 0 0 !important;
-    }
-
-    /* Cinema mode poster adjustments for larger screens */
-}
-
-/* A phone on its side: wide enough for the layout above, but low. Small screens of 480 high keep
-   that layout, with the sizes from the settings. */
-@media (min-width: 769px) and (max-height: 450px) {
-    :root {
-        --content-scale: 0.7 !important;
-    }
-
-    #poster-wrapper {
-        min-width: 0 !important;
-        min-height: 0 !important;
-    }
-
-    #text-wrapper {
-        max-width: 85vw !important; /* Scaled as well: some 60% of the screen */
-    }
-
-    #text-wrapper #title {
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        font-size: 2.6em;
-    }
-
-    #text-wrapper #tagline {
-        overflow: hidden !important;
-        -webkit-line-clamp: 2 !important;
-        line-clamp: 2 !important;
-    }
-
-    #info-container {
-        padding-bottom: 22px;
-    }
-
-    #clock-widget-container,
-    #clearlogo-container {
-        top: 14px;
-    }
-
-    #time-widget {
-        font-size: 1.4em;
-    }
-
-    #clearlogo {
-        max-height: 72px;
-    }
-}
 
 /* Mobile cinema mode adjustments */
 
@@ -1136,21 +916,6 @@ body.promo-site.wallart-mode #wallart-grid {
         transform-origin: initial !important;
     }
 
-    /* More padding for text on small screens */
-    #text-wrapper {
-        padding-left: 24px !important;
-    }
-
-    /* Ensure info container positioning is correct on all mobile */
-    #info-container {
-        left: 15px !important;
-        right: 15px !important;
-        padding-bottom: 30px !important;
-        gap: 16px !important; /* Slightly larger gap for bigger poster */
-        bottom: 0px !important;
-        position: fixed !important;
-    }
-
     .poster-layer {
         width: 80px !important;
         height: 120px !important;
@@ -1160,24 +925,6 @@ body.promo-site.wallart-mode #wallart-grid {
         min-height: 120px !important;
         transform: none !important;
         transform-origin: initial !important;
-    }
-
-    /* Override content-scale calculations for mobile */
-    #info-container {
-        gap: 12px !important; /* Fixed gap, no scaling */
-    }
-}
-
-/* Preview orientation overrides for admin preview iframe */
-/* When preview is in portrait mode (via orientation toggle in admin) */
-
-/* Responsive portrait detection via media query (for real devices and preview) */
-@media (orientation: portrait) and (max-width: 1200px) {
-    /* Portrait orientation detected via viewport - responsive adjustments here */
-    body.screensaver-mode #info-container,
-    body:not(.cinema-mode):not(.wallart-mode) #info-container {
-        /* Adjust screensaver info container for portrait */
-        max-width: 90%;
     }
 }
 

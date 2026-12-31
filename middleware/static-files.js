@@ -5,6 +5,9 @@
 const express = require('express');
 const logger = require('../utils/logger');
 
+/** A file with a query; not under /api/, and not an address without an extension */
+const VERSIONED = /^(?!\/api\/)[^?]*\.\w+\?/i;
+
 /**
  * --- Static Asset Cache Busting Middleware ---
  * Allows appending ?v=<pkg.version> to static asset URLs and strips it so the real file is served.
@@ -12,7 +15,8 @@ const logger = require('../utils/logger');
  */
 function assetVersionQuery() {
     return (req, res, next) => {
-        if (req.method === 'GET' && req.url.includes('?')) {
+        // Only files: an answer of the API is not the same tomorrow, and can be for one person
+        if (req.method === 'GET' && VERSIONED.test(req.url)) {
             // Separate path and query
             const [pathname, queryString] = req.url.split('?');
             if (queryString) {
@@ -37,7 +41,9 @@ function freshAdminFiles() {
     return (req, res, next) => {
         // The admin with its modules, the pages around it (login, setup) and the script of the displays
         const isAdminFile =
-            /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt)\.(html|js|css)/.test(req.url);
+            /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt|screen-menu)\.(html|js|css)/.test(
+                req.url
+            );
 
         if (isAdminFile) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

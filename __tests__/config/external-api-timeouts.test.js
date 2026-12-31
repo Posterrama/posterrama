@@ -25,7 +25,7 @@ describe('External API Timeout Configuration (Issue #3)', () => {
 
         it('should use consistent default values', () => {
             // Plex and RomM are generally fast
-            expect(config.getTimeout('externalApiPlex')).toBe(15000);
+            expect(config.getTimeout('externalApiPlex')).toBe(30000);
             // Jellyfin can be slower for large libraries (virtual folders, counting)
             expect(config.getTimeout('externalApiJellyfin')).toBe(30000);
             expect(config.getTimeout('externalApiRomm')).toBe(15000);

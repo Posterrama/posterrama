@@ -250,30 +250,20 @@ const cacheMiddleware = {
     // Very long cache for highly static data (genres, ratings)
     veryLong: createCacheMiddleware({ ttl: 4 * 60 * 60 * 1000 }), // 4 hours
 
-    // Media cache for media listings (differentiated by filters)
+    // The list of titles; the other modes keep their own answers
     media: createCacheMiddleware({
-        ttl: 30 * 60 * 1000, // 30 minutes (unfiltered content)
+        ttl: 30 * 60 * 1000, // 30 minutes
         skipIf: req =>
-            req.query.nocache === '1' ||
-            req.query.nocache === 'true' ||
-            req.query.nocache === true ||
-            req.query.musicMode === '1' ||
-            req.query.musicMode === 'true' ||
-            req.query.gamesOnly === '1' ||
-            req.query.gamesOnly === 'true',
-    }),
-
-    // Filtered media cache (shorter TTL for user-specific filters)
-    mediaFiltered: createCacheMiddleware({
-        ttl: 5 * 60 * 1000, // 5 minutes (filtered content)
-        skipIf: req =>
-            req.query.nocache === '1' ||
-            req.query.nocache === 'true' ||
-            req.query.nocache === true ||
-            req.query.musicMode === '1' ||
-            req.query.musicMode === 'true' ||
-            req.query.gamesOnly === '1' ||
-            req.query.gamesOnly === 'true',
+            ['nocache', 'musicMode', 'gamesOnly'].some(name =>
+                ['1', 'true', 'True', 'TRUE'].includes(String(req.query[name] ?? ''))
+            ),
+        // Only what makes a difference: every other word would be one more copy of the same list
+        keyGenerator: req =>
+            `media ${req.path || req.url} ${JSON.stringify(
+                ['source', 'mode', 'sample', 'includeExtras', 'excludeGames', 'titles', 'full'].map(
+                    name => String(req.query?.[name] ?? '').toLowerCase()
+                )
+            )}`,
     }),
 
     // Config cache for configuration data

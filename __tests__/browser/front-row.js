@@ -124,6 +124,29 @@ test('the extras draw above the page, and a mouse goes through', async () => {
     assert.ok(under);
 });
 
+test('a part that did not come over the network is fetched again', async () => {
+    const asked = [];
+    await page.setCacheEnabled(false);
+    await page.setBypassServiceWorker(true);
+    const network = await page.createCDPSession();
+    // The first address never works, as in a browser that remembers that it did not
+    network.on('Fetch.requestPaused', ({ requestId, request }) => {
+        asked.push(request.url.split('?')[1]);
+        return /&try=1/.test(request.url)
+            ? network.send('Fetch.continueRequest', { requestId })
+            : network.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' });
+    });
+    await network.send('Fetch.enable', { patterns: [{ urlPattern: '*/front-row/display.js*' }] });
+    await show();
+    await poster();
+    await page.evaluate(() => window.PosterramaCore.fetchConfig());
+    await sees('one');
+    assert.deepEqual(asked, ['v=1.0.0', 'v=1.0.0&try=1']);
+    await network.detach();
+    await page.setCacheEnabled(true);
+    await page.setBypassServiceWorker(false);
+});
+
 test('a mistake while drawing, or later, gives the poster back', async () => {
     const later = `export const start = ({ layer }) => {
         layer.innerHTML = '<div style="position:absolute;inset:0;background:#000">black</div>';

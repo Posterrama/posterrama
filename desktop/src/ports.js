@@ -11,10 +11,10 @@ const probe = action =>
         action(done);
     });
 
-/** Something answers: a program that only listens on 127.0.0.1 does not get in the way of listen() */
-const answers = port =>
+/** Something answers: a program that only listens on this computer itself does not get in the way of listen() */
+const answersOn = (port, host) =>
     probe(done => {
-        const socket = net.connect({ port, host: '127.0.0.1' });
+        const socket = net.connect({ port, host });
         const finish = result => {
             socket.destroy();
             done(result);
@@ -22,6 +22,10 @@ const answers = port =>
         socket.once('connect', () => finish(true));
         socket.once('error', () => finish(false));
     });
+
+// A browser takes ::1 for localhost when something answers there
+const answers = async port =>
+    (await Promise.all(['127.0.0.1', '::1'].map(host => answersOn(port, host)))).includes(true);
 
 /** Without an address, the same as the server itself */
 const canListen = port =>

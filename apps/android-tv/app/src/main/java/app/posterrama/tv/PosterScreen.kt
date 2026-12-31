@@ -36,7 +36,7 @@ import org.json.JSONObject
  * screensaver both show this.
  */
 @SuppressLint("ViewConstructor")
-class PosterScreen(context: Context) : FrameLayout(context) {
+class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) : FrameLayout(context) {
 
     private val settings = Settings(context)
     private val main = Handler(Looper.getMainLooper())
@@ -45,21 +45,30 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     }
     private val finder = Finder(context)
     private val message = MessageView(context)
+    private val turned = TurnedView(context, message).apply { quarters = settings.quarters }
     private var web: WebView? = null
     private var connection = Connection(SystemClock::elapsedRealtime)
     private var running = false
     private var asking = false
+    private var round = 0 // What was asked before a stop does not count any more
     private var lastAnswer = Prober.Answer.NOTHING
 
     // Beats that the page did not answer
     private var silent = 0
+
+    /** The page tells when its own menu opens and closes (screen-menu.js of the server) */
+    var showsPageMenu = false
+        private set
+
+    /** The page asks for the menu of the app */
+    var onAppMenu: () -> Unit = {}
 
     /** Whether people look at posters, and not at a message */
     val showsPosters get() = connection.look == Connection.Look.POSTERS
 
     init {
         setBackgroundColor(context.getColor(R.color.bg))
-        addView(message, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(turned, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     fun start() {
@@ -75,6 +84,8 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     /** Nothing goes on in the background: no sound, no traffic. The next start begins afresh. */
     fun stop() {
         running = false
+        round++
+        asking = false
         main.removeCallbacksAndMessages(null)
         finder.stop()
         dropPage()
@@ -97,6 +108,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     private val ready = Runnable {
         if (connection.look == Connection.Look.LOADING) {
             connection.pageReady()
+            followTurn()
             message.hide()
             if (isFocusedByNobody()) focusPage()
             again()
@@ -122,9 +134,11 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         if (connection.isStuck()) act(connection.pageFailed())
         if (connection.look == Connection.Look.POSTERS) checkPage()
         asking = true
+        val mine = round
         worker.execute {
             val answer = Prober.ask(server)
             main.post {
+                if (mine != round) return@post
                 asking = false
                 if (running && server == settings.server) heard(answer) else if (running) look()
             }
@@ -157,12 +171,13 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         if (connection.isWorthTelling()) message.away(server, lastAnswer, Finder.ownAddresses().isEmpty())
     }
 
-    /** The router may have given the server another address. Only one that knows this screen counts. */
+    /** The router may have given the server another address. Only the one that knows this screen counts. */
     private fun searchElsewhere() {
         val old = settings.server
+        val proof = settings.proof ?: return
         finder.start(onFound = { found ->
             if (found.address != old) worker.execute {
-                if (Prober.knows(found.address, settings.screenId)) main.post {
+                if (Prober.isMine(found.address, proof)) main.post {
                     if (running && settings.server == old && connection.look == Connection.Look.AWAY) {
                         moveTo(found.address)
                         restart()
@@ -193,6 +208,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
     private fun dropPage() {
         val page = web ?: return
         web = null
+        showsPageMenu = false
         main.removeCallbacks(ready)
         removeView(page)
         page.stopLoading()
@@ -209,6 +225,11 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             return
         }
         page.evaluateJavascript("1") { if (web === page) silent = 0 }
+        askMe { id, secret ->
+            if (id.isEmpty()) return@askMe
+            val proof = ServerProof.of(id, secret)
+            if (proof != settings.proof) settings.proof = proof
+        }
     }
 
     private fun failed(page: WebView, why: String) {
@@ -239,6 +260,7 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             userAgentString = "$userAgentString PosterramaTV/${BuildConfig.VERSION_NAME}"
         }
         introduce(page, server)
+        listen(page, server)
         page.webViewClient = Client(server)
         page.webChromeClient = Chrome()
         return page
@@ -273,6 +295,19 @@ class PosterScreen(context: Context) : FrameLayout(context) {
                 """.trimIndent(),
                 setOf(server.origin),
             )
+        }
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun listen(page: WebView, server: ServerAddress) {
+        if (!hearsPage) return
+        WebViewCompat.addWebMessageListener(page, "posterramaApp", setOf(server.origin)) { _, said, _, _, _ ->
+            if (web !== page) return@addWebMessageListener
+            when (said.data) {
+                "menu:open" -> showsPageMenu = true
+                "menu:closed" -> showsPageMenu = false
+                "app:menu" -> onAppMenu()
+            }
         }
     }
 
@@ -353,9 +388,41 @@ class PosterScreen(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** The page turns itself when the server says so. It remembers how, for the start without a server. */
+    private fun followTurn() = askPage("(window.PosterramaTurn||{}).now||0") { answer ->
+        val quarters = (answer?.toIntOrNull() ?: return@askPage) / 90
+        if (quarters == settings.quarters) return@askPage
+        settings.quarters = quarters
+        turned.quarters = quarters
+        onTurned(quarters)
+    }
+
     // --- For the menu ---
 
-    /** Asks something of the page; null when there is none, or when it hangs */
+    private val hearsPage = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
+    /**
+     * The menu of the page: how this screen looks. False when there is none: with an older server,
+     * without the posters, or when it does not come.
+     */
+    fun openPageMenu(onAnswer: (Boolean) -> Unit) {
+        if (!hearsPage) return onAnswer(false)
+        val script = "((menu)=>!!(menu&&menu.isOffered()&&(menu.open(),1)))((window.PosterramaCore||{}).screenMenu)"
+        askPage(script) { answer ->
+            if (answer != "true") return@askPage onAnswer(false)
+            main.postDelayed({ onAnswer(showsPageMenu) }, 1_500)
+        }
+    }
+
+    /** One level up in that menu */
+    fun pageMenuBack() = askPage("window.PosterramaCore.screenMenu.back()") {}
+
+    fun closePageMenu() = askPage("window.PosterramaCore.screenMenu.close()") {}
+
+    /**
+     * Asks something of the page; null when there is none, or when it hangs. A picture that is
+     * turned is a page in a frame (turn.js of the server), and then the question goes there.
+     */
     fun askPage(script: String, onAnswer: (String?) -> Unit) {
         val page = web
         if (page == null || !showsPosters) return onAnswer(null)
@@ -365,18 +432,29 @@ class PosterScreen(context: Context) : FrameLayout(context) {
             waiting = false
         }
         main.postDelayed({ answer(null) }, 1_500)
-        page.evaluateJavascript(script) { answer(it?.takeIf { text -> text != "null" }) }
+        // Not with eval(), which the server forbids its pages
+        val there = "(document.getElementById('turned')||{}).contentWindow||window"
+        val asked = "(window=>((document,location,PosterramaDevice)=>($script))" +
+            "(window.document,window.location,window.PosterramaDevice))($there)"
+        page.evaluateJavascript(asked) { answer(it?.takeIf { text -> text != "null" }) }
     }
 
-    /** The name of this TV in the admin; null when it is not in the list of screens */
-    fun askName(onAnswer: (String?) -> Unit) {
-        val server = settings.server ?: return onAnswer(null)
+    /** Which screen this is for the server, and its secret; both empty while it has no number yet */
+    private fun askMe(onAnswer: (String, String) -> Unit) {
         val state = "(window.PosterramaDevice&&PosterramaDevice.getState&&PosterramaDevice.getState())||null"
         askPage(state) { text ->
             val me = text?.let { runCatching { JSONObject(it) }.getOrNull() }
             val id = me?.optString("deviceId").orEmpty()
             val secret = me?.optString("deviceSecret").orEmpty()
-            if (id.isEmpty() || id == "null" || secret.isEmpty()) return@askPage onAnswer(null)
+            if (id.isEmpty() || id == "null" || secret.isEmpty()) onAnswer("", "") else onAnswer(id, secret)
+        }
+    }
+
+    /** The name of this TV in the admin; null when it is not in the list of screens */
+    fun askName(onAnswer: (String?) -> Unit) {
+        val server = settings.server ?: return onAnswer(null)
+        askMe { id, secret ->
+            if (id.isEmpty()) return@askMe onAnswer(null)
             runCatching {
                 worker.execute {
                     val name = Prober.nameOf(server, id, secret)

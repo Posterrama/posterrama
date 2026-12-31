@@ -303,6 +303,11 @@ const {
     blockNextJs,
 } = require('./middleware/static-files');
 app.use(assetVersionQuery());
+// What the API says is for who asked and for now, unless a route says otherwise
+app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+});
 
 // === FRONTEND PAGES ===
 // All HTML serving routes extracted to routes/frontend-pages.js
@@ -469,6 +474,9 @@ app.use(blockNextJs());
 
 // NOTE: cache-busted static assets are handled via express.static setHeaders above.
 app.use(express.urlencoded({ extended: true })); // For parsing form data
+// What a screen sends is small, and anybody at home can send it
+app.use('/api/devices', express.json({ limit: '200kb' }));
+app.use('/csp-report', express.json({ limit: '50kb' }));
 app.use(express.json({ limit: '10mb' })); // For parsing JSON payloads
 app.use('/api/admin', require('./middleware/text-fields')());
 
@@ -757,6 +765,7 @@ app.use(
 const createAuthRouter = require('./routes/auth');
 const authRouter = createAuthRouter({
     isAdminSetup,
+    isInUse: () => (config.mediaServers || []).some(server => server?.enabled),
     writeEnvFile,
     restartPM2ForEnvUpdate,
     isDebug,
@@ -796,6 +805,13 @@ const failedPairLimiter = createRateLimiter(
     }
 );
 
+// Somebody who holds a button of the remote control down sends many, and no more than this
+const ownLookLimiter = createRateLimiter(
+    60 * 1000,
+    240,
+    'Too many changes at once, please try again in a minute.'
+);
+
 const createDevicesRouter = require('./routes/devices');
 app.use(
     '/api/devices',
@@ -808,6 +824,8 @@ app.use(
         deviceBypassMiddleware,
         deviceRegisterLimiter,
         devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
+        ownLookLimiter,
+        replaceScreen: frontRow.replaceScreen,
         asyncHandler,
         ApiError,
         logger,
@@ -822,6 +840,12 @@ app.use(
     '/',
     createMediaRouter({
         config,
+        isChosen: async key => {
+            const own = (await deviceStore.getAll()).map(device => device.settingsOverride);
+            return JSON.stringify([config.config, own, await profilesStore.getAll()]).includes(
+                JSON.stringify(key)
+            );
+        },
         logger,
         isDebug,
         localDirectorySource,
@@ -1304,7 +1328,7 @@ if (!__isJestRun && require.main === module) {
 // --- Admin SSE: /api/admin/events (logs + alerts) ---
 // Register BEFORE the 404 handler so it isn't shadowed.
 try {
-    initializeSSEServer({ app, logger });
+    initializeSSEServer();
 } catch (e) {
     logger.warn('[SSE] init failed', e?.message || e);
 }

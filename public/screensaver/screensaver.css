@@ -33,6 +33,24 @@ body[data-mode='screensaver'] {
     }
 }
 
+/* The camera travels past the whole picture (--ss-travel-… come from screensaver.js) */
+@keyframes ss-travel {
+    from {
+        transform: translate3d(var(--ss-travel-from-x), var(--ss-travel-from-y), 0);
+    }
+    to {
+        transform: translate3d(var(--ss-travel-to-x), var(--ss-travel-to-y), 0);
+    }
+}
+body[data-mode='screensaver'] .screensaver-layer.is-travelling {
+    right: auto;
+    width: var(--ss-travel-width);
+    max-width: none;
+    height: var(--ss-travel-height);
+    background-attachment: scroll;
+    background-size: 100% 100%;
+}
+
 /* Foreground scene elements */
 body[data-mode='screensaver'] #info-container,
 body[data-mode='screensaver'] #controls-container {
@@ -62,6 +80,11 @@ body[data-mode='screensaver'] #clock-widget-container {
     transform: translate3d(var(--ss-scene-x), 0, 0);
 }
 
+body[data-mode='screensaver'].ss-clock-stays #clock-widget-container {
+    opacity: 1;
+    transform: none;
+}
+
 body[data-mode='screensaver'] #clearlogo-container {
     transition:
         opacity var(--ss-scene-ms) var(--ss-scene-ease),
@@ -86,8 +109,8 @@ body[data-mode='screensaver'] #info-container::before {
     bottom: 0;
     left: -50vw;
     right: -50vw;
-    height: 50vh;
-    max-height: 480px;
+    height: max(50vh, 75vw * 0.5);
+    max-height: 60vh;
     background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.45) 45%, transparent);
     z-index: -1;
     pointer-events: none;

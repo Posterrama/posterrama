@@ -179,7 +179,7 @@ body[data-orientation='portrait-flipped'] #poster {
     top: 0;
     left: 0;
     width: 100%;
-    height: var(--poster-top, 0) !important;
+    height: var(--header-room, var(--poster-top, 0)) !important;
     padding: 0;
     text-align: center;
     z-index: 50;
@@ -240,7 +240,7 @@ body[data-orientation='portrait-flipped'] #poster {
     /* Center without transform (used by the entrance animations) */
     left: 0;
     right: 0;
-    margin: calc(var(--poster-top, 3rem) / 2 - 0.7em) auto 0;
+    margin: calc(var(--header-room, var(--poster-top, 3rem)) / 2 - 0.7em) auto 0;
     /* Less on the right to compensate for letter-spacing after the last character */
     padding: 0 0.15em 0 0.25em;
     border: 0.08em solid currentColor;
@@ -278,7 +278,7 @@ body[data-orientation='portrait-flipped'] #poster {
     height: 1.3em !important;
     left: 0;
     right: 0;
-    margin: calc(var(--poster-top, 3rem) / 2 - 0.65em) auto 0;
+    margin: calc(var(--header-room, var(--poster-top, 3rem)) / 2 - 0.65em) auto 0;
     padding: 0 0 0.25em 0.05em;
     line-height: 1;
 }
@@ -288,7 +288,7 @@ body[data-orientation='portrait-flipped'] #poster {
 .cinema-header.decoration-underline.font-elegant,
 .cinema-header.decoration-underline.font-modern {
     height: 1.4em !important;
-    margin-top: calc(var(--poster-top, 3rem) / 2 - 0.7em);
+    margin-top: calc(var(--header-room, var(--poster-top, 3rem)) / 2 - 0.7em);
     padding-bottom: 0.35em;
 }
 .cinema-header.decoration-underline::after {
@@ -465,13 +465,13 @@ body[data-orientation='portrait-flipped'] #poster {
 .cinema-header.decoration-frame.text-effect-fire {
     border-image: linear-gradient(180deg, #ffcc00, #ff6600, #ff0000, #990000) 1;
     box-shadow: 0 0 10px rgba(255, 100, 0, 0.6);
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
 }
 
 .cinema-header.decoration-underline.text-effect-fire::after {
     background: linear-gradient(90deg, #ffcc00, #ff6600, #ff0000);
     box-shadow: 0 0 8px rgba(255, 100, 0, 0.6);
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
 }
 
 /* Ice effect for decorations */
@@ -493,7 +493,12 @@ body[data-orientation='portrait-flipped'] #poster {
     bottom: 0;
     left: 0;
     width: 100%;
-    height: var(--poster-bottom, 0);
+    /* Up to the poster itself, which some styles make smaller than its place */
+    height: calc(
+        var(--poster-bottom, 0px) +
+            (var(--poster-height, 100vh) - var(--cinema-place-height, var(--cinema-card-height))) *
+            0.45
+    );
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -549,6 +554,14 @@ body[data-orientation='portrait-flipped'] #poster {
 .cinema-footer.dual-row.layout-spacious .cinema-footer-specs {
     margin-top: calc(0.5 * var(--fu));
     --footer-scale: 1.35;
+}
+
+/* On a standing screen this line would be the widest, and keep all of the text small */
+@media (max-aspect-ratio: 1/1) {
+    .cinema-footer.dual-row .cinema-footer-specs.cinema-footer-specs {
+        --footer-scale: 0.95;
+        margin-top: calc(0.2 * var(--fu));
+    }
 }
 
 /* =================================================================
@@ -640,9 +653,10 @@ body[data-orientation='portrait-flipped'] #poster {
     line-height: 1.25;
 }
 
-/* The gap above is meant for items next to each other, not for wrapped lines */
-.cinema-footer .cinema-footer-movie-info {
-    row-gap: calc(0.2 * var(--fu));
+/* The gap above is meant for items next to each other, not for wrapped lines. Also over the gaps
+   of the layouts further on. */
+.cinema-footer .cinema-footer-movie-info.cinema-footer-movie-info {
+    row-gap: calc(0.25 * var(--fu));
 }
 
 .cinema-movie-details {
@@ -1098,9 +1112,10 @@ html:not(.has-material-icons)
     transform: translate(-50%, -50%);
     width: calc(var(--poster-width, 66vh) * 1.08);
     height: calc(var(--poster-height, 100vh) * 1.04);
-    background: var(--ambilight-color, transparent);
-    filter: blur(8vmin);
-    transition: background 0.5s ease;
+    /* A shadow is what blur(8vmin) makes of a plain color, but is drawn only once. It falls beside
+       its box, as nothing of it shows inside: far enough, as the box can be wider than the screen. */
+    margin-left: -200vw;
+    box-shadow: 200vw 0 16vmin var(--ambilight-color, transparent);
 }
 
 /* =================================================================
@@ -1252,6 +1267,23 @@ body.cinema-bg-blurred::before {
     background-size: cover;
     background-position: center;
     filter: blur(var(--cinema-bg-blur)) brightness(0.4);
+    z-index: 1;
+}
+
+/* Made in advance by softPicture(). A live blur over the whole screen costs a TV more than all the
+   rest, for every frame. */
+body.cinema-bg-blurred.cinema-bg-soft::before {
+    background-image: var(--cinema-soft-url);
+    background-size: 100% 100%;
+    filter: none !important;
+}
+.cinema-bg-before {
+    position: fixed;
+    top: -5%;
+    left: -5%;
+    width: 110%;
+    height: 110%;
+    background-size: 100% 100%;
     z-index: 1;
 }
 
@@ -1435,7 +1467,21 @@ body.cinema-bg-curtain::after {
     --cinema-card-width: calc(var(--cinema-card-height) / 1.5);
 }
 
+body {
+    /* The header stands in the middle of what is free above the poster, up to the poster itself */
+    --header-room: calc(
+        var(--poster-top, 3rem) +
+            (var(--poster-height, 100vh) - var(--cinema-place-height, var(--cinema-card-height))) /
+            2
+    );
+}
+
 /* Full Bleed - edge to edge, no borders */
+body.cinema-poster-fullBleed {
+    --cinema-card-height: var(--poster-height, 100vh);
+    --cinema-card-width: var(--poster-width, 100vw);
+}
+
 body.cinema-poster-fullBleed #poster {
     border-radius: 0;
     box-shadow: none;
@@ -1452,7 +1498,16 @@ body.cinema-poster-framed #poster {
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
-/* Floating - a borderless card that floats above the background */
+/* Floating - a borderless card that floats above the background. It has the shape of the picture, as
+   not every poster is 2:3, and stays in the middle of the place that a poster of 2:3 has. */
+body.cinema-poster-floating {
+    --cinema-place-height: min(calc(var(--poster-height, 100vh) * 0.96), 85vh, 135vw);
+    --cinema-card-height: min(
+        var(--cinema-place-height),
+        calc(var(--cinema-place-height) / 1.5 / var(--picture-shape, 0.6667))
+    );
+    --cinema-card-width: calc(var(--cinema-card-height) * var(--picture-shape, 0.6667));
+}
 body.cinema-poster-floating #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;
@@ -1523,23 +1578,80 @@ body.cinema-poster-neon #poster {
         0 0 40px var(--cinema-neon-color),
         0 0 80px var(--cinema-neon-glow),
         inset 0 0 20px rgba(255, 255, 255, 0.05);
+}
+/* The pulse: a wider glow that comes and goes behind the poster */
+body.cinema-poster-neon #poster-wrapper::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--cinema-card-width);
+    height: var(--cinema-card-height);
+    margin: calc(var(--cinema-card-height) / -2) 0 0 calc(var(--cinema-card-width) / -2);
+    box-shadow:
+        0 0 0.9375rem var(--cinema-neon-color),
+        0 0 1.875rem var(--cinema-neon-color),
+        0 0 3.75rem var(--cinema-neon-color),
+        0 0 6.25rem var(--cinema-neon-glow);
     animation: neonPulse 2s ease-in-out infinite alternate;
 }
 
 @keyframes neonPulse {
-    0% {
-        box-shadow:
-            0 0 10px var(--cinema-neon-color),
-            0 0 20px var(--cinema-neon-color),
-            0 0 40px var(--cinema-neon-color),
-            0 0 5rem var(--cinema-neon-glow);
+    from {
+        opacity: 0;
     }
-    100% {
-        box-shadow:
-            0 0 0.9375rem var(--cinema-neon-color),
-            0 0 1.875rem var(--cinema-neon-color),
-            0 0 3.75rem var(--cinema-neon-color),
-            0 0 6.25rem var(--cinema-neon-glow);
+}
+
+/* Stars: layers that twinkle and drift, each in its own time */
+#cinema-starfield {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background: #000;
+    pointer-events: none;
+}
+#cinema-starfield canvas {
+    position: absolute;
+    top: -6%;
+    left: 0;
+    width: 100%;
+    height: 106%;
+    animation:
+        starsTwinkle 5s ease-in-out infinite alternate,
+        starsDrift 110s ease-in-out infinite alternate;
+}
+#cinema-starfield canvas:nth-child(2) {
+    animation-duration: 7s, 150s;
+    animation-delay:
+        -3s,
+        -40s;
+}
+#cinema-starfield canvas:nth-child(3) {
+    animation-duration: 3.4s, 190s;
+    animation-delay:
+        -1s,
+        -90s;
+}
+#cinema-starfield canvas:nth-child(4) {
+    animation-duration: 9s, 240s;
+    animation-delay:
+        -6s,
+        -20s;
+}
+@keyframes starsTwinkle {
+    from {
+        opacity: 0.35;
+    }
+}
+@keyframes starsDrift {
+    to {
+        transform: translateY(5.6%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #cinema-starfield canvas {
+        animation: none;
     }
 }
 
@@ -1667,20 +1779,6 @@ body.cinema-overlay-oldMovie #poster::after {
             rgba(255, 255, 255, 0.02) 6.25rem,
             rgba(255, 255, 255, 0.02) 6.3125rem
         );
-    animation: oldMovieFlicker 0.1s infinite;
-}
-
-@keyframes oldMovieFlicker {
-    0%,
-    100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0.98;
-    }
-    75% {
-        opacity: 0.99;
-    }
 }
 
 /* VHS Retro - heavy scanlines, color bleeding, distortion */
@@ -1978,7 +2076,30 @@ body.cinema-overlay-vintage.cinema-bg-blurred::before {
 
 /* =================================================================
    POSTER ANIMATIONS (Issue #35)
+
+   A TV has to do these without a hitch, so only what the graphics chip does alone moves: opacity,
+   transform, clip-path, and the light (a filter) in an animation of its own. An overlay with a
+   filter of its own turns that last one off with --poster-light: it would not be seen, and makes
+   the browser draw every frame by hand.
    ================================================================= */
+body.cinema-overlay-oldMovie,
+body.cinema-overlay-vhs,
+body.cinema-overlay-monochrome,
+body.cinema-overlay-paper,
+body.cinema-overlay-vintage {
+    --poster-light: none;
+}
+
+/* What was there before, on its way out: see leaveBehind() */
+.cinema-leaving {
+    animation: cinema-leave calc(var(--cinema-poster-transition) * 0.6) ease-in both;
+    pointer-events: none;
+}
+@keyframes cinema-leave {
+    to {
+        opacity: 0;
+    }
+}
 
 /* Fade transition */
 body.cinema-anim-fade #poster {
@@ -2012,23 +2133,35 @@ body.cinema-anim-slideUp #poster {
 
 /* Cinematic reveal - dramatic fade with scale */
 body.cinema-anim-cinematic #poster {
-    animation: cinemaCinematic var(--cinema-poster-transition) cubic-bezier(0.25, 0.46, 0.45, 0.94)
-        forwards;
+    animation:
+        cinemaCinematic var(--cinema-poster-transition) cubic-bezier(0.25, 0.46, 0.45, 0.94)
+            forwards,
+        var(--poster-light, cinemaCinematicLight) var(--cinema-poster-transition)
+            cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 }
 
 @keyframes cinemaCinematic {
     0% {
         transform: scale(1.1);
         opacity: 0;
-        filter: brightness(0.3);
     }
     50% {
         opacity: 0.6;
-        filter: brightness(0.8);
     }
     100% {
         transform: scale(1);
         opacity: 1;
+    }
+}
+
+@keyframes cinemaCinematicLight {
+    0% {
+        filter: brightness(0.3);
+    }
+    50% {
+        filter: brightness(0.8);
+    }
+    100% {
         filter: brightness(1);
     }
 }
@@ -2053,7 +2186,9 @@ body.cinema-anim-kenBurns #poster {
 
 /* Light Flare - lens flare sweep across poster */
 body.cinema-anim-lightFlare #poster {
-    animation: cinemaLightFlare var(--cinema-poster-transition) ease-out forwards;
+    animation:
+        cinemaLightFlare var(--cinema-poster-transition) ease-out forwards,
+        var(--poster-light, cinemaLightFlareLight) var(--cinema-poster-transition) ease-out forwards;
     position: relative;
     overflow: hidden;
 }
@@ -2063,7 +2198,7 @@ body.cinema-anim-lightFlare #poster::before {
     content: '';
     position: absolute;
     top: -50%;
-    left: -100%;
+    left: 0;
     width: 50%;
     height: 200%;
     background: linear-gradient(
@@ -2074,7 +2209,6 @@ body.cinema-anim-lightFlare #poster::before {
         rgba(255, 255, 255, 0) 80%,
         transparent 100%
     );
-    transform: skewX(-20deg);
     animation: lightFlareSweep var(--cinema-poster-transition) ease-out forwards;
     pointer-events: none;
     z-index: 11;
@@ -2085,138 +2219,85 @@ body.cinema-anim-lightFlare #poster::before {
     0% {
         opacity: 0;
         transform: scale(1.02);
-        filter: brightness(1.5) saturate(0.8);
     }
     40% {
         opacity: 1;
-        filter: brightness(1.3) saturate(0.9);
     }
     100% {
         opacity: 1;
         transform: scale(1);
+    }
+}
+
+@keyframes cinemaLightFlareLight {
+    0% {
+        filter: brightness(1.5) saturate(0.8);
+    }
+    40% {
+        filter: brightness(1.3) saturate(0.9);
+    }
+    100% {
         filter: brightness(1) saturate(1);
     }
 }
 
 @keyframes lightFlareSweep {
     0% {
-        left: -100%;
+        transform: translateX(-200%) skewX(-20deg);
         opacity: 0;
     }
     20% {
         opacity: 1;
     }
     100% {
-        left: 150%;
+        transform: translateX(300%) skewX(-20deg);
         opacity: 0;
     }
 }
 
 /* Shatter - poster breaks into fragments */
-body.cinema-anim-shatter #poster {
-    animation: cinemaShatter var(--cinema-poster-transition) cubic-bezier(0.34, 1.56, 0.64, 1)
-        forwards;
+/* Pieces that fly in and a circle that opens: openShape() in cinema-display.js makes them of layers
+   that only move. An animated clip-path would be drawn again for every frame, which a TV cannot
+   keep up with. The poster itself appears under them, when they are in place. */
+.cinema-shape {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
 }
-
-@keyframes cinemaShatter {
-    0% {
+.cinema-shape * {
+    position: absolute;
+    box-sizing: border-box;
+}
+.cinema-shape-lens {
+    border-radius: 50%;
+    overflow: hidden;
+}
+.cinema-shape-ring {
+    border: 0.15rem solid rgba(255, 255, 255, 0.55);
+    border-radius: 50%;
+}
+body.cinema-anim-ripple #poster,
+body.cinema-anim-lensIris #poster,
+body.cinema-anim-shatter #poster {
+    animation: cinemaUnder var(--cinema-poster-transition) linear both;
+}
+@keyframes cinemaUnder {
+    0%,
+    80% {
         opacity: 0;
-        transform: scale(0.3) rotate(-5deg);
-        clip-path: polygon(
-            20% 0%,
-            40% 0%,
-            60% 0%,
-            80% 0%,
-            100% 0%,
-            100% 25%,
-            100% 50%,
-            100% 75%,
-            100% 100%,
-            80% 100%,
-            60% 100%,
-            40% 100%,
-            20% 100%,
-            0% 100%,
-            0% 75%,
-            0% 50%,
-            0% 25%
-        );
-    }
-    30% {
-        opacity: 1;
-        transform: scale(0.8) rotate(2deg);
-        clip-path: polygon(
-            15% 5%,
-            35% 2%,
-            55% 8%,
-            75% 3%,
-            95% 5%,
-            98% 28%,
-            95% 52%,
-            98% 78%,
-            95% 95%,
-            78% 98%,
-            55% 95%,
-            35% 98%,
-            15% 95%,
-            5% 98%,
-            2% 75%,
-            5% 50%,
-            2% 25%
-        );
-    }
-    60% {
-        transform: scale(1.02) rotate(-1deg);
-        clip-path: polygon(
-            5% 2%,
-            25% 0%,
-            50% 2%,
-            75% 0%,
-            98% 2%,
-            100% 25%,
-            98% 50%,
-            100% 75%,
-            98% 98%,
-            75% 100%,
-            50% 98%,
-            25% 100%,
-            5% 98%,
-            0% 100%,
-            2% 75%,
-            0% 50%,
-            2% 25%
-        );
     }
     100% {
         opacity: 1;
-        transform: scale(1) rotate(0);
-        /* Beyond the edges, so a glow or outer frame line is not clipped */
-        clip-path: polygon(
-            -30% -30%,
-            25% -30%,
-            50% -30%,
-            75% -30%,
-            130% -30%,
-            130% 25%,
-            130% 50%,
-            130% 75%,
-            130% 130%,
-            75% 130%,
-            50% 130%,
-            25% 130%,
-            -30% 130%,
-            -30% 130%,
-            -30% 75%,
-            -30% 50%,
-            -30% 25%
-        );
     }
 }
 
 /* Unfold - 3D card unfold effect */
 body.cinema-anim-unfold #poster {
-    animation: cinemaUnfold var(--cinema-poster-transition) cubic-bezier(0.34, 1.56, 0.64, 1)
-        forwards;
+    animation:
+        cinemaUnfold var(--cinema-poster-transition) cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+        var(--poster-light, cinemaUnfoldLight) var(--cinema-poster-transition)
+            cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    transform-origin: top center;
     transform-style: preserve-3d;
     perspective: 1000px;
 }
@@ -2225,29 +2306,42 @@ body.cinema-anim-unfold #poster {
     0% {
         opacity: 0;
         transform: perspective(1000px) rotateX(-90deg) scale(0.8);
-        transform-origin: top center;
-        filter: brightness(0.5);
     }
     40% {
         opacity: 1;
         transform: perspective(1000px) rotateX(-20deg) scale(0.95);
-        filter: brightness(0.8);
     }
     70% {
         transform: perspective(1000px) rotateX(5deg) scale(1.02);
-        filter: brightness(1.1);
     }
     100% {
         opacity: 1;
         transform: perspective(1000px) rotateX(0deg) scale(1);
-        transform-origin: center center;
+    }
+}
+
+@keyframes cinemaUnfoldLight {
+    0% {
+        filter: brightness(0.5);
+    }
+    40% {
+        filter: brightness(0.8);
+    }
+    70% {
+        filter: brightness(1.1);
+    }
+    100% {
         filter: brightness(1);
     }
 }
 
 /* Swing - door swing 3D effect */
 body.cinema-anim-swing #poster {
-    animation: cinemaSwing var(--cinema-poster-transition) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation:
+        cinemaSwing var(--cinema-poster-transition) cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        var(--poster-light, cinemaSwingLight) var(--cinema-poster-transition)
+            cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform-origin: left center;
     transform-style: preserve-3d;
 }
 
@@ -2255,80 +2349,52 @@ body.cinema-anim-swing #poster {
     0% {
         opacity: 0;
         transform: perspective(1200px) rotateY(-90deg) translateZ(-100px);
-        transform-origin: left center;
-        filter: brightness(0.3);
     }
     30% {
         opacity: 1;
         transform: perspective(1200px) rotateY(-45deg) translateZ(-50px);
-        filter: brightness(0.7);
     }
     60% {
         transform: perspective(1200px) rotateY(-10deg) translateZ(-10px);
-        filter: brightness(0.95);
     }
     80% {
         transform: perspective(1200px) rotateY(3deg) translateZ(0);
-        filter: brightness(1.05);
     }
     100% {
         opacity: 1;
         transform: perspective(1200px) rotateY(0deg) translateZ(0);
-        transform-origin: center center;
+    }
+}
+
+@keyframes cinemaSwingLight {
+    0% {
+        filter: brightness(0.3);
+    }
+    30% {
+        filter: brightness(0.7);
+    }
+    60% {
+        filter: brightness(0.95);
+    }
+    80% {
+        filter: brightness(1.05);
+    }
+    100% {
         filter: brightness(1);
     }
 }
 
 /* Ripple - water ripple effect from center */
-body.cinema-anim-ripple #poster {
-    animation: cinemaRipple var(--cinema-poster-transition) ease-out forwards;
-    transform-origin: center center;
-}
-
-@keyframes cinemaRipple {
-    0% {
-        opacity: 0;
-        transform: scale(0.9);
-        filter: blur(3px);
-        clip-path: circle(0% at 50% 50%);
-    }
-    20% {
-        opacity: 0.7;
-        transform: scale(0.95);
-        filter: blur(2px);
-        clip-path: circle(25% at 50% 50%);
-    }
-    40% {
-        opacity: 0.85;
-        transform: scale(1.02);
-        filter: blur(1px);
-        clip-path: circle(50% at 50% 50%);
-    }
-    60% {
-        transform: scale(0.98);
-        filter: blur(0.5px);
-        clip-path: circle(75% at 50% 50%);
-    }
-    80% {
-        transform: scale(1.01);
-        filter: blur(0);
-        clip-path: circle(90% at 50% 50%);
-    }
-    100% {
-        opacity: 1;
-        transform: scale(1);
-        filter: blur(0);
-        clip-path: circle(100% at 50% 50%);
-    }
-}
-
 /* =================================================================
    IMPACTFUL PORTRAIT-FRIENDLY POSTER ANIMATIONS
    ================================================================= */
 
 /* Curtain Reveal - theater curtains slide away */
 body.cinema-anim-curtainReveal #poster {
-    animation: cinemaCurtainPoster var(--cinema-poster-transition) ease-out forwards;
+    animation:
+        cinemaCurtainPoster var(--cinema-poster-transition) ease-out forwards,
+        var(--poster-light, cinemaCurtainPosterLight) var(--cinema-poster-transition) ease-out
+            forwards;
 }
 
 body.cinema-anim-curtainReveal #poster-wrapper::before,
@@ -2363,11 +2429,18 @@ body.cinema-anim-curtainReveal #poster-wrapper::after {
     0% {
         opacity: 0;
         transform: scale(1.02);
-        filter: brightness(0.75);
     }
     100% {
         opacity: 1;
         transform: scale(1);
+    }
+}
+
+@keyframes cinemaCurtainPosterLight {
+    0% {
+        filter: brightness(0.75);
+    }
+    100% {
         filter: brightness(1);
     }
 }
@@ -2402,7 +2475,10 @@ body.cinema-anim-curtainReveal #poster-wrapper::after {
 
 /* Film Gate - top/bottom matte opens */
 body.cinema-anim-filmGate #poster {
-    animation: cinemaFilmGatePoster var(--cinema-poster-transition) ease-out forwards;
+    animation:
+        cinemaFilmGatePoster var(--cinema-poster-transition) ease-out forwards,
+        var(--poster-light, cinemaFilmGatePosterLight) var(--cinema-poster-transition) ease-out
+            forwards;
 }
 
 body.cinema-anim-filmGate #poster-wrapper::before,
@@ -2434,11 +2510,18 @@ body.cinema-anim-filmGate #poster-wrapper::after {
     0% {
         opacity: 0;
         transform: scale(0.985);
-        filter: brightness(0.85);
     }
     100% {
         opacity: 1;
         transform: scale(1);
+    }
+}
+
+@keyframes cinemaFilmGatePosterLight {
+    0% {
+        filter: brightness(0.85);
+    }
+    100% {
         filter: brightness(1);
     }
 }
@@ -2467,7 +2550,10 @@ body.cinema-anim-filmGate #poster-wrapper::after {
 
 /* Projector Flicker - restrained flicker & jitter (short) */
 body.cinema-anim-projectorFlicker #poster {
-    animation: cinemaProjectorFlicker var(--cinema-poster-transition) ease-out forwards;
+    animation:
+        cinemaProjectorFlicker var(--cinema-poster-transition) ease-out forwards,
+        var(--poster-light, cinemaProjectorFlickerLight) var(--cinema-poster-transition) ease-out
+            forwards;
     will-change: transform, opacity;
 }
 
@@ -2475,22 +2561,18 @@ body.cinema-anim-projectorFlicker #poster {
     0% {
         opacity: 0;
         transform: scale(0.99) translateY(4px);
-        filter: brightness(0.7);
     }
     10% {
         opacity: 0.85;
         transform: scale(1) translateY(-1px);
-        filter: brightness(1.05);
     }
     16% {
         opacity: 0.55;
         transform: scale(1) translateY(1px);
-        filter: brightness(0.85);
     }
     24% {
         opacity: 1;
         transform: scale(1) translateY(0);
-        filter: brightness(1);
     }
     32% {
         opacity: 0.9;
@@ -2503,6 +2585,23 @@ body.cinema-anim-projectorFlicker #poster {
     100% {
         opacity: 1;
         transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes cinemaProjectorFlickerLight {
+    0% {
+        filter: brightness(0.7);
+    }
+    10% {
+        filter: brightness(1.05);
+    }
+    16% {
+        filter: brightness(0.85);
+    }
+    24% {
+        filter: brightness(1);
+    }
+    100% {
         filter: brightness(1);
     }
 }
@@ -2531,8 +2630,10 @@ body.cinema-anim-parallaxFloat #poster {
 
 /* Dolly In - slow push-in */
 body.cinema-anim-dollyIn #poster {
-    animation: cinemaDollyIn var(--cinema-poster-transition) cubic-bezier(0.25, 0.46, 0.45, 0.94)
-        forwards;
+    animation:
+        cinemaDollyIn var(--cinema-poster-transition) cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards,
+        var(--poster-light, cinemaDollyInLight) var(--cinema-poster-transition)
+            cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
     will-change: transform, opacity;
 }
 
@@ -2540,22 +2641,33 @@ body.cinema-anim-dollyIn #poster {
     0% {
         opacity: 0;
         transform: scale(0.92);
-        filter: brightness(0.8);
     }
     60% {
         opacity: 1;
-        filter: brightness(0.98);
     }
     100% {
         opacity: 1;
         transform: scale(1);
+    }
+}
+
+@keyframes cinemaDollyInLight {
+    0% {
+        filter: brightness(0.8);
+    }
+    60% {
+        filter: brightness(0.98);
+    }
+    100% {
         filter: brightness(1);
     }
 }
 
 /* Split Flap - horizontal split opens */
 body.cinema-anim-splitFlap #poster {
-    animation: cinemaSplitFlap var(--cinema-poster-transition) ease-out forwards;
+    animation:
+        cinemaSplitFlap var(--cinema-poster-transition) ease-out forwards,
+        var(--poster-light, cinemaSplitFlapLight) var(--cinema-poster-transition) ease-out forwards;
     will-change: transform, opacity, clip-path;
 }
 
@@ -2564,48 +2676,32 @@ body.cinema-anim-splitFlap #poster {
         opacity: 0;
         transform: scale(0.98);
         clip-path: inset(50% 0 50% 0);
-        filter: brightness(0.8);
     }
     35% {
         opacity: 1;
         clip-path: inset(20% 0 20% 0);
-        filter: brightness(0.95);
     }
     100% {
         opacity: 1;
         transform: scale(1);
         /* Beyond the edges, or a glow or outer frame line stays clipped after the animation */
         clip-path: inset(-10rem);
+    }
+}
+
+@keyframes cinemaSplitFlapLight {
+    0% {
+        filter: brightness(0.8);
+    }
+    35% {
+        filter: brightness(0.95);
+    }
+    100% {
         filter: brightness(1);
     }
 }
 
 /* Lens Iris - circular iris opens (soft) */
-body.cinema-anim-lensIris #poster {
-    animation: cinemaLensIris var(--cinema-poster-transition) ease-out forwards;
-    will-change: transform, opacity, clip-path;
-}
-
-@keyframes cinemaLensIris {
-    0% {
-        opacity: 0;
-        transform: scale(1.02);
-        clip-path: circle(0% at 50% 50%);
-        filter: brightness(0.75);
-    }
-    40% {
-        opacity: 1;
-        clip-path: circle(40% at 50% 50%);
-        filter: brightness(0.95);
-    }
-    100% {
-        opacity: 1;
-        transform: scale(1);
-        clip-path: circle(110% at 50% 50%);
-        filter: brightness(1);
-    }
-}
-
 /* =================================================================
    METADATA POSITION VARIANTS (Issue #35)
    ================================================================= */
@@ -2714,8 +2810,8 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
 /* Rating Badge */
 .cinema-rating-badge {
     position: fixed;
-    top: calc(var(--poster-top, 0) + 1.5rem);
-    left: 2rem;
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
+    left: var(--corner-side);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2727,8 +2823,19 @@ body.cinema-metadata-overlay .cinema-metadata-panel {
     font-family: var(--cinema-font-family, 'Bebas Neue', sans-serif);
 }
 
-.cinema-rating-badge .rating-icon {
-    font-size: 1.5rem;
+.cinema-rating-badge .rating-icon,
+.cinema-awards-badge .award-icon {
+    display: flex;
+    color: #f5c518;
+}
+.cinema-rating-badge svg {
+    width: 1.6rem;
+    height: 1.6rem;
+}
+.cinema-awards-badge svg {
+    width: 1.35rem;
+    height: 1.35rem;
+    color: #1a1a1a;
 }
 
 .cinema-rating-badge .rating-value {
@@ -2772,8 +2879,8 @@ body.cinema-poster-only .cinema-qr-code {
 /* Awards Badge */
 .cinema-awards-badge {
     position: fixed;
-    top: calc(var(--poster-top, 0) + 1.5rem);
-    right: 2rem;
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
+    right: var(--corner-side);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2782,11 +2889,19 @@ body.cinema-poster-only .cinema-qr-code {
     border-radius: 0.5rem;
     box-shadow: 0 0.25rem 0.9375rem rgba(255, 193, 7, 0.4);
     z-index: 100;
-    animation: awardShine 3s ease-in-out infinite;
 }
 
-.cinema-awards-badge .award-icon {
-    font-size: 1.3rem;
+/* The shine comes and goes as a layer of its own */
+.cinema-awards-badge::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+        0 0.25rem 1.5625rem rgba(255, 193, 7, 0.7),
+        0 0 1.875rem rgba(255, 215, 0, 0.3);
+    animation: awardShine 3s ease-in-out infinite;
 }
 
 .cinema-awards-badge .award-text {
@@ -2801,12 +2916,10 @@ body.cinema-poster-only .cinema-qr-code {
 @keyframes awardShine {
     0%,
     100% {
-        box-shadow: 0 0.25rem 0.9375rem rgba(255, 193, 7, 0.4);
+        opacity: 0;
     }
     50% {
-        box-shadow:
-            0 0.25rem 1.5625rem rgba(255, 193, 7, 0.7),
-            0 0 1.875rem rgba(255, 215, 0, 0.3);
+        opacity: 1;
     }
 }
 
@@ -2846,10 +2959,45 @@ body.cinema-poster-only .cinema-qr-code {
     left: 2rem;
 }
 
+/* The corners of the poster itself, for what lies on it */
+body {
+    --corner-side: calc((100vw - var(--cinema-card-width)) / 2 + 0.9rem);
+    --corner-end: calc((var(--poster-height, 100vh) - var(--cinema-card-height)) / 2 + 0.9rem);
+}
+
+/* The smart place: in a corner of the poster itself, which JS chooses, or beside the poster when the
+   screen is wide */
+.cinema-qr-code.position-smart.position-topLeft,
+.cinema-qr-code.position-smart.position-topRight {
+    top: calc(var(--poster-top, 0px) + var(--corner-end));
+}
+.cinema-qr-code.position-smart.position-bottomLeft,
+.cinema-qr-code.position-smart.position-bottomRight {
+    bottom: calc(var(--poster-bottom, 0px) + var(--corner-end));
+}
+.cinema-qr-code.position-smart.position-topLeft,
+.cinema-qr-code.position-smart.position-bottomLeft {
+    left: var(--corner-side);
+}
+.cinema-qr-code.position-smart.position-topRight,
+.cinema-qr-code.position-smart.position-bottomRight {
+    right: var(--corner-side);
+}
+@media (min-aspect-ratio: 5/4) {
+    .cinema-qr-code.position-smart.position-smart {
+        top: auto;
+        right: auto;
+        left: calc(50% + var(--cinema-card-width) / 2 + 1.75rem);
+        bottom: calc(var(--poster-bottom, 0px) + var(--corner-end) - 0.9rem);
+    }
+}
+
 /* The badge in the same corner makes room: the code with its edge (1.5rem), and 1rem in between */
 body.cinema-qr-at-topLeft .cinema-rating-badge,
 body.cinema-qr-at-topRight .cinema-awards-badge {
-    top: calc(var(--poster-top, 0) + 4.5rem + var(--cinema-qr-size, 6.25rem));
+    top: calc(
+        var(--poster-top, 0px) + var(--corner-end) + 2.25rem + var(--cinema-qr-size, 6.25rem)
+    );
 }
 /* Next to it on a low screen */
 @media (max-height: 600px) and (orientation: landscape) {
@@ -2937,7 +3085,13 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     border: none;
 }
 
-/* A trailer of the own library: other shapes than 16:9 get black edges */
+/* Above a QR code at the bottom: the code with its edge (1.5rem), and 1rem in between */
+body.cinema-qr-at-bottomLeft .cinema-trailer-overlay,
+body.cinema-qr-at-bottomRight .cinema-trailer-overlay {
+    margin-bottom: calc(var(--cinema-qr-size, 6.25rem) + 2.5rem);
+}
+
+/* A trailer of the own library has the shape of its film, see createVideoPlayer() */
 .cinema-trailer-overlay .trailer-video {
     position: absolute;
     top: 0;
@@ -3105,14 +3259,17 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
 
 .cinema-header-text.text-effect-gradient-rainbow {
     background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3, #54a0ff, #5f27cd);
-    background-size: 200% 100%;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
     /* A text shadow would be painted on top of the gradient */
     text-shadow: none;
+    animation: rainbowTurn 12s linear infinite;
+}
+
+/* On the bar, as a browser has to draw a shadow and moving colors in one filter again and again */
+.cinema-header.text-effect-gradient-rainbow {
     filter: var(--text-shadow-filter, none);
-    animation: gradientShift 3s ease infinite;
 }
 
 .cinema-header-text.text-effect-gradient-gold {
@@ -3149,15 +3306,12 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     filter: var(--text-shadow-filter, none);
 }
 
-@keyframes gradientShift {
-    0% {
-        background-position: 0% 50%;
+@keyframes rainbowTurn {
+    from {
+        filter: hue-rotate(0deg);
     }
-    50% {
-        background-position: 100% 50%;
-    }
-    100% {
-        background-position: 0% 50%;
+    to {
+        filter: hue-rotate(360deg);
     }
 }
 
@@ -3270,16 +3424,29 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     background-clip: text;
     /* A text shadow would be painted on top of the gradient */
     text-shadow: none;
-    animation: fireFlicker 0.5s ease-in-out infinite alternate;
+    animation: fireFlicker 1.7s ease-in-out infinite;
     filter: drop-shadow(0 0 10px rgba(255, 100, 0, 0.6));
 }
 
 @keyframes fireFlicker {
-    0% {
-        filter: drop-shadow(0 -2px 10px rgba(255, 100, 0, 0.6)) brightness(1);
-    }
+    0%,
     100% {
-        filter: drop-shadow(0 -4px 15px rgba(255, 50, 0, 0.8)) brightness(1.1);
+        opacity: 1;
+    }
+    13% {
+        opacity: 0.86;
+    }
+    27% {
+        opacity: 0.97;
+    }
+    41% {
+        opacity: 0.8;
+    }
+    58% {
+        opacity: 1;
+    }
+    72% {
+        opacity: 0.88;
     }
 }
 
@@ -3583,16 +3750,16 @@ body.cinema-poster-ornate .cinema-trailer-overlay {
     0% {
         opacity: 0;
         transform: scale(1.2);
-        filter: brightness(0.3) blur(5px);
+        filter: brightness(0.3);
     }
     50% {
         opacity: 0.7;
-        filter: brightness(0.8) blur(2px);
+        filter: brightness(0.8);
     }
     100% {
         opacity: 1;
         transform: scale(1);
-        filter: brightness(1) blur(0);
+        filter: brightness(1);
     }
 }
 
@@ -3962,6 +4129,9 @@ html.cinema-tint-active::after {
     bottom: 0;
     width: 100%;
     overflow: visible;
+}
+
+.intermission-sign .intermission-plate {
     filter: drop-shadow(0 calc(1 * var(--u)) calc(1.4 * var(--u)) rgba(0, 0, 0, 0.7));
 }
 
@@ -3985,15 +4155,16 @@ html.cinema-tint-active::after {
         0 0 0.8em rgba(255, 140, 40, 0.5);
 }
 
-.intermission-bulb {
+/* One picture for every third of the bulbs, lying over the sign: then nothing is drawn again */
+.intermission-bulbs {
     animation: intermission-bulb 2.4s linear infinite;
 }
 
-.intermission-bulb.is-1 {
+.intermission-bulbs.is-1 {
     animation-delay: -1.6s;
 }
 
-.intermission-bulb.is-2 {
+.intermission-bulbs.is-2 {
     animation-delay: -0.8s;
 }
 
@@ -4164,7 +4335,7 @@ html.cinema-tint-active::after {
     }
     45%,
     85% {
-        opacity: 0.5;
+        opacity: 0;
     }
 }
 
@@ -4274,8 +4445,9 @@ html.cinema-tint-active::after {
         content: none !important;
     }
 
-    body.cinema-poster-neon #poster {
+    body.cinema-poster-neon #poster-wrapper::before {
         animation: none;
+        opacity: 0.5;
     }
 
     /* Continuous effects */
@@ -4290,7 +4462,6 @@ html.cinema-tint-active::after {
     .cinema-badge-coming-soon,
     .cinema-awards-badge,
     .entrance-typewriter .typewriter-inner::after,
-    body.cinema-overlay-oldMovie #poster::after,
     body.cinema-overlay-vhs #poster::after {
         animation: none !important;
     }

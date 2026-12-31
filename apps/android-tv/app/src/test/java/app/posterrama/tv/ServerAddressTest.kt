@@ -72,4 +72,13 @@ class ServerAddressTest {
         assertEquals("192.168.1.20:4100", ServerAddress("http", "192.168.1.20", 4100).short)
         assertEquals("posters.example.com", ServerAddress("https", "posters.example.com", 443).short)
     }
+
+    @Test
+    fun `a name with an underscore is a name too`() {
+        assertEquals(ServerAddress("http", "media_server", 4000), ServerAddress.fromUrl("http://Media_Server:4000/cinema"))
+        assertEquals(ServerAddress("https", "my_nas.lan", 443), ServerAddress.fromUrl("https://my_nas.lan"))
+        assertEquals("media_server", ServerAddress.guesses("media_server").first().host)
+        assertNull(ServerAddress.fromUrl("http://somebody@media_server:4000"))
+        assertNull(ServerAddress.fromUrl("http://media_server:99999"))
+    }
 }

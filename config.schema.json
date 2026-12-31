@@ -189,6 +189,19 @@
                     "default": "flip",
                     "description": "Animation style used for grid updates"
                 },
+                "show": {
+                    "type": "string",
+                    "enum": ["none", "bigPicture", "together", "wave", "random"],
+                    "default": "none",
+                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, or a wave of new posters"
+                },
+                "showMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60,
+                    "default": 5,
+                    "description": "Minutes between two of those shows"
+                },
                 "layoutVariant": {
                     "type": "string",
                     "enum": ["classic", "heroGrid", "filmCards"],
@@ -202,7 +215,7 @@
                 },
                 "ambientGradient": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "Enable subtle ambient gradient background overlay"
                 },
                 "layoutSettings": {
@@ -239,6 +252,12 @@
                                     "enum": ["director", "genre", "actor", "collection", "random"],
                                     "default": "director",
                                     "description": "Group films by: director, genre, actor, collection (Plex collections like 'James Bond Collection'), or random (picks random group type each session)"
+                                },
+                                "look": {
+                                    "type": "string",
+                                    "enum": ["classic", "cinema"],
+                                    "default": "classic",
+                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
                                 },
                                 "cardRotationSeconds": {
                                     "type": "integer",
@@ -406,6 +425,12 @@
                             "type": "object",
                             "description": "Artist Cards specific settings",
                             "properties": {
+                                "look": {
+                                    "type": "string",
+                                    "enum": ["classic", "cinema"],
+                                    "default": "classic",
+                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                },
                                 "accentColor": {
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",
@@ -1620,8 +1645,14 @@
                                 },
                                 "position": {
                                     "type": "string",
-                                    "enum": ["bottomRight", "bottomLeft", "topRight", "topLeft"],
-                                    "default": "bottomRight",
+                                    "enum": [
+                                        "smart",
+                                        "bottomRight",
+                                        "bottomLeft",
+                                        "topRight",
+                                        "topLeft"
+                                    ],
+                                    "default": "smart",
                                     "description": "QR code position"
                                 },
                                 "size": {
@@ -1647,7 +1678,7 @@
                             "enabled": false,
                             "urlType": "trailer",
                             "url": "",
-                            "position": "bottomRight",
+                            "position": "smart",
                             "size": 100
                         }
                     }
@@ -1738,7 +1769,7 @@
         "transitionEffect": {
             "description": "Visual transition effect for background images and posters. Duration is automatically calculated based on transition interval.",
             "type": "string",
-            "enum": ["kenburns", "fade", "slide"],
+            "enum": ["kenburns", "travel", "fade", "slide"],
             "default": "slide"
         },
         "effectPauseTime": {
@@ -2149,6 +2180,21 @@
                     "type": "boolean",
                     "default": true,
                     "description": "Show pause indicator overlay on screensaver, wallart, and cinema when paused"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": true
+            }
+        },
+        "screenMenu": {
+            "description": "The menu on the screens themselves, opened with the remote control or the M key",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Let people choose on a screen how that screen looks. It never changes other screens or other settings"
                 }
             },
             "additionalProperties": false,

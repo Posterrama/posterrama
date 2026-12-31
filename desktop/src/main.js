@@ -56,7 +56,6 @@ const logFile = path.join(dataDir, 'logs', 'program.log');
 // somebody who is busy with something else. A question gets the answer that changes nothing.
 const quiet = process.env.POSTERRAMA_PROGRAM_QUIET === 'true';
 function note(text) {
-    fs.mkdirSync(path.dirname(logFile), { recursive: true });
     keeper.keep(`--- ${text}\n`);
 }
 const browse = url => (quiet ? note(`page: ${url}`) : shell.openExternal(url));
@@ -369,8 +368,21 @@ async function offerToMove() {
     }
 }
 
+let saidNotKept = false;
+/** Once is enough: every next choice would say the same */
+function notKept(error) {
+    note(`not saved: ${error.message}`);
+    if (saidNotKept) return;
+    saidNotKept = true;
+    void ask({
+        type: 'warning',
+        message: 'Posterrama could not save your choice',
+        detail: `${/ENOSPC/.test(error.message) ? 'The disk of this computer is full. Make some room.' : 'Posterrama may not write in the folder with its settings.'}\n\nIt works until you close the program.`,
+    });
+}
+
 async function begin() {
-    settings = new Settings(path.join(home, 'program.json'));
+    settings = new Settings(path.join(home, 'program.json'), notKept);
     if (await offerToMove()) return;
     fs.mkdirSync(dataDir, { recursive: true });
 

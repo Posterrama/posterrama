@@ -14,7 +14,7 @@ class HttpError extends Error {
         this.status = message ? status : 404;
     }
 }
-function createApp({ items = [], plex, query = pass, jellyfin }) {
+function createApp({ items = [], plex, query = pass, jellyfin, isChosen }) {
     const app = express();
     app.use(compressionMiddleware());
     app.use(
@@ -34,6 +34,7 @@ function createApp({ items = [], plex, query = pass, jellyfin }) {
             validateMediaKeyParam,
             validateImageQuery: pass,
             apiCacheMiddleware: { media: pass },
+            isChosen,
             cacheDiskManager: {},
             shuffleArray: list => list,
             getPlexClient: async () => plex,
@@ -106,6 +107,10 @@ describe('/get-media', () => {
         const app = createApp({ items: [film], query: validateGetMediaQuery });
         const { body } = await request(app).get('/get-media').query({ musicMode: value });
         expect(body).toEqual([{ title: 'An album' }]);
+        // Screens share it: every album of a library is a lot of work for Plex
+        for (const count of [3, 20, 50])
+            await request(app).get('/get-media').query({ musicMode: value, count });
+        expect(music).toHaveBeenCalledTimes(1);
         music.mockRestore();
     });
 
@@ -145,15 +150,13 @@ describe('/get-media', () => {
             expect(films).toHaveBeenCalledTimes(1);
         });
 
-        test('screens that want another number do not push each other out', async () => {
-            answer(['One']);
-            answer(['One', 'Two']);
+        test('another number is not another question to Plex', async () => {
+            answer(['One', 'Two', 'Three']);
             const app = createApp({ items: [film] });
-            for (let i = 0; i < 3; i++) {
-                expect(await ask(app, 10)).toEqual(['One']);
-                expect(await ask(app, 20)).toEqual(['One', 'Two']);
-            }
-            expect(films).toHaveBeenCalledTimes(2);
+            expect(await ask(app, 1)).toEqual(['One']);
+            expect(await ask(app, 2)).toEqual(['One', 'Two']);
+            expect(await ask(app)).toEqual(['One', 'Two', 'Three']);
+            expect(films).toHaveBeenCalledTimes(1);
         });
 
         test('half an answer is not kept', async () => {
@@ -204,9 +207,14 @@ test('looking up a Jellyfin item asks for its details', async () => {
         enabled: true,
         _directClient: { http: { get } },
     };
-    const { body } = await request(createApp({ jellyfin }))
-        .get('/api/media/lookup')
-        .query({ key: 'jellyfin_JF_a1' });
+    const lookUp = key =>
+        request(createApp({ jellyfin, isChosen: one => one === 'jellyfin_JF_a1' }))
+            .get('/api/media/lookup')
+            .query({ key });
+    // Left out of the playlist, and not chosen for a screen: only the admin may know about it
+    expect((await lookUp('jellyfin_JF_a2')).body).toEqual({ result: null });
+    expect(get).not.toHaveBeenCalled();
+    const { body } = await lookUp('jellyfin_JF_a1');
     expect(body.result).toMatchObject({ title: 'Moth', overview: 'Wings' });
     expect(get.mock.calls[0][1].params.Fields).toMatch(/Overview.*People|People.*Overview/);
 });

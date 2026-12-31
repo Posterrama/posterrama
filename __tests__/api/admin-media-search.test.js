@@ -31,6 +31,7 @@ function createTestApp({
     getPlexClientImpl,
     processPlexItemImpl,
     fetchImpl,
+    isChosen,
 }) {
     const app = express();
     app.use(express.json());
@@ -58,6 +59,7 @@ function createTestApp({
         isAuthenticated: isAuthenticatedImpl,
         getPlexClient: getPlexClientImpl,
         processPlexItem: processPlexItemImpl,
+        isChosen,
         getPlexLibraries: jest.fn(),
         shuffleArray: items => items,
         getPlaylistCache: getPlaylistCacheImpl,
@@ -295,6 +297,8 @@ describe('Admin media search + lookup fallbacks', () => {
             }),
             getPlaylistCacheImpl: () => ({ cache: [] }),
             getPlexClientImpl: jest.fn().mockResolvedValue({ query: plexQuery }),
+            // A screen that was pinned to this film asks for it, without a login
+            isChosen: key => key === 'plex-TestServer-333',
             processPlexItemImpl: processPlexItem,
         });
 

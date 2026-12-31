@@ -80,6 +80,8 @@ async function startFakeJellyfin({
     };
 
     const itemsFor = params => {
+        const ids = params.get('Ids')?.split(',');
+        if (ids) return folders.flatMap(one => one.items).filter(one => ids.includes(one.Id));
         const parent = params.get('ParentId');
         const types = (params.get('IncludeItemTypes') || '').split(',').filter(Boolean);
         const isRecursive = params.get('Recursive') === 'true';

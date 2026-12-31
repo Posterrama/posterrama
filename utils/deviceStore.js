@@ -197,6 +197,10 @@ function hashSecret(secret) {
     return 'sha256:' + crypto.createHash('sha256').update(secret).digest('hex');
 }
 
+/** Shows who asks that this server knows the secret of a screen, without telling it */
+const proofFor = (device, question) =>
+    crypto.createHmac('sha256', String(device.secretHash)).update(question).digest('hex');
+
 /** A device as others see it: a copy, with the status it has right now */
 const describe = device => ({ ...device, status: deviceStatus(device) });
 
@@ -267,6 +271,24 @@ const plainAddress = address => String(address || '').replace(/^::ffff:/i, '') |
 const seenAt = (device, address) =>
     !device.lastAddress || device.lastAddress === plainAddress(address);
 
+// Far more than anybody has. Adding a screen needs no login, so without an end somebody at home
+// could fill the disk and the list.
+const MAX_DEVICES = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Makes room for a new screen: the oldest that was added but never came back, and has no choices */
+function makeRoom(all) {
+    if (all.length < MAX_DEVICES) return;
+    const isLeft = d =>
+        !d.lastSeenAt &&
+        !d.profileId &&
+        !Object.keys(d.settingsOverride || {}).length &&
+        Date.now() - Date.parse(d.createdAt) > DAY_MS;
+    const at = all.findIndex(isLeft);
+    if (at === -1) throw Object.assign(new Error('too_many_screens'), { code: 'too_many_screens' });
+    all.splice(at, 1);
+}
+
 async function registerLocked(all, { name, location, installId, hardwareId, address }) {
     const now = new Date().toISOString();
     // The same browser is always the same device. A match by hardwareId finds a device that lost its
@@ -316,6 +338,7 @@ async function registerLocked(all, { name, location, installId, hardwareId, addr
         }
     }
 
+    makeRoom(all);
     const id = crypto.randomUUID();
     const secret = crypto.randomBytes(32).toString('hex');
     const device = {
@@ -366,7 +389,7 @@ async function patchDevice(id, patch) {
 function genPairCode(len = 6) {
     // Numeric code, easy to read/type
     let s = '';
-    for (let i = 0; i < len; i++) s += Math.floor(Math.random() * 10).toString();
+    for (let i = 0; i < len; i++) s += String(crypto.randomInt(10));
     return s;
 }
 
@@ -899,6 +922,7 @@ module.exports = {
     getAll,
     getById,
     registerDevice,
+    proofFor,
     verifyDevice,
     patchDevice,
     updateHeartbeat,

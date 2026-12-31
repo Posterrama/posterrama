@@ -29,6 +29,9 @@ class ChooserView(context: Context, private val onChosen: (ServerAddress) -> Uni
     private var count = 0
     private var trying = false
 
+    @Volatile
+    private var attempt = 0
+
     init {
         setBackgroundColor(context.getColor(R.color.bg))
         val column = LinearLayout(context).apply {
@@ -111,22 +114,25 @@ class ChooserView(context: Context, private val onChosen: (ServerAddress) -> Uni
     }
 
     private fun connect() {
-        if (trying) return
         val guesses = ServerAddress.guesses(address.text.toString())
         if (guesses.isEmpty()) return status.setText(R.string.type_wrong)
         trying = true
+        // Another address, or a server from the list, takes the place of the one that is being tried
+        val mine = ++attempt
         status.setText(R.string.connecting)
         worker.execute {
             var best = Prober.Answer.NOTHING
             for (guess in guesses) {
+                if (mine != attempt) return@execute
                 val answer = Prober.ask(guess)
                 if (answer == Prober.Answer.POSTERRAMA) {
-                    main.post { choose(guess) }
+                    main.post { if (mine == attempt) choose(guess) }
                     return@execute
                 }
                 if (answer != Prober.Answer.NOTHING && best == Prober.Answer.NOTHING) best = answer
             }
             main.post {
+                if (mine != attempt) return@post
                 trying = false
                 status.setText(
                     when (best) {
@@ -141,6 +147,7 @@ class ChooserView(context: Context, private val onChosen: (ServerAddress) -> Uni
     }
 
     fun close() {
+        attempt++
         finder.stop()
         main.removeCallbacksAndMessages(null)
         worker.shutdownNow()

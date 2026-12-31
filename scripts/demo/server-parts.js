@@ -26,6 +26,14 @@ module.exports = {
         randomUUID: () =>
             window.crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     },
+    // Nobody stays on this page long enough to have to forget something
+    'lru-cache': {
+        LRUCache: class extends Map {
+            constructor() {
+                super();
+            }
+        },
+    },
     'utils/logger.js': logger,
     'utils/fileLocks.js': { configFile: { run: work => work() } },
     'utils/wsHub.js': {

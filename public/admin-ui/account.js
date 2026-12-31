@@ -420,8 +420,14 @@ export async function report(app) {
 }
 
 export async function logout() {
-    if (await confirm({ title: 'Log out?', text: 'Your screens keep running.', yes: 'Log out' }))
-        location.assign('/admin/logout');
+    if (!(await confirm({ title: 'Log out?', text: 'Your screens keep running.', yes: 'Log out' })))
+        return;
+    try {
+        await post('/admin/logout');
+        location.assign('/admin/login');
+    } catch (error) {
+        if (!error.silent) toast(error.message, 'bad');
+    }
 }
 
 export async function askRestart() {

@@ -59,7 +59,7 @@ test('every variable in config.example.env is read somewhere', () => {
                 .slice(8)
                 .toLowerCase()
                 .replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
-            return !code.includes(`getTimeout('${wait}')`);
+            return !new RegExp(`getTimeout(\\?\\.)?\\('${wait}'\\)`).test(code);
         }
         const property = new RegExp(`(\\w+): get\\w+\\('${name}'`).exec(environment)?.[1];
         return !property || !new RegExp(`\\benv\\.\\w+\\.${property}\\b`).test(code);

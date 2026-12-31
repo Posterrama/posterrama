@@ -7,6 +7,8 @@ const express = require('express');
 const deviceOps = require('../lib/device-operations');
 const profilesStore = require('../utils/profilesStore');
 const { filmNight } = require('../lib/film-night-runner');
+const ownLook = require('../lib/own-look');
+const { changeDevice } = require('../utils/changeDevice');
 
 const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -29,6 +31,8 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.testSessionShim - Test session shim middleware
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
+ * @param {Function} [deps.ownLookLimiter] - Rate limiter for choices on a screen itself
+ * @param {(from: string, to: string) => void} [deps.replaceScreen] - Screens were merged, for Front Row
  * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
  * @param {Function} deps.ApiError - API error class constructor
@@ -47,12 +51,15 @@ module.exports = function createDevicesRouter({
     _deviceBypassMiddleware,
     deviceRegisterLimiter,
     devicePairClaimLimiter,
+    ownLookLimiter = (_req, _res, next) => next(),
+    replaceScreen,
     // @ts-ignore - unused parameter for API compatibility
     _asyncHandler,
     // @ts-ignore - unused parameter for API compatibility
     _ApiError,
     logger,
     isDebug,
+    config,
 }) {
     const router = express.Router();
 
@@ -205,6 +212,8 @@ module.exports = function createDevicesRouter({
      *               error: Too many requests
      *               message: Rate limit exceeded. Please wait 42 seconds before retrying.
      *               statusCode: 429
+     *       409:
+     *         description: The list of screens is full (500), remove screens that are gone first
      *       500:
      *         description: Register failed
      */
@@ -230,6 +239,10 @@ module.exports = function createDevicesRouter({
                     message: 'registered',
                 });
             } catch (e) {
+                if (e.code === 'too_many_screens') {
+                    logger.warn('[Device Register] The list of screens is full', { ip: req.ip });
+                    return res.status(409).json({ error: 'too_many_screens' });
+                }
                 logger.error('[Device Register] Unexpected error', {
                     error: e.message,
                     stack: e.stack,
@@ -292,6 +305,9 @@ module.exports = function createDevicesRouter({
      *                 reason:
      *                   type: string
      *                   description: Reason code (device_not_found, secret_required, etc.)
+     *                 proof:
+     *                   type: string
+     *                   description: Answer to the question that was sent along, 64 hexadecimal characters. Only the server that knows this screen can make it (HMAC with SHA-256 of the question, with the kept hash of the secret as key).
      *               examples:
      *                 not_found:
      *                   value: {valid: false, isRegistered: false, reason: 'device_not_found'}
@@ -306,7 +322,7 @@ module.exports = function createDevicesRouter({
      */
     router.post('/check', express.json(), async (req, res) => {
         try {
-            const { deviceId, secret } = req.body || {};
+            const { deviceId, secret, question } = req.body || {};
             const hardwareId = String(req.headers['x-hardware-id'] || '');
             const installId = String(req.headers['x-install-id'] || '');
 
@@ -316,6 +332,7 @@ module.exports = function createDevicesRouter({
                 hardwareId,
                 installId,
                 address: req.ip,
+                question,
             });
 
             // Handle error responses from business logic
@@ -408,6 +425,102 @@ module.exports = function createDevicesRouter({
             res.status(500).json({ error: 'heartbeat_failed' });
         }
     });
+
+    /**
+     * @swagger
+     * /api/devices/own-look:
+     *   post:
+     *     summary: Choose the look of a screen on that screen
+     *     description: The menu on a screen sends what somebody chooses there with the remote control. It holds for that screen only, and only for settings of how it looks. Without `set`, `mode` and `reset` it only tells what can be chosen. The owner can turn the menu off with the setting `screenMenu.enabled`.
+     *     tags: ['Devices']
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required: [deviceId, deviceSecret]
+     *             properties:
+     *               deviceId:
+     *                 type: string
+     *               deviceSecret:
+     *                 type: string
+     *               set:
+     *                 type: object
+     *                 description: New values by the name of the setting, such as `wallartMode.density`
+     *                 additionalProperties: true
+     *               mode:
+     *                 type: string
+     *                 enum: [screensaver, wallart, cinema]
+     *               reset:
+     *                 type: boolean
+     *                 description: Go back to the look of the other screens first
+     *     responses:
+     *       200:
+     *         description: What was chosen is stored
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 name:
+     *                   type: string
+     *                   description: Name of the screen
+     *                 own:
+     *                   type: boolean
+     *                   description: Whether this screen has a look of its own
+     *                 has:
+     *                   type: object
+     *                   description: Which kinds of titles the server has
+     *                   additionalProperties:
+     *                     type: boolean
+     *                 keys:
+     *                   type: array
+     *                   description: Names of the settings that can be chosen
+     *                   items:
+     *                     type: string
+     *       400:
+     *         description: Not something that can be chosen on a screen; `field` tells what
+     *       401:
+     *         description: Not a known screen
+     *       403:
+     *         description: The owner turned the menu on screens off
+     */
+    router.post(
+        '/own-look',
+        // @ts-ignore - Express router overload issue
+        ownLookLimiter,
+        express.json({ limit: '20kb' }),
+        async (req, res) => {
+            try {
+                const { deviceId, deviceSecret, set, mode, reset } = req.body || {};
+                const isKnown =
+                    typeof deviceId === 'string' &&
+                    typeof deviceSecret === 'string' &&
+                    (await deviceStore.verifyDevice(deviceId, deviceSecret));
+                if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
+                if (!ownLook.isOn(config)) return res.status(403).json({ error: 'turned_off' });
+                const choice = { set, mode, reset };
+                const field = ownLook.problemIn(choice);
+                if (field) return res.status(400).json({ error: 'not_possible', field });
+                if (mode || reset || Object.keys(set || {}).length) {
+                    await changeDevice(deviceStore, deviceId, ({ settingsOverride }) => ({
+                        settingsOverride: ownLook.changed(settingsOverride, choice),
+                    }));
+                }
+                const device = await deviceStore.getById(deviceId);
+                res.json({
+                    name: device?.name || '',
+                    own: ownLook.isOwn(device?.settingsOverride),
+                    has: ownLook.sourcesOf(config),
+                    keys: ownLook.KEYS,
+                });
+            } catch (e) {
+                logger.error('[Own look] Unexpected error', { error: e.message });
+                res.status(500).json({ error: 'not_stored' });
+            }
+        }
+    );
 
     /**
      * @swagger
@@ -1214,6 +1327,13 @@ module.exports = function createDevicesRouter({
                                     error: e?.message,
                                 })
                             );
+                        try {
+                            replaceScreen?.(targetId, id);
+                        } catch (e) {
+                            logger.warn('[Device Merge] Front Row still has the old screen', {
+                                error: e?.message,
+                            });
+                        }
                         // This display goes on, now with the settings of the one it was merged with
                         await requestDeviceReload(id, 'merged');
                     }

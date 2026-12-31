@@ -196,6 +196,9 @@
             running: false,
             cells: [],
             cards: null,
+            showing: null, // While the whole wall does something together
+            showTimer: null,
+            sinceShow: 0, // Seconds
             nextAlbum: 0, // Place in the media list from where the music wall goes on
         };
 
@@ -452,6 +455,26 @@
                       img.src = url;
                   });
 
+        // A tile comes in once it has a picture, in its turn. Without one it comes in empty.
+        const comeIn = (tile, delay, transform = 'scale(1)') => {
+            const start = Date.now();
+            const show = () => {
+                clearTimeout(limit);
+                setTimeout(
+                    () => {
+                        tile.style.opacity = '1';
+                        if (transform) tile.style.transform = transform;
+                    },
+                    Math.max(20, delay - (Date.now() - start))
+                );
+            };
+            const limit = setTimeout(show, 8000);
+            const img = tile.querySelector('img');
+            if (!img || (img.complete && img.naturalWidth)) return show();
+            img.addEventListener('load', show, { once: true });
+            img.addEventListener('error', show, { once: true });
+        };
+
         // Remakes have the same title and another year, and albums can share one too. A film that is
         // in two libraries has two keys, and is still the same film.
         const posterId = poster => {
@@ -484,6 +507,80 @@
                 register(next, shown);
                 if (onFail) onFail();
             });
+        };
+
+        // ----- What the whole wall does together now and then (wall-shows.js) -----
+        const SHOWS = ['bigPicture', 'together', 'wave'];
+        let lastShow = '';
+        const canShow = () =>
+            _state.running &&
+            !_state.cards &&
+            !!_state.wallartGrid?.isConnected &&
+            !!window.WallShows &&
+            !prefersReducedMotion() &&
+            // Music has no pictures or people to show
+            window.appConfig?.wallartMode?.musicMode?.enabled !== true;
+        const isHeld = () => _state.paused || _state.isPinned || window.__posterramaPoweredOff;
+
+        const runShow = async () => {
+            const wanted = _state.wallartConfig?.show;
+            if (_state.showing || !wanted || wanted === 'none' || !canShow()) return;
+            // A different one each time
+            const others = SHOWS.filter(one => one !== lastShow);
+            const name = SHOWS.includes(wanted)
+                ? wanted
+                : others[Math.floor(Math.random() * others.length)];
+            lastShow = name;
+            const { wallartGrid, currentPosters, usedPosters, mediaQueue } = _state;
+            const tiles = [...wallartGrid.querySelectorAll('.wallart-poster-item')];
+            const turn = {};
+            _state.showing = turn;
+
+            // The posters that are on the wall afterwards. The large one has a pace of its own.
+            const posters = [...currentPosters];
+            const used = new Set(usedPosters);
+            const plan = tiles.map((tile, i) => {
+                if (tile.dataset.hero === 'true') return null;
+                const id = posterId(posters[i]);
+                const near = getNeighbors(_state.cells[i], _state.cells, posters);
+                const next = api.runtime.getUniqueRandomPoster(posters, used, mediaQueue, id, near);
+                if (next) posters[i] = next;
+                return next;
+            });
+            const put = (index, item, url) => {
+                const tile = tiles[index];
+                usedPosters.delete(posterId(currentPosters[index]));
+                usedPosters.add(posterId(item));
+                currentPosters[index] = item;
+                tile._pendingPoster = null;
+                tile._posterChange?.();
+                const img = tile.querySelector('img');
+                img.src = url;
+                img.alt = item.title || 'Movie Poster';
+                tile.dataset.posterId = posterId(item);
+            };
+            try {
+                await window.WallShows[name]({
+                    tiles,
+                    plan,
+                    pool: mediaQueue,
+                    put,
+                    idOf: posterId,
+                });
+            } catch (e) {
+                console.warn('[Wallart] The show stopped:', e);
+                window.WallShows.stop();
+            }
+            if (_state.showing === turn) _state.showing = null;
+            _state.sinceShow = 0;
+        };
+        // Every second. The time that the wall is paused does not count.
+        const checkShow = () => {
+            const every = Math.max(1, Number(_state.wallartConfig?.showMinutes) || 5) * 60;
+            if (isHeld()) {
+                if (_state.showing) window.WallShows.stop();
+                _state.showing = null;
+            } else if (++_state.sinceShow >= every) runShow();
         };
 
         // Ids of the posters around a position: touching along a side, or at a corner only
@@ -923,7 +1020,7 @@
                                     isPinned: !!_state.isPinned,
                                 });
                             // Respect paused state or pinned state (used by remote controls)
-                            if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) {
+                            if (isHeld() || _state.showing) {
                                 _state.refreshTimeout = setTimeout(refreshTick, 2000);
                                 return;
                             }
@@ -962,18 +1059,9 @@
 
                             const packType = pickAnimation(animationType);
 
-                            // Determine poster transition effect
-                            // If packType is a burst pattern, use fade for individual posters
-                            // Otherwise, use the packType as the poster transition
-                            const burstPatterns = ['staggered', 'ripple', 'scanline'];
-                            const posterTransition = burstPatterns.includes(packType)
-                                ? 'fade'
-                                : packType;
-
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_QUERY_DOM', {
                                     packType,
-                                    posterTransition,
                                 });
                             const tileEls = wallartGrid.querySelectorAll('.wallart-poster-item');
                             const cols = parseInt(wallartGrid.dataset.columns || '0', 10);
@@ -1222,14 +1310,14 @@
                                         window.debugLog &&
                                             window.debugLog('WALLART_REFRESH_TICK_BEFORE_ANIMATE', {
                                                 idx,
-                                                posterTransition,
+                                                packType,
                                             });
                                         replacePoster(
                                             { currentPosters, usedPosters },
                                             idx,
                                             targetElement,
                                             next,
-                                            posterTransition
+                                            packType
                                         );
                                         window.debugLog &&
                                             window.debugLog('WALLART_REFRESH_TICK_AFTER_ANIMATE', {
@@ -1316,7 +1404,7 @@
                             window.debugLog &&
                                 window.debugLog('WALLART_REFRESH_TICK_SINGLE_BEFORE_ANIMATE', {
                                     randomPosition,
-                                    posterTransition,
+                                    packType,
                                 });
                             if (targetElement) {
                                 replacePoster(
@@ -1324,7 +1412,7 @@
                                     randomPosition,
                                     targetElement,
                                     next,
-                                    posterTransition
+                                    packType
                                 );
                                 // Keep heartbeat focused on hero; do not override current media here
                             }
@@ -1369,6 +1457,9 @@
                         _state.refreshNow = () => _state.cards && _state.cards.next();
                     } else {
                         _state.refreshTimeout = setTimeout(refreshTick, 1200);
+                        _state.sinceShow = 0;
+                        clearInterval(_state.showTimer);
+                        _state.showTimer = setInterval(checkShow, 1000);
                     }
 
                     // Seed current media for device-mgmt visibility (prefer hero if present)
@@ -1400,6 +1491,10 @@
                     clearTimeout(_state.startTimer);
                     _state.startTimer = null;
                     _state.refreshNow = null;
+                    clearInterval(_state.showTimer);
+                    _state.showTimer = null;
+                    _state.showing = null;
+                    window.WallShows?.stop();
 
                     // Artist and film cards run their own timers
                     _state.cards = null;
@@ -1713,7 +1808,7 @@
                                 }
                                 heroEl.style.opacity = '0';
                                 heroEl.style.transition = 'opacity 600ms ease';
-                                setTimeout(() => (heroEl.style.opacity = '1'), 60);
+                                comeIn(heroEl, 60, null);
                                 wallartGrid.appendChild(heroEl);
                                 try {
                                     if (!_state.__contentReadySignaled) {
@@ -1871,10 +1966,7 @@
                                 el.style.transform = 'scale(0.96)';
                                 el.style.transition = 'opacity 520ms ease, transform 600ms ease';
                                 const delay = r * 70 + c * 55 + Math.floor(Math.random() * 50);
-                                setTimeout(() => {
-                                    el.style.opacity = '1';
-                                    el.style.transform = 'scale(1)';
-                                }, delay);
+                                comeIn(el, delay);
                                 wallartGrid.appendChild(el);
                                 try {
                                     if (!_state.__contentReadySignaled) {
@@ -1976,7 +2068,10 @@
                                 ? window.FilmCards.initialize({
                                       container: wallartGrid,
                                       mediaQueue: mediaQueue,
-                                      appConfig: window.appConfig,
+                                      appConfig: {
+                                          ...window.appConfig,
+                                          wallartMode: wallartConfig,
+                                      },
                                       isPreview: window.IS_PREVIEW === true,
                                   })
                                 : null;
@@ -2032,10 +2127,7 @@
                                     el.style.transition =
                                         'opacity 500ms ease, transform 600ms ease';
                                     const delay = (i % cols) * 60 + Math.floor(i / cols) * 40;
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'scale(1)';
-                                    }, delay);
+                                    comeIn(el, delay);
                                 } else if (pack === 'ripple') {
                                     const col = i % cols;
                                     const row = Math.floor(i / cols);
@@ -2047,10 +2139,7 @@
                                     el.style.transform = 'scale(0.94)';
                                     el.style.transition =
                                         'opacity 520ms ease, transform 620ms ease';
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'scale(1)';
-                                    }, delay);
+                                    comeIn(el, delay);
                                 } else if (pack === 'scanline') {
                                     const col = i % cols;
                                     const row = Math.floor(i / cols);
@@ -2060,10 +2149,7 @@
                                         'opacity 420ms ease-out, transform 460ms ease-out';
                                     const delay =
                                         row * 90 + col * 35 + Math.floor(Math.random() * 30);
-                                    setTimeout(() => {
-                                        el.style.opacity = '1';
-                                        el.style.transform = 'translateY(0)';
-                                    }, delay);
+                                    comeIn(el, delay, 'translateY(0)');
                                 } else {
                                     el.style.animationDelay = `${i * 0.02}s`;
                                     el.style.animation = 'wallartFadeIn 0.6s ease-out forwards';
@@ -2169,8 +2255,13 @@
                             isMusicItem && displayStyle === 'artist-cards' && item.backdropUrl;
                         const imageUrl = useArtistPhoto ? item.backdropUrl : item.posterUrl;
 
-                        // PROGRESSIVE LOADING: Show low-quality thumbnail first, then upgrade to full quality
-                        if (imageUrl) {
+                        // A small tile needs no thumbnail first: that would be as large as the picture
+                        const width = posterWidth * tileSize;
+                        const isSmall = width > 0 && width * (window.devicePixelRatio || 1) <= 500;
+                        if (imageUrl && isSmall) {
+                            img.src = sizedPoster(imageUrl, item, width);
+                        } else if (imageUrl) {
+                            // PROGRESSIVE LOADING: low quality first, then upgrade to full quality
                             // Extract base URL and add quality parameter for thumbnail
                             const thumbUrl = imageUrl.includes('?')
                                 ? `${imageUrl}&quality=30&width=200`
@@ -2476,6 +2567,8 @@
                             'randomness',
                             'animationType',
                             'classicSoftTiles',
+                            'show',
+                            'showMinutes',
                         ];
 
                         // Music mode changes that require layout rebuild
@@ -2511,7 +2604,9 @@
                                 if (
                                     newMusic.artistRotationSeconds !==
                                         oldMusic.artistRotationSeconds ||
-                                    newMusic.albumRotationSeconds !== oldMusic.albumRotationSeconds
+                                    newMusic.albumRotationSeconds !==
+                                        oldMusic.albumRotationSeconds ||
+                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look
                                 )
                                     needsLayoutRebuild = true;
                                 window.ArtistCards?.setAccentColor(
@@ -2580,6 +2675,7 @@
                             const newFilmCards = mergedWallartConfig.layoutSettings.filmCards || {};
                             const filmCardKeys = [
                                 'groupBy',
+                                'look',
                                 'cardRotationSeconds',
                                 'posterRotationSeconds',
                                 'minGroupSize',
@@ -2614,6 +2710,7 @@
                         if (depthChanged && window.ParallaxScrolling?.isActive()) {
                             if (
                                 oldDepth.layerCount !== newDepth.layerCount ||
+                                oldDepth.perspective !== newDepth.perspective ||
                                 oldDepth.depthScale !== newDepth.depthScale
                             ) {
                                 needsLayoutRebuild = true;
@@ -2681,6 +2778,9 @@
                                 ...mergedWallartConfig,
                             };
                             window.wallartConfig = { ..._state.wallartConfig };
+
+                            // A show that was chosen just now is shown at once
+                            if (mergedWallartConfig.show !== oldConfig.show) runShow();
 
                             // Apply classic soft tile styling immediately without requiring a rebuild.
                             try {
@@ -2776,7 +2876,6 @@
         }
 
         // Expose animatePosterChange for poster replacement animations
-        // Restored from v2.7.8 where all animations worked perfectly
         try {
             // Load the new image first: swapping right away would fade in an empty tile, and a
             // broken image would leave a hole. On failure the current poster simply stays.
@@ -2810,338 +2909,14 @@
 
             const runPosterAnimation = (element, newItem, animationType) => {
                 try {
-                    if (!element || !newItem || !newItem.posterUrl) return;
-
                     const img = element.querySelector('img');
                     if (!img) return;
                     img.dataset.replaced = 'true';
-                    // A finished colour shift would keep winning from the styles below
-                    img.style.animation = '';
-
-                    // Mobile detection for optimized animations
-                    const isMobile =
-                        window.innerWidth <= 768 ||
-                        /Mobile|Android|iPhone|iPad/i.test(navigator.userAgent);
-
-                    // Check if this is a music item - use music animation if configured
-                    const isMusicItem = newItem.type === 'music';
-                    const musicConfig = window.appConfig?.wallartMode?.musicMode || {};
-                    const musicAnimation = musicConfig.animation || 'vinyl-spin';
-
-                    // Use music-specific animation for music items
-                    if (isMusicItem && musicAnimation && musicAnimation !== 'default') {
-                        animationType = musicAnimation;
-                    }
-                    if (prefersReducedMotion()) animationType = 'fade';
-
-                    // Determine animation type
-                    const anim = pickAnimation(animationType, true);
-                    const duration = 600; // ms - default animation duration
-
-                    // Map burst patterns to fade for individual tiles
-                    if (anim === 'staggered' || anim === 'ripple' || anim === 'scanline') {
-                        animationType = 'fade';
-                    }
-
-                    // Apply animation based on type
-                    if (
-                        anim === 'fade' ||
-                        anim === 'staggered' ||
-                        anim === 'ripple' ||
-                        anim === 'scanline'
-                    ) {
-                        const fadeTime = isMobile ? '0.4s' : '0.5s';
-                        const waitTime = isMobile ? 400 : 500;
-
-                        // Step 1: Fade out current image
-                        img.style.transition = `opacity ${fadeTime} ease-in-out`;
-                        img.style.opacity = '0';
-
-                        // Step 2: After fade out, change image and fade in
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-
-                            // Step 3: Fade in new image
-                            setTimeout(() => {
-                                img.style.opacity = '1';
-                            }, 50);
-                        }, waitTime);
-                    } else if (anim === 'slideleft') {
-                        // Mobile optimized timings and transforms
-                        const slideScale = isMobile ? 'scale(1)' : 'scale(1.05)';
-                        const slideTime = isMobile ? '0.4s' : '0.6s';
-                        const waitTime = isMobile ? 400 : 600;
-                        const slideDistance = isMobile ? '50px' : '100px';
-
-                        // Reset any existing transition first
-                        img.style.transition = 'none';
-                        img.style.transform = 'scale(1) translateX(0px)';
-                        img.offsetHeight; // Force reflow
-
-                        // Step 1: Slide out to the left with fade
-                        img.style.transition = `all ${slideTime} ease-in-out`;
-                        img.style.opacity = '0';
-                        img.style.transform = `${slideScale} translateX(-${slideDistance})`;
-
-                        // Step 2: Change image and slide in from right
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transition = 'none';
-                            img.style.transform = `${slideScale} translateX(${slideDistance})`;
-                            img.style.opacity = '0';
-                            img.offsetHeight; // Force reflow
-
-                            // Step 3: Slide in from right
-                            img.style.transition = `all ${slideTime} ease-out`;
-                            setTimeout(() => {
-                                img.style.opacity = '1';
-                                img.style.transform = 'scale(1) translateX(0px)';
-                            }, 50);
-                        }, waitTime);
-                    } else if (anim === 'slideup') {
-                        // Mobile optimized timings and transforms
-                        const slideScale = isMobile ? 'scale(1)' : 'scale(1.05)';
-                        const slideTime = isMobile ? '0.4s' : '0.6s';
-                        const waitTime = isMobile ? 400 : 600;
-                        const slideDistance = isMobile ? '50px' : '100px';
-
-                        // Reset any existing transition first
-                        img.style.transition = 'none';
-                        img.style.transform = 'scale(1) translateY(0px)';
-                        img.offsetHeight; // Force reflow
-
-                        // Step 1: Slide up and fade out
-                        img.style.transition = `all ${slideTime} ease-in-out`;
-                        img.style.opacity = '0';
-                        img.style.transform = `${slideScale} translateY(-${slideDistance})`;
-
-                        // Step 2: Change image and slide in from bottom
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transition = 'none';
-                            img.style.transform = `${slideScale} translateY(${slideDistance})`;
-                            img.style.opacity = '0';
-                            img.offsetHeight; // Force reflow
-
-                            // Step 3: Slide in from bottom
-                            img.style.transition = `all ${slideTime} ease-out`;
-                            setTimeout(() => {
-                                img.style.opacity = '1';
-                                img.style.transform = 'scale(1) translateY(0px)';
-                            }, 50);
-                        }, waitTime);
-                    } else if (anim === 'zoom') {
-                        // Zoom out old, zoom in new
-                        img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
-                        img.style.transform = 'scale(1.3)';
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transform = 'scale(0.7)';
-                            img.style.transition = 'none';
-                            img.offsetHeight; // Force reflow
-                            requestAnimationFrame(() => {
-                                img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
-                                img.style.transform = 'scale(1)';
-                                img.style.opacity = '1';
-                            });
-                        }, duration);
-                    } else if (anim === 'flip') {
-                        // 3D flip effect - need perspective on parent
-                        element.style.perspective = '1000px';
-                        img.style.transition = `transform ${duration / 2}ms ease`;
-                        img.style.transform = 'rotateY(90deg)';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transform = 'rotateY(-90deg)';
-                            img.style.transition = 'none';
-                            img.offsetHeight; // Force reflow
-                            requestAnimationFrame(() => {
-                                img.style.transition = `transform ${duration / 2}ms ease`;
-                                img.style.transform = 'rotateY(0deg)';
-                            });
-                        }, duration / 2);
-                    } else if (anim === 'parallax') {
-                        // Subtle depth/parallax effect with scale and opacity
-                        img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
-                        img.style.transform = 'scale(0.95) translateZ(-50px)';
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.transform = 'scale(1.05) translateZ(50px)';
-                            img.style.transition = 'none';
-                            img.offsetHeight; // Force reflow
-                            requestAnimationFrame(() => {
-                                img.style.transition = `transform ${duration}ms ease, opacity ${duration}ms ease`;
-                                img.style.transform = 'scale(1) translateZ(0)';
-                                img.style.opacity = '1';
-                            });
-                        }, duration);
-                    } else if (anim === 'neonpulse') {
-                        // Neon pulse effect with glow
-                        img.style.transition = `opacity ${duration}ms ease, filter ${duration}ms ease`;
-                        img.style.filter = 'brightness(0.3) blur(10px)';
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.filter = 'brightness(1.5) blur(0px)';
-                            img.style.transition = 'none';
-                            img.offsetHeight; // Force reflow
-                            requestAnimationFrame(() => {
-                                img.style.transition = `opacity ${duration}ms ease, filter ${duration}ms ease`;
-                                img.style.opacity = '1';
-                                img.style.filter = 'brightness(1) blur(0px)';
-                            });
-                        }, duration);
-                    } else if (anim === 'chromaticshift') {
-                        // RGB split/chromatic aberration effect
-                        const keyframes = `
-                            @keyframes chromaticOut {
-                                0% { transform: translate(0, 0); filter: none; }
-                                100% { 
-                                    transform: translate(-3px, 0); 
-                                    filter: saturate(2) hue-rotate(10deg);
-                                    opacity: 0;
-                                }
-                            }
-                            @keyframes chromaticIn {
-                                0% { 
-                                    transform: translate(3px, 0); 
-                                    filter: saturate(2) hue-rotate(-10deg);
-                                    opacity: 0;
-                                }
-                                100% { transform: translate(0, 0); filter: none; opacity: 1; }
-                            }
-                        `;
-
-                        // Inject keyframes if not already present
-                        if (!document.getElementById('chromatic-keyframes')) {
-                            const style = document.createElement('style');
-                            style.id = 'chromatic-keyframes';
-                            style.textContent = keyframes;
-                            document.head.appendChild(style);
-                        }
-
-                        img.style.animation = `chromaticOut ${duration}ms ease forwards`;
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.animation = `chromaticIn ${duration}ms ease forwards`;
-                        }, duration);
-                    } else if (anim === 'mosaicshatter') {
-                        // Mosaic/pixelate effect
-                        img.style.transition = `filter ${duration}ms ease, opacity ${duration}ms ease`;
-                        img.style.filter = 'blur(20px) saturate(0)';
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            img.style.filter = 'blur(20px) saturate(0)';
-                            img.style.transition = 'none';
-                            img.offsetHeight; // Force reflow
-                            requestAnimationFrame(() => {
-                                img.style.transition = `filter ${duration}ms ease, opacity ${duration}ms ease`;
-                                img.style.filter = 'blur(0px) saturate(1)';
-                                img.style.opacity = '1';
-                            });
-                        }, duration);
-                    } else if (anim === 'vinyl-spin') {
-                        // Music-specific: Vinyl record spinning effect
-                        const spinDuration = isMobile ? 800 : 1000;
-                        element.style.perspective = '1000px';
-
-                        img.style.transition = `transform ${spinDuration / 2}ms ease-in, opacity ${spinDuration / 2}ms ease`;
-                        img.style.transform = 'rotateZ(180deg) scale(0.8)';
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Album Cover';
-                            img.style.transition = 'none';
-                            img.style.transform = 'rotateZ(-180deg) scale(0.8)';
-                            img.style.opacity = '0';
-                            img.offsetHeight;
-
-                            img.style.transition = `transform ${spinDuration / 2}ms ease-out, opacity ${spinDuration / 2}ms ease`;
-                            setTimeout(() => {
-                                img.style.transform = 'rotateZ(0deg) scale(1)';
-                                img.style.opacity = '1';
-                            }, 50);
-                        }, spinDuration / 2);
-                    } else if (anim === 'slide-fade') {
-                        // Music-specific: Smooth slide with fade
-                        const slideDuration = isMobile ? 600 : 800;
-                        const slideDistance = isMobile ? '40px' : '60px';
-
-                        img.style.transition = `all ${slideDuration / 2}ms ease-in`;
-                        img.style.transform = `translateY(${slideDistance})`;
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Album Cover';
-                            img.style.transition = 'none';
-                            img.style.transform = `translateY(-${slideDistance})`;
-                            img.style.opacity = '0';
-                            img.offsetHeight;
-
-                            img.style.transition = `all ${slideDuration / 2}ms ease-out`;
-                            setTimeout(() => {
-                                img.style.transform = 'translateY(0)';
-                                img.style.opacity = '1';
-                            }, 50);
-                        }, slideDuration / 2);
-                    } else if (anim === 'crossfade') {
-                        // Music-specific: Pure crossfade
-                        const fadeDuration = isMobile ? 700 : 900;
-
-                        const newImg = document.createElement('img');
-                        newImg.src = newItem.posterUrl;
-                        newImg.alt = newItem.title || 'Album Cover';
-                        newImg.style.cssText = `
-                            position: absolute;
-                            inset: 0;
-                            width: 100%;
-                            height: 100%;
-                            object-fit: cover;
-                            opacity: 0;
-                            transition: opacity ${fadeDuration}ms ease;
-                        `;
-
-                        element.appendChild(newImg);
-                        setTimeout(() => (newImg.style.opacity = '1'), 50);
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Album Cover';
-                            newImg.remove();
-                        }, fadeDuration + 100);
-                    } else {
-                        // Default: fade
-                        img.style.transition = `opacity ${duration}ms ease`;
-                        img.style.opacity = '0';
-
-                        setTimeout(() => {
-                            img.src = newItem.posterUrl;
-                            img.alt = newItem.title || 'Movie Poster';
-                            requestAnimationFrame(() => {
-                                img.style.opacity = '1';
-                            });
-                        }, duration);
-                    }
+                    // Music has effects of its own
+                    const music = window.appConfig?.wallartMode?.musicMode?.animation;
+                    if (newItem.type === 'music') animationType = music || 'vinyl-spin';
+                    if (prefersReducedMotion()) animationType = 'crossfade';
+                    window.PosterChange.run(element, newItem, pickAnimation(animationType, true));
 
                     // Update dataset
                     element.dataset.posterId = posterId(newItem);

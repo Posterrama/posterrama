@@ -144,7 +144,8 @@ module.exports = function createTrailerRouter({ config, logger, getPlexClient })
                 if (value) res.setHeader(header, value);
             }
             res.setHeader('Accept-Ranges', 'bytes');
-            res.setHeader('Cache-Control', 'private, max-age=3600');
+            // Large, and a browser that keeps parts of it can wait for itself
+            res.setHeader('Cache-Control', 'no-store');
             response.body.on('error', none);
             response.body.pipe(res);
         } catch (error) {

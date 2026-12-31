@@ -260,7 +260,6 @@ describe('Middleware Cache Tests', () => {
             expect(typeof cacheMiddleware.long).toBe('function');
             expect(typeof cacheMiddleware.veryLong).toBe('function');
             expect(typeof cacheMiddleware.media).toBe('function');
-            expect(typeof cacheMiddleware.mediaFiltered).toBe('function');
             expect(typeof cacheMiddleware.config).toBe('function');
         });
 
@@ -355,22 +354,20 @@ describe('Middleware Cache Tests', () => {
             expect(res.set).toHaveBeenCalledWith('X-Cache', 'MISS');
         });
 
-        test('mediaFiltered middleware should cache for 5 minutes', () => {
-            const req = { method: 'GET', url: '/api/media', query: { genre: 'Action' } };
-            const res = {
-                statusCode: 200,
-                json: jest.fn(function (_data) {
-                    return this;
-                }),
-                set: jest.fn(),
+        test('words that make no difference are not another list of titles', () => {
+            const json = jest.fn();
+            const ask = query => {
+                const res = { statusCode: 200, json, set: jest.fn() };
+                const next = jest.fn();
+                cacheMiddleware.media({ method: 'GET', url: '/get-media', query }, res, next);
+                if (next.mock.calls.length) res.json([query]);
+                return next.mock.calls.length ? 'new' : 'known';
             };
-            const next = jest.fn();
-
-            cacheMiddleware.mediaFiltered(req, res, next);
-            expect(next).toHaveBeenCalled();
-
-            res.json({ media: [] });
-            expect(res.set).toHaveBeenCalledWith('X-Cache', 'MISS');
+            expect(ask({ source: 'plex', year: 1950 })).toBe('new');
+            expect(ask({ source: 'PLEX', year: 1951, search: 'a', genre: 'b' })).toBe('known');
+            expect(ask({ source: 'plex', limit: 3, anything: 'x' })).toBe('known');
+            expect(ask({ source: 'local' })).toBe('new');
+            expect(ask({ source: 'plex', includeExtras: true })).toBe('new');
         });
 
         test('media middleware should skip when nocache=true', () => {

@@ -13,6 +13,18 @@ try {
     sharp = null;
 }
 const logger = require('./logger');
+
+/** Nothing reads half a posterpack, and a full disk or a stop leaves the one that was there */
+async function writeWhole(file, content) {
+    const making = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.making`);
+    try {
+        await fs.writeFile(making, content);
+        await fs.rename(making, file);
+    } catch (error) {
+        await fs.rm(making, { force: true }).catch(() => {});
+        throw error;
+    }
+}
 const { createExportLogger } = require('./export-logger');
 const { recentTester } = require('./recently-added');
 const { ffmpegPath } = require('./ffmpeg-path');
@@ -1228,7 +1240,7 @@ class JobQueue extends EventEmitter {
             zip.addFile('thumbnail.jpg', await fsp.readFile(thumbPathOnDisk));
             zip.addFile('motion.mp4', await fsp.readFile(motionPathOnDisk));
             zip.addFile('metadata.json', await fsp.readFile(metaPathOnDisk));
-            zip.writeZip(zipPath);
+            await writeWhole(zipPath, zip.toBuffer());
 
             job.processedItems = 1;
             job.results = { zipPath };
@@ -2301,7 +2313,7 @@ class JobQueue extends EventEmitter {
         });
 
         // Write to file
-        await fs.writeFile(outputPath, zipBuffer);
+        await writeWhole(outputPath, zipBuffer);
 
         const stats = await fs.stat(outputPath);
 
@@ -2639,3 +2651,4 @@ class JobQueue extends EventEmitter {
 }
 
 module.exports = JobQueue;
+module.exports.writeWhole = writeWhole;

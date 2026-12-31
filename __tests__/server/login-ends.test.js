@@ -54,6 +54,26 @@ const sessionFiles = () => fs.readdirSync(`${dir}/sessions`).length;
 const QR_CODE = '/admin?auto-register=true&device-id=tv%2F1&device-name=Attic%20%E2%82%AC%26';
 const SCREEN_PAGE = '/admin?auto-register=true&device-id=tv%2F1&device-name=Attic%20%E2%82%AC%26';
 
+test('logging out takes a real request, not only opening the address', async () => {
+    await start();
+    const visitor = browser();
+    await visitor.logIn();
+    expect((await visitor.send('/admin/logout')).headers.get('location')).toBe('/admin');
+    expect(await visitor.isIn()).toBe(true);
+    const elsewhere = await visitor.send('/admin/logout', {
+        method: 'POST',
+        headers: { origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' },
+    });
+    expect(elsewhere.status).toBe(403);
+    expect(await visitor.isIn()).toBe(true);
+    const answer = await visitor.send('/admin/logout', {
+        method: 'POST',
+        headers: { accept: 'application/json' },
+    });
+    expect(await answer.json()).toEqual({ success: true });
+    expect(await visitor.isIn()).toBe(false);
+}, 60000);
+
 describe('halfway a login with a code', () => {
     test('the right code still works', async () => {
         await start({ ADMIN_2FA_SECRET: secret });

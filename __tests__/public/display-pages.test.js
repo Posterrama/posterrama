@@ -60,7 +60,8 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
         const others = [...document.querySelectorAll('link[rel="stylesheet"]')].filter(link =>
             /^https?:/.test(link.getAttribute('href'))
         );
-        expect(others.length).toBeGreaterThan(0);
+        // The screensaver has its letters on our own server
+        expect(others.length > 0).toBe(mode !== 'screensaver');
         // Only read when printing, until it has arrived
         others.forEach(link => {
             expect(link.media).toBe('print');

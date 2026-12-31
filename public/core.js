@@ -130,7 +130,7 @@
         }
         if (Core.isPreviewMode() || !/\/(cinema|wallart|screensaver)\b/.test(location.pathname))
             return;
-        if (extras?.version === version) {
+        if (extras?.version === version && !extras.tries) {
             try {
                 extras.part?.update?.(config);
             } catch (error) {
@@ -139,15 +139,26 @@
             return;
         }
         if (extras?.layer) dropExtras();
+        const tries = extras?.version === version ? extras.tries : 0;
         const layer = document.createElement('div');
         layer.id = 'front-row';
         layer.style.cssText = 'position:fixed;inset:0;z-index:20000;pointer-events:none';
         const mine = (extras = { version, layer });
+        let start;
         try {
-            const { start } = await import(
-                `/front-row/display.js?v=${encodeURIComponent(version)}`
-            );
-            if (extras !== mine) return;
+            // Under another address, as a browser can remember that the first one did not work
+            const again = tries ? `&try=${tries}` : '';
+            ({ start } = await import(
+                `/front-row/display.js?v=${encodeURIComponent(version)}${again}`
+            ));
+        } catch (error) {
+            console.warn('[Front Row] Not loaded', error);
+            // The network, or a server that starts: once more with the next look at the settings
+            if (extras === mine) extras = { version, tries: tries + 1 };
+            return;
+        }
+        if (extras !== mine) return;
+        try {
             document.body.appendChild(layer);
             extras.part = start({ layer, config, fail: dropExtras });
         } catch (error) {
@@ -316,7 +327,7 @@
     };
 
     /**
-     * Resolves to true once an image can be shown at once, and to false when it cannot be loaded.
+     * Resolves to the image once it can be shown at once, and to false when it cannot be loaded.
      * @param {string} url
      * @param {AbortSignal} [signal] - To stop waiting
      */
@@ -331,7 +342,7 @@
             return await new Promise(resolve => {
                 const img = new Image();
                 if (signal) signal.addEventListener('abort', () => resolve(false));
-                img.onload = () => resolve(true);
+                img.onload = () => resolve(img);
                 img.onerror = () => resolve(false);
                 img.src = url;
             });
@@ -1289,6 +1300,63 @@
             window.debugLog && window.debugLog('APPLY_SETTINGS_ERROR', { error: e.message });
         }
     };
+
+    // ----- The menu on the screen itself (screen-menu.js), only loaded for who opens it -----
+    const loadMenu = () => import('/screen-menu.js');
+    const mayHaveMenu = () =>
+        !Core.isPreviewMode() &&
+        !!window.appConfig &&
+        !window.appConfig.isPublicSite &&
+        window.appConfig.screenMenu?.enabled !== false;
+    let menu = null;
+    Core.screenMenu = {
+        /** @returns {Promise<boolean>} Whether it is there */
+        async open(place) {
+            if (!mayHaveMenu()) return false;
+            try {
+                menu = await loadMenu();
+                await menu.show(place);
+                return menu.isOpen();
+            } catch (e) {
+                console.warn('The menu did not load:', e);
+                return false;
+            }
+        },
+        isOffered: mayHaveMenu,
+        isOpen: () => !!menu?.isOpen(),
+        /** One level up; false when it is closed after that, or was already */
+        back: () => !!menu?.back(),
+        close: () => menu?.hide(),
+    };
+    window.addEventListener?.('keydown', event => {
+        if (!['m', 'M', 'ContextMenu'].includes(event.key) || event.repeat) return;
+        if (event.ctrlKey || event.metaKey || event.altKey || Core.screenMenu.isOpen()) return;
+        if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+        if (!mayHaveMenu()) return;
+        event.preventDefault();
+        Core.screenMenu.open();
+    });
+    // Somebody chose another mode in the menu: there it is again
+    (function returnToMenu(tries = 120) {
+        try {
+            if (!sessionStorage.getItem('posterrama.menu')) return;
+        } catch (_) {
+            return;
+        }
+        const isReady = window.appConfig && window.PosterramaDevice?.getState?.()?.deviceId;
+        if (!isReady) {
+            if (tries) setTimeout(() => returnToMenu(tries - 1), 250);
+            return;
+        }
+        loadMenu()
+            .then(one => {
+                const place = one.placeToReturn();
+                if (place) Core.screenMenu.open(place);
+            })
+            .catch(() => {
+                /* It opens the usual way */
+            });
+    })();
 
     // Setup preview mode postMessage listener for live settings updates
     Core.setupPreviewListener = function setupPreviewListener() {

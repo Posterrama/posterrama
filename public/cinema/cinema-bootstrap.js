@@ -50,15 +50,12 @@
         }
     }
 
+    // Whether there is anything to show: cinema-display.js fetches the posters themselves.
     // Resolves to a list, or to null when the server has no answer (yet)
     async function fetchFirstMedia() {
         try {
             const cfg = window.appConfig || (await ensureConfig()) || {};
             const type = (cfg && cfg.type) || 'movies';
-
-            // Check if rotation is enabled - if so, fetch more media
-            const rotationEnabled = cfg.cinema?.rotationIntervalMinutes > 0;
-            const count = rotationEnabled ? 50 : 1;
 
             // Check if games mode is active
             const wallartMode = window.__serverConfig?.wallartMode || {};
@@ -67,7 +64,7 @@
             // Build absolute URL for better Safari/iOS compatibility
             const baseUrl = window.location.origin;
             // Only Cinema shows moving posters, so the server gives them only to this mode
-            let url = `${baseUrl}/get-media?mode=cinema&count=${count}&type=${encodeURIComponent(type)}`;
+            let url = `${baseUrl}/get-media?mode=cinema&count=1&sample=1&type=${encodeURIComponent(type)}`;
 
             // Avoid any server-side cache during boot to prevent a brief flash of stale selections.
             url += `&nocache=1&cb=${Date.now()}`;
@@ -90,18 +87,7 @@
                 credentials: 'same-origin',
                 mode: 'cors',
             });
-            const items = await window.PosterramaCore.readMedia(res);
-            if (!items) return null;
-
-            // Shuffle items for random order on each page load
-            // Fisher-Yates shuffle algorithm
-            for (let i = items.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [items[i], items[j]] = [items[j], items[i]];
-            }
-
-            // If rotation enabled, return all items; otherwise the first one (now randomized)
-            return rotationEnabled ? items : items.slice(0, 1);
+            return await window.PosterramaCore.readMedia(res);
         } catch (err) {
             console.error('[Cinema Bootstrap] Fetch media failed:', err.message, err.name);
             return null;

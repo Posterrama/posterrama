@@ -64,12 +64,23 @@ class ProberTest {
     }
 
     @Test
-    fun `asks whether a server knows this screen`() {
+    fun `another server that says it knows this screen is not believed`() {
+        val proof = ServerProof.of("den", "secret")
         answer("200 OK", """{"valid":false,"isRegistered":true,"reason":"secret_required"}""")
-        assertTrue(Prober.knows(address, "tv-1"))
-        assertTrue(asked, asked.contains("X-Install-Id: tv-1"))
-        answer("200 OK", """{"valid":false,"isRegistered":false}""")
-        assertFalse(Prober.knows(address, "tv-1"))
+        assertFalse(Prober.isMine(address, proof))
+        assertTrue(asked, asked.contains("\"deviceId\":\"den\""))
+        assertFalse(asked, asked.contains("secret"))
+        answer("200 OK", """{"isRegistered":true,"proof":"${"0".repeat(64)}"}""")
+        assertFalse(Prober.isMine(address, proof))
+    }
+
+    @Test
+    fun `the proof is the one that the server makes`() {
+        // The same numbers as in __tests__/devices/proof-of-server.test.js
+        val proof = ServerProof.of("den", "a secret of the den")
+        assertTrue(proof.isRight("ab".repeat(32), PROOF))
+        assertFalse(proof.isRight("ac".repeat(32), PROOF))
+        assertFalse(ServerProof.of("den", "another").isRight("ab".repeat(32), PROOF))
     }
 
     @Test
@@ -78,5 +89,9 @@ class ProberTest {
         assertEquals("Den", Prober.nameOf(address, "id", "secret"))
         answer("200 OK", """{"valid":false,"isRegistered":false}""")
         assertNull(Prober.nameOf(address, "id", "secret"))
+    }
+
+    private companion object {
+        const val PROOF = "f7cee2d55bc7a254cb2d61257bf43ba67d8adfd3be69b469a86b55cf9fa02e33"
     }
 }

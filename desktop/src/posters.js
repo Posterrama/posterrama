@@ -1,5 +1,6 @@
 /** Posters full screen on the displays of this computer: a window without edges on each of them. */
 const { BrowserWindow, powerSaveBlocker, screen, session } = require('electron');
+const { chosenDisplays } = require('./window-rules');
 
 const RETRY = 3000;
 
@@ -31,11 +32,11 @@ function createPosters({ settings, address, changed }) {
     const windows = new Map();
     let blocker = -1;
 
-    // A display can come back with another number, but keeps its name
-    const isChosen = display =>
-        settings
-            .get('posters')
-            .some(one => one.id === display.id || (one.label && one.label === display.label));
+    // Windows without posters: the page did not come, or stopped
+    const empty = new WeakSet();
+
+    const chosen = (displays = describeDisplays()) =>
+        chosenDisplays(settings.get('posters'), displays);
 
     function keepScreenOn() {
         const needed = windows.size > 0;
@@ -48,7 +49,9 @@ function createPosters({ settings, address, changed }) {
 
     function load(win) {
         const base = address();
+        // Without a server it stays empty, until serverRuns()
         if (win.isDestroyed() || !base) return;
+        empty.delete(win);
         win.loadURL(`${base}/screensaver`).catch(() => {});
     }
 
@@ -95,6 +98,7 @@ function createPosters({ settings, address, changed }) {
         const { webContents } = win;
         let retry;
         const again = () => {
+            empty.add(win);
             clearTimeout(retry);
             retry = setTimeout(() => load(win), RETRY);
         };
@@ -127,21 +131,22 @@ function createPosters({ settings, address, changed }) {
     /** Opens and closes windows until they are what was chosen */
     function arrange() {
         const present = describeDisplays();
+        const wanted = chosen(present);
         for (const [id, win] of [...windows]) {
             const found = present.find(one => one.id === id);
-            if (!found || !isChosen(found)) win.destroy();
+            if (!found || !wanted.has(id)) win.destroy();
             else win.setBounds(found.display.bounds);
         }
         if (!address()) return;
-        for (const one of present) if (isChosen(one) && !windows.has(one.id)) open(one.display);
+        for (const one of present)
+            if (wanted.has(one.id) && !windows.has(one.id)) open(one.display);
     }
 
     function set(id, on) {
         const display = describeDisplays().find(one => one.id === id);
         if (!display) return;
-        const others = settings
-            .get('posters')
-            .filter(one => one.id !== id && !(one.label && one.label === display.label && !on));
+        const now = chosen().get(id);
+        const others = settings.get('posters').filter(one => one !== now);
         settings.set('posters', on ? [...others, { id, label: display.label }] : others);
         arrange();
         changed();
@@ -157,21 +162,18 @@ function createPosters({ settings, address, changed }) {
         });
 
     return {
-        displays: () =>
-            describeDisplays().map(({ id, name, display }) => ({
-                id,
-                name,
-                on: isChosen(display),
-            })),
+        displays: () => {
+            const on = chosen();
+            return describeDisplays().map(({ id, name }) => ({ id, name, on: on.has(id) }));
+        },
         toggle: id => {
-            const display = describeDisplays().find(one => one.id === id);
-            if (display) set(id, !isChosen(display));
+            set(id, !chosen().has(id));
         },
         /** The server runs: open what was chosen, and find a server that moved to another port */
         serverRuns: () => {
             const base = address();
             for (const win of windows.values())
-                if (base && !win.webContents.getURL().startsWith(`${base}/`)) load(win);
+                if (empty.has(win) || !win.webContents.getURL().startsWith(`${base}/`)) load(win);
             arrange();
         },
         closeAll: () => {

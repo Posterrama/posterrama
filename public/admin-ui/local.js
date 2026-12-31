@@ -1000,8 +1000,14 @@ function follow(box, changed) {
     };
     async function read() {
         clearTimeout(timer);
-        const { jobs = [] } = await get('/api/local/jobs').catch(() => ({}));
+        const answer = await get('/api/local/jobs').catch(() => null);
         if (ended) return;
+        if (!answer) {
+            // What is on the page still counts: the server only did not answer this time
+            timer = setTimeout(read, 5000);
+            return;
+        }
+        const { jobs = [] } = answer;
         const list = jobs
             .sort((a, b) => String(b.created).localeCompare(String(a.created)))
             .slice(0, 12);

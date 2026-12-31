@@ -20,6 +20,7 @@ GET /api/v1/media/:key
 GET /api/v1/devices/bypass-status
 POST /api/v1/devices/reload
 -- middleware
+-- /api middleware
 GET /setup.html
 GET /login.html
 GET /2fa-verify.html [requestLimiter]
@@ -71,6 +72,8 @@ GET /apple-touch-icon.png or /apple-touch-icon-precomposed.png
 -- serveStatic
 -- middleware
 -- urlencodedParser
+-- /api/devices jsonParser
+-- /csp-report jsonParser
 -- jsonParser
 -- /api/admin middleware
 -- requestLogging
@@ -165,6 +168,7 @@ POST /admin/login
 GET /admin/2fa-verify
 POST /admin/2fa-verify
 GET /admin/logout
+POST /admin/logout
 POST /admin/api/admin/2fa/generate [authLimiter] [IsAuthenticated]
 POST /admin/api/admin/2fa/verify [authLimiter] [IsAuthenticated]
 POST /admin/api/admin/2fa/disable [authLimiter] [IsAuthenticated]
@@ -175,12 +179,14 @@ POST /login
 GET /2fa-verify
 POST /2fa-verify
 GET /logout
+POST /logout
 POST /api/admin/2fa/generate [authLimiter] [IsAuthenticated]
 POST /api/admin/2fa/verify [authLimiter] [IsAuthenticated]
 POST /api/admin/2fa/disable [authLimiter] [IsAuthenticated]
 POST /api/devices/register [limit 60/60000]
 POST /api/devices/check
 POST /api/devices/heartbeat
+POST /api/devices/own-look [limit 240/60000]
 GET /api/devices/bypass-check
 POST /api/devices/pair [limit 10/60000] [limit 30/60000]
 POST /api/devices/:id/pairing-code [AdminAuth]
@@ -287,7 +293,6 @@ GET /api/plex/users [IsAuthenticated]
 GET /api/players [IsAuthenticated]
 POST /api/admin/test-player [IsAuthenticated]
 GET /admin/debug [IsAuthenticated]
-GET /api/admin/events
 -- notFoundHandler
 -- error"
 `;

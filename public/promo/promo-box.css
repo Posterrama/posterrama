@@ -139,36 +139,9 @@
         left: auto;
     }
 
-    /* Ends before the card, also at a larger scale */
+    /* The title ends before the card */
     body.promo-site[data-mode='screensaver'] #text-wrapper {
-        max-width: min(
-            max(33vw / var(--screen-scale), 560px),
-            calc(
-                (100vw - 620px - 50px * var(--screen-scale) - 220px * var(--content-scale)) /
-                    var(--content-scale)
-            )
-        ) !important;
-    }
-
-    /* As in style.css, for the room that is left here */
-    body.promo-site[data-mode='screensaver'] #text-wrapper #title {
-        font-size: min(
-            3.2em,
-            max(
-                1.4em,
-                calc(
-                    (
-                            (
-                                    100vw - 620px - 50px * var(--screen-scale) - 220px *
-                                        var(--content-scale)
-                                ) /
-                                var(--content-scale) - 30px * var(--content-scale) /
-                                var(--screen-scale)
-                        ) /
-                        6.2
-                )
-            )
-        );
+        --text-end: 580px;
     }
 }
 

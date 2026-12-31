@@ -201,6 +201,26 @@ describe('a profile', () => {
         expect(sent).toMatchObject({ displaySchedule: times, syncEnabled: false });
         expect(sent.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'grain' });
     });
+
+    test('shows what its screens show, and only stores what was changed in it', async () => {
+        const profile = { id: 'p1', name: 'Kids', settings: { cinema: { poster: {} } } };
+        const all = { ...cinema({ poster: { overlay: 'grain' } }), uiScaling: { global: 130 } };
+        let sent;
+        await open(all, ['profile', 'p1'], { profiles: [profile] });
+        const answers = global.fetch;
+        global.fetch = async (url, options) => {
+            if (options.method === 'PATCH') sent = JSON.parse(options.body).settings;
+            return answers(url, options);
+        };
+        await view.open(['profile', 'p1']);
+        expect(mode()).toBe('Cinema');
+        view.open(['poster']);
+        choose('cinema.poster.style', 'Polaroid');
+        head('Save').click();
+        await flush();
+        await flush();
+        expect(sent).toEqual({ cinema: { poster: { style: 'polaroid' } } });
+    });
 });
 
 describe('Undo', () => {

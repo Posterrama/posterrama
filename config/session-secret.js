@@ -20,7 +20,7 @@ function replaceEnvFile(envPath, content) {
     }
     const tempFile = `${target}.${process.pid}.tmp`;
     try {
-        fs.writeFileSync(tempFile, content, { encoding: 'utf8', mode: 0o600 });
+        fs.writeFileSync(tempFile, content, { encoding: 'utf8', mode: 0o600, flush: true });
         // Started as root once: the normal user must still be able to read the file afterwards
         if (owner && process.getuid?.() === 0) fs.chownSync(tempFile, owner.uid, owner.gid);
         fs.renameSync(tempFile, target);

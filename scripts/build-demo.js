@@ -48,7 +48,6 @@ const PARTS = [
 /* Pages that would be opened from a script */
 const GO_TO = [
     ["'/admin/login'", "'./'"],
-    ["'/admin/logout'", "'./'"],
     ["'/admin#", "'./#"],
     ["'/no-media.html'", "'no-media.html'"],
     ["location.href = '/' + mode()", "location.href = mode() + '/'"],
@@ -111,6 +110,7 @@ function copy(from, to, depth = 0) {
 const REPLACED = [
     'express',
     'crypto',
+    'lru-cache',
     'utils/logger.js',
     'utils/fileLocks.js',
     'utils/wsHub.js',

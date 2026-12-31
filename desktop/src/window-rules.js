@@ -36,4 +36,26 @@ function visibleBounds(saved, displays) {
     return isSeen ? { x, y, width, height } : { width, height };
 }
 
-module.exports = { whereTo, visibleBounds };
+/**
+ * Which choice belongs to which display. A display can come back with another number but keeps its
+ * name, and two of the same kind have the same name: then each choice counts for one of them.
+ * @template {{id: number, label?: string}} T
+ * @param {T[]} saved - What was chosen
+ * @param {Array<{id: number, label?: string}>} displays - The ones that are there
+ * @returns {Map<number, T>} The number of a display, with its choice
+ */
+function chosenDisplays(saved, displays) {
+    const chosen = new Map();
+    const others = [];
+    for (const one of saved) {
+        if (displays.some(({ id }) => id === one.id)) chosen.set(one.id, one);
+        else if (one.label) others.push(one);
+    }
+    for (const one of others) {
+        const found = displays.find(({ id, label }) => label === one.label && !chosen.has(id));
+        if (found) chosen.set(found.id, one);
+    }
+    return chosen;
+}
+
+module.exports = { whereTo, visibleBounds, chosenDisplays };

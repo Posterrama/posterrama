@@ -9,7 +9,8 @@
         if (!box) return;
         var posters = [];
         try {
-            var response = await fetch('/get-media?count=' + LANES * EACH * 2);
+            var many = LANES * EACH * 2;
+            var response = await fetch('/get-media?count=' + many + '&sample=' + many);
             var list = response.ok ? await response.json() : [];
             if (Array.isArray(list))
                 posters = list

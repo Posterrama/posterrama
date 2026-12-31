@@ -145,7 +145,7 @@
             qrCode: {
                 enabled: false,
                 url: '',
-                position: 'bottomRight',
+                position: 'smart',
                 size: 100,
             },
         },
@@ -218,6 +218,12 @@
         }
     }
 
+    // Measured text that is still in other letters is measured again in its own. Only then: it takes a
+    // TV a tenth of a second, in which the new poster is already moving.
+    function whenLettersCome(fit) {
+        if (document.fonts?.status === 'loading') document.fonts.ready.then(fit);
+    }
+
     // Shrink the header text only as far as needed to keep it on one line inside the header bar.
     // Measured on a hidden copy, because the header itself can be in the middle of an animation.
     function fitHeader(text) {
@@ -228,21 +234,21 @@
         probe.style.cssText = headerEl.style.cssText;
         probe.style.setProperty('--header-fit', '1');
         probe.style.setProperty('visibility', 'hidden', 'important');
-        probe.innerHTML = '<span class="cinema-header-text"></span>';
+        probe.innerHTML =
+            '<span class="cinema-header-text"></span><i style="position:absolute;height:var(--header-room)"></i>';
         probe.firstChild.textContent = headerFitText;
         document.body.appendChild(probe);
         const width = probe.firstChild.offsetWidth;
         const fontSize = parseFloat(window.getComputedStyle(probe).fontSize) || 0;
+        const room = probe.lastChild.offsetHeight;
         probe.remove();
         // A frame or underline needs more height than the text alone
-        const lines = /decoration-/.test(headerEl.className) ? 1.45 : 1;
-        const barHeight = parseFloat(
-            document.documentElement.style.getPropertyValue('--poster-top')
-        );
+        // and letters that touch the edge of the screen look like a mistake
+        const lines = /decoration-/.test(headerEl.className) ? 1.65 : 1.45;
         const fit = Math.min(
             1,
             width > 0 ? (window.innerWidth * 0.94) / width : 1,
-            fontSize > 0 && barHeight > 0 ? barHeight / (fontSize * lines) : 1
+            fontSize > 0 && room > 0 ? room / (fontSize * lines) : 1
         );
         headerEl.style.setProperty('--header-fit', fit.toFixed(3));
     }
@@ -271,18 +277,32 @@
                 content.every(el => el.scrollWidth <= el.clientWidth + 1)
             );
         };
+        // Every try makes the browser lay out the page, which a TV needs milliseconds for: look for
+        // the largest size that fits by halving, not one by one
         const shrink = smallest => {
-            for (let unit = target; unit >= target * smallest; unit *= 0.94) {
-                footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
-                if (fits()) return true;
+            const sizes = [];
+            for (let unit = target; unit >= target * smallest; unit *= 0.94) sizes.push(unit);
+            const use = index =>
+                footerEl.style.setProperty('--footer-unit', `${sizes[index].toFixed(2)}px`);
+            const isFine = index => {
+                use(index);
+                return fits();
+            };
+            let fine = sizes.length - 1;
+            if (!isFine(fine)) return false;
+            if (isFine(0)) return true;
+            for (let tooLarge = 0; fine - tooLarge > 1;) {
+                const half = (fine + tooLarge) >> 1;
+                if (isFine(half)) fine = half;
+                else tooLarge = half;
             }
-            return false;
+            use(fine);
+            return true;
         };
         const growTo = growth => {
             if (growth === footerGrowth) return;
             footerGrowth = growth;
             updatePosterLayout();
-            fitHeader();
         };
         const plot = footerEl.querySelector('.cinema-movie-plot');
         const clampPlot = lines => {
@@ -290,19 +310,35 @@
             if (plot) plot.classList.toggle('clamped', lines > 0);
         };
 
-        clampPlot(0);
-        growTo(1);
-        if (shrink(0.3)) return;
-        // Too much text for the bar. The poster gives some room, so that the text stays readable;
-        // after that the plot gets shorter.
-        for (const lines of plot ? [0, 2, 1] : [0]) {
-            clampPlot(lines);
-            for (const growth of [1.25, 1.5, 1.75, 2]) {
-                growTo(growth);
-                if (shrink(0.5)) return;
+        const makeFit = () => {
+            clampPlot(0);
+            growTo(1);
+            // What reads well from across a room, also when the text was set to be larger
+            const chosen = parseFloat(footerEl.style.getPropertyValue('--footer-font-size'));
+            const readable = Math.min(0.6, 0.9 / (chosen || 1));
+            if (shrink(readable)) return;
+            // Too much text for the bar. The poster gives some room, so that the text stays
+            // readable; after that the plot gets shorter.
+            for (const [smallest, ...plots] of [
+                [readable, 0, 2, 1],
+                [readable * 0.8, 1],
+                [readable * 0.6, 1],
+            ]) {
+                for (const lines of plot ? plots : [0]) {
+                    clampPlot(lines);
+                    growTo(2);
+                    if (!shrink(smallest)) continue;
+                    for (const growth of [1.25, 1.5, 1.75, 2]) {
+                        growTo(growth);
+                        if (shrink(smallest)) return;
+                    }
+                }
             }
-        }
-        shrink(0.2);
+            shrink(0.2);
+        };
+        const before = footerGrowth;
+        makeFit();
+        if (footerGrowth !== before) fitHeader(); // Its bar has another height
     }
 
     // Material icons are only shown once their font works
@@ -753,9 +789,7 @@
         updatePosterLayout();
         fitHeader(headerText);
         // Measure again once the web font has replaced the fallback font
-        if (document.fonts && document.fonts.ready) {
-            document.fonts.ready.then(() => fitHeader(headerText));
-        }
+        whenLettersCome(() => fitHeader(headerText));
 
         log('Cinema header created/updated', {
             text: headerText,
@@ -1285,7 +1319,7 @@
 
         fitFooter();
         // Measure again once the web font has replaced the fallback font
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitFooter);
+        whenLettersCome(fitFooter);
     }
 
     // ===== Cinema Ambilight =====
@@ -1329,8 +1363,71 @@
         ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].forEach(corner =>
             document.body.classList.toggle(`cinema-qr-at-${corner}`, corner === position)
         );
-        if (position)
+        if (sizeInRem)
             document.documentElement.style.setProperty('--cinema-qr-size', `${sizeInRem}rem`);
+    }
+
+    /**
+     * How much there is to see in each corner of a poster, as large as the code: lines, faces and
+     * letters count, an even sky does not.
+     * @returns {Promise<Record<string, number>>}
+     */
+    async function readCorners(posterUrl) {
+        const busy = { bottomRight: 0, bottomLeft: 0, topRight: 0, topLeft: 0 };
+        const [w, h] = [60, 90];
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = posterUrl;
+        try {
+            await Promise.race([
+                img.decode(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
+            ]);
+            const canvas = document.createElement('canvas');
+            Object.assign(canvas, { width: w, height: h });
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, w, h);
+            const { data } = ctx.getImageData(0, 0, w, h);
+            const light = (x, y) => {
+                const at = (y * w + x) * 4;
+                return data[at] * 0.3 + data[at + 1] * 0.59 + data[at + 2] * 0.11;
+            };
+            const [cornerWidth, cornerHeight] = [w * 0.3, h * 0.2];
+            for (const corner of Object.keys(busy))
+                for (let i = 1; i < cornerWidth; i++)
+                    for (let j = 1; j < cornerHeight; j++) {
+                        const x = corner.endsWith('Left') ? i : w - i - 1;
+                        const y = corner.startsWith('top') ? j : h - j - 1;
+                        busy[corner] +=
+                            Math.abs(light(x, y) - light(x - 1, y)) +
+                            Math.abs(light(x, y) - light(x, y - 1));
+                    }
+        } catch (_) {
+            // Then all corners are the same, and the first one is taken
+        }
+        return busy;
+    }
+
+    const posterCorners = new Map(); // The last few, also the one of the poster that comes next
+    async function quietCorner(media) {
+        if (!media?.posterUrl) return 'bottomRight';
+        const url = posterForScreen(media.posterUrl);
+        const reading = posterCorners.get(url) || readCorners(url);
+        posterCorners.delete(url);
+        posterCorners.set(url, reading);
+        if (posterCorners.size > 4) posterCorners.delete(posterCorners.keys().next().value);
+        const busy = await reading;
+        // The trailer plays at the bottom
+        const { trailer, showRating, showAwardsBadge } = cinemaConfig.promotional || {};
+        const hasTrailer = trailer?.enabled && trailerOf(media);
+        const corners = Object.keys(busy).filter(c => !hasTrailer || c.startsWith('top'));
+        // The badges have the top corners. With a trailer the code comes under one of them.
+        const free = corners.filter(
+            c => !(c === 'topLeft' && showRating) && !(c === 'topRight' && showAwardsBadge)
+        );
+        return (free.length ? free : corners).reduce((best, corner) =>
+            busy[corner] < busy[best] * 0.9 ? corner : best
+        );
     }
 
     async function createQRCode(currentMedia) {
@@ -1383,10 +1480,16 @@
             makeRoomForQRCode(null);
             return;
         }
-        // Use rem for 4K scaling (displaySize / 16 to convert px to rem)
-        const sizeInRem = (qrConfig.size || 100) / 16;
-        const position = qrConfig.position || 'bottomRight';
-        makeRoomForQRCode(position, sizeInRem);
+        const isSmart = !['topLeft', 'topRight', 'bottomLeft', 'bottomRight'].includes(
+            qrConfig.position
+        );
+        const position = isSmart ? await quietCorner(currentMedia) : qrConfig.position;
+        if (token !== qrToken) return;
+        // On a wide screen the smart place is beside the poster, where nothing has to move for it
+        const isBeside = isSmart && !!window.matchMedia?.('(min-aspect-ratio: 5/4)').matches;
+        // In rem, which grows with the screen. On the poster itself it is a bit smaller.
+        const sizeInRem = ((qrConfig.size || 100) / 16) * (isSmart && !isBeside ? 0.8 : 1);
+        makeRoomForQRCode(isBeside ? null : position, sizeInRem);
 
         // Determine QR code colors - always use ton-sur-ton (never plain white/black)
         const footerTypo = cinemaConfig.footer?.typography || {};
@@ -1435,7 +1538,7 @@
 
         // Set background color on container to match QR background (light tone as border)
         qrCodeEl = document.createElement('div');
-        qrCodeEl.className = `cinema-qr-code position-${position}`;
+        qrCodeEl.className = `cinema-qr-code position-${position}${isSmart ? ' position-smart' : ''}`;
         qrCodeEl.style.backgroundColor = lightTon;
         qrCodeEl.appendChild(img);
         document.body.appendChild(qrCodeEl);
@@ -1499,19 +1602,44 @@
             seekTo: seconds => (video.currentTime = seconds),
             destroy() {
                 video.onloadeddata = video.onerror = video.onended = null;
+                clearTimeout(patience);
                 video.pause();
                 // Also stops the download
                 video.removeAttribute('src');
                 video.load();
             },
         };
+        // Now and then a browser never answers for a video, until it is asked for as another one
+        let patience = setTimeout(() => {
+            video.src = `${url}&again=1`;
+            patience = setTimeout(onError, 15000);
+        }, 5000);
         // Of some files a browser can only play the sound
-        video.onloadeddata = () => (video.videoWidth ? onReady(player) : onError());
+        video.onloadeddata = () => {
+            clearTimeout(patience);
+            if (!video.videoWidth) return onError();
+            const shape = Math.min(Math.max(video.videoWidth / video.videoHeight, 4 / 3), 2.4);
+            video.parentElement?.style.setProperty('aspect-ratio', shape.toFixed(3));
+            onReady(player);
+        };
         video.onerror = onError;
         video.onended = () => onEnded(player);
         video.src = url;
         place.replaceWith(video);
         return player;
+    }
+
+    /** Nearly as wide as the picture of the poster, which can be smaller than its element */
+    function trailerWidth() {
+        const poster = document.getElementById('poster');
+        const { offsetWidth: w, offsetHeight: h } = poster || {
+            offsetWidth: window.innerWidth,
+            offsetHeight: window.innerHeight,
+        };
+        const shape = Number(
+            document.documentElement.style.getPropertyValue('--picture-shape') || 2 / 3
+        );
+        return Math.round(Math.min(w, h * shape) * 0.95);
     }
 
     async function createTrailerOverlay(media) {
@@ -1730,42 +1858,7 @@
             // For floating and fullBleed styles, calculate 95% of actual visible poster width
             const posterStyle = cinemaConfig.poster?.style || 'floating';
             if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
-                // Get the actual rendered poster element dimensions
-                const posterEl = document.getElementById('poster');
-                let actualPosterWidth;
-
-                if (posterEl) {
-                    // Get the actual rendered dimensions
-                    const rect = posterEl.getBoundingClientRect();
-                    // The poster image uses background-size: contain, so we need to calculate
-                    // the actual image dimensions within the element
-                    const elementWidth = rect.width;
-                    const elementHeight = rect.height;
-
-                    // Poster aspect ratio is 2:3 (width:height)
-                    // Calculate what the poster width would be if it fills the height
-                    const widthFromHeight = elementHeight * (2 / 3);
-                    // Calculate what the poster height would be if it fills the width
-                    const heightFromWidth = elementWidth * 1.5;
-
-                    if (heightFromWidth <= elementHeight) {
-                        // Width is limiting - poster fills width
-                        actualPosterWidth = elementWidth;
-                    } else {
-                        // Height is limiting - poster fills height
-                        actualPosterWidth = widthFromHeight;
-                    }
-                } else {
-                    // Fallback to viewport calculation
-                    const vw = window.innerWidth;
-                    const vh = window.innerHeight;
-                    const posterWidthByHeight = vh * (2 / 3);
-                    const posterHeightByWidth = vw * 1.5;
-                    actualPosterWidth = posterHeightByWidth <= vh ? vw : posterWidthByHeight;
-                }
-
-                const trailerWidth = Math.round(actualPosterWidth * 0.95);
-                trailerEl.style.setProperty('width', trailerWidth + 'px', 'important');
+                trailerEl.style.setProperty('width', `${trailerWidth()}px`, 'important');
             }
 
             // Create player container div with unique ID (required by YouTube API)
@@ -1783,14 +1876,7 @@
 
             // Re-apply width after DOM insertion to ensure it sticks
             if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
-                const posterEl = document.getElementById('poster');
-                if (posterEl) {
-                    const rect = posterEl.getBoundingClientRect();
-                    const elementHeight = rect.height;
-                    const widthFromHeight = elementHeight * (2 / 3);
-                    const trailerWidth = Math.round(widthFromHeight * 0.95);
-                    trailerEl.style.cssText = `width: ${trailerWidth}px !important;`;
-                }
+                trailerEl.style.cssText = `width: ${trailerWidth()}px !important;`;
             }
 
             // Get loop setting and muted setting
@@ -2031,6 +2117,23 @@
         trailerHidden = false;
     }
 
+    // Drawn instead of emoji, which look different on every device
+    const badgeDrawing = shapes => `<svg viewBox="0 0 24 24" aria-hidden="true">${shapes}</svg>`;
+    const BADGE_ICONS = {
+        star: badgeDrawing(
+            '<path fill="currentColor" d="M12 1.8l3.1 6.5 7.1 1-5.2 4.9 1.3 7.1L12 17.9l-6.3 3.4L7 14.2 1.8 9.3l7.1-1z"/>'
+        ),
+        trophy: badgeDrawing(
+            '<path fill="currentColor" d="M6 2h12v2h3.5v3.2a4.8 4.8 0 0 1-4.4 4.8A6 6 0 0 1 13.2 14.900V18H17v4H7v-4h3.800v-3.100A6 6 0 0 1 6.900 12a4.800 4.800 0 0 1-4.400-4.800V4H6zm0 4H4.500v1.200A2.800 2.800 0 0 0 6 9.700zm12 0v3.700a2.800 2.800 0 0 0 1.500-2.500V6z"/>'
+        ),
+        fresh: badgeDrawing(
+            '<circle cx="12" cy="13.500" r="9" fill="#f0442e"/><path fill="#fff" opacity=".28" d="M5.600 12.200a6.600 6.600 0 0 1 3.500-4.400l.7 1.300a5.100 5.100 0 0 0-2.700 3.400z"/><path fill="#5fbf4d" d="M11.200 1.500h1.800l-.2 3c1.700-1.200 3.500-1.400 5-.8-.6 1.700-2 2.900-3.700 3.300 1 .7 1.600 1.700 1.700 2.900-1.900.1-3.300-.7-4-2.100-.8 1.400-2.200 2.200-4.100 2.100.1-1.200.7-2.200 1.700-2.900-1.700-.4-3-1.600-3.600-3.300 1.700-.6 3.700-.3 5.200 1z"/>'
+        ),
+        rotten: badgeDrawing(
+            '<path fill="#7fae3a" d="M12 2.200c1.600 0 1.700 2.600 3.200 3.100s3-1.500 4.200-.4-.7 2.900 0 4.300 3 1.200 3 2.800-2.400 1.500-3 2.900 1.100 3.200 0 4.300-2.900-.9-4.200-.3-1.600 3.100-3.200 3.100-1.700-2.600-3.200-3.100-3 1.400-4.200.3.700-2.900 0-4.300-3-1.300-3-2.900 2.400-1.400 3-2.800-1.100-3.200 0-4.300 2.900 1 4.200.4S10.400 2.200 12 2.200z"/>'
+        ),
+    };
+
     // ===== Rating Badge (Promotional) =====
     let ratingBadgeEl = null;
     function createRatingBadge(media) {
@@ -2064,13 +2167,13 @@
         if (rtScore) {
             const isFresh = rtScore >= 60;
             ratingBadgeEl.innerHTML = `
-                <span class="rating-icon ${isFresh ? 'fresh' : 'rotten'}">${isFresh ? '🍅' : '🤢'}</span>
+                <span class="rating-icon ${isFresh ? 'fresh' : 'rotten'}">${isFresh ? BADGE_ICONS.fresh : BADGE_ICONS.rotten}</span>
                 <span class="rating-value">${escapeHtml(rtScore)}%</span>
             `;
             ratingBadgeEl.classList.add(isFresh ? 'fresh' : 'rotten');
         } else if (imdbRating) {
             ratingBadgeEl.innerHTML = `
-                <span class="rating-icon imdb">⭐</span>
+                <span class="rating-icon imdb">${BADGE_ICONS.star}</span>
                 <span class="rating-value">${imdbRating}</span>
             `;
             ratingBadgeEl.classList.add('imdb');
@@ -2116,25 +2219,22 @@
         awardsBadgeEl.className = 'cinema-awards-badge';
 
         let badgeText = 'Award Winner';
-        let badgeIcon = '🏆';
+        let badgeIcon = BADGE_ICONS.trophy;
 
         if (media.oscarWinner) {
             badgeText = 'Oscar Winner';
-            badgeIcon = '🏆';
         } else if (media.oscarNominated) {
             badgeText = 'Oscar Nominated';
-            badgeIcon = '🎬';
+            badgeIcon = BADGE_ICONS.star;
         } else if (media.emmyWinner) {
             badgeText = 'Emmy Winner';
-            badgeIcon = '📺';
         } else if (media.goldenGlobeWinner) {
             badgeText = 'Golden Globe Winner';
-            badgeIcon = '🌟';
         } else if (media.awards) {
             badgeText = media.awards;
         } else if (rtScore && rtScore >= 90) {
             badgeText = 'Critically Acclaimed';
-            badgeIcon = '⭐';
+            badgeIcon = BADGE_ICONS.star;
         }
 
         awardsBadgeEl.innerHTML = `
@@ -2546,8 +2646,267 @@
         });
     }
 
+    // ===== The blurred background =====
+    const softPictures = new Map(); // The last few, also the one of the poster that comes next
+
+    const pictureFilter = blur => {
+        const { overlay } = cinemaConfig.poster || {};
+        if (overlay === 'monochrome') return `grayscale(1) ${blur} brightness(0.4)`;
+        if (overlay === 'vintage') return `grayscale(1) ${blur} contrast(1.1) brightness(0.35)`;
+        return `${blur} brightness(0.4)`;
+    };
+
+    /**
+     * The poster as a blurred background, small, because a blur has no detail. Resolves to '' when
+     * the browser cannot do that; then the stylesheet blurs the poster itself.
+     */
+    function softPicture(posterUrl) {
+        const key = [
+            posterUrl,
+            window.innerWidth,
+            window.innerHeight,
+            pictureFilter(softness()),
+        ].join();
+        const picture = softPictures.get(key) || makeSoftPicture(posterUrl);
+        softPictures.delete(key);
+        softPictures.set(key, picture);
+        if (softPictures.size > 4) softPictures.delete(softPictures.keys().next().value);
+        return picture;
+    }
+    const softness = () => cinemaConfig.background.blurAmount ?? 20;
+
+    async function makeSoftPicture(posterUrl) {
+        const blurAmount = softness();
+        const { innerWidth: w, innerHeight: h } = window;
+        if (!(blurAmount > 0) || !(w > 0) || !(h > 0)) return '';
+        try {
+            // At least three pixels of blur, or it shows that the picture is small
+            const width = Math.round(Math.min(960, Math.max(160, (3 * w * 1.1) / blurAmount)));
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = Math.max(1, Math.round((width * h) / w));
+            const ctx = canvas.getContext('2d');
+            if (!('filter' in ctx)) return '';
+            const img = new Image();
+            img.src = posterUrl;
+            await img.decode();
+            // As background-size: cover
+            const scale = Math.max(
+                canvas.width / img.naturalWidth,
+                canvas.height / img.naturalHeight
+            );
+            const size = [img.naturalWidth * scale, img.naturalHeight * scale];
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.filter = pictureFilter(`blur(${(blurAmount * width) / (w * 1.1)}px)`);
+            ctx.drawImage(
+                img,
+                (canvas.width - size[0]) / 2,
+                (canvas.height - size[1]) / 2,
+                ...size
+            );
+            // Not toBlob: that waits for a moment without work, for seconds on a TV with a trailer
+            return canvas.toDataURL();
+        } catch (_) {
+            return '';
+        }
+    }
+
+    const DRAW_TIME = 120;
+
+    /** Keeps a copy of what is on the screen on top of what comes, and lets it fade away */
+    function copyOf(poster) {
+        const look = getComputedStyle(poster);
+        const copy = document.createElement('div');
+        const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = poster;
+        copy.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+        for (const name of [
+            'backgroundImage',
+            'backgroundSize',
+            'backgroundPosition',
+            'backgroundRepeat',
+            'backgroundColor',
+            'border',
+            'borderRadius',
+            'boxShadow',
+            'filter',
+        ])
+            copy.style[name] = look[name];
+        return copy;
+    }
+
+    /**
+     * The transitions that show the new poster in another shape than its own: a circle that opens
+     * (lensIris, and ripple with rings around it) or pieces that fly in (shatter). They are made of
+     * layers that only move and fade, which every TV does without a hitch.
+     */
+    function openShape(transition) {
+        document.querySelectorAll('.cinema-shape').forEach(old => old.remove());
+        const poster = document.getElementById('poster');
+        if (!['ripple', 'lensIris', 'shatter'].includes(transition) || !poster?.animate) return;
+        if (prefersReducedMotion()) return;
+        const duration = (Number(cinemaConfig.poster?.transitionDuration) || 1.5) * 1000;
+        const { offsetWidth: w, offsetHeight: h } = poster;
+        const holder = copyOf(poster);
+        const make = (parent, css, className = '') => {
+            const el = document.createElement('div');
+            el.className = className;
+            el.style.cssText = css;
+            return parent.appendChild(el);
+        };
+        // The filter once for the whole, and in it copies of the poster without it
+        const picture = holder.cloneNode();
+        Object.assign(picture.style, { filter: 'none', boxShadow: 'none', left: 0, top: 0 });
+        const { left, top, filter } = holder.style;
+        holder.style.cssText = `left:${left};top:${top};width:${w}px;height:${h}px;filter:${filter}`;
+        holder.className = 'cinema-shape';
+
+        if (transition === 'shatter') {
+            const columns = 3;
+            const rows = 5;
+            const [cw, ch] = [w / columns, h / rows];
+            for (let i = 0; i < columns * rows * 2; i++) {
+                const column = (i >> 1) % columns;
+                const row = Math.floor((i >> 1) / columns);
+                const [x, y] = [column * cw, row * ch];
+                const piece = make(
+                    holder,
+                    `left:${x}px;top:${y}px;width:${cw}px;height:${ch}px;will-change:transform,opacity`
+                );
+                // Half of the rectangle, a hair larger so that no line shows between the pieces
+                const isUpper = i % 2 === 0;
+                const half = isUpper ? '-1% -1%,102% -1%,-1% 102%' : '101% -2%,101% 101%,-2% 101%';
+                const cut = make(piece, `inset:0;clip-path:polygon(${half})`);
+                const part = cut.appendChild(picture.cloneNode());
+                part.style.left = `${-x}px`;
+                part.style.top = `${-y}px`;
+                // From outside to where it belongs; what is nearest to the middle comes first
+                const dx = x + cw * (isUpper ? 0.33 : 0.66) - w / 2;
+                const dy = y + ch * (isUpper ? 0.33 : 0.66) - h / 2;
+                const turn = () => Math.round((Math.random() - 0.5) * 220);
+                const away =
+                    `perspective(${2 * h}px) translate3d(${dx * 0.9}px,${dy * 0.55}px,${h * 0.35}px) ` +
+                    `rotateX(${turn()}deg) rotateY(${turn()}deg) rotate(${turn() / 3}deg)`;
+                piece.animate(
+                    [
+                        { transform: away, opacity: 0 },
+                        { opacity: 1, offset: 0.45 },
+                        { transform: `perspective(${2 * h}px)`, opacity: 1 },
+                    ],
+                    {
+                        duration: duration * 0.62,
+                        delay: (Math.hypot(dx, dy) / Math.hypot(w, h)) * duration * 0.36,
+                        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+                        fill: 'both',
+                    }
+                );
+            }
+        } else {
+            const size = Math.hypot(w, h) * 1.02;
+            const place = `left:${(w - size) / 2}px;top:${(h - size) / 2}px;width:${size}px;height:${size}px;will-change:transform`;
+            const lens = make(holder, place, 'cinema-shape-lens');
+            const inside = lens.appendChild(picture);
+            Object.assign(inside.style, {
+                left: `${(size - w) / 2}px`,
+                top: `${(size - h) / 2}px`,
+                willChange: 'transform',
+            });
+            // The circle grows and the picture in it shrinks as much, so that it stands still. In
+            // small steps, as between two of them the one is not exactly the opposite of the other.
+            const steps = [];
+            for (let scale = 0.02; scale < 1; scale *= 1.1) steps.push(scale);
+            steps.push(1);
+            const when = scale => 1 - Math.pow(1 - (scale - 0.02) / 0.98, 1 / 2);
+            const grow = of =>
+                steps.map(scale => ({ transform: `scale(${of(scale)})`, offset: when(scale) }));
+            const timing = { duration: duration * 0.9, fill: 'both' };
+            lens.animate(
+                grow(scale => scale),
+                timing
+            );
+            inside.animate(
+                grow(scale => 1 / scale),
+                timing
+            );
+            if (transition === 'ripple')
+                for (const delay of [0, 0.14, 0.28])
+                    make(holder, place, 'cinema-shape-ring').animate(
+                        [
+                            { transform: 'scale(0.02)', opacity: 0.9 },
+                            { transform: 'scale(1)', opacity: 0 },
+                        ],
+                        {
+                            duration: duration * 0.72,
+                            delay: delay * duration,
+                            easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)',
+                            fill: 'both',
+                        }
+                    );
+        }
+        poster.parentElement.appendChild(holder);
+        // Later than its movement, which can wait a moment (startWhenDrawn)
+        setTimeout(() => holder.remove(), duration + 600);
+    }
+
+    /**
+     * A TV needs a tenth of a second to bring new pictures to its graphics chip. Movement that
+     * already runs then begins with a jump, so it waits at its first frame until that is done.
+     */
+    async function startWhenDrawn() {
+        const waiting = (document.getAnimations?.() || []).filter(
+            one =>
+                one.playState === 'running' &&
+                !one.currentTime &&
+                Number.isFinite(one.effect?.getComputedTiming().endTime)
+        );
+        waiting.forEach(one => one.pause());
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        await Promise.race([frame().then(frame), pause(300)]);
+        await pause(DRAW_TIME);
+        waiting.forEach(one => one.playState === 'paused' && one.play());
+    }
+
+    function leaveBehind() {
+        document.querySelectorAll('.cinema-leaving, .cinema-shape').forEach(old => old.remove());
+        if (prefersReducedMotion()) return;
+        const fade = (copy, parent, before) => {
+            copy.removeAttribute('id');
+            copy.classList.add('cinema-leaving');
+            copy.addEventListener('animationend', () => copy.remove());
+            parent.insertBefore(copy, before);
+        };
+        const { body } = document;
+        if (body.classList.contains('cinema-bg-soft')) {
+            const copy = document.createElement('div');
+            copy.className = 'cinema-bg-before';
+            copy.style.backgroundImage = body.style.getPropertyValue('--cinema-soft-url');
+            fade(copy, body, body.firstChild);
+        }
+        const poster = document.getElementById('poster');
+        if (poster?.style.backgroundImage && poster.style.backgroundImage !== 'none') {
+            const copy = copyOf(poster);
+            copy.style.zIndex = 0;
+            fade(copy, poster.parentElement, poster);
+        }
+        if (ambilightEl) {
+            const copy = ambilightEl.cloneNode();
+            const color = document.documentElement.style.getPropertyValue('--ambilight-color');
+            copy.style.setProperty('--ambilight-color', color);
+            fade(copy, body, ambilightEl);
+            ambilightEl.animate?.([{ opacity: 0 }, {}], { duration: 900, easing: 'ease-out' });
+        }
+    }
+
     // ===== Extract Dominant Color from Image =====
+    const posterColors = new Map(); // The last few, also the one of the poster that comes next
     function extractDominantColor(imageUrl) {
+        const color = posterColors.get(imageUrl) || readDominantColor(imageUrl);
+        posterColors.delete(imageUrl);
+        posterColors.set(imageUrl, color);
+        if (posterColors.size > 4) posterColors.delete(posterColors.keys().next().value);
+        return color;
+    }
+    function readDominantColor(imageUrl) {
         return new Promise(resolve => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
@@ -2598,97 +2957,58 @@
     }
 
     // ===== Starfield Background Manager =====
-    let starfieldCanvas = null;
-    let starfieldCtx = null;
-    let starfieldAnimationId = null;
-    let starfieldResize = null;
-    let stars = [];
+    // Every layer is drawn once. It twinkles and drifts by fading and moving as a whole, each layer
+    // in its own time, which leaves a TV its hands free for the posters.
+    const STAR_LAYERS = 4;
+    let starfield = null;
 
     function manageStarfield(enabled) {
-        if (enabled && !starfieldCanvas) {
-            // Create canvas for starfield
-            starfieldCanvas = document.createElement('canvas');
-            starfieldCanvas.id = 'cinema-starfield';
-            starfieldCanvas.style.cssText =
-                'position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;';
-            document.body.insertBefore(starfieldCanvas, document.body.firstChild);
-            starfieldCtx = starfieldCanvas.getContext('2d');
-
-            // Initialize stars
-            starfieldResize = () => {
-                // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
-                const { innerWidth: w, innerHeight: h } = window;
-                const scale = Math.min(1, Math.sqrt((1920 * 1080) / (w * h)));
-                starfieldCanvas.width = Math.round(w * scale);
-                starfieldCanvas.height = Math.round(h * scale);
-                initStars();
-                if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
-                animateStarfield();
-            };
-            window.addEventListener('resize', starfieldResize);
-            starfieldResize();
-        } else if (!enabled && starfieldCanvas) {
-            // Remove canvas
-            if (starfieldAnimationId) cancelAnimationFrame(starfieldAnimationId);
-            window.removeEventListener('resize', starfieldResize);
-            starfieldResize = null;
-            starfieldCanvas.remove();
-            starfieldCanvas = null;
-            starfieldCtx = null;
-            starfieldAnimationId = null;
-            stars = [];
+        if (enabled && !starfield) {
+            starfield = document.createElement('div');
+            starfield.id = 'cinema-starfield';
+            for (let i = 0; i < STAR_LAYERS; i++)
+                starfield.append(document.createElement('canvas'));
+            document.body.insertBefore(starfield, document.body.firstChild);
+            window.addEventListener('resize', drawStars);
+            drawStars();
+        } else if (!enabled && starfield) {
+            window.removeEventListener('resize', drawStars);
+            starfield.remove();
+            starfield = null;
         }
     }
 
-    function initStars() {
-        stars = [];
-        const numStars = Math.floor((starfieldCanvas.width * starfieldCanvas.height) / 4000);
-        for (let i = 0; i < numStars; i++) {
-            stars.push({
-                x: Math.random() * starfieldCanvas.width,
-                y: Math.random() * starfieldCanvas.height,
-                radius: Math.random() * 1.5 + 0.5,
-                alpha: Math.random() * 0.8 + 0.2,
-                speed: Math.random() * 0.02 + 0.005,
-                twinkleSpeed: Math.random() * 0.03 + 0.01,
-                twinklePhase: Math.random() * Math.PI * 2,
-            });
-        }
-    }
-
-    function animateStarfield() {
-        if (!starfieldCtx || !starfieldCanvas) return;
-        if (window.__posterramaPoweredOff) {
-            starfieldAnimationId = requestAnimationFrame(animateStarfield);
-            return;
-        }
-
-        starfieldCtx.fillStyle = '#000';
-        starfieldCtx.fillRect(0, 0, starfieldCanvas.width, starfieldCanvas.height);
-
-        stars.forEach(star => {
-            // Twinkle effect
-            star.twinklePhase += star.twinkleSpeed;
-            const twinkle = Math.sin(star.twinklePhase) * 0.3 + 0.7;
-            const alpha = star.alpha * twinkle;
-
-            starfieldCtx.beginPath();
-            starfieldCtx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
-            starfieldCtx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-            starfieldCtx.fill();
-
-            // Slow drift
-            star.y += star.speed;
-            if (star.y > starfieldCanvas.height) {
-                star.y = 0;
-                star.x = Math.random() * starfieldCanvas.width;
+    function drawStars() {
+        // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
+        const { innerWidth: w, innerHeight: h } = window;
+        const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt((1920 * 1080) / (w * h)));
+        for (const canvas of starfield.children) {
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale * 1.06); // As high as in the CSS: it drifts
+            const ctx = canvas.getContext('2d');
+            if (!ctx) continue;
+            const count = (canvas.width * canvas.height) / 4000 / STAR_LAYERS;
+            for (let i = 0; i < count; i++) {
+                const [x, y] = [Math.random() * canvas.width, Math.random() * canvas.height];
+                const radius = Math.random() * 1.5 + 0.5;
+                const tint = ['255, 255, 255', '255, 255, 255', '196, 216, 255', '255, 226, 190'][
+                    i % 4
+                ];
+                const alpha = Math.random() * 0.8 + 0.2;
+                // One in twelve is near: it has a soft shine around it
+                if (i % 12 === 0) {
+                    const shine = ctx.createRadialGradient(x, y, 0, x, y, radius * 7);
+                    shine.addColorStop(0, `rgba(${tint}, ${alpha * 0.45})`);
+                    shine.addColorStop(1, `rgba(${tint}, 0)`);
+                    ctx.fillStyle = shine;
+                    ctx.fillRect(x - radius * 7, y - radius * 7, radius * 14, radius * 14);
+                }
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${tint}, ${alpha})`;
+                ctx.fill();
             }
-        });
-
-        // Reduced motion: draw the stars once, without twinkling or drifting
-        starfieldAnimationId = prefersReducedMotion()
-            ? null
-            : requestAnimationFrame(animateStarfield);
+        }
     }
 
     // ===== Background Settings =====
@@ -2749,7 +3069,14 @@
                 '';
             if (!posterUrl) forgetPosterColors();
             else {
-                root.style.setProperty('--cinema-poster-url', cssUrl(posterForScreen(posterUrl)));
+                const screenUrl = posterForScreen(posterUrl);
+                root.style.setProperty('--cinema-poster-url', cssUrl(screenUrl));
+                if (bg.mode === 'blurred') {
+                    const soft = await softPicture(screenUrl);
+                    if (token !== backgroundToken) return;
+                    document.body.style.setProperty('--cinema-soft-url', soft && cssUrl(soft));
+                    document.body.classList.toggle('cinema-bg-soft', !!soft);
+                }
 
                 // Extract dominant color if not provided
                 // Also extract if ton-sur-ton is enabled (for frame color)
@@ -2819,6 +3146,7 @@
 
     /** Without a poster the background has nothing of the title before it */
     function forgetPosterColors() {
+        document.body.classList.remove('cinema-bg-soft');
         [
             '--cinema-poster-url',
             '--cinema-ambient-color',
@@ -3346,6 +3674,37 @@
         return window.PosterramaCore ? window.PosterramaCore.sizedImage(url, width) : url;
     }
 
+    /** The card gets the shape of the picture. Something very wide or narrow stays inside it. */
+    function setPictureShape({ naturalWidth: w, naturalHeight: h }) {
+        const shape = w / h;
+        const { style } = document.documentElement;
+        if (shape >= 0.5 && shape <= 1.1) style.setProperty('--picture-shape', shape.toFixed(4));
+        else style.removeProperty('--picture-shape');
+    }
+
+    /** What the background needs of a poster, which has to be loaded already */
+    function prepareLook(media) {
+        const url = posterForScreen(media.posterUrl);
+        return Promise.all([
+            media.dominantColor || extractDominantColor(url),
+            cinemaConfig.background.mode === 'blurred' && softPicture(url),
+            cinemaConfig.promotional?.qrCode?.enabled && quietCorner(media),
+        ]);
+    }
+
+    // The next poster is ready before its turn, so that it also comes at once with the remote
+    let nextTimer = null;
+    function prepareNext() {
+        clearTimeout(nextTimer);
+        nextTimer = setTimeout(async () => {
+            const next = mediaQueue[(currentMediaIndex + 1) % mediaQueue.length];
+            if (!next?.posterUrl || nowPlayingActive || isPinned || pinnedByConfig) return;
+            if (window.__posterramaPoweredOff || document.visibilityState !== 'visible') return;
+            const loaded = await window.PosterramaCore?.loadImage(posterForScreen(next.posterUrl));
+            if (loaded && !isUpdateInProgress) prepareLook(next);
+        }, 3000);
+    }
+
     let latestPosterToken = 0; // Identifies the poster on screen, to ignore late image loads
 
     /** A picture of the owner between the titles; what is behind it stays as it was */
@@ -3421,6 +3780,7 @@
         // Keep the poster on screen until the next one has loaded
         const onScreen = document.getElementById('poster')?.style.backgroundImage;
         let loadedPoster = false;
+        const picture = new Image();
         if (onScreen && media?.posterUrl) {
             loadedPoster = await loadPoster(posterForScreen(media.posterUrl));
             // Something else was asked for in the meantime
@@ -3428,6 +3788,14 @@
             // Skip a poster that cannot be loaded, unless it has to be this one
             if (!loadedPoster && mediaQueue.includes(media) && !nowPlayingActive && !isPinned)
                 return false;
+            // Everything is made while nothing moves, so that the change itself runs smoothly
+            if (loadedPoster) {
+                picture.src = posterForScreen(media.posterUrl);
+                await Promise.all([prepareLook(media), picture.decode?.().catch(() => {})]);
+                if (pendingUpdate) return true;
+                leaveBehind();
+                if (picture.naturalWidth) setPictureShape(picture);
+            }
         }
 
         log('Updating cinema display', media);
@@ -3532,6 +3900,7 @@
         const posterEl = document.getElementById('poster');
         const posterToken = ++latestPosterToken;
         let posterSampleUrl = null;
+        let startTransition = null;
         showTitleCard(media?.posterUrl || motionUrl ? null : media);
         if (posterEl && media && media.posterUrl) {
             const url = posterForScreen(media.posterUrl);
@@ -3539,13 +3908,17 @@
             // Select transition based on configured mode and apply it
             const selectedTransition = selectTransition(media);
             const animClass = `cinema-anim-${selectedTransition}`;
+            startTransition = () => {
+                document.body.classList.add(loadedPoster ? animClass : 'cinema-anim-fade');
+                if (loadedPoster) openShape(selectedTransition);
+            };
             document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
 
             // Remove all animation classes first
             ALL_TRANSITIONS.forEach(t => document.body.classList.remove(`cinema-anim-${t}`));
             // Force reflow to restart animation
             void posterEl.offsetWidth;
-            document.body.classList.add(animClass);
+            if (!loadedPoster) startTransition();
 
             debug(`Cinema Update #${updateId} TRANSITION`, {
                 title: media.title,
@@ -3564,7 +3937,7 @@
             const thumbUrl = media.posterUrl.includes('?')
                 ? `${media.posterUrl}&quality=30&width=400`
                 : `${media.posterUrl}?quality=30&width=400`;
-            posterSampleUrl = thumbUrl;
+            posterSampleUrl = loadedPoster ? url : thumbUrl;
 
             debug(`Cinema Update #${updateId} THUMBNAIL loading`, {
                 url: thumbUrl,
@@ -3589,6 +3962,7 @@
                 const loadTime = Math.round(performance.now() - loadStartTime);
                 posterEl.style.backgroundImage = cssUrl(url);
                 posterEl.style.filter = '';
+                setPictureShape(fullImg);
 
                 debug('ORIGINAL POSTER loaded', {
                     url: url,
@@ -3643,6 +4017,13 @@
         createRatingBadge(cinemaMedia);
         createAwardsBadge(cinemaMedia);
         createTrailerOverlay(cinemaMedia);
+
+        // Only now, with all of the work done: the browser draws the first frame after this
+        if (loadedPoster) {
+            startTransition?.();
+            startWhenDrawn();
+        }
+        prepareNext();
 
         // Trigger immediate heartbeat to reflect new media
         triggerLiveBeat();
@@ -4531,7 +4912,8 @@
             queueHasGames = isGamesOnly;
 
             // Build URL with appropriate parameter
-            let url = `/get-media?count=50&type=${encodeURIComponent(type)}&mode=cinema`;
+            // Enough for hours; every refresh brings others
+            let url = `/get-media?count=300&sample=300&type=${encodeURIComponent(type)}&mode=cinema`;
             if (isGamesOnly) {
                 url += '&gamesOnly=true';
             } else {
@@ -5066,9 +5448,14 @@
             if (window.__devicePlexUsername === undefined) await initNowPlayingDeviceData();
 
             // Fetch sessions from all media servers (Plex + Jellyfin)
+            // A slow server is not asked again before it answered, unless that takes really long
+            if (Date.now() - askedSessionsAt < 30000) return;
+            askedSessionsAt = Date.now();
+            const mine = ++sessionsAsked;
             const sessions = await fetchAllSessions();
-            // Stopped or restarted while waiting
-            if (token !== nowPlayingToken) return;
+            // Stopped or restarted while waiting, or another answer came first
+            if (token !== nowPlayingToken || mine !== sessionsAsked) return;
+            askedSessionsAt = -Infinity;
 
             // Filter sessions based on config (user filter, device username)
             const filteredSessions = filterSessions(sessions);
@@ -5350,6 +5737,8 @@
     }
 
     let nowPlayingToken = 0; // Changes whenever polling is started or stopped
+    let askedSessionsAt = -Infinity; // While the servers have not said yet what is playing
+    let sessionsAsked = 0;
 
     function startNowPlaying() {
         try {
@@ -5365,6 +5754,7 @@
             }
 
             const token = ++nowPlayingToken;
+            askedSessionsAt = -Infinity;
             initialNowPlayingCheckDone = false;
             const intervalSeconds = nowPlayingConfig.updateIntervalSeconds || 15;
             const intervalMs = intervalSeconds * 1000;
@@ -5686,6 +6076,7 @@
                 // Force reflow to restart animation (and any pseudo-element overlays tied to body class)
                 void posterEl.offsetWidth;
                 document.body.classList.add(animClass);
+                openShape(transition);
 
                 log('Previewed cinematic transition', { transition });
                 break;

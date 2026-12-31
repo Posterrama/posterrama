@@ -85,6 +85,36 @@ test.each([
     expect(style).toContain(`rotate(${remembered}deg)`);
 });
 
+test('a frame that the browser gives back empty is filled again', () => {
+    jest.useFakeTimers();
+    const window = open({ remembered: '90' });
+    const replace = jest.fn();
+    let href = 'about:blank';
+    const inside = {
+        location: {
+            replace,
+            get href() {
+                return href;
+            },
+        },
+    };
+    Object.defineProperty(window.document.querySelector('iframe'), 'contentWindow', {
+        value: inside,
+    });
+    window.setInterval = setInterval;
+    window.eval(read('turn.js'));
+    const frames = window.document.querySelectorAll('iframe');
+    Object.defineProperty(frames[frames.length - 1], 'contentWindow', { value: inside });
+    jest.advanceTimersByTime(5000);
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('turned=90'));
+    replace.mockClear();
+    href = 'https://example.test/cinema?turned=90';
+    jest.advanceTimersByTime(15000);
+    expect(replace).not.toHaveBeenCalled();
+    jest.useRealTimers();
+    window.close();
+});
+
 test('a preview is never turned: the admin shows it the way the screen hangs', () => {
     const window = open({ remembered: '90', url: '/cinema?preview=1' });
     expect(window.ran).toBe(true);

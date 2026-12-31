@@ -147,4 +147,28 @@ describe('deviceStore edge branches', () => {
         expect(list.map(x => x.deviceId).sort()).toEqual([d1.id, d2.id].sort());
         expect(list[0].expiresInMs).toBeLessThanOrEqual(list[1].expiresInMs);
     });
+
+    test('there is an end to the number of screens that can be added', async () => {
+        const make = (id, more) => ({
+            id: `old-${id}`,
+            installId: `i-${id}`,
+            createdAt: new Date(Date.now() - 48 * 3600e3).toISOString(),
+            lastSeenAt: new Date().toISOString(),
+            ...more,
+        });
+        const devices = Array.from({ length: 500 }, (_, i) => make(i));
+        devices[3] = make(3, { lastSeenAt: null, settingsOverride: { cinemaMode: true } });
+        devices[7] = make(7, { lastSeenAt: null });
+        fs.writeFileSync(storePath, JSON.stringify(devices));
+        const add = installId => deviceStore.registerDevice({ installId, name: 'New' });
+        // In the place of the one that was added once and never came back
+        await add('new-1');
+        const ids = (await deviceStore.getAll()).map(d => d.id);
+        expect(ids).toHaveLength(500);
+        expect(ids).not.toContain('old-7');
+        expect(ids).toContain('old-3');
+        await expect(add('new-2')).rejects.toMatchObject({ code: 'too_many_screens' });
+        // A screen that is in the list still comes back
+        expect((await add('i-9')).device.id).toBe('old-9');
+    });
 });

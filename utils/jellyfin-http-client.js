@@ -469,10 +469,11 @@ class JellyfinHttpClient extends BaseHttpClient {
         sortBy = [],
         limit = 100,
         startIndex = 0,
+        ids = [],
     }) {
         return this.retryRequest(async () => {
             const params = new URLSearchParams({
-                ParentId: parentId,
+                ...(ids.length ? { Ids: ids.join(',') } : { ParentId: parentId }),
                 Recursive: recursive.toString(),
                 Limit: limit.toString(),
                 StartIndex: startIndex.toString(),

@@ -25,7 +25,59 @@ const checkedPage = page => {
 // How long the titles wait for the names of their collections, once they are there themselves
 const COLLECTIONS_WAIT_MS = 10000;
 
-// Optional item fields to request; the same list for every page of a library
+// The fields that choosing titles needs. A library can have tens of thousands of titles, and one with
+// everything (every soundtrack, the whole cast) easily takes 20 kB.
+// Emby also wants the plain ones named.
+const LIST_FIELDS = [
+    'Genres',
+    'ProviderIds',
+    'DateCreated',
+    'OriginalTitle',
+    'ProductionYear',
+    'PremiereDate',
+    'CommunityRating',
+    'CriticRating',
+    'OfficialRating',
+    'ImageTags',
+    'BackdropImageTags',
+];
+const LIST_KEEPS = [
+    'Id',
+    'Name',
+    'OriginalTitle',
+    'Type',
+    'ProductionYear',
+    'PremiereDate',
+    'DateCreated',
+    'Genres',
+    'CommunityRating',
+    'CriticRating',
+    'OfficialRating',
+    'ProviderIds',
+    'ImageTags',
+    'BackdropImageTags',
+];
+const pick = (from, keys) =>
+    Object.fromEntries(keys.filter(key => key in from).map(key => [key, from[key]]));
+
+/** What stays of a title in the list: servers send more than was asked for */
+const forList = item => ({
+    ...pick(item, LIST_KEEPS),
+    ...(item.UserData && { UserData: { Rating: item.UserData.Rating } }),
+    ...(Array.isArray(item.MediaSources) && {
+        MediaSources: item.MediaSources.map(source => ({
+            MediaStreams: (source?.MediaStreams || [])
+                .filter(stream => stream.Type === 'Video')
+                .map(stream => pick(stream, ['Type', 'Width', 'Height'])),
+        })),
+    }),
+});
+
+// The chosen titles are asked for once more with everything, so many at a time
+const DETAILS_AT_ONCE = 100;
+const DETAILS_PARALLEL = 3;
+
+// All fields that a poster can show
 const ITEM_FIELDS = [
     'Genres',
     'Overview',
@@ -251,6 +303,14 @@ class JellyfinSource {
 
             const libraryOf = new Map();
 
+            const listFields = [
+                ...LIST_FIELDS,
+                ...(this.server.ratingFilters?.minUserRating ? ['UserData'] : []),
+                ...(type === 'movie' && this.server.qualityFilter?.trim()
+                    ? ['MediaSources', 'MediaStreams']
+                    : []),
+            ];
+
             // Parallelize library fetching for better performance
             const libraryPromises = libraryNames.map(async name => {
                 const library = allLibraries.get(name);
@@ -274,7 +334,7 @@ class JellyfinSource {
                                     parentId: library.id,
                                     includeItemTypes: type === 'movie' ? ['Movie'] : ['Series'],
                                     recursive: true,
-                                    fields: ITEM_FIELDS,
+                                    fields: listFields,
                                     sortBy: [],
                                     limit: pageSize,
                                     startIndex: 0,
@@ -287,7 +347,7 @@ class JellyfinSource {
                         }
                     );
 
-                    libraryItems.push(...firstPage.Items);
+                    libraryItems.push(...firstPage.Items.map(forList));
                     const totalItems = firstPage.TotalRecordCount || 0;
                     if (libraryItems.length === 0) {
                         this.emptyLibraries.push({ type, name, scanning: library.scanning });
@@ -312,7 +372,7 @@ class JellyfinSource {
                                                     includeItemTypes:
                                                         type === 'movie' ? ['Movie'] : ['Series'],
                                                     recursive: true,
-                                                    fields: ITEM_FIELDS,
+                                                    fields: listFields,
                                                     sortBy: [],
                                                     limit: pageSize,
                                                     startIndex,
@@ -348,7 +408,7 @@ class JellyfinSource {
                                 if (result.status === 'rejected') {
                                     pageError = result.reason;
                                 } else if (result.value?.Items) {
-                                    libraryItems.push(...result.value.Items);
+                                    libraryItems.push(...result.value.Items.map(forList));
                                 }
                             });
                             if (pageError) {
@@ -737,12 +797,15 @@ class JellyfinSource {
             const selectedItems = this.shuffleArray([...filteredItems]).slice(0, count);
 
             // Process items
-            const processedItems = await Promise.all(
-                selectedItems.map(async item => {
+            const processedItems = await this.withDetails(
+                client,
+                type,
+                selectedItems,
+                async item => {
                     const processed = await this.processJellyfinItem(item, this.server, client);
                     if (processed) processed.library = libraryOf.get(item.Id) || null;
                     return processed;
-                })
+                }
             );
 
             if (this.collections && selectedItems.length > 0) {
@@ -799,6 +862,64 @@ class JellyfinSource {
             });
             throw error;
         }
+    }
+
+    /**
+     * Asks everything about these titles, and does something with each. Only a few hundred are in
+     * memory at a time. A title whose details do not come goes on with what the list told.
+     * @param {any} client
+     * @param {string} type
+     * @param {any[]} items - As forList made them
+     * @param {(item: any) => Promise<any>} use
+     * @returns {Promise<any[]>} What `use` made of each, in the same order
+     */
+    async withDetails(client, type, items, use) {
+        const results = new Array(items.length);
+        let next = 0;
+        let missed = 0;
+        let problem = '';
+        const work = async () => {
+            while (next < items.length) {
+                const start = next;
+                next += DETAILS_AT_ONCE;
+                const some = items.slice(start, start + DETAILS_AT_ONCE);
+                let known = new Map();
+                try {
+                    const page = await executeWithRetry(
+                        async () =>
+                            checkedPage(
+                                await client.getItems({
+                                    ids: some.map(item => item.Id),
+                                    recursive: true,
+                                    fields: ITEM_FIELDS,
+                                    limit: some.length,
+                                })
+                            ),
+                        {
+                            source: 'jellyfin',
+                            operation: 'getItems',
+                            params: { type, details: true },
+                        }
+                    );
+                    known = new Map(page.Items.map(item => [item.Id, item]));
+                } catch (error) {
+                    problem = error.message;
+                }
+                await Promise.all(
+                    some.map(async (item, i) => {
+                        if (!known.has(item.Id)) missed++;
+                        results[start + i] = await use(known.get(item.Id) || item);
+                    })
+                );
+            }
+        };
+        await Promise.all(Array.from({ length: DETAILS_PARALLEL }, work));
+        if (missed) {
+            const message = `${missed} titles without details${problem && `: ${problem}`}`;
+            logger.warn(`[JellyfinSource:${this.server.name}] ${message}`);
+            this.fetchErrors.push({ type, message, minor: missed * 10 <= items.length });
+        }
+        return results;
     }
 
     /**

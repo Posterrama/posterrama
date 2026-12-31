@@ -133,7 +133,9 @@ self.addEventListener('fetch', event => {
     // together after an update. From the cache only when offline.
     if (
         url.pathname.startsWith('/admin-ui/') ||
-        /^\/(app|entry)\.css$|^\/(entry|theme|welcome|no-media)\.js$/.test(url.pathname)
+        /^\/(app|entry|screen-menu)\.css$|^\/(entry|theme|welcome|no-media|screen-menu)\.js$/.test(
+            url.pathname
+        )
     ) {
         event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => lastStored(request)));
         return;
@@ -153,41 +155,7 @@ self.addEventListener('fetch', event => {
         url.pathname.includes('/fanart/') ||
         (url.pathname === '/image' && url.searchParams.has('path'))
     ) {
-        event.respondWith(
-            caches.open(MEDIA_CACHE_NAME).then(cache => {
-                return cache.match(request).then(cachedResponse => {
-                    if (cachedResponse) {
-                        // Serve from cache immediately
-                        return cachedResponse;
-                    }
-
-                    return fetch(request)
-                        .then(networkResponse => {
-                            // Only cache successful responses, not the replacement for a missing image
-                            if (networkResponse.ok && !networkResponse.redirected) {
-                                const responseClone = networkResponse.clone();
-                                return safeCachePut(
-                                    cache,
-                                    request,
-                                    responseClone,
-                                    MEDIA_CACHE_MAX_ITEMS
-                                )
-                                    .catch(() => undefined)
-                                    .then(() => networkResponse);
-                            }
-                            return networkResponse;
-                        })
-                        .catch(() => {
-                            // Return a placeholder or offline indicator for images
-                            console.warn(
-                                '[SW] Media unavailable offline:',
-                                url.pathname + (url.search ? '?...' : '')
-                            );
-                            return new Response('', { status: 404, statusText: 'Offline' });
-                        });
-                });
-            })
-        );
+        event.respondWith(answerMedia(event));
         return;
     }
 
@@ -238,6 +206,23 @@ self.addEventListener('fetch', event => {
             .catch(() => caches.match(request))
     );
 });
+
+async function answerMedia(event) {
+    const { request } = event;
+    try {
+        const cache = await caches.open(MEDIA_CACHE_NAME);
+        const stored = await cache.match(request);
+        if (stored) return stored;
+        const response = await fetch(request);
+        // Only successful answers, not the replacement for a missing image. The display does not wait
+        // for the storing.
+        if (response.ok && !response.redirected)
+            event.waitUntil(safeCachePut(cache, request, response.clone(), MEDIA_CACHE_MAX_ITEMS));
+        return response;
+    } catch (_) {
+        return new Response('', { status: 404, statusText: 'Offline' });
+    }
+}
 
 // ---- Pages, also while the server is down ----
 const PAGE_WAIT_MS = 10000; // Longer than this and a stored page is better
@@ -436,12 +421,12 @@ if ('sync' in self.registration) {
 async function safeCachePut(cache, request, response, maxItems) {
     try {
         await cache.put(request, response);
-        await enforceCacheLimit(cache, maxItems);
+        // Counting takes a TV half a second when the cache is full. A few too many do no harm.
+        if (Math.random() < 0.03) await enforceCacheLimit(cache, maxItems);
     } catch (err) {
-        // On quota errors or any failure, prune and retry once
+        // No room, most likely. The answer has been read by now: the next one is stored again.
         try {
-            await enforceCacheLimit(cache, maxItems);
-            await cache.put(request, response);
+            await enforceCacheLimit(cache, Math.floor(maxItems / 2));
         } catch (e) {
             // Give up silently; avoid crashing the fetch handler
             // Optional: console.warn('[SW] cache.put failed after prune:', e);
@@ -452,12 +437,9 @@ async function safeCachePut(cache, request, response, maxItems) {
 async function enforceCacheLimit(cache, maxItems) {
     try {
         const keys = await cache.keys();
-        if (keys.length <= maxItems) return;
-        const toDelete = keys.length - maxItems;
         // Delete oldest entries first (keys() is insertion order in practice)
-        for (let i = 0; i < toDelete; i++) {
-            await cache.delete(keys[i]);
-        }
+        const tooMany = keys.slice(0, Math.max(0, keys.length - maxItems));
+        await Promise.all(tooMany.map(key => cache.delete(key)));
     } catch (err) {
         // Ignore pruning errors
     }

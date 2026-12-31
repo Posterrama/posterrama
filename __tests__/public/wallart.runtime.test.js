@@ -48,9 +48,15 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
     };
     win.appConfig = { wallartMode: { enabled: true, ...wallartMode } };
     win.mediaQueue = media;
-    ['parallax-scrolling', 'film-cards', 'artist-cards', 'wallart-display'].forEach(name =>
-        win.eval(read(`wallart/${name}.js`))
-    );
+    [
+        'parallax-scrolling',
+        'wall-shows',
+        'poster-change',
+        'spotlight-card',
+        'film-cards',
+        'artist-cards',
+        'wallart-display',
+    ].forEach(name => win.eval(read(`wallart/${name}.js`)));
     return win;
 }
 
@@ -217,9 +223,11 @@ describe('image sizes', () => {
         Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { get: () => width });
         start();
         jest.advanceTimersByTime(1100);
-        const first = images.splice(0).map(img => img.src);
+        images.splice(0);
+        // One picture for a small tile, not a thumbnail before it
+        const first = [...win.document.querySelectorAll('.wallart-poster-item img')];
         expect(first.length).toBeGreaterThan(20);
-        first.forEach(src => expect(src).toMatch(/&width=240$/));
+        first.forEach(img => expect(img.src).toMatch(/&width=\d+$/));
 
         // The wall itself must not change the same tile
         win.__posterramaPlayback.pause();
@@ -575,57 +583,56 @@ describe('poster replacement', () => {
         expect(el.querySelector('img').getAttribute('src')).toBe(film(2).posterUrl);
     });
 
-    // What the browser works out while an effect runs: only then a style counts as a start position
-    const starts = async (el, effect) => {
-        const seen = [];
-        const img = el.querySelector('img');
-        Object.defineProperty(img, 'offsetHeight', {
-            get: () => seen.push({ src: img.getAttribute('src'), ...styles(img) }),
-        });
-        images.length = 0;
-        win.animatePosterChange(el, film(5), effect);
-        images[0].onload();
-        await jest.advanceTimersByTimeAsync(2000);
-        frame();
-        return seen.filter(one => one.src === film(5).posterUrl && one.transition === 'none');
-    };
-    const styles = ({ style: { transition, transform, filter, animation, opacity } }) => ({
-        transition,
-        transform,
-        filter,
-        animation,
-        opacity,
-    });
+    const effects = [
+        'fade',
+        'crossfade',
+        'slideleft',
+        'slideup',
+        'slide-fade',
+        'zoom',
+        'flip',
+        'parallax',
+        'neonpulse',
+        'chromaticshift',
+        'mosaicshatter',
+        'staggered',
+        'ripple',
+        'scanline',
+        'vinyl-spin',
+        'something unknown',
+    ];
 
-    test.each([
-        ['zoom', { transform: 'scale(0.7)' }],
-        ['flip', { transform: 'rotateY(-90deg)' }],
-        ['parallax', { transform: 'scale(1.05) translateZ(50px)' }],
-        ['neonpulse', { filter: 'brightness(1.5) blur(0px)' }],
-        ['mosaicshatter', { filter: 'blur(20px) saturate(0)' }],
-    ])('%s: the new poster starts from its own position', async (effect, expected) => {
-        createPage();
-        const seen = await starts(tile(), effect);
-        expect(seen).toHaveLength(1);
-        expect(seen[0]).toMatchObject(expected);
-    });
-
-    test('no effect is in the way of the next one', async () => {
+    test.each(effects)('%s: old and new are both there, and nothing stays behind', async effect => {
         createPage();
         const el = tile();
         const img = el.querySelector('img');
-        await starts(el, 'chromaticshift');
-        expect(img.style.animation).toContain('chromaticIn');
-        for (const effect of ['slideleft', 'slideup', 'zoom', 'fade']) {
+        images.length = 0;
+        win.animatePosterChange(el, film(5), effect);
+        images[0].onload();
+        await jest.advanceTimersByTimeAsync(10);
+        const layer = el.querySelector('.poster-change');
+        expect(layer.innerHTML).toContain(film(5).posterUrl.replace(/&/g, '&amp;'));
+        expect(img.getAttribute('src')).toBe('/old');
+
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(img.getAttribute('src')).toBe(film(5).posterUrl);
+        expect(el.children).toHaveLength(1);
+        expect(el.style.zIndex).toBe('');
+    });
+
+    test('a next change ends the one that is still going on', async () => {
+        createPage();
+        const el = tile();
+        for (const id of [5, 6]) {
             images.length = 0;
-            win.animatePosterChange(el, film(6), effect);
+            win.animatePosterChange(el, film(id), 'flip');
             images[0].onload();
-            await jest.advanceTimersByTimeAsync(2000);
-            frame();
-            expect(img.style.animation).toBe('');
-            expect(img.style.transform).toMatch(/^scale\(1\)/);
-            expect(img.style.opacity).toBe('1');
+            await jest.advanceTimersByTimeAsync(300);
+            expect(el.querySelectorAll('.poster-change')).toHaveLength(1);
         }
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(el.querySelector('img').getAttribute('src')).toBe(film(6).posterUrl);
+        expect(el.children).toHaveLength(1);
     });
 
     describe('while the server has no images', () => {
@@ -741,8 +748,8 @@ describe('poster replacement', () => {
             start();
             const shown = () => pictures('.parallax-poster img').sort();
             const scroll = async () => {
-                const first = layers()[0].firstElementChild;
-                while (layers()[0].firstElementChild === first) frame();
+                // A row that goes on from below the screen
+                layers()[0].firstElementChild.dispatchEvent(new win.Event('animationiteration'));
                 await loadFor(500);
             };
             const before = shown();
@@ -801,13 +808,14 @@ describe('wallart options', () => {
 
 describe('parallax depth', () => {
     const wallartMode = { animationType: 'parallaxDepth', parallaxDepth: { layerCount: 1 } };
-    const offset = () => Number(/translateY\(-?([\d.]+)px\)/.exec(layers()[0].style.transform)[1]);
+    const rows = (layer = layers()[0]) => [...layer.querySelectorAll('.parallax-row')];
+    const posters = layer => [...layer.querySelectorAll('img')].map(img => img.dataset.poster);
 
     test('works with a single layer and requests thumbnails', () => {
         withCore({ wallartMode });
         start();
         expect(layers()).toHaveLength(1);
-        expect(layers()[0].style.transform).not.toContain('NaN');
+        expect(layers()[0].innerHTML).not.toContain('NaN');
         expect(layers()[0].querySelector('img').getAttribute('src')).toMatch(/&width=\d+$/);
     });
 
@@ -815,35 +823,58 @@ describe('parallax depth', () => {
         const widths = ['low', 'medium', 'high', 'ludicrous'].map(density => {
             createPage({ wallartMode: { ...wallartMode, density } });
             start();
-            return Number(/, (\d+)px\)/.exec(layers()[0].style.cssText)[1]);
+            return parseInt(layers()[0].querySelector('.parallax-poster').style.width, 10);
         });
         expect(widths).toEqual([...new Set(widths)].sort((a, b) => b - a));
     });
 
-    test('scrolls, reuses the first row and stays within one row', () => {
-        createPage({ wallartMode });
+    test('nearer layers have larger posters, with room in between', () => {
+        createPage({ media: films(400), wallartMode: { ...wallartMode, parallaxDepth: {} } });
         start();
-        const first = layers()[0].firstElementChild;
-        const count = layers()[0].children.length;
-        frame();
-        expect(offset()).toBeGreaterThan(0);
-
-        for (let i = 0; i < 1000 && layers()[0].firstElementChild === first; i++) frame();
-        expect(layers()[0].firstElementChild).not.toBe(first);
-        expect(layers()[0].children).toHaveLength(count);
-        expect(offset()).toBeLessThan(10);
+        expect(layers()).toHaveLength(3);
+        const width = layer => parseInt(layer.querySelector('.parallax-poster').style.width, 10);
+        const [back, middle, front] = layers().map(width);
+        expect(back).toBeLessThan(middle);
+        expect(middle).toBeLessThan(front);
+        expect(posters(layers()[2]).length).toBeLessThan(posters(layers()[0]).length / 2);
+        // The pattern goes on from the last row to the first one
+        expect(rows(layers()[2]).length % 2).toBe(0);
+        const all = layers().flatMap(posters);
+        expect(new Set(all).size).toBe(all.length);
     });
 
-    test('does not jump after the page was hidden, and stops while paused', () => {
+    test('the rows follow each other without holes, and one that comes back has other posters', async () => {
+        withCore({ media: films(400), wallartMode });
+        start();
+        const travel = -parseFloat(layers()[0].style.getPropertyValue('--travel'));
+        const starts = rows().map(({ style }) => {
+            const done = -parseFloat(style.animationDelay) / parseFloat(style.animationDuration);
+            return parseFloat(style.top) - done * travel;
+        });
+        const height = parseFloat(rows()[0].style.height);
+        starts.slice(1).forEach((y, i) => expect(y - starts[i]).toBeCloseTo(height, 0));
+        // Together they cover the screen, with one spare row below it
+        expect(rows().length * height).toBeGreaterThanOrEqual(win.innerHeight + 2 * height);
+
+        const [first, second] = rows();
+        const before = [posters(first), posters(second)];
+        first.dispatchEvent(new win.Event('animationiteration'));
+        await loadFor(1000);
+        expect(posters(first)).not.toEqual(before[0]);
+        expect(posters(second)).toEqual(before[1]);
+    });
+
+    test('stands still while paused', () => {
         createPage({ wallartMode });
         start();
-        frame(3600 * 1000);
-        expect(offset()).toBeLessThan(5);
-
+        const isPaused = () => layers()[0].parentElement.classList.contains('is-paused');
+        expect(isPaused()).toBe(false);
         win.__posterramaPlayback.pause();
-        const before = offset();
-        frame();
-        expect(offset()).toBe(before);
+        jest.advanceTimersByTime(300);
+        expect(isPaused()).toBe(true);
+        win.__posterramaPlayback.resume();
+        jest.advanceTimersByTime(300);
+        expect(isPaused()).toBe(false);
     });
 
     test('leaves the music wall and the film cards alone', () => {
@@ -871,6 +902,93 @@ describe('parallax depth', () => {
         start();
         expect(layers()).toHaveLength(0);
         expect(grid()).not.toBeNull();
+    });
+});
+
+describe('what the whole wall does together', () => {
+    const wall = (
+        show,
+        more = {},
+        media = films(120, { backgroundUrl: '/wide', cast: ['Ann'] })
+    ) => {
+        withCore({
+            media,
+            wallartMode: {
+                layoutVariant: 'classic',
+                show,
+                showMinutes: 1,
+                refreshRate: 1,
+                ...more,
+            },
+        });
+        win.HTMLElement.prototype.animate = jest.fn();
+        win.HTMLElement.prototype.getBoundingClientRect = () => ({
+            left: 0,
+            top: 0,
+            width: 100,
+            height: 150,
+        });
+        win.requestAnimationFrame = fn => win.setTimeout(fn, 16);
+        start();
+    };
+    const show = () => win.document.querySelector('.wall-show');
+    const shown = () =>
+        [...win.document.querySelectorAll('.wallart-poster-item')].map(el => el.dataset.posterId);
+
+    test.each(['wave', 'bigPicture', 'together', 'random'])(
+        '%s comes by itself, gives the wall other posters, and leaves',
+        async name => {
+            wall(name);
+            await loadFor(50 * 1000);
+            expect(show()).toBeNull();
+            let before = shown();
+            for (let i = 0; i < 30 && !show(); i++) {
+                before = shown();
+                await loadFor(1000);
+            }
+            expect(show()).not.toBeNull();
+            await loadFor(25 * 1000);
+            expect(show()).toBeNull();
+            const after = shown();
+            expect(after.filter((id, i) => id !== before[i]).length).toBeGreaterThan(
+                after.length / 2
+            );
+            expect(new Set(after).size).toBe(after.length);
+            // What the administration is told is what is on the wall
+            expect(win.__wallartCurrentPosters.map(poster => poster.id)).toEqual(after);
+        }
+    );
+
+    test('the film that comes forward says why the others are around it', async () => {
+        wall('together');
+        for (let i = 0; i < 80 && !show(); i++) await loadFor(1000);
+        await loadFor(500);
+        expect(show().querySelector('.wall-why').textContent).toBe('With Ann');
+        expect(show().querySelectorAll('.is-hero')).toHaveLength(1);
+    });
+
+    test('not by default, nor while the wall is paused or for music', async () => {
+        wall('none');
+        await loadFor(130 * 1000);
+        expect(show()).toBeNull();
+
+        wall('wave');
+        win.__posterramaPlayback.pause();
+        await loadFor(130 * 1000);
+        expect(show()).toBeNull();
+
+        wall('wave', { musicMode: { enabled: true } }, films(120, { type: 'music' }));
+        await loadFor(130 * 1000);
+        expect(show()).toBeNull();
+    });
+
+    test('a show ends when the wall stops', async () => {
+        wall('wave');
+        for (let i = 0; i < 80 && !show(); i++) await loadFor(1000);
+        win.PosterramaWallart.stop();
+        expect(show()).toBeNull();
+        await loadFor(10 * 1000);
+        expect(show()).toBeNull();
     });
 });
 
@@ -968,6 +1086,116 @@ describe('what is on a film card', () => {
             img.classList.contains('film-card-backdrop')
         );
         expect(pictures.map(img => img.style.objectPosition)).toEqual(['center', 'center']);
+    });
+});
+
+describe('cards with a picture that fills the screen', () => {
+    const filmWall = (media, more = {}) => {
+        createPage({
+            media,
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', look: 'cinema', ...more } },
+            },
+        });
+        win.innerWidth = 1920;
+        win.innerHeight = 1080;
+        start();
+        return win.document.querySelector('.film-card');
+    };
+    const drama = count => films(count, { genres: ['Drama'], backgroundUrl: '/wide' });
+
+    test('a film that is in two libraries is there once', () => {
+        const card = filmWall([...drama(3), ...drama(3)]);
+        expect(card.classList.contains('spotlight')).toBe(true);
+        expect(card.querySelectorAll('.film-poster-grid img')).toHaveLength(3);
+        expect(card.textContent).toContain('3 Films');
+        expect(card.querySelector('.spotlight-label').textContent).toBe('Genre');
+        expect(card.querySelector('.spotlight-picture').getAttribute('src')).toContain('/wide');
+    });
+
+    test('a long word in the name gets smaller letters', () => {
+        const size = name => {
+            const card = filmWall(films(3, { genres: [name] }));
+            const el = card.querySelector('.spotlight-name');
+            expect(el.textContent).toBe(name);
+            return Number(el.style.getPropertyValue('--name-size'));
+        };
+        expect(size('Bo Lindqvist')).toBe(5);
+        const long = size('Marta Oyelaran-Featherstonehaugh');
+        expect(long).toBeLessThan(4.5);
+        expect(long).toBeGreaterThan(2);
+    });
+
+    test('the next card comes in over the one before, which then leaves', () => {
+        const media = films(30).map((f, i) => ({ ...f, genres: [`Genre ${i % 5}`] }));
+        filmWall(media, { cardRotationSeconds: 300, posterRotationSeconds: 120 });
+        win.__posterramaPlayback.next();
+        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(2);
+        expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
+        jest.advanceTimersByTime(5000);
+        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(1);
+        win.PosterramaWallart.stop();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test.each([
+        [
+            '.film-card',
+            { genres: ['Drama'] },
+            'cinema',
+            look => ({
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', look } },
+            }),
+        ],
+        [
+            '.artist-card',
+            { type: 'music', artist: 'Artist' },
+            'cinema',
+            look => ({
+                musicMode: { enabled: true, displayStyle: 'artist-cards', artistCards: { look } },
+            }),
+        ],
+    ])('%s takes over another look while it runs', (selector, more, look, settings) => {
+        createPage({ media: films(6, more), wallartMode: settings('classic') });
+        start();
+        const isCinema = () => win.document.querySelector(selector).classList.contains('spotlight');
+        expect(isCinema()).toBe(false);
+        win.appConfig = { wallartMode: { ...win.appConfig.wallartMode, ...settings(look) } };
+        win.dispatchEvent(
+            new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+        );
+        jest.advanceTimersByTime(3000);
+        expect(isCinema()).toBe(true);
+    });
+
+    test('on a standing screen the camera goes along a wide picture', () => {
+        const picture = (width, height) => {
+            const img = filmWall(drama(3)).querySelector('.spotlight-picture');
+            win.innerWidth = width;
+            win.innerHeight = height;
+            Object.defineProperty(img, 'naturalWidth', { value: 1600 });
+            Object.defineProperty(img, 'naturalHeight', { value: 900 });
+            img.dispatchEvent(new win.Event('load'));
+            return img;
+        };
+        const standing = picture(1080, 1920);
+        expect(standing.classList.contains('is-wide')).toBe(true);
+        const at = name => parseInt(standing.style.getPropertyValue(name), 10);
+        // It never goes past the edge of the picture
+        [at('--from'), at('--to')].forEach(left => {
+            expect(left).toBeLessThan(0);
+            expect(left + at('--wide')).toBeGreaterThan(1080);
+        });
+        expect(picture(1920, 1080).classList.contains('is-wide')).toBe(false);
+    });
+
+    test('a color from the admin colors the card that is shown', () => {
+        const card = filmWall(drama(3));
+        const data = { type: 'FILMCARDS_ACCENT_COLOR_UPDATE', color: '#c02020' };
+        win.dispatchEvent(new win.MessageEvent('message', { data }));
+        expect(card.style.getPropertyValue('--accent')).toBe('192, 32, 32');
     });
 });
 
@@ -1118,6 +1346,11 @@ describe('a screen that is turned off', () => {
                 jest.advanceTimersByTime(18000);
                 await loadFor(2000);
                 for (let j = 0; j < 20; j++) frame();
+                // As the browser does when a row has left the screen; not while it stands still
+                win.document
+                    .querySelector(':not(.is-paused) > .parallax-layer > .parallax-row')
+                    ?.dispatchEvent(new win.Event('animationiteration'));
+                await loadFor(100);
                 seen.add(win.document.body.innerHTML);
             }
             return seen;

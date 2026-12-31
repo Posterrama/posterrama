@@ -28,7 +28,7 @@
         // Moving posters are only given to Cinema
         if (config.cinemaMode)
             return (
-                '/get-media?mode=cinema&count=1' +
+                '/get-media?mode=cinema&count=1&sample=1' +
                 (wall.gamesOnly ? '&gamesOnly=true' : '&excludeGames=1')
             );
         // Music only comes on a wall
@@ -36,7 +36,7 @@
         if (music.enabled && music.displayStyle === 'artist-cards')
             return '/get-music-artists?count=1';
         return (
-            '/get-media?count=1' +
+            '/get-media?count=1&sample=1' +
             (wall.gamesOnly ? '&gamesOnly=true' : '&excludeGames=1') +
             (music.enabled ? '&musicMode=true' : '')
         );
