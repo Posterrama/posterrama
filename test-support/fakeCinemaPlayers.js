@@ -1,6 +1,6 @@
 /**
  * A tiny Zidoo and a tiny Dune HD with made-up films, that answer as is written about the real ones.
- * Not tried next to a real one. R_volution and Zappiti Neo speak like Dune HD.
+ * Not tried next to a real one.
  *
  * They fail on everything that would operate a player: `forbidden` has to stay empty.
  */

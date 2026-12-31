@@ -2743,7 +2743,7 @@
                             "type": {
                                 "type": "string",
                                 "maxLength": 40,
-                                "description": "kaleidescape, zidoo, dune, or rvolution for R_volution and Zappiti Neo. Another one, of a newer version, is left alone."
+                                "description": "kaleidescape, zidoo or dune. Another one, of a newer version, is left alone."
                             },
                             "enabled": { "type": "boolean", "default": false },
                             "name": {

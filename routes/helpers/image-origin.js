@@ -14,7 +14,6 @@ const {
     KALEIDESCAPE,
     ZIDOO,
     DUNE,
-    R_VOLUTION,
     DEVICE_TYPES,
     playerServers,
 } = require('../../lib/players');
@@ -63,7 +62,6 @@ const IMAGE_PATHS = {
     [HOME_ASSISTANT]: /^\/api\/media_player_proxy\/media_player\.[a-z0-9_]+$/,
     [ZIDOO]: /^\/ZidooPoster\/v2\/get(Poster|Backdrop)$/,
     [DUNE]: /^\/cgi-bin\/do$/,
-    [R_VOLUTION]: /^\/cgi-bin\/do$/,
 };
 // Players that are operated in the same way as a picture is asked for: exactly these parameters
 const DUNE_PICTURE = {
@@ -73,7 +71,6 @@ const DUNE_PICTURE = {
 const IMAGE_PARAMS = {
     [ZIDOO]: { id: /^\d{1,12}$/ },
     [DUNE]: DUNE_PICTURE,
-    [R_VOLUTION]: DUNE_PICTURE,
 };
 // The players of a home cinema have no login
 const NO_LOGIN = Object.keys(DEVICE_TYPES);

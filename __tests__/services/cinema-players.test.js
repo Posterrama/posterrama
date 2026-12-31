@@ -1,4 +1,4 @@
-/** Zidoo, Dune HD, R_volution and Zappiti Neo: tried with made-up players only */
+/** Zidoo and Dune HD: tried with made-up players only */
 jest.mock('../../utils/logger', () => ({
     debug: jest.fn(),
     info: jest.fn(),
@@ -163,10 +163,10 @@ describe('Zidoo', () => {
     });
 });
 
-describe.each(['dune', 'rvolution'])('Dune HD and what is made with it: %s', type => {
+describe('Dune HD', () => {
     const read = async () => (await readDune(server()))[0];
     const play = async values => {
-        player = await startFakeDune({ type, values });
+        player = await startFakeDune({ values });
         return read();
     };
 
@@ -182,7 +182,7 @@ describe.each(['dune', 'rvolution'])('Dune HD and what is made with it: %s', typ
             state: 'playing',
             posterUrl: null,
             playerId: `${type}:one`,
-            _source: type,
+            _source: 'dune',
         });
         expect(await isThere(session.otherPicture)).toBe(true);
         expect(player.asked.at(-1)).toBe(
@@ -308,7 +308,6 @@ describe('in use', () => {
     test.each([
         ['zidoo', startFakeZidoo, 'Zidoo Z9X answers'],
         ['dune', startFakeDune, 'Dune HD Pro Example answers'],
-        ['rvolution', () => startFakeDune({ type: 'rvolution' }), 'Dune HD Pro Example answers'],
     ])('%s: is tried, and followed', async (type, start, message) => {
         player = await start();
         expect(await DEVICES[type].test(server())).toBe(message);
@@ -331,7 +330,7 @@ describe('in use', () => {
         const other = http.createServer((_req, res) => res.end('<html>router</html>'));
         await new Promise(done => other.listen(0, '127.0.0.1', () => done(undefined)));
         const { port } = /** @type {any} */ (other.address());
-        for (const type of ['zidoo', 'dune', 'rvolution']) {
+        for (const type of ['zidoo', 'dune']) {
             const [there] = deviceServers({
                 players: { devices: [{ ...player.settings, type, port }] },
             });

@@ -27,7 +27,7 @@ const ALSO = {
     'library/announcements':
         'announcement own poster custom picture house rules cinema night message between titles every order random upload',
     'library/players':
-        'kodi xbmc home assistant now playing media player apple tv chromecast sonos speaker music token watching home cinema theater high end kaleidescape strato zidoo dune hd r_volution rvolution zappiti neo',
+        'kodi xbmc home assistant now playing media player apple tv chromecast sonos speaker music token watching home cinema theater high end kaleidescape strato zidoo dune hd',
     screens: 'devices displays tv pair register pairing code power remote reload mode override',
     'screens/profiles': 'profiles groups rooms',
     'screens/film-night':

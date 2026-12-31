@@ -1,9 +1,7 @@
 /**
- * What is playing on a Dune HD, over its "IP control" on port 80, and on the players that are made
- * with it: those of R_volution, and the Zappiti Neo. Written from the overview that Dune HD publishes
+ * What is playing on a Dune HD, over its "IP control" on port 80. Written from the overview that Dune HD publishes
  * (protocol version 5); not tried on a real player. The overview does not have `playback_state`,
  * `playback_url` and the size of the video: those are known from what others made for these players.
- * That R_volution and Zappiti answer in the same way is an assumption.
  *
  *     GET /cgi-bin/do?cmd=status
  *
