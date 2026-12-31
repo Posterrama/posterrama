@@ -252,6 +252,9 @@ class KaleidescapeConnection extends EventEmitter {
         /** Commands that this player does not know @type {Set<string>} */
         this.unknown = new Set();
         this.colourTries = 0;
+        this.checkedAt = 0;
+        // The last look did not give everything
+        this.isUnsure = false;
     }
 
     start() {
@@ -301,7 +304,7 @@ class KaleidescapeConnection extends EventEmitter {
                 if (this.failures >= this.times.pauses.length)
                     logger.info(`${this.name} answers again`);
                 this.failures = 0;
-                this.lastUpdate = Date.now();
+                this.lastUpdate = this.checkedAt = Date.now();
                 this.keepWatch(line);
             } catch (error) {
                 line.close(error);
@@ -365,14 +368,22 @@ class KaleidescapeConnection extends EventEmitter {
         return status === '000' ? { fields: answer, details } : null;
     }
 
-    /** Dead lines do not always close, so ask something harmless after a while of silence */
+    /**
+     * Dead lines do not always close, so ask something harmless after a while of silence. While a
+     * film plays also when the player talks all the time: that is not always about everything.
+     */
     keepWatch(line) {
         clearTimeout(this.watch);
-        const wait = Math.max(0, line.heardAt + this.times.silence - Date.now());
+        const isWorking = this.now.mode || this.isUnsure;
+        const since = isWorking ? this.checkedAt : Math.max(this.checkedAt, line.heardAt);
+        const wait = Math.max(0, since + this.times.silence - Date.now());
         this.watch = setTimeout(async () => {
             if (this.line !== line) return;
             try {
-                if (Date.now() - line.heardAt >= this.times.silence) await this.check(line);
+                if (isWorking || Date.now() - line.heardAt >= this.times.silence) {
+                    this.checkedAt = Date.now();
+                    await this.check(line);
+                }
             } catch (error) {
                 return line.close(error);
             }
@@ -385,6 +396,8 @@ class KaleidescapeConnection extends EventEmitter {
      * effect (page 28): a screen saver is not to go away because we ask something.
      */
     async check(line) {
+        if (this.isOn && (this.isUnsure || (this.now.mode && !this.now.title)))
+            return this.catchUp(line);
         if (this.isOn && this.now.mode) {
             const { status, fields } = await line.ask('GET_PLAY_STATUS');
             if (status === '000') this.hearStatus(fields);
@@ -408,6 +421,7 @@ class KaleidescapeConnection extends EventEmitter {
         try {
             while (this.isBehind && !line.isClosed) {
                 this.isBehind = false;
+                this.isUnsure = false;
                 if (!this.isOn) break;
                 // Each answer counts at once: what the player tells after it is newer
                 const status = await line.ask('GET_PLAY_STATUS');
@@ -418,6 +432,8 @@ class KaleidescapeConnection extends EventEmitter {
                 if (status.status !== '000') {
                     // A server or a disc vault has nothing to play films on
                     if (UNKNOWN.includes(status.status)) this.clear();
+                    // It may still be starting
+                    else this.isUnsure = true;
                     break;
                 }
                 this.hearStatus(status.fields);

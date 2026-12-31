@@ -24,7 +24,7 @@ export const KINDS = {
         help: 'Models with Google TV answer on port 11080: type that below.',
     },
     rvolution: {
-        name: 'R_volution and Zappiti Neo',
+        name: 'R_volution / Zappiti Neo',
         port: 80,
         help: 'The poster comes from your own library. Older players of Zappiti do not work.',
     },
@@ -93,7 +93,7 @@ export function cinemaPlayers(box, { config, changed }) {
         });
         const name = text('name', player.name || '', { maxlength: 60, placeholder: 'Film room' });
         const port = text('port', player.port || '', { type: 'number', min: 1, max: 65535 });
-        const help = h('p', { class: 'help' });
+        const help = h('p', { class: 'soft small' });
         const show = () => {
             help.textContent = KINDS[type].help;
             port.placeholder = KINDS[type].port;
@@ -198,13 +198,7 @@ export function cinemaPlayers(box, { config, changed }) {
         h(
             'p',
             { class: 'soft' },
-            `${Object.values(KINDS)
-                .map(one => one.name)
-                .join(', ')
-                .replace(
-                    /, ([^,]*)$/,
-                    ' and $1'
-                )}. Posterrama only asks what plays, and never operates them. `,
+            'Kaleidescape, Zidoo, Dune HD, R_volution and Zappiti Neo. Posterrama only asks what plays, and never operates them. ',
             'This was made from what the makers write about them, and not tried on real ones yet. ',
             h('a', { href: ISSUES, target: '_blank', rel: 'noopener' }, 'Tell us how it goes'),
             '.'

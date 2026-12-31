@@ -9,6 +9,7 @@ const fs = require('fs');
 const puppeteer = require('puppeteer');
 const speakeasy = require('speakeasy');
 const { startFakePlex } = require('../../test-support/fakePlex');
+const { startFakeKaleidescape } = require('../../test-support/fakeKaleidescape');
 const { createAppFolder, startServer, ADMIN } = require('../../test-support/runningServer');
 
 const CHROME = [
@@ -363,6 +364,69 @@ test('the start page tells once when the posters start', async () => {
     });
     assert.equal(told.length, 1);
     assert.match(told[0], /^The posters start in \d seconds\.$/);
+});
+
+test('a player that is added in the admin: its film is on a screen at once, and off it', async () => {
+    const player = await startFakeKaleidescape({ mode: 0, handle: '' });
+    const cinema = await start({
+        env: plex.env,
+        config: {
+            mediaServers: [plex.server],
+            cinemaMode: true,
+            deviceMgmt: { enabled: true, bypass: { ipAllowList: [] } },
+            // A screen that waits for its next look would be far too late
+            cinema: { nowPlaying: { enabled: true, updateIntervalSeconds: 300 } },
+        },
+    });
+    try {
+        const one = await open(`${cinema.url}/admin`);
+        await login(one);
+        await go(one, 'library/players', '#main .rows');
+        await press(one, 'Add a player', '#main');
+        await one.type('dialog[open] [name=hostname]', '127.0.0.1');
+        await one.type('dialog[open] [name=port]', String(player.settings.port));
+        await press(one, 'Connect');
+        await one.waitForSelector('#main [aria-label="Use Kaleidescape"][aria-checked=true]');
+
+        const ask = async (route, body = {}) =>
+            (await cinema.admin(route, { method: 'POST', body })).json();
+        const { deviceId } = await ask('/api/devices/register', {
+            name: 'Film room',
+            installId: 'made-up',
+            hardwareId: 'made-up',
+        });
+        const { code } = await ask(`/api/devices/${deviceId}/pairing-code`);
+        const screen = await open(`${cinema.url}/cinema?pair=${code}`);
+        const until = (text, isThere) =>
+            screen.waitForFunction(
+                (text, isThere) => {
+                    const { backgroundImage = '' } = document.getElementById('poster')?.style || {};
+                    return decodeURIComponent(backgroundImage).includes(text) === isThere;
+                },
+                { timeout: 15000 },
+                text,
+                isThere
+            );
+        await until('/library/metadata', true);
+        const isConnected = async () => {
+            const [device] = await (await cinema.admin('/api/devices')).json();
+            return !!device?.wsConnected;
+        };
+        for (let i = 0; i < 75 && !(await isConnected()); i++) await pause(200);
+        assert.ok(await isConnected());
+        // With the cover of the player, and then one that it has no cover of
+        player.start(player.FILMS.lantern.Title, '26-0.0-S_c44f01');
+        await until('/playing/', true);
+        assert.ok(player.covers.length);
+        player.start('Seven Quiet Trains', '');
+        await until('/library/metadata/102/', true);
+        player.end();
+        await until('/playing/', false);
+        assert.deepEqual(player.forbidden, []);
+    } finally {
+        await cinema.stop('SIGKILL');
+        await player.stop();
+    }
 });
 
 test('the page that was asked for stays, past the password and a wrong code', async () => {

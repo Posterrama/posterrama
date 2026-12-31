@@ -70,6 +70,8 @@ async function startFakeKaleidescape(given = {}) {
         unknown: [],
         /** Commands that get no answer @type {string[]} */
         mute: [],
+        /** Commands that fail, with the status that they give @type {Object<string, string>} */
+        failing: {},
         isDead: false,
         refuses: false,
         /** Cuts what it sends in pieces of this size */
@@ -124,6 +126,7 @@ async function startFakeKaleidescape(given = {}) {
         const ok = (...given) => line(sequence, '000', ...given);
         const no = code => line(sequence, code);
         if (player.unknown.includes(name)) return no('010');
+        if (player.failing[name]) return no(player.failing[name]);
         if (name === 'GET_DEVICE_POWER_STATE')
             return ok('DEVICE_POWER_STATE', player.isOn ? '1' : '0', player.isOn ? '1' : '0');
         if (!player.isOn) return no('020');

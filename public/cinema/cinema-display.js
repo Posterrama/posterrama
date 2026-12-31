@@ -5451,7 +5451,7 @@
             // A slow server is not asked again before it answered, unless that takes really long
             if (Date.now() - askedSessionsAt < 30000) {
                 // The answer that is on its way can be from before the change
-                shouldLookAgain ||= isTold;
+                shouldLookAgain = shouldLookAgain || isTold;
                 return;
             }
             askedSessionsAt = Date.now();

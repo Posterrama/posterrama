@@ -306,6 +306,28 @@ describe('a player', () => {
         expect(asked('GET_DEVICE_POWER_STATE')).toBe(1);
     });
 
+    test('one that is still starting is asked again', async () => {
+        await begin({ failing: { GET_PLAY_STATUS: '999' } });
+        await until(() => asked('GET_PLAY_STATUS'));
+        expect(session()).toBeUndefined();
+        player.failing = {};
+        await until(session);
+    });
+
+    test('one that talks all the time is asked for what it does not tell', async () => {
+        await begin({ title: '', colour: '00' });
+        const talk = setInterval(player.tellStatus, 20);
+        try {
+            await until(() => asked('GET_PLAYING_TITLE_NAME'));
+            player.title = FILMS.lantern.Title;
+            await until(session);
+            player.colour = '03';
+            await until(() => session().hasHDR);
+        } finally {
+            clearInterval(talk);
+        }
+    });
+
     test('after a restart everything is asked again', async () => {
         await begin();
         await until(session);
