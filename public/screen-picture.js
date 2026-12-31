@@ -72,7 +72,29 @@ function moving() {
     return places;
 }
 
-/** A frame without scripts draws no canvas: there it is a box of the same size with a picture in it */
+/* What a box needs to lie where the video or the trailer lay */
+const PLACE = [
+    'position',
+    'top',
+    'right',
+    'bottom',
+    'left',
+    'margin',
+    'opacity',
+    'transform',
+    'transform-origin',
+    'z-index',
+    'border-radius',
+    'filter',
+    'grid-area',
+    'flex',
+    'visibility',
+];
+
+/**
+ * A frame without scripts draws no canvas, and puts buttons on a video: there it is a box of the same
+ * size with a picture in it
+ */
 function asBox(node, twin) {
     const style = getComputedStyle(node);
     const fit = style.objectFit;
@@ -86,7 +108,21 @@ function asBox(node, twin) {
     };
     for (const [name, value] of Object.entries(now))
         twin.style.setProperty(name, value, 'important');
+    if (node.localName === 'canvas') return twin;
+    const box = document.createElement('div');
+    box.className = twin.className;
+    box.style.cssText = twin.style.cssText;
+    for (const name of PLACE)
+        box.style.setProperty(name, style.getPropertyValue(name), 'important');
+    twin.replaceWith(box);
+    return box;
 }
+
+/** The trailer of another site cannot be copied: its own still picture stands for it */
+const stillOf = ({ src }) => {
+    const [, id] = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,20})/.exec(src) || [];
+    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
+};
 
 /** Quarters that the page itself is turned, for a screen that hangs upside down */
 function turnOfPage() {
@@ -107,17 +143,25 @@ export async function take() {
     const [here, there] = [real, copy].map(root => [...root.querySelectorAll('*')]);
     const papers = [];
     here.forEach((node, i) => {
-        const twin = there[i];
+        let twin = there[i];
         const name = node.localName;
         const isBlob = name === 'img' && /^blob:/.test(node.currentSrc || node.src);
         if (name === 'canvas' || name === 'video' || isBlob) {
             const paper = copyOf(node);
+            if (!isBlob) twin = asBox(node, twin);
             if (paper) twin.setAttribute('data-paint', String(papers.push(paper) - 1));
             for (const old of ['src', 'srcset', 'autoplay', 'poster']) twin.removeAttribute(old);
-            if (name === 'video') twin.replaceChildren();
-            if (name === 'canvas') asBox(node, twin);
         }
         if (name === 'img') twin.removeAttribute('loading');
+        const still = name === 'iframe' && stillOf(node);
+        if (still) {
+            twin = asBox(node, twin);
+            twin.style.setProperty(
+                'background',
+                `#000 url("${still}") center / cover no-repeat`,
+                'important'
+            );
+        }
         // Rules that a script added are not in the text
         if (name === 'style' && node.sheet && !node.textContent.trim())
             twin.textContent = [...node.sheet.cssRules].map(rule => rule.cssText).join('\n');

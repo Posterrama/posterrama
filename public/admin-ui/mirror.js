@@ -37,7 +37,6 @@ function paint(root, pictures) {
         const data = pictures[Number(node.dataset.paint)];
         if (!data) continue;
         if (node.localName === 'img') node.src = data;
-        else if (node.localName === 'video') node.poster = data;
         else node.style.setProperty('background-image', `url("${data}")`, 'important');
     }
 }
