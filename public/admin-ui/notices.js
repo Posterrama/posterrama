@@ -85,6 +85,17 @@ export async function notices() {
             open: 'system/updates',
             label: 'Have a look',
         });
+    if (version?.nodeUpgrade) {
+        const { version: running, needed } = version.nodeUpgrade;
+        list.push({
+            id: `node-${needed}`,
+            kind: 'warn',
+            title: `Node.js ${needed} is needed soon`,
+            text: `Posterrama runs on Node.js ${running} here. That still works, but the next versions need Node.js ${needed}.`,
+            open: 'system/updates',
+            label: 'Show how',
+        });
+    }
     for (const [type, one] of Object.entries(sources || {})) {
         if (!one?.enabled || !NAMES[type]) continue;
         if (one.configured === false)

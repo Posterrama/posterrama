@@ -128,8 +128,8 @@ module.exports = {
     // job-queue is excluded from coverage and is large; executing it untransformed
     // avoids Babel parser incompatibilities while keeping runtime behavior intact.
     transformIgnorePatterns: [
-        // jsdom and archiver load ES modules, which Jest cannot require as they are
-        '/node_modules/(?!(?:.*/node_modules/)?(?:@asamuzakjp|@bramus|@csstools|@exodus|archiver|compress-commons|crc32-stream|css-tree|entities|is-stream|lru-cache|parse5|readdir-glob|tough-cookie|zip-stream)/)',
+        // jsdom, archiver and chokidar load ES modules, which Jest cannot require as they are
+        '/node_modules/(?!(?:.*/node_modules/)?(?:@asamuzakjp|@bramus|@csstools|@exodus|archiver|chokidar|compress-commons|crc32-stream|css-tree|entities|is-stream|lru-cache|parse5|readdir-glob|readdirp|tough-cookie|zip-stream)/)',
         '<rootDir>/utils/job-queue.js',
     ],
 

@@ -54,7 +54,6 @@ test.each([
     ['package-lock.json', `"version": "${version}"`, '"version": "1.2.3"'],
     ['website/index.html', /Node\.js \d+\.\d+ or newer/, 'Node.js 22 or newer'],
     ['README.md', /Node\.js \d+\.\d+ or newer/, 'Node.js 20 or newer'],
-    ['README.md', /setup_\d+\.x/, 'setup_20.x'],
     ['CONTRIBUTING.md', /Node\.js \d+\.\d+ or newer/, 'Node.js 24.1 or newer'],
     ['install.sh', /REQUIRED_NODE_MINOR=\d+/, 'REQUIRED_NODE_MINOR=1'],
     ['.github/workflows/ci.yml', /node: \[\d+/, 'node: [20'],
@@ -65,6 +64,14 @@ test.each([
 
     check({ write: true });
     expect(read(file)).toBe(right);
+    expect(check()).toEqual([]);
+});
+
+// It may be newer than the oldest one that works
+test('finds a Node.js in the manual install that is too old', () => {
+    change('README.md', /setup_\d+\.x/, 'setup_20.x');
+    expect(check()).toEqual([expect.stringContaining('README.md:')]);
+    check({ write: true });
     expect(check()).toEqual([]);
 });
 

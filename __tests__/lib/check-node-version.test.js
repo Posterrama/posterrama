@@ -1,5 +1,6 @@
 const {
     checkNodeVersion,
+    nodeUpgrade,
     REQUIRED_MAJOR,
     REQUIRED_MINOR,
 } = require('../../lib/check-node-version');
@@ -30,6 +31,20 @@ test.each(['v18.20.0', 'v20.11.1', 'v22.5.1'])('warns but starts on %s', version
 
 test('stops on a version that cannot run it', () => {
     expect(check('v16.20.0').exit).toHaveBeenCalledWith(1);
+});
+
+test.each([
+    ['v22.13.0', '/opt/posterrama', { version: '22.13.0', needed: 24, installer: true }],
+    ['v23.1.0', '/home/me/posterrama', { version: '23.1.0', needed: 24, installer: false }],
+    ['v24.0.0', '/opt/posterrama', undefined],
+    ['v26.1.0', '/opt/posterrama', undefined],
+])('what the admin says about %s in %s', (version, appDir, answer) => {
+    expect(nodeUpgrade({ version, appDir, platform: 'linux' })).toEqual(answer);
+});
+
+test('the installer is only for Linux', () => {
+    const here = { version: 'v22.13.0', appDir: '/opt/posterrama', platform: 'darwin' };
+    expect(nodeUpgrade(here)?.installer).toBe(false);
 });
 
 test('server.js checks before it loads anything else', () => {

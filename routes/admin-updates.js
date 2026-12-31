@@ -5,6 +5,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { nodeUpgrade } = require('../lib/check-node-version');
 const env = require('../config/environment');
 const { APP_DIR, IN_CONTAINER, IN_PROGRAM } = require('../config/paths');
 const githubService = require('../utils/github');
@@ -25,6 +26,13 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
     // From the request until the updater has ended. It only reports its status after a moment, and a
     // second updater in that time would work in the same folders.
     let updaterStarted = false;
+
+    // A container and the programs have a Node.js of their own, which comes with every new version
+    const here = {
+        container: IN_CONTAINER,
+        program: IN_PROGRAM,
+        nodeUpgrade: IN_CONTAINER || IN_PROGRAM ? undefined : nodeUpgrade(),
+    };
 
     /**
      * @swagger
@@ -90,6 +98,19 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
      *                   type: boolean
      *                   description: Posterrama runs as a program for macOS or Windows, which updates as a whole
      *                   example: false
+     *                 nodeUpgrade:
+     *                   type: object
+     *                   description: Only when the next versions of Posterrama need a newer Node.js
+     *                   properties:
+     *                     version:
+     *                       type: string
+     *                       example: "22.13.0"
+     *                     needed:
+     *                       type: integer
+     *                       example: 24
+     *                     installer:
+     *                       type: boolean
+     *                       description: Running the installer again upgrades it
      *                 error:
      *                   type: string
      *                   description: Only when GitHub could not be asked
@@ -127,7 +148,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                     });
                 }
 
-                res.json({ ...updateInfo, container: IN_CONTAINER, program: IN_PROGRAM });
+                res.json({ ...updateInfo, ...here });
             } catch (error) {
                 logger.debug('Failed to check for updates', { error: error.message });
 
@@ -147,8 +168,7 @@ module.exports = function createAdminUpdatesRouter({ isAuthenticated, asyncHandl
                         releaseNotes: null,
                         publishedAt: null,
                         releaseName: null,
-                        container: IN_CONTAINER,
-                        program: IN_PROGRAM,
+                        ...here,
                         error: 'Could not connect to GitHub to check for updates',
                     });
                 } catch (fallbackError) {

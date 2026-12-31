@@ -4408,6 +4408,24 @@
                                             "description": "Posterrama runs as a program for macOS or Windows, which updates as a whole",
                                             "example": false
                                         },
+                                        "nodeUpgrade": {
+                                            "type": "object",
+                                            "description": "Only when the next versions of Posterrama need a newer Node.js",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "string",
+                                                    "example": "22.13.0"
+                                                },
+                                                "needed": {
+                                                    "type": "integer",
+                                                    "example": 24
+                                                },
+                                                "installer": {
+                                                    "type": "boolean",
+                                                    "description": "Running the installer again upgrades it"
+                                                }
+                                            }
+                                        },
                                         "error": {
                                             "type": "string",
                                             "description": "Only when GitHub could not be asked"
