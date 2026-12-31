@@ -1317,7 +1317,7 @@
         back: () => !!menu?.back(),
         close: () => menu?.hide(),
     };
-    window.addEventListener('keydown', event => {
+    window.addEventListener?.('keydown', event => {
         if (!['m', 'M', 'ContextMenu'].includes(event.key) || event.repeat) return;
         if (event.ctrlKey || event.metaKey || event.altKey || Core.screenMenu.isOpen()) return;
         if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;

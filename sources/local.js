@@ -5,11 +5,13 @@ const chokidar = require('chokidar');
 const { EventEmitter } = require('events');
 const mimeTypes = require('mime-types');
 const { detectExtension, PLAYABLE_VIDEOS } = require('../utils/file-signature');
-const AdmZip = require('adm-zip');
 const { titleFromName } = require('../utils/file-title');
 const logger = require('../utils/logger');
+const { readPack, readPacks } = require('../utils/posterpack');
 
 const PICTURES = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'];
+
+const isPackFile = ent => ent.isFile() && /^[^.].*\.zip$/i.test(ent.name);
 
 /**
  * Local Directory Source Adapter
@@ -590,30 +592,6 @@ class LocalDirectorySource {
     }
 
     /**
-     * Scan complete/manual for posterpack ZIPs that contain the requested entry type
-     * Returns synthetic file records representing poster/background items backed by ZIP entries
-     * @param {('poster'|'background')} type
-     * @returns {Promise<Array<{name:string,path:string,size:number,modified:Date,extension:string,directory:string,type:string}>>}
-     */
-    /**
-     * Helper: Read metadata.json from a ZIP posterpack
-     * @param {AdmZip} zip - AdmZip instance
-     * @returns {Object|null} Parsed metadata or null if not found/invalid
-     */
-    readZipMetadata(zip) {
-        try {
-            const zipEntries = zip.getEntries();
-            const metaEntry = zipEntries.find(e => /^metadata\.json$/i.test(e.entryName));
-            if (!metaEntry) return null;
-            const content = zip.readAsText(metaEntry);
-            return JSON.parse(content);
-        } catch (e) {
-            logger.debug(`LocalDirectorySource: Failed to read ZIP metadata: ${e?.message}`);
-            return null;
-        }
-    }
-
-    /**
      * Determine whether a parsed metadata.json marks a ZIP as a motion movie posterpack.
      * This is intentionally strict so we don't accidentally treat normal posterpacks as motion.
      * @param {any} meta
@@ -648,8 +626,6 @@ class LocalDirectorySource {
      */
     async scanMotionZipPosterpacks() {
         const results = [];
-        const imageExts = ['jpg', 'jpeg', 'png', 'webp'];
-        const videoExts = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
         const seen = new Set(); // de-dup by basename
 
         for (const base of this.rootPaths) {
@@ -666,95 +642,42 @@ class LocalDirectorySource {
                 continue;
             }
 
-            for (const ent of entries) {
-                if (!ent.isFile() || ent.name.startsWith('.')) continue;
-                if (!/\.zip$/i.test(ent.name)) continue;
+            const files = entries.filter(isPackFile);
+            const packs = await readPacks(files.map(ent => path.join(motionRoot, ent.name)));
+            files.forEach((ent, i) => {
+                const pack = packs[i];
                 const baseName = ent.name.replace(/\.zip$/i, '');
-                if (seen.has(baseName)) continue;
-
-                const zipFull = path.join(motionRoot, ent.name);
-                try {
-                    const zip = new AdmZip(zipFull);
-                    const zipEntries = zip.getEntries();
-                    const has = {
-                        poster: false,
-                        background: false,
-                        thumbnail: false,
-                        clearlogo: false,
-                        trailer: false,
-                        theme: false,
-                        motion: false,
-                    };
-
-                    for (const ext of imageExts) {
-                        const rePoster = new RegExp(`(^|/)poster\\.${ext}$`, 'i');
-                        const reBg = new RegExp(`(^|/)background\\.${ext}$`, 'i');
-                        const reThumb = new RegExp(`(^|/)(thumb|thumbnail)\\.${ext}$`, 'i');
-                        const reClearLogo = new RegExp(`(^|/)clearlogo\\.${ext}$`, 'i');
-                        if (zipEntries.some(e => rePoster.test(e.entryName))) has.poster = true;
-                        if (zipEntries.some(e => reBg.test(e.entryName))) has.background = true;
-                        if (zipEntries.some(e => reThumb.test(e.entryName))) has.thumbnail = true;
-                        if (zipEntries.some(e => reClearLogo.test(e.entryName)))
-                            has.clearlogo = true;
-                    }
-                    for (const ext of videoExts) {
-                        const reTrailer = new RegExp(`(^|/)trailer\\.${ext}$`, 'i');
-                        if (zipEntries.some(e => reTrailer.test(e.entryName))) {
-                            has.trailer = true;
-                            break;
-                        }
-                    }
-                    for (const ext of videoExts) {
-                        const reMotion = new RegExp(`(^|/)motion\\.${ext}$`, 'i');
-                        if (zipEntries.some(e => reMotion.test(e.entryName))) {
-                            has.motion = true;
-                            break;
-                        }
-                    }
-                    const audioExts = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'];
-                    for (const ext of audioExts) {
-                        const reTheme = new RegExp(`(^|/)theme\\.${ext}$`, 'i');
-                        if (zipEntries.some(e => reTheme.test(e.entryName))) {
-                            has.theme = true;
-                            break;
-                        }
-                    }
-
-                    const zipMeta = this.readZipMetadata(zip);
-                    const isMotion = Boolean(
-                        has.poster && has.motion && this.isMotionZipMetadata(zipMeta)
-                    );
-                    if (!isMotion) continue;
-
-                    const st = await fs.stat(zipFull);
-                    results.push({
-                        name: ent.name,
-                        path: zipFull,
-                        size: st.size,
-                        modified: st.mtime,
-                        extension: 'zip',
-                        directory: this.directories.motion,
-                        type: 'motion',
-                        zipHas: has,
-                        zipMetadata: zipMeta,
-                    });
-                    seen.add(baseName);
-                } catch (e) {
-                    logger.debug(
-                        `LocalDirectorySource: Failed to inspect motion ZIP ${zipFull}: ${e?.message}`
-                    );
-                }
-            }
+                if (!pack || seen.has(baseName)) return;
+                if (!pack.has.poster || !pack.has.motion) return;
+                if (!this.isMotionZipMetadata(pack.metadata)) return;
+                results.push({
+                    name: ent.name,
+                    path: path.join(motionRoot, ent.name),
+                    size: pack.size,
+                    modified: pack.modified,
+                    extension: 'zip',
+                    directory: this.directories.motion,
+                    type: 'motion',
+                    zipHas: pack.has,
+                    zipMetadata: pack.metadata,
+                });
+                seen.add(baseName);
+            });
         }
 
         results.sort((a, b) => (b.modified?.getTime?.() || 0) - (a.modified?.getTime?.() || 0));
         return results;
     }
 
+    /**
+     * Scan complete/manual for posterpack ZIPs that contain the requested entry type
+     * Returns synthetic file records representing poster/background items backed by ZIP entries
+     * @param {('poster'|'background')} type
+     * @returns {Promise<Array<{name:string,path:string,size:number,modified:Date,extension:string,directory:string,type:string}>>}
+     */
     async scanZipPosterpacks(type) {
         const results = [];
         const want = type === 'background' ? 'background' : type === 'motion' ? 'motion' : 'poster';
-        const exts = ['jpg', 'jpeg', 'png', 'webp'];
         // Priority order: manual > plex-export > jellyfin-emby-export > tmdb-export > romm-export
         // Keep backward compatibility: jellyfin-export is checked after the new jellyfin-emby-export.
         const subdirs = [
@@ -780,102 +703,38 @@ class LocalDirectorySource {
                         `LocalDirectorySource: Failed to read posterpacks at ${dir}: ${e?.message}`
                     );
                 }
-                for (const ent of entries) {
-                    if (!ent.isFile() || ent.name.startsWith('.')) continue;
-                    if (!/\.zip$/i.test(ent.name)) continue;
+                const files = entries.filter(isPackFile);
+                const packs = await readPacks(files.map(ent => path.join(dir, ent.name)));
+                files.forEach((ent, i) => {
+                    const pack = packs[i];
                     const baseName = ent.name.replace(/\.zip$/i, '');
-                    if (seen.has(baseName)) continue; // keep higher-priority one
-                    const zipFull = path.join(dir, ent.name);
-                    try {
-                        const zip = new AdmZip(zipFull);
-                        const zipEntries = zip.getEntries();
-                        let found = false;
-                        const has = {
-                            poster: false,
-                            background: false,
-                            thumbnail: false,
-                            clearlogo: false,
-                            trailer: false,
-                            theme: false,
-                            motion: false,
-                        };
-                        for (const ext of exts) {
-                            const rePoster = new RegExp(`(^|/)poster\\.${ext}$`, 'i');
-                            const reBg = new RegExp(`(^|/)background\\.${ext}$`, 'i');
-                            const reThumb = new RegExp(`(^|/)(thumb|thumbnail)\\.${ext}$`, 'i');
-                            const reClearLogo = new RegExp(`(^|/)clearlogo\\.${ext}$`, 'i');
-                            if (zipEntries.some(e => rePoster.test(e.entryName))) has.poster = true;
-                            if (zipEntries.some(e => reBg.test(e.entryName))) has.background = true;
-                            if (zipEntries.some(e => reThumb.test(e.entryName)))
-                                has.thumbnail = true;
-                            if (zipEntries.some(e => reClearLogo.test(e.entryName)))
-                                has.clearlogo = true;
-                        }
-                        // Check for trailer (video files)
-                        const videoExts = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
-                        for (const ext of videoExts) {
-                            const reTrailer = new RegExp(`(^|/)trailer\\.${ext}$`, 'i');
-                            if (zipEntries.some(e => reTrailer.test(e.entryName))) {
-                                has.trailer = true;
-                                break;
-                            }
-                        }
-                        // Check for motion poster video
-                        for (const ext of videoExts) {
-                            const reMotion = new RegExp(`(^|/)motion\\.${ext}$`, 'i');
-                            if (zipEntries.some(e => reMotion.test(e.entryName))) {
-                                has.motion = true;
-                                break;
-                            }
-                        }
-                        // Check for theme music (audio files)
-                        const audioExts = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'];
-                        for (const ext of audioExts) {
-                            const reTheme = new RegExp(`(^|/)theme\\.${ext}$`, 'i');
-                            if (zipEntries.some(e => reTheme.test(e.entryName))) {
-                                has.theme = true;
-                                break;
-                            }
-                        }
-                        const st = await fs.stat(zipFull);
-                        // Read metadata from ZIP if available
-                        const zipMeta = this.readZipMetadata(zip);
-
-                        // Selection criteria
-                        if (want === 'motion') {
-                            // Motion movie posterpack must include poster + motion and must be explicitly flagged by metadata.
-                            found = Boolean(
-                                has.poster && has.motion && this.isMotionZipMetadata(zipMeta)
-                            );
-                        } else {
-                            found = has[want];
-                        }
-
-                        if (!found) continue;
-
-                        results.push({
-                            name: ent.name,
-                            path: zipFull,
-                            size: st.size,
-                            modified: st.mtime,
-                            extension: 'zip',
-                            directory:
-                                want === 'background'
-                                    ? 'backgrounds'
-                                    : want === 'motion'
-                                      ? 'motion'
-                                      : 'posters',
-                            type: want,
-                            zipHas: has,
-                            zipMetadata: zipMeta, // Store metadata for use in createMediaItem
-                        });
-                        seen.add(baseName);
-                    } catch (e) {
-                        logger.debug(
-                            `LocalDirectorySource: Failed to inspect ZIP ${zipFull}: ${e?.message}`
-                        );
-                    }
-                }
+                    if (!pack || seen.has(baseName)) return; // keep higher-priority one
+                    const isWanted =
+                        want === 'motion'
+                            ? // It has to say so itself
+                              pack.has.poster &&
+                              pack.has.motion &&
+                              this.isMotionZipMetadata(pack.metadata)
+                            : pack.has[want];
+                    if (!isWanted) return;
+                    results.push({
+                        name: ent.name,
+                        path: path.join(dir, ent.name),
+                        size: pack.size,
+                        modified: pack.modified,
+                        extension: 'zip',
+                        directory:
+                            want === 'background'
+                                ? 'backgrounds'
+                                : want === 'motion'
+                                  ? 'motion'
+                                  : 'posters',
+                        type: want,
+                        zipHas: pack.has,
+                        zipMetadata: pack.metadata, // Store metadata for use in createMediaItem
+                    });
+                    seen.add(baseName);
+                });
             }
         }
         if (results.length) {
@@ -1204,12 +1063,9 @@ class LocalDirectorySource {
                                         this.isInMotionDirectory(fullZip)
                                     ) {
                                         try {
-                                            const zip = new AdmZip(fullZip);
-                                            const entries = zip
-                                                .getEntries()
-                                                .filter(e => !e.isDirectory);
+                                            const { names } = await readPack(fullZip);
                                             const has = pattern =>
-                                                entries.some(e => pattern.test(e.entryName));
+                                                names.some(name => pattern.test(name));
                                             zipPills = [];
                                             if (has(/(^|\/)poster\.(jpg|jpeg|png|webp)$/i))
                                                 zipPills.push('poster');

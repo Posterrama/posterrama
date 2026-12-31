@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs-extra');
 const mimeTypes = require('mime-types');
 const { detectExtension, PLAYABLE_VIDEOS } = require('../utils/file-signature');
-const AdmZip = require('adm-zip');
+const { readPack } = require('../utils/posterpack');
 const { titleFromName } = require('../utils/file-title');
 const logger = require('../utils/logger');
 
@@ -217,14 +217,11 @@ function createStorage(config, only) {
     });
 }
 
-/** Opens a zip file, or says in plain words that it is none */
-function openZip(file) {
-    try {
-        return new AdmZip(file);
-    } catch (cause) {
+/** What is in a pack, or in plain words that it is none */
+const openPack = file =>
+    readPack(file).catch(cause => {
         throw new Error('This is not a zip file, or it is damaged', { cause });
-    }
-}
+    });
 
 /**
  * Create file filter function
@@ -398,27 +395,10 @@ async function handleUploadComplete(req, res, _next) {
                         return Boolean(isMotion && (isMovie || packType.includes('motion')));
                     };
 
-                    /** @param {any} zip */
-                    const readZipMetadata = zip => {
-                        try {
-                            const zipEntries = zip.getEntries();
-                            const metaEntry = zipEntries.find(e =>
-                                /^metadata\.json$/i.test(e.entryName)
-                            );
-                            if (!metaEntry) return null;
-                            const content = zip.readAsText(metaEntry);
-                            return JSON.parse(content);
-                        } catch (_) {
-                            return null;
-                        }
-                    };
-
-                    const zip = openZip(file.path);
-                    const entries = zip.getEntries();
+                    const { names, metadata } = await openPack(file.path);
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
-                    for (const ent of entries) {
-                        const n = String(ent.entryName || '');
+                    for (const n of names) {
                         if (
                             n.includes('..') ||
                             n.includes('\\') ||
@@ -434,14 +414,10 @@ async function handleUploadComplete(req, res, _next) {
                     }
 
                     const hasPoster = imageExts.some(ext2 =>
-                        entries.some(e =>
-                            new RegExp(`(^|/)poster\\.${ext2}$`, 'i').test(e.entryName)
-                        )
+                        names.some(name => new RegExp(`(^|/)poster\\.${ext2}$`, 'i').test(name))
                     );
                     const hasMotion = videoExts.some(ext2 =>
-                        entries.some(e =>
-                            new RegExp(`(^|/)motion\\.${ext2}$`, 'i').test(e.entryName)
-                        )
+                        names.some(name => new RegExp(`(^|/)motion\\.${ext2}$`, 'i').test(name))
                     );
 
                     if (!hasPoster) {
@@ -459,7 +435,7 @@ async function handleUploadComplete(req, res, _next) {
                         throw error;
                     }
 
-                    const meta = readZipMetadata(zip);
+                    const meta = metadata;
                     if (!meta) {
                         const error = /** @type {any} */ (
                             new Error('Missing or invalid metadata.json')
@@ -485,27 +461,10 @@ async function handleUploadComplete(req, res, _next) {
                     const videoExts = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'];
                     const audioExts = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac'];
 
-                    /** @param {any} zip */
-                    const readZipMetadata = zip => {
-                        try {
-                            const zipEntries = zip.getEntries();
-                            const metaEntry = zipEntries.find(e =>
-                                /(^|\/)metadata\.json$/i.test(e.entryName)
-                            );
-                            if (!metaEntry) return null;
-                            const content = zip.readAsText(metaEntry);
-                            return JSON.parse(content);
-                        } catch (_) {
-                            return null;
-                        }
-                    };
-
-                    const zip = openZip(file.path);
-                    const entries = zip.getEntries();
+                    const { names, metadata } = await openPack(file.path);
 
                     // Basic safety: disallow traversal/absolute paths inside the ZIP
-                    for (const ent of entries) {
-                        const n = String(ent.entryName || '');
+                    for (const n of names) {
                         if (
                             n.includes('..') ||
                             n.includes('\\') ||
@@ -521,22 +480,18 @@ async function handleUploadComplete(req, res, _next) {
                     }
 
                     const hasAnyImageAsset = imageExts.some(ext2 =>
-                        entries.some(e =>
+                        names.some(name =>
                             new RegExp(
                                 `(^|/)(poster|background|thumb|thumbnail|clearlogo)\\.${ext2}$`,
                                 'i'
-                            ).test(e.entryName)
+                            ).test(name)
                         )
                     );
                     const hasAnyTrailer = videoExts.some(ext2 =>
-                        entries.some(e =>
-                            new RegExp(`(^|/)trailer\\.${ext2}$`, 'i').test(e.entryName)
-                        )
+                        names.some(name => new RegExp(`(^|/)trailer\\.${ext2}$`, 'i').test(name))
                     );
                     const hasAnyTheme = audioExts.some(ext2 =>
-                        entries.some(e =>
-                            new RegExp(`(^|/)theme\\.${ext2}$`, 'i').test(e.entryName)
-                        )
+                        names.some(name => new RegExp(`(^|/)theme\\.${ext2}$`, 'i').test(name))
                     );
 
                     if (!hasAnyImageAsset && !hasAnyTrailer && !hasAnyTheme) {
@@ -553,7 +508,7 @@ async function handleUploadComplete(req, res, _next) {
                     // This prevents, e.g., game packs being uploaded into plex-export.
                     const completeSubdir = String(req.uploadCompleteSubdir || '').toLowerCase();
                     if (completeSubdir && completeSubdir !== 'manual') {
-                        const meta = readZipMetadata(zip);
+                        const meta = metadata;
                         if (!meta || typeof meta !== 'object') {
                             const error = /** @type {any} */ (
                                 new Error(
