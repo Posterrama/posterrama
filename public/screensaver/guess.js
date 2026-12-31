@@ -8,6 +8,10 @@
     const FOCUS = [0.15, 0.105, 0.07, 0.045, 0.016];
     /** A small picture is enough for something without edges */
     const PIXELS = 52000;
+    /** How much of the colour of the scene a nearly white part takes */
+    const PALE_TAKES = 0.68;
+    /** The countdown, and with it all other sizes: at most this part of the short side */
+    const LARGEST_CLOCK = 0.14;
     const SMALL = '$1width=480&height=320';
     const SLICE_MS = 6;
     /** After the answer: until the hints are gone, and until the scene is sharp (guess.css) */
@@ -151,7 +155,7 @@
      * With `glows` lamps and stars glow as in a real lens, dark scenes get some light, and bright ones
      * deeper colours, so that white letters can be read on them.
      */
-    async function lightOf({ data }, width, height, room, glows, breathe) {
+    async function lightOf({ data }, width, height, room, glows, tint, breathe) {
         const size = width * height;
         let gain = 1;
         let colour = 1;
@@ -184,11 +188,22 @@
                 let g = TO_LIGHT[data[from + 1]] * gain;
                 let b = TO_LIGHT[data[from + 2]] * gain;
                 if (glows) {
+                    // What is nearly white takes on the colour of the scene; more of its own
+                    // yellow would be olive in the shade
+                    const most = Math.max(r, g, b);
+                    const pale =
+                        tint && most ? 1 - smooth(0.2, 0.6, (most - Math.min(r, g, b)) / most) : 0;
+                    if (pale > 0) {
+                        r *= 1 - pale * PALE_TAKES * (1 - tint[0]);
+                        g *= 1 - pale * PALE_TAKES * (1 - tint[1]);
+                        b *= 1 - pale * PALE_TAKES * (1 - tint[2]);
+                    }
+                    const more = 1 + (colour - 1) * (1 - pale * 0.6);
                     const light = r * 0.21 + g * 0.72 + b * 0.07;
                     const glow = 1 + 3.5 * smooth(0.35, 1, Math.max(r, g, b));
-                    r = Math.max(0, light + (r - light) * colour) * glow;
-                    g = Math.max(0, light + (g - light) * colour) * glow;
-                    b = Math.max(0, light + (b - light) * colour) * glow;
+                    r = Math.max(0, light + (r - light) * more) * glow;
+                    g = Math.max(0, light + (g - light) * more) * glow;
+                    b = Math.max(0, light + (b - light) * more) * glow;
                 }
                 const at = y * (wide + 1) + x;
                 sums[0][at + 1] = sums[0][at] + r;
@@ -269,8 +284,15 @@
             bin[2] += Math.sin(angle) * weight;
         }
         const [weight, x, y] = hues.reduce((best, one) => (one[0] > best[0] ? one : best));
-        if (weight < data.length / 200) return '';
-        return `hsl(${Math.round((Math.atan2(y, x) * 180) / Math.PI + 360) % 360}, 95%, 75%)`;
+        if (weight < data.length / 200) return null;
+        const hue = Math.round((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+        // The same colour as light, for in lightOf: hsl(hue, 95%, 75%)
+        const tint = [0, 8, 4].map(n => {
+            const k = (n + hue / 30) % 12;
+            const value = 0.75 - 0.2375 * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+            return TO_LIGHT[Math.round(value * 255)];
+        });
+        return { letters: `hsl(${hue}, 95%, 75%)`, shade: `${hue}, 85%, 8%`, tint };
     }
 
     /**
@@ -305,8 +327,9 @@
         const seen = isWhole ? Math.min(1, ((vw / vh) * h) / w) : 1;
         const measure = Math.sqrt(width * height * seen);
         const room = Math.ceil(FOCUS[0] * measure) + 3;
-        const glowing = await lightOf(small, width, height, room, true, breathe);
-        const natural = await lightOf(small, width, height, room, false, breathe);
+        const accent = accentOf(small);
+        const glowing = await lightOf(small, width, height, room, true, accent?.tint, breathe);
+        const natural = await lightOf(small, width, height, room, false, null, breathe);
         const scene = document.createElement('div');
         scene.className = 'guess-scene';
         for (const [step, size] of FOCUS.entries()) {
@@ -316,7 +339,7 @@
             canvas.className = `guess-step is-${step < 3 ? 'hint' : 'last'}`;
             scene.prepend(canvas); // Each lies on the next, sharper one
         }
-        return { scene, accent: accentOf(small) };
+        return { scene, accent };
     }
 
     // ----- The words -----
@@ -345,10 +368,24 @@
     function fitWords(root, tagline, open) {
         const box = root.querySelector('.guess-words');
         const block = root.querySelector('.guess-block');
-        const isTall = window.innerHeight > window.innerWidth;
-        const room = box.clientHeight;
+        const credits = root.querySelector('.guess-credits');
+        const clock = root.querySelector('.guess-clock');
+        const { innerWidth: vw, innerHeight: vh } = window;
+        const isTall = vh > vw;
+        root.style.setProperty('--whole', '1');
+        const most = Math.min(vw, vh) * LARGEST_CLOCK;
+        if (clock.offsetWidth > most) {
+            root.style.setProperty('--whole', (most / clock.offsetWidth).toFixed(3));
+        }
+        const { top, bottom } = box.getBoundingClientRect();
+        const room = bottom - Math.max(top, clock.getBoundingClientRect().bottom);
+        for (let size = 1; size > 0.3; size *= 0.95) {
+            credits.style.setProperty('--names', size.toFixed(3));
+            if (credits.scrollWidth <= credits.clientWidth + 1 && credits.offsetHeight <= room / 2)
+                break;
+        }
         for (const node of [tagline, open].filter(Boolean)) {
-            const most = node === open ? 2 : isTall ? 5 : 3;
+            const mostLines = node === open ? 2 : isTall ? 5 : 3;
             // The largest letters for each number of lines
             const sizes = [];
             for (let size = 1; size > 0.3; size *= 0.94) {
@@ -357,7 +394,7 @@
                 const lines = Math.round(node.offsetHeight / lineHeight) || 1;
                 const fits =
                     node.scrollWidth <= node.clientWidth + 1 &&
-                    lines <= most &&
+                    lines <= mostLines &&
                     Math.max(node.offsetHeight, block.offsetHeight) <= room;
                 if (fits) sizes[lines] = sizes[lines] || size;
                 if (sizes[1]) break;
@@ -373,7 +410,10 @@
         const name = isSeries(item) ? ['Guess', 'the series'] : ['Guess', 'the film'];
         const root = el('div', 'game');
         root.id = 'guess';
-        if (accent) root.style.setProperty('--guess-accent', accent);
+        if (accent) {
+            root.style.setProperty('--guess-accent', accent.letters);
+            root.style.setProperty('--guess-dark', accent.shade);
+        }
         root.style.setProperty('--answer', `${Math.round(times.answer)}ms`);
         root.classList.toggle(
             'is-other-script',

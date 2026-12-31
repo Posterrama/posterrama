@@ -49,8 +49,10 @@ body.ss-guessing #info-container {
 
 /* --- The words --- */
 .guess-game {
-    --u: calc(1px * var(--content-scale));
+    --whole: 1; /* Less with a large size setting, for what else would not fit (guess.js) */
+    --u: calc(1px * var(--content-scale) * var(--whole));
     --guess-accent: #ffc761;
+    --guess-dark: 0, 0%, 0%;
     position: fixed;
     top: 0;
     left: 0;
@@ -79,22 +81,20 @@ body.ss-guessing #info-container {
     transition: opacity 900ms ease-out;
 }
 
-/* The colours of the scene stay, except behind the letters */
+/* Behind the letters, a deep tone of the colour of the scene: black makes light colours muddy */
 .guess-shade {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background:
-        linear-gradient(
-            to top,
-            rgba(0, 0, 0, 0.82),
-            rgba(0, 0, 0, 0.6) 28%,
-            rgba(0, 0, 0, 0.32) 58%,
-            rgba(0, 0, 0, 0) 90%
-        ),
-        linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 26%);
+    background: linear-gradient(
+        to top,
+        hsla(var(--guess-dark), 0.84),
+        hsla(var(--guess-dark), 0.6) 28%,
+        hsla(var(--guess-dark), 0.3) 58%,
+        hsla(var(--guess-dark), 0) 88%
+    );
 }
 
 .guess-words {
@@ -175,6 +175,8 @@ body.ss-guessing #info-container {
 
 /* Who made it, like the names at the foot of a poster */
 .guess-credits {
+    --names: 1; /* Less with long names */
+    --u: calc(1px * var(--content-scale) * var(--whole) * var(--names));
     display: flex;
     gap: calc(52 * var(--u));
     margin: calc(26 * var(--u)) 0 0;
@@ -260,6 +262,7 @@ body.ss-guessing #info-container {
     animation: guess-turn calc(var(--answer) / 2) linear calc(var(--answer) / 2) both;
 }
 .guess-count {
+    position: relative; /* Over the ring and its dark glass */
     font-size: calc(52 * var(--u));
     line-height: 1;
     font-variant-numeric: tabular-nums;
