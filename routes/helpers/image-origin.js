@@ -57,6 +57,38 @@ const ONLY_PLAYING = [KODI, HOME_ASSISTANT];
 const PLEX_ACTIONS =
     /\/(refresh|analyze|match|unmatch|merge|split|rate|scrobble|unscrobble|progress|timeline)(\/|$)/i;
 
+// Pictures that Plex keeps itself, such as /library/metadata/1/file?url=upload://posters/...
+const PLEX_OWN = /^(upload|metadata|media):\/\//i;
+
+/**
+ * Whether an address on a media server is a picture and nothing else. Plex also fetches what the
+ * parameter "url" says, with its own rights: that has to be a picture as well.
+ * @param {string} type - Type of the server
+ * @param {string} serverPath - Path on the server, without its base path
+ * @param {URLSearchParams} params
+ */
+function isImageAddress(type, serverPath, params) {
+    if (!IMAGE_PATHS[type]?.test(serverPath)) return false;
+    if (type !== 'plex') return true;
+    // An encoded slash hides the rest of a path from these checks, not from the server
+    if (PLEX_ACTIONS.test(serverPath) || /%(2f|5c|25)/i.test(serverPath)) return false;
+    const inner = [...params].filter(([key]) => key.toLowerCase() === 'url');
+    if (inner.length > 1) return false;
+    return inner.every(([, value]) => {
+        if (PLEX_OWN.test(value)) return true;
+        if (/^https?:\/\//i.test(value)) {
+            return URL.canParse(value) && isArtworkHost(new URL(value));
+        }
+        if (!/^\/[^/\\]/.test(value) || value.includes('\\')) return false;
+        const url = new URL(value, 'http://plex');
+        // One picture inside another is enough
+        return (
+            !/^\/photo\//i.test(url.pathname) &&
+            isImageAddress(type, url.pathname, url.searchParams)
+        );
+    });
+}
+
 class ImageProxyError extends Error {
     constructor(reason, message, details = {}) {
         super(message);
@@ -191,10 +223,7 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
         throw new ImageProxyError('blocked', 'Image path leaves the media server');
     }
     const serverPath = url.pathname.slice(base.basePath.length);
-    if (
-        !IMAGE_PATHS[server.type].test(serverPath) ||
-        (server.type === 'plex' && PLEX_ACTIONS.test(serverPath))
-    ) {
+    if (!isImageAddress(server.type, serverPath, url.searchParams)) {
         throw new ImageProxyError('blocked', 'Not an image path');
     }
 
@@ -293,11 +322,9 @@ function buildDirectImageRequest(rawUrl, servers) {
         const serverPath = url.pathname.startsWith(match.base.basePath)
             ? url.pathname.slice(match.base.basePath.length)
             : url.pathname;
-        const pattern = IMAGE_PATHS[match.server.type];
         if (
-            !pattern?.test(serverPath) ||
             ONLY_PLAYING.includes(match.server.type) ||
-            (match.server.type === 'plex' && PLEX_ACTIONS.test(serverPath))
+            !isImageAddress(match.server.type, serverPath, url.searchParams)
         ) {
             throw new ImageProxyError('blocked', 'Not an image path', { host: url.hostname });
         }

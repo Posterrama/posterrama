@@ -260,6 +260,26 @@ test('mode.cycle goes to the next mode, and the screen stays there', async () =>
     display.socket.close();
 });
 
+test('a screen cannot make the browser of the owner open another address', async () => {
+    const poster = '/image?server=Home&path=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F2';
+    const seen = async () =>
+        (await send('GET', '/api/devices')).body.find(one => one.id === attic.stored.id)
+            .currentState;
+    await beat(attic, { mode: 'cinema', title: 'Fathom', posterUrl: poster });
+    expect(await seen()).toMatchObject({ title: 'Fathom', posterUrl: poster });
+    await beat(attic, {
+        mode: 'cinema',
+        posterUrl: '/admin/logout',
+        backgroundUrl: { a: 1 },
+        more: 'x'.repeat(1000),
+    });
+    const after = await seen();
+    expect(after).toMatchObject({ title: 'Fathom', posterUrl: null, backgroundUrl: null });
+    expect(after).not.toHaveProperty('more');
+    // And more than a screen has to tell is not even read
+    expect((await beat(attic, { title: 'x'.repeat(300 * 1024) })).status).toBe(413);
+});
+
 test('a removed screen is disconnected at once', async () => {
     const display = await connect(cellar);
     expect((await send('DELETE', `/api/devices/${cellar.stored.id}`)).status).toBe(200);

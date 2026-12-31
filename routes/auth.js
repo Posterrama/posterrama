@@ -684,17 +684,30 @@ module.exports = function createAuthRouter({
     /**
      * @swagger
      * /admin/logout:
-     *   get:
+     *   post:
      *     summary: Admin logout
-     *     description: Logs out the admin user by destroying their session and redirects to login page
+     *     description: Logs out the admin user by destroying their session. Only with POST, because a page can make a browser open an address, for example as a picture.
      *     tags: ['Authentication']
      *     responses:
+     *       200:
+     *         description: Session destroyed
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 success:
+     *                   type: boolean
+     *                   example: true
      *       302:
-     *         description: Session destroyed, redirects to login page
+     *         description: Session destroyed, redirects to login page (for a form)
      *       500:
      *         description: Error destroying session
      */
-    router.get('/logout', (/** @type {RequestWithSession} */ req, res, next) => {
+    // The address from before, which only asks: a bookmark ends at the admin
+    router.get('/logout', (_req, res) => res.redirect('/admin'));
+
+    router.post('/logout', (/** @type {RequestWithSession} */ req, res, next) => {
         const user = req.session.user;
         if (isDebug) logger.debug(`[Admin Logout] User "${user?.username}" logging out.`);
 
@@ -718,6 +731,7 @@ module.exports = function createAuthRouter({
             if (isDebug) logger.debug('[Admin Logout] Session destroyed successfully.');
             // Clear cookie explicitly
             res.clearCookie('posterrama.sid');
+            if (req.accepts(['html', 'json']) === 'json') return res.json({ success: true });
             res.redirect('/admin/login');
         });
     });

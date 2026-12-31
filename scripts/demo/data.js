@@ -259,6 +259,7 @@ const games = base =>
 const settings = () =>
     deepMerge({}, example, {
         cinemaMode: false,
+        screenMenu: { enabled: false }, // Its choices would not be kept
         wallartMode: { enabled: true, density: 'medium' },
         cinema: { metadata: { specs: { style: 'icons-text' } } },
         serverName: 'Posterrama demo',

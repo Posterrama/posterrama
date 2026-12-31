@@ -210,6 +210,8 @@ module.exports = function createDevicesRouter({
      *               error: Too many requests
      *               message: Rate limit exceeded. Please wait 42 seconds before retrying.
      *               statusCode: 429
+     *       409:
+     *         description: The list of screens is full (500), remove screens that are gone first
      *       500:
      *         description: Register failed
      */
@@ -235,6 +237,10 @@ module.exports = function createDevicesRouter({
                     message: 'registered',
                 });
             } catch (e) {
+                if (e.code === 'too_many_screens') {
+                    logger.warn('[Device Register] The list of screens is full', { ip: req.ip });
+                    return res.status(409).json({ error: 'too_many_screens' });
+                }
                 logger.error('[Device Register] Unexpected error', {
                     error: e.message,
                     stack: e.stack,

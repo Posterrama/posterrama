@@ -116,9 +116,14 @@ function refreshIfNeeded() {
 function extractClientIp(req) {
     // Express reads X-Forwarded-For only from trusted proxies. Reading the header here would let any
     // client claim an address on the allow list.
-    const ip = req.ip || (req.connection && req.connection.remoteAddress) || '';
     // Dual-stack sockets report IPv4 clients as ::ffff:192.168.1.5
-    return ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+    const plain = ip => String(ip || '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+    const isSelf = ip => ip === '::1' || ip.startsWith('127.');
+    const ip = plain(req.ip);
+    // Any address at home may be a proxy, unless TRUST_PROXY says which. But no proxy passes on
+    // somebody at this computer: that is only true when the connection itself comes from here.
+    const peer = plain(req.socket?.remoteAddress);
+    return peer && (!ip || (isSelf(ip) && !isSelf(peer))) ? peer : ip;
 }
 
 function deviceBypassMiddleware(req, _res, next) {

@@ -183,6 +183,7 @@ Object.assign(routes, {
     'GET /api/devices': () => Promise.all(state.screens.map(describe)),
     'GET /api/devices/bypass-check': () => ({ bypass: true }),
     'POST /api/devices/check': () => ({ valid: true, isRegistered: true }),
+    'POST /admin/logout': () => done(),
     'POST /api/devices/heartbeat': () => ({ queuedCommands: [], serverTime: Date.now() }),
     'POST /api/devices/pair': refuse('In this demo a screen connects by itself'),
     'POST /api/devices/register': ({ body }) => {

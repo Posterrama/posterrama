@@ -56,11 +56,38 @@ describe('image requests by server name', () => {
         '/library/sections/1/refresh',
         '/library/metadata/1/refresh',
         '/:/scrobble',
+        // Plex carries out what the parameter "url" says, with the rights of the owner
+        '/photo/:/transcode?width=1&height=1&url=%2Flibrary%2Fsections%2F1%2Frefresh',
+        '/photo/:/transcode?width=1&height=1&url=%2F%3A%2Fscrobble%3Fkey%3D1',
+        '/photo/:/transcode?url=http%3A%2F%2F127.0.0.1%3A32400%2Fidentity',
+        '/photo/:/transcode?url=http%3A%2F%2Fevil.example%2Fa.jpg',
+        '/photo/:/transcode?url=%2F%2Fevil.example%2Fa.jpg',
+        '/photo/:/transcode?url=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F2&URL=%2Fidentity',
+        '/photo/:/transcode?url=%2Fphoto%2F%3A%2Ftranscode%3Furl%3D%252Fidentity',
+        '/photo/:/transcode?url=%2Flibrary%2Fmetadata%2F..%2F..%2Fidentity',
+        '/photo/:/transcode?url=file%3A%2F%2F%2Fetc%2Fpasswd',
+        '/library/metadata/1/file?url=http%3A%2F%2F192.168.1.1%2F',
+        '/library/metadata/1%2Frefresh',
+        '/library/metadata/1%2F..%2F..%2Fsections%2F1%2Frefresh',
     ])('refuse %s', imagePath => {
+        expect(() =>
+            buildDirectImageRequest(`http://192.168.1.10:32400${imagePath}`, servers)
+        ).toThrow(expect.objectContaining({ reason: 'blocked' }));
         expect(() => buildServerImageRequest(plex, imagePath)).toThrow(
             expect.objectContaining({ reason: 'blocked' })
         );
     });
+});
+
+test.each([
+    '/library/metadata/1/thumb/2?X=1',
+    '/library/metadata/1/file?url=upload%3A%2F%2Fposters%2Fabc',
+    '/library/metadata/1/file?url=metadata%3A%2F%2Fposters%2Fabc',
+    '/photo/:/transcode?width=200&height=300&url=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F2',
+    '/photo/:/transcode?width=200&url=https%3A%2F%2Fmetadata-static.plex.tv%2Fa.jpg',
+    '/playlists/3/composite/4',
+])('Plex picture %s', imagePath => {
+    expect(buildServerImageRequest(plex, imagePath).url).toContain('192.168.1.10:32400/');
 });
 
 describe('image sizes', () => {

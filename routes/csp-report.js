@@ -4,16 +4,19 @@
 
 const express = require('express');
 const logger = require('../utils/logger');
+const { createLogLimit, short } = require('../utils/logLimit');
 
 /**
  * @returns {express.Router} Router
  */
 module.exports = function createCspReportRouter() {
     const router = express.Router();
+    const mayLog = createLogLimit('reports of browsers', { max: 10 });
 
     // Minimal CSP violation report endpoint
     // Accepts both deprecated report-uri (application/csp-report) and modern report-to (application/reports+json)
     const cspReportJson = express.json({
+        limit: '50kb',
         type: req => {
             const ct = (req.headers['content-type'] || '').toLowerCase();
             return (
@@ -52,6 +55,8 @@ module.exports = function createCspReportRouter() {
      *         description: Invalid report format
      */
     router.post('/csp-report', cspReportJson, (req, res) => {
+        // Anybody can send these
+        if (!mayLog()) return res.status(204).end();
         try {
             let report = req.body;
             // Old-style: { "csp-report": { ... } }
@@ -62,8 +67,11 @@ module.exports = function createCspReportRouter() {
                 report = first?.body || first || {};
             }
 
-            const safe = JSON.stringify(report || {}).slice(0, 5000);
-            logger.warn('CSP Violation Report', { report: safe });
+            // With every field short, so that what was stopped is always in it
+            const safe = JSON.stringify(report || {}, (_key, value) =>
+                typeof value === 'string' ? short(value) : value
+            );
+            logger.warn('CSP Violation Report', { report: short(safe, 2000) });
         } catch (e) {
             logger.warn('CSP Violation Report (unparseable)', { error: e.message });
         }

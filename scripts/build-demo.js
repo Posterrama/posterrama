@@ -48,7 +48,6 @@ const PARTS = [
 /* Pages that would be opened from a script */
 const GO_TO = [
     ["'/admin/login'", "'./'"],
-    ["'/admin/logout'", "'./'"],
     ["'/admin#", "'./#"],
     ["'/no-media.html'", "'no-media.html'"],
     ["location.href = '/' + mode()", "location.href = mode() + '/'"],
