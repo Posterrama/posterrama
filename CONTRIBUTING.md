@@ -4,7 +4,7 @@ Thanks for helping. A clear bug report is just as welcome as code. For a questio
 
 ## Set up
 
-You need Node.js 22.13 or newer.
+You need Node.js 24.11 or newer.
 
 ```bash
 git clone https://github.com/Posterrama/posterrama.git
@@ -25,7 +25,7 @@ npm run type-check       # TypeScript, without output
 npm run test:hygiene     # clean tests and API docs
 ```
 
-The same checks run on GitHub for every pull request, on Node.js 22, 24 and 26. `CI passed` has to be green before a change can be merged.
+The same checks run on GitHub for every pull request, on Node.js 24 and 26. `CI passed` has to be green before a change can be merged.
 
 - A fix comes with a test that fails without it.
 - Changed an API route? Run `npm run openapi:sync` and commit the new `docs/openapi-latest.json`.

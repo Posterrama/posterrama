@@ -79,7 +79,7 @@
         "perf:memory": "node scripts/test-memory.js"
     },
     "dependencies": {
-        "@ctrl/plex": "^7.1.0",
+        "@ctrl/plex": "^8.1.0",
         "adm-zip": "^0.6.1",
         "ajv": "^8.17.1",
         "archiver": "^8.0.0",
@@ -150,10 +150,10 @@
             "minimatch": "^11.0.8"
         },
         "swagger-jsdoc": {
-            "glob": "^14.0.9"
+            "glob": "^15.0.4"
         }
     },
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=24.11.0"
     }
 }

@@ -18,8 +18,8 @@ POSTERRAMA_DIR="/opt/posterrama"
 SERVICE_NAME="posterrama"
 DEFAULT_PORT="4000"
 # Oldest Node.js version Posterrama runs on (engines.node in package.json)
-REQUIRED_NODE_MAJOR=22
-REQUIRED_NODE_MINOR=13
+REQUIRED_NODE_MAJOR=24
+REQUIRED_NODE_MINOR=11
 REQUIRED_NODE="$REQUIRED_NODE_MAJOR.$REQUIRED_NODE_MINOR"
 # What the next versions need (NEXT_MAJOR in lib/check-node-version.js): an older one is upgraded too,
 # but if that does not work out, Posterrama still installs
