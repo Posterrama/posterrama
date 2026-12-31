@@ -507,7 +507,7 @@ module.exports = function createDevicesRouter({
                 if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
                 if (!ownLook.isOn(config)) return res.status(403).json({ error: 'turned_off' });
                 const choice = { set, mode, reset };
-                const field = ownLook.problemIn(choice);
+                const field = ownLook.problemIn(choice, config);
                 if (field) return res.status(400).json({ error: 'not_possible', field });
                 if (mode || reset || Object.keys(set || {}).length) {
                     await changeDevice(deviceStore, deviceId, ({ settingsOverride }) => ({
@@ -519,7 +519,7 @@ module.exports = function createDevicesRouter({
                     name: device?.name || '',
                     own: ownLook.isOwn(device?.settingsOverride),
                     has: ownLook.sourcesOf(config),
-                    keys: ownLook.KEYS,
+                    keys: ownLook.keysFor(config),
                     version, // A menu of another version is not the menu of this server
                 });
             } catch (e) {

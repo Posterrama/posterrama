@@ -114,6 +114,86 @@ test('a setting that does nothing now is not there', async () => {
     expect(rows().map(label)).not.toContain('The large poster is on the');
 });
 
+test('on and off times: every day the same, and dark only after the menu', async () => {
+    await goTo('On and off times');
+    expect(value(at())).toBe('Always on');
+    await press('Enter', 'ArrowRight');
+    await goTo('Off at');
+    expect(value(at())).toBe('23:00');
+    await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+    expect(value(at())).toBe('00:00');
+    await press('ArrowLeft');
+    expect(value(at())).toBe('23:45');
+    await press('Escape');
+    expect(value(at())).toBe('08:00 to 23:45');
+    await jest.advanceTimersByTimeAsync(600);
+    expect(Object.assign({}, ...sent.map(one => one.set))).toEqual({
+        'displaySchedule.enabled': true,
+        'displaySchedule.off': '23:45',
+        'displaySchedule.days': {},
+    });
+    for (const [patch] of window.applySettings.mock.calls) expect(patch).toEqual({});
+});
+
+test('several to choose from: each has a switch, one stays, and a new one shows itself', async () => {
+    const effects = 'cinema.poster.cinematicTransitions.enabledTransitions';
+    menu.hide();
+    await flush();
+    window.appConfig = {
+        cinemaMode: true,
+        cinema: {
+            poster: {
+                cinematicTransitions: { selectionMode: 'random', enabledTransitions: ['fade'] },
+            },
+        },
+    };
+    const shown = menu.show();
+    await flush();
+    await shown;
+    await flush();
+    window.postMessage = jest.fn();
+    await goTo('Next poster');
+    await press('Enter');
+    await goTo('Effects to choose from');
+    expect(value(at())).toMatch(/^1 of /);
+    await press('Enter');
+    expect(title()).toBe('Effects to choose from');
+    await press('Enter'); // The only one
+    expect(sent).toEqual([]);
+    await press('ArrowDown', 'Enter');
+    expect(window.postMessage).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].set[effects]).toHaveLength(2);
+    await press('Escape');
+    expect(title()).toBe('Next poster');
+    expect(label(at())).toBe('Effects to choose from');
+});
+
+test('a look of your own is between the ready-made ones', async () => {
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500); // The one before is gone
+    const mine = {
+        id: 'custom_1',
+        name: 'Mine',
+        poster: { style: 'framed' },
+        header: { secret: 1 },
+    };
+    window.appConfig = { cinemaMode: true, cinema: { presets: { customStyles: [mine] } } };
+    const shown = menu.show();
+    await flush();
+    await shown;
+    await flush();
+    await goTo('Looks');
+    await press('Enter');
+    await goTo('Mine');
+    await press('Enter');
+    expect(at().classList.contains('is-chosen')).toBe(true);
+    await jest.advanceTimersByTimeAsync(600);
+    // Only what a screen may choose
+    expect(sent).toEqual([{ set: { 'cinema.poster.style': 'framed' } }]);
+});
+
 test('Back goes one level up, to where somebody was, and then closes', async () => {
     await goTo('Layout');
     await press('Enter', 'Escape');

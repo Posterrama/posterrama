@@ -5,7 +5,8 @@ const plain = html =>
     html
         .replace(/<(?:figure|pre)\b[^]*?<\/(?:figure|pre)>/g, ' ')
         .replace(/<\/(?:p|h3|li|dt|dd|summary)>/g, ' · ')
-        .replace(/<[^>]+>/g, '')
+        .split(/<[^>]+>/)
+        .join('')
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')
         .replace(/&amp;/g, '&')

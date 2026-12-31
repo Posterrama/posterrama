@@ -6,6 +6,31 @@ export const MODES = [
     ['cinema', 'Cinema', 'One poster, like the light box at a cinema. Best on an upright screen.'],
 ];
 
+/** What a look of your own keeps of the cinema settings */
+export const LOOK_PARTS = [
+    'poster',
+    'background',
+    'globalEffects',
+    'metadata',
+    'promotional',
+    'header',
+    'footer',
+    'ambilight',
+    'orientation',
+];
+/** A look of your own as settings, like the ready-made ones */
+export function settingsOf(look) {
+    const set = {};
+    const walk = (value, path) => {
+        if (value && typeof value === 'object' && !Array.isArray(value))
+            for (const [key, part] of Object.entries(value)) walk(part, `${path}.${key}`);
+        else if (value !== undefined) set[path] = value;
+    };
+    for (const part of LOOK_PARTS) walk(look[part], `cinema.${part}`);
+    walk(look.typography, 'cinema.globalEffects');
+    return set;
+}
+
 export const modeOf = config =>
     config?.cinemaMode ? 'cinema' : config?.wallartMode?.enabled ? 'wallart' : 'screensaver';
 

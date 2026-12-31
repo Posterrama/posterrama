@@ -20,7 +20,17 @@ import { get, post, patch, del, loadSettings, saveSettings, changeProfile, on } 
 import { fields, multi, getPath, setPath, describe, select, askText } from './fields.js';
 import { nameOf, clearOwn, overrideOf } from './screen-tools.js';
 import { askPlayers, playerChips } from './player-choice.js';
-import { MODES, TOPICS, LOOKS, TEXTS, MOMENTS, modeOf, allLookFields } from './look-settings.js';
+import {
+    MODES,
+    TOPICS,
+    LOOKS,
+    TEXTS,
+    MOMENTS,
+    modeOf,
+    allLookFields,
+    LOOK_PARTS,
+    settingsOf,
+} from './look-settings.js';
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -845,18 +855,6 @@ export async function show(root, app, path) {
         panel.scrollTop = 0;
     }
 
-    /* A look of your own keeps these parts of the cinema settings */
-    const PARTS = [
-        'poster',
-        'background',
-        'globalEffects',
-        'metadata',
-        'promotional',
-        'header',
-        'footer',
-        'ambilight',
-        'orientation',
-    ];
     const LETTERS = [
         'fontFamily',
         'textColorMode',
@@ -875,7 +873,7 @@ export async function show(root, app, path) {
         if (!name) return;
         const now = clone(state.draft.cinema);
         const look = { id: `custom_${Date.now()}`, name };
-        for (const part of PARTS) look[part] = now[part];
+        for (const part of LOOK_PARTS) look[part] = now[part];
         look.typography = Object.fromEntries(LETTERS.map(key => [key, now.globalEffects[key]]));
         change(LISTS[2], [...getPath(state.draft, LISTS[2]), look]);
         draw();
@@ -884,18 +882,7 @@ export async function show(root, app, path) {
         {
             label: 'Use this look',
             icon: 'check',
-            run: () => {
-                const set = {};
-                const walk = (value, path) => {
-                    if (value && typeof value === 'object' && !Array.isArray(value))
-                        for (const [key, part] of Object.entries(value))
-                            walk(part, `${path}.${key}`);
-                    else if (value !== undefined) set[path] = value;
-                };
-                for (const part of PARTS) walk(look[part], `cinema.${part}`);
-                walk(look.typography, 'cinema.globalEffects');
-                changeAll(set, true);
-            },
+            run: () => changeAll(settingsOf(look), true),
         },
         {
             label: 'Remove',

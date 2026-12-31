@@ -192,6 +192,7 @@
             refreshNow: null,
             startRetries: 0,
             startTimer: null,
+            paceTimer: null,
             mediaFetchPromise: null,
             running: false,
             cells: [],
@@ -1489,6 +1490,7 @@
 
                     _state.running = false;
                     clearTimeout(_state.startTimer);
+                    clearTimeout(_state.paceTimer);
                     _state.startTimer = null;
                     _state.refreshNow = null;
                     clearInterval(_state.showTimer);
@@ -2859,7 +2861,14 @@
 
                             if (!_state.cards) refreshAmbient();
 
-                            // Config updates (tempo, animation) will be picked up by existing cycle
+                            // Another pace: not after the time that the old one still takes
+                            const isPace = ['refreshRate', 'randomness'].some(
+                                key => mergedWallartConfig[key] !== oldConfig[key]
+                            );
+                            if (isPace && !_state.cards) {
+                                clearTimeout(_state.paceTimer);
+                                _state.paceTimer = setTimeout(() => _state.refreshNow?.(), 400);
+                            }
                         } else {
                             // No visual changes detected, keeping current grid. Remember the
                             // settings, so the next comparison is made against the latest ones.

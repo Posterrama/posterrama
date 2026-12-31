@@ -17,6 +17,14 @@ describe('what can be chosen on a screen', () => {
         ['transitionEffect', 'travel'],
         ['guessTheFilm', 'always'],
         ['displayRotation', 90],
+        ['clockTimezone', 'Europe/Amsterdam'],
+        ['clockTimezone', 'auto'],
+        ['displaySchedule.on', '07:45'],
+        ['displaySchedule.days', {}],
+        ['cinema.header.contextHeaders.default', 'Home Cinema'],
+        ['cinema.poster.cinematicTransitions.enabledTransitions', ['fade', 'cinematic']],
+        ['cinema.nowPlaying.enabled', false],
+        ['cinema.nowPlaying.takeTurns', false],
     ])('%s: %s', (key, value) => {
         expect(ownLook.isAllowed(key, value)).toBe(true);
         expect(ownLook.KEYS).toContain(key);
@@ -33,6 +41,16 @@ describe('what can be chosen on a screen', () => {
         ['an address for the QR code', 'cinema.promotional.qrCode.url', 'https://example.com'],
         ['who is watching', 'cinema.nowPlaying.filterUser', 'someone'],
         ['what is playing', 'cinema.nowPlaying.enabled', true],
+        ['a time that does not exist', 'displaySchedule.off', '24:10'],
+        ['another day', 'displaySchedule.days', { mon: { allDayOff: true } }],
+        ['a place that does not exist', 'clockTimezone', 'Mars/Olympus'],
+        ['no effect at all', 'cinema.poster.cinematicTransitions.enabledTransitions', []],
+        [
+            'an effect twice',
+            'cinema.poster.cinematicTransitions.enabledTransitions',
+            ['fade', 'fade'],
+        ],
+        ['a strange effect', 'cinema.poster.cinematicTransitions.enabledTransitions', ['boom']],
         ['the mode', 'wallartMode.enabled', true],
         ['a group', 'wallartMode.parallaxDepth', { speed: 1 }],
         ['another setting of the server', 'serverPort', 80],
@@ -55,9 +73,25 @@ describe('what can be chosen on a screen', () => {
         expect(wrong).toEqual([]);
     });
 
+    test('what is playing can only be turned on where the owner has it on', () => {
+        const [key, choice] = [
+            'cinema.nowPlaying.enabled',
+            { set: { 'cinema.nowPlaying.enabled': true } },
+        ];
+        const on = { cinema: { nowPlaying: { enabled: true } } };
+        expect([ownLook.problemIn(choice, on), ownLook.keysFor(on).includes(key)]).toEqual([
+            null,
+            true,
+        ]);
+        expect([ownLook.problemIn(choice, {}), ownLook.keysFor({}).includes(key)]).toEqual([
+            key,
+            false,
+        ]);
+    });
+
     // A new setting of Look is on the screens by itself, or it says here why it is not
     test('every setting of Look can be chosen on a screen, except these', () => {
-        const kinds = ['switch', 'choice', 'select', 'range', 'color', 'text-choice'];
+        const kinds = ['switch', 'choice', 'select', 'range', 'color', 'text-choice', 'multi'];
         const missing = allLookFields()
             .map(({ field }) => field)
             .filter(
@@ -68,11 +102,8 @@ describe('what can be chosen on a screen', () => {
             // Who is watching what is not for whoever holds the remote
             .filter(key => !key.startsWith('cinema.nowPlaying.'));
         expect([...new Set(missing)].sort()).toEqual([
-            'cinema.header.contextHeaders.default',
             'cinema.header.contextHeaders.priorityOrder',
-            'cinema.poster.cinematicTransitions.enabledTransitions',
             'cinema.promotional.qrCode.url',
-            'clockTimezone',
             'rottenTomatoesMinimumScore',
         ]);
     });
@@ -88,6 +119,7 @@ describe('what can be chosen on a screen', () => {
                 const ends = field.type === 'range' ? [field.min, field.max] : [];
                 return [...options, ...ends]
                     .map(value => (field.write ? field.write(value) : value))
+                    .map(value => (field.type === 'multi' ? [value] : value))
                     .filter(value => !ownLook.isAllowed(field.key, value))
                     .map(value => `${field.key}: ${value}`);
             });

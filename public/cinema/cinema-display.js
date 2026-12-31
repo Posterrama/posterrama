@@ -38,6 +38,8 @@
     }
 
     const IS_PREVIEW_MODE = isPreviewMode();
+    /** Somebody is choosing how it looks, in the admin or in the menu on this screen: show it at once */
+    const isTrying = () => IS_PREVIEW_MODE || !!window.PosterramaCore?.screenMenu?.isOpen?.();
     let cinemaModeInitialized = false;
 
     // Track effective background color for ton-sur-ton calculation
@@ -4109,10 +4111,10 @@
             updatePosterLayout();
         }
 
-        if (IS_PREVIEW_MODE && changed.intermission) previewIntermission();
+        if (isTrying() && !nowPlayingActive && changed.intermission) previewIntermission();
         else if (changed.intermission || changed.header) updateIntermission();
         if (changed.scenes) {
-            // Who chooses something in the admin sees it at once
+            // Who chooses something sees it at once
             const { scenes } = cinemaConfig;
             const old = JSON.parse(before.scenes || '{}');
             const chosen = SCENES.find(
@@ -4123,7 +4125,7 @@
             // The list holds the faces and the films of today only for who asks for them
             if (scenes.cast !== old.cast || scenes.anniversary !== old.anniversary)
                 refreshMediaQueue().then(isNew => {
-                    if (!isNew || !IS_PREVIEW_MODE || chosen?.[1] !== 'cast') return;
+                    if (!isNew || !isTrying() || nowPlayingActive || chosen?.[1] !== 'cast') return;
                     sceneFirst = 'cast'; // The film on the screen came without its faces
                     showNextPoster();
                 });
@@ -4189,6 +4191,14 @@
 
     let timelineBorderPreviewed = false;
 
+    // The menu on this screen is closed: the examples go
+    window.addEventListener('posterrama:menu-closed', () => {
+        if (nowPlayingActive) return;
+        clearTimeout(intermissionPreview);
+        window.PosterramaIntermission?.hide();
+        window.PosterramaTimelineBorder?.hide();
+    });
+
     /**
      * Update timeline border for preview mode
      * Shows a demo border at 35% progress to preview the settings
@@ -4201,9 +4211,9 @@
             window.location.search.includes('preview=') ||
             window.Core?.isPreviewMode?.();
 
-        // Outside preview mode, never show demo progress. Timeline border is only allowed
-        // to be visible during active Now Playing playback.
-        if (!isPreview) {
+        // Outside the preview the border is only there while something plays, or as an example for
+        // who chooses it in the menu on this screen; it goes away with that menu.
+        if (!isPreview && (nowPlayingActive || !isTrying())) {
             if (!config?.enabled || !cinemaConfig.nowPlaying?.enabled) {
                 if (window.PosterramaTimelineBorder) {
                     window.PosterramaTimelineBorder.destroy();
@@ -4381,8 +4391,8 @@
             return window.PosterramaScenes?.stop();
         await loadPart('scenes');
         if (mine !== scenesFor) return;
-        // Chosen in the admin just now: that is what somebody wants to see
-        if (IS_PREVIEW_MODE && first) removeTrailerOverlay();
+        // Chosen just now: that is what somebody wants to see
+        if (isTrying() && first) removeTrailerOverlay();
         let hasMadeRoom = false;
         const minutes = nowPlayingActive
             ? nowPlayingSessions.length > 1 && turnMinutes()
@@ -4390,9 +4400,9 @@
         window.PosterramaScenes.start(media, {
             teaser,
             cast,
-            // To choose it in the admin shows how it looks, also when no film has its day
+            // To choose it shows how it looks, also when no film has its day
             years: anniversary
-                ? yearsToday(media) || (IS_PREVIEW_MODE && first === 'years' && yearsOf(media))
+                ? yearsToday(media) || (isTrying() && first === 'years' && yearsOf(media))
                 : null,
             turnMs: minutes > 0 ? minutes * 60000 : USUAL_TURN_MS,
             coming: comingSoonText(media),

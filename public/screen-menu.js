@@ -1,12 +1,22 @@
 // The menu on a screen itself, for a remote control, a keyboard or a finger: how this screen looks.
 // What is chosen shows at once, and the server keeps it for this screen only (lib/own-look.js).
 // core.js loads this when somebody opens the menu.
-import { MODES, TOPICS, LOOKS, TEXTS, modeOf, allLookFields } from './admin-ui/look-settings.js';
+import {
+    MODES,
+    TOPICS,
+    LOOKS,
+    TEXTS,
+    modeOf,
+    allLookFields,
+    settingsOf,
+} from './admin-ui/look-settings.js';
 
+const OWN_LOOKS = 'cinema.presets.customStyles';
+const EFFECT_TIME = 'cinema.poster.transitionDuration';
 const PLACE = 'posterrama.menu'; // Where somebody was, for after another mode or a turned picture
 const IDLE = 90 * 1000;
 const SAVE_AFTER = 450;
-const KINDS = ['switch', 'choice', 'select', 'range', 'color', 'text-choice'];
+const KINDS = ['switch', 'choice', 'select', 'range', 'color', 'text-choice', 'multi'];
 const COLORS = [
     ['#ffffff', 'White'],
     ['#f5eee1', 'Ivory'],
@@ -66,7 +76,58 @@ const ICONS = {
     cinema: '<path d="M14 3h20" class="line"/><rect x="14" y="7" width="20" height="24" rx="2"/><rect x="17" y="10" width="14" height="13" rx="1" class="full"/><path d="M18 27h12" class="line"/>',
 };
 
-const FIELDS = allLookFields().map(one => one.field);
+const QUARTER = 15;
+const DAY = 24 * 60;
+const clockTime = {
+    type: 'range',
+    min: 0,
+    max: DAY - QUARTER,
+    step: QUARTER,
+    round: true, // After the last one the first again
+    read: text => {
+        const [hours, minutes] = String(text).split(':').map(Number);
+        return (hours * 60 + minutes) % DAY || 0;
+    },
+    write: at => [at / 60, at % 60].map(one => String(Math.floor(one)).padStart(2, '0')).join(':'),
+    when: v => v('displaySchedule.enabled'),
+    // Days with other times are for the admin: here every day is the same
+    along: { 'displaySchedule.days': {} },
+};
+clockTime.show = clockTime.write;
+/** Not about how it looks, so it is not under Look in the admin but at the screen itself */
+const TIMES = {
+    id: 'times',
+    title: 'On and off times',
+    summary: v =>
+        v('displaySchedule.enabled')
+            ? ['on', 'off'].map(key => clockTime.show(v(`displaySchedule.${key}`))).join(' to ')
+            : 'Always on',
+    fields: [
+        {
+            key: 'displaySchedule.enabled',
+            label: 'By the clock',
+            type: 'switch',
+            def: false,
+            help: 'Dark at night, and on again by itself. It counts as soon as this menu is closed.',
+        },
+        {
+            ...clockTime,
+            key: 'displaySchedule.on',
+            label: 'On from',
+            def: '08:00',
+            help: 'The same every day. Other times on some days are in the admin.',
+        },
+        {
+            ...clockTime,
+            key: 'displaySchedule.off',
+            label: 'Off at',
+            def: '23:00',
+            help: 'Earlier than “On from” is the next day. The same time: always on.',
+        },
+    ],
+};
+
+const FIELDS = [...allLookFields().map(one => one.field), ...TIMES.fields];
 const optionsOf = field => {
     if (field.type === 'text-choice') return TEXTS.map(text => [text, text]);
     if (field.type === 'color') return COLORS;
@@ -116,6 +177,7 @@ class Menu {
         this.topic = place?.topic || '';
         this.at = place?.at ?? null;
         this.back = place?.back ?? null; // Where in the list the open part is
+        this.many = ''; // The setting of which several can be chosen, while that list is open
         this.waiting = {};
         this.sending = {};
         this.saving = Promise.resolve();
@@ -219,6 +281,9 @@ class Menu {
         window.removeEventListener('pagehide', this.onLeave);
         window.removeEventListener('settingsUpdated', this.onSettings);
         this.save();
+        if (this.times && !window.appConfig?.filmNight)
+            window.applySettings?.({ displaySchedule: clone(this.settings.displaySchedule) });
+        window.dispatchEvent(new window.Event('posterrama:menu-closed'));
         this.root.classList.remove('is-here');
         setTimeout(() => this.root.remove(), 400);
         window.posterramaApp?.postMessage('menu:closed');
@@ -240,7 +305,7 @@ class Menu {
                     (!field.needs || field.needsWhen || this.about.has?.[field.needs]) &&
                     (!field.when || field.when(this.v))
             );
-        return TOPICS[this.mode]
+        return [...TOPICS[this.mode], TIMES]
             .filter(topic => !topic.when || topic.when(this.v))
             .map(topic => ({ ...topic, fields: fields(topic) }))
             .filter(topic => topic.fields.length);
@@ -248,23 +313,34 @@ class Menu {
 
     looks() {
         const isMusic = this.mode === 'wallart' && this.v('wallartMode.musicMode.enabled');
-        return LOOKS[isMusic ? 'music' : this.mode] || [];
+        const own = (this.mode === 'cinema' && read(this.settings, OWN_LOOKS)) || [];
+        return [
+            ...(LOOKS[isMusic ? 'music' : this.mode] || []),
+            ...own.map(look => ({ label: look.name, set: settingsOf(look), isOwn: true })),
+        ];
     }
 
     isLook(look) {
-        return Object.entries(look.set).every(([key, value]) => same(this.v(key), value));
+        const isKnown = ([key]) => !look.isOwn || this.about?.keys?.includes(key);
+        return Object.entries(look.set)
+            .filter(isKnown)
+            .every(([key, value]) => same(this.v(key), value));
     }
 
     draw() {
         const topic = this.topics().find(one => one.id === this.topic);
         if (!topic && this.topic !== 'looks') this.topic = '';
-        const rows =
-            this.topic === 'looks'
-                ? this.drawLooks()
-                : topic
-                  ? topic.fields.map(field => this.drawField(field))
-                  : this.drawHome();
-        this.title.textContent = topic?.title || (this.topic ? 'Looks' : 'This screen');
+        const many = topic?.fields.find(field => field.key === this.many);
+        if (!many) this.many = '';
+        const rows = many
+            ? this.drawMany(many)
+            : this.topic === 'looks'
+              ? this.drawLooks()
+              : topic
+                ? topic.fields.map(field => this.drawField(field))
+                : this.drawHome();
+        this.title.textContent =
+            many?.label || topic?.title || (this.topic ? 'Looks' : 'This screen');
         this.sub.textContent = this.topic ? '' : this.about?.name || '';
         this.list.replaceChildren(...rows);
         const all = this.rows();
@@ -415,12 +491,69 @@ class Menu {
     words(field, value = this.v(field.key)) {
         if (field.type === 'switch') return value ? 'On' : 'Off';
         if (field.type === 'range') return field.show ? field.show(value) : String(value);
+        if (field.type === 'multi') return `${value.length} of ${optionsOf(field).length}`;
         const known = optionsOf(field).find(([id]) => same(id, value));
         return known?.[1] ?? (field.type === 'color' ? 'My own' : String(value ?? ''));
     }
 
+    /** Several can be chosen: each has a switch */
+    drawMany(field) {
+        return optionsOf(field).map(([id, label]) => {
+            const chosen = this.v(field.key);
+            const isOn = chosen.includes(id);
+            const turn = () => {
+                const next = isOn ? chosen.filter(one => one !== id) : [...chosen, id];
+                if (!next.length) return this.tell('One of them stays chosen.');
+                this.put({ [field.key]: next });
+                if (!isOn) this.demo(field, id);
+                this.draw();
+            };
+            const node = this.row(label, { value: '', onOk: turn, onSide: turn });
+            node.dataset.kind = 'switch';
+            node.setAttribute('role', 'switch');
+            node.setAttribute('aria-checked', String(isOn));
+            node.querySelector('.tvm-value').replaceWith(el('span', 'switch', el('i')));
+            return node;
+        });
+    }
+
+    /** How the next poster comes is not to be seen yet, so an example of it */
+    demo(field, value) {
+        const effects = 'cinema.poster.cinematicTransitions.';
+        const isEffect = field.key.startsWith(effects) || field.key === EFFECT_TIME;
+        if (!isEffect) return;
+        const one = this.v(`${effects}selectionMode`) === 'single';
+        const list = this.v(`${effects}enabledTransitions`) || [];
+        const known = optionsOf(FIELDS.find(({ key }) => key === `${effects}singleTransition`));
+        const effect = known.some(([id]) => id === value)
+            ? value
+            : one
+              ? this.v(`${effects}singleTransition`)
+              : list[0];
+        if (effect)
+            window.postMessage(
+                { type: 'CINEMA_PREVIEW_TRANSITION', transition: effect },
+                location.origin
+            );
+    }
+
     drawField(field) {
         const value = this.v(field.key);
+        if (field.type === 'multi') {
+            const row = this.row(field.label, {
+                value: this.words(field, value),
+                chevron: true,
+                help: field.help,
+                onOk: () => {
+                    this.many = field.key;
+                    this.manyAt = this.at;
+                    this.at = 0;
+                    this.draw();
+                },
+            });
+            row.dataset.key = field.key;
+            return row;
+        }
         const node = this.row(field.label, {
             value: this.words(field, value),
             help: field.help,
@@ -461,6 +594,7 @@ class Menu {
             const by = Math.min(far * size, Math.ceil(most / size) * size);
             const exact = Math.min(field.max, Math.max(field.min, Number(now) + way * by));
             next = Number(exact.toFixed(3));
+            if (field.round && next === now) next = way > 0 ? field.min : field.max;
         } else {
             const options = optionsOf(field).filter(
                 ([id]) => !field.offers || field.offers(id, this.v)
@@ -474,8 +608,9 @@ class Menu {
         set[field.key] = put;
         for (const to of field.copies || []) set[to] = field.copyAs ? field.copyAs(put, to) : put;
         if (field.clears && next) set[field.clears] = false;
-        Object.assign(set, (next && field.starts?.(this.v)) || {});
+        Object.assign(set, (next && field.starts?.(this.v)) || {}, field.along);
         this.put(set);
+        this.demo(field, next);
         this.draw();
     }
 
@@ -490,6 +625,9 @@ class Menu {
             write(patch, key, clone(value));
             this.waiting[key] = value;
         }
+        // Dark would be the end of choosing: the times count when the menu is closed
+        this.times = patch.displaySchedule || this.times;
+        delete patch.displaySchedule;
         // The turned picture is another page: that comes when the server knows it
         if (!('displayRotation' in patch) && !window.appConfig?.filmNight)
             window.applySettings?.(patch);
@@ -624,6 +762,12 @@ class Menu {
         if (!this.topic) {
             this.close();
             return false;
+        }
+        if (this.many) {
+            this.many = '';
+            this.at = this.manyAt;
+            this.draw();
+            return true;
         }
         this.topic = '';
         this.at = this.back;
