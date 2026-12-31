@@ -8,9 +8,9 @@ test.each([
     // The year in brackets is the year, and the last one otherwise: a title can have one too
     ['Harbour 2049 (2017).mkv', 'Harbour 2049', 2017],
     ['Harbour.2049.2017.2160p.UHD.BluRay.REMUX.HDR.HEVC.DTS-HD.MA.7.1.mkv', 'Harbour 2049', 2017],
-    ['2001.A.Paper.Odyssey.1968.mkv', '2001 A Paper Odyssey', 1968],
-    ['1917.2019.2160p.mkv', '1917', 2019],
-    ['1917.mkv', '1917', null],
+    ['2001.Paper.Lanterns.1968.mkv', '2001 Paper Lanterns', 1968],
+    ['1923.2019.2160p.mkv', '1923', 2019],
+    ['1923.mkv', '1923', null],
     ['Slow Weather 3D 2010 HSBS.mkv', 'Slow Weather', 2010],
     ['Slow Weather [2010] [1080p].mkv', 'Slow Weather', 2010],
     ['[Lamp] Paper Lantern [1080p].mkv', 'Paper Lantern', null],
