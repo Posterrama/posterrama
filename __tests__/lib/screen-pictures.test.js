@@ -14,7 +14,10 @@ test('who asks gets the picture, and two who ask together make the screen do it 
     const pictures = createScreenPictures(wire);
     const both = [pictures.ask('a'), pictures.ask('a')];
     expect(wire.sendCommand).toHaveBeenCalledTimes(1);
-    expect(wire.sendCommand).toHaveBeenCalledWith('a', { type: 'core.mgmt.picture', payload: {} });
+    expect(wire.sendCommand).toHaveBeenCalledWith('a', {
+        type: 'core.mgmt.picture',
+        payload: { v: expect.stringMatching(/^\w+$/) },
+    });
     expect(pictures.give('a', { ...PICTURE, more: 'x' })).toBe(true);
     expect(await Promise.all(both)).toEqual([PICTURE, PICTURE]);
     // It is not kept

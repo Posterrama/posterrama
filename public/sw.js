@@ -133,7 +133,7 @@ self.addEventListener('fetch', event => {
     // together after an update. From the cache only when offline.
     if (
         url.pathname.startsWith('/admin-ui/') ||
-        /^\/(app|entry|screen-menu)\.css$|^\/(entry|theme|welcome|no-media|screen-menu)\.js$/.test(
+        /^\/(app|entry|screen-menu)\.css$|^\/(entry|theme|welcome|no-media|screen-menu|screen-picture)\.js$/.test(
             url.pathname
         )
     ) {
