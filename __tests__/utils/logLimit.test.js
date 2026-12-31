@@ -26,26 +26,39 @@ test('short', () => {
     expect(short('x'.repeat(5000))).toHaveLength(301);
 });
 
-test('hundreds of wrong addresses and reports leave the log readable', async () => {
+// As many lines a minute as routes/csp-report.js and middleware/errorHandler.js allow
+const MAX_REPORTS = 10;
+const MAX_MISSING = 30;
+const long = 'a'.repeat(3000);
+
+test('hundreds of reports leave the log readable', async () => {
     const app = express();
     app.use(require('../../routes/csp-report')());
-    app.use(require('../../middleware/errorHandler').notFoundHandler);
     const server = app.listen(0);
     try {
         for (let i = 0; i < 100; i++) {
-            const long = 'a'.repeat(3000);
-            const [missing, report] = await Promise.all([
-                request(server).get(`/api/${long}`).set('User-Agent', long),
-                request(server)
-                    .post('/csp-report')
-                    .send({ 'csp-report': { 'blocked-uri': long, 'violated-directive': 'img' } }),
-            ]);
-            expect([missing.status, report.status]).toEqual([404, 204]);
+            const report = await request(server)
+                .post('/csp-report')
+                .send({ 'csp-report': { 'blocked-uri': long, 'violated-directive': 'img' } });
+            expect(report.status).toBe(204);
         }
     } finally {
         server.close();
     }
-    expect(warn).toHaveBeenCalledTimes(40);
-    expect(JSON.stringify(warn.mock.calls).length).toBeLessThan(40 * 1200);
-    expect(JSON.stringify(warn.mock.calls)).toContain('violated-directive');
+    const lines = JSON.stringify(warn.mock.calls);
+    expect(warn).toHaveBeenCalledTimes(MAX_REPORTS);
+    expect(lines.length).toBeLessThan(MAX_REPORTS * 1200);
+    expect(lines).toContain('violated-directive');
+});
+
+test('hundreds of wrong addresses leave the log readable', () => {
+    const { notFoundHandler } = require('../../middleware/errorHandler');
+    const json = jest.fn();
+    const res = { locals: {}, setHeader: () => {}, status: jest.fn(() => ({ json })) };
+    const req = { method: 'GET', path: `/api/${long}`, ip: '127.0.0.1', get: () => long };
+    for (let i = 0; i < 100; i++) notFoundHandler(req, res, () => {});
+    expect(json).toHaveBeenCalledTimes(100);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(warn).toHaveBeenCalledTimes(MAX_MISSING);
+    expect(JSON.stringify(warn.mock.calls).length).toBeLessThan(MAX_MISSING * 1200);
 });
