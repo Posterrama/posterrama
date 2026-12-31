@@ -14,8 +14,7 @@ const plain = html =>
         .replace(/ · $/, '')
         .trim();
 
-export const escape = text =>
-    String(text).replace(/[&<>"]/g, one => `&#${one.charCodeAt(0)};`);
+export const escape = text => String(text).replace(/[&<>"]/g, one => `&#${one.charCodeAt(0)};`);
 
 /** The topics, in the order of the file */
 export function read(html) {
@@ -66,9 +65,7 @@ function textOf(topic, ways) {
             ways.admin ? `<dt><a href="${ways.admin(path)}">${name}</a></dt>` : `<dt>${name}</dt>`
         )
         .replace(/<a data-go="([^"]*)">([^]*?)<\/a>/g, (_all, path, name) =>
-            ways.admin
-                ? `<a class="go" href="${ways.admin(path)}">${name}</a>`
-                : `<b>${name}</b>`
+            ways.admin ? `<a class="go" href="${ways.admin(path)}">${name}</a>` : `<b>${name}</b>`
         )
         .replace(/<pre>/g, '<div class="help-code"><button type="button">Copy</button><pre>')
         .replace(/<\/pre>/g, '</pre></div>');
@@ -156,7 +153,10 @@ export function piece(topic, query) {
     const line = [topic.sub, ...lines].reduce((best, one) => (has(one) > has(best) ? one : best));
     const words = parts.map(part => escape(part).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const short = line.length > 170 ? `${line.slice(0, 165).replace(/\s+\S*$/, '')}…` : line;
-    return escape(short).replace(new RegExp(words.join('|'), 'gi'), found => `<mark>${found}</mark>`);
+    return escape(short).replace(
+        new RegExp(words.join('|'), 'gi'),
+        found => `<mark>${found}</mark>`
+    );
 }
 
 export const foundList = (topics, query, ways) => {
@@ -190,8 +190,10 @@ export function bringToLife(root, { topics, ways, copy }) {
         if (query)
             box.append(
                 document.importNode(
-                    new DOMParser().parseFromString(foundList(known, query, ways), 'text/html').body
-                        .firstChild,
+                    new window.DOMParser().parseFromString(
+                        foundList(known, query, ways),
+                        'text/html'
+                    ).body.firstChild,
                     true
                 )
             );

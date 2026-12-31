@@ -708,6 +708,26 @@
     display: none;
 }
 
+/* The page of the screen itself, made small */
+.pic.real {
+    background: #000;
+}
+
+.mirror {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    pointer-events: none;
+    transform: scale(var(--scale, 0.1)) rotate(var(--turn, 0deg));
+    transform-origin: 0 0;
+}
+
+/* Turned around its own middle */
+.mirror[style*='180deg'] {
+    transform: scale(var(--scale, 0.1)) translate(100%, 100%) rotate(180deg);
+}
+
 .pic.off {
     display: grid;
     align-content: center;

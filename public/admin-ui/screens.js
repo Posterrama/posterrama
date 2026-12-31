@@ -23,6 +23,7 @@ import { newProfile, removeProfile } from './look.js';
 import * as tools from './screen-tools.js';
 import { filmNight, inWords } from './film-night.js';
 import { offInWords } from './times.js';
+import { createMirror, watchScreens } from './mirror.js';
 import { MODE_NAMES, stateOf, isOn, isDark, modeOf, nameOf } from './screen-tools.js';
 
 /* Kept while you visit another page */
@@ -33,9 +34,12 @@ const keep = {
     query: '',
     library: null,
     reading: false,
+    sizes: new Map(), // Of the pictures that screens sent
 };
 
 const sizeOf = screen => {
+    const seen = keep.sizes.get(screen.id);
+    if (seen && isOn(screen)) return seen;
     const { w, h: high } = screen.clientInfo?.screen || {};
     return w > 0 && high > 0
         ? [w, high]
@@ -479,11 +483,39 @@ export async function show(root, app, path) {
             !!keep.library,
             screen.settingsOverride?.wallartMode?.density,
         ]);
-        if (node.mark !== mark) {
+        // Drawn after what it tells, until the screen has sent how it really looks
+        const { mirror } = node;
+        if (mirror && isOn(screen) && !isDark(screen)) {
+            node.mark = '';
+            for (const old of [...node.parts.frame.children]) if (old !== mirror.node) old.remove();
+        } else if (node.mark !== mark) {
+            mirror?.stop();
+            node.mirror = null;
             node.mark = mark;
             swap(node.parts.frame, pictureOf(screen, keep.library, defaults));
         }
         return node;
+    };
+    /** Only what is in view: a house can have many screens */
+    const isSeen = ({ id }) => {
+        const { top, bottom, width } = tiles.get(id)?.getBoundingClientRect() || {};
+        return width > 0 && bottom > 0 && top < window.innerHeight;
+    };
+    const showReal = async (screen, picture) => {
+        const node = tiles.get(screen.id);
+        if (!node) return;
+        const mirror = node.mirror || createMirror();
+        // It has to be on the page to load
+        if (!node.mirror) {
+            mirror.node.classList.add('next');
+            node.parts.frame.append(mirror.node);
+        }
+        await mirror.show(picture);
+        mirror.node.classList.remove('next');
+        node.mirror = mirror;
+        keep.sizes.set(screen.id, [picture.w, picture.h]);
+        const now = keep.screens?.find(one => one.id === screen.id);
+        if (now) tile(now);
     };
 
     /** Put these in it, and leave everything alone when they are there already */
@@ -1221,7 +1253,18 @@ export async function show(root, app, path) {
             if (!main.hidden) refresh().catch(() => {});
         }, 400);
     };
-    const stops = [on('device-updated', soon), on('device-ws', soon)];
+    const stops = [
+        on('device-updated', soon),
+        on('device-ws', soon),
+        watchScreens(
+            () =>
+                main.hidden
+                    ? []
+                    : (keep.screens || []).filter(one => isOn(one) && !isDark(one) && isSeen(one)),
+            (screen, picture) => void showReal(screen, picture).catch(() => {})
+        ),
+        () => tiles.forEach(({ mirror }) => mirror?.stop()),
+    ];
     const timer = setInterval(
         () => !document.hidden && !main.hidden && refresh().catch(() => {}),
         4000

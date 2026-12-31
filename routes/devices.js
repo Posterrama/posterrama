@@ -9,6 +9,7 @@ const profilesStore = require('../utils/profilesStore');
 const { filmNight } = require('../lib/film-night-runner');
 const ownLook = require('../lib/own-look');
 const { changeDevice } = require('../utils/changeDevice');
+const { createScreenPictures, LARGEST } = require('../lib/screen-pictures');
 
 const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -62,6 +63,7 @@ module.exports = function createDevicesRouter({
     config,
 }) {
     const router = express.Router();
+    const pictures = createScreenPictures(wsHub);
 
     function isEmptyOverride(value) {
         if (value == null) return true;
@@ -521,6 +523,103 @@ module.exports = function createDevicesRouter({
             }
         }
     );
+
+    /**
+     * @swagger
+     * /api/devices/picture:
+     *   post:
+     *     summary: Send what this screen shows
+     *     description: A screen answers with this when the admin asks what it shows. It is a copy of its page without scripts. Goes straight to who asked, and is not kept.
+     *     tags: ['Devices']
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required: [deviceId, deviceSecret, picture]
+     *             properties:
+     *               deviceId:
+     *                 type: string
+     *               deviceSecret:
+     *                 type: string
+     *               picture:
+     *                 $ref: '#/components/schemas/ScreenPicture'
+     *     responses:
+     *       204:
+     *         description: Passed on
+     *       400:
+     *         description: Not a picture
+     *       401:
+     *         description: Not a known screen
+     *       409:
+     *         description: Nobody asked for it
+     */
+    // @ts-ignore - Express router overload issue
+    router.post('/picture', ownLookLimiter, express.json({ limit: LARGEST }), async (req, res) => {
+        const { deviceId, deviceSecret, picture } = req.body || {};
+        const isKnown =
+            typeof deviceId === 'string' &&
+            typeof deviceSecret === 'string' &&
+            (await deviceStore.verifyDevice(deviceId, deviceSecret).catch(() => false));
+        if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
+        if (!pictures.isAsked(deviceId)) return res.status(409).json({ error: 'not_asked' });
+        if (!pictures.give(deviceId, picture)) return res.status(400).json({ error: 'no_picture' });
+        res.status(204).end();
+    });
+
+    /**
+     * @swagger
+     * components:
+     *   schemas:
+     *     ScreenPicture:
+     *       type: object
+     *       properties:
+     *         w:
+     *           type: integer
+     *           description: Width of the page on the screen
+     *         h:
+     *           type: integer
+     *         turn:
+     *           type: integer
+     *           description: Quarter turns of the page itself, for a screen that hangs upside down
+     *         html:
+     *           type: string
+     *         paint:
+     *           type: array
+     *           description: Pictures of what the page draws by itself, in the order of data-paint
+     *           items:
+     *             type: string
+     *
+     * /api/devices/{id}/picture:
+     *   get:
+     *     summary: See what a screen shows right now
+     *     description: Asks the screen itself, so this can take a few seconds.
+     *     tags: ['Devices']
+     *     security:
+     *       - bearerAuth: []
+     *     parameters:
+     *       - in: path
+     *         name: id
+     *         required: true
+     *         schema:
+     *           type: string
+     *     responses:
+     *       200:
+     *         description: The page as it is on the screen
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ScreenPicture'
+     *       504:
+     *         description: The screen does not answer
+     */
+    // @ts-ignore - Express router overload issue with adminAuth
+    router.get('/:id/picture', adminAuth, async (req, res) => {
+        const picture = await pictures.ask(req.params.id);
+        if (!picture) return res.status(504).json({ error: 'no_answer' });
+        res.set('Cache-Control', 'no-store').json(picture);
+    });
 
     /**
      * @swagger

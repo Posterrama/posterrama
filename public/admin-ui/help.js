@@ -38,7 +38,7 @@ export async function show(root, app, path) {
 
     function open([id = ''] = []) {
         const html = pages.topicPage(all, id, ways) || pages.startPage(all, ways);
-        const page = new DOMParser().parseFromString(html, 'text/html').body.firstChild;
+        const page = new window.DOMParser().parseFromString(html, 'text/html').body.firstChild;
         fill(box, document.importNode(page, true));
         pages.bringToLife(box, {
             topics: async () => all,

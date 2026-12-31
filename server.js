@@ -475,6 +475,8 @@ app.use(blockNextJs());
 // NOTE: cache-busted static assets are handled via express.static setHeaders above.
 app.use(express.urlencoded({ extended: true })); // For parsing form data
 // What a screen sends is small, and anybody at home can send it
+// The picture that a screen sends of itself; the rest of what screens send is small
+app.use('/api/devices/picture', express.json({ limit: '6mb' }));
 app.use('/api/devices', express.json({ limit: '200kb' }));
 app.use('/csp-report', express.json({ limit: '50kb' }));
 app.use(express.json({ limit: '10mb' })); // For parsing JSON payloads
