@@ -2325,6 +2325,50 @@
                     }
                 }
             },
+            "ScreenPicture": {
+                "type": "object",
+                "properties": {
+                    "w": {
+                        "type": "integer",
+                        "description": "Width of the page on the screen"
+                    },
+                    "h": {
+                        "type": "integer"
+                    },
+                    "turn": {
+                        "type": "integer",
+                        "description": "Quarter turns of the page itself, for a screen that hangs upside down"
+                    },
+                    "html": {
+                        "type": "string"
+                    },
+                    "paint": {
+                        "type": "array",
+                        "description": "Pictures of what the page draws by itself, in the order of data-paint",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "moves": {
+                        "type": "array",
+                        "description": "What moves by itself, and how far it is",
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "films": {
+                        "type": "array",
+                        "description": "Trailers that play, and how far they are",
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "worked": {
+                        "type": "integer",
+                        "description": "Milliseconds that the screen needed for it"
+                    }
+                }
+            },
             "FilmNightSettings": {
                 "type": "object",
                 "properties": {
@@ -10816,6 +10860,10 @@
                                             "items": {
                                                 "type": "string"
                                             }
+                                        },
+                                        "version": {
+                                            "type": "string",
+                                            "description": "Version of the server"
                                         }
                                     }
                                 },
@@ -10851,6 +10899,160 @@
                     }
                 },
                 "security": []
+            }
+        },
+        "/api/devices/picture": {
+            "post": {
+                "summary": "Send what this screen shows",
+                "description": "A screen answers with this when the admin asks what it shows. It is a copy of its page without scripts. Goes straight to who asked, and is not kept.",
+                "tags": ["Devices"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["deviceId", "deviceSecret", "picture"],
+                                "properties": {
+                                    "deviceId": {
+                                        "type": "string"
+                                    },
+                                    "deviceSecret": {
+                                        "type": "string"
+                                    },
+                                    "picture": {
+                                        "$ref": "#/components/schemas/ScreenPicture"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Passed on"
+                    },
+                    "400": {
+                        "description": "Not a picture"
+                    },
+                    "401": {
+                        "description": "Not a known screen"
+                    },
+                    "409": {
+                        "description": "Nobody asked for it"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/devices/{id}/picture": {
+            "get": {
+                "summary": "See what a screen shows right now",
+                "description": "Asks the screen itself, so this can take a few seconds.",
+                "tags": ["Devices"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page as it is on the screen, or null when the screen does not answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ScreenPicture"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Invalid request parameters",
+                                    "statusCode": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Unauthorized",
+                                    "message": "Authentication required to access this endpoint",
+                                    "statusCode": 401
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Not found",
+                                    "message": "The requested resource does not exist",
+                                    "statusCode": 404
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/devices/bypass-check": {

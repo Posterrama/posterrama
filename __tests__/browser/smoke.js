@@ -292,6 +292,51 @@ test('a screen goes through an evening of film night and back', { timeout: 15000
     await context.close();
 });
 
+test('the admin shows what is on a screen, and what moves there moves on', async () => {
+    const context = await browser.createBrowserContext();
+    const { page, problems } = await openPage(context);
+    await page.goto(`${server.url}/admin/login`);
+    const shown = await page.evaluate(async () => {
+        const { take } = await import('/screen-picture.js');
+        const { createMirror } = await import('/admin-ui/mirror.js');
+        document.body.innerHTML =
+            `<h1 onclick="alert(1)">On the wall</h1><p id="moves">Slow</p>
+            <canvas width="80" height="40" style="width:80px;height:40px"></canvas>
+            <script>window.tooFar = 1</` + `script>`;
+        const pen = document.querySelector('canvas').getContext('2d');
+        pen.fillStyle = 'red';
+        pen.fillRect(0, 0, 80, 40);
+        document.querySelector('#moves').animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 60000,
+            iterations: Infinity,
+        }).currentTime = 30000;
+        const picture = JSON.parse(JSON.stringify(await take()));
+        const mirror = createMirror();
+        mirror.node.style.cssText = 'position:fixed;inset:0';
+        document.body.append(mirror.node);
+        await mirror.show(picture);
+        const there = mirror.node.querySelector('iframe').contentDocument;
+        const opacity = () =>
+            Number(there.defaultView.getComputedStyle(there.querySelector('#moves')).opacity);
+        const first = opacity();
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return {
+            title: there.querySelector('h1').outerHTML,
+            scripts: there.querySelectorAll('script').length,
+            paint: there.querySelector('canvas').style.backgroundImage.slice(0, 16),
+            first,
+            goesOn: opacity() > first,
+        };
+    });
+    assert.strictEqual(shown.title, '<h1>On the wall</h1>');
+    assert.strictEqual(shown.scripts, 0);
+    assert.match(shown.paint, /^url\("data:image/);
+    assert.ok(Math.abs(shown.first - 0.5) < 0.05, `halfway: ${shown.first}`);
+    assert.ok(shown.goesOn);
+    assert.deepStrictEqual(problems, []);
+    await context.close();
+});
+
 test('the menu on a screen is there again after its picture is turned, and the TV app knows it', async () => {
     const config = path.join(dataDir, 'config.json');
     const before = {

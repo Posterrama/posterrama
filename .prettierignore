@@ -10,6 +10,7 @@ screenshots/
 temp/
 cache/
 website/demo/
+website/help/
 
 # Config files
 .env

@@ -142,3 +142,4 @@ performance-baseline.json
 
 # The online demo, made by scripts/build-demo.js
 /website/demo/
+/website/help/

@@ -9,6 +9,8 @@ on:
             # The online demo is built from these
             - 'public/**'
             - 'scripts/build-demo.js'
+            - 'scripts/build-help.js'
+            - 'scripts/help/**'
             - 'scripts/demo/**'
             - 'scripts/lib/frontRowForSale.js'
             - 'config.example.json'
@@ -49,6 +51,8 @@ jobs:
                   node-version: 24
             # The real admin with made-up data, at posterrama.app/demo/. Needs no packages.
             - run: node scripts/build-demo.js website/demo
+            # The help of Posterrama itself, at posterrama.app/help/
+            - run: node scripts/build-help.js website/help
             - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
             - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
               with:
