@@ -23,6 +23,7 @@
 }
 .change .change-poster {
     position: absolute;
+    z-index: auto;
     left: 0;
     top: 0;
     width: 100%;

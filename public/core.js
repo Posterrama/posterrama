@@ -329,15 +329,19 @@
      * @param {number} [height] - Height it has to cover, for anything else than a 2:3 poster
      */
     Core.sizedImage = function sizedImage(url, width, height) {
-        if (!/^\/image\?/.test(url || '') || !/[?&]server=/.test(url)) return url;
+        const isSized =
+            /^\/image\?(.*&)?server=/.test(url || '') ||
+            /^\/(local-posterpack\?|local-media\/)/.test(url || '');
+        if (!isSized) return url;
         if (/[?&]width=/.test(url) || !(width > 0)) return url;
         const step = IMAGE_WIDTHS.find(
             w => w >= Math.floor(width * (window.devicePixelRatio || 1))
         );
         if (!step) return url;
-        if (!height) return `${url}&width=${step}`;
+        const asked = `${url}${url.includes('?') ? '&' : '?'}width=${step}`;
+        if (!height) return asked;
         const high = Math.ceil((step * height) / width);
-        return high > 4000 ? url : `${url}&width=${step}&height=${high}`;
+        return high > 4000 ? url : `${asked}&height=${high}`;
     };
 
     /**

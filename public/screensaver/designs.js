@@ -10,32 +10,14 @@
 (function () {
     'use strict';
 
-    const { isTall, sized, load, el, paint, coloursOf, logoOf } = window.PosterramaPictures;
+    const { isTall, sized, load, el, paint, coloursOf, logoOf, factsOf } =
+        window.PosterramaPictures;
     const NAMES = ['title', 'wide', 'time'];
     const FADES = 1400;
 
     const keyOf = item => String(item.key || item.id || item.title || item.posterUrl);
-    const inLine = parts => parts.filter(Boolean).join('  ·  ');
-    const lengthOf = item => {
-        const all = Math.round((Number(item.runtimeMs) || 0) / 60000);
-        if (!all) return '';
-        return all < 60
-            ? `${all} min`
-            : `${Math.floor(all / 60)}h ${String(all % 60).padStart(2, '0')}`;
-    };
-    const starsOf = item => {
-        const rating = Number(item.rating);
-        return rating > 0 && rating <= 10 ? `★ ${rating.toFixed(1)}` : '';
-    };
     const pictureOf = item =>
         [item.backgroundUrl, item.posterUrl].find(url => url && url !== 'null') || '';
-    const factsOf = item =>
-        inLine([
-            item.year,
-            ...(item.genres || []).slice(0, 2).map(one => one?.name || one),
-            lengthOf(item),
-            starsOf(item),
-        ]);
 
     let stage = null;
     let turn = 0;

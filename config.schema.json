@@ -191,10 +191,15 @@
                         "parallaxDepth",
                         "neonPulse",
                         "chromaticShift",
-                        "mosaicShatter"
+                        "mosaicShatter",
+                        "lamp",
+                        "sweep",
+                        "slats",
+                        "flap",
+                        "depth"
                     ],
                     "default": "flip",
-                    "description": "Animation style used for grid updates"
+                    "description": "How a poster changes into another one. zoom, parallax, neonPulse, chromaticShift and mosaicShatter still work, and show the closest of the others."
                 },
                 "show": {
                     "type": "string",
@@ -219,9 +224,9 @@
                 },
                 "layoutVariant": {
                     "type": "string",
-                    "enum": ["classic", "heroGrid", "filmCards"],
+                    "enum": ["classic", "heroGrid", "filmCards", "reveal", "rainbow", "round"],
                     "default": "heroGrid",
-                    "description": "Wallart layout variant - heroGrid recommended for modern look, filmCards for elegant card-based display"
+                    "description": "How the wall is arranged: classic (all equal), heroGrid (one large poster), filmCards (a card for every maker or genre), family (a film with the covers that belong to it), reveal (the whole wall turns into one picture), rainbow (by colour) or round (inside a round wall that turns)"
                 },
                 "classicSoftTiles": {
                     "type": "boolean",

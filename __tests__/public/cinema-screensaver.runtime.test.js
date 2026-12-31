@@ -1434,7 +1434,12 @@ describe('screensaver', () => {
         expect(sizedImage(url, 3000)).toBe(url);
         expect(sizedImage(url, 0)).toBe(url);
         expect(sizedImage('/image?url=https://a.test/x.jpg', 194)).not.toContain('width');
-        expect(sizedImage('/local-posterpack?entry=1', 194)).toBe('/local-posterpack?entry=1');
+        // Those of the user's own folders too
+        const own = '/local-posterpack?entry=1&entryKey=poster';
+        expect(sizedImage(own, 194)).toBe(`${own}&width=480`);
+        expect(sizedImage('/local-media/posters/A.jpg', 194)).toBe(
+            '/local-media/posters/A.jpg?width=480'
+        );
     });
 
     test('the page is only marked as in use after mouse movement or touch', () => {

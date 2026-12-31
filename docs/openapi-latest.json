@@ -3152,6 +3152,28 @@
                         },
                         "description": "Type of asset to extract from ZIP",
                         "example": "poster"
+                    },
+                    {
+                        "name": "width",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "Send a smaller copy of a picture, at least this wide"
+                    },
+                    {
+                        "name": "height",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "The height that the smaller copy has to cover as well, together with `width`"
                     }
                 ],
                 "responses": {
@@ -14502,7 +14524,7 @@
         "/local-media/{path}": {
             "get": {
                 "summary": "Serve local media files",
-                "description": "Serves the images and videos in the posters, backgrounds and motion folders of the\nconfigured local directories. Other folders, other file types (including SVG) and hidden\nfiles are never served. Video supports range requests. Query parameters such as width\nand quality are accepted but ignored: the original file is returned.\nFiles inside posterpack ZIPs are available through /local-posterpack.\n",
+                "description": "Serves the images and videos in the posters, backgrounds and motion folders of the\nconfigured local directories. Other folders, other file types (including SVG) and hidden\nfiles are never served. Video supports range requests. With `width` a picture\ncomes as a smaller copy; without it, the original file is returned.\nFiles inside posterpack ZIPs are available through /local-posterpack.\n",
                 "tags": ["Local Media"],
                 "parameters": [
                     {
@@ -14513,6 +14535,28 @@
                             "type": "string"
                         },
                         "description": "Relative path to media file (e.g., posters/Movie.jpg)"
+                    },
+                    {
+                        "name": "width",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "Send a smaller copy of a picture, at least this wide"
+                    },
+                    {
+                        "name": "height",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4000
+                        },
+                        "description": "The height that the smaller copy has to cover as well, together with `width`"
                     }
                 ],
                 "responses": {

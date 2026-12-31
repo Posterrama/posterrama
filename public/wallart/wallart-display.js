@@ -159,12 +159,12 @@
             'fade',
             'slideleft',
             'slideup',
-            'zoom',
             'flip',
-            'parallax',
-            'neonpulse',
-            'chromaticshift',
-            'mosaicshatter',
+            'lamp',
+            'sweep',
+            'slats',
+            'flap',
+            'depth',
             'staggered',
             'ripple',
             'scanline',
@@ -655,8 +655,11 @@
                     document.getElementById('parallax-perspective-container');
                 const pictures = wall ? [...wall.querySelectorAll('img')] : [];
                 const there = pictures.filter(one => one.complete && one.naturalWidth).length;
-                const isReady = wall?.children.length && there >= pictures.length * 0.8;
-                if (isReady || Date.now() - since > 8000) dropOldWall(500);
+                const room = wall?.querySelector('.wall-design');
+                const isReady = room
+                    ? room.classList.contains('is-in')
+                    : wall?.children.length && there >= pictures.length * 0.8;
+                if (isReady || Date.now() - since > 14000) dropOldWall(700);
             }, 100);
             oldWall = { node: grid, timer };
         };
@@ -683,6 +686,11 @@
                 });
             _state.mediaFetchPromise = promise;
         };
+
+        /** Whether this arrangement is one of the designs (designs.js) */
+        const isDesign = variant => !!window.WallDesigns?.NAMES.includes(variant);
+        // Those get a short list, and the one that brings films together a long one of that
+        const designList = variant => (isDesign(variant) ? 'design' : '');
 
         // Which films the server selects for the cards: only what those show
         const cardSelection = mode => {
@@ -934,6 +942,7 @@
                             'parallaxdepth' &&
                         appConfig.wallartMode?.musicMode?.enabled !== true &&
                         wallartConfig.layoutVariant !== 'filmCards' &&
+                        !isDesign(wallartConfig.layoutVariant) &&
                         !prefersReducedMotion();
                     if (isParallax && window.ParallaxScrolling) {
                         _state.running = true;
@@ -1012,7 +1021,7 @@
 
                     // Preload first visible posters for better LCP (Largest Contentful Paint)
                     try {
-                        if (currentPosters && currentPosters.length > 0) {
+                        if (currentPosters && currentPosters.length > 0 && !_state.cards) {
                             const preloadCount = Math.min(6, currentPosters.length);
                             for (let i = 0; i < preloadCount; i++) {
                                 const poster = currentPosters[i];
@@ -1558,6 +1567,7 @@
                     _state.cards = null;
                     if (window.ArtistCards) window.ArtistCards.stop();
                     if (window.FilmCards) window.FilmCards.stop();
+                    if (window.WallDesigns) window.WallDesigns.stop();
 
                     // Stop normal wallart grid
                     if (_state.refreshTimeout) {
@@ -1715,7 +1725,7 @@
                         // If Music Mode is enabled and layout is filmCards, override to classic unless artist-cards is the display style
                         if (
                             isMusicModeEnabled &&
-                            layoutVariant === 'filmCards' &&
+                            (layoutVariant === 'filmCards' || isDesign(layoutVariant)) &&
                             musicDisplayStyle !== 'artist-cards'
                         ) {
                             console.log(
@@ -2150,6 +2160,32 @@
                                 );
                                 effectiveLayoutVariant = 'classic';
                             }
+                        }
+
+                        if (isDesign(effectiveLayoutVariant)) {
+                            const isHung = window.WallDesigns.initialize({
+                                container: wallartGrid,
+                                name: effectiveLayoutVariant,
+                                mediaQueue,
+                                rate: () => _state.wallartConfig?.refreshRate,
+                                onReady: () => {
+                                    if (_state.__contentReadySignaled) return;
+                                    _state.__contentReadySignaled = true;
+                                    window.dispatchEvent(new Event('posterrama:content-ready'));
+                                },
+                                // What the dashboard and Home Assistant say is on this screen
+                                onFilm: film => {
+                                    window.__posterramaCurrentMedia = film;
+                                    window.__posterramaCurrentMediaId =
+                                        film.key || film.id || film.title || film.posterUrl;
+                                    triggerLiveBeat();
+                                },
+                            });
+                            if (isHung) {
+                                cards = window.WallDesigns;
+                                currentPosters.push(...mediaQueue.slice(0, 60));
+                                currentPosters.forEach(film => usedPosters.add(posterId(film)));
+                            } else effectiveLayoutVariant = 'classic';
                         }
 
                         if (effectiveLayoutVariant === 'classic') {
@@ -2616,6 +2652,7 @@
                                 (newLayoutVariant === 'filmCards') ||
                             (newLayoutVariant === 'filmCards' &&
                                 cardSelection(oldConfig) !== cardSelection(mergedWallartConfig)) ||
+                            designList(oldLayoutVariant) !== designList(newLayoutVariant) ||
                             // artist-cards uses a different endpoint
                             (oldMusicStyle === 'artist-cards') !==
                                 (newMusicStyle === 'artist-cards') ||

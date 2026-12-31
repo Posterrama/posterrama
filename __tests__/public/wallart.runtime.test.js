@@ -49,6 +49,7 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
     win.appConfig = { wallartMode: { enabled: true, ...wallartMode } };
     win.mediaQueue = media;
     win.eval(read('pictures.js'));
+    win.eval(read('changes.js'));
     [
         'parallax-scrolling',
         'wall-shows',
@@ -600,11 +601,16 @@ describe('poster replacement', () => {
         'staggered',
         'ripple',
         'scanline',
+        'lamp',
+        'sweep',
+        'slats',
+        'flap',
+        'depth',
         'vinyl-spin',
         'something unknown',
     ];
 
-    test.each(effects)('%s: old and new are both there, and nothing stays behind', async effect => {
+    test.each(effects)('%s: never empty, and nothing stays behind', async effect => {
         createPage();
         const el = tile();
         const img = el.querySelector('img');
@@ -613,7 +619,9 @@ describe('poster replacement', () => {
         images[0].onload();
         await jest.advanceTimersByTimeAsync(10);
         const layer = el.querySelector('.poster-change');
-        expect(layer.innerHTML).toContain(film(5).posterUrl.replace(/&/g, '&amp;'));
+        // The lamp only hangs the new one when it is dark
+        const one = /neon|mosaic|lamp|slats/.test(effect) ? /\/old/ : /path=\/p5/;
+        expect(layer.innerHTML).toMatch(one);
         expect(img.getAttribute('src')).toBe('/old');
 
         await jest.advanceTimersByTimeAsync(5000);

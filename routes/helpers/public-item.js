@@ -220,6 +220,24 @@ function cardItems(items, by, { alone = false } = {}) {
     });
 }
 
+// For walls that show something of each title, or bring films together by the people in them
+const ON_WALLS = [...ON_CARDS, 'runtimeMs', 'tagline'];
+const PEOPLE_ON_WALLS = { directors: 2, cast: 6 };
+
+/** @param {any[]} items @returns {any[]} */
+function wallItems(items) {
+    return items.map(item => {
+        if (!item || typeof item !== 'object') return item;
+        const result = {};
+        for (const field of ON_WALLS)
+            if (item[field] !== null && item[field] !== undefined) result[field] = item[field];
+        for (const [field, most] of Object.entries(PEOPLE_ON_WALLS))
+            if (Array.isArray(item[field]))
+                result[field] = item[field].map(nameOf).filter(Boolean).slice(0, most);
+        return result;
+    });
+}
+
 /**
  * A number of titles, each with the same chance
  * @template T
@@ -238,4 +256,4 @@ function pickSome(items, count, random = Math.random, always = () => false) {
     return all.slice(0, count);
 }
 
-module.exports = { publicItems, screenItems, cardItems, pickSome };
+module.exports = { publicItems, screenItems, cardItems, wallItems, pickSome };

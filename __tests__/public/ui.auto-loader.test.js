@@ -228,6 +228,26 @@ describe('public/ui/auto-loader.js', () => {
         expect(window.document.getElementById('posterrama-loader')).toBeNull();
     });
 
+    test('wallart mode: a design says itself when there is something to see', async () => {
+        jest.useFakeTimers();
+        const { window } = new JSDOM(
+            '<!doctype html><body data-mode="wallart"><div id="wallart-grid"><div class="wall-design"><canvas></canvas></div></div></body>',
+            { url: 'https://example.test/wallart', pretendToBeVisual: true }
+        );
+        const { initAutoLoader } = await loadModuleIntoContext({
+            window,
+            document: window.document,
+        });
+        initAutoLoader({ enableBusyDetector: false });
+        const loader = () => window.document.getElementById('posterrama-loader');
+        // A drawn wall has no pictures. Never black: the sign stays, however long it takes.
+        jest.advanceTimersByTime(60000);
+        expect(loader()).not.toBeNull();
+        window.document.querySelector('.wall-design').classList.add('is-in');
+        jest.advanceTimersByTime(1000);
+        expect(loader()).toBeNull();
+    });
+
     test('wallart mode: hides loader when the preview says that nothing fits', async () => {
         jest.useFakeTimers();
         const { window } = new JSDOM(

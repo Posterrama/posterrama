@@ -22,7 +22,7 @@ describe('what can be chosen on a screen', () => {
         ['displaySchedule.on', '07:45'],
         ['displaySchedule.days', {}],
         ['cinema.header.contextHeaders.default', 'Home Cinema'],
-        ['cinema.poster.cinematicTransitions.enabledTransitions', ['fade', 'lamp']],
+        ['cinema.poster.cinematicTransitions.enabledTransitions', ['dissolve', 'lamp']],
         ['cinema.nowPlaying.enabled', false],
         ['cinema.nowPlaying.takeTurns', false],
     ])('%s: %s', (key, value) => {

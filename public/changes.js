@@ -1,6 +1,6 @@
 /**
  * How one poster makes way for the next, as in a real cinema: the lamp behind it goes out, a long
- * roll moves on, slats turn. Used by the poster of cinema and by its designs.
+ * roll moves on, slats turn. Used by the poster of cinema, by its designs and on the wall.
  *
  * A change is played on copies, in a layer that lies over the place of the poster. The next poster
  * is under it from the start, so whatever happens to a change, the right poster is left. Only
@@ -46,12 +46,10 @@
     /** A copy of a poster in a piece of the layer, at the place where the poster itself is */
     const part = (piece, poster, x, y, width, height) => {
         const copy = poster.cloneNode();
-        Object.assign(copy.style, {
-            left: `${-x}px`,
-            top: `${-y}px`,
-            width: `${width}px`,
-            height: `${height}px`,
-        });
+        // The sizes of the posters on the wall would win from these otherwise
+        const place = { left: -x, top: -y, width, height };
+        for (const [side, size] of Object.entries(place))
+            copy.style.setProperty(side, `${size}px`, 'important');
         piece.append(copy);
     };
 
@@ -255,5 +253,8 @@
         }
     }
 
-    window.PosterramaChanges = { NAMES, BEFORE, nameOf, play, stop };
+    /** Draws a change in a layer that is there already: a tile of the wall */
+    const draw = (name, parts) => CHANGES[name](parts);
+
+    window.PosterramaChanges = { NAMES, BEFORE, nameOf, play, stop, draw };
 })();

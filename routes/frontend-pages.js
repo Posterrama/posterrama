@@ -624,6 +624,18 @@ module.exports = function createFrontendPagesRouter({
                     `/wallart/film-cards.js?v=${versions['wallart/film-cards.js'] || ASSET_VERSION}`
                 )
                 .replace(
+                    /\/wallart\/surface\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/surface.js?v=${versions['wallart/surface.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/designs\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/designs.js?v=${versions['wallart/designs.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/designs\.css(\?v=[^"'\s>]+)?/g,
+                    `/wallart/designs.css?v=${versions['wallart/designs.css'] || ASSET_VERSION}`
+                )
+                .replace(
                     /\/wallart\/parallax-scrolling\.js(\?v=[^"'\s>]+)?/g,
                     `/wallart/parallax-scrolling.js?v=${versions['wallart/parallax-scrolling.js'] || ASSET_VERSION}`
                 )

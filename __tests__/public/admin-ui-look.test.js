@@ -447,14 +447,11 @@ describe('a wall only offers what does something there', () => {
 
     test('album covers know no film cards, and leave that choice for the films', async () => {
         await open(wall({ ...music, layoutVariant: 'filmCards' }), ['layout']);
-        const buttons = [...line('wallartMode.layoutVariant').querySelectorAll('.seg button')];
-        expect(buttons.filter(one => !one.hidden).map(one => one.textContent)).toEqual([
-            'One large',
-            'All equal',
-        ]);
-        expect(buttons.find(one => one.getAttribute('aria-pressed') === 'true').textContent).toBe(
-            'All equal'
-        );
+        const list = line('wallartMode.layoutVariant').querySelector('.select');
+        expect(list.textContent).toBe('All equal');
+        list.click();
+        const choices = [...document.querySelectorAll('.menu.list [role=option]')];
+        expect(choices.map(one => one.textContent)).toEqual(['One large poster', 'All equal']);
         expect(status()).toBe('Everything is saved');
     });
 

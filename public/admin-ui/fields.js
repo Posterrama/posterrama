@@ -389,8 +389,9 @@ export function fields(list, outer) {
             input.set?.(value);
             if (output) output.textContent = amount(field, value);
             if ('disabled' in input && field.off) input.disabled = !!field.off(ctx.value);
-            if (field.offers)
-                for (const one of input.children) one.hidden = !field.offers(one.value, ctx.value);
+            if (!field.offers) continue;
+            if (input.limit) input.limit(id => field.offers(id, ctx.value));
+            else for (const one of input.children) one.hidden = !field.offers(one.value, ctx.value);
         }
         // The first visible line has no rule above it
         const shown = parts.filter(part => !part.line.hidden);

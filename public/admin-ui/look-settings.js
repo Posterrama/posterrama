@@ -123,6 +123,13 @@ const CHANGES_BEFORE = {
     dollyIn: 'depth',
 };
 const change = stored => CHANGES_BEFORE[stored] || stored;
+const WALL_CHANGES_BEFORE = {
+    zoom: 'depth',
+    parallax: 'fade',
+    neonPulse: 'lamp',
+    chromaticShift: 'sweep',
+    mosaicShatter: 'slats',
+};
 
 /** Texts that always can be chosen above and below the poster */
 export const TEXTS = [
@@ -225,7 +232,10 @@ const isCards = v => v('wallartMode.musicMode.displayStyle') === 'artist-cards';
 // Film cards and artist cards bring an arrangement and a pace of their own
 /** The two looks of the cards until 5.2 go on as the ones they come closest to */
 const cardLook = stored => ({ classic: 'portrait', cinema: 'showcase' })[stored] || stored;
-const isGrid = v => (isMusic(v) ? !isCards(v) : !layout('filmCards')(v));
+const isGrid = v => (isMusic(v) ? !isCards(v) : !layout('filmCards')(v) && !isDesigned(v));
+/** The arrangements that move as one whole, which have a speed and nothing else to choose */
+const DESIGNS = ['reveal', 'rainbow', 'round'];
+const isDesigned = v => !isMusic(v) && DESIGNS.includes(v('wallartMode.layoutVariant'));
 // Scrolling with depth does too, but only on a wall of posters
 const isDepth = v => isWall(v) && v('wallartMode.animationType') === 'parallaxDepth';
 const isTiled = v => isGrid(v) && !isDepth(v);
@@ -535,19 +545,25 @@ export const TOPICS = {
                 {
                     key: 'wallartMode.layoutVariant',
                     label: 'Arrangement',
-                    type: 'choice',
+                    type: 'select',
+                    tall: true,
                     options: [
-                        ['heroGrid', 'One large'],
+                        ['reveal', 'The wall becomes one picture'],
+                        ['rainbow', 'Films by colour'],
+                        ['round', 'The round room'],
+                        ['heroGrid', 'One large poster'],
                         ['classic', 'All equal'],
                         ['filmCards', 'Film cards'],
                     ],
                     def: 'heroGrid',
                     help: 'Film cards show a maker or genre with the films that belong to it.',
-                    helpWhen: isWall,
-                    // Music has cards of its own, and is a wall of equal covers with this stored
-                    offers: (id, v) => id !== 'filmCards' || isWall(v),
+                    helpWhen: v => isWall(v) && layout('filmCards')(v),
+                    // Music has cards of its own, and is a wall of equal covers with these stored
+                    offers: (id, v) => ['heroGrid', 'classic'].includes(id) || isWall(v),
                     read: (stored, v) =>
-                        stored === 'filmCards' && v && isMusic(v) ? 'classic' : stored,
+                        ['filmCards', ...DESIGNS].includes(stored) && v && isMusic(v)
+                            ? 'classic'
+                            : stored,
                 },
                 {
                     key: 'wallartMode.density',
@@ -657,7 +673,7 @@ export const TOPICS = {
         {
             id: 'movement',
             title: 'Movement',
-            when: isGrid,
+            when: v => isGrid(v) || isDesigned(v),
             help: 'How often the pictures change, and how',
             fields: [
                 {
@@ -669,20 +685,21 @@ export const TOPICS = {
                         ['fade', 'Fade'],
                         ['slideLeft', 'Slide left'],
                         ['slideUp', 'Slide up'],
-                        ['zoom', 'Zoom'],
-                        ['flip', 'Flip'],
+                        ['flip', 'Turning over'],
+                        ['lamp', 'The lamp goes out'],
+                        ['sweep', 'Band of light'],
+                        ['slats', 'Turning slats'],
+                        ['flap', 'Departure board'],
+                        ['depth', 'Out of the depth'],
                         ['staggered', 'One after another'],
-                        ['ripple', 'Ripple'],
-                        ['scanline', 'Scan line'],
-                        ['parallax', 'Drift'],
+                        ['ripple', 'In rings'],
+                        ['scanline', 'Along a row'],
                         ['parallaxDepth', 'Scrolling with depth'],
-                        ['neonPulse', 'Neon pulse'],
-                        ['chromaticShift', 'Colour shift'],
-                        ['mosaicShatter', 'Mosaic'],
                     ],
                     def: 'flip',
+                    read: stored => WALL_CHANGES_BEFORE[stored] || stored,
                     help: 'Scrolling with depth arranges the posters in its own way.',
-                    when: isWall, // Music has effects of its own
+                    when: v => isWall(v) && !isDesigned(v), // Music has effects of its own
                 },
                 {
                     key: 'wallartMode.refreshRate',
@@ -693,7 +710,7 @@ export const TOPICS = {
                     max: 10,
                     def: 4,
                     show: v => `${v} of 10`,
-                    when: isTiled,
+                    when: v => isTiled(v) || isDesigned(v),
                 },
                 {
                     key: 'wallartMode.randomness',
@@ -2053,6 +2070,13 @@ const cinema = (poster, background, light, letters) => {
     return set;
 };
 
+/** A wall that moves as one whole */
+const hall = name => ({
+    'wallartMode.layoutVariant': name,
+    'wallartMode.musicMode.enabled': false,
+    'wallartMode.refreshRate': 4,
+});
+
 /** A complete design, in its own colours */
 const design = name => ({
     'cinema.design': name,
@@ -2073,6 +2097,9 @@ export const LOOKS = {
         { label: 'Original', set: saver(12, 'kenburns') },
     ],
     wallart: [
+        { label: 'One big picture', set: hall('reveal') },
+        { label: 'Rainbow', set: hall('rainbow') },
+        { label: 'The round room', set: hall('round') },
         {
             label: 'Original',
             set: wall(['medium', 'heroGrid', 'fade', 5, 3, false, true, 'left', 10]),
@@ -2081,7 +2108,7 @@ export const LOOKS = {
         { label: 'Gallery', set: wall(['high', 'classic', 'staggered', 4, 2, false, false]) },
         { label: 'Museum', set: wall(['low', 'classic', 'fade', 1, 1, true, false]) },
         { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 3, 4, true, false]) },
-        { label: 'Neon', set: wall(['low', 'classic', 'neonPulse', 8, 5, true, false]) },
+        { label: 'Lamplight', set: wall(['low', 'classic', 'lamp', 8, 5, true, false]) },
         { label: 'Busy', set: wall(['ludicrous', 'classic', 'staggered', 9, 8, false, false]) },
         {
             label: 'Focus',
@@ -2089,7 +2116,7 @@ export const LOOKS = {
         },
         {
             label: 'Showcase',
-            set: wall(['medium', 'heroGrid', 'neonPulse', 5, 6, true, true, 'left', 5]),
+            set: wall(['medium', 'heroGrid', 'lamp', 5, 6, true, true, 'left', 5]),
         },
     ],
     music: [

@@ -160,14 +160,64 @@
         const img = await load(url);
         return { img, palette: paletteOf(hueOf(pixels(img, 32))) };
     };
+    /**
+     * A logo without the clear border that many of them have, so that it stands exactly in line with
+     * the text below it. Gives its address.
+     */
+    const withoutBorder = img => {
+        const FINE = 128;
+        const data = pixels(img, FINE);
+        const [wide, high] = [img.naturalWidth, img.naturalHeight];
+        if (!data || !wide || !high) return img.src;
+        let [left, top, right, bottom] = [FINE, FINE, -1, -1];
+        for (let i = 3; i < data.length; i += 4) {
+            if (data[i] < 20) continue;
+            const x = ((i - 3) / 4) % FINE;
+            const y = Math.floor((i - 3) / 4 / FINE);
+            [left, right] = [Math.min(left, x), Math.max(right, x)];
+            [top, bottom] = [Math.min(top, y), Math.max(bottom, y)];
+        }
+        const isTight = left + top + (FINE - 1 - right) + (FINE - 1 - bottom) < 4;
+        if (right < left || isTight) return img.src;
+        const [x, y] = [(left * wide) / FINE, (top * high) / FINE];
+        const [w, h] = [((right - left + 1) * wide) / FINE, ((bottom - top + 1) * high) / FINE];
+        const cut = canvas(w, h);
+        const pen = penOf(cut);
+        if (!pen) return img.src;
+        pen.drawImage(img, x, y, w, h, 0, 0, cut.width, cut.height);
+        return cut.toDataURL('image/png');
+    };
     /** The logo of a film, in white when its own letters are too dark. Null without one. */
     const logoOf = async (url, title, units) => {
         const img = await load(url && sized(url, units));
         if (!img) return null;
-        const logo = picture(img.src, title);
+        const logo = picture(withoutBorder(img), title);
+        await logo.decode?.().catch(() => {});
         logo.className = isDarkLogo(img) ? 'logo is-white' : 'logo';
         return logo;
     };
+
+    const lengthOf = item => {
+        const all = Math.round((Number(item.runtimeMs) || 0) / 60000);
+        if (!all) return '';
+        return all < 60
+            ? `${all} min`
+            : `${Math.floor(all / 60)}h ${String(all % 60).padStart(2, '0')}`;
+    };
+    const starsOf = item => {
+        const rating = Number(item.rating);
+        return rating > 0 && rating <= 10 ? `★ ${rating.toFixed(1)}` : '';
+    };
+    /** The line below a title: year, genres, length and rating, as far as they are known */
+    const factsOf = item =>
+        [
+            item.year,
+            ...(item.genres || []).slice(0, 2).map(one => one?.name || one),
+            lengthOf(item),
+            starsOf(item),
+        ]
+            .filter(Boolean)
+            .join('  ·  ');
 
     window.PosterramaPictures = {
         isTall,
@@ -186,5 +236,6 @@
         isDarkLogo,
         coloursOf,
         logoOf,
+        factsOf,
     };
 })();

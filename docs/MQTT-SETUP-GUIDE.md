@@ -92,19 +92,19 @@ Add the code of your screen to each name.
 
 ### Wallart
 
-| Entity                                        | Values                                                                                                                                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `select.settings_wallartmode_density`         | `low`, `medium`, `high`, `ludicrous`                                                                                                                                     |
-| `select.settings_wallartmode_layout`          | `classic`, `hero-grid`, `film-cards`                                                                                                                                     |
-| `select.settings_wallartmode_animationtype`   | `random`, `fade`, `slideLeft`, `slideUp`, `zoom`, `flip`, `staggered`, `ripple`, `scanline`, `parallax`, `parallaxDepth`, `neonPulse`, `chromaticShift`, `mosaicShatter` |
-| `number.settings_wallartmode_refreshrate`     | 1 to 10; a higher number changes posters more often                                                                                                                      |
-| `number.settings_wallartmode_randomness`      | 0 to 10                                                                                                                                                                  |
-| `switch.settings_wallartmode_ambientgradient` | Colour over the posters                                                                                                                                                  |
-| `switch.settings_wallartmode_gamesonly`       | Only games                                                                                                                                                               |
-| `select.settings_wallartmode_heroside`        | `left`, `right`; with `hero-grid`                                                                                                                                        |
-| `number.settings_wallartmode_herorotation`    | 1 to 60 minutes; with `hero-grid`                                                                                                                                        |
-| `number.settings_wallartmode_biastoambiance`  | 0 is off, 100 is on; with `hero-grid`                                                                                                                                    |
-| `select.settings_wallartmode_orientation`     | `auto`, `portrait`, `landscape`, `portrait-flipped`, `landscape-flipped`                                                                                                 |
+| Entity                                        | Values                                                                                                                                          |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `select.settings_wallartmode_density`         | `low`, `medium`, `high`, `ludicrous`                                                                                                            |
+| `select.settings_wallartmode_layout`          | `classic`, `hero-grid`, `film-cards`, `reveal`, `rainbow`, `round`                                                                              |
+| `select.settings_wallartmode_animationtype`   | `random`, `fade`, `slideLeft`, `slideUp`, `flip`, `lamp`, `sweep`, `slats`, `flap`, `depth`, `staggered`, `ripple`, `scanline`, `parallaxDepth` |
+| `number.settings_wallartmode_refreshrate`     | 1 to 10; a higher number changes posters more often                                                                                             |
+| `number.settings_wallartmode_randomness`      | 0 to 10                                                                                                                                         |
+| `switch.settings_wallartmode_ambientgradient` | Colour over the posters                                                                                                                         |
+| `switch.settings_wallartmode_gamesonly`       | Only games                                                                                                                                      |
+| `select.settings_wallartmode_heroside`        | `left`, `right`; with `hero-grid`                                                                                                               |
+| `number.settings_wallartmode_herorotation`    | 1 to 60 minutes; with `hero-grid`                                                                                                               |
+| `number.settings_wallartmode_biastoambiance`  | 0 is off, 100 is on; with `hero-grid`                                                                                                           |
+| `select.settings_wallartmode_orientation`     | `auto`, `portrait`, `landscape`, `portrait-flipped`, `landscape-flipped`                                                                        |
 
 ### Cinema
 

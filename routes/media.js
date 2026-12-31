@@ -27,7 +27,13 @@ const {
     fetchImage,
 } = require('./helpers/image-origin');
 
-const { publicItems, screenItems, cardItems, pickSome } = require('./helpers/public-item');
+const {
+    publicItems,
+    screenItems,
+    cardItems,
+    wallItems,
+    pickSome,
+} = require('./helpers/public-item');
 const { createSharedAnswers } = require('../utils/shared-answer');
 const { mapLimit } = require('../utils/map-limit');
 const { isAdminRequest } = require('../lib/auth-helpers');
@@ -233,6 +239,7 @@ module.exports = function createMediaRouter({
                             alone: isYes(req.query.alone),
                         })
                     );
+                if (isYes(req.query.wall)) return json(wallItems(items));
                 return json(
                     req.query.sample
                         ? screenItems(items, { faces: !!req.query.faces })
@@ -1410,6 +1417,14 @@ module.exports = function createMediaRouter({
      *         description: >
      *           For a screen: at most this many titles, chosen at random, each with only what a
      *           screen shows. Without it the whole playlist comes.
+     *       - in: query
+     *         name: wall
+     *         schema:
+     *           type: string
+     *           enum: ['1']
+     *         description: >
+     *           For a wall of many films: each title with only its pictures, year, genres, length,
+     *           rating, tagline, two directors and six actors, as names.
      *       - in: query
      *         name: faces
      *         schema:

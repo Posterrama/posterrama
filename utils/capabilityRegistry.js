@@ -18,6 +18,17 @@ const { createMutex } = require('./asyncMutex');
 const { changeDevice } = require('./changeDevice');
 const { TRANSITIONS, LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
 
+// What became of the changes of the wall of before 5.3: Home Assistant refuses a value that is not
+// in the list
+const WALL_CHANGES_BEFORE = {
+    zoom: 'depth',
+    parallax: 'fade',
+    neonPulse: 'lamp',
+    chromaticShift: 'sweep',
+    mosaicShatter: 'slats',
+};
+const wallChange = value => WALL_CHANGES_BEFORE[value] || value;
+
 const evenings = createMutex();
 
 let _cachedCinemaCinematicSelectionModeOptions = null;
@@ -1019,16 +1030,16 @@ class CapabilityRegistry {
                 'fade',
                 'slideLeft',
                 'slideUp',
-                'zoom',
                 'flip',
+                'lamp',
+                'sweep',
+                'slats',
+                'flap',
+                'depth',
                 'staggered',
                 'ripple',
                 'scanline',
-                'parallax',
                 'parallaxDepth',
-                'neonPulse',
-                'chromaticShift',
-                'mosaicShatter',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'wallart',
             commandHandler: (deviceId, value) => {
@@ -1038,12 +1049,12 @@ class CapabilityRegistry {
             },
             stateGetter: device => {
                 if (device.settingsOverride?.wallartMode?.animationType !== undefined) {
-                    return device.settingsOverride.wallartMode.animationType;
+                    return wallChange(device.settingsOverride.wallartMode.animationType);
                 }
                 try {
                     const config = require(CONFIG_FILE);
                     if (config.wallartMode?.animationType !== undefined) {
-                        return config.wallartMode.animationType;
+                        return wallChange(config.wallartMode.animationType);
                     }
                 } catch (_) {
                     // Config not available
@@ -1184,7 +1195,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:view-dashboard',
-            options: ['classic', 'hero-grid', 'film-cards'],
+            options: ['classic', 'hero-grid', 'film-cards', 'reveal', 'rainbow', 'round'],
             availableWhen: device => this.getDeviceMode(device) === 'wallart',
             commandHandler: (deviceId, value) => {
                 // Convert kebab-case to camelCase for internal use
