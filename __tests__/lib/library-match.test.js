@@ -32,6 +32,18 @@ test('needs the same title and year', async () => {
     expect(await find({ title: 'Nine Umbrellas', year: 2021, kind: 'show' })).toBeNull();
 });
 
+test('a year next to it is the same film, when there is no other with that name', async () => {
+    inPlex(film('Slow Weather', 2003));
+    const ask = year => make()({ title: 'Slow Weather', year, kind: 'movie' }).then(yearOf);
+    expect([await ask(2002), await ask(2004), await ask(2005)]).toEqual([2003, 2003, null]);
+    inPlex(film('Slow Weather', 2003), film('Slow Weather', 1950));
+    expect(await ask(2004)).toBeNull();
+    // The playlist is only a part of the library: there can be a better one
+    titles = [listed('Slow Weather', 2003)];
+    inPlex(film('Slow Weather', 2003), film('Slow Weather', 2004));
+    expect(await ask(2004)).toBe(2004);
+});
+
 test('without a year only when there is no doubt, also outside the playlist', async () => {
     titles = [listed('Slow Weather', 2003)];
     inPlex(film('Slow Weather', 2003));

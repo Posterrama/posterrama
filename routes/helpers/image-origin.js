@@ -8,8 +8,15 @@
 const https = require('https');
 const nodeFetch = require('node-fetch');
 const { comingSoonSources } = require('../../lib/coming-soon');
-const { KODI, HOME_ASSISTANT, playerServers } = require('../../lib/players');
+const {
+    KODI,
+    HOME_ASSISTANT,
+    KALEIDESCAPE,
+    DEVICE_TYPES,
+    playerServers,
+} = require('../../lib/players');
 const { originalImage } = require('../../lib/playing-images');
+const { coverAddress } = require('../../lib/player-covers');
 
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -52,8 +59,10 @@ const IMAGE_PATHS = {
     [KODI]: /^\/image\/image%3A%2F%2F/i,
     [HOME_ASSISTANT]: /^\/api\/media_player_proxy\/media_player\.[a-z0-9_]+$/,
 };
+// The players of a home cinema have no login
+const NO_LOGIN = Object.keys(DEVICE_TYPES);
 // Only pictures of what is playing, by the number they were given
-const ONLY_PLAYING = [KODI, HOME_ASSISTANT];
+const ONLY_PLAYING = [KODI, HOME_ASSISTANT, ...NO_LOGIN];
 const PLEX_ACTIONS =
     /\/(refresh|analyze|match|unmatch|merge|split|rate|scrobble|unscrobble|progress|timeline)(\/|$)/i;
 
@@ -167,6 +176,7 @@ function secretFor(server) {
 }
 
 function authHeaders(server) {
+    if (NO_LOGIN.includes(server.type)) return {};
     const secret = secretFor(server);
     if (server.type === 'plex') return { 'X-Plex-Token': secret };
     if (server.type === 'jellyfin') {
@@ -188,10 +198,17 @@ function authHeaders(server) {
  * @param {string} imagePath - Path (and query) as stored in the item
  * @param {{quality?: number, width?: number, height?: number}} size - Requested size; default is
  *   full quality. The image covers this size; without a height it is taken for a 2:3 poster.
- * @returns {{url: string, headers: object, insecure: boolean}}
+ * @returns {{url: string, headers: object, insecure: boolean, stays?: boolean}} With `stays` the
+ *   answer has to come from that address itself
  */
 function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, height = 0 } = {}) {
     const incomplete = { plex: 'plexIncomplete', jellyfin: 'jellyfinIncomplete' };
+    if (server.type === KALEIDESCAPE) {
+        // It names whole addresses. Checked again here: this is what is fetched.
+        const url = coverAddress(server, originalImage(server.name, imagePath));
+        if (!url) throw new ImageProxyError('blocked', 'This is not playing');
+        return { url, headers: {}, insecure: false, stays: true };
+    }
     if (!IMAGE_PATHS[server.type]) {
         throw new ImageProxyError('unsupportedServer', 'Unsupported server type', {
             serverType: server.type,
@@ -199,7 +216,7 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
     }
     const base = resolveServerBase(server);
     const portKnown = HAS_URL.includes(server.type) || server.port;
-    if (!base || !portKnown || (server.type !== KODI && !secretFor(server))) {
+    if (!base || !portKnown || (![KODI, ...NO_LOGIN].includes(server.type) && !secretFor(server))) {
         throw new ImageProxyError(
             incomplete[server.type] || 'unsupportedServer',
             'Connection details incomplete'
@@ -207,7 +224,7 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
     }
 
     if (ONLY_PLAYING.includes(server.type)) {
-        const original = originalImage(server.type, imagePath);
+        const original = originalImage(server.name, imagePath);
         if (!original) throw new ImageProxyError('blocked', 'This is not playing');
         imagePath = original;
     }
@@ -258,7 +275,12 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
             if (!present.has(key.toLowerCase())) url.searchParams.set(key, String(value));
         }
     }
-    return { url: target.href, headers: authHeaders(server), insecure: base.insecure };
+    return {
+        url: target.href,
+        headers: authHeaders(server),
+        insecure: base.insecure,
+        ...(NO_LOGIN.includes(server.type) && { stays: true }),
+    };
 }
 
 function effectivePort(url) {
@@ -402,7 +424,7 @@ async function readBody(body, expectedLength) {
 /**
  * Fetch an image completely, following redirects only to places the proxy may reach itself.
  *
- * @param {{url: string, headers: object, insecure: boolean}} request
+ * @param {{url: string, headers: object, insecure: boolean, stays?: boolean}} request
  * @param {{servers: Array<object>, timeoutMs: number, fetch?: Function}} options
  * @returns {Promise<{buffer: Buffer, extension: string, contentType: string}>}
  */
@@ -423,7 +445,7 @@ async function fetchImage(request, { servers, timeoutMs, fetch = nodeFetch }) {
         if ([301, 302, 303, 307, 308].includes(response.status)) {
             response.body?.destroy?.();
             const location = response.headers.get('location');
-            if (!location || hop >= MAX_REDIRECTS) {
+            if (!location || current.stays || hop >= MAX_REDIRECTS) {
                 throw new ImageProxyError('httpError', 'Too many or invalid redirects', {
                     status: response.status,
                 });

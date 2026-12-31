@@ -5188,7 +5188,7 @@
         }
     }
 
-    /** Kodi and Home Assistant; the server says whether there is something to ask */
+    /** Kodi, Home Assistant and other players; the server says whether there is something to ask */
     async function fetchPlayerSessions() {
         if (!cinemaConfig.nowPlaying?.otherPlayers) return [];
         try {
@@ -5433,7 +5433,7 @@
     // Track if initial Now Playing check has been done
     let initialNowPlayingCheckDone = false;
 
-    async function checkNowPlaying() {
+    async function checkNowPlaying({ isTold = false } = {}) {
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
@@ -5449,13 +5449,19 @@
 
             // Fetch sessions from all media servers (Plex + Jellyfin)
             // A slow server is not asked again before it answered, unless that takes really long
-            if (Date.now() - askedSessionsAt < 30000) return;
+            if (Date.now() - askedSessionsAt < 30000) {
+                // The answer that is on its way can be from before the change
+                shouldLookAgain ||= isTold;
+                return;
+            }
             askedSessionsAt = Date.now();
             const mine = ++sessionsAsked;
             const sessions = await fetchAllSessions();
             // Stopped or restarted while waiting, or another answer came first
             if (token !== nowPlayingToken || mine !== sessionsAsked) return;
             askedSessionsAt = -Infinity;
+            if (shouldLookAgain) setTimeout(checkNowPlaying, 0);
+            shouldLookAgain = false;
 
             // Filter sessions based on config (user filter, device username)
             const filteredSessions = filterSessions(sessions);
@@ -5620,18 +5626,18 @@
         const ids = (players || []).map(one => one?.id || one);
         if (ids.length && !ids.includes(session.playerId)) return false;
         // Only Plex and Jellyfin have libraries
-        const hasLibrary = !['kodi', 'homeassistant'].includes(session._source);
+        const hasLibrary = ['plex', 'jellyfin'].includes(session._source);
         return !libraries?.length || !hasLibrary || libraries.includes(session.library);
     }
 
-    /** Home Assistant can tell about something that another server reports too, or tell it twice */
+    /** Home Assistant and a player can tell about something that a media server reports too */
     function withoutDoubles(sessions) {
         const nameOf = one =>
             [one.grandparentTitle, one.title]
                 .map(text => String(text || '').toLowerCase())
                 .join('|')
                 .replace(/[^\p{L}\p{N}|]+/gu, '');
-        const isExtra = one => one._source === 'homeassistant';
+        const isExtra = one => !['plex', 'jellyfin', 'kodi'].includes(one._source);
         return sessions.filter(
             (one, at) =>
                 !isExtra(one) ||
@@ -5739,6 +5745,12 @@
     let nowPlayingToken = 0; // Changes whenever polling is started or stopped
     let askedSessionsAt = -Infinity; // While the servers have not said yet what is playing
     let sessionsAsked = 0;
+    let shouldLookAgain = false;
+
+    // Whatever the server says here, it is no more than a reason to ask sooner
+    window.addEventListener('posterrama:now-playing', () => {
+        if (nowPlayingTimer) checkNowPlaying({ isTold: true });
+    });
 
     function startNowPlaying() {
         try {
