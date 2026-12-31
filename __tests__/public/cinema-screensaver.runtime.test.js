@@ -920,6 +920,26 @@ describe('screensaver', () => {
         expect(await show(20, 200)).toEqual([50, 'whole']);
     });
 
+    test.each([
+        ['The Glass Harbour', false],
+        ['Été à Łódź – 2', false],
+        ['ガラスの港', true],
+        ['Стеклянная гавань', true],
+    ])('the letters for %s', async (title, isOther) => {
+        createPage(
+            'screensaver',
+            '<div id="layer-a"></div><div id="layer-b"></div><h1 id="title"></h1>',
+            { '/image?': image }
+        );
+        win.appConfig = { transitionIntervalSeconds: 600 };
+        win.mediaQueue = [{ ...movies(1)[0], title }];
+        win.eval(read('screensaver/screensaver.js'));
+        win.PosterramaScreensaver.start();
+        await jest.advanceTimersByTimeAsync(5000);
+        const { classList } = win.document.getElementById('title');
+        expect(classList.contains('is-other-script')).toBe(isOther);
+    });
+
     test('without any picture it still shows its text', async () => {
         createPage(
             'screensaver',

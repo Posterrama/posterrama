@@ -311,6 +311,11 @@
                 const posterVisible = window.appConfig?.showPoster !== false;
                 // Title and tagline
                 setText('title', item?.title || '');
+                // Beyond Latin letters, digits and punctuation
+                $('title')?.classList.toggle(
+                    'is-other-script',
+                    /[\u0250-\u1dff\u1f00-\u1fff\u2150-\uffff]/.test(item?.title || '')
+                );
                 setText(
                     'tagline',
                     window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''

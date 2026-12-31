@@ -45,6 +45,19 @@ img.lazy-error {
 
 /* --- Global Styles & Fonts & Variables --- */
 
+/* The letters of the screensaver: those of a film poster, and one for the small lines */
+@font-face {
+    font-family: 'League Gothic';
+    src: url('/fonts/league-gothic.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('/fonts/archivo.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+}
+
 :root {
     --plex-orange: #e5a00d;
     --background-color: rgb(30, 30, 30);
@@ -228,11 +241,13 @@ body {
 }
 
 #time-widget {
-    font-size: 36px;
-    font-weight: 700;
+    font-family: 'League Gothic', Impact, sans-serif;
+    font-size: 46px;
+    font-weight: 400;
     line-height: 1;
-    letter-spacing: -0.01em;
-    margin: -0.13em 0 0 -0.05em; /* The digits themselves on the edge, not the room around them */
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    margin: -0.13em 0 0 -0.03em; /* The digits themselves on the edge, not the room around them */
     color: rgba(255, 255, 255, 0.94);
     /* Sharp for the edges and wide behind it, so it can be read on light artwork too */
     text-shadow:
@@ -408,22 +423,35 @@ body.screensaver-mode #poster {
     flex: none;
     width: max-content;
     max-width: min(600px, var(--text-room));
+    font-family: 'Archivo', sans-serif;
     font-size: 16px;
     transform: scale(var(--content-scale));
     transform-origin: bottom left;
 }
 
 #title {
+    font-family: 'League Gothic', Impact, sans-serif;
     /* Smaller when there is no room for a word of some eleven letters */
-    font-size: min(46px, max(22px, var(--text-room) / 6.2));
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.06;
+    font-size: min(66px, max(30px, var(--text-room) / 4.6));
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 0.98;
+    text-transform: uppercase;
     color: rgba(255, 255, 255, 0.96);
     margin: 0;
     overflow-wrap: break-word;
     text-wrap: balance;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+/* These letters are not there for every script; the ordinary ones are much wider */
+#title.is-other-script {
+    font-family: 'Archivo', sans-serif;
+    font-size: min(42px, max(22px, var(--text-room) / 7));
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 #tagline {
