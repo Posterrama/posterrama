@@ -1,5 +1,5 @@
-/* The menu in the bar. With enough room it stands next to the name; on a phone or a tablet it is a
-   page of its own, behind the button. The browser opens and closes it, also without scripts. */
+/* The menu. The bar has room for a few links; all of them are on a page of its own, behind the button.
+   The browser opens and closes it, also without scripts. */
 
 .bar nav {
     position: static;
@@ -28,9 +28,13 @@
     text-underline-offset: 0.3em;
 }
 
+.bar nav:not(:popover-open) a:not(.main) {
+    display: none;
+}
+
 .menu-open,
 .menu-close {
-    display: none;
+    display: grid;
     width: 2.9rem;
     height: 2.9rem;
     border: 0;
@@ -51,6 +55,14 @@
     background: currentColor;
 }
 
+.menu-open {
+    margin: -0.4rem -0.6rem -0.4rem 0.6rem;
+}
+
+.bar nav:not(:popover-open) .menu-close {
+    display: none;
+}
+
 .menu-open i {
     transform: translateY(-0.28rem);
 }
@@ -67,73 +79,72 @@
     transform: rotate(-45deg);
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 800px) {
     .bar .button.small {
         margin-left: auto;
-    }
-
-    .menu-open {
-        display: grid;
-        margin: -0.4rem -0.6rem -0.4rem 0.6rem;
     }
 
     .bar nav:not(:popover-open) {
         display: none;
     }
+}
 
-    .bar nav:popover-open {
-        position: fixed;
-        inset: 0;
-        z-index: 30;
-        flex-direction: column;
-        justify-content: safe center;
-        align-items: flex-start;
-        gap: 0;
-        width: 100%;
-        height: 100%;
-        max-width: none;
-        max-height: none;
-        margin: 0;
-        padding: 5rem var(--edge) 2rem;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        color: var(--ivory);
-        background:
-            linear-gradient(90deg, rgb(6 6 7 / 0.86) 15%, rgb(6 6 7 / 0.1)),
-            #060607 url('posters/orbit-nine-wide.webp') 62% 50% / cover no-repeat;
-        animation: menu-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
+.bar:has(nav:popover-open) .button.small {
+    margin-left: auto;
+}
 
-    .bar nav:popover-open a {
-        flex: none;
-        padding: 0.16em 0;
-        font: 400 clamp(2.5rem, min(11.5vw, 8.4vh), 5rem) / 1
-            var(--display, 'League Gothic', sans-serif);
-        text-transform: uppercase;
-        animation: menu-line 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-        animation-delay: calc(0.03s * var(--i, 0));
-    }
+.bar nav:popover-open {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    flex-direction: column;
+    justify-content: safe center;
+    align-items: flex-start;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 5rem var(--edge) 2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--ivory);
+    background:
+        linear-gradient(90deg, rgb(6 6 7 / 0.86) 15%, rgb(6 6 7 / 0.1)),
+        #060607 url('posters/orbit-nine-wide.webp') 62% 50% / cover no-repeat;
+    animation: menu-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 
-    .bar nav:popover-open :is(a:hover, .gold) {
-        color: #f0c98a;
-        text-decoration: none;
-    }
+.bar nav:popover-open a {
+    flex: none;
+    padding: 0.16em 0;
+    font: 400 clamp(2.5rem, min(11.5vw, 7.6vh), 5rem) / 1
+        var(--display, 'League Gothic', sans-serif);
+    text-transform: uppercase;
+    animation: menu-line 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(0.03s * var(--i, 0));
+}
 
-    .bar nav:popover-open .menu-close {
-        position: fixed;
-        top: 0.8rem;
-        right: calc(var(--edge) - 0.6rem);
-        display: grid;
-    }
+.bar nav:popover-open :is(a:hover, .gold) {
+    color: #f0c98a;
+    text-decoration: none;
+}
 
-    /* What is below stays where it was */
-    html:has(.bar nav:popover-open) {
-        overflow: hidden;
-    }
+.bar nav:popover-open .menu-close {
+    position: fixed;
+    top: 0.8rem;
+    right: calc(var(--edge) - 0.6rem);
+    display: grid;
+}
+
+/* What is below stays where it was */
+html:has(.bar nav:popover-open) {
+    overflow: hidden;
 }
 
 /* A phone on its side: two rows next to each other */
-@media (max-width: 1080px) and (max-height: 480px) {
+@media (max-height: 480px) {
     .bar nav:popover-open {
         display: grid;
         grid-template-columns: repeat(2, max-content);
@@ -162,6 +173,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    /* These pages make every change very short; the bar would be too high for that moment */
+    .bar nav,
+    .bar nav * {
+        transition-property: none;
+    }
+
     .bar nav:popover-open,
     .bar nav:popover-open a {
         animation: none;

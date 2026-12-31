@@ -110,6 +110,7 @@ function copy(from, to, depth = 0) {
 const REPLACED = [
     'express',
     'crypto',
+    'net',
     'lru-cache',
     'utils/logger.js',
     'utils/fileLocks.js',

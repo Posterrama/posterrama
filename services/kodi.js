@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { KODI, playerId } = require('../lib/players');
 const { imageUrl } = require('../lib/playing-images');
 const { qualityFromSize } = require('../utils/video-quality');
+const { titleOfFile } = require('../lib/file-title');
 const { askPlayer } = require('./playerRequest');
 
 const PLAYER = { id: 'player', name: 'Kodi' };
@@ -60,16 +61,6 @@ const milliseconds = time =>
     (((time?.hours || 0) * 60 + (time?.minutes || 0)) * 60 + (time?.seconds || 0)) * 1000 +
     (time?.milliseconds || 0);
 
-/** "Paper.Lantern.2019.1080p.mkv", for a file that is not in the library of Kodi */
-function titleOfFile(label) {
-    const name = String(label || '')
-        .replace(/\.(mkv|mp4|m4v|avi|mov|wmv|ts|m2ts|iso|webm|mpe?g)$/i, '')
-        .replace(/[._]+/g, ' ')
-        .trim();
-    const [, title, year] = /^(.+?)[ ([]+((?:19|20)\d\d)(?=$|[ )\]])/.exec(name) || [];
-    return { title: title || name, year: year ? Number(year) : null };
-}
-
 /** Kodi gives an address of its own for every picture; its default icons are no poster */
 const picture = (server, ...images) => {
     const image = images.find(one => /^image:\/\/(?!Default\w*\.png)./.test(one || ''));
@@ -101,10 +92,12 @@ function specsOf({ video, audio } = /** @type {any} */ ({})) {
 
 /** What Kodi tells, in the form that the sessions of Plex have */
 function toSession(server, item, properties) {
-    const type = TYPES[item.type] || 'movie';
-    const isFile = !item.title;
-    const { title, year } = isFile ? titleOfFile(item.label) : item;
+    const file = item.title ? null : titleOfFile(item.label);
+    const type = TYPES[item.type] || (file?.series ? 'episode' : 'movie');
+    const { title, year } = file || item;
     if (!title) return null;
+    const series = item.showtitle || file?.series;
+    const season = file ? file.season : item.season;
     const art = item.art || {};
     const isTrack = type === 'track';
     const artist = first(item.artist);
@@ -117,13 +110,13 @@ function toSession(server, item, properties) {
         type,
         title,
         year: Number(year) || null,
-        grandparentTitle: (type === 'episode' && item.showtitle) || (isTrack && artist) || null,
+        grandparentTitle: (type === 'episode' && series) || (isTrack && artist) || null,
         parentTitle:
-            (type === 'episode' && item.season > 0 && `Season ${item.season}`) ||
+            (type === 'episode' && season > 0 && `Season ${season}`) ||
             (isTrack && item.album) ||
             null,
-        parentIndex: type === 'episode' ? item.season : undefined,
-        index: type === 'episode' ? item.episode : undefined,
+        parentIndex: type === 'episode' ? season : undefined,
+        index: type === 'episode' ? (file ? file.episode : item.episode) : undefined,
         posterUrl: poster,
         // A picture from the film itself, for when there is nothing better
         otherPicture: isTrack ? null : picture(server, item.thumbnail, art.thumb),
@@ -179,4 +172,4 @@ async function testKodi(server) {
 
 const kodiPlayer = () => ({ id: playerId(KODI, PLAYER), name: PLAYER.name, source: KODI });
 
-module.exports = { readKodi, testKodi, kodiPlayer, titleOfFile };
+module.exports = { readKodi, testKodi, kodiPlayer };

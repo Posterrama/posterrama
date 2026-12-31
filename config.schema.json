@@ -41,7 +41,7 @@
             "description": "How many seconds each poster is visible.",
             "type": "integer",
             "minimum": 5,
-            "default": 10
+            "default": 15
         },
         "backgroundRefreshMinutes": {
             "description": "How often (in minutes) the entire media library is re-fetched. 0 to disable.",
@@ -191,9 +191,17 @@
                 },
                 "show": {
                     "type": "string",
-                    "enum": ["none", "bigPicture", "together", "wave", "random"],
+                    "enum": [
+                        "none",
+                        "bigPicture",
+                        "together",
+                        "wave",
+                        "mosaic",
+                        "rainbow",
+                        "random"
+                    ],
                     "default": "none",
-                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, or a wave of new posters"
+                    "description": "What the whole wall does together now and then: all posters become one big picture, a film comes forward with the titles that belong to it, a wave of new posters, hundreds of small posters become one large poster, or all posters lie in the order of the rainbow"
                 },
                 "showMinutes": {
                     "type": "integer",
@@ -918,7 +926,7 @@
                                 "Now Playing",
                                 "Home Cinema",
                                 "Feature Presentation",
-                                "Super Cool"
+                                "Now Showing"
                             ]
                         },
                         "footerTexts": {
@@ -972,7 +980,7 @@
                             "Now Playing",
                             "Home Cinema",
                             "Feature Presentation",
-                            "Super Cool"
+                            "Now Showing"
                         ],
                         "footerTexts": [
                             "Coming Soon",
@@ -982,6 +990,30 @@
                         ],
                         "customStyles": []
                     }
+                },
+                "scenes": {
+                    "type": "object",
+                    "description": "More to see of a film than its poster",
+                    "properties": {
+                        "teaser": {
+                            "type": "string",
+                            "enum": ["never", "turns", "always"],
+                            "default": "never",
+                            "description": "Teaser poster made of a scene, the logo, the tagline and the names: never, turns (in turns with the usual poster) or always (instead of it)"
+                        },
+                        "cast": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Show the portraits, names and roles of the cast for a part of the time"
+                        },
+                        "anniversary": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Films that came out on this day come more often, with how many years ago that was"
+                        }
+                    },
+                    "additionalProperties": false,
+                    "default": { "teaser": "never", "cast": false, "anniversary": false }
                 },
                 "ambilight": {
                     "type": "object",
@@ -1235,23 +1267,7 @@
                                             "lensIris"
                                         ]
                                     },
-                                    "default": [
-                                        "fade",
-                                        "slideUp",
-                                        "cinematic",
-                                        "lightFlare",
-                                        "shatter",
-                                        "unfold",
-                                        "swing",
-                                        "ripple",
-                                        "curtainReveal",
-                                        "filmGate",
-                                        "projectorFlicker",
-                                        "parallaxFloat",
-                                        "dollyIn",
-                                        "splitFlap",
-                                        "lensIris"
-                                    ],
+                                    "default": ["fade", "cinematic", "dollyIn"],
                                     "description": "List of enabled transitions to use"
                                 },
                                 "selectionMode": {
@@ -1285,23 +1301,7 @@
                             },
                             "additionalProperties": false,
                             "default": {
-                                "enabledTransitions": [
-                                    "fade",
-                                    "slideUp",
-                                    "cinematic",
-                                    "lightFlare",
-                                    "shatter",
-                                    "unfold",
-                                    "swing",
-                                    "ripple",
-                                    "curtainReveal",
-                                    "filmGate",
-                                    "projectorFlicker",
-                                    "parallaxFloat",
-                                    "dollyIn",
-                                    "splitFlap",
-                                    "lensIris"
-                                ],
+                                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
                                 "selectionMode": "random",
                                 "singleTransition": "fade"
                             }
@@ -1337,23 +1337,7 @@
                     "default": {
                         "style": "floating",
                         "cinematicTransitions": {
-                            "enabledTransitions": [
-                                "fade",
-                                "slideUp",
-                                "cinematic",
-                                "lightFlare",
-                                "shatter",
-                                "unfold",
-                                "swing",
-                                "ripple",
-                                "curtainReveal",
-                                "filmGate",
-                                "projectorFlicker",
-                                "parallaxFloat",
-                                "dollyIn",
-                                "splitFlap",
-                                "lensIris"
-                            ],
+                            "enabledTransitions": ["fade", "cinematic", "dollyIn"],
                             "selectionMode": "random",
                             "singleTransition": "fade"
                         },
@@ -1413,13 +1397,6 @@
                     "type": "object",
                     "description": "Metadata display toggles",
                     "properties": {
-                        "opacity": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 100,
-                            "default": 80,
-                            "description": "Metadata opacity percentage"
-                        },
                         "showYear": {
                             "type": "boolean",
                             "default": true,
@@ -1465,12 +1442,6 @@
                             "default": false,
                             "description": "Display the name of the studio"
                         },
-                        "layout": {
-                            "type": "string",
-                            "enum": ["compact", "comfortable", "spacious"],
-                            "default": "comfortable",
-                            "description": "Layout density: compact (smallest), comfortable (balanced), spacious (largest)"
-                        },
                         "specs": {
                             "type": "object",
                             "description": "Technical specs display options",
@@ -1497,23 +1468,9 @@
                                 },
                                 "style": {
                                     "type": "string",
-                                    "enum": [
-                                        "dark-glass",
-                                        "glass",
-                                        "icons-only",
-                                        "icons-text",
-                                        "subtle",
-                                        "badges",
-                                        "icons"
-                                    ],
+                                    "enum": ["icons-text", "glass"],
                                     "default": "icons-text",
-                                    "description": "Specs display style: dark-glass (text only, dark), glass (text only, light), icons-only (icons without text), icons-text (icons with text)"
-                                },
-                                "iconSet": {
-                                    "type": "string",
-                                    "enum": ["tabler", "material"],
-                                    "default": "tabler",
-                                    "description": "Icon style: tabler (Tabler Icons), material (Material Symbols)"
+                                    "description": "Picture and sound as: icons-text (icons with text), glass (badges)"
                                 }
                             },
                             "additionalProperties": false,
@@ -1522,14 +1479,12 @@
                                 "showAudio": true,
                                 "showAspectRatio": false,
                                 "showHDR": true,
-                                "style": "icons-text",
-                                "iconSet": "tabler"
+                                "style": "icons-text"
                             }
                         }
                     },
                     "additionalProperties": false,
                     "default": {
-                        "opacity": 80,
                         "showYear": true,
                         "showRuntime": true,
                         "showRating": true,
@@ -1539,14 +1494,12 @@
                         "showCast": false,
                         "showPlot": false,
                         "showStudioLogo": false,
-                        "layout": "comfortable",
                         "specs": {
                             "showResolution": true,
                             "showAudio": true,
                             "showAspectRatio": false,
                             "showHDR": true,
-                            "style": "badges",
-                            "iconSet": "tabler"
+                            "style": "icons-text"
                         }
                     }
                 },
@@ -1729,7 +1682,7 @@
                         "Now Playing",
                         "Home Cinema",
                         "Feature Presentation",
-                        "Super Cool"
+                        "Now Showing"
                     ],
                     "footerTexts": [
                         "Coming Soon",
@@ -1770,7 +1723,13 @@
             "description": "Visual transition effect for background images and posters. Duration is automatically calculated based on transition interval.",
             "type": "string",
             "enum": ["kenburns", "travel", "fade", "slide"],
-            "default": "slide"
+            "default": "fade"
+        },
+        "guessTheFilm": {
+            "description": "Screensaver game: a film comes in without its name, with its scene out of focus and hints that arrive one by one, and then the answer. 'sometimes' does that with one in four titles, 'always' with every title that has a scene and enough hints.",
+            "type": "string",
+            "enum": ["off", "sometimes", "always"],
+            "default": "off"
         },
         "effectPauseTime": {
             "description": "Time to pause after effect completes before next transition in seconds (not applied to Ken Burns effect).",
@@ -2723,6 +2682,46 @@
                             "type": "boolean",
                             "default": false,
                             "description": "Accept a certificate that you made yourself."
+                        }
+                    }
+                },
+                "devices": {
+                    "type": "array",
+                    "default": [],
+                    "maxItems": 20,
+                    "description": "Players of a home cinema. Made from the manuals of their makers; Posterrama only asks what plays and never operates them.",
+                    "items": {
+                        "type": "object",
+                        "required": ["id", "type", "hostname"],
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9-]{1,40}$",
+                                "description": "Stays the same when the name or address changes."
+                            },
+                            "type": {
+                                "type": "string",
+                                "maxLength": 40,
+                                "description": "kaleidescape, zidoo or dune. Another one, of a newer version, is left alone."
+                            },
+                            "enabled": { "type": "boolean", "default": false },
+                            "name": {
+                                "type": "string",
+                                "default": "",
+                                "maxLength": 60,
+                                "description": "What you call it, such as Film room."
+                            },
+                            "hostname": {
+                                "type": "string",
+                                "maxLength": 253,
+                                "description": "Its address, such as 192.168.1.40."
+                            },
+                            "port": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 65535,
+                                "description": "Only when it is another one than usual for this kind."
+                            }
                         }
                     }
                 }

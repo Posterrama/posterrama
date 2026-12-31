@@ -84,23 +84,7 @@
             frameColorMode: 'custom', // custom, tonSurTonLight, tonSurTonDark
             frameWidth: 8, // pixels
             cinematicTransitions: {
-                enabledTransitions: [
-                    'fade',
-                    'slideUp',
-                    'cinematic',
-                    'lightFlare',
-                    'shatter',
-                    'unfold',
-                    'swing',
-                    'ripple',
-                    'curtainReveal',
-                    'filmGate',
-                    'projectorFlicker',
-                    'parallaxFloat',
-                    'dollyIn',
-                    'splitFlap',
-                    'lensIris',
-                ],
+                enabledTransitions: ['fade', 'cinematic', 'dollyIn'],
                 selectionMode: 'random', // random, sequential, smart, single
                 singleTransition: 'fade',
             },
@@ -114,7 +98,6 @@
         },
         // === NEW: Metadata display ===
         metadata: {
-            layout: 'comfortable', // compact, comfortable, spacious
             showYear: true,
             showRuntime: true,
             showRating: true,
@@ -129,8 +112,7 @@
                 showAudio: true,
                 showHDR: true,
                 showAspectRatio: false,
-                style: 'badges', // subtle, badges, icons
-                iconSet: 'tabler', // tabler, mediaflags
+                style: 'icons-text', // or glass
             },
         },
         // === NEW: Promotional features ===
@@ -156,6 +138,12 @@
             contrast: 100, // 50-150
             brightness: 100, // 50-150
             hideAllUI: false, // only the poster, without text and badges
+        },
+        // === More to see of a film than its poster, see scenes.js ===
+        scenes: {
+            teaser: 'never', // never, turns, always
+            cast: false,
+            anniversary: false,
         },
     };
 
@@ -253,119 +241,135 @@
         headerEl.style.setProperty('--header-fit', fit.toFixed(3));
     }
 
-    // Size the footer text for reading at a distance, and shrink it only as far as needed to keep
-    // long titles, genres and names inside the footer
+    // Size the footer text for reading at a distance. How large that can be depends on the screen and
+    // on what is shown, and is worked out once, with a film of the usual length.
+    let footerSize = null;
     function fitFooter() {
         if (!footerEl || !footerEl.querySelector) return;
-        const content = Array.from(
-            footerEl.querySelectorAll(
-                '.cinema-footer-movie-info, .cinema-footer-specs, .cinema-footer-tagline'
-            )
-        );
-        if (content.length === 0) return;
-
-        const target = Math.min(window.innerWidth, window.innerHeight) * 0.033;
-        const fits = () => {
-            const area = footerEl.getBoundingClientRect();
-            const margin = area.height * 0.06;
-            const rects = content.map(el => el.getBoundingClientRect());
-            return (
-                Math.min(...rects.map(r => r.top)) >= area.top + margin &&
-                Math.max(...rects.map(r => r.bottom)) <= area.bottom - margin &&
-                Math.min(...rects.map(r => r.left)) >= area.left &&
-                Math.max(...rects.map(r => r.right)) <= area.right &&
-                content.every(el => el.scrollWidth <= el.clientWidth + 1)
-            );
-        };
-        // Every try makes the browser lay out the page, which a TV needs milliseconds for: look for
-        // the largest size that fits by halving, not one by one
-        const shrink = smallest => {
-            const sizes = [];
-            for (let unit = target; unit >= target * smallest; unit *= 0.94) sizes.push(unit);
-            const use = index =>
-                footerEl.style.setProperty('--footer-unit', `${sizes[index].toFixed(2)}px`);
-            const isFine = index => {
-                use(index);
-                return fits();
-            };
-            let fine = sizes.length - 1;
-            if (!isFine(fine)) return false;
-            if (isFine(0)) return true;
-            for (let tooLarge = 0; fine - tooLarge > 1;) {
-                const half = (fine + tooLarge) >> 1;
-                if (isFine(half)) fine = half;
-                else tooLarge = half;
-            }
-            use(fine);
-            return true;
-        };
-        const growTo = growth => {
-            if (growth === footerGrowth) return;
-            footerGrowth = growth;
-            updatePosterLayout();
-        };
-        const plot = footerEl.querySelector('.cinema-movie-plot');
-        const clampPlot = lines => {
-            if (plot) plot.style.cssText = lines ? `--plot-lines:${lines}` : '';
-            if (plot) plot.classList.toggle('clamped', lines > 0);
-        };
-
-        const makeFit = () => {
-            clampPlot(0);
-            growTo(1);
-            // What reads well from across a room, also when the text was set to be larger
-            const chosen = parseFloat(footerEl.style.getPropertyValue('--footer-font-size'));
-            const readable = Math.min(0.6, 0.9 / (chosen || 1));
-            if (shrink(readable)) return;
-            // Too much text for the bar. The poster gives some room, so that the text stays
-            // readable; after that the plot gets shorter.
-            for (const [smallest, ...plots] of [
-                [readable, 0, 2, 1],
-                [readable * 0.8, 1],
-                [readable * 0.6, 1],
-            ]) {
-                for (const lines of plot ? plots : [0]) {
-                    clampPlot(lines);
-                    growTo(2);
-                    if (!shrink(smallest)) continue;
-                    for (const growth of [1.25, 1.5, 1.75, 2]) {
-                        growTo(growth);
-                        if (shrink(smallest)) return;
-                    }
-                }
-            }
-            shrink(0.2);
-        };
+        const film = Array.from(footerEl.children);
+        const type = cinemaConfig.footer.type;
         const before = footerGrowth;
-        makeFit();
+        if (film.length > 0 && type !== 'marquee') {
+            const situation = JSON.stringify([
+                window.innerWidth,
+                window.innerHeight,
+                cinemaConfig.footer,
+                cinemaConfig.metadata,
+            ]);
+            if (footerSize?.situation !== situation) {
+                const usual = type === 'tagline' ? [taglineOf(USUAL.tagline)] : filmDetails(USUAL);
+                footerEl.replaceChildren(...usual);
+                footerSize = { situation, ...largestFooter() };
+                footerEl.replaceChildren(...film);
+            }
+            useFooterSize(footerSize);
+            const facts = footerEl.querySelector('.cinema-movie-details');
+            while (isCut(facts) && facts.lastChild.classList.contains('genre'))
+                facts.lastChild.remove();
+            for (const line of footerEl.querySelectorAll('.cinema-line'))
+                line.classList.toggle('cut', isCut(line));
+            // One whole sentence reads better than one and a half
+            const plot = footerEl.querySelector('.cinema-movie-plot');
+            if (plot && plot.scrollHeight > plot.clientHeight + 1)
+                plot.textContent = sentencesOf(plot.textContent)[0];
+            // Still too much, such as a tagline of three lines
+            if (!footerFits()) shrinkFooter(0.2, footerSize.unit);
+        } else growFooter(1);
         if (footerGrowth !== before) fitHeader(); // Its bar has another height
     }
 
-    // Material icons are only shown once their font works
-    function loadMaterialIcons() {
-        const root = document.documentElement;
-        if (!document.fonts || root.classList.contains('has-material-icons')) return;
-        document.fonts
-            .load('24px "Material Symbols Rounded"')
-            .then(faces => {
-                if (faces.length === 0) return; // The stylesheet is not there yet
-                root.classList.add('has-material-icons');
-                fitFooter();
-            })
-            .catch(() => {
-                /* keep the own icons */
-            });
+    const isCut = el => !!el && el.scrollWidth > el.clientWidth + 1;
+
+    function taglineOf(text) {
+        const el = document.createElement('div');
+        el.className = 'cinema-footer-tagline';
+        el.textContent = text;
+        return el;
+    }
+
+    function growFooter(growth) {
+        if (growth === footerGrowth) return;
+        footerGrowth = growth;
+        updatePosterLayout();
+    }
+
+    function useFooterSize({ unit, growth, plotLines }) {
+        if (growth) growFooter(growth);
+        if (unit) footerEl.style.setProperty('--footer-unit', `${unit.toFixed(2)}px`);
+        if (plotLines) footerEl.style.setProperty('--plot-lines', plotLines);
+    }
+
+    function footerFits() {
+        const area = footerEl.getBoundingClientRect();
+        const margin = area.height * 0.06;
+        const parts = Array.from(footerEl.children);
+        const rects = parts.map(el => el.getBoundingClientRect());
+        return (
+            Math.min(...rects.map(r => r.top)) >= area.top + margin &&
+            Math.max(...rects.map(r => r.bottom)) <= area.bottom - margin &&
+            Math.min(...rects.map(r => r.left)) >= area.left &&
+            Math.max(...rects.map(r => r.right)) <= area.right &&
+            !parts.some(isCut) &&
+            !Array.from(footerEl.querySelectorAll('.cinema-line:not(.cut)')).some(isCut)
+        );
+    }
+
+    // The largest size that fits, or null. Every try makes the browser lay out the page, which a TV
+    // needs milliseconds for: look by halving, not one by one.
+    function shrinkFooter(smallest, target) {
+        const sizes = [];
+        for (let unit = target; unit >= target * smallest; unit *= 0.94) sizes.push(unit);
+        const isFine = index => {
+            useFooterSize({ unit: sizes[index] });
+            return footerFits();
+        };
+        let fine = sizes.length - 1;
+        if (!isFine(fine)) return null;
+        if (isFine(0)) return sizes[0];
+        for (let tooLarge = 0; fine - tooLarge > 1;) {
+            const half = (fine + tooLarge) >> 1;
+            if (isFine(half)) fine = half;
+            else tooLarge = half;
+        }
+        useFooterSize({ unit: sizes[fine] });
+        return sizes[fine];
+    }
+
+    function largestFooter() {
+        const target = Math.min(window.innerWidth, window.innerHeight) * 0.033;
+        // What reads well from across a room, also when the text was set to be larger
+        const chosen = parseFloat(footerEl.style.getPropertyValue('--footer-font-size')) || 1;
+        const readable = chosen > 1 ? (0.5 + 0.3 * chosen) / chosen : 0.8;
+        const attempt = (smallest, growth, plotLines) => {
+            useFooterSize({ growth, plotLines });
+            const unit = shrinkFooter(smallest, target);
+            return unit && { unit, growth, plotLines };
+        };
+        const usual = attempt(readable, 1, 2);
+        if (usual) return usual;
+        // Too much text for the bar. The poster gives some room, so that the text stays readable;
+        // after that the plot gets shorter.
+        for (const plotLines of [2, 1]) {
+            const most = attempt(0.2, 2.25, plotLines)?.unit || target * 0.2;
+            const wanted = Math.min(readable, (most / target) * 0.97);
+            if (plotLines > 1 && wanted < readable * 0.7) continue;
+            for (const growth of [1.25, 1.5, 1.75, 2]) {
+                const found = attempt(wanted, growth, plotLines);
+                if (found) return found;
+            }
+            return { unit: most, growth: 2.25, plotLines };
+        }
     }
 
     // Web fonts can arrive long after the text was measured
+    function fitFooterAgain() {
+        footerSize = null;
+        fitFooter();
+    }
     if (document.fonts && document.fonts.addEventListener) {
         document.fonts.addEventListener('loadingdone', () => {
             fitHeader();
-            fitFooter();
-        });
-        document.getElementById('material-icons')?.addEventListener('load', () => {
-            if (document.querySelector('.cinema-footer .material-symbols-rounded'))
-                loadMaterialIcons();
+            fitFooterAgain();
         });
     }
 
@@ -479,6 +483,20 @@
         return window.PosterramaCore?.comingSoonText?.(media) || '';
     }
 
+    const twoDigits = number => String(number).padStart(2, '0');
+    /** Month and day, such as "12-31", as in a release date */
+    function dayOfToday(now = new Date()) {
+        return `${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}`;
+    }
+
+    /** How many years ago this came out, when that was on this very day. Otherwise 0. */
+    function yearsToday(media) {
+        const [, year, day] = /^(\d{4})-(\d\d-\d\d)/.exec(media?.releaseDate || '') || [];
+        // The first of January is what the media servers say when they only know the year
+        if (!day || day === '01-01' || day !== dayOfToday()) return 0;
+        return Math.max(0, new Date().getFullYear() - Number(year));
+    }
+
     // ===== Context-Aware Header Text Selection =====
     /**
      * Determines the appropriate header text based on current context.
@@ -500,6 +518,10 @@
         // The owner can have own words for it
         const words = (ctx?.enabled && ctx.comingSoon) || 'Coming soon';
         if (coming) return coming.replace('Coming soon', () => words);
+
+        const years =
+            !nowPlayingActive && cinemaConfig.scenes?.anniversary && yearsToday(currentMedia);
+        if (years) return `${years} ${years === 1 ? 'year' : 'years'} ago today`;
 
         // If context headers not enabled, use static header text
         if (!ctx?.enabled) {
@@ -814,6 +836,111 @@
             .slice(0, 3);
     }
 
+    // Any film, of the usual length. The text below the poster gets the size that fits this one, so
+    // that it has the same size, on the same lines, with every film.
+    const USUAL = {
+        year: 2024,
+        runtime: 168,
+        rating: 8.8,
+        contentRating: 'PG-13',
+        genres: ['Adventure', 'Comedy'],
+        director: 'Alexander Hartman',
+        studio: 'Northern Pictures',
+        cast: ['Catherine Holland', 'Benjamin Foster', 'Elizabeth Moore'],
+        overview: 'Words of a story that is always longer than the room below a poster. '.repeat(9),
+        resolution: '1080p',
+        audioCodec: 'Dolby Digital',
+        audioChannels: '5.1',
+        hasDolbyVision: true,
+        aspectRatio: '2.39:1',
+        tagline: 'Some stories are only told once the lights have gone out',
+    };
+
+    // What is known of a film, in lines that are the same with every film
+    function filmDetails(media, coming) {
+        const { specs = {}, ...meta } = cinemaConfig.metadata || {};
+        const element = (className, content, tag = 'div') => {
+            const el = document.createElement(tag);
+            el.className = className;
+            el.append(...content);
+            return el;
+        };
+        const item = (name, ...content) =>
+            element(`cinema-detail-item ${name}`, content.map(String), 'span');
+        const line = (name, items) => {
+            const shown = items.filter(Boolean);
+            return shown.length > 0 && element(`cinema-line ${name}`, shown);
+        };
+        const person = (name, label, value) => {
+            const el = item(name, ' ', value);
+            el.prepend(element('label', [`${label}:`], 'span'));
+            return el;
+        };
+
+        const minutes = parseInt(media.runtime, 10);
+        const rating = window.PosterramaCore.formatRating(media.rating);
+        const age = item('certification');
+        age.append(element('', [String(media.contentRating)], 'b'));
+        const star = item('rating', ` ${rating}`);
+        star.prepend(element('', ['★'], 'i'));
+        const director = media.director?.name || media.director;
+        const cast = meta.showCast ? castNames(media) : [];
+        const plot = meta.showPlot ? shortPlot(media) : '';
+        const people = [
+            line('cinema-movie-makers', [
+                meta.showDirector && director && person('director', 'Director', director),
+                meta.showStudioLogo && media.studio && person('studio', 'Studio', media.studio),
+            ]),
+            line('cinema-movie-cast', [cast.length > 0 && person('cast', 'Cast', cast.join(', '))]),
+        ].filter(Boolean);
+        const info = [
+            line('cinema-movie-details', [
+                coming && item('coming-soon', coming),
+                !coming && meta.showYear !== false && media.year && item('year', media.year),
+                meta.showRuntime !== false &&
+                    minutes > 0 &&
+                    item(
+                        'runtime',
+                        minutes >= 60
+                            ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+                            : `${minutes}m`
+                    ),
+                meta.showRating !== false && rating && star,
+                meta.showCertification && media.contentRating && age,
+                ...(meta.showGenre ? [media.genres || []].flat().slice(0, 3) : []).map(genre =>
+                    item('genre', genre)
+                ),
+            ]),
+            people.length > 0 && element('cinema-movie-people', people),
+            plot && element('cinema-movie-plot', [plot]),
+        ].filter(Boolean);
+
+        const spec = (icon, text) => {
+            const el = element('cinema-spec-item', [element('', [String(text)], 'span')]);
+            el.prepend(element(`ti ti-${icon}`, [], 'i'));
+            return el;
+        };
+        const technical = [
+            specs.showResolution !== false &&
+                media.resolution &&
+                spec('device-tv', media.resolution),
+            specs.showAudio !== false &&
+                media.audioCodec &&
+                spec('volume', [media.audioCodec, media.audioChannels].filter(Boolean).join(' ')),
+            specs.showHDR !== false &&
+                (media.hasHDR || media.hasDolbyVision) &&
+                spec('sun-high', media.hasDolbyVision ? 'Dolby Vision' : 'HDR'),
+            specs.showAspectRatio && media.aspectRatio && spec('aspect-ratio', media.aspectRatio),
+        ].filter(Boolean);
+        // Older settings can have a look that is gone
+        const look = /glass/.test(specs.style) ? 'glass' : 'icons-text';
+
+        return [
+            info.length > 0 && element('cinema-footer-movie-info', info),
+            technical.length > 0 && element(`cinema-footer-specs ${look}`, technical),
+        ].filter(Boolean);
+    }
+
     // Rotten Tomatoes percentage (0-100), or null. The audience rating of a media server is
     // something else, and goes from 0 to 10.
     function getRtScore(media) {
@@ -822,11 +949,14 @@
         return Math.round(parseFloat(value)) || null;
     }
 
+    function sentencesOf(text) {
+        return text.match(/[^.!?]+[.!?]+(?=\s|$)/g) || [text];
+    }
+
     // The first two sentences of the plot
     function shortPlot(media) {
         const text = String(media.overview || media.summary || '').trim();
-        const sentences = text.match(/[^.!?]+[.!?]+(?=\s|$)/g);
-        return sentences ? sentences.slice(0, 2).join('').trim() : text;
+        return sentencesOf(text).slice(0, 2).join('').trim();
     }
 
     function createFooter(currentMedia) {
@@ -857,8 +987,7 @@
         // Apply footer typography
         const fontClass = `font-${typo.fontFamily || 'system'}`;
         const shadowClass = `shadow-${typo.shadow || 'none'}`;
-        const layout = cinemaConfig.metadata?.layout || 'comfortable';
-        footerEl.className = `cinema-footer ${fontClass} ${shadowClass} layout-${layout}`;
+        footerEl.className = `cinema-footer ${fontClass} ${shadowClass}`;
         footerEl.style.setProperty('--footer-font-size', `${(typo.fontSize || 100) / 100}`);
 
         // Calculate color: use ton-sur-ton if enabled, otherwise use configured color
@@ -927,330 +1056,7 @@
                 typography: typo,
             });
         } else if (cinemaConfig.footer.type === 'metadata' && currentMedia) {
-            // Metadata footer - show Movie Info + Technical Specs
-            const meta = cinemaConfig.metadata || {};
-            const specs = meta.specs || {};
-
-            // ===== Movie Info Section =====
-            const movieInfoDiv = document.createElement('div');
-            movieInfoDiv.className = `cinema-footer-movie-info layout-${layout}`;
-            let hasMovieInfo = false;
-
-            // Movie details row (year, runtime, rating, certification)
-            const detailsRow = document.createElement('div');
-            detailsRow.className = 'cinema-movie-details';
-
-            if (coming) {
-                const comingEl = document.createElement('span');
-                comingEl.className = 'cinema-detail-item coming-soon';
-                comingEl.textContent = coming;
-                detailsRow.appendChild(comingEl);
-            }
-
-            // Year
-            if (!coming && meta.showYear !== false && currentMedia.year) {
-                const yearEl = document.createElement('span');
-                yearEl.className = 'cinema-detail-item year';
-                yearEl.textContent = currentMedia.year;
-                detailsRow.appendChild(yearEl);
-            }
-
-            // Runtime
-            if (meta.showRuntime !== false && currentMedia.runtime) {
-                const runtimeEl = document.createElement('span');
-                runtimeEl.className = 'cinema-detail-item runtime';
-                // Format runtime (minutes to hours:minutes)
-                const mins = parseInt(currentMedia.runtime, 10);
-                const formatted =
-                    mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-                runtimeEl.textContent = formatted;
-                detailsRow.appendChild(runtimeEl);
-            }
-
-            // Rating (IMDB/user rating, not RT promotional badge)
-            const rating = window.PosterramaCore.formatRating(currentMedia.rating);
-            if (meta.showRating !== false && rating) {
-                const ratingEl = document.createElement('span');
-                ratingEl.className = 'cinema-detail-item rating';
-                ratingEl.innerHTML = `<i>★</i> ${rating}`;
-                detailsRow.appendChild(ratingEl);
-            }
-
-            // Certification (content rating like PG-13)
-            if (meta.showCertification && currentMedia.contentRating) {
-                const certEl = document.createElement('span');
-                certEl.className = 'cinema-detail-item certification';
-                certEl.textContent = currentMedia.contentRating;
-                detailsRow.appendChild(certEl);
-            }
-
-            if (detailsRow.children.length > 0) {
-                movieInfoDiv.appendChild(detailsRow);
-                hasMovieInfo = true;
-            }
-
-            // Genre
-            if (meta.showGenre && currentMedia.genres && currentMedia.genres.length > 0) {
-                const genreEl = document.createElement('div');
-                genreEl.className = 'cinema-movie-genres';
-                const genreText = Array.isArray(currentMedia.genres)
-                    ? currentMedia.genres.slice(0, 3).join(' • ')
-                    : currentMedia.genres;
-                genreEl.textContent = genreText;
-                movieInfoDiv.appendChild(genreEl);
-                hasMovieInfo = true;
-            }
-
-            // Director
-            if (meta.showDirector && currentMedia.director) {
-                const dirEl = document.createElement('div');
-                dirEl.className = 'cinema-movie-director';
-                const dirName =
-                    typeof currentMedia.director === 'object'
-                        ? currentMedia.director.name
-                        : currentMedia.director;
-                dirEl.innerHTML = `<span class="label">Director:</span> ${escapeHtml(dirName)}`;
-                movieInfoDiv.appendChild(dirEl);
-                hasMovieInfo = true;
-            }
-
-            // Studio
-            if (meta.showStudioLogo && currentMedia.studio) {
-                const studioEl = document.createElement('div');
-                studioEl.className = 'cinema-movie-studio';
-                studioEl.innerHTML = `<span class="label">Studio:</span> ${escapeHtml(currentMedia.studio)}`;
-                movieInfoDiv.appendChild(studioEl);
-                hasMovieInfo = true;
-            }
-
-            // Cast
-            const cast = meta.showCast ? castNames(currentMedia) : [];
-            if (cast.length > 0) {
-                const castEl = document.createElement('div');
-                castEl.className = 'cinema-movie-cast';
-                castEl.innerHTML = `<span class="label">Cast:</span> ${escapeHtml(cast.join(', '))}`;
-                movieInfoDiv.appendChild(castEl);
-                hasMovieInfo = true;
-            }
-
-            // Plot
-            const plot = meta.showPlot ? shortPlot(currentMedia) : '';
-            if (plot) {
-                const plotEl = document.createElement('div');
-                plotEl.className = 'cinema-movie-plot';
-                plotEl.textContent = plot;
-                movieInfoDiv.appendChild(plotEl);
-                hasMovieInfo = true;
-            }
-
-            // ===== Technical Specs Section =====
-            const specsDiv = document.createElement('div');
-            specsDiv.className = `cinema-footer-specs ${specs.style || 'icons-text'} icon-${specs.iconSet || 'tabler'} layout-${layout}`;
-
-            const specsStyle = specs.style || 'icons-text';
-            const iconSet = specs.iconSet || 'tabler';
-            const isIconsOnly = specsStyle === 'icons-only';
-
-            // Icon helper function - returns specific or generic icons based on style
-            const iconFrom = (iconSet, type, value) => {
-                // For icons-only mode, we need specific icons that represent the value
-                if (isIconsOnly && iconSet === 'material') {
-                    // Resolution-specific icons
-                    if (type === 'resolution' && value) {
-                        const resLower = value.toLowerCase();
-                        if (
-                            resLower.includes('4k') ||
-                            resLower.includes('2160') ||
-                            resLower.includes('uhd')
-                        ) {
-                            return '<span class="material-symbols-rounded">4k</span>';
-                        } else if (
-                            resLower.includes('1080') ||
-                            resLower.includes('fhd') ||
-                            resLower.includes('full hd')
-                        ) {
-                            return '<span class="material-symbols-rounded">full_hd</span>';
-                        } else if (resLower.includes('720') || resLower.includes('hd')) {
-                            return '<span class="material-symbols-rounded">hd</span>';
-                        }
-                        return '<span class="material-symbols-rounded">high_quality</span>';
-                    }
-                    // Audio-specific icons
-                    if (type === 'audio' && value) {
-                        const audioLower = value.toLowerCase();
-                        if (audioLower.includes('atmos')) {
-                            return '<span class="material-symbols-rounded">spatial_audio</span>';
-                        } else if (audioLower.includes('dts:x') || audioLower.includes('dtsx')) {
-                            return '<span class="material-symbols-rounded">spatial_audio_off</span>';
-                        } else if (audioLower.includes('dts-hd') || audioLower.includes('dts hd')) {
-                            return '<span class="material-symbols-rounded">equalizer</span>';
-                        } else if (audioLower.includes('dts')) {
-                            return '<span class="material-symbols-rounded">equalizer</span>';
-                        } else if (
-                            audioLower.includes('truehd') ||
-                            audioLower.includes('true hd')
-                        ) {
-                            return '<span class="material-symbols-rounded">surround_sound</span>';
-                        } else if (
-                            audioLower.includes('dd+') ||
-                            audioLower.includes('ddplus') ||
-                            audioLower.includes('eac3')
-                        ) {
-                            return '<span class="material-symbols-rounded">surround_sound</span>';
-                        } else if (
-                            audioLower.includes('dolby') ||
-                            audioLower.includes('ac3') ||
-                            audioLower.includes('dd')
-                        ) {
-                            return '<span class="material-symbols-rounded">surround_sound</span>';
-                        } else if (audioLower.includes('pcm')) {
-                            return '<span class="material-symbols-rounded">hearing</span>';
-                        } else if (audioLower.includes('stereo') || audioLower.includes('2.0')) {
-                            return '<span class="material-symbols-rounded">speaker</span>';
-                        } else if (audioLower.includes('mono') || audioLower.includes('1.0')) {
-                            return '<span class="material-symbols-rounded">hearing</span>';
-                        } else if (
-                            audioLower.includes('aac') ||
-                            audioLower.includes('flac') ||
-                            audioLower.includes('mp3')
-                        ) {
-                            return '<span class="material-symbols-rounded">music_note</span>';
-                        }
-                        return '<span class="material-symbols-rounded">surround_sound</span>';
-                    }
-                    // HDR/Dolby Vision icons
-                    if (type === 'hdr') {
-                        return '<span class="material-symbols-rounded">hdr_on</span>';
-                    }
-                    if (type === 'hdr10') {
-                        return '<span class="material-symbols-rounded">hdr_on</span>';
-                    }
-                    if (type === 'hdr10plus') {
-                        return '<span class="material-symbols-rounded">hdr_auto</span>';
-                    }
-                    if (type === 'dolbyVision') {
-                        return '<span class="material-symbols-rounded">hdr_auto</span>';
-                    }
-                    if (type === 'hlg') {
-                        return '<span class="material-symbols-rounded">hdr_auto</span>';
-                    }
-                    if (type === 'aspectRatio') {
-                        return '<span class="material-symbols-rounded">aspect_ratio</span>';
-                    }
-                }
-
-                // For icons-only with Tabler, use similar logic
-                if (isIconsOnly && iconSet === 'tabler') {
-                    if (type === 'resolution' && value) {
-                        const resLower = value.toLowerCase();
-                        if (resLower.includes('4k') || resLower.includes('2160')) {
-                            return '<i class="ti ti-badge-4k"></i>';
-                        } else if (resLower.includes('1080') || resLower.includes('720')) {
-                            return '<i class="ti ti-badge-hd"></i>';
-                        }
-                        return '<i class="ti ti-badge-sd"></i>';
-                    }
-                    if (type === 'audio' && value) {
-                        const audioLower = value.toLowerCase();
-                        if (
-                            audioLower.includes('atmos') ||
-                            audioLower.includes('7.1') ||
-                            audioLower.includes('5.1')
-                        ) {
-                            return '<i class="ti ti-volume"></i>';
-                        }
-                        return '<i class="ti ti-volume-2"></i>';
-                    }
-                }
-
-                // Generic icons for icons-text mode or fallback
-                if (iconSet === 'tabler') {
-                    const tablerIcons = {
-                        resolution: '<i class="ti ti-device-tv"></i>',
-                        audio: '<i class="ti ti-volume"></i>',
-                        hdr: '<i class="ti ti-sun-high"></i>',
-                        dolbyVision: '<i class="ti ti-eye"></i>',
-                        aspectRatio: '<i class="ti ti-aspect-ratio"></i>',
-                    };
-                    return tablerIcons[type] || '';
-                }
-
-                if (iconSet === 'material') {
-                    const materialIcons = {
-                        resolution: '<span class="material-symbols-rounded">videocam</span>',
-                        audio: '<span class="material-symbols-rounded">volume_up</span>',
-                        hdr: '<span class="material-symbols-rounded">hdr_on</span>',
-                        dolbyVision: '<span class="material-symbols-rounded">hdr_on</span>',
-                        aspectRatio: '<span class="material-symbols-rounded">aspect_ratio</span>',
-                    };
-                    return materialIcons[type] || '';
-                }
-
-                return '';
-            };
-
-            // Without its font a Material icon is a word such as "videocam". Until the font is there,
-            // and always when it cannot be loaded, the own icon takes its place.
-            const getIcon = (type, value) => {
-                const icon = iconFrom(iconSet, type, value);
-                if (iconSet !== 'material') return icon;
-                loadMaterialIcons();
-                return (
-                    iconFrom('tabler', type, value).replace('class="', 'class="until-font ') + icon
-                );
-            };
-
-            // Resolution
-            if (specs.showResolution !== false && currentMedia.resolution) {
-                const item = document.createElement('div');
-                item.className = 'cinema-spec-item';
-                item.innerHTML = `${getIcon('resolution', currentMedia.resolution)}<span>${escapeHtml(currentMedia.resolution)}</span>`;
-                specsDiv.appendChild(item);
-            }
-
-            // Audio
-            if (specs.showAudio !== false && currentMedia.audioCodec) {
-                const item = document.createElement('div');
-                item.className = 'cinema-spec-item';
-                const audioText = currentMedia.audioChannels
-                    ? `${currentMedia.audioCodec} ${currentMedia.audioChannels}`
-                    : currentMedia.audioCodec;
-                item.innerHTML = `${getIcon('audio', audioText)}<span>${escapeHtml(audioText)}</span>`;
-                specsDiv.appendChild(item);
-            }
-
-            // HDR
-            if (specs.showHDR !== false && (currentMedia.hasHDR || currentMedia.hasDolbyVision)) {
-                const item = document.createElement('div');
-                item.className = 'cinema-spec-item';
-                const isDV = currentMedia.hasDolbyVision;
-                const iconType = isDV ? 'dolbyVision' : 'hdr';
-                const flagText = isDV ? 'Dolby Vision' : 'HDR';
-                item.innerHTML = `${getIcon(iconType)}<span>${flagText}</span>`;
-                specsDiv.appendChild(item);
-            }
-
-            // Aspect Ratio
-            if (specs.showAspectRatio && currentMedia.aspectRatio) {
-                const item = document.createElement('div');
-                item.className = 'cinema-spec-item';
-                item.innerHTML = `${getIcon('aspectRatio', currentMedia.aspectRatio)}<span>${escapeHtml(currentMedia.aspectRatio)}</span>`;
-                specsDiv.appendChild(item);
-            }
-
-            const hasSpecs = specsDiv.children.length > 0;
-
-            // Determine layout mode: dual-row (both sections) or single-row (one section only)
-            const layoutMode = hasMovieInfo && hasSpecs ? 'dual-row' : 'single-row';
-            footerEl.classList.add(layoutMode);
-
-            // Add sections to footer
-            if (hasMovieInfo) {
-                footerEl.appendChild(movieInfoDiv);
-            }
-            if (hasSpecs) {
-                footerEl.appendChild(specsDiv);
-            }
+            footerEl.append(...filmDetails(currentMedia, coming));
 
             // Debug: Log all available tech specs data (only when logger.debug is enabled)
             debug('TECH SPECS', {
@@ -1264,15 +1070,6 @@
                 videoStreams: currentMedia.videoStreams?.length || 0,
                 audioTracks: currentMedia.audioTracks?.length || 0,
                 qualityLabel: currentMedia.qualityLabel,
-            });
-
-            log('Cinema footer metadata/specs created', {
-                style: specs.style,
-                iconSet: specs.iconSet,
-                layoutMode,
-                hasMovieInfo,
-                hasSpecs,
-                resolution: currentMedia.resolution || 'N/A',
             });
         } else if (cinemaConfig.footer.type === 'tagline' && currentMedia) {
             // Tagline footer - displays the movie/series tagline
@@ -1301,9 +1098,7 @@
                 });
             } else {
                 // Static tagline display
-                const taglineDiv = document.createElement('div');
-                taglineDiv.className = 'cinema-footer-tagline';
-                taglineDiv.textContent = displayText;
+                const taglineDiv = taglineOf(displayText);
 
                 if (!taglineText) {
                     taglineDiv.classList.add('fallback-title');
@@ -1319,7 +1114,7 @@
 
         fitFooter();
         // Measure again once the web font has replaced the fallback font
-        whenLettersCome(fitFooter);
+        whenLettersCome(fitFooterAgain);
     }
 
     // ===== Cinema Ambilight =====
@@ -2572,13 +2367,6 @@
             fontMap[footerTypo.fontFamily] || fontMap.system
         );
 
-        // Metadata opacity from metadata settings
-        const meta = cinemaConfig.metadata || {};
-        root.style.setProperty(
-            '--cinema-metadata-opacity',
-            ((meta.opacity ?? 80) / 100).toFixed(2)
-        );
-
         // Shadow presets for header
         const shadowMap = {
             none: 'none',
@@ -3453,6 +3241,7 @@
         'metadata',
         'promotional',
         'globalEffects',
+        'scenes',
     ];
 
     const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -3711,6 +3500,7 @@
     async function showOwnPoster(item) {
         const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
         if (!shown || pendingUpdate) return shown;
+        updateScenes(null);
         createTrailerOverlay(null);
         window.__posterramaCurrentMediaId = item.id;
         window.__posterramaCurrentMedia = { ...item, mediaId: item.id };
@@ -3765,6 +3555,7 @@
         createRatingBadge(null);
         createAwardsBadge(null);
         createTrailerOverlay(null);
+        updateScenes(null);
         triggerLiveBeat();
     }
 
@@ -4023,6 +3814,7 @@
             startTransition?.();
             startWhenDrawn();
         }
+        updateScenes(cinemaMedia);
         prepareNext();
 
         // Trigger immediate heartbeat to reflect new media
@@ -4043,6 +3835,23 @@
         } catch (_) {
             /* noop */
         }
+    }
+
+    // The name people know a sound format by
+    function soundName(codec, track = {}) {
+        const profile = [track.codecProfile, track.profile].join(' ');
+        const all = [codec, track.codec, profile, track.title, track.displayTitle].join(' ');
+        const known = [
+            [/dca|dts/i, /\bma\b/i.test(`${codec} ${profile}`) ? 'DTS-HD MA' : 'DTS'],
+            [/truehd/i, 'Dolby TrueHD'],
+            [/eac3|e-ac-3|dd\+/i, 'Dolby Digital+'],
+            [/ac-?3/i, 'Dolby Digital'],
+            [/aac/i, 'AAC'],
+            [/mp3/i, 'MP3'],
+        ].find(([pattern]) => pattern.test(codec));
+        if (/atmos/i.test(all)) return 'Dolby Atmos';
+        // Others, such as "flac" and "opus", are short for something
+        return known ? known[1] : /^[a-z0-9]{2,5}$/.test(codec) ? codec.toUpperCase() : codec;
     }
 
     // ===== Map Media Properties to Cinema Format =====
@@ -4075,36 +3884,6 @@
         if (!audioCodec && media.audioTracks && media.audioTracks.length > 0) {
             const audio = media.audioTracks[0];
             audioCodec = audio.codec || audio.displayTitle || null;
-            if (audioCodec) {
-                // Clean up codec name (e.g. "dca" -> "DTS")
-                if (
-                    audioCodec.toLowerCase().includes('dca') ||
-                    audioCodec.toLowerCase().includes('dts')
-                ) {
-                    audioCodec = /\bma\b/i.test(audio.codecProfile || audio.profile || '')
-                        ? 'DTS-HD MA'
-                        : 'DTS';
-                } else if (
-                    /atmos/i.test(
-                        [audio.codec, audio.codecProfile, audio.title, audio.displayTitle].join(' ')
-                    )
-                ) {
-                    audioCodec = 'Dolby Atmos';
-                } else if (audioCodec.toLowerCase().includes('truehd')) {
-                    audioCodec = 'Dolby TrueHD';
-                } else if (
-                    audioCodec.toLowerCase().includes('eac3') ||
-                    audioCodec.toLowerCase().includes('dd+')
-                ) {
-                    audioCodec = 'Dolby Digital+';
-                } else if (audioCodec.toLowerCase().includes('ac3')) {
-                    audioCodec = 'Dolby Digital';
-                } else if (audioCodec.toLowerCase().includes('aac')) {
-                    audioCodec = 'AAC';
-                } else if (audioCodec.toLowerCase().includes('mp3')) {
-                    audioCodec = 'MP3';
-                }
-            }
 
             if (!audioChannels && audio.channels) {
                 const ch = audio.channels;
@@ -4114,6 +3893,8 @@
                 else audioChannels = `${ch}.0`;
             }
         }
+
+        if (audioCodec) audioCodec = soundName(audioCodec, media.audioTracks?.[0]);
 
         // Shape of the picture, such as "2.39:1". A plain number gets the ":1" the others have.
         const shape = [
@@ -4260,6 +4041,7 @@
             background: cinemaConfig.background,
             metadata: cinemaConfig.metadata,
             globalEffects: cinemaConfig.globalEffects,
+            scenes: cinemaConfig.scenes,
             posterOnly: posterOnly(),
             qrCode,
             trailer,
@@ -4329,6 +4111,23 @@
 
         if (IS_PREVIEW_MODE && changed.intermission) previewIntermission();
         else if (changed.intermission || changed.header) updateIntermission();
+        if (changed.scenes) {
+            // Who chooses something in the admin sees it at once
+            const { scenes } = cinemaConfig;
+            const old = JSON.parse(before.scenes || '{}');
+            const chosen = SCENES.find(
+                ([key]) => scenes[key] !== old[key] && isWanted(scenes[key])
+            );
+            updateScenes(currentMedia && mapMediaToCinemaFormat(currentMedia), chosen?.[1]);
+            if (headerShown()) createHeader();
+            // The list holds the faces and the films of today only for who asks for them
+            if (scenes.cast !== old.cast || scenes.anniversary !== old.anniversary)
+                refreshMediaQueue().then(isNew => {
+                    if (!isNew || !IS_PREVIEW_MODE || chosen?.[1] !== 'cast') return;
+                    sceneFirst = 'cast'; // The film on the screen came without its faces
+                    showNextPoster();
+                });
+        }
         if (changed.globalEffects) applyGlobalEffects();
         // Everything that "poster only" shows or hides
         if (changed.posterOnly) changed.header = changed.footer = true;
@@ -4539,22 +4338,94 @@
     });
 
     // ===== Intermission =====
-    let intermissionScript = null;
 
     function loadIntermission() {
-        if (intermissionScript) return intermissionScript;
-        intermissionScript = new Promise(resolve => {
+        return loadPart('intermission');
+    }
+
+    const parts = {};
+    /** Something that most screens do without: only loaded when it is needed */
+    function loadPart(name) {
+        if (parts[name]) return parts[name];
+        parts[name] = new Promise(resolve => {
             const own = document.querySelector('script[src*="cinema-display.js"]');
             const script = document.createElement('script');
-            script.src = `/cinema/intermission.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
+            script.src = `/cinema/${name}.js${/\?.*/.exec(own?.getAttribute('src') || '') || ''}`;
             script.onload = resolve;
             script.onerror = () => {
-                warn('Failed to load the intermission');
-                intermissionScript = null; // The next look at what is playing tries again
+                warn(`Failed to load ${name}`);
+                parts[name] = null; // The next time that it is needed it tries again
             };
             document.head.appendChild(script);
         });
-        return intermissionScript;
+        return parts[name];
+    }
+
+    // ===== The teaser poster, the cast and the day a film came out =====
+    const SCENES = [
+        ['teaser', 'teaser'],
+        ['cast', 'cast'],
+        ['anniversary', 'years'],
+    ];
+    const isWanted = value => !!value && value !== 'never';
+    const USUAL_TURN_MS = 5 * 60000; // For a poster that never leaves by itself
+    let scenesFor = 0;
+
+    let sceneFirst = null; // What the next film begins with
+
+    async function updateScenes(media, first = sceneFirst) {
+        const mine = ++scenesFor;
+        sceneFirst = null;
+        const { teaser, cast, anniversary } = cinemaConfig.scenes || {};
+        if (!media || !SCENES.some(([key]) => isWanted(cinemaConfig.scenes?.[key])))
+            return window.PosterramaScenes?.stop();
+        await loadPart('scenes');
+        if (mine !== scenesFor) return;
+        // Chosen in the admin just now: that is what somebody wants to see
+        if (IS_PREVIEW_MODE && first) removeTrailerOverlay();
+        let hasMadeRoom = false;
+        const minutes = nowPlayingActive
+            ? nowPlayingSessions.length > 1 && turnMinutes()
+            : cinemaConfig.rotationIntervalMinutes;
+        window.PosterramaScenes.start(media, {
+            teaser,
+            cast,
+            // To choose it in the admin shows how it looks, also when no film has its day
+            years: anniversary
+                ? yearsToday(media) || (IS_PREVIEW_MODE && first === 'years' && yearsOf(media))
+                : null,
+            turnMs: minutes > 0 ? minutes * 60000 : USUAL_TURN_MS,
+            coming: comingSoonText(media),
+            onlyPoster: posterOnly(),
+            isBusy: () => !!trailerEl && !trailerHidden,
+            // A trailer goes for as long as something else has its turn. With only a teaser poster
+            // it is the other way around: that is there until the trailer begins.
+            makeRoom: kind => {
+                if (kind === 'poster' || (kind === 'teaser' && teaser === 'always')) {
+                    if (hasMadeRoom) reshowTrailer();
+                    hasMadeRoom = false;
+                } else if (trailerEl && !trailerHidden) {
+                    hideTrailer();
+                    hasMadeRoom = true;
+                }
+            },
+            first,
+        });
+    }
+    const yearsOf = media =>
+        new Date().getFullYear() - (parseInt(media?.releaseDate, 10) || new Date().getFullYear());
+
+    const TITLES_BETWEEN = 4;
+    let titlesSince = TITLES_BETWEEN - 1; // Soon after the start, and then now and then
+    let lastOfToday = -1;
+    /** A film that came out on this day comes between the others */
+    function nextOfToday() {
+        if (!cinemaConfig.scenes?.anniversary || titlesSince++ < TITLES_BETWEEN) return null;
+        const films = mediaQueue.filter(yearsToday);
+        if (!films.length) return null;
+        titlesSince = 0;
+        const film = films[++lastOfToday % films.length];
+        return film.key === currentMedia?.key ? null : film;
     }
 
     /** The curtain closes while the film on the screen is paused, and opens when it goes on */
@@ -4921,6 +4792,8 @@
             }
 
             if (titles) url += `&titles=${encodeURIComponent(titles)}`;
+            if (cinemaConfig.scenes?.cast) url += '&faces=1';
+            if (cinemaConfig.scenes?.anniversary) url += `&day=${dayOfToday()}`;
 
             // Preview must be “fresh” to avoid showing stale selections from cached responses.
             if (IS_PREVIEW_MODE) {
@@ -5011,6 +4884,14 @@
                 return;
             }
 
+            const ofToday = nextOfToday();
+            if (ofToday) {
+                log('Showing a film of this day', { title: ofToday.title });
+                stepPoster = showNextPoster;
+                updateCinemaDisplay(ofToday);
+                return;
+            }
+
             // Randomize starting position on first poster
             if (isFirstPoster) {
                 currentMediaIndex = Math.floor(Math.random() * mediaQueue.length);
@@ -5018,6 +4899,9 @@
                 log('First poster - randomized start index', { index: currentMediaIndex });
             } else {
                 currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
+                // The one of this day that is on the screen now was taken out of its turn
+                if (mediaQueue[currentMediaIndex].key === currentMedia?.key)
+                    currentMediaIndex = (currentMediaIndex + 1) % mediaQueue.length;
             }
             currentMediaIndex = notElsewhere(currentMediaIndex, 1);
             const nextMedia = mediaQueue[currentMediaIndex];
@@ -5188,7 +5072,7 @@
         }
     }
 
-    /** Kodi and Home Assistant; the server says whether there is something to ask */
+    /** Kodi, Home Assistant and other players; the server says whether there is something to ask */
     async function fetchPlayerSessions() {
         if (!cinemaConfig.nowPlaying?.otherPlayers) return [];
         try {
@@ -5433,7 +5317,7 @@
     // Track if initial Now Playing check has been done
     let initialNowPlayingCheckDone = false;
 
-    async function checkNowPlaying() {
+    async function checkNowPlaying({ isTold = false } = {}) {
         try {
             const nowPlayingConfig = cinemaConfig.nowPlaying;
             if (!nowPlayingConfig?.enabled) return;
@@ -5449,13 +5333,19 @@
 
             // Fetch sessions from all media servers (Plex + Jellyfin)
             // A slow server is not asked again before it answered, unless that takes really long
-            if (Date.now() - askedSessionsAt < 30000) return;
+            if (Date.now() - askedSessionsAt < 30000) {
+                // The answer that is on its way can be from before the change
+                shouldLookAgain = shouldLookAgain || isTold;
+                return;
+            }
             askedSessionsAt = Date.now();
             const mine = ++sessionsAsked;
             const sessions = await fetchAllSessions();
             // Stopped or restarted while waiting, or another answer came first
             if (token !== nowPlayingToken || mine !== sessionsAsked) return;
             askedSessionsAt = -Infinity;
+            if (shouldLookAgain) setTimeout(checkNowPlaying, 0);
+            shouldLookAgain = false;
 
             // Filter sessions based on config (user filter, device username)
             const filteredSessions = filterSessions(sessions);
@@ -5620,18 +5510,18 @@
         const ids = (players || []).map(one => one?.id || one);
         if (ids.length && !ids.includes(session.playerId)) return false;
         // Only Plex and Jellyfin have libraries
-        const hasLibrary = !['kodi', 'homeassistant'].includes(session._source);
+        const hasLibrary = ['plex', 'jellyfin'].includes(session._source);
         return !libraries?.length || !hasLibrary || libraries.includes(session.library);
     }
 
-    /** Home Assistant can tell about something that another server reports too, or tell it twice */
+    /** Home Assistant and a player can tell about something that a media server reports too */
     function withoutDoubles(sessions) {
         const nameOf = one =>
             [one.grandparentTitle, one.title]
                 .map(text => String(text || '').toLowerCase())
                 .join('|')
                 .replace(/[^\p{L}\p{N}|]+/gu, '');
-        const isExtra = one => one._source === 'homeassistant';
+        const isExtra = one => !['plex', 'jellyfin', 'kodi'].includes(one._source);
         return sessions.filter(
             (one, at) =>
                 !isExtra(one) ||
@@ -5739,6 +5629,12 @@
     let nowPlayingToken = 0; // Changes whenever polling is started or stopped
     let askedSessionsAt = -Infinity; // While the servers have not said yet what is playing
     let sessionsAsked = 0;
+    let shouldLookAgain = false;
+
+    // Whatever the server says here, it is no more than a reason to ask sooner
+    window.addEventListener('posterrama:now-playing', () => {
+        if (nowPlayingTimer) checkNowPlaying({ isTold: true });
+    });
 
     function startNowPlaying() {
         try {

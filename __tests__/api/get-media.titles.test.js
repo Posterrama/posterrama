@@ -37,3 +37,9 @@ test('gives one of the two, and both without asking', async () => {
     expect(await titles('?mode=cinema&titles=library')).toEqual(['Seven Quiet Trains']);
     await request(app).get('/get-media?titles=other').expect(400);
 });
+
+test('a screen can ask for the films of a day and for faces, and only in the right words', async () => {
+    await request(app).get('/get-media?mode=cinema&sample=1&faces=1&day=12-31').expect(200);
+    await request(app).get('/get-media?sample=1&day=13-40').expect(400);
+    await request(app).get('/get-media?sample=1&faces=all').expect(400);
+});

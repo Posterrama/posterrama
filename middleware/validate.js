@@ -72,6 +72,11 @@ const getMediaQuerySchema = Joi.object({
     mode: Joi.string().valid('cinema', 'wallart', 'screensaver').insensitive().optional(),
     // For a screen: at most this many titles, at random, with only what it shows
     sample: Joi.number().integer().min(1).max(2000).optional(),
+    // With a sample: also the portraits of the cast, and always the titles of this day
+    faces: Joi.string().valid('1', 'true').optional(),
+    day: Joi.string()
+        .pattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
+        .optional(),
     limit: Joi.number().integer().min(1).max(1000).optional(),
     offset: Joi.number().integer().min(0).optional(),
     // Optional flag to include extras (trailers, theme music) in the response

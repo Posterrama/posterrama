@@ -82,18 +82,26 @@ video {
     border-radius: 4px;
 }
 
+/* For who goes through the page with the keyboard; nobody else sees it */
 .skip {
     position: fixed;
-    z-index: 20;
-    top: -5rem;
-    left: 1rem;
-    padding: 0.75rem 1rem;
-    background: var(--ivory);
-    color: var(--dark);
+    z-index: 40;
+    top: 0.9rem;
+    left: 50%;
+    padding: 0.7rem 1.4rem;
+    border: 1px solid rgb(240 201 138 / 0.45);
+    border-radius: 99px;
+    background: rgb(12 11 14 / 0.94);
+    color: #f0c98a;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateX(-50%);
+    transition: opacity 0.2s;
 }
 
-.skip:focus {
-    top: 1rem;
+.skip:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
 }
 
 /* Stays in view: the price is never far away */

@@ -1,0 +1,366 @@
+/* "Guess the film" on the screensaver (guess.js). Only loaded when that option is on. */
+/* Everything that moves here is opacity or transform. The sizes are those of the title block: for a
+   poster of 180 wide, times --content-scale. */
+
+/* No poster, logo or title before the answer. After that they rise, like at any other title. */
+body.ss-guessing #info-container,
+body.ss-guessing #clearlogo-container {
+    opacity: 0 !important;
+    transition: none !important;
+    pointer-events: none;
+}
+body.ss-guessing #info-container {
+    transform: translate3d(0, calc(26px * var(--content-scale)), 0) !important;
+}
+
+/* --- The scene, from far out of focus to almost sharp: small pictures on top of each other --- */
+.guess-scene,
+.guess-step {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+.guess-scene {
+    transform: scale(1.09);
+    will-change: transform;
+}
+.guess-step {
+    object-fit: cover;
+    will-change: opacity;
+}
+.guess-scene.is-running {
+    animation: guess-breathe var(--answer) cubic-bezier(0.35, 0.3, 0.55, 1) both;
+}
+.guess-scene.is-running .guess-step.is-hint {
+    animation: guess-go var(--focus-ms) ease-in-out var(--at) both;
+}
+/* The answer: somebody turns the lens until it is sharp */
+.guess-scene.is-over {
+    transition: transform 900ms ease-out;
+}
+.guess-scene.is-over .guess-step {
+    transition: opacity 420ms ease-in;
+}
+.guess-scene.is-over .guess-step:first-child {
+    transition: opacity 760ms ease-in-out 300ms;
+}
+
+/* --- The words --- */
+.guess-game {
+    --whole: 1; /* Less with a large size setting, for what else would not fit (guess.js) */
+    --u: calc(1px * var(--content-scale) * var(--whole));
+    --guess-accent: #ffc761;
+    --guess-dark: 0, 0%, 0%;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 6;
+    pointer-events: none;
+    font-family: 'Archivo', sans-serif;
+    color: #fff;
+}
+
+/* They come and go with the texts of the titles around it (screensaver.js) */
+.guess-shade,
+.guess-clock,
+.guess-words {
+    opacity: var(--ss-scene-opacity);
+    transition: opacity var(--ss-scene-ms) var(--ss-scene-ease);
+}
+.guess-game.is-over .guess-clock,
+.guess-game.is-over .guess-words {
+    opacity: 0;
+    transition: opacity 320ms ease-out;
+}
+.guess-game.is-over .guess-shade {
+    opacity: 0;
+    transition: opacity 900ms ease-out;
+}
+
+/* Behind the letters, a deep tone of the colour of the scene: black makes light colours muddy */
+.guess-shade {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        to top,
+        hsla(var(--guess-dark), 0.84),
+        hsla(var(--guess-dark), 0.6) 28%,
+        hsla(var(--guess-dark), 0.3) 58%,
+        hsla(var(--guess-dark), 0) 88%
+    );
+}
+
+.guess-words {
+    position: absolute;
+    top: calc(var(--edge) + 64px * var(--clock-scale));
+    right: var(--edge);
+    bottom: var(--edge);
+    left: var(--edge);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    text-shadow: 0 1px calc(16 * var(--u)) rgba(0, 0, 0, 0.42);
+}
+
+.guess-open,
+.guess-tagline,
+.guess-kicker,
+.guess-credit dd,
+.guess-count {
+    font-family: 'League Gothic', Impact, sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+}
+
+/* The name of the game, as large as the title of a film on its poster */
+.guess-open {
+    --fit: 1;
+    width: 100%;
+    margin: 0 0 0 -0.02em;
+    font-size: calc(290 * var(--u) * var(--fit));
+    line-height: 0.86;
+    letter-spacing: -0.005em;
+}
+.guess-open.is-leaving {
+    position: absolute;
+    bottom: -0.07em; /* The feet of the letters on the edge */
+    left: 0;
+    animation: guess-leave 380ms ease-in var(--at) both;
+}
+.guess-line {
+    display: block;
+    width: max-content;
+    animation: guess-rise 800ms cubic-bezier(0.16, 1, 0.3, 1) var(--at) backwards;
+}
+.guess-line + .guess-line {
+    color: var(--guess-accent);
+}
+
+.guess-kicker {
+    margin: 0 0 calc(12 * var(--u));
+    font-size: calc(38 * var(--u));
+    line-height: 1;
+    letter-spacing: 0.05em;
+    color: var(--guess-accent);
+    animation: guess-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--at) backwards;
+}
+
+.guess-tagline {
+    --fit: 1;
+    margin: 0 0 0 -0.02em;
+    font-size: calc(170 * var(--u) * var(--fit));
+    line-height: 0.93;
+    letter-spacing: 0;
+    text-wrap: balance;
+}
+.guess-word {
+    display: inline-block;
+    animation: guess-rise 760ms cubic-bezier(0.16, 1, 0.3, 1) var(--at) backwards;
+}
+/* These letters are not there for every script */
+.is-other-script .guess-tagline {
+    font-family: 'Archivo', sans-serif;
+    font-size: calc(96 * var(--u) * var(--fit));
+    font-weight: 700;
+    line-height: 1.12;
+    text-transform: none;
+}
+
+/* Who made it, like the names at the foot of a poster */
+.guess-credits {
+    --names: 1; /* Less with long names */
+    --u: calc(1px * var(--content-scale) * var(--whole) * var(--names));
+    display: flex;
+    gap: calc(52 * var(--u));
+    margin: calc(26 * var(--u)) 0 0;
+}
+.guess-credits:empty {
+    display: none;
+}
+.guess-credit {
+    flex: none;
+    animation: guess-rise 800ms cubic-bezier(0.16, 1, 0.3, 1) var(--at) backwards;
+}
+.guess-credit dt {
+    margin: 0 0 calc(7 * var(--u));
+    font-size: calc(20 * var(--u));
+    font-weight: 600;
+    line-height: 1;
+    color: var(--guess-accent);
+}
+.guess-credit dd {
+    margin: 0 0 -0.12em;
+    font-size: calc(48 * var(--u));
+    line-height: 1;
+    letter-spacing: 0.015em;
+    white-space: nowrap;
+}
+
+/* --- The seconds, in a ring that empties, like the leader of a film --- */
+.guess-clock {
+    --size: calc(92 * var(--u));
+    --line: calc(3 * var(--u));
+    position: absolute;
+    top: var(--edge);
+    right: var(--edge);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--size);
+    height: var(--size);
+}
+.guess-ring,
+.guess-half {
+    position: absolute;
+    top: 0;
+    height: 100%;
+}
+.guess-ring {
+    left: 0;
+    width: 100%;
+    border: var(--line) solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.3);
+}
+.guess-half {
+    width: 50%;
+    overflow: hidden;
+}
+.guess-half.is-right {
+    right: 0;
+}
+.guess-half.is-left {
+    left: 0;
+}
+.guess-arc {
+    position: absolute;
+    top: 0;
+    width: var(--size);
+    height: var(--size);
+    border: var(--line) solid transparent;
+    border-radius: 50%;
+}
+.is-right > .guess-arc {
+    right: 0;
+    border-top-color: var(--guess-accent);
+    border-right-color: var(--guess-accent);
+    transform: rotate(45deg);
+    animation: guess-turn calc(var(--answer) / 2) linear both;
+}
+.is-left > .guess-arc {
+    left: 0;
+    border-bottom-color: var(--guess-accent);
+    border-left-color: var(--guess-accent);
+    transform: rotate(45deg);
+    animation: guess-turn calc(var(--answer) / 2) linear calc(var(--answer) / 2) both;
+}
+.guess-count {
+    position: relative; /* Over the ring and its dark glass */
+    font-size: calc(52 * var(--u));
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px calc(10 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+
+/* --- On an upright screen the names stand under each other --- */
+@media (orientation: portrait) {
+    .guess-credits {
+        flex-direction: column;
+        gap: calc(20 * var(--u));
+        margin-top: calc(30 * var(--u));
+    }
+    .guess-credit dd {
+        font-size: calc(54 * var(--u));
+        white-space: normal;
+        text-wrap: balance;
+    }
+}
+
+.is-paused,
+.is-paused * {
+    animation-play-state: paused !important;
+}
+
+@keyframes guess-breathe {
+    from {
+        transform: scale(1.09);
+    }
+    to {
+        transform: scale(1);
+    }
+}
+@keyframes guess-go {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+@keyframes guess-leave {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+    to {
+        opacity: 0;
+        transform: translate3d(0, -0.12em, 0);
+    }
+}
+@keyframes guess-rise {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 0.32em, 0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes guess-turn {
+    from {
+        transform: rotate(45deg);
+    }
+    to {
+        transform: rotate(225deg);
+    }
+}
+
+/* Reduced motion: everything only fades, and the number tells the time */
+@media (prefers-reduced-motion: reduce) {
+    body.ss-guessing #info-container {
+        transform: none !important;
+    }
+    .guess-scene,
+    .guess-scene.is-running {
+        transform: none;
+        animation: none;
+    }
+    .guess-half {
+        display: none;
+    }
+    .guess-open.is-leaving {
+        animation-name: guess-go;
+    }
+    .guess-line,
+    .guess-word,
+    .guess-kicker,
+    .guess-credit {
+        animation-name: guess-come;
+    }
+}
+@keyframes guess-come {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}

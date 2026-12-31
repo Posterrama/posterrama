@@ -266,7 +266,7 @@ export const TOPICS = {
                     min: 5,
                     max: 300,
                     step: 1,
-                    def: 10,
+                    def: 15,
                     show: seconds,
                 },
                 {
@@ -279,8 +279,30 @@ export const TOPICS = {
                         ['fade', 'Fade'],
                         ['slide', 'Slide'],
                     ],
-                    def: 'slide',
+                    def: 'fade',
                     help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
+                },
+            ],
+        },
+        {
+            id: 'guess',
+            title: 'Guess the film',
+            help: 'A game for everybody in the room',
+            when: v => !v(GAMES.key),
+            summary: v =>
+                ({ sometimes: 'Now and then', always: 'Every film' })[v('guessTheFilm')] || 'Off',
+            fields: [
+                {
+                    key: 'guessTheFilm',
+                    label: 'Films without their name',
+                    type: 'choice',
+                    options: [
+                        ['off', 'Off'],
+                        ['sometimes', 'Now and then'],
+                        ['always', 'Every film'],
+                    ],
+                    def: 'off',
+                    help: 'The scene is out of focus and gets sharper with every hint. Then comes the answer. Now and then is one in four. Best when a film stays 20 seconds or longer.',
                 },
             ],
         },
@@ -611,6 +633,8 @@ export const TOPICS = {
                         ['bigPicture', 'All posters become one big picture'],
                         ['together', 'A film with the titles that belong to it'],
                         ['wave', 'A wave of new posters'],
+                        ['mosaic', 'Hundreds of small posters become one large poster'],
+                        ['rainbow', 'All posters in the colours of the rainbow'],
                         ['random', 'A different one each time'],
                     ],
                     def: 'none',
@@ -909,6 +933,42 @@ export const TOPICS = {
                         ['vintage', 'Vintage'],
                     ],
                     def: 'none',
+                },
+            ],
+        },
+        {
+            id: 'scenes',
+            title: 'More of the film',
+            help: 'A teaser poster, the cast, and films of this day',
+            fields: [
+                {
+                    key: 'cinema.scenes.teaser',
+                    label: 'Teaser poster',
+                    help: 'Made of a scene from the film, with its logo, tagline and names',
+                    type: 'select',
+                    options: [
+                        ['never', 'No'],
+                        ['turns', 'In turns with the poster'],
+                        ['always', 'Instead of the poster'],
+                    ],
+                    brief: v =>
+                        ({ turns: 'Teaser in turns', always: 'Teaser instead' })[v] ||
+                        'Only the poster',
+                    def: 'never',
+                },
+                {
+                    key: 'cinema.scenes.cast',
+                    label: 'Meet the cast',
+                    help: 'Portraits of the actors, with who they play',
+                    type: 'switch',
+                    def: false,
+                },
+                {
+                    key: 'cinema.scenes.anniversary',
+                    label: 'Today in the cinema',
+                    help: 'Films that came out on this day come by more often, with how many years ago that was',
+                    type: 'switch',
+                    def: false,
                 },
             ],
         },
@@ -1340,47 +1400,21 @@ export const TOPICS = {
                     def,
                 })),
                 {
-                    key: 'cinema.metadata.layout',
-                    label: 'Space',
-                    type: 'choice',
-                    options: [
-                        ['compact', 'Little'],
-                        ['comfortable', 'Normal'],
-                        ['spacious', 'Much'],
-                    ],
-                    def: 'comfortable',
-                },
-                {
-                    key: 'cinema.metadata.opacity',
-                    label: 'How clear the text is',
-                    type: 'range',
-                    min: 0,
-                    max: 100,
-                    step: 5,
-                    def: 80,
-                    show: percent,
-                },
-                {
                     key: 'cinema.metadata.specs.style',
                     label: 'Picture and sound as',
-                    type: 'select',
-                    options: [
-                        ['dark-glass', 'Dark glass'],
-                        ['glass', 'Light glass'],
-                        ['icons-only', 'Icons'],
-                        ['icons-text', 'Icons with text'],
-                    ],
-                    def: 'icons-text',
-                },
-                {
-                    key: 'cinema.metadata.specs.iconSet',
-                    label: 'Icons',
                     type: 'choice',
                     options: [
-                        ['tabler', 'Outlined'],
-                        ['material', 'Filled'],
+                        ['icons-text', 'Icons with text'],
+                        ['glass', 'Badges'],
                     ],
-                    def: 'tabler',
+                    // Older settings can have a look that is gone
+                    read: stored => (/glass/.test(stored) ? 'glass' : 'icons-text'),
+                    def: 'icons-text',
+                    when: v =>
+                        v('cinema.metadata.specs.showResolution') ||
+                        v('cinema.metadata.specs.showAudio') ||
+                        v('cinema.metadata.specs.showHDR') ||
+                        v('cinema.metadata.specs.showAspectRatio'),
                 },
             ],
         },
@@ -1582,7 +1616,7 @@ export const TOPICS = {
                     label: 'Effects to choose from',
                     type: 'multi',
                     options: TRANSITIONS,
-                    def: TRANSITIONS.map(([id]) => id),
+                    def: ['fade', 'cinematic', 'dollyIn'],
                     atLeast: 'fade',
                     when: v => v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
                 },
@@ -2002,7 +2036,7 @@ export const LOOKS = {
                 ['shadowBox', 'none', '#1a1a2e'],
                 ['spotlight', 'dramatic'],
                 ['none', 115, 105],
-                ['bold', '#ffd700', 'dramatic']
+                ['bold', '#f2dcaa', 'dramatic']
             ),
         },
         {

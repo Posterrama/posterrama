@@ -232,6 +232,51 @@ describe('several viewers', () => {
         expect(poster()).toBe(8);
     });
 
+    test('looks at once when the server says that something else plays', async () => {
+        const asked = () => win.fetch.mock.calls.filter(([url]) => /plex.ses/.test(url)).length;
+        const hint = () => win.dispatchEvent(new win.Event('posterrama:now-playing'));
+        await start({ nowPlaying: { ...playing, updateIntervalSeconds: 300 } });
+        await later(1000);
+        sessions = [session(3)];
+        hint();
+        await later(1000);
+        expect(poster()).toBe(3);
+        // While it is asking, the answer can be from before the change: once more after it
+        const quick = win.fetch.getMockImplementation();
+        const answers = [];
+        win.fetch.mockImplementation(async (...given) => {
+            const answer = await quick(...given);
+            if (/plex.ses/.test(given[0])) await new Promise(done => answers.push(done));
+            return answer;
+        });
+        const before = asked();
+        hint();
+        hint();
+        hint();
+        await later(100);
+        expect(asked()).toBe(before + 1);
+        answers[0]();
+        await later(100);
+        expect(asked()).toBe(before + 2);
+        answers[1]();
+        await later(100);
+        expect(asked()).toBe(before + 2);
+        // Nothing when Now playing is off
+        await change({ nowPlaying: { enabled: false } });
+        hint();
+        await later(1000);
+        expect(asked()).toBe(before + 2);
+    });
+
+    test('the same film from a player and Plex is there once; of Kodi both count', async () => {
+        sessions = [session(4)];
+        const from = (id, _source) =>
+            session(id, 0, { _source, title: 'Film 4', posterUrl: `/film${id}` });
+        others = [from(6, 'kaleidescape'), from(7, 'kodi')];
+        await start({ nowPlaying: { ...playing, otherPlayers: true } });
+        expect(await comeBy(25)).toEqual([4, 7]);
+    });
+
     test('the same film from Home Assistant and Plex is there once', async () => {
         sessions = [session(4)];
         const from = (id, title) =>

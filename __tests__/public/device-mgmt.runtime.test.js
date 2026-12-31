@@ -125,7 +125,7 @@ test('recovery sends no name that could replace the one of the device', async ()
     expect(bodies('/api/devices/register')).toEqual([{ hardwareId: 'hw-1' }]);
 });
 
-test('the news that there are other titles reaches the display', async () => {
+test('the news that there are other titles, or that a film began, reaches the display', async () => {
     let socket;
     await startDevice({
         socket: class {
@@ -139,6 +139,11 @@ test('the news that there are other titles reaches the display', async () => {
     socket.onmessage({ data: JSON.stringify({ kind: 'media-updated', payload: {} }) });
     await jest.advanceTimersByTimeAsync(10);
     expect(win.PosterramaCore.refreshMediaSoon).toHaveBeenCalledTimes(1);
+    const heard = jest.fn();
+    win.addEventListener('posterrama:now-playing', heard);
+    socket.onmessage({ data: JSON.stringify({ kind: 'now-playing' }) });
+    await jest.advanceTimersByTimeAsync(10);
+    expect(heard).toHaveBeenCalledTimes(1);
 });
 
 describe('starting', () => {

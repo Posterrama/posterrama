@@ -45,6 +45,7 @@ const schemas = {
         }).unknown(),
         players: Joi.object({
             kodi: Joi.object({ port: Joi.number().integer().min(1).max(65535) }).unknown(),
+            devices: Joi.array().max(20),
         }).unknown(),
         kenBurnsEffect: Joi.object({
             enabled: Joi.boolean(),

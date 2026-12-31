@@ -227,7 +227,11 @@ module.exports = function createMediaRouter({
             if (Array.isArray(body)) {
                 const items = body.map(hidePaths);
                 if (isYes(req.query.full)) return json(items);
-                return json(req.query.sample ? screenItems(items) : publicItems(items));
+                return json(
+                    req.query.sample
+                        ? screenItems(items, { faces: !!req.query.faces })
+                        : publicItems(items)
+                );
             }
             if (body?.result) return json({ ...body, result: hidePaths(body.result) });
             return json(hidePaths(body));
@@ -1382,6 +1386,19 @@ module.exports = function createMediaRouter({
      *           For a screen: at most this many titles, chosen at random, each with only what a
      *           screen shows. Without it the whole playlist comes.
      *       - in: query
+     *         name: faces
+     *         schema:
+     *           type: string
+     *           enum: ['1', 'true']
+     *         description: With sample, also the roles and the portraits of the first of the cast.
+     *       - in: query
+     *         name: day
+     *         schema:
+     *           type: string
+     *           pattern: '^\d{2}-\d{2}$'
+     *           example: '12-31'
+     *         description: With sample, the titles that came out on this month and day are always among them.
+     *       - in: query
      *         name: mode
      *         schema:
      *           type: string
@@ -1880,7 +1897,13 @@ module.exports = function createMediaRouter({
                     filtered = filtered.filter(item => !!item.comingSoon === wantsComing);
                 }
 
-                if (req.query?.sample) filtered = pickSome(filtered, Number(req.query.sample));
+                if (req.query?.sample) {
+                    // Films that came out on this day, on the screens that celebrate it
+                    const { day } = req.query;
+                    const isOfDay = item =>
+                        !!day && String(item?.releaseDate || '').slice(4, 10) === `-${day}`;
+                    filtered = pickSome(filtered, Number(req.query.sample), Math.random, isOfDay);
+                }
 
                 // Enrich items with extras if requested
                 if (req.query?.includeExtras === true) {

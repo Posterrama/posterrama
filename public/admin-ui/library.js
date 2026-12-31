@@ -25,7 +25,7 @@ const SOURCES = [
 const PLAYERS = {
     id: 'players',
     title: 'Other players',
-    help: 'What plays on Kodi, or on a player that Home Assistant knows, comes on your screens too',
+    help: 'What plays on Kodi, on a player of a home cinema or on one that Home Assistant knows, comes on your screens too',
 };
 const BETWEEN = {
     id: 'announcements',

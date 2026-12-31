@@ -32,7 +32,8 @@ describe.each(['cinema', 'wallart', 'screensaver'])('%s.html', mode => {
             ...[...html.matchAll(/from '([^'?]+)/g)].map(m => m[1]),
         ];
         // Asked for by cinema-display.js itself
-        if (mode === 'cinema') files.push('cinema/timeline-border.js', 'cinema/intermission.js');
+        if (mode === 'cinema')
+            files.push('cinema/timeline-border.js', 'cinema/intermission.js', 'cinema/scenes.js');
         expect(files.length).toBeGreaterThan(4);
         files.forEach(file => {
             const code = read(file.replace(/^\.?\//, ''));

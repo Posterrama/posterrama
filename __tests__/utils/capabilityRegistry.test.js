@@ -193,10 +193,8 @@ describe('Capability Registry', () => {
 
             capabilityRegistry.init();
             const styleCap = capabilityRegistry.get('settings.cinema.metadata.specs.style');
-            const iconSetCap = capabilityRegistry.get('settings.cinema.metadata.specs.iconSet');
 
             expect(styleCap.options).toEqual(choices('cinema.metadata.specs.style'));
-            expect(iconSetCap.options).toEqual(choices('cinema.metadata.specs.iconSet'));
         });
     });
 

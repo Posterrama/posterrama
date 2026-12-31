@@ -512,7 +512,7 @@ describe('cinema', () => {
         };
 
         test('keeps the usual bar as long as the text fits', async () => {
-            await start(2, 1);
+            await start(0, 1);
             const usual = Math.round(Math.min(width, height) * 0.11);
             expect(px('--poster-bottom')).toBe(usual);
             expect(plot().className).toBe('cinema-movie-plot');
@@ -525,6 +525,69 @@ describe('cinema', () => {
             await start(lines, plotLines);
             expect(bottom).toBeLessThanOrEqual(height);
             expect(px('--poster-top') + px('--poster-height') + px('--poster-bottom')).toBe(height);
+        });
+    });
+
+    describe('the details below the poster', () => {
+        const all = {
+            showPlot: true,
+            showCast: true,
+            showDirector: true,
+            showStudioLogo: true,
+            showGenre: true,
+            showCertification: true,
+        };
+        const film = {
+            year: 2008,
+            runtimeMs: 7560000,
+            contentRating: 'PG',
+            genres: ['Drama', 'Comedy', 'Music', 'War'],
+            directors: ['One Director'],
+            studios: ['One Studio'],
+            cast: [{ name: 'First Actor' }, { name: 'Second Actor' }],
+            overview: 'A story. And more of it. And the end.',
+            qualityLabel: '4K',
+            audioTracks: [{ codec: 'eac3', channels: 6 }],
+        };
+        const show = async (item, metadata = all) => {
+            media = { body: [{ ...movies(1)[0], ...item }] };
+            await startCinema({ metadata });
+            return [...win.document.querySelectorAll('.cinema-line, .cinema-movie-plot')].map(el =>
+                [...(el.children.length ? el.children : [el])].map(one => one.textContent.trim())
+            );
+        };
+
+        test('are on the same lines with every film', async () => {
+            expect(await show(film)).toEqual([
+                ['2008', '2h 6m', 'PG', 'Drama', 'Comedy', 'Music'],
+                ['Director: One Director', 'Studio: One Studio'],
+                ['Cast: First Actor, Second Actor'],
+                ['A story. And more of it.'],
+            ]);
+            const size = () => [
+                win.document
+                    .querySelector('.cinema-footer')
+                    .style.getPropertyValue('--footer-unit'),
+                win.document.documentElement.style.getPropertyValue('--poster-height'),
+            ];
+            const full = size();
+            expect(await show({ year: 1999 })).toEqual([['1999']]);
+            expect(size()).toEqual(full);
+        });
+
+        test.each([
+            [undefined, 'icons-text'],
+            ['icons-only', 'icons-text'],
+            ['dark-glass', 'glass'],
+            ['glass', 'glass'],
+        ])('picture and sound stored as %p are shown as %p', async (style, shown) => {
+            await show(film, { ...all, specs: { style } });
+            const specs = win.document.querySelector('.cinema-footer-specs');
+            expect(specs.className).toBe(`cinema-footer-specs ${shown}`);
+            expect([...specs.children].map(el => el.textContent)).toEqual([
+                '4K',
+                'Dolby Digital+ 5.1',
+            ]);
         });
     });
 
@@ -545,25 +608,6 @@ describe('cinema', () => {
         expect(await size(1366, 768)).toEqual([1366, 768]);
         expect(await size(3840, 2160)).toEqual([1920, 1080]);
         expect(await size(2160, 3840)).toEqual([1080, 1920]);
-    });
-
-    test('a Material icon is only shown once its font works', async () => {
-        const specs = { iconSet: 'material', style: 'icons-text' };
-        media = { body: movies(5).map(m => ({ ...m, qualityLabel: '1080p' })) };
-        const shown = () =>
-            [...win.document.querySelectorAll('.cinema-spec-item > *')]
-                .filter(el => win.getComputedStyle(el).display !== 'none')
-                .map(el => el.textContent || el.className);
-
-        await startCinema({ metadata: { specs } });
-        const style = win.document.createElement('style');
-        style.textContent = read('cinema/cinema-display.css')
-            .match(/[^{}]*has-material-icons[^{}]*\{[^}]*\}/g)
-            .join('');
-        win.document.head.appendChild(style);
-        expect(shown()).toEqual(['until-font ti ti-device-tv', '1080p']);
-        win.document.documentElement.classList.add('has-material-icons');
-        expect(shown()).toEqual(['videocam', '1080p']);
     });
 
     describe('QR code', () => {

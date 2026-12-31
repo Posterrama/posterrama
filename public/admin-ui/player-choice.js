@@ -9,6 +9,9 @@ const SOURCES = {
     jellyfin: 'Jellyfin',
     kodi: 'Kodi',
     homeassistant: 'Home Assistant',
+    kaleidescape: 'Kaleidescape',
+    zidoo: 'Zidoo',
+    dune: 'Dune HD',
 };
 
 /** What can be chosen; without an answer only what was chosen before */

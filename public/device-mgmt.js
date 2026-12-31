@@ -1942,6 +1942,9 @@
                     } else if (msg.kind === 'config-updated') {
                         // This screen has other settings now, e.g. in another step of film night
                         window.PosterramaCore?.checkSettings?.();
+                    } else if (msg.kind === 'now-playing') {
+                        // Something else is playing: ask now instead of at the next look
+                        window.dispatchEvent(new Event('posterrama:now-playing'));
                     } else if (msg.kind === 'front-row') {
                         window.dispatchEvent(new Event('posterrama:front-row'));
                     } else if (msg.kind === 'apply-settings' && msg.payload) {

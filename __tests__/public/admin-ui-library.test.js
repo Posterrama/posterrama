@@ -980,8 +980,88 @@ describe('Other players, Kodi and Home Assistant', () => {
     });
 
     test('the list says what is in use', async () => {
-        await open('', { players: { kodi: { enabled: true, hostname: 'attic' } } });
+        const devices = [{ id: 'one', type: 'kaleidescape', enabled: true, hostname: 'cinema' }];
+        await open('', { players: { kodi: { enabled: true, hostname: 'attic' }, devices } });
         const line = document.querySelector('.side-list [data-id="players"]');
-        expect(line.textContent).toBe('Other playersKodi');
+        expect(line.textContent).toBe('Other playersKodi and Kaleidescape');
+    });
+});
+
+describe('The players of a home cinema', () => {
+    const film = { id: 'one', type: 'kaleidescape', enabled: true, hostname: '192.168.1.40' };
+    const good = { '/api/admin/test-player': { body: { message: 'Kaleidescape answers' } } };
+    const bad = { '/api/admin/test-player': { status: 400, body: { error: 'Nothing answers' } } };
+    const put = (name, text) => (dialogs()[0].querySelector(`[name="${name}"]`).value = text);
+    const devices = () => saved()?.config.players;
+    const label = text => document.querySelector(`#main [aria-label="${text}"]`);
+
+    test('adding one tries it first, and says that it was never tried on a real one', async () => {
+        await open('players', {}, good, {});
+        expect(document.getElementById('main').textContent).toContain('not tried on real ones');
+        await press('Add a player');
+        await press('Connect', dialogs()[0]);
+        expect(dialogs()[0].textContent).toContain('Address');
+        expect(saved()).toBeUndefined();
+        put('hostname', ' http://192.168.1.40/ ');
+        put('name', 'Film room');
+        await press('Connect', dialogs()[0]);
+        await flush();
+        expect(asked.find(([, url]) => url === '/api/admin/test-player')[2]).toEqual({
+            type: 'kaleidescape',
+            hostname: '192.168.1.40',
+        });
+        // Nothing else of the other players is sent along
+        expect(devices()).toEqual({
+            devices: [
+                {
+                    id: expect.stringMatching(/^[a-z0-9]{8}$/),
+                    type: 'kaleidescape',
+                    enabled: true,
+                    name: 'Film room',
+                    hostname: '192.168.1.40',
+                },
+            ],
+        });
+        expect(dialogs()).toEqual([]);
+        expect(messages().join()).toContain('Kaleidescape answers');
+        expect(label('Use Film room').getAttribute('aria-checked')).toBe('true');
+    });
+
+    test('one that is off now can be saved all the same', async () => {
+        await open('players', {}, bad, {});
+        await press('Add a player');
+        put('hostname', '192.168.1.40');
+        await press('Connect', dialogs()[0]);
+        expect(dialogs()[1].textContent).toContain('Nothing answers');
+        await press('Back', dialogs()[1]);
+        expect(dialogs()).toHaveLength(1);
+        expect(saved()).toBeUndefined();
+        await press('Connect', dialogs()[0]);
+        await press('Save it', dialogs()[1]);
+        await flush();
+        expect(devices().devices).toHaveLength(1);
+    });
+
+    test('change, turn off and remove, without touching the others', async () => {
+        const other = { ...film, id: 'two', name: 'Bedroom', type: 'from-later' };
+        await open('players', { players: { devices: [film, other] } }, good, {});
+        label('Change Kaleidescape').click();
+        await flush();
+        put('hostname', '192.168.1.40:10001');
+        await press('Connect', dialogs()[0]);
+        await flush();
+        expect(devices().devices).toEqual([{ ...film, name: '', port: 10001 }, other]);
+
+        label('Use Bedroom').click();
+        await flush();
+        expect(devices().devices[1]).toEqual({ ...other, enabled: false });
+
+        // A kind of a newer version can only be turned off or removed
+        expect(label('Change Bedroom')).toBeNull();
+        label('Remove Bedroom').click();
+        await flush();
+        await press('Remove', dialogs()[0]);
+        await flush();
+        expect(devices().devices.map(one => one.id)).toEqual(['one']);
     });
 });

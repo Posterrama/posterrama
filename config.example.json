@@ -1,5 +1,5 @@
 {
-    "transitionIntervalSeconds": 10,
+    "transitionIntervalSeconds": 15,
     "backgroundRefreshMinutes": 60,
     "showClearLogo": true,
     "showRottenTomatoes": true,
@@ -80,9 +80,9 @@
             },
             "typography": {
                 "fontFamily": "cinematic",
-                "fontSize": 120,
-                "color": "#ffd700",
-                "shadow": "glow",
+                "fontSize": 100,
+                "color": "#ffffff",
+                "shadow": "subtle",
                 "textEffect": "none",
                 "entranceAnimation": "none",
                 "decoration": "none"
@@ -90,19 +90,17 @@
         },
         "footer": {
             "enabled": true,
-            "type": "marquee",
+            "type": "metadata",
             "marqueeText": "Feature Presentation",
             "taglineMarquee": false,
             "typography": {
-                "fontFamily": "cinematic",
+                "fontFamily": "system",
                 "fontSize": 100,
                 "color": "#ffffff",
                 "shadow": "subtle"
             }
         },
         "metadata": {
-            "layout": "comfortable",
-            "opacity": 80,
             "showYear": true,
             "showRating": true,
             "showRuntime": true,
@@ -112,9 +110,13 @@
                 "showAudio": true,
                 "showAspectRatio": true,
                 "showHDR": true,
-                "style": "icons-text",
-                "iconSet": "tabler"
+                "style": "icons-text"
             }
+        },
+        "scenes": {
+            "teaser": "never",
+            "cast": false,
+            "anniversary": false
         },
         "ambilight": {
             "enabled": true,
@@ -148,7 +150,7 @@
                 "Now Playing",
                 "Home Cinema",
                 "Feature Presentation",
-                "Super Cool"
+                "Now Showing"
             ],
             "footerTexts": ["Coming Soon", "Now Playing", "Home Cinema", "Feature Presentation"]
         },
@@ -175,23 +177,7 @@
             "style": "floating",
             "overlay": "none",
             "cinematicTransitions": {
-                "enabledTransitions": [
-                    "fade",
-                    "slideUp",
-                    "cinematic",
-                    "lightFlare",
-                    "shatter",
-                    "unfold",
-                    "swing",
-                    "ripple",
-                    "curtainReveal",
-                    "filmGate",
-                    "projectorFlicker",
-                    "parallaxFloat",
-                    "dollyIn",
-                    "splitFlap",
-                    "lensIris"
-                ],
+                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
                 "selectionMode": "random",
                 "singleTransition": "fade"
             },
@@ -219,7 +205,8 @@
             "hideAllUI": false
         }
     },
-    "transitionEffect": "slide",
+    "transitionEffect": "fade",
+    "guessTheFilm": "off",
     "effectPauseTime": 3,
     "uiScaling": {
         "global": 100,
@@ -305,7 +292,8 @@
             "url": "",
             "entities": [],
             "insecureHttps": false
-        }
+        },
+        "devices": []
     },
     "siteServer": {
         "enabled": false,

@@ -84,6 +84,7 @@ const LEFT_OUT_ON_SCREENS = new Set([
     'viewedLeafCount',
 ]);
 const CAST_ON_SCREENS = 5;
+const FACES_ON_SCREENS = 6; // Of some there may be no picture
 
 // The pages show the first few of the cast. The film cards also bring films together by actor, so
 // whoever plays in more than one of the titles is always told as well.
@@ -141,9 +142,12 @@ function publicItems(items) {
 /**
  * A screen shows one title after another, and a TV has little memory and a slow processor. So it
  * gets a part of the library, with of each title only what it shows.
- * @param {any[]} items @returns {any[]}
+ * @param {any[]} items
+ * @param {{faces?: boolean}} [wishes] - faces: also the portraits and the roles of the cast
+ * @returns {any[]}
  */
-function screenItems(items) {
+function screenItems(items, { faces = false } = {}) {
+    const known = new Set();
     return items.map(item => {
         if (!item || typeof item !== 'object') return item;
         const result = {};
@@ -154,7 +158,9 @@ function screenItems(items) {
         // Of these a screen reads the first
         for (const field of ['audioTracks', 'videoStreams'])
             if (Array.isArray(result[field])) result[field] = result[field].slice(0, 1);
-        if (Array.isArray(result.cast))
+        if (Array.isArray(result.cast) && faces)
+            result.cast = publicItem({ cast: result.cast.slice(0, FACES_ON_SCREENS) }, known).cast;
+        else if (Array.isArray(result.cast))
             result.cast = result.cast
                 .slice(0, CAST_ON_SCREENS)
                 .map(person => (nameOf(person) ? { name: nameOf(person) } : person));
@@ -165,12 +171,15 @@ function screenItems(items) {
 /**
  * A number of titles, each with the same chance
  * @template T
- * @param {T[]} items @param {number} count @param {() => number} [random] @returns {T[]}
+ * @param {T[]} items @param {number} count @param {() => number} [random]
+ * @param {(item: T) => boolean} [always] - Those that have to be among them
+ * @returns {T[]}
  */
-function pickSome(items, count, random = Math.random) {
+function pickSome(items, count, random = Math.random, always = () => false) {
     if (items.length <= count) return items;
-    const all = items.slice();
-    for (let i = 0; i < count; i++) {
+    const first = items.filter(always).slice(0, count);
+    const all = first.length ? [...first, ...items.filter(item => !always(item))] : items.slice();
+    for (let i = first.length; i < count; i++) {
         const j = i + Math.floor(random() * (all.length - i));
         [all[i], all[j]] = [all[j], all[i]];
     }
