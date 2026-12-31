@@ -80,6 +80,16 @@ function complete(stored) {
     return config;
 }
 
+/** What a screen with this profile shows: the look of all screens, and over it what the profile has */
+function over(config, own) {
+    const all = clone(config) || {};
+    for (const key of KEYS) {
+        const value = getPath(own, key);
+        if (value !== undefined) setPath(all, key, clone(value));
+    }
+    return all;
+}
+
 const differing = (one, other) => KEYS.filter(key => !same(getPath(one, key), getPath(other, key)));
 const changedKeys = () => (state.draft ? differing(state.base, state.draft) : []);
 
@@ -92,7 +102,7 @@ async function read(target) {
     return {
         about: { config, env: env || {}, profiles },
         target: profile ? target : '',
-        base: complete(profile ? profile.settings : config),
+        base: complete(profile ? over(config, profile.settings || {}) : config),
     };
 }
 
@@ -885,13 +895,11 @@ export async function show(root, app, path) {
         if (state.target) {
             const profile = state.profiles.find(one => one.id === state.target);
             profile.settings = await changeProfile(profile.id, settings => {
-                // Only what was changed here, and the usual value for what was never stored
-                for (const key of KEYS)
-                    if (keys.includes(key) || getPath(settings, key) === undefined)
-                        setPath(settings, key, clone(getPath(sent, key)));
+                // Only what was changed here: the rest goes along with the look of all screens
+                for (const key of keys) setPath(settings, key, clone(getPath(sent, key)));
             });
             // Somebody changed something else in it meanwhile: show that too
-            missed ||= !!differing(complete(profile.settings), sent).length;
+            missed ||= !!differing(complete(over(state.config, profile.settings)), sent).length;
         } else {
             // On top of what the server has now, so a change made elsewhere is not undone
             const { config } = await loadSettings(true);

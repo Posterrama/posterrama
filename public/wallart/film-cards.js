@@ -29,6 +29,12 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             ? window.SpotlightCard.tileWidth()
             : window.innerWidth * (isPortraitScreen() ? 0.168 : 0.107);
     const tileImage = url => sized(url, tileWidth());
+    // People and genres: a name, or something with a name. A list can come from a posterpack that
+    // somebody else made, so holes in it do not count
+    const nameOf = one => (typeof one === 'string' ? one : one?.name);
+    const named = list =>
+        (Array.isArray(list) ? list : []).filter(one => nameOf(one) && isText(nameOf(one)));
+    const isText = value => typeof value === 'string';
     // A film that is in two libraries is still one film
     const oncePerFilm = films => {
         const seen = new Set();
@@ -337,12 +343,10 @@ console.log('[Film Cards] Script loaded - setting up message listener');
 
             validItems.forEach(item => {
                 // Get directors array (can have multiple directors)
-                const directors = item.directors || [];
-                const directorsDetailed = item.directorsDetailed || [];
-                if (directors.length === 0) return;
-
+                const directorsDetailed = named(item.directorsDetailed);
                 // Use first director as primary
-                const directorName = directors[0];
+                const [directorName] = named(item.directors).map(nameOf);
+                if (!directorName) return;
                 const directorDetailed = directorsDetailed.find(d => d.name === directorName);
 
                 if (!groupMap.has(directorName)) {
@@ -416,11 +420,9 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             const validItems = mediaQueue.filter(item => item != null);
 
             validItems.forEach(item => {
-                const genres = item.genres || [];
-                if (genres.length === 0) return;
-
                 // Use first genre as primary
-                const genreName = genres[0];
+                const [genreName] = named(item.genres).map(nameOf);
+                if (!genreName) return;
 
                 if (!groupMap.has(genreName)) {
                     groupMap.set(genreName, {
@@ -482,13 +484,9 @@ console.log('[Film Cards] Script loaded - setting up message listener');
             const validItems = mediaQueue.filter(item => item != null);
 
             validItems.forEach(item => {
-                const cast = item.cast || [];
-                if (cast.length === 0) return;
-
                 // Process ALL cast members (not just first one) to get complete actor filmographies
-                cast.forEach(actor => {
-                    const actorName = actor.name || actor;
-                    if (!actorName) return;
+                named(item.cast).forEach(actor => {
+                    const actorName = nameOf(actor);
 
                     if (!groupMap.has(actorName)) {
                         groupMap.set(actorName, {

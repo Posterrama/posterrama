@@ -5435,9 +5435,14 @@
             if (window.__devicePlexUsername === undefined) await initNowPlayingDeviceData();
 
             // Fetch sessions from all media servers (Plex + Jellyfin)
+            // A slow server is not asked again before it answered, unless that takes really long
+            if (Date.now() - askedSessionsAt < 30000) return;
+            askedSessionsAt = Date.now();
+            const mine = ++sessionsAsked;
             const sessions = await fetchAllSessions();
-            // Stopped or restarted while waiting
-            if (token !== nowPlayingToken) return;
+            // Stopped or restarted while waiting, or another answer came first
+            if (token !== nowPlayingToken || mine !== sessionsAsked) return;
+            askedSessionsAt = -Infinity;
 
             // Filter sessions based on config (user filter, device username)
             const filteredSessions = filterSessions(sessions);
@@ -5719,6 +5724,8 @@
     }
 
     let nowPlayingToken = 0; // Changes whenever polling is started or stopped
+    let askedSessionsAt = -Infinity; // While the servers have not said yet what is playing
+    let sessionsAsked = 0;
 
     function startNowPlaying() {
         try {
@@ -5734,6 +5741,7 @@
             }
 
             const token = ++nowPlayingToken;
+            askedSessionsAt = -Infinity;
             initialNowPlayingCheckDone = false;
             const intervalSeconds = nowPlayingConfig.updateIntervalSeconds || 15;
             const intervalMs = intervalSeconds * 1000;

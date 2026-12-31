@@ -128,6 +128,34 @@ describe('several viewers', () => {
         };
     };
 
+    test('a server that is slow is asked once, and an old answer does not count any more', async () => {
+        await start({ nowPlaying: playing });
+        const answers = [];
+        const quick = win.fetch.getMockImplementation();
+        win.fetch.mockImplementation(url =>
+            String(url).includes('plex/sessions')
+                ? new Promise(resolve => answers.push(resolve))
+                : quick(url)
+        );
+        const say = list => ({
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({ sessions: list }),
+        });
+        await later(20000);
+        expect(answers).toHaveLength(1);
+        // Gone, as far as anybody can tell
+        await later(20000);
+        expect(answers).toHaveLength(2);
+        answers[1](say([session(6)]));
+        await later(2000);
+        expect(poster()).toBe(6);
+        answers[0](say([session(4)]));
+        await later(2000);
+        expect(poster()).toBe(6);
+    });
+
     test('a film that has ended makes room for the next, which gets its full turn', async () => {
         sessions = [session(4), session(6), session(8)];
         await start({ nowPlaying: playing });
