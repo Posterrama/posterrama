@@ -6,6 +6,7 @@ import { getPath, describe } from './fields.js';
 import { get, loadSettings } from './api.js';
 import * as account from './account.js';
 import { askLimits } from './reading.js';
+import { topics as helpTopics } from './help.js';
 
 const words = text =>
     String(text || '')
@@ -246,6 +247,7 @@ export async function openSearch(app) {
     const list = all(settings);
     let titles = [];
     let screens = [];
+    let help = [];
     let found = [];
     let at = 0;
     let show = () => {};
@@ -261,6 +263,18 @@ export async function openSearch(app) {
                     path: `screens/${encodeURIComponent(one.id)}`,
                     main: true,
                 }));
+            show();
+        })
+        .catch(() => {});
+    helpTopics()
+        .then(topics => {
+            help = topics.map(one => ({
+                label: one.title,
+                where: 'Help',
+                glyph: 'help',
+                text: words(`${one.title} ${one.sub} ${one.also} help how`),
+                path: `help/${one.id}`,
+            }));
             show();
         })
         .catch(() => {});
@@ -309,6 +323,7 @@ export async function openSearch(app) {
                 found = query
                     ? [
                           ...find([...screens, ...list], query).slice(0, 40),
+                          ...find(help, query).slice(0, 5),
                           ...find(titles, query).slice(0, 8),
                       ]
                     : list.filter(item => item.main);

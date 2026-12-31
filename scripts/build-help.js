@@ -11,13 +11,11 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SOURCE = path.join(ROOT, 'public', 'help');
 const PAGE = path.join(__dirname, 'help');
+const help = require('../public/help/help.js');
 const { version } = require('../package.json');
 
 /** @param {string} target */
-async function build(target) {
-    const help = await import(
-        `data:text/javascript;base64,${fs.readFileSync(path.join(SOURCE, 'help.js')).toString('base64')}`
-    );
+function build(target) {
     const page = fs.readFileSync(path.join(PAGE, 'page.html'), 'utf8');
     const topics = help.read(fs.readFileSync(path.join(SOURCE, 'help.html'), 'utf8'));
     fs.rmSync(target, { recursive: true, force: true });
@@ -63,11 +61,5 @@ module.exports = { build };
 
 if (require.main === module) {
     const target = path.resolve(process.argv[2] || path.join(ROOT, 'website', 'help'));
-    build(target).then(
-        count => console.log(`The help: ${count} topics in ${path.relative(ROOT, target)}`),
-        error => {
-            console.error(error);
-            process.exitCode = 1;
-        }
-    );
+    console.log(`The help: ${build(target)} topics in ${path.relative(ROOT, target)}`);
 }

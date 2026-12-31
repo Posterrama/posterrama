@@ -1642,7 +1642,8 @@ fieldset input:focus-visible + i {
 .finale:has([value='linux']:checked) .way:not(.linux),
 .finale:has([value='docker']:checked) .way:not(.docker),
 .finale:has([value='program']:checked) :is(.way:not(.program), .then),
-.finale:has([value='manual']:checked) .way:not(.manual) {
+.finale:has([value='manual']:checked) .way:not(.manual),
+.finale:has([value='tv']:checked) :is(.way:not(.tv), .then) {
     visibility: hidden;
 }
 
@@ -2157,10 +2158,14 @@ footer {
         min-height: 2.6rem;
     }
 
-    /* Four ways next to each other do not fit */
+    /* All ways next to each other do not fit */
     #pick-install {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
+    }
+
+    #pick-install label:last-child {
+        grid-column: 1 / -1;
     }
 
     #pick-install span {

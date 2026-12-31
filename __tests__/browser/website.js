@@ -539,7 +539,7 @@ test('installing shows one way at a time', async () => {
     const { page } = await openSite(390, 844);
     await page.$eval('#install', part => part.scrollIntoView({ behavior: 'instant' }));
     await page.waitForSelector('.finale .copy.lit');
-    for (const way of ['docker', 'program', 'manual', 'linux']) {
+    for (const way of ['docker', 'program', 'manual', 'tv', 'linux']) {
         await page.click(`[name="install"][value="${way}"]`);
         await page.waitForFunction(
             wanted =>

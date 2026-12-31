@@ -85,9 +85,15 @@ You can also run the install command again. It updates Posterrama and keeps your
 
 Posterrama is also an ordinary program with a window of its own. Download it from the [latest release](https://github.com/Posterrama/posterrama/releases/latest). [How to open it the first time, and what it can do](docs/DESKTOP-APP.md).
 
-## Android TV
+## On your TV
 
-Install the "Dashboard" screensaver from Google Play, choose it in the Android TV settings and give it the address `http://your-posterrama-ip:4000`.
+There is an app for Google TV, Android TV and Fire TV. It finds Posterrama in your house by itself, works with the remote control, and comes back by itself after a power cut. With only the remote control:
+
+1. Install the free app **Downloader** (by AFTVnews) from the shop of your TV.
+2. Open it, and type `posterrama.app/tv`.
+3. Press **Download**, allow Downloader to install apps when the TV asks, and choose **Install**.
+
+[Every step, also for Fire TV](https://posterrama.app/help/tv-app/). With a computer: get `posterrama-tv.apk` from the [latest release](https://github.com/Posterrama/posterrama/releases/latest) and [install it with adb](docs/ANDROID-TV.md). Any other TV, tablet or monitor with an up-to-date browser shows Posterrama too.
 
 ## Requirements
 
@@ -146,6 +152,10 @@ Your settings, screens, artwork and backups are in one volume, `/data` in the co
 Update with `docker compose pull` followed by `docker compose up -d`. The admin page tells you when there is a new version, but cannot install it in a container. **Restart** does work, because Docker starts the container again.
 
 Staying on one version, going back, and building the image yourself are in the [deployment guide](docs/DEPLOYMENT-GUIDE.md#docker).
+
+## Help
+
+How to do everything, in plain words: [posterrama.app/help](https://posterrama.app/help/). The same help is in Posterrama itself, under **Help**.
 
 ## Good to know
 

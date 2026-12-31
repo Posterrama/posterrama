@@ -2,11 +2,12 @@
 import { h, fill, copy, loading } from './ui.js';
 import * as pages from '../help/help.js';
 
+// Its addresses are from the page, so that they are right in the online demo too
 let known; // The topics, read once
 
-const topics = async () => {
+export const topics = async () => {
     if (known) return known;
-    const answer = await fetch('/help/help.html');
+    const answer = await fetch('help/help.html');
     if (!answer.ok) throw new Error('The help is not there. Is Posterrama complete?');
     return (known = pages.read(await answer.text()));
 };
@@ -14,7 +15,7 @@ const topics = async () => {
 const ways = {
     topic: id => (id ? `#help/${id}` : '#help'),
     admin: path => `#${path}`,
-    pictures: '/help/img/',
+    pictures: 'help/img/',
     // On the computer of Posterrama itself the address is of no use to a TV
     get address() {
         return /^(localhost|127\.|\[::1])/.test(location.hostname)
@@ -25,8 +26,8 @@ const ways = {
 
 const styled = () =>
     new Promise(resolve => {
-        if (document.querySelector('link[href^="/help/help.css"]')) return resolve();
-        const link = h('link', { rel: 'stylesheet', href: '/help/help.css' });
+        if (document.querySelector('link[href="help/help.css"]')) return resolve();
+        const link = h('link', { rel: 'stylesheet', href: 'help/help.css' });
         link.onload = link.onerror = () => resolve();
         document.head.append(link);
     });
