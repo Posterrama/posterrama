@@ -1,4 +1,9 @@
-const { publicItems, screenItems, pickSome } = require('../../routes/helpers/public-item');
+const {
+    publicItems,
+    screenItems,
+    wallItems,
+    pickSome,
+} = require('../../routes/helpers/public-item');
 
 const film = (title, extra) => ({
     title,
@@ -37,6 +42,29 @@ test('a screen gets of each title only what it shows', () => {
         cast: ['P0', 'P1', 'P2', 'P3', 'P4'].map(name => ({ name })),
         audioTracks: [{ codec: 'eac3' }],
     });
+});
+
+test('a wall that brings films together gets who made them and who is in them', () => {
+    const people = Array.from({ length: 20 }, (_, i) => ({ name: `P${i}`, thumbUrl: '/t' }));
+    const [item, nothing] = wallItems([
+        {
+            title: 'A',
+            posterUrl: '/p',
+            tagline: 'T',
+            runtimeMs: 60000,
+            overview: 'Long',
+            cast: people,
+            directors: ['D0', 'D1', 'D2'],
+            guids: ['x'],
+        },
+        null,
+    ]);
+    expect(item).toMatchObject({ title: 'A', posterUrl: '/p', tagline: 'T', runtimeMs: 60000 });
+    expect(item.cast).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', 'P5']);
+    expect(item.directors).toEqual(['D0', 'D1']);
+    expect(item).not.toHaveProperty('overview');
+    expect(item).not.toHaveProperty('guids');
+    expect(nothing).toBeNull();
 });
 
 test('a part of the library is different titles, and all of it when it is small', () => {

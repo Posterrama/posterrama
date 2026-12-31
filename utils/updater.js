@@ -28,6 +28,7 @@ const USER_DATA = [
     'profiles.json',
     'front-row.json',
     'front-row.prpack',
+    'living-posters',
     'front-row-keys.local.json',
     'image_cache',
     'sessions',

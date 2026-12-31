@@ -141,8 +141,10 @@ function followGamesOnly() {
         current = wanted;
         const items = await window.PosterramaCore.waitForServer(fetchMediaItems);
         if (wanted !== current) return; // Changed again in the meantime
-        if (items.length) window.PosterramaScreensaver.updateMediaQueue(items);
-        else window.PosterramaCore.leaveWithoutMedia();
+        if (!items.length) return window.PosterramaCore.leaveWithoutMedia();
+        window.PosterramaScreensaver.updateMediaQueue(items);
+        if (!window.__posterramaPaused && !window.__posterramaPoweredOff)
+            window.PosterramaScreensaver.showNextBackground({ forceNext: true });
     });
 }
 

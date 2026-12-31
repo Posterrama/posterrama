@@ -225,6 +225,9 @@ function looksLikeContentIsReady(onChange) {
     for (const id of ['wallart-grid', 'parallax-perspective-container']) {
         const wall = document.getElementById(id);
         if (!wall || !wall.children.length) continue;
+        // A wall that moves as one whole says itself when there is something to see
+        const design = wall.querySelector('.wall-design');
+        if (design) return design.classList.contains('is-in');
         const images = [...wall.querySelectorAll('img')];
         if (images.length ? images.some(isLoaded) : id === 'wallart-grid') return true;
     }
@@ -286,7 +289,9 @@ export function initAutoLoader({ timeoutMs = TIMEOUT_MS } = {}) {
             });
             observers.push(observer);
         }
-        timers.push(setInterval(check, 750), setTimeout(onReady, timeoutMs));
+        // Not black in the end, when a wall says that it is still coming
+        const giveUp = () => !document.querySelector('.wall-design:not(.is-in)') && onReady();
+        timers.push(setInterval(check, 250), setTimeout(giveUp, timeoutMs));
     };
 
     if (document.readyState === 'loading')

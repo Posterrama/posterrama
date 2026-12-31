@@ -49,6 +49,7 @@ export function select(options, value, onChange, props = {}) {
     );
     const same = (a, b) => String(a ?? '') === String(b ?? '');
     const long = all.length > LONG;
+    let isOffered = () => true;
     let now;
     let shown = [];
     let at = -1;
@@ -89,7 +90,10 @@ export function select(options, value, onChange, props = {}) {
     function draw(query = '') {
         // Someone types "new york", the list says "America/New_York"
         const plain = value => value.toLowerCase().replace(/[_/]/g, ' ');
-        shown = all.filter(one => plain(one.text).includes(plain(query)));
+        shown = all.filter(
+            one =>
+                (isOffered(one.id) || same(one.id, now)) && plain(one.text).includes(plain(query))
+        );
         let group;
         box.replaceChildren(
             ...shown.flatMap((one, i) => {
@@ -212,6 +216,8 @@ export function select(options, value, onChange, props = {}) {
         text.textContent = chosen()?.text ?? '';
     };
     node.get = () => now;
+    /** Leaves out what cannot be chosen now: (id) => boolean */
+    node.limit = test => (isOffered = test);
     node.set(value);
     return node;
 }

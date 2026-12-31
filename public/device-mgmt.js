@@ -1756,6 +1756,17 @@
                             /* ignore playback hook errors */
                         }
 
+                        // Somebody looks at this screen in the admin
+                        if (t === 'core.mgmt.picture') {
+                            sendAck('ok');
+                            import(
+                                `/screen-picture.js?v=${encodeURIComponent(msg.payload?.v || '')}`
+                            )
+                                .then(({ send }) => send(state))
+                                .catch(error => liveDbg('[Live] no picture', error));
+                            return;
+                        }
+
                         // Handle settings.apply command from server broadcast
                         if (t === 'settings.apply' && msg.payload) {
                             try {

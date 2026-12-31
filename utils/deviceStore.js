@@ -15,6 +15,7 @@
  */
 
 const path = require('path');
+const { tidy } = require('./choices-before');
 const { DATA_DIR } = require('../config/paths');
 const crypto = require('crypto');
 const EventEmitter = require('events');
@@ -89,6 +90,7 @@ async function loadFromDisk() {
     // (Groups feature has been removed.)
     let modified = false;
     for (const d of devices) {
+        tidy(d?.settingsOverride?.cinema);
         if (d && Object.prototype.hasOwnProperty.call(d, 'groups')) {
             delete d.groups;
             modified = true;

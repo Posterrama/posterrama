@@ -260,5 +260,9 @@ html.is-dark #pr-welcome-overlay,html.is-dark #pr-welcome-overlay *,html.is-dark
     apply();
     setInterval(apply, 1000);
     document.addEventListener('DOMContentLoaded', apply);
-    window.addEventListener('settingsUpdated', () => update(window.appConfig));
+    window.addEventListener('settingsUpdated', () => {
+        // Dark in the middle of choosing the times would be the end of choosing
+        if (!window.PosterramaCore?.screenMenu?.isOpen?.()) update(window.appConfig);
+    });
+    window.addEventListener('posterrama:menu-closed', () => update(window.appConfig));
 })();

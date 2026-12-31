@@ -291,3 +291,203 @@ test('a screen goes through an evening of film night and back', { timeout: 15000
     assert.deepStrictEqual(problems, []);
     await context.close();
 });
+
+test('the admin shows what is on a screen, and what moves there moves on', async () => {
+    const context = await browser.createBrowserContext();
+    const { page, problems } = await openPage(context);
+    await page.goto(`${server.url}/admin/login`);
+    const shown = await page.evaluate(async () => {
+        const { take } = await import('/screen-picture.js');
+        const { createMirror } = await import('/admin-ui/mirror.js');
+        document.body.innerHTML =
+            `<h1 onclick="alert(1)">On the wall</h1><p id="moves">Slow</p>
+            <canvas width="80" height="40" style="width:80px;height:40px"></canvas>
+            <script>window.tooFar = 1</` + `script>`;
+        const pen = document.querySelector('canvas').getContext('2d');
+        pen.fillStyle = 'red';
+        pen.fillRect(0, 0, 80, 40);
+        document.querySelector('#moves').animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 60000,
+            iterations: Infinity,
+        }).currentTime = 30000;
+        const picture = JSON.parse(JSON.stringify(await take()));
+        const mirror = createMirror();
+        mirror.node.style.cssText = 'position:fixed;inset:0';
+        document.body.append(mirror.node);
+        await mirror.show(picture);
+        const there = mirror.node.querySelector('iframe').contentDocument;
+        const opacity = () =>
+            Number(there.defaultView.getComputedStyle(there.querySelector('#moves')).opacity);
+        const first = opacity();
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return {
+            title: there.querySelector('h1').outerHTML,
+            scripts: there.querySelectorAll('script').length,
+            paint: there.querySelector('canvas').style.backgroundImage.slice(0, 16),
+            first,
+            goesOn: opacity() > first,
+        };
+    });
+    assert.strictEqual(shown.title, '<h1>On the wall</h1>');
+    assert.strictEqual(shown.scripts, 0);
+    assert.match(shown.paint, /^url\("data:image/);
+    assert.ok(Math.abs(shown.first - 0.5) < 0.05, `halfway: ${shown.first}`);
+    assert.ok(shown.goesOn);
+    assert.deepStrictEqual(problems, []);
+    await context.close();
+});
+
+test('the menu on a screen is there again after its picture is turned, and the TV app knows it', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const before = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: true,
+        displayRotation: 0,
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: [] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(before));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const made = await fetch(`${server.url}/api/devices/register`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-install-id': 'made-up-tv',
+            'x-hardware-id': 'made-up-tv',
+        },
+        body: JSON.stringify({ name: 'TV' }),
+    });
+    const { deviceId } = await made.json();
+    const pairing = await server.admin(`/api/devices/${deviceId}/pairing-code`, {
+        method: 'POST',
+        body: {},
+    });
+    const { code } = await pairing.json();
+
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    // What the TV app hears of the page
+    const heard = [];
+    await page.exposeFunction('tellApp', said => void heard.push(said));
+    await page.evaluateOnNewDocument(() => {
+        window.posterramaApp = { postMessage: said => window.tellApp(said) };
+    });
+    await page.goto(`${server.url}/cinema?pair=${code}`);
+    const picture = () => page.frames().at(-1);
+    const until = async (isSo, what) => {
+        for (
+            const end = Date.now() + 30000;
+            Date.now() < end;
+            await new Promise(resolve => setTimeout(resolve, 200))
+        )
+            if (await isSo().catch(() => false)) return;
+        assert.fail(what);
+    };
+    const isOpen = () => picture().evaluate(() => !!document.querySelector('.tvm-menu.is-here'));
+    await until(
+        () => picture().evaluate(() => !!window.PosterramaDevice?.getState?.()?.deviceId),
+        'this screen is connected'
+    );
+    await picture().evaluate(() => window.PosterramaCore.screenMenu.open());
+    await until(isOpen, 'the menu opens');
+    await server.admin(`/api/devices/${deviceId}`, {
+        method: 'PATCH',
+        body: { settingsOverride: { displayRotation: 90 } },
+    });
+    await until(async () => page.frames().length > 1 && (await isOpen()), 'the menu is back');
+    assert.strictEqual(heard.at(-1), 'menu:open');
+    assert.ok(heard.lastIndexOf('menu:closed') > heard.indexOf('menu:open'), heard.join());
+    await picture().evaluate(() => window.PosterramaCore.screenMenu.close());
+    await until(async () => heard.at(-1) === 'menu:closed', 'the app has the remote control again');
+    await context.close();
+});
+
+test('a known TV that has the app anew stays in its own mode, also when it needs no connection', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const settings = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: true,
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: ['127.0.0.1'] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(settings));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const made = await fetch(`${server.url}/api/devices/register`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-install-id': 'made-up-old-app',
+            'x-hardware-id': 'made-up-known-tv',
+        },
+        body: JSON.stringify({ name: 'Known TV' }),
+    });
+    const { deviceId } = await made.json();
+    await server.admin(`/api/devices/${deviceId}`, {
+        method: 'PATCH',
+        body: { settingsOverride: { mode: 'screensaver', cinemaMode: false } },
+    });
+
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    await page.evaluateOnNewDocument(() => {
+        window.localStorage.setItem('posterrama.hardwareId', 'made-up-known-tv');
+    });
+    const opened = [];
+    page.on('framenavigated', frame => {
+        if (frame === page.mainFrame()) opened.push(new URL(frame.url()).pathname);
+    });
+    await page.goto(`${server.url}/screensaver`);
+    // The first look at the settings is after 3 seconds, the second after 15 to 17
+    await new Promise(resolve => setTimeout(resolve, 9000));
+    assert.deepStrictEqual(opened, ['/screensaver']);
+    await context.close();
+});
+
+test('another layout of the wall: the old posters stay until the new ones are there', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const settings = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: false,
+        wallartMode: { enabled: true, density: 'medium', layoutVariant: 'classic' },
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: ['127.0.0.1'] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(settings));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    await page.goto(`${server.url}/wallart`);
+    const hangs = () =>
+        [...document.querySelectorAll('#wallart-grid img, #wallart-grid-before img')].some(
+            img => img.complete && img.naturalWidth
+        );
+    await page.waitForFunction(hangs, { timeout: 15000 });
+    for (const layoutVariant of ['heroGrid', 'classic']) {
+        const empty = await page.evaluate(
+            async (layoutVariant, hangs) => {
+                const isThere = new Function(`return (${hangs})()`);
+                window.applySettings({ wallartMode: { layoutVariant } });
+                let times = 0;
+                for (const end = Date.now() + 2500; Date.now() < end;) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                    if (!isThere()) times++;
+                }
+                return times;
+            },
+            layoutVariant,
+            hangs.toString()
+        );
+        assert.strictEqual(empty, 0, `${layoutVariant}: the wall was empty for a moment`);
+    }
+    // And the old one is gone
+    await page.waitForFunction(() => !document.getElementById('wallart-grid-before'), {
+        timeout: 10000,
+    });
+    await context.close();
+});

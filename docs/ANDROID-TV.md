@@ -7,11 +7,21 @@ The Posterrama app turns a TV or a TV stick into a Posterrama screen. It finds P
 - **TVs and sticks with Google TV or Android TV**, with Android 9 or newer.
 - **Fire TV** with Fire OS 7 or newer. Newer sticks, from the Fire TV Stick 4K Select on, have **Vega OS** and cannot run Android apps, so not this one either. The TV shows which one it has under Settings > My Fire TV > About.
 
-The app is not in the shops yet, so you put it on the TV yourself, with a computer.
+The app is not in the shops yet, so you put it on the TV yourself. That can be done with only the remote control.
 
-## Install it on Google TV or Android TV
+## With only the remote control
 
-You need the file `posterrama-tv.apk` and a computer with [adb](https://developer.android.com/tools/releases/platform-tools), a small tool of Google.
+1. Install the free app **Downloader** by AFTVnews from the shop of your TV.
+2. **Only on a Fire TV:** open **Settings > My Fire TV > About** and press OK seven times on the name of the device. Go back, open **Developer options**, then **Install unknown apps**, and turn on Downloader.
+3. Open Downloader and type `posterrama.app/tv`.
+4. Press **Download**. On Google TV the TV asks whether Downloader may install apps: choose **Settings**, allow it, and go back.
+5. Choose **Install**, and open **Posterrama**.
+
+For a newer version, do the same again: the app keeps your server and its settings. The version is that of Posterrama itself, and the app works with older and newer servers too.
+
+## With a computer: Google TV or Android TV
+
+You need the file [posterrama-tv.apk](https://github.com/Posterrama/posterrama/releases/latest/download/posterrama-tv.apk) and a computer with [adb](https://developer.android.com/tools/releases/platform-tools), a small tool of Google.
 
 1. On the TV, open **Settings > System > About** and press OK seven times on **Android TV OS build**. On some TVs, About is under **Device Preferences**.
 2. Go back one step, open **Developer options** and turn on **USB debugging**, or **Wireless debugging** when it is there.
@@ -31,7 +41,7 @@ You need the file `posterrama-tv.apk` and a computer with [adb](https://develope
 
 5. Open **Posterrama** on the TV. Turn debugging off again when you are done.
 
-## Install it on Fire TV
+## With a computer: Fire TV
 
 1. Open **Settings > My Fire TV > About** and press OK seven times on the name of the device.
 2. Go back one step, open **Developer options** and turn on **ADB debugging**.

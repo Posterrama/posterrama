@@ -5,6 +5,7 @@
 //   when   (value getter) => boolean: whether it matters with the current settings
 //   helpWhen (value getter) => boolean: whether the help has something to say then
 //   offers (option, value getter) => boolean: whether a choice can be made with those settings
+//   part   the name above this setting and the ones after it, in a long list
 //   brief  (value shown) => what a summary says about it; empty: nothing
 //   read/write  translate between what is stored and what is shown
 import {
@@ -332,10 +333,17 @@ export function fields(list, outer) {
     const node = h('div', { class: 'fields' });
     const numbers = list.filter(field => field?.type === 'number');
     const units = numbers.length > 1 && numbers.some(field => field.unit);
+    /** @type {{ line: HTMLElement, parts: any[] }[]} */
+    const headings = [];
     for (const field of list.filter(Boolean)) {
+        if (field.part && headings.at(-1)?.line.textContent !== field.part) {
+            headings.push({ line: h('h3', { class: 'part' }, field.part), parts: [] });
+            node.append(headings.at(-1).line);
+        }
         if (field.type === 'note') {
             const line = h('p', { class: 'soft small', style: { padding: '12px 0' } }, field.text);
             parts.push({ field, line });
+            headings.at(-1)?.parts.push(line);
             node.append(line);
             continue;
         }
@@ -378,6 +386,7 @@ export function fields(list, outer) {
               );
         line.dataset.key = field.key || '';
         parts.push({ field, line, input, output, help, error, target });
+        headings.at(-1)?.parts.push(line);
         node.append(line);
     }
     node.refresh = () => {
@@ -389,12 +398,17 @@ export function fields(list, outer) {
             input.set?.(value);
             if (output) output.textContent = amount(field, value);
             if ('disabled' in input && field.off) input.disabled = !!field.off(ctx.value);
-            if (field.offers)
-                for (const one of input.children) one.hidden = !field.offers(one.value, ctx.value);
+            if (!field.offers) continue;
+            if (input.limit) input.limit(id => field.offers(id, ctx.value));
+            else for (const one of input.children) one.hidden = !field.offers(one.value, ctx.value);
         }
-        // The first visible line has no rule above it
-        const shown = parts.filter(part => !part.line.hidden);
-        shown.forEach((part, i) => part.line.style.setProperty('border-top-width', i ? '' : '0'));
+        for (const { line, parts: below } of headings) line.hidden = below.every(one => one.hidden);
+        // The first visible line has no rule above it, and neither has one below a heading
+        const shown = [...node.children].filter(line => !line.hidden);
+        shown.forEach((line, i) => {
+            const first = !i || shown[i - 1].matches('.part');
+            line.style.setProperty('border-top-width', first ? '0' : '');
+        });
     };
     node.problem = problem;
     node.undo = () => {

@@ -20,9 +20,17 @@ const capabilityRegistry = require('./capabilityRegistry');
 const deviceStore = require('./deviceStore');
 const { getLocalIPAddress } = require('../lib/utils-helpers');
 const { createGoneScreens } = require('../lib/gone-screens');
+const { LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
 
 // Entities that earlier versions published and that no longer exist
-const RETIRED_ENTITIES = [{ component: 'sensor', objectId: 'device_preset' }];
+const RETIRED_ENTITIES = [
+    { component: 'sensor', objectId: 'device_preset' },
+    // The changes of the poster until 5.2, that others came for
+    ...Object.keys(LEGACY_TRANSITION_MAP).map(name => ({
+        component: 'switch',
+        objectId: `settings_cinema_poster_cinematicTransitions_enabled_${name}`,
+    })),
+];
 
 class MqttBridge extends EventEmitter {
     /**

@@ -1,15 +1,20 @@
 name: Android TV
 
+# Builds and tests the app. A new release gets it by itself, as posterrama-tv.apk: always that name, so
+# that a link to the newest one keeps working.
 on:
+    release:
+        types: [published]
     push:
         branches: [main]
         paths: ['apps/android-tv/**', '.github/workflows/android-tv.yml']
+    # The version of the app is in package.json, but a new number alone is no reason to build it here
     pull_request:
         paths: ['apps/android-tv/**', '.github/workflows/android-tv.yml']
     workflow_dispatch:
 
-# Reads the code and nothing else. There are no secrets in here: the key for the stores is only used
-# on the computer of the maintainer.
+# The part that builds has no secrets. The key is only in the environment tv-signing, for a job that
+# does nothing but sign and add the file.
 permissions:
     contents: read
 
@@ -44,3 +49,50 @@ jobs:
                   path: apps/android-tv/app/build/outputs/apk/debug/*.apk
                   if-no-files-found: error
                   retention-days: 14
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: github.event_name == 'release'
+              with:
+                  name: posterrama-tv-unsigned
+                  path: apps/android-tv/app/build/outputs/apk/release/app-release-unsigned.apk
+                  if-no-files-found: error
+                  retention-days: 14
+
+    attach:
+        name: Sign the app and add it to the release
+        needs: build
+        if: github.event_name == 'release'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: tv-signing
+        permissions:
+            contents: write
+            actions: read
+        env:
+            GH_TOKEN: ${{ github.token }}
+            GH_REPO: ${{ github.repository }}
+            TAG: ${{ github.event.release.tag_name }}
+        steps:
+            - name: Fetch the app
+              run: gh run download "$GITHUB_RUN_ID" --name posterrama-tv-unsigned
+
+            # A TV refuses an update that has another key than the app it has. So it has to be the key
+            # with this mark, and no other.
+            - name: Sign it
+              env:
+                  KEY_FILE: ${{ secrets.TV_KEYSTORE }}
+                  KEY_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+                  KEY_MARK: ${{ vars.TV_CERTIFICATE_SHA256 }}
+              run: |
+                  [ -n "$KEY_FILE" ] && [ -n "$KEY_MARK" ] || { echo '::error::The key is not in tv-signing'; exit 1; }
+                  tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+                  key=$(mktemp)
+                  trap 'rm -f "$key"' EXIT
+                  printf %s "$KEY_FILE" | base64 -d > "$key"
+                  "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASSWORD \
+                      --out posterrama-tv.apk app-release-unsigned.apk
+                  "$tools/apksigner" verify --print-certs posterrama-tv.apk | tee certificate.txt
+                  grep -qiF "SHA-256 digest: $KEY_MARK" certificate.txt
+                  "$tools/aapt2" dump badging posterrama-tv.apk | grep -F "versionName='${TAG#v}'"
+
+            - name: Add it
+              run: gh release upload "$TAG" posterrama-tv.apk --clobber

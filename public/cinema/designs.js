@@ -1,0 +1,467 @@
+/**
+ * The designs of cinema: complete compositions, instead of a poster with a text above and below it.
+ *
+ * "lightbox" (a lit poster case), "premiere" (the poster melts into the screen), "scene" (a picture
+ * of the film with its logo) and "museum" (framed under a lamp, with a brass plate).
+ *
+ * cinema-display.js decides what is shown and which words come with it. In a lit case and in a
+ * frame the posters change (changes.js) while the case hangs still; the two others change whole.
+ */
+(function () {
+    'use strict';
+
+    const { isTall, sized, load, el, picture, canvas, penOf, paint, airOf, coloursOf, logoOf } =
+        window.PosterramaPictures;
+
+    const FADES = 1100;
+    const inLine = parts => parts.filter(Boolean).join('  ·  ');
+
+    /* ------------------------------------ What there is to tell ------------------------------ */
+
+    const lengthOf = minutes => {
+        const all = Math.round(Number(minutes) || 0);
+        if (all <= 0) return '';
+        return all < 60
+            ? `${all} min`
+            : `${Math.floor(all / 60)}h ${String(all % 60).padStart(2, '0')}`;
+    };
+    const factsOf = film => {
+        const rating = Number(film.rating);
+        const certificate = String(film.contentRating || film.certification || '');
+        const quality = String(film.resolution || film.qualityLabel || '');
+        const is4K = /2160|4k/i.test(quality);
+        return {
+            time: lengthOf(film.runtime),
+            rating: rating > 0 && rating <= 10 ? rating.toFixed(1) : '',
+            certificate: certificate.length < 10 ? certificate : '',
+            picture: film.hasDolbyVision ? 'Dolby Vision' : film.hasHDR ? 'HDR' : '',
+            quality: is4K ? '4K' : /1080/.test(quality) ? 'HD' : '',
+            sound:
+                /atmos/i.test(film.audioCodec || '') || !film.audioChannels
+                    ? film.audioCodec || ''
+                    : String(film.audioChannels),
+            genres: (film.genres || []).slice(0, 2),
+        };
+    };
+    const fact = (value, label) => value && el('fact', [el('value', value), el('label', label)]);
+    /** Four at most, the most telling first: a row that fits on every screen */
+    const plateOf = (facts, withGenre = true) =>
+        el(
+            'plate',
+            [
+                fact(facts.time, 'Running time'),
+                fact(facts.rating, 'Rating'),
+                fact(facts.certificate, 'Certificate'),
+                fact(facts.sound, 'Sound') || fact(facts.quality || facts.picture, 'Picture'),
+                withGenre && fact(facts.genres[0], 'Genre'),
+            ]
+                .filter(Boolean)
+                .slice(0, 4)
+        );
+    /** Letters that become smaller as the text grows longer, so that it stays within its lines */
+    const sizeFor = (text, most, room) => Math.min(most, most * Math.sqrt(room / text.length));
+
+    /* ----------------------------------------- The designs ------------------------------------ */
+
+    /** What is behind a poster case or a frame, in the colours of the poster */
+    const roomOf = (parts, palette) => {
+        const room = el('room', parts);
+        paint(room, palette);
+        return room;
+    };
+    const signOf = words => {
+        const sign = el('sign', words);
+        if (words)
+            sign.style.setProperty('--fit', sizeFor(words, isTall() ? 6.4 : 11, 15).toFixed(2));
+        return sign;
+    };
+
+    const DESIGNS = {
+        lightbox: {
+            hangs: true,
+            units: () => (isTall() ? 84 : 54),
+            frame: () => [el('case', [el('place'), el('glass')])],
+            room: ({ img, palette }) => roomOf([img && airOf(img), el('edge')], palette),
+            sign: signOf,
+            words: ({ film }) => [plateOf(factsOf(film))],
+        },
+
+        museum: {
+            hangs: true,
+            units: () => (isTall() ? 60 : 38),
+            frame: () => [
+                el('lamp'),
+                el('case', [el('mat', [el('place')]), el('glass')]),
+                el('floor'),
+            ],
+            room: ({ palette }) => roomOf([el('beam')], palette),
+            words: ({ film }) => {
+                // Under a name that ends with its year, the year is not needed again
+                const name = film.title.replace(` (${film.year})`, '');
+                const title = el('title', name);
+                title.style.setProperty('--fit', sizeFor(name, 3.7, 26).toFixed(2));
+                return [
+                    el('brass', [
+                        title,
+                        el('small', inLine([(film.director || '').split(', ')[0], film.year])),
+                    ]),
+                ];
+            },
+        },
+
+        premiere: {
+            units: () => (isTall() ? 100 : 67),
+            async make({ film, img, palette, words }) {
+                const facts = factsOf(film);
+                const line = film.tagline || film.title;
+                const tag = el('tag', line);
+                tag.style.setProperty(
+                    '--fit',
+                    (isTall() ? sizeFor(line, 6.6, 70) : sizeFor(line, 11, 42)).toFixed(2)
+                );
+                const director = (film.director || '').split(', ')[0];
+                const card = [
+                    el('glow'),
+                    film.motionUrl ? null : melt(img),
+                    el('words', [
+                        el('kind', words || ''),
+                        tag,
+                        el(
+                            'meta',
+                            inLine([
+                                film.year,
+                                ...facts.genres,
+                                director && `Directed by ${director}`,
+                            ])
+                        ),
+                        plateOf(facts, false),
+                    ]),
+                ];
+                return { card, palette, place: film.motionUrl ? 1 : 0 };
+            },
+        },
+
+        scene: {
+            async make({ film, words, ends }) {
+                const wide = film.backgroundUrl;
+                if (!wide) return null;
+                const [{ img, palette }, logo] = await Promise.all([
+                    coloursOf(sized(wide, isTall() ? 178 : 178)),
+                    logoOf(film.clearLogoUrl || film.clearlogo, film.title, 70),
+                ]);
+                if (!img) return null;
+                const facts = factsOf(film);
+                const name = el('name', film.title);
+                name.style.setProperty('--fit', sizeFor(film.title, 14, 16).toFixed(2));
+                const cast = (film.cast || []).slice(0, 4).map(one => one?.name || one);
+                const strong = [facts.quality, facts.picture, facts.sound].filter(Boolean);
+                const stars = facts.rating && `★ ${facts.rating}`;
+                const about = [film.year, facts.time, facts.certificate, ...facts.genres];
+                // A line for the stars alone would look lost
+                (strong.length ? strong : about).push(stars);
+                const still = picture(img.src, '');
+                still.className = 'still';
+                const card = [
+                    still,
+                    el('shade'),
+                    el('top', [el('kind', words || ''), el('hour', ends || '')]),
+                    el('words', [
+                        logo || name,
+                        cast.length > 0 &&
+                            el(
+                                'cast',
+                                cast.map(one => el('', one, 'span'))
+                            ),
+                        el('meta', inLine(about)),
+                        strong.length > 0 && el('meta strong', inLine(strong)),
+                    ]),
+                ];
+                return { card, palette };
+            },
+        },
+    };
+
+    /** The poster, that melts into the screen at the side of the words. Made once, on a canvas. */
+    function melt(img) {
+        const tall = isTall();
+        const ratio = Math.min(2, window.devicePixelRatio || 1);
+        const { innerWidth: w, innerHeight: h } = window;
+        const out = canvas((tall ? w : h / 1.5) * ratio, (tall ? w * 1.5 : h) * ratio);
+        out.className = 'melt';
+        const pen = penOf(out);
+        if (!pen || !img) return out;
+        const { width, height } = out;
+        const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+        const [pw, ph] = [img.naturalWidth * scale, img.naturalHeight * scale];
+        pen.imageSmoothingQuality = 'high';
+        pen.drawImage(img, (width - pw) / 2, (height - ph) / 2, pw, ph);
+        const side = tall
+            ? pen.createLinearGradient(0, height, 0, height * 0.62)
+            : pen.createLinearGradient(0, 0, width * 0.13, 0);
+        const soft = [
+            [0, 0],
+            [0.15, 0.05],
+            [0.4, 0.38],
+            [0.7, 0.83],
+            [1, 1],
+        ];
+        for (const [at, seen] of soft) side.addColorStop(at, `rgba(0, 0, 0, ${seen})`);
+        pen.globalCompositeOperation = 'destination-in';
+        pen.fillStyle = side;
+        pen.fillRect(0, 0, width, height);
+        return out;
+    }
+
+    /* ----------------------------------------- On the screen ----------------------------------- */
+
+    let stage = null;
+    let shape = '';
+    let turn = 0;
+    let latest = null; // What is on the screen, to make it again when the screen turns
+    const timers = new Set();
+    const later = (what, ms) => {
+        const timer = setTimeout(() => {
+            timers.delete(timer);
+            what();
+        }, ms);
+        timers.add(timer);
+    };
+
+    const shapeOf = () => (isTall() ? 'tall' : 'wide');
+    const stageFor = design => {
+        const wanted = `${design} ${shapeOf()}`;
+        if (stage && shape === wanted) return stage;
+        const before = stage;
+        stage = el('');
+        stage.id = 'cinema-design';
+        stage.dataset.design = design;
+        stage.className = `design-stage design-${design}`;
+        shape = wanted;
+        document.body.append(stage);
+        if (before) later(() => before.remove(), FADES * 2);
+        return stage;
+    };
+    const fadeIn = one => {
+        void one.offsetWidth;
+        one.classList.add('is-on');
+    };
+    const swapAll = (parent, className, fresh) => {
+        const before = [...parent.children].filter(one => one.classList.contains(className));
+        fresh.classList.add(className);
+        parent.append(fresh);
+        fadeIn(fresh);
+        for (const one of before) {
+            one.classList.remove('is-on');
+            later(() => one.remove(), FADES + 200);
+        }
+    };
+
+    /** The lit words above a poster case. The same words go on being there. */
+    function putSign(own, words, ms = 800) {
+        const signs = own.querySelector('.signs');
+        if (!signs || !DESIGNS[own.dataset.design]?.sign) return;
+        if (signs.lastChild && signs.lastChild.textContent === (words || '')) return;
+        const sign = signOf(words || '');
+        changeWords(signs, el('', [sign]), ms);
+        const fit = () => {
+            const [room, need] = [sign.clientWidth, sign.scrollWidth];
+            const size = parseFloat(sign.style.getPropertyValue('--fit'));
+            if (room && need > room)
+                sign.style.setProperty('--fit', (((size * room) / need) * 0.99).toFixed(2));
+        };
+        fit();
+        // Its own letters can be wider than those that stand in for them
+        document.fonts?.ready?.then(fit);
+    }
+
+    /** The words of the present film leave first; those of the next come with its poster */
+    function changeWords(parent, fresh, ms = 2000) {
+        const before = [...parent.children];
+        fresh.className = 'one words-of-film';
+        parent.append(fresh);
+        for (const one of before) {
+            one.classList.remove('is-on');
+            later(() => one.remove(), ms * 0.5);
+        }
+        later(() => fadeIn(fresh), before.length ? ms * 0.5 : 0);
+    }
+
+    let MEASURES = [];
+    /** Where trailers and codes belong: over the poster, or over the picture */
+    function tellPlace(design) {
+        const box = stage.querySelector('.place, .melt') || stage;
+        // Not where it is during a movement
+        const isPicture = design === 'scene';
+        const { innerWidth: w, innerHeight: h } = window;
+        const rect = isPicture
+            ? { left: 0, top: 0, width: w, height: isTall() ? w * 1.5 : h }
+            : box.getBoundingClientRect();
+        const { body } = document;
+        body.dataset.design = design;
+        // The same measures as those of a poster without a design, so that all that lies on it fits
+        const measures = {
+            '--design-left': rect.left,
+            '--design-bottom': h - rect.top - rect.height,
+            '--poster-top': rect.top,
+            '--poster-bottom': h - rect.top - rect.height,
+            '--poster-height': rect.height,
+            '--cinema-card-height': rect.height,
+            '--cinema-card-width': rect.width,
+        };
+        for (const [name, size] of Object.entries(measures))
+            body.style.setProperty(name, `${size}px`);
+        MEASURES = Object.keys(measures);
+    }
+
+    /** A film that has a video as its poster */
+    const videoOf = url => {
+        const video = el('moving', '', 'video');
+        Object.assign(video, { muted: true, loop: true, autoplay: true, playsInline: true });
+        video.src = url;
+        video.play?.()?.catch?.(() => {});
+        return video;
+    };
+
+    /** The title of something without a poster, on a poster of its own */
+    const blankOf = (film, width) => {
+        const title = film.title || ' ';
+        const longest = Math.max(...title.split(/\s+/).map(word => word.length));
+        const name = el('name', title);
+        const fit = Math.min(sizeFor(title, width / 5, 24), (width * 0.82) / (longest * 0.44));
+        name.style.setProperty('--fit', fit.toFixed(2));
+        return el('blank', [name, el('', String(film.year || ''), 'span')]);
+    };
+
+    async function hang(kind, info, own, design) {
+        const place = own.querySelector('.place');
+        const { film } = info;
+        const fresh = film.motionUrl
+            ? videoOf(film.motionUrl)
+            : info.img
+              ? picture(info.img.src, film.title)
+              : blankOf(film, kind.units());
+        const before = [...place.children].filter(one => !one.classList.contains('change'));
+        const old = before.find(one => one.tagName === 'IMG');
+        const under = () => {
+            place.prepend(fresh);
+            before.forEach(one => one.remove());
+        };
+        swapAll(own.querySelector('.rooms'), 'one', kind.room(info));
+        changeWords(own.querySelector('.texts'), el('', kind.words(info)), info.ms);
+        putSign(own, info.words, info.ms);
+        later(() => tellPlace(design), 60);
+        if (old && info.img && !film.motionUrl)
+            await window.PosterramaChanges.play(place, picture(old.src), picture(info.img.src), {
+                name: info.change,
+                ms: info.ms,
+                started: under,
+            });
+        else under();
+    }
+
+    /**
+     * Shows a film in a design.
+     * @param {string} design
+     * @param {object} film - As cinema-display.js has it, with runtime, director, resolution
+     * @param {{words?: string, ends?: string, change?: string, ms?: number}} options
+     */
+    async function show(design, film, options = {}) {
+        const mine = ++turn;
+        latest = { design, film, options };
+        let name = DESIGNS[design] ? design : 'lightbox';
+        // Without a picture of the film, or without a poster, another design has more to show
+        if (name === 'scene' && !film.backgroundUrl) name = 'premiere';
+        if (name === 'premiere' && !film.posterUrl) name = 'lightbox';
+        const kind = DESIGNS[name];
+        const units = kind.units?.() || 0;
+        const looked = units
+            ? await coloursOf(film.posterUrl && sized(film.posterUrl, units))
+            : await Promise.resolve({ img: false });
+        if (mine !== turn) return;
+        const info = { film, ...options, ...looked };
+        if (kind.hangs) {
+            const own = stageFor(name);
+            if (!own.children.length) {
+                own.append(el('rooms'), ...kind.frame(), el('signs'), el('texts'));
+                fadeIn(own);
+            }
+            return hang(kind, info, own, name);
+        }
+        const made = await kind.make(info);
+        if (mine !== turn) return;
+        if (!made) return show('premiere', { ...film, backgroundUrl: '' }, options);
+        const card = el('card', made.card);
+        if (made.place) card.querySelector('.glow').after(videoOf(film.motionUrl));
+        paint(card, made.palette);
+        const pictures = [...card.querySelectorAll('img')].map(one =>
+            one.decode?.().catch(() => {})
+        );
+        await Promise.race([Promise.all(pictures), new Promise(done => setTimeout(done, 4000))]);
+        if (mine !== turn) return;
+        const own = stageFor(name);
+        const before = [...own.querySelectorAll('.card')];
+        own.append(card);
+        fadeIn(own);
+        // The old one goes into the dark first: two titles through each other are never beautiful
+        for (const one of before) {
+            one.classList.add('is-gone');
+            later(() => one.remove(), FADES + 300);
+        }
+        later(
+            () => {
+                fadeIn(card);
+                tellPlace(name);
+            },
+            before.length ? FADES * 0.72 : 30
+        );
+    }
+
+    /** Other words, or another time at which it ends, with the same film */
+    function say({ words, ends }) {
+        if (!latest || !stage) return;
+        latest.options = { ...latest.options, words, ends };
+        const card = stage.querySelector('.card:last-child');
+        const put = (selector, text) => {
+            const one = card?.querySelector(selector);
+            if (one && one.textContent !== (text || '')) one.textContent = text || '';
+        };
+        put('.kind', words);
+        put('.hour', ends);
+        putSign(stage, words);
+    }
+
+    function clear() {
+        turn++;
+        latest = null;
+        timers.forEach(clearTimeout);
+        timers.clear();
+        document.querySelectorAll('#cinema-design').forEach(one => one.remove());
+        for (const name of MEASURES) document.body.style.removeProperty(name);
+        delete document.body.dataset.design;
+        stage = null;
+        shape = '';
+    }
+
+    let resized = 0;
+    window.addEventListener('resize', () => {
+        clearTimeout(resized);
+        resized = setTimeout(() => {
+            if (!latest) return;
+            const { design, film, options } = latest;
+            // Sizes of pictures and canvases belong to the shape of the screen
+            document.querySelectorAll('#cinema-design').forEach(one => one.remove());
+            stage = null;
+            show(design, film, { ...options, change: 'dissolve' });
+        }, 250);
+    });
+
+    /** Has the pictures of the next film ready */
+    function prepare(design, film) {
+        const units = DESIGNS[design]?.units?.();
+        if (design === 'scene' && film.backgroundUrl) load(sized(film.backgroundUrl, 178));
+        else if (units && film.posterUrl) load(sized(film.posterUrl, units));
+        if (film.clearLogoUrl && design === 'scene') load(sized(film.clearLogoUrl, 70));
+    }
+
+    window.PosterramaDesigns = { NAMES: Object.keys(DESIGNS), show, say, clear, prepare };
+})();

@@ -121,6 +121,24 @@
 
 .topics {
     display: grid;
+    gap: 26px;
+}
+
+.topics h3,
+.fields > .part {
+    font:
+        400 22px/1.1 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+    letter-spacing: 0.01em;
+}
+
+.topics h3 {
+    margin-bottom: 8px;
+}
+
+.fields > .part {
+    margin: 26px 0 4px;
 }
 
 .topics a {
@@ -706,6 +724,35 @@
 
 .pic.next::after {
     display: none;
+}
+
+/* The page of the screen itself, made small */
+.pic.real {
+    background: #000;
+}
+
+.mirror {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--w, 100%);
+    height: var(--h, 100%);
+    border: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transform: scale(var(--scale, 0.1));
+    transform-origin: 0 0;
+}
+
+/* It hangs upside down, and is seen upright */
+.is-turned > .mirror {
+    transform: scale(var(--scale, 0.1)) translate(100%, 100%) rotate(180deg);
+}
+
+/* A trailer of YouTube */
+.mirror > iframe {
+    position: absolute;
+    border: 0;
 }
 
 .pic.off {

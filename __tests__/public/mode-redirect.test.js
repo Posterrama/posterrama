@@ -1,6 +1,9 @@
 /** Going to the page of the mode that is set, when another one was opened */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
 const { JSDOM } = require('jsdom');
-const { checkModeRedirect } = require('../../public/mode-redirect.js');
+const { checkModeRedirect, getActiveMode } = require('../../public/mode-redirect.js');
 
 const NAMES = ['window', 'document', 'localStorage'];
 const before = {};
@@ -43,4 +46,24 @@ test('a link with a pairing code keeps the code on the way to another mode', asy
 test('without a code the address stays plain', async () => {
     await visit('http://tv.test/screensaver');
     expect(went).toEqual(['http://tv.test/cinema']);
+});
+
+test('this check and the page itself choose the same mode, or a screen goes back and forth', () => {
+    const context = { window: { location: { pathname: '/', origin: 'http://tv.test' } }, URL };
+    vm.runInNewContext(
+        fs.readFileSync(path.join(__dirname, '../../public/core.js'), 'utf8'),
+        context
+    );
+    for (const mode of [undefined, 'cinema', 'Wallart', 'screensaver', 'something', 3])
+        for (const cinemaMode of [undefined, false, true])
+            for (const enabled of [undefined, false, true]) {
+                const config = { mode, cinemaMode, wallartMode: { enabled } };
+                expect([config, getActiveMode(config)]).toEqual([
+                    config,
+                    context.window.PosterramaCore.getActiveMode(config),
+                ]);
+            }
+    expect(getActiveMode({ mode: 'screensaver', wallartMode: { enabled: true } })).toBe(
+        'screensaver'
+    );
 });

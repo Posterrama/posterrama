@@ -1035,6 +1035,7 @@ export async function show(root, app, path) {
                 h(
                     'div',
                     { class: 'rows' },
+                    link('Help', 'How everything works, step by step', '#help', 'Open'),
                     row(
                         'Search',
                         'Finds every setting by what it is called or does',
@@ -1047,8 +1048,8 @@ export async function show(root, app, path) {
                         'Open'
                     ),
                     link(
-                        'Website and manual',
-                        'What Posterrama can do',
+                        'Website',
+                        'What is new, and what Posterrama can do',
                         'https://posterrama.app',
                         'Open'
                     ),

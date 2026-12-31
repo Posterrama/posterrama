@@ -475,6 +475,8 @@ app.use(blockNextJs());
 // NOTE: cache-busted static assets are handled via express.static setHeaders above.
 app.use(express.urlencoded({ extended: true })); // For parsing form data
 // What a screen sends is small, and anybody at home can send it
+// The picture that a screen sends of itself; the rest of what screens send is small
+app.use('/api/devices/picture', express.json({ limit: '6mb' }));
 app.use('/api/devices', express.json({ limit: '200kb' }));
 app.use('/csp-report', express.json({ limit: '50kb' }));
 app.use(express.json({ limit: '10mb' })); // For parsing JSON payloads
@@ -813,6 +815,10 @@ const ownLookLimiter = createRateLimiter(
 );
 
 const createDevicesRouter = require('./routes/devices');
+/** For the film cards, before somebody chooses them */
+function prepareFilmCards() {
+    void mediaRouter.prepareFilmCards();
+}
 app.use(
     '/api/devices',
     createDevicesRouter({
@@ -825,6 +831,7 @@ app.use(
         deviceRegisterLimiter,
         devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
         ownLookLimiter,
+        onMenu: prepareFilmCards,
         replaceScreen: frontRow.replaceScreen,
         asyncHandler,
         ApiError,
@@ -836,42 +843,46 @@ app.use(
 
 // Media routes (modularized)
 const createMediaRouter = require('./routes/media');
-app.use(
-    '/',
-    createMediaRouter({
-        config,
-        isChosen: async key => {
-            const own = (await deviceStore.getAll()).map(device => device.settingsOverride);
-            return JSON.stringify([config.config, own, await profilesStore.getAll()]).includes(
-                JSON.stringify(key)
-            );
-        },
-        logger,
-        isDebug,
-        localDirectorySource,
-        fsp,
-        fetch,
-        ApiError,
-        NotFoundError,
-        asyncHandler,
-        isAuthenticated,
-        getPlexClient,
-        processPlexItem,
-        getPlexLibraries,
-        shuffleArray,
-        getPlaylistCache,
-        isPlaylistRefreshing,
-        getRefreshStartTime,
-        resetRefreshState,
-        refreshPlaylistCache,
-        readConfig,
-        cacheDiskManager,
-        validateGetMediaQuery,
-        validateMediaKeyParam,
-        validateImageQuery,
-        apiCacheMiddleware,
-    })
-);
+const mediaRouter = createMediaRouter({
+    config,
+    isChosen: async key => {
+        const own = (await deviceStore.getAll()).map(device => device.settingsOverride);
+        return JSON.stringify([config.config, own, await profilesStore.getAll()]).includes(
+            JSON.stringify(key)
+        );
+    },
+    logger,
+    isDebug,
+    localDirectorySource,
+    fsp,
+    fetch,
+    ApiError,
+    NotFoundError,
+    asyncHandler,
+    isAuthenticated,
+    getPlexClient,
+    processPlexItem,
+    getPlexLibraries,
+    shuffleArray,
+    getPlaylistCache,
+    isPlaylistRefreshing,
+    getRefreshStartTime,
+    resetRefreshState,
+    refreshPlaylistCache,
+    readConfig,
+    cacheDiskManager,
+    validateGetMediaQuery,
+    validateMediaKeyParam,
+    validateImageQuery,
+    apiCacheMiddleware,
+});
+app.use('/', mediaRouter);
+// Reading every film takes seconds, so screens with film cards find them ready
+onPlaylistRefresh(async () => {
+    const own = (await deviceStore.getAll()).map(device => device.settingsOverride);
+    const everywhere = JSON.stringify([config.wallartMode, own, await profilesStore.getAll()]);
+    if (everywhere.includes('"layoutVariant":"filmCards"')) prepareFilmCards();
+});
 
 app.use(require('./routes/trailer')({ config, logger, getPlexClient }));
 

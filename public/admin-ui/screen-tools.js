@@ -144,7 +144,7 @@ export async function command(screens, type, { payload = {}, done } = {}) {
  * What a screen has of its own now: somebody else, or Home Assistant, can have changed something
  * meanwhile, and the server replaces all of it.
  */
-const overrideOf = async screen => {
+export const overrideOf = async screen => {
     const { settingsOverride: now } = await get(api(screen.id)).catch(() => screen);
     return JSON.parse(JSON.stringify(now || screen.settingsOverride || {}));
 };
@@ -185,8 +185,11 @@ export function ownSettings(screen) {
         'cinema',
     ];
     const wall = Object.keys(own.wallartMode || {}).filter(key => key !== 'enabled');
-    if (Object.keys(own).some(key => !known.includes(key)) || wall.length)
-        list.push('other settings');
+    const cinema = Object.keys(own.cinema || {}).filter(
+        key => !['pinnedMediaKey', 'nowPlaying'].includes(key)
+    );
+    if (Object.keys(own).some(key => !known.includes(key)) || wall.length || cinema.length)
+        list.push('a look of its own');
     return list;
 }
 
@@ -726,7 +729,9 @@ export async function own(screens) {
             h(
                 'p',
                 { class: 'soft' },
-                'What you choose here goes before the settings under Look. For a whole look of its own, make a profile there.'
+                several
+                    ? 'What you choose here goes before the settings under Look. For a whole look of their own, make a profile there.'
+                    : 'What you choose here goes before the settings under Look. For everything else, press Settings at the screen.'
             ),
             several && note('What you change below goes to all of these screens.'),
             field(

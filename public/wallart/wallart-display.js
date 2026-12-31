@@ -159,12 +159,12 @@
             'fade',
             'slideleft',
             'slideup',
-            'zoom',
             'flip',
-            'parallax',
-            'neonpulse',
-            'chromaticshift',
-            'mosaicshatter',
+            'lamp',
+            'sweep',
+            'slats',
+            'flap',
+            'depth',
             'staggered',
             'ripple',
             'scanline',
@@ -192,6 +192,7 @@
             refreshNow: null,
             startRetries: 0,
             startTimer: null,
+            paceTimer: null,
             mediaFetchPromise: null,
             running: false,
             cells: [],
@@ -618,6 +619,51 @@
         };
 
         // Fetch media through the page helper, with at most one request at a time
+        // Another layout is another wall. The one that hangs there stays until the pictures of the new
+        // one have arrived, and fades then: a television needs a moment, and black says nothing.
+        let oldWall = null;
+        const dropOldWall = (fade = 0) => {
+            if (!oldWall) return;
+            const { node, timer } = oldWall;
+            oldWall = null;
+            clearInterval(timer);
+            node.style.setProperty('transition', `opacity ${fade}ms ease`, 'important');
+            node.style.setProperty('opacity', '0', 'important');
+            setTimeout(() => node.remove(), fade);
+        };
+        const keepOldWall = () => {
+            const grid = document.getElementById('wallart-grid');
+            if (!grid || oldWall) return; // One that was not ready yet never hung there
+            const look = getComputedStyle(grid);
+            const kept = [
+                'position',
+                'top',
+                'left',
+                'width',
+                'height',
+                'display',
+                'background-color',
+            ];
+            const values = kept.map(name => [name, look.getPropertyValue(name)]);
+            grid.id = 'wallart-grid-before';
+            for (const [name, value] of [...values, ['z-index', '9000']])
+                grid.style.setProperty(name, value, 'important');
+            const since = Date.now();
+            const timer = setInterval(() => {
+                const wall =
+                    document.getElementById('wallart-grid') ||
+                    document.getElementById('parallax-perspective-container');
+                const pictures = wall ? [...wall.querySelectorAll('img')] : [];
+                const there = pictures.filter(one => one.complete && one.naturalWidth).length;
+                const room = wall?.querySelector('.wall-design');
+                const isReady = room
+                    ? room.classList.contains('is-in')
+                    : wall?.children.length && there >= pictures.length * 0.8;
+                if (isReady || Date.now() - since > 14000) dropOldWall(700);
+            }, 100);
+            oldWall = { node: grid, timer };
+        };
+
         const requestMedia = () => {
             if (_state.mediaFetchPromise || typeof window.fetchMedia !== 'function') return;
             const promise = Promise.resolve()
@@ -626,11 +672,30 @@
                 .then(found => {
                     if (_state.mediaFetchPromise !== promise) return;
                     _state.mediaFetchPromise = null;
+                    // It waits for this list: not until it looks again. Without a title in it the
+                    // wall would ask again at once, and go on doing that.
+                    if (found && window.mediaQueue?.length && _state.startTimer) {
+                        clearTimeout(_state.startTimer);
+                        _state.startTimer = null;
+                        return api.start(_state.wallartConfig);
+                    }
                     if (found !== false) return;
+                    dropOldWall();
                     sayEmpty(true);
                     window.PosterramaCore?.leaveWithoutMedia?.();
                 });
             _state.mediaFetchPromise = promise;
+        };
+
+        /** Whether this arrangement is one of the designs (designs.js) */
+        const isDesign = variant => !!window.WallDesigns?.NAMES.includes(variant);
+        // Those get a short list, and the one that brings films together a long one of that
+        const designList = variant => (isDesign(variant) ? 'design' : '');
+
+        // Which films the server selects for the cards: only what those show
+        const cardSelection = mode => {
+            const { groupBy, minGroupSize } = mode?.layoutSettings?.filmCards || {};
+            return `${groupBy || 'director'}${Number(minGroupSize) === 1 ? ' alone' : ''}`;
         };
 
         // Which albums the server selects, and in what order
@@ -877,6 +942,7 @@
                             'parallaxdepth' &&
                         appConfig.wallartMode?.musicMode?.enabled !== true &&
                         wallartConfig.layoutVariant !== 'filmCards' &&
+                        !isDesign(wallartConfig.layoutVariant) &&
                         !prefersReducedMotion();
                     if (isParallax && window.ParallaxScrolling) {
                         _state.running = true;
@@ -955,7 +1021,7 @@
 
                     // Preload first visible posters for better LCP (Largest Contentful Paint)
                     try {
-                        if (currentPosters && currentPosters.length > 0) {
+                        if (currentPosters && currentPosters.length > 0 && !_state.cards) {
                             const preloadCount = Math.min(6, currentPosters.length);
                             for (let i = 0; i < preloadCount; i++) {
                                 const poster = currentPosters[i];
@@ -1489,6 +1555,7 @@
 
                     _state.running = false;
                     clearTimeout(_state.startTimer);
+                    clearTimeout(_state.paceTimer);
                     _state.startTimer = null;
                     _state.refreshNow = null;
                     clearInterval(_state.showTimer);
@@ -1500,6 +1567,7 @@
                     _state.cards = null;
                     if (window.ArtistCards) window.ArtistCards.stop();
                     if (window.FilmCards) window.FilmCards.stop();
+                    if (window.WallDesigns) window.WallDesigns.stop();
 
                     // Stop normal wallart grid
                     if (_state.refreshTimeout) {
@@ -1657,7 +1725,7 @@
                         // If Music Mode is enabled and layout is filmCards, override to classic unless artist-cards is the display style
                         if (
                             isMusicModeEnabled &&
-                            layoutVariant === 'filmCards' &&
+                            (layoutVariant === 'filmCards' || isDesign(layoutVariant)) &&
                             musicDisplayStyle !== 'artist-cards'
                         ) {
                             console.log(
@@ -2092,6 +2160,32 @@
                                 );
                                 effectiveLayoutVariant = 'classic';
                             }
+                        }
+
+                        if (isDesign(effectiveLayoutVariant)) {
+                            const isHung = window.WallDesigns.initialize({
+                                container: wallartGrid,
+                                name: effectiveLayoutVariant,
+                                mediaQueue,
+                                rate: () => _state.wallartConfig?.refreshRate,
+                                onReady: () => {
+                                    if (_state.__contentReadySignaled) return;
+                                    _state.__contentReadySignaled = true;
+                                    window.dispatchEvent(new Event('posterrama:content-ready'));
+                                },
+                                // What the dashboard and Home Assistant say is on this screen
+                                onFilm: film => {
+                                    window.__posterramaCurrentMedia = film;
+                                    window.__posterramaCurrentMediaId =
+                                        film.key || film.id || film.title || film.posterUrl;
+                                    triggerLiveBeat();
+                                },
+                            });
+                            if (isHung) {
+                                cards = window.WallDesigns;
+                                currentPosters.push(...mediaQueue.slice(0, 60));
+                                currentPosters.forEach(film => usedPosters.add(posterId(film)));
+                            } else effectiveLayoutVariant = 'classic';
                         }
 
                         if (effectiveLayoutVariant === 'classic') {
@@ -2553,7 +2647,12 @@
                         const needsMediaRefetch =
                             oldGamesOnly !== newGamesOnly ||
                             oldMusicEnabled !== newMusicEnabled ||
-                            oldLayoutVariant !== newLayoutVariant ||
+                            // Only the film cards have a list of their own
+                            (oldLayoutVariant === 'filmCards') !==
+                                (newLayoutVariant === 'filmCards') ||
+                            (newLayoutVariant === 'filmCards' &&
+                                cardSelection(oldConfig) !== cardSelection(mergedWallartConfig)) ||
+                            designList(oldLayoutVariant) !== designList(newLayoutVariant) ||
                             // artist-cards uses a different endpoint
                             (oldMusicStyle === 'artist-cards') !==
                                 (newMusicStyle === 'artist-cards') ||
@@ -2598,21 +2697,17 @@
                                 }
                             }
 
-                            // Artist cards read their times when they are built. The color can
-                            // change on the card that is shown.
-                            if (newMusicEnabled && newMusicStyle === 'artist-cards') {
-                                if (
-                                    newMusic.artistRotationSeconds !==
-                                        oldMusic.artistRotationSeconds ||
+                            // Artist cards read their times when they are built
+                            if (
+                                newMusicEnabled &&
+                                newMusicStyle === 'artist-cards' &&
+                                (newMusic.artistRotationSeconds !==
+                                    oldMusic.artistRotationSeconds ||
                                     newMusic.albumRotationSeconds !==
                                         oldMusic.albumRotationSeconds ||
-                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look
-                                )
-                                    needsLayoutRebuild = true;
-                                window.ArtistCards?.setAccentColor(
-                                    newMusic.artistCards?.accentColor
-                                );
-                            }
+                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look)
+                            )
+                                needsLayoutRebuild = true;
 
                             // Display style and animation changes should update existing posters, not rebuild
                             const displayKeys = ['displayStyle', 'animation'];
@@ -2679,7 +2774,6 @@
                                 'cardRotationSeconds',
                                 'posterRotationSeconds',
                                 'minGroupSize',
-                                'accentColor',
                             ];
 
                             for (const key of filmCardKeys) {
@@ -2721,6 +2815,7 @@
 
                         if (needsLayoutRebuild) {
                             // Stop current cycle to avoid conflicts
+                            keepOldWall();
                             api.stop();
 
                             // Reset retry counter so a few rapid preview toggles can't permanently
@@ -2859,7 +2954,14 @@
 
                             if (!_state.cards) refreshAmbient();
 
-                            // Config updates (tempo, animation) will be picked up by existing cycle
+                            // Another pace: not after the time that the old one still takes
+                            const isPace = ['refreshRate', 'randomness'].some(
+                                key => mergedWallartConfig[key] !== oldConfig[key]
+                            );
+                            if (isPace && !_state.cards) {
+                                clearTimeout(_state.paceTimer);
+                                _state.paceTimer = setTimeout(() => _state.refreshNow?.(), 400);
+                            }
                         } else {
                             // No visual changes detected, keeping current grid. Remember the
                             // settings, so the next comparison is made against the latest ones.

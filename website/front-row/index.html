@@ -21,7 +21,7 @@
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="stylesheet" href="front-row.css?v=6" />
-        <link rel="stylesheet" href="../menu.css?v=3" />
+        <link rel="stylesheet" href="../menu.css?v=4" />
         <script type="module" src="front-row.js?v=2"></script>
         <script type="module" src="../menu.js?v=3"></script>
     </head>
@@ -36,7 +36,8 @@
                 <a class="main" href="#questions" style="--i: 4">Questions</a>
                 <a href="../" style="--i: 5">Posterrama</a>
                 <a href="../poster/" style="--i: 6">Poster maker</a>
-                <a href="../demo/" style="--i: 7">Live demo</a>
+                <a href="../help/" style="--i: 7">Help</a>
+                <a href="../demo/" style="--i: 8">Live demo</a>
                 <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
             </nav>
             <a class="button small" href="#price">Get Front Row</a>
@@ -57,7 +58,7 @@
                     </div>
                     <article class="beat left" id="evening" data-from="0.135" data-to="0.275">
                         <h2>Your posters come&nbsp;alive</h2>
-                        <p>Neon that hums on the wall. Rain on the window. Smoke in the colours of the film. Twelve looks, and every one of them moves.</p>
+                        <p>Neon that hums on the wall. Rain on the window. Smoke in the colours of the film. Fourteen looks, and every one of them moves.</p>
                         <video class="clip" src="look-neon.mp4" poster="look-neon.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video>
                     </article>
                     <article class="beat right" data-from="0.325" data-to="0.46">
@@ -92,7 +93,14 @@
             </section>
 
             <section class="acts" aria-label="The rest of the evening">
-                <article class="act">
+                <article class="act hung game">
+                    <video src="guess.mp4" poster="guess.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A lighthouse out of focus, with the question: Which film is this? Then the year, the genre and the director, while a clock runs."></video>
+                    <div>
+                        <h2>So, who knows the&nbsp;most?</h2>
+                        <p>A scene gets sharp, hint by hint. Your guests answer on their phone, and who is fast gets more points. Five rounds, one winner, and one bad loser.</p>
+                    </div>
+                </article>
+                <article class="act dim">
                     <video src="fear.mp4" poster="fear.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Large eyes on a dark screen. The lights fail, and for a moment somebody stands there."></video>
                     <div>
                         <h2>A horror film? Look&nbsp;twice.</h2>
@@ -113,12 +121,21 @@
                         <p>Everybody who had a ticket is in the credits, and everybody played a part. Have your phone ready. They will want to film this.</p>
                     </div>
                 </article>
+                <article class="act hung shelf">
+                    <video src="shelf-wide.mp4" poster="shelf-wide.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A wooden bookcase full of films. One goes back in its row, and the next one comes out and turns to the front."></video>
+                    <div>
+                        <h2>In the morning, they are back on the&nbsp;shelf</h2>
+                        <p>Every film you own, with a back of its own, in a real wooden bookcase. Every now and then one comes out, turns round, and lights up the wood.</p>
+                    </div>
+                </article>
             </section>
 
             <section class="looks" id="days" aria-labelledby="days-title">
                 <div class="glow" aria-hidden="true"><i></i><i></i></div>
-                <h2 id="days-title">Twelve ways to hang a&nbsp;film</h2>
-                <ul tabindex="0" aria-label="The twelve looks">
+                <h2 id="days-title">Fourteen ways to show a&nbsp;film</h2>
+                <ul tabindex="0" aria-label="The fourteen looks">
+                    <li><video src="look-shelf.mp4" poster="look-shelf.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="Three shelves full of films. One of them comes out and turns to the front."></video><b>Your shelf</b><span>All your films in a wooden bookcase</span></li>
+                    <li><video src="look-collection.mp4" poster="look-collection.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="One film in the middle, with the posters that belong with it around it"></video><b>Collection</b><span>One film, and what belongs with it around it</span></li>
                     <li><video src="look-neon.mp4" poster="look-neon.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video><b>Neon</b><span>Two tubes in the colours of the poster</span></li>
                     <li><video src="look-rain.mp4" poster="look-rain.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster on a window with drops of rain, and lamps far away"></video><b>Rain</b><span>Drops run down, and bend the lamps outside</span></li>
                     <li><video src="look-alive.mp4" poster="look-alive.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster that turns a little in the light"></video><b>Living</b><span>Has depth, and wakes up when you walk by</span></li>
@@ -142,9 +159,9 @@
                 <h2 id="all-title">All of this is in&nbsp;it</h2>
                 <div>
                     <div><h3>The show</h3><ul><li>An opening with the name of your own cinema</li><li>Behind a curtain, in a hall or through the beam of a projector</li><li>Numbers that count down, up to an hour before</li><li>The same picture on every screen, at the same second</li><li>Sound: the numbers, the chime, the thunder</li></ul></div>
-                    <div><h3>Your guests</h3><ul><li>Choose the film with their phone</li><li>See the winner revealed on the big screen</li><li>Get a ticket with their name and seat, in three designs</li><li>Are welcomed by your screens when they open it</li><li>Roll by in the credits, each with a role</li></ul></div>
+                    <div><h3>Your guests</h3><ul><li>Play Guess the film, for points and honour</li><li>Choose the film with their phone</li><li>See the winner revealed on the big screen</li><li>Get a ticket with their name and seat, in three designs</li><li>Are welcomed by your screens when they open it</li><li>Roll by in the credits, each with a role</li></ul></div>
                     <div><h3>Your house</h3><ul><li>A light that flies from screen to screen, to the film</li><li>Screens that go out one by one behind it</li><li>A dark hall in the light of the film, in four versions</li><li>Lights that fail before a horror film</li><li>A real intermission, with a clock on every screen</li></ul></div>
-                    <div><h3>Every other day</h3><ul><li>Twelve looks that take their colours from the poster</li><li>Halloween and Christmas, by themselves</li><li>Three boards with showtimes for the hallway</li><li>A made-up programme from your own library</li><li>A poster that wakes up when somebody walks by</li></ul></div>
+                    <div><h3>Every other day</h3><ul><li>Your films on a shelf, or as a collection to look around in</li><li>Twelve more looks in the colours of the poster</li><li>Halloween and Christmas, by themselves</li><li>Three boards with showtimes for the hallway</li><li>A made-up programme from your own library</li><li>A poster that wakes up when somebody walks by</li></ul></div>
                     <div><h3>With Home Assistant</h3><ul><li>Lamps go out when the cinema opens</li><li>And come up softly in the intermission</li><li>A lamp in the colour of the film</li><li>The film starts by itself when the show is over</li></ul></div>
                 </div>
             </section>

@@ -58,7 +58,15 @@ const button = (one, text, inside = '') =>
         text,
         inside
     );
-const press = async (one, text, inside) => (await button(one, text, inside)).click();
+const press = async (one, text, inside) => {
+    try {
+        await (await button(one, text, inside)).click();
+    } catch (error) {
+        // The page was drawn again between finding the button and pressing it: press the new one
+        if (!/detached/.test(error.message)) throw error;
+        await (await button(one, text, inside)).click();
+    }
+};
 const go = (one, page, there) => {
     return Promise.all([
         one.waitForSelector(there, { timeout: 15000 }),
@@ -271,6 +279,81 @@ test('two profiles cannot have the same name', async () => {
     await page.keyboard.press('Escape');
     const all = await (await server.admin('/api/profiles')).json();
     assert.equal(all.length, 1);
+});
+
+test('a double click on a screen opens all its settings, and changes only that screen', async () => {
+    const stored = async route => (await server.admin(route)).json();
+    const settings = async () => {
+        const { config } = await stored('/api/admin/config');
+        return JSON.stringify([config.cinemaMode, config.wallartMode, config.cinema]);
+    };
+    const own = async () =>
+        (await stored(`/api/devices/${hall.deviceId || hall.id}`)).settingsOverride || {};
+    const isFor = name =>
+        page.waitForFunction(
+            name => document.querySelector('.look-title .btn')?.textContent.trim() === name,
+            { timeout: 10000 },
+            `For: ${name}`
+        );
+    await go(page, 'screens', '.screen');
+    // Another test can have left several screens chosen
+    await page.reload();
+    const before = await settings();
+    await (await page.waitForSelector('.screen')).click({ count: 2 });
+    await isFor('Hall');
+    await press(page, 'Cinema', '.look-panel');
+    await press(page, 'Noir', '.look-panel');
+    await press(page, 'Save', '.look-title + .actions');
+    await page.waitForFunction(() => /only for “Hall”/.test(document.body.textContent), {
+        timeout: 10000,
+    });
+    const now = await own();
+    assert.equal(now.mode, 'cinema');
+    assert.equal(now.cinemaMode, true);
+    assert.equal(now.wallartMode.enabled, false);
+    assert.ok(Object.keys(now.cinema).length, 'the look is there');
+    assert.equal(await settings(), before, 'the other screens stay as they were');
+
+    // What is chosen on the screen itself is not lost, and shown here
+    await server.admin(`/api/devices/${hall.deviceId || hall.id}`, {
+        method: 'PATCH',
+        body: { settingsOverride: { ...now, transitionIntervalSeconds: 33 } },
+    });
+    await press(page, 'Wallart', '.look-panel');
+    await press(page, 'Save', '.look-title + .actions');
+    await page.waitForFunction(() => /Everything is saved/.test(document.body.textContent));
+    assert.equal((await own()).transitionIntervalSeconds, 33);
+    assert.equal((await own()).mode, 'wallart');
+
+    // What is not saved yet asks first, also from another page
+    await press(page, 'Cinema', '.look-panel');
+    await go(page, 'screens', '.screen');
+    await (await page.waitForSelector('.screen')).click({ count: 2 });
+    await isFor('Hall');
+    await press(page, 'For: Hall', '.look-title');
+    await press(page, 'All screens', '.menu');
+    await press(page, 'Leave them');
+    await isFor('all screens');
+    await press(page, 'Cinema', '.look-panel');
+    await go(page, 'screens', '.screen');
+    await (await page.waitForSelector('.screen')).click({ count: 2 });
+    await press(page, 'Leave them');
+    await isFor('Hall');
+
+    // And back, by the button at the screen and the menu above
+    await go(page, 'screens', '.screen');
+    await (await page.waitForSelector('.screen')).click();
+    await press(page, 'Settings', '.control');
+    await isFor('Hall');
+    await press(page, 'For: Hall', '.look-title');
+    await press(page, 'Same as the other screens', '.menu');
+    await press(page, 'Reset');
+    for (let i = 0; i < 50 && Object.keys(await own()).length; i++) await pause(100);
+    assert.deepEqual(await own(), {});
+    await isFor('Hall');
+    await press(page, 'For: Hall', '.look-title');
+    await press(page, 'All screens', '.menu');
+    await isFor('all screens');
 });
 
 test('a very long name of a screen or a place stays on a phone', async () => {

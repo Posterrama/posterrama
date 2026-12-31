@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>{{title}}</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="description" content="{{sub}}" />
+        <link rel="canonical" href="https://posterrama.app/help/{{path}}" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://posterrama.app/help/{{path}}" />
+        <meta property="og:title" content="{{title}}" />
+        <meta property="og:description" content="{{sub}}" />
+        <meta property="og:image" content="https://posterrama.app/img/share.jpg?v=2" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="theme-color" content="#060607" />
+        <link rel="icon" href="{{up}}../img/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="{{up}}../img/icon-192.png?v=2" />
+        <link rel="preload" href="{{up}}../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="{{up}}../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="{{up}}site.css?v={{version}}" />
+        <link rel="stylesheet" href="{{up}}help.css?v={{version}}" />
+        <link rel="stylesheet" href="{{up}}../menu.css?v=4" />
+        <script type="module" src="{{up}}site.js?v={{version}}"></script>
+        <script type="module" src="{{up}}../menu.js?v=3"></script>
+    </head>
+    <body data-up="{{up}}">
+        <a class="skip" href="#main">Skip to the text</a>
+        <header class="bar">
+            <a class="brand" href="{{up}}../"><img src="{{up}}../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
+            <nav id="menu" popover aria-label="Main">
+                <a class="main" href="{{up}}./" style="--i: 1">Help</a>
+                <a class="main gold" href="{{up}}../front-row/" style="--i: 2">Front Row</a>
+                <a class="main" href="{{up}}../poster/" style="--i: 3">Poster maker</a>
+                <a class="main" href="{{up}}../demo/" style="--i: 4">Live demo</a>
+                <a href="{{up}}../#questions" style="--i: 5">Questions</a>
+                <a href="https://github.com/Posterrama/posterrama" style="--i: 6">GitHub</a>
+                <button class="menu-close" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu"><i></i><i></i></button>
+            </nav>
+            <a class="button small" href="{{up}}../#install">Install</a>
+            <button class="menu-open" type="button" popovertarget="menu" aria-label="Menu"><i></i><i></i></button>
+        </header>
+        <main id="main">
+            {{help}}
+        </main>
+        <footer class="site-foot">
+            <p>The films in these pictures do not exist. The same help is in Posterrama itself, under Help.</p>
+        </footer>
+    </body>
+</html>

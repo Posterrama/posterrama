@@ -9,6 +9,7 @@ const path = require('path');
 const { once } = require('events');
 const { pipeline } = require('stream');
 const { listZip, openZipEntry } = require('../utils/zip-reader');
+const { smallPicture, sizeOf } = require('../lib/small-pictures');
 const logger = require('../utils/logger');
 
 const fsp = fs.promises;
@@ -219,6 +220,22 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
      *           enum: [poster, background, clearlogo, thumbnail, banner, motion, trailer, theme]
      *         description: Type of asset to extract from ZIP
      *         example: poster
+     *       - name: width
+     *         in: query
+     *         required: false
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 4000
+     *         description: Send a smaller copy of a picture, at least this wide
+     *       - name: height
+     *         in: query
+     *         required: false
+     *         schema:
+     *           type: integer
+     *           minimum: 1
+     *           maximum: 4000
+     *         description: The height that the smaller copy has to cover as well, together with `width`
      *     responses:
      *       200:
      *         description: Image content from ZIP
@@ -351,6 +368,23 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                     return res.status(413).send('Picture is too large');
                 }
 
+                const small = !EXTENSIONS[entryKey] && sizeOf(req.query);
+                if (small && req.method !== 'HEAD') {
+                    const { mtimeMs } = await fsp.stat(zipFull);
+                    const copy = await smallPicture({
+                        key: `${zipFull}|${mtimeMs}|${target.entryName}|${size}`,
+                        size: small,
+                        open: () => openZipEntry(zipFull, target, {}),
+                    });
+                    if (copy) {
+                        res.setHeader('Content-Type', copy.type);
+                        res.setHeader('Cache-Control', 'public, max-age=86400');
+                        return res.sendFile(copy.file, error => {
+                            if (error && !res.headersSent) res.sendStatus(404);
+                        });
+                    }
+                }
+
                 // Support HTTP Range for video/audio entries (required for motion posters)
                 let part = null;
                 if (typeof req.headers.range === 'string' && EXTENSIONS[entryKey]) {
@@ -394,6 +428,8 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                     res.setHeader('Content-Range', `bytes ${part.start}-${part.end}/${size}`);
                 }
                 if (!stream) return res.end();
+                // The screen went on to another film while the file was being opened
+                if (res.destroyed) return void stream.destroy();
                 // Also closes the file when the browser stops halfway
                 pipeline(stream, res, err => {
                     if (!err || err.code === 'ERR_STREAM_PREMATURE_CLOSE') return;

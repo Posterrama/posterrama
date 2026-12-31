@@ -1,0 +1,543 @@
+/* The help, in the admin and on the website. The colours and letters come from the page around it. */
+
+.help {
+    --gap: clamp(28px, 4vw, 64px);
+}
+
+.help h1 {
+    margin: 0;
+    font: 400 clamp(46px, 6vw, 84px) / 0.9 var(--head);
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+
+.help h2,
+.help h3 {
+    margin: 0;
+    font: 400 28px/1.05 var(--head);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.help :is(p, ul, ol, dl, dd, figure, pre) {
+    margin: 0;
+    padding: 0;
+}
+
+.help ul {
+    list-style: none;
+}
+
+/* ---- The first page ---- */
+
+.help-search {
+    position: relative;
+    max-width: 760px;
+    margin-top: clamp(20px, 2.6vw, 34px);
+}
+
+.help-search svg {
+    position: absolute;
+    top: 50%;
+    left: 22px;
+    width: 26px;
+    fill: none;
+    stroke: var(--soft);
+    stroke-linecap: round;
+    stroke-width: 1.8;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.help-search input {
+    width: 100%;
+    min-height: 68px;
+    padding: 0 22px 0 64px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 400 21px/1.3 var(--text);
+    appearance: none;
+}
+
+.help-search input::placeholder {
+    color: var(--soft);
+    opacity: 1;
+}
+
+.help-search input:focus-visible {
+    border-color: var(--glow);
+    outline: 2px solid var(--glow);
+    outline-offset: 0;
+}
+
+.help-first {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 1.8vw, 28px);
+    margin-top: clamp(28px, 3.4vw, 52px);
+}
+
+.help-first a {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    font: 400 clamp(24px, 2vw, 32px) / 1.05 var(--head);
+    text-decoration: none;
+}
+
+.help-first b {
+    font-weight: 400;
+}
+
+.help-first img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    object-fit: cover;
+    object-position: top;
+    box-shadow: 0 0 0 1px var(--line);
+    transition: box-shadow 0.25s;
+}
+
+.help-first a:hover img {
+    box-shadow:
+        0 0 0 2px var(--glow),
+        0 0 44px -8px var(--glow);
+}
+
+.help-groups {
+    margin-top: clamp(40px, 5vw, 80px);
+    columns: 2;
+    column-gap: var(--gap);
+}
+
+.help-groups section {
+    break-inside: avoid;
+    padding-bottom: clamp(32px, 3.4vw, 52px);
+}
+
+.help-groups h2 {
+    padding-bottom: 12px;
+    font-size: 34px;
+}
+
+:is(.help-groups, .help-found) a {
+    display: grid;
+    gap: 2px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+    text-decoration: none;
+}
+
+:is(.help-groups, .help-found) b {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+:is(.help-groups, .help-found) a:hover b {
+    color: var(--glow);
+}
+
+:is(.help-groups, .help-found) span {
+    color: var(--soft);
+    font-size: 16px;
+}
+
+.help-found {
+    max-width: 760px;
+    margin-top: 26px;
+    min-height: 50vh;
+}
+
+.help-found > p a {
+    display: inline;
+    padding: 0;
+    border: 0;
+    text-decoration: underline;
+}
+
+.help-found mark {
+    background: none;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+/* ---- A topic ---- */
+
+.help-topic {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: var(--gap);
+    align-items: start;
+}
+
+.help-list {
+    position: sticky;
+    top: var(--help-top, 24px);
+    max-height: calc(100dvh - var(--help-top, 24px) - 16px);
+    padding: 4px 10px 24px 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.help-list h2 {
+    padding: 22px 0 6px;
+    font-size: 23px;
+}
+
+.help-list span {
+    display: none;
+}
+
+.help-list a {
+    display: block;
+    padding: 7px 0;
+    color: var(--soft);
+    font-size: 15.5px;
+    line-height: 1.3;
+    text-decoration: none;
+}
+
+.help-list b {
+    font-weight: 400;
+}
+
+.help-list a:hover {
+    color: var(--ink);
+}
+
+.help-list a[aria-current] {
+    color: var(--glow);
+}
+
+.help-list a[aria-current] b {
+    font-weight: 600;
+}
+
+.help-back {
+    display: none;
+}
+
+.help article {
+    max-width: 780px;
+    font-size: 17.5px;
+    line-height: 1.6;
+}
+
+.help-sub {
+    padding-top: 12px !important;
+    color: var(--soft);
+    font-size: 20px;
+    line-height: 1.45;
+}
+
+.help article > * + * {
+    margin-top: 18px;
+}
+
+.help article > h1 + *,
+.help article > .help-sub + * {
+    margin-top: 0;
+}
+
+.help article > .help-sub + * {
+    margin-top: 28px;
+}
+
+.help article > h3 {
+    margin-top: 44px;
+    font-size: 32px;
+}
+
+.help article > h3 + * {
+    margin-top: 10px;
+}
+
+.help .lead {
+    font-size: 20px;
+    line-height: 1.5;
+}
+
+.help article :is(p, li, dd, figcaption) a {
+    color: var(--glow);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+}
+
+.help .steps {
+    display: grid;
+    gap: 16px;
+    list-style: none;
+    counter-reset: step;
+}
+
+.help .steps li {
+    position: relative;
+    padding-left: 54px;
+    counter-increment: step;
+}
+
+/* The number of the step, like the countdown before a film */
+.help .steps li::before {
+    content: counter(step);
+    position: absolute;
+    top: -4px;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1.5px solid var(--glow);
+    border-radius: 50%;
+    color: var(--glow);
+    font: 400 23px/1 var(--head);
+}
+
+.help article dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.help article :is(dt, dd) {
+    padding: 13px 0;
+    border-top: 1px solid var(--line);
+}
+
+.help article dt {
+    max-width: 210px;
+    padding-right: 28px;
+    font-weight: 600;
+}
+
+.help article dt a {
+    text-decoration-color: var(--glow);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+}
+
+.help article dd {
+    color: var(--soft);
+}
+
+.help article dd :is(b, code) {
+    color: var(--ink);
+}
+
+.help figure {
+    padding: 8px 0 !important;
+}
+
+.help figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    box-shadow:
+        0 0 0 1px var(--line),
+        0 22px 50px -20px var(--shade, rgb(0 0 0 / 60%));
+}
+
+.help figcaption {
+    padding-top: 12px;
+    color: var(--soft);
+    font-size: 15.5px;
+}
+
+.help :is(code, kbd, pre) {
+    font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+    font-size: 0.9em;
+}
+
+.help code {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--panel);
+    overflow-wrap: anywhere;
+}
+
+.help code + code {
+    margin-left: -8px;
+    padding-left: 0;
+    border-radius: 0 5px 5px 0;
+}
+
+.help code.big {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    margin-top: 10px;
+    padding: 12px 18px;
+    border: 1px solid var(--glow);
+    border-radius: 9px;
+    font-size: 24px;
+}
+
+.help kbd {
+    display: inline-block;
+    min-width: 30px;
+    padding: 2px 9px;
+    border: 1px solid var(--line);
+    border-bottom-width: 3px;
+    border-radius: 7px;
+    background: var(--panel);
+    font-family: var(--text);
+    font-weight: 600;
+    text-align: center;
+}
+
+.help-code {
+    position: relative;
+}
+
+.help-code pre {
+    padding: 20px 96px 20px 20px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    line-height: 1.7;
+    overflow-x: auto;
+}
+
+.help-code button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 600 15px/1 var(--text);
+    cursor: pointer;
+}
+
+.help-code button:hover {
+    border-color: var(--glow);
+}
+
+.help .tip {
+    padding: 18px 22px;
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+.help details {
+    margin-top: 30px !important;
+    border-block: 1px solid var(--line);
+}
+
+.help summary {
+    padding: 16px 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.help details > :not(summary) {
+    margin-bottom: 18px;
+}
+
+.help article > footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 64px;
+    padding: 24px 0 0;
+    border-top: 1px solid var(--line);
+}
+
+.help footer a {
+    display: grid;
+    gap: 2px;
+    font-size: 18px;
+    text-decoration: none;
+}
+
+.help footer .next {
+    margin-left: auto;
+    text-align: right;
+}
+
+.help footer span {
+    color: var(--soft);
+    font-size: 15.5px;
+}
+
+.help footer a:hover b {
+    color: var(--glow);
+}
+
+@media (width <= 1180px) {
+    .help-topic {
+        display: block;
+    }
+
+    .help-list {
+        display: none;
+    }
+
+    .help-back {
+        display: inline-block;
+        padding: 6px 0 18px;
+        color: var(--soft);
+    }
+}
+
+@media (width <= 720px) {
+    .help-first,
+    .help article dl {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .help-first {
+        gap: 30px;
+    }
+
+    .help-groups {
+        columns: 1;
+    }
+
+    .help-search input {
+        min-height: 60px;
+        padding-left: 54px;
+        font-size: 18px;
+    }
+
+    .help-search svg {
+        left: 17px;
+    }
+
+    .help article dt {
+        max-width: none;
+        padding: 14px 0 0;
+    }
+
+    .help article dd {
+        padding: 2px 0 14px;
+        border: 0;
+    }
+
+    .help .keys {
+        grid-template-columns: max-content minmax(0, 1fr) !important;
+    }
+
+    .help .keys :is(dt, dd) {
+        padding: 13px 0;
+        border-top: 1px solid var(--line);
+    }
+
+    .help .keys dt {
+        padding-right: 20px;
+    }
+
+    .help .steps li {
+        padding-left: 48px;
+    }
+
+    .help-code pre {
+        padding: 62px 16px 18px;
+    }
+}

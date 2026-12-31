@@ -8,7 +8,9 @@ const deviceOps = require('../lib/device-operations');
 const profilesStore = require('../utils/profilesStore');
 const { filmNight } = require('../lib/film-night-runner');
 const ownLook = require('../lib/own-look');
+const { version } = require('../package.json');
 const { changeDevice } = require('../utils/changeDevice');
+const { createScreenPictures, LARGEST } = require('../lib/screen-pictures');
 
 const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -32,6 +34,7 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
  * @param {Function} [deps.ownLookLimiter] - Rate limiter for choices on a screen itself
+ * @param {() => void} [deps.onMenu] - Somebody opened the menu of a screen on a wall of posters
  * @param {(from: string, to: string) => void} [deps.replaceScreen] - Screens were merged, for Front Row
  * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
@@ -52,6 +55,7 @@ module.exports = function createDevicesRouter({
     deviceRegisterLimiter,
     devicePairClaimLimiter,
     ownLookLimiter = (_req, _res, next) => next(),
+    onMenu,
     replaceScreen,
     // @ts-ignore - unused parameter for API compatibility
     _asyncHandler,
@@ -62,6 +66,7 @@ module.exports = function createDevicesRouter({
     config,
 }) {
     const router = express.Router();
+    const pictures = createScreenPictures(wsHub);
 
     function isEmptyOverride(value) {
         if (value == null) return true;
@@ -479,6 +484,9 @@ module.exports = function createDevicesRouter({
      *                   description: Names of the settings that can be chosen
      *                   items:
      *                     type: string
+     *                 version:
+     *                   type: string
+     *                   description: Version of the server
      *       400:
      *         description: Not something that can be chosen on a screen; `field` tells what
      *       401:
@@ -501,7 +509,8 @@ module.exports = function createDevicesRouter({
                 if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
                 if (!ownLook.isOn(config)) return res.status(403).json({ error: 'turned_off' });
                 const choice = { set, mode, reset };
-                const field = ownLook.problemIn(choice);
+                onMenu?.();
+                const field = ownLook.problemIn(choice, config);
                 if (field) return res.status(400).json({ error: 'not_possible', field });
                 if (mode || reset || Object.keys(set || {}).length) {
                     await changeDevice(deviceStore, deviceId, ({ settingsOverride }) => ({
@@ -513,7 +522,8 @@ module.exports = function createDevicesRouter({
                     name: device?.name || '',
                     own: ownLook.isOwn(device?.settingsOverride),
                     has: ownLook.sourcesOf(config),
-                    keys: ownLook.KEYS,
+                    keys: ownLook.keysFor(config),
+                    version, // A menu of another version is not the menu of this server
                 });
             } catch (e) {
                 logger.error('[Own look] Unexpected error', { error: e.message });
@@ -521,6 +531,114 @@ module.exports = function createDevicesRouter({
             }
         }
     );
+
+    /**
+     * @swagger
+     * /api/devices/picture:
+     *   post:
+     *     summary: Send what this screen shows
+     *     description: A screen answers with this when the admin asks what it shows. It is a copy of its page without scripts. Goes straight to who asked, and is not kept.
+     *     tags: ['Devices']
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required: [deviceId, deviceSecret, picture]
+     *             properties:
+     *               deviceId:
+     *                 type: string
+     *               deviceSecret:
+     *                 type: string
+     *               picture:
+     *                 $ref: '#/components/schemas/ScreenPicture'
+     *     responses:
+     *       204:
+     *         description: Passed on
+     *       400:
+     *         description: Not a picture
+     *       401:
+     *         description: Not a known screen
+     *       409:
+     *         description: Nobody asked for it
+     */
+    // @ts-ignore - Express router overload issue
+    router.post('/picture', ownLookLimiter, express.json({ limit: LARGEST }), async (req, res) => {
+        const { deviceId, deviceSecret, picture } = req.body || {};
+        const isKnown =
+            typeof deviceId === 'string' &&
+            typeof deviceSecret === 'string' &&
+            (await deviceStore.verifyDevice(deviceId, deviceSecret).catch(() => false));
+        if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
+        if (!pictures.isAsked(deviceId)) return res.status(409).json({ error: 'not_asked' });
+        if (!pictures.give(deviceId, picture)) return res.status(400).json({ error: 'no_picture' });
+        res.status(204).end();
+    });
+
+    /**
+     * @swagger
+     * components:
+     *   schemas:
+     *     ScreenPicture:
+     *       type: object
+     *       properties:
+     *         w:
+     *           type: integer
+     *           description: Width of the page on the screen
+     *         h:
+     *           type: integer
+     *         turn:
+     *           type: integer
+     *           description: Quarter turns of the page itself, for a screen that hangs upside down
+     *         html:
+     *           type: string
+     *         paint:
+     *           type: array
+     *           description: Pictures of what the page draws by itself, in the order of data-paint
+     *           items:
+     *             type: string
+     *         moves:
+     *           type: array
+     *           description: What moves by itself, and how far it is
+     *           items:
+     *             type: object
+     *         films:
+     *           type: array
+     *           description: Trailers that play, and how far they are
+     *           items:
+     *             type: object
+     *         worked:
+     *           type: integer
+     *           description: Milliseconds that the screen needed for it
+     *
+     * /api/devices/{id}/picture:
+     *   get:
+     *     summary: See what a screen shows right now
+     *     description: Asks the screen itself, so this can take a few seconds.
+     *     tags: ['Devices']
+     *     security:
+     *       - bearerAuth: []
+     *     parameters:
+     *       - in: path
+     *         name: id
+     *         required: true
+     *         schema:
+     *           type: string
+     *     responses:
+     *       200:
+     *         description: The page as it is on the screen, or null when the screen does not answer
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ScreenPicture'
+     */
+    // @ts-ignore - Express router overload issue with adminAuth
+    router.get('/:id/picture', adminAuth, async (req, res) => {
+        // A screen that is loading again gives nothing for a moment: that is no error
+        const picture = await pictures.ask(req.params.id);
+        res.set('Cache-Control', 'no-store').json(picture);
+    });
 
     /**
      * @swagger
@@ -1200,6 +1318,9 @@ module.exports = function createDevicesRouter({
                     await requestDeviceReload(deviceId, 'profile_changed');
                 } else if (overridesCleared) {
                     await requestDeviceReload(deviceId, 'overrides_cleared');
+                } else if (patch.settingsOverride !== undefined) {
+                    // It asks for its settings now, and not at its next look
+                    wsHub.sendToDevice?.(deviceId, { kind: 'config-updated', payload: {} });
                 }
             } catch (e) {
                 logger.warn('[Device PATCH] Reload request failed (non-fatal)', {

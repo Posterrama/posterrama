@@ -7,6 +7,7 @@ profiles.json
 front-row.json
 front-row.json.damaged-*
 front-row.prpack
+living-posters/
 front-row-keys.local.json
 # Environment variables and config files
 # Prevent sensitive data from being committed to Git
@@ -142,3 +143,4 @@ performance-baseline.json
 
 # The online demo, made by scripts/build-demo.js
 /website/demo/
+/website/help/

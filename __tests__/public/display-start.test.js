@@ -166,6 +166,7 @@ describe('the screensaver when games are turned on while it runs', () => {
         server = 'up';
         open('screensaver');
         const update = (win.PosterramaScreensaver.updateMediaQueue = jest.fn());
+        win.PosterramaScreensaver.showNextBackground = jest.fn();
         await wait(2000);
         const change = () =>
             win.dispatchEvent(new win.CustomEvent('settingsUpdated', { detail: { settings: {} } }));
@@ -183,6 +184,7 @@ describe('the screensaver when games are turned on while it runs', () => {
         const go = await turnOnGames();
         const update = await go();
         expect(update).toHaveBeenCalledTimes(1);
+        expect(win.PosterramaScreensaver.showNextBackground).toHaveBeenCalled();
         expect(String(win.fetch.mock.calls.at(-1)[0])).toContain('gamesOnly=true');
         expect(left).toEqual([]);
     });

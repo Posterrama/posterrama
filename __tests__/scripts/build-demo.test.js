@@ -15,6 +15,8 @@ const filesIn = at =>
         );
 const withEnd = (end, at = folder) => filesIn(at).filter(file => file.endsWith(end));
 const read = file => fs.readFileSync(file, 'utf8');
+// The text of the help is no page of its own: help.js makes pages of it, see help.test.js
+const isText = file => path.relative(folder, file) === path.join('help', 'help.html');
 
 beforeAll(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-demo-'));
@@ -47,7 +49,8 @@ describe('the online demo', () => {
                 const address = node.getAttribute('href') || node.getAttribute('src');
                 if (node.tagName !== 'A') expect(address).not.toMatch(/^(\/|\w+:)/);
             }
-            expect(document.querySelector('meta[name=robots]').content).toBe('noindex');
+            if (!isText(file))
+                expect(document.querySelector('meta[name=robots]').content).toBe('noindex');
         }
         for (const file of withEnd('.css')) expect(read(file)).not.toMatch(/url\(['"]?\//);
         for (const file of [...withEnd('.html'), ...withEnd('.js')])
@@ -58,7 +61,7 @@ describe('the online demo', () => {
         const missing = [];
         for (const file of [...withEnd('.html'), ...withEnd('.css')]) {
             const isPage = file.endsWith('.html');
-            const at = isPage ? folder : path.dirname(file);
+            const at = isPage && !isText(file) ? folder : path.dirname(file);
             const names = isPage
                 ? read(file).matchAll(/<(?!a\b)[^>]*\b(?:href|src)="([^"#:]+)"/g)
                 : read(file).matchAll(/url\(['"]?(?!data:|%23)([^'")#]+)/g);

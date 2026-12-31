@@ -82,6 +82,31 @@ describe('without keys', () => {
     });
 });
 
+describe('a licence that was withdrawn', () => {
+    const REFUSES = `exports.start = () => { throw Object.assign(new Error('no'), { code: 'withdrawn' }); };`;
+
+    test('stops when a newer version knows it, and does not go back to the older one', () => {
+        const frontRow = turnedOn();
+        frontRow.setPackage(makePackage(keys.pack, { server: REFUSES, version: '1.1.0' }));
+        const refused = {
+            state: 'refused',
+            problem: expect.stringContaining('withdrawn'),
+        };
+        expect(frontRow.status()).toMatchObject(refused);
+        expect(frontRow.forScreens()).toBeUndefined();
+        // Also after a restart, and when somebody fills it in again
+        const again = make();
+        again.begin();
+        expect(again.status()).toMatchObject(refused);
+        again.removeLicence();
+        expect(() => again.setLicence({ licence, ...BUYER })).toThrow(/withdrawn/);
+        // Another licence does work
+        const other = makeLicence(keys.sale, { id: 'PR-2026-000043' });
+        again.setLicence({ licence: other, ...BUYER });
+        expect(again.status().state).toBe('on');
+    });
+});
+
 describe('the licence', () => {
     test('with the right details, and then the file', () => {
         const frontRow = make();

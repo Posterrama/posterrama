@@ -604,8 +604,12 @@ module.exports = function createFrontendPagesRouter({
                     `/wallart/poster-change.js?v=${versions['wallart/poster-change.js'] || ASSET_VERSION}`
                 )
                 .replace(
-                    /\/wallart\/spotlight-card\.js(\?v=[^"'\s>]+)?/g,
-                    `/wallart/spotlight-card.js?v=${versions['wallart/spotlight-card.js'] || ASSET_VERSION}`
+                    /\/pictures\.js(\?v=[^"'\s>]+)?/g,
+                    `/pictures.js?v=${versions['pictures.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/cards\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/cards.js?v=${versions['wallart/cards.js'] || ASSET_VERSION}`
                 )
                 .replace(
                     /\/wallart\/artist-cards\.js(\?v=[^"'\s>]+)?/g,
@@ -614,6 +618,18 @@ module.exports = function createFrontendPagesRouter({
                 .replace(
                     /\/wallart\/film-cards\.js(\?v=[^"'\s>]+)?/g,
                     `/wallart/film-cards.js?v=${versions['wallart/film-cards.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/surface\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/surface.js?v=${versions['wallart/surface.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/designs\.js(\?v=[^"'\s>]+)?/g,
+                    `/wallart/designs.js?v=${versions['wallart/designs.js'] || ASSET_VERSION}`
+                )
+                .replace(
+                    /\/wallart\/designs\.css(\?v=[^"'\s>]+)?/g,
+                    `/wallart/designs.css?v=${versions['wallart/designs.css'] || ASSET_VERSION}`
                 )
                 .replace(
                     /\/wallart\/parallax-scrolling\.js(\?v=[^"'\s>]+)?/g,

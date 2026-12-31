@@ -1,0 +1,156 @@
+@font-face {
+    font-family: 'League Gothic';
+    src: url('../fonts/league-gothic.woff2') format('woff2');
+    font-display: block;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('../fonts/archivo.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: block;
+}
+
+:root {
+    --dark: #060607;
+    --ivory: #f5eee1;
+    --display: 'League Gothic', 'Oswald', 'Arial Narrow', Impact, sans-serif;
+    --edge: clamp(1.25rem, 4.5vw, 5rem);
+
+    /* The names that help.css uses */
+    --bg: var(--dark);
+    --ink: var(--ivory);
+    --soft: #c3bbad;
+    --line: rgb(245 238 225 / 0.14);
+    --panel: #131217;
+    --glow: #f0c98a;
+    --head: var(--display);
+    --text: 'Archivo', system-ui, sans-serif;
+    --help-top: 6rem;
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--dark);
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    background: radial-gradient(90rem 34rem at 50% -14rem, #2a1b12, transparent) no-repeat
+        var(--dark);
+    color: var(--ivory);
+    font: 400 1.0625rem/1.55 var(--text);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+}
+
+p {
+    text-wrap: pretty;
+}
+
+a {
+    color: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid var(--glow);
+    outline-offset: 4px;
+    border-radius: 4px;
+}
+
+main {
+    max-width: 1320px;
+    min-height: 70vh;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3.5rem) var(--edge) 5rem;
+}
+
+.site-foot {
+    border-top: 1px solid var(--line);
+    padding: 1.6rem var(--edge) 2.4rem;
+    color: var(--soft);
+    font-size: 0.95rem;
+}
+
+.site-foot p {
+    margin: 0;
+}
+
+/* For who goes through the page with the keyboard; nobody else sees it */
+.skip {
+    position: fixed;
+    z-index: 40;
+    top: 0.9rem;
+    left: 50%;
+    padding: 0.7rem 1.4rem;
+    border: 1px solid rgb(240 201 138 / 0.45);
+    border-radius: 99px;
+    background: rgb(12 11 14 / 0.94);
+    color: #f0c98a;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateX(-50%);
+    transition: opacity 0.2s;
+}
+
+.skip:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Stays in view: the price is never far away */
+.bar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.1rem var(--edge);
+}
+
+.bar::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.5rem;
+    z-index: -1;
+    background: linear-gradient(rgb(6 6 7 / 0.92) 35%, rgb(6 6 7 / 0));
+    pointer-events: none;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 650;
+    font-size: 1.15rem;
+    text-decoration: none;
+    padding-block: 0.5rem;
+}
+
+.brand img {
+    width: 28px;
+}
+
+.button {
+    display: inline-block;
+    border-radius: 0.4rem;
+    padding: 0.95rem 1.6rem;
+    background: var(--ivory);
+    color: #100d0a;
+    font: 650 1.0625rem/1.2 var(--text);
+    text-decoration: none;
+    transition: transform 0.2s;
+}
+a.button:hover {
+    transform: translateY(-2px);
+}
+
+.button.small {
+    padding: 0.6rem 1.1rem;
+    font-size: 1rem;
+}

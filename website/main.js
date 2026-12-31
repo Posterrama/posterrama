@@ -70,7 +70,7 @@ const words = [
     ['.marquee', 0.5, 0, '-50%, -125%'],
     ['.credits-line', 0.5, 1, '-50%, 50%'],
     ['#on-sleep time', 0.96, 0.05, '-100%, 0'],
-    ['#on-sleep p', 0.245, 0.91, '0, -100%'],
+    ['#on-sleep p', 0.045, 0.92, '0, -100%'],
 ].map(([selector, ...place]) => [$(selector), ...place]);
 
 function overlay(el, strength, x, y, z, w, h) {
@@ -212,12 +212,6 @@ const image = (src, className = '') => {
     return img;
 };
 
-const text = (tag, value) => {
-    const el = document.createElement(tag);
-    el.textContent = value;
-    return el;
-};
-
 /** Put a new picture over the old one, as soon as it has loaded */
 function layer(className, ...content) {
     const el = document.createElement('div');
@@ -236,36 +230,66 @@ function layer(className, ...content) {
     return el;
 }
 
-// The pictures in img/looks come out of the real app: for each look two titles that are showing
-// now and two that are coming, on a portrait and on a landscape screen
+// The pictures in img/looks come out of the real app, on a portrait and on a landscape screen. In
+// Cinema each look has two titles that are showing now, and two that are coming.
 const LOOKS = {
-    classic: ['the-last-lighthouse', 'cold-harvest', 'fathom', 'glasshouse'],
-    noir: ['moth', 'the-understudy', 'night-bus', 'static'],
-    neon: ['down-the-well', 'night-bus', 'static', 'orbit-nine'],
-    vintage: ['salt', 'the-understudy', 'two-minutes-to-dawn', 'red-kites'],
-    minimal: ['glasshouse', 'red-kites', 'paper-tigers', 'the-cartographer'],
-    projector: ['static', 'two-minutes-to-dawn', 'cold-harvest', 'moth'],
-    blockbuster: ['avalanche', 'paper-tigers', 'orbit-nine', 'two-minutes-to-dawn'],
-    artdeco: ['the-understudy', 'moth', 'salt', 'the-last-lighthouse'],
-    drivein: ['night-bus', 'orbit-nine', 'paper-tigers', 'down-the-well'],
-    premium: ['orbit-nine', 'fathom', 'the-last-lighthouse', 'glasshouse'],
-    indie: ['the-cartographer', 'glasshouse', 'red-kites', 'cold-harvest'],
-    home: ['red-kites', 'the-last-lighthouse', 'down-the-well', 'fathom'],
+    cinema: {
+        lightbox: ['Lit poster case', 'paper-tigers', 'orbit-nine', 'fathom', 'red-kites'],
+        premiere: ['Premiere', 'salt', 'two-minutes-to-dawn', 'the-last-lighthouse', 'fathom'],
+        scene: ['Scene', 'orbit-nine', 'the-last-lighthouse', 'salt', 'fathom'],
+        museum: ['Museum', 'moth', 'the-cartographer', 'glasshouse', 'cold-harvest'],
+        classic: ['Classic cinema', 'the-last-lighthouse', 'cold-harvest', 'fathom', 'glasshouse'],
+        noir: ['Noir', 'moth', 'the-understudy', 'night-bus', 'static'],
+        minimal: ['Minimal', 'glasshouse', 'red-kites', 'paper-tigers', 'the-cartographer'],
+        projector: ['Projector', 'static', 'two-minutes-to-dawn', 'cold-harvest', 'moth'],
+        blockbuster: [
+            'Blockbuster',
+            'avalanche',
+            'paper-tigers',
+            'orbit-nine',
+            'two-minutes-to-dawn',
+        ],
+        artdeco: ['Art deco', 'the-understudy', 'moth', 'salt', 'the-last-lighthouse'],
+        drivein: ['Drive-in', 'night-bus', 'orbit-nine', 'paper-tigers', 'down-the-well'],
+        premium: ['Premium', 'orbit-nine', 'fathom', 'the-last-lighthouse', 'glasshouse'],
+        indie: ['Indie', 'the-cartographer', 'glasshouse', 'red-kites', 'cold-harvest'],
+        home: ['Home cinema', 'red-kites', 'the-last-lighthouse', 'down-the-well', 'fathom'],
+    },
+    wallart: {
+        reveal: ['One big picture'],
+        round: ['The round room'],
+        hero: ['Hero'],
+        gallery: ['Gallery'], // This one moves on the page itself
+    },
+    screensaver: {
+        title: ['Title and time', 'orbit-nine', 'the-last-lighthouse'],
+        wide: ['Widescreen', 'salt', 'fathom'],
+        time: ['The time', 'red-kites', 'moth'],
+        calm: ['Calm', 'the-last-lighthouse', 'salt'],
+    },
 };
-const SOON = { fathom: '14 February', 'red-kites': '2 April', 'orbit-nine': '21 May' };
+const lookOf = mode => LOOKS[mode][lookPicker.value];
 const bySlug = slug => POSTERS.find(poster => poster.slug === slug);
+const hang = (...name) => layer('s-real', image(`img/looks/${name.filter(Boolean).join('-')}`));
 
 // Each returns how long it stays, and the title when there is one
 const show = {
     cinema({ soon, tall }) {
         const second = turn % 2;
-        const poster = bySlug(LOOKS[lookPicker.value][(soon ? 2 : 0) + second]);
-        const name = [lookPicker.value, !tall && 'wide', soon && 'soon', second && '2'];
-        layer('s-cinema', image(`img/looks/${name.filter(Boolean).join('-')}`));
+        const poster = bySlug(lookOf('cinema')[1 + (soon ? 2 : 0) + second]);
+        hang(lookPicker.value, !tall && 'wide', soon && 'soon', second && '2');
         glow(poster.color);
         return [5200, poster];
     },
     wallart({ tall }) {
+        const look = lookPicker.value;
+        if (look !== 'gallery') {
+            // Three moments of the same wall
+            const moment = turn % 3;
+            hang('wallart', look, !tall && 'wide', moment && String(moment + 1));
+            glow('#ffb27a');
+            return [4200];
+        }
         const [columns, rows] = tall ? [4, 5] : [8, 3];
         const count = columns * rows;
         // The newest layer: an older one can still be fading out
@@ -302,21 +326,10 @@ const show = {
         if (turn % 4 === 0) glow(poster.color);
         return [520];
     },
-    screensaver({ soon, tall }) {
-        const wides = soon ? Object.keys(SOON).map(bySlug) : POSTERS.filter(p => p.wide);
-        const poster = wides[turn % wides.length];
-        const about = soon
-            ? `Coming soon · ${SOON[poster.slug]}`
-            : `${poster.year}, ${poster.genre.toLowerCase()}`;
-        const title = document.createElement('p');
-        title.append(text('b', poster.title), about);
-        layer(
-            `s-sleep ${tall ? 'tall' : ''}`,
-            image(`posters/${poster.slug}-wide`, 'art'),
-            image(`posters/${poster.slug}`, 'poster'),
-            title,
-            text('time', clock())
-        );
+    screensaver({ tall }) {
+        const second = turn % 2;
+        const poster = bySlug(lookOf('screensaver')[1 + second]);
+        hang('screensaver', lookPicker.value, !tall && 'wide', second && '2');
         glow(poster.color);
         return [6500, poster];
     },
@@ -327,7 +340,7 @@ const isFull = () => (document.fullscreenElement || document.webkitFullscreenEle
 function play() {
     clearTimeout(timer);
     const mode = chosenIn('#pick-mode');
-    const soon = mode !== 'wallart' && chosenIn('#pick-programme') === 'soon';
+    const soon = mode === 'cinema' && chosenIn('#pick-programme') === 'soon';
     // In full screen, this display is the screen on the wall
     const tall = isFull()
         ? window.innerHeight > window.innerWidth
@@ -335,7 +348,7 @@ function play() {
     picture.classList.toggle('tall', tall);
     const [wait, poster] = show[mode]({ soon, tall });
     turn++;
-    const look = mode === 'cinema' ? `, look ${lookPicker.selectedOptions[0].text}` : '';
+    const look = `, look ${lookPicker.selectedOptions[0].text}`;
     const title = poster ? `. ${soon ? 'Coming soon' : 'Now showing'}: ${poster.title}` : '';
     picture.setAttribute(
         'aria-label',
@@ -347,8 +360,10 @@ function play() {
 /** Only offer what does something in this mode */
 function offer() {
     const mode = chosenIn('#pick-mode');
-    $('#pick-programme').hidden = mode === 'wallart';
-    $('#pick-look').hidden = mode !== 'cinema';
+    $('#pick-programme').hidden = mode !== 'cinema';
+    const looks = Object.entries(LOOKS[mode]);
+    if (lookPicker.options[0]?.value === looks[0][0] && lookPicker.length === looks.length) return;
+    lookPicker.replaceChildren(...looks.map(([value, [label]]) => new window.Option(label, value)));
 }
 
 function choose() {

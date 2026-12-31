@@ -9,12 +9,15 @@
  */
 
 /**
- * @param {{freshMs: number, retryMs?: number, max?: number, clock?: () => number}} options
+ * @param {{freshMs: number, aheadMs?: number, retryMs?: number, max?: number, clock?: () => number}} options
+ *   aheadMs: this long after that the last good answer is given while a new one is made
  *   retryMs: how long to leave a server alone after an answer that was not worth keeping
  */
-function createSharedAnswers({ freshMs, retryMs = 0, max = 5, clock = Date.now }) {
+function createSharedAnswers({ freshMs, aheadMs = 0, retryMs = 0, max = 5, clock = Date.now }) {
     /** @type {Map<string, any>} */
     const known = new Map();
+
+    const given = (entry, now) => ({ value: entry.good, age: now - entry.goodAt });
 
     /**
      * @template T
@@ -26,7 +29,8 @@ function createSharedAnswers({ freshMs, retryMs = 0, max = 5, clock = Date.now }
         const key = JSON.stringify(what);
         const entry = known.get(key) || {};
         const now = clock();
-        if (entry.busy) return entry.busy;
+        const isUsable = entry.good !== undefined && now < entry.goodAt + freshMs + aheadMs;
+        if (entry.busy) return isUsable ? given(entry, now) : entry.busy;
         if (now < entry.until) return { value: entry.value, age: now - entry.at };
 
         known.delete(key);
@@ -38,7 +42,7 @@ function createSharedAnswers({ freshMs, retryMs = 0, max = 5, clock = Date.now }
             try {
                 const { value, keep } = await make(entry.good);
                 const at = clock();
-                if (keep) entry.good = value;
+                if (keep) Object.assign(entry, { good: value, goodAt: at });
                 kept = keep || retryMs > 0 || entry.good !== undefined;
                 Object.assign(entry, { value, at, until: at + (keep ? freshMs : retryMs) });
                 return { value, age: null };
@@ -47,7 +51,9 @@ function createSharedAnswers({ freshMs, retryMs = 0, max = 5, clock = Date.now }
                 if (!kept && known.get(key) === entry) known.delete(key);
             }
         })();
-        return entry.busy;
+        if (!isUsable) return entry.busy;
+        entry.busy.catch(() => {}); // Nobody waits for it
+        return given(entry, now);
     }
 
     return { get };

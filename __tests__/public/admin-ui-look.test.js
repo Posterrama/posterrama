@@ -107,7 +107,7 @@ test('a change while saving stays a change, and can be undone and saved', async 
     hold = new Promise(resolve => (go = resolve));
     head('Save').click();
     await flush();
-    choose('cinema.poster.overlay', 'Video tape');
+    choose('cinema.poster.overlay', 'Film grain');
     // The server tells every page about the save, this one too
     tell('config-updated');
     go();
@@ -118,10 +118,10 @@ test('a change while saving stays a change, and can be undone and saved', async 
     head('Undo').click();
     expect(status()).toBe('Everything is saved');
     expect(line('cinema.poster.style').querySelector('.select').textContent).toBe('Polaroid');
-    choose('cinema.poster.overlay', 'Video tape');
+    choose('cinema.poster.overlay', 'Film grain');
     head('Save').click();
     await flush();
-    expect(stored.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'vhs' });
+    expect(stored.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'grain' });
     expect(status()).toBe('Everything is saved');
 });
 
@@ -332,20 +332,6 @@ test('the address in a code is an address', async () => {
     expect(stored.cinema.promotional.qrCode.url).toBe('https://example.test/menu');
 });
 
-test('what counts for every screen is not offered in the look of one profile', async () => {
-    const off = { showPoster: false, showMetadata: false, showClearLogo: false };
-    const settings = { ...off, showRottenTomatoes: true, rottenTomatoesMinimumScore: 80 };
-    const profiles = [{ id: 'kids', name: 'Kids', settings }];
-    await open({ showRottenTomatoes: false }, ['details'], { profiles });
-    expect(shows('rottenTomatoesMinimumScore')).toBe(true);
-    view.leave();
-    await open({}, ['profile', 'kids'], { profiles });
-    expect(document.querySelector('.topics').textContent).not.toContain('Films from');
-    view.open(['details']);
-    expect(shows('showRottenTomatoes')).toBe(true);
-    expect(line('rottenTomatoesMinimumScore')).toBeNull();
-});
-
 test('the lines under the topics say what a value is about', async () => {
     await open(cinema({ globalEffects: { contrast: 120 }, background: { vignette: 'subtle' } }));
     const topics = Object.fromEntries(
@@ -356,37 +342,104 @@ test('the lines under the topics say what a value is about', async () => {
     );
     expect(topics['Colour and light']).toBe('No filter, Contrast 120%');
     expect(topics.Background).toBe('One colour, Edges a little darker, Glow around the poster');
-    expect(topics.Letters).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+    expect(topics['Font and colour']).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+    // What is off says so, and what is on does not repeat its own name
+    expect(topics.Trailer).toBe('Off');
+    expect(topics['Above the poster']).toMatch(/^“Now Playing”, /);
 });
 
-describe('only games, chosen for the wall', () => {
+test.each([
+    ['cinema', { cinemaMode: true }],
+    ['screensaver', {}],
+])('only games can be seen and turned off in %s', async (_name, chosen) => {
     const key = 'wallartMode.gamesOnly';
-    const topic = () =>
-        [...document.querySelectorAll('.topics a, .topics button')].find(one =>
-            one.textContent.includes('What is on the screen')
-        );
+    const said = () => document.querySelector('.topics a[href="#look/games"] .small').textContent;
+    await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
+    expect(said()).toBe('On');
+    view.open(['games']);
+    line(key).querySelector('[role=switch]').click();
+    head('Save').click();
+    await flush();
+    expect(stored.wallartMode.gamesOnly).toBe(false);
+    view.open([]);
+    expect(said()).toBe('Off');
+});
 
-    test.each([
-        ['cinema', { cinemaMode: true }],
-        ['screensaver', {}],
-    ])('can be seen and turned off in %s', async (_name, chosen) => {
-        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
-        expect(topic().textContent).toContain('Only games');
-        view.leave();
-        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } }, ['games']);
-        expect(shows(key)).toBe(true);
-        line(key).querySelector('input, [role=switch]').click();
-        expect(shows(key)).toBe(true); // Turning it on again is possible until it is saved
-        head('Save').click();
-        await flush();
-        expect(stored.wallartMode.gamesOnly).toBe(false);
-        expect(topic()).toBeUndefined();
-    });
+test('what hangs on the wall is one choice, one step back, and says what is missing', async () => {
+    const key = 'wallartMode.musicMode.enabled';
+    await open({ wallartMode: { enabled: true, gamesOnly: true } }, ['content']);
+    const chosen = () => line(key).querySelector('[aria-pressed=true]').textContent;
+    expect(chosen()).toBe('Games');
+    press('Music', line(key));
+    expect(document.querySelector('.look-panel .note').textContent).toContain('Plex');
+    expect(status()).toMatch(/^2 changes/);
+    head('Undo').click();
+    expect([chosen(), status()]).toEqual(['Games', 'Everything is saved']);
+    press('Music', line(key));
+    head('Save').click();
+    await flush();
+    expect(stored.wallartMode).toMatchObject({ gamesOnly: false, musicMode: { enabled: true } });
+});
 
-    test('is no topic there while it is off', async () => {
-        await open({ cinemaMode: true });
-        expect(topic()).toBeUndefined();
+test('a topic begins at its top, and on the way back the list is where it was', async () => {
+    await open(cinema());
+    const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    // On a computer the example stands beside the panel, on a phone above it
+    let isPhone = false;
+    const box = jest.spyOn(window.Element.prototype, 'getBoundingClientRect');
+    box.mockImplementation(function () {
+        const isPanel = this.classList.contains('look-panel');
+        return { left: isPanel && !isPhone ? 700 : 0, top: isPanel ? -300 : 0 };
     });
+    window.scrollY = 900;
+    await view.open(['bottom']);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+    window.scrollY = 300;
+    scrollTo.mockClear();
+    // Another choice in the same topic moves nothing
+    await view.open(['bottom']);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await view.open([]);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 900);
+
+    isPhone = true;
+    window.scrollY = 900;
+    await view.open(['bottom']);
+    // The panel begins at 600: the example above it stays in view
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 600);
+    await view.open([]);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 900);
+    window.scrollY = 0;
+    box.mockRestore();
+    scrollTo.mockRestore();
+});
+
+test('the same groups in the same order in every mode, each with something in it', async () => {
+    const names = settings.GROUPS.map(([id]) => id);
+    for (const topics of Object.values(settings.TOPICS)) {
+        const order = topics.map(topic => names.indexOf(topic.group));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        expect(order).not.toContain(-1);
+        expect(new Set(topics.map(topic => topic.id)).size).toBe(topics.length);
+    }
+    await open(cinema());
+    expect([...document.querySelectorAll('.topics h3')].map(one => one.textContent)).toEqual([
+        'Look',
+        'Texts',
+        'Extras',
+        'The screens',
+    ]);
+});
+
+test('a name between the settings is only there with something below it', async () => {
+    await open(cinema({ footer: { type: 'metadata' } }), ['bottom']);
+    const parts = () =>
+        [...document.querySelectorAll('.part')]
+            .filter(one => !one.hidden)
+            .map(one => one.textContent);
+    expect(parts()).toEqual(['Film details', 'Font and colour']);
+    press('Tagline', line('cinema.footer.type'));
+    expect(parts()).toEqual(['Font and colour']);
 });
 
 describe('a wall only offers what does something there', () => {
@@ -396,7 +449,7 @@ describe('a wall only offers what does something there', () => {
     const offered = async config => {
         await open(config);
         const keys = [];
-        for (const id of ['layout', 'movement', 'light', 'music']) {
+        for (const id of ['layout', 'movement', 'light', 'albums', 'together']) {
             view.open([id]);
             if (document.querySelector('.topic-head'))
                 for (const one of document.querySelectorAll('.look-panel [data-key]'))
@@ -404,7 +457,7 @@ describe('a wall only offers what does something there', () => {
         }
         return keys;
     };
-    const PACE = ['refreshRate', 'randomness', 'ambientGradient'];
+    const PACE = ['refreshRate', 'ambientGradient'];
 
     test('posters', async () => {
         expect(await offered(wall({ layoutVariant: 'heroGrid' }))).toEqual(
@@ -447,14 +500,11 @@ describe('a wall only offers what does something there', () => {
 
     test('album covers know no film cards, and leave that choice for the films', async () => {
         await open(wall({ ...music, layoutVariant: 'filmCards' }), ['layout']);
-        const buttons = [...line('wallartMode.layoutVariant').querySelectorAll('.seg button')];
-        expect(buttons.filter(one => !one.hidden).map(one => one.textContent)).toEqual([
-            'One large',
-            'All equal',
-        ]);
-        expect(buttons.find(one => one.getAttribute('aria-pressed') === 'true').textContent).toBe(
-            'All equal'
-        );
+        const list = line('wallartMode.layoutVariant').querySelector('.select');
+        expect(list.textContent).toBe('All equal');
+        list.click();
+        const choices = [...document.querySelectorAll('.menu.list [role=option]')];
+        expect(choices.map(one => one.textContent)).toEqual(['One large poster', 'All equal']);
         expect(status()).toBe('Everything is saved');
     });
 
@@ -500,34 +550,42 @@ describe('the settings themselves', () => {
         expect(field('showMetadata').off?.(at({ showPoster: false }))).toBeFalsy();
     });
 
-    test('decoration and entrance follow what the display does with them', () => {
+    test('colour, shadow and entrance follow what the text above the poster is made of', () => {
         const header = 'cinema.header.typography';
-        const shown = (name, textEffect, entranceAnimation) =>
-            field(`${header}.${name}`).when(
-                at({
-                    'cinema.header.enabled': true,
-                    [`${header}.textEffect`]: textEffect,
-                    [`${header}.entranceAnimation`]: entranceAnimation,
-                    [`${header}.decoration`]: 'none',
-                })
+        const shown = (name, textEffect) =>
+            !!field(`${header}.${name}`).when(
+                at({ 'cinema.header.enabled': true, [`${header}.textEffect`]: textEffect })
             );
-        expect(shown('decoration', 'none', 'zoom')).toBe(true);
-        for (const entrance of ['typewriter', 'fade-words', 'letter-spread'])
-            expect(shown('decoration', 'none', entrance)).toBe(false);
         expect(shown('entranceAnimation', 'pulse')).toBe(true);
         expect(shown('entranceAnimation', 'marquee')).toBe(false);
-        expect(shown('color', 'gradient')).toBe(true);
-        for (const effect of ['chrome', 'fire', 'vintage'])
-            expect(shown('color', effect)).toBe(false);
+        for (const name of ['color', 'shadow']) {
+            for (const letters of ['none', 'pulse', 'marquee'])
+                expect(shown(name, letters)).toBe(true);
+            // A drawn text has colours and a depth of its own
+            for (const drawn of ['gold', 'film', 'dust']) expect(shown(name, drawn)).toBe(false);
+        }
     });
 
-    test('a frame around letters with colours of their own keeps its colour', () => {
-        const values = {
-            'cinema.header.enabled': true,
-            'cinema.header.typography.textEffect': 'chrome',
-            'cinema.header.typography.decoration': 'frame',
-        };
-        expect(field('cinema.header.typography.color').when(at(values))).toBe(true);
+    test('no setting and no ready-made look offers a choice that went away', () => {
+        const { BEFORE } = require('../../utils/choices-before');
+        const ids = options =>
+            options.flatMap(one => (Array.isArray(one) ? [one[0]] : ids(one.options)));
+        for (const [path, old] of Object.entries(BEFORE)) {
+            const key = `cinema.${path}`;
+            const offered = all().find(one => one.key === key)?.options;
+            if (offered)
+                expect(ids(offered)).not.toEqual(
+                    expect.arrayContaining([
+                        expect.stringMatching(`^(${Object.keys(old).join('|')})$`),
+                    ])
+                );
+            for (const { label, set } of settings.LOOKS.cinema)
+                expect([label, key, Object.keys(old).includes(set[key])]).toEqual([
+                    label,
+                    key,
+                    false,
+                ]);
+        }
     });
 
     test('a time zone is found by its name of today and by the old one', () => {

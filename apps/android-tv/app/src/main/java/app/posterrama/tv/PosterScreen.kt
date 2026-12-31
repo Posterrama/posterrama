@@ -329,6 +329,8 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
 
         override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) {
             main.removeCallbacks(ready)
+            // The menu went away with the page before
+            showsPageMenu = false
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -415,7 +417,10 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     }
 
     /** One level up in that menu */
-    fun pageMenuBack() = askPage("window.PosterramaCore.screenMenu.back()") {}
+    fun pageMenuBack() = askPage("window.PosterramaCore.screenMenu.back()") {
+        // Closed now, or gone already: the next press is for the app again
+        if (it != "true") showsPageMenu = false
+    }
 
     fun closePageMenu() = askPage("window.PosterramaCore.screenMenu.close()") {}
 

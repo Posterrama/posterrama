@@ -16,7 +16,7 @@
         "refreshRate": 4,
         "randomness": 2,
         "animationType": "flip",
-        "layoutVariant": "heroGrid",
+        "layoutVariant": "reveal",
         "classicSoftTiles": false,
         "ambientGradient": false,
         "gamesOnly": false,
@@ -28,11 +28,10 @@
             },
             "filmCards": {
                 "groupBy": "director",
-                "look": "classic",
+                "look": "showcase",
                 "cardRotationSeconds": 60,
-                "posterRotationSeconds": 15,
-                "minGroupSize": 3,
-                "accentColor": "#b40f0f"
+                "posterRotationSeconds": 10,
+                "minGroupSize": 3
             }
         },
         "parallaxDepth": {
@@ -55,14 +54,14 @@
                 "random": 50
             },
             "artistCards": {
-                "look": "classic",
-                "accentColor": "#143c8c"
+                "look": "cover"
             }
         }
     },
     "cinemaMode": false,
     "cinemaOrientation": "auto",
     "cinema": {
+        "design": "lightbox",
         "orientation": "auto",
         "header": {
             "enabled": true,
@@ -177,11 +176,11 @@
             "style": "floating",
             "overlay": "none",
             "cinematicTransitions": {
-                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                 "selectionMode": "random",
-                "singleTransition": "fade"
+                "singleTransition": "dissolve"
             },
-            "transitionDuration": 1.5,
+            "transitionDuration": 2,
             "frameColor": "#333333",
             "frameColorMode": "custom",
             "frameWidth": 8
@@ -206,6 +205,10 @@
         }
     },
     "transitionEffect": "fade",
+    "screensaverMode": {
+        "design": "title",
+        "orientation": "auto"
+    },
     "guessTheFilm": "off",
     "effectPauseTime": 3,
     "uiScaling": {

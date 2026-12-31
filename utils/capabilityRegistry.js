@@ -16,49 +16,22 @@ const { CONFIG_FILE } = require('../config/paths');
 const { deviceStatus } = require('./deviceStatus');
 const { createMutex } = require('./asyncMutex');
 const { changeDevice } = require('./changeDevice');
+const { TRANSITIONS, LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
+
+// What became of the changes of the wall of before 5.3: Home Assistant refuses a value that is not
+// in the list
+const WALL_CHANGES_BEFORE = {
+    zoom: 'depth',
+    parallax: 'fade',
+    neonPulse: 'lamp',
+    chromaticShift: 'sweep',
+    mosaicShatter: 'slats',
+};
+const wallChange = value => WALL_CHANGES_BEFORE[value] || value;
 
 const evenings = createMutex();
 
-let _cachedCinemaCinematicTransitionOptions = null;
 let _cachedCinemaCinematicSelectionModeOptions = null;
-
-function getCinemaCinematicTransitionOptions() {
-    if (Array.isArray(_cachedCinemaCinematicTransitionOptions)) {
-        return _cachedCinemaCinematicTransitionOptions;
-    }
-    try {
-        const schema = require('../config.schema.json');
-        const enumList =
-            schema?.properties?.cinema?.properties?.poster?.properties?.cinematicTransitions
-                ?.properties?.singleTransition?.enum;
-        if (Array.isArray(enumList) && enumList.every(v => typeof v === 'string')) {
-            _cachedCinemaCinematicTransitionOptions = enumList;
-            return enumList;
-        }
-    } catch (_) {
-        // Schema not available
-    }
-
-    // Fallback (keep in sync with config.schema.json)
-    _cachedCinemaCinematicTransitionOptions = [
-        'fade',
-        'slideUp',
-        'cinematic',
-        'lightFlare',
-        'shatter',
-        'unfold',
-        'swing',
-        'ripple',
-        'curtainReveal',
-        'filmGate',
-        'projectorFlicker',
-        'parallaxFloat',
-        'dollyIn',
-        'splitFlap',
-        'lensIris',
-    ];
-    return _cachedCinemaCinematicTransitionOptions;
-}
 
 function getCinemaCinematicSelectionModeOptions() {
     if (Array.isArray(_cachedCinemaCinematicSelectionModeOptions)) {
@@ -1015,37 +988,6 @@ class CapabilityRegistry {
             commandHandler: () => Promise.resolve(),
         });
 
-        // Wallart randomness (0-10)
-        this.register('settings.wallartMode.randomness', {
-            name: 'Randomness',
-            category: 'settings',
-            entityType: 'number',
-            icon: 'mdi:dice-multiple',
-            min: 0,
-            max: 10,
-            step: 1,
-            availableWhen: device => this.getDeviceMode(device) === 'wallart',
-            commandHandler: (deviceId, value) => {
-                return applyAndPersistSettings(deviceId, {
-                    wallartMode: { randomness: parseInt(value) },
-                });
-            },
-            stateGetter: device => {
-                if (device.settingsOverride?.wallartMode?.randomness !== undefined) {
-                    return device.settingsOverride.wallartMode.randomness;
-                }
-                try {
-                    const config = require(CONFIG_FILE);
-                    if (config.wallartMode?.randomness !== undefined) {
-                        return config.wallartMode.randomness;
-                    }
-                } catch (_) {
-                    // Config not available
-                }
-                return 2;
-            },
-        });
-
         // Wallart animation type
         this.register('settings.wallartMode.animationType', {
             name: 'Wallart Animation',
@@ -1057,16 +999,16 @@ class CapabilityRegistry {
                 'fade',
                 'slideLeft',
                 'slideUp',
-                'zoom',
                 'flip',
+                'lamp',
+                'sweep',
+                'slats',
+                'flap',
+                'depth',
                 'staggered',
                 'ripple',
                 'scanline',
-                'parallax',
                 'parallaxDepth',
-                'neonPulse',
-                'chromaticShift',
-                'mosaicShatter',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'wallart',
             commandHandler: (deviceId, value) => {
@@ -1076,12 +1018,12 @@ class CapabilityRegistry {
             },
             stateGetter: device => {
                 if (device.settingsOverride?.wallartMode?.animationType !== undefined) {
-                    return device.settingsOverride.wallartMode.animationType;
+                    return wallChange(device.settingsOverride.wallartMode.animationType);
                 }
                 try {
                     const config = require(CONFIG_FILE);
                     if (config.wallartMode?.animationType !== undefined) {
-                        return config.wallartMode.animationType;
+                        return wallChange(config.wallartMode.animationType);
                     }
                 } catch (_) {
                     // Config not available
@@ -1222,7 +1164,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:view-dashboard',
-            options: ['classic', 'hero-grid', 'film-cards'],
+            options: ['classic', 'hero-grid', 'film-cards', 'reveal', 'rainbow', 'round'],
             availableWhen: device => this.getDeviceMode(device) === 'wallart',
             commandHandler: (deviceId, value) => {
                 // Convert kebab-case to camelCase for internal use
@@ -1404,21 +1346,23 @@ class CapabilityRegistry {
             },
         });
 
+        this.register('settings.cinema.design', {
+            name: 'Design',
+            category: 'settings',
+            entityType: 'select',
+            icon: 'mdi:palette-advanced',
+            options: ['lightbox', 'premiere', 'scene', 'museum', 'classic'],
+            availableWhen: device => this.getDeviceMode(device) === 'cinema',
+            commandHandler: (deviceId, value) =>
+                applyAndPersistSettings(deviceId, { cinema: { design: value } }),
+            stateGetter: device => this.getCinemaSetting(device, 'design', 'classic'),
+        });
+
         // Cinema poster cinematic transitions
-        const cinemaTransitionOptions = getCinemaCinematicTransitionOptions();
+        const cinemaTransitionOptions = TRANSITIONS;
         const cinemaSelectionModeOptions = getCinemaCinematicSelectionModeOptions();
 
-        const mapLegacyCinemaTransition = t => {
-            try {
-                // Lazy require (keeps registry lightweight)
-                const { LEGACY_TRANSITION_MAP } = require('./cinema-transition-compat');
-                return LEGACY_TRANSITION_MAP && LEGACY_TRANSITION_MAP[t]
-                    ? LEGACY_TRANSITION_MAP[t]
-                    : t;
-            } catch (_) {
-                return t;
-            }
-        };
+        const mapLegacyCinemaTransition = t => LEGACY_TRANSITION_MAP[t] || t;
 
         this.register('settings.cinema.poster.cinematicTransitions.selectionMode', {
             name: 'Cinematic Transition Mode',
@@ -1451,7 +1395,7 @@ class CapabilityRegistry {
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 const mapped = mapLegacyCinemaTransition(value);
-                const next = cinemaTransitionOptions.includes(mapped) ? mapped : 'fade';
+                const next = cinemaTransitionOptions.includes(mapped) ? mapped : 'dissolve';
                 return applyAndPersistSettings(deviceId, {
                     cinema: { poster: { cinematicTransitions: { singleTransition: next } } },
                 });
@@ -1460,10 +1404,10 @@ class CapabilityRegistry {
                 const raw = this.getCinemaSetting(
                     device,
                     'poster.cinematicTransitions.singleTransition',
-                    'fade'
+                    'dissolve'
                 );
                 const mapped = mapLegacyCinemaTransition(raw);
-                return cinemaTransitionOptions.includes(mapped) ? mapped : 'fade';
+                return cinemaTransitionOptions.includes(mapped) ? mapped : 'dissolve';
             },
         });
 
@@ -1508,7 +1452,7 @@ class CapabilityRegistry {
                         }
 
                         if (next.length === 0) {
-                            next = ['dollyIn'];
+                            next = ['dissolve'];
                         }
 
                         // Preserve schema option ordering
@@ -1543,6 +1487,19 @@ class CapabilityRegistry {
         }
 
         // Screensaver orientation
+        this.register('settings.screensaverMode.design', {
+            name: 'Design',
+            category: 'settings',
+            entityType: 'select',
+            icon: 'mdi:palette-advanced',
+            options: ['title', 'wide', 'time', 'classic'],
+            availableWhen: device => this.getDeviceMode(device) === 'screensaver',
+            commandHandler: (deviceId, value) =>
+                applyAndPersistSettings(deviceId, { screensaverMode: { design: value } }),
+            stateGetter: device =>
+                this.getModeSetting(device, 'screensaverMode', 'design', 'classic'),
+        });
+
         this.register('settings.screensaverMode.orientation', {
             name: 'Orientation',
             category: 'settings',
@@ -1632,12 +1589,8 @@ class CapabilityRegistry {
                 'modern',
                 'elegant',
                 'marquee',
-                'retro',
-                'neon',
-                'scifi',
                 'poster',
                 'epic',
-                'bold',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
@@ -1730,7 +1683,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:format-color-text',
-            options: ['none', 'subtle', 'dramatic', 'neon', 'glow'],
+            options: ['none', 'subtle', 'dramatic'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, {
@@ -1749,20 +1702,18 @@ class CapabilityRegistry {
             icon: 'mdi:format-color-fill',
             options: [
                 'none',
-                'gradient',
-                'gradient-rainbow',
-                'gradient-gold',
-                'gradient-silver',
-                'outline',
-                'outline-thick',
-                'outline-double',
-                'metallic',
-                'chrome',
-                'gold-metallic',
-                'vintage',
-                'retro',
-                'fire',
-                'ice',
+                'gold',
+                'steel',
+                'bulbs',
+                'backlit',
+                'flare',
+                'spot',
+                'film',
+                'glass',
+                'solid',
+                'flow',
+                'flap',
+                'dust',
                 'pulse',
                 'marquee',
             ],
@@ -1782,25 +1733,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:animation',
-            options: [
-                'none',
-                'typewriter',
-                'fade-words',
-                'slide-left',
-                'slide-right',
-                'slide-top',
-                'slide-bottom',
-                'zoom',
-                'zoom-bounce',
-                'blur-focus',
-                'float',
-                'letter-spread',
-                'rotate-3d',
-                'flip',
-                'drop',
-                'fade',
-                'cinematic',
-            ],
+            options: ['none', 'fade', 'blur-focus', 'letter-spread', 'typewriter'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, {
@@ -1809,23 +1742,6 @@ class CapabilityRegistry {
             },
             stateGetter: device => {
                 return this.getCinemaSetting(device, 'header.typography.entranceAnimation', 'none');
-            },
-        });
-
-        this.register('settings.cinema.header.typography.decoration', {
-            name: 'Header Decoration',
-            category: 'settings',
-            entityType: 'select',
-            icon: 'mdi:format-underline',
-            options: ['none', 'frame', 'underline'],
-            availableWhen: device => this.getDeviceMode(device) === 'cinema',
-            commandHandler: (deviceId, value) => {
-                return applyAndPersistSettings(deviceId, {
-                    cinema: { header: { typography: { decoration: value } } },
-                });
-            },
-            stateGetter: device => {
-                return this.getCinemaSetting(device, 'header.typography.decoration', 'none');
             },
         });
 
@@ -2274,12 +2190,8 @@ class CapabilityRegistry {
                 'modern',
                 'elegant',
                 'marquee',
-                'retro',
-                'neon',
-                'scifi',
                 'poster',
                 'epic',
-                'bold',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {

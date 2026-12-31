@@ -175,6 +175,7 @@ module.exports = [
             'build/',
             'apps/android-tv/**/build/',
             'website/demo/',
+            'website/help/',
             'coverage/lcov-report/*.js',
             'public/libs/',
             'docs/openapi-latest.json',

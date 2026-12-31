@@ -238,6 +238,8 @@ Object.assign(routes, {
         return { ok: true, merged: gone.length };
     },
     'GET /api/devices/:id/preview': ({ params }) => describe(known(params.id)),
+    // No real screen hangs behind the demo: the admin draws them itself
+    'GET /api/devices/:id/picture': () => null,
 
     'GET /api/profiles': () => state.profiles,
     'POST /api/profiles': ({ body }) => {

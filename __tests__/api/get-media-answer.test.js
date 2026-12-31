@@ -123,6 +123,39 @@ describe('/get-media', () => {
         films.mockRestore();
     });
 
+    test('a film card gets only what it shows, and for an actor only who is in more films', async () => {
+        const person = name => ({ name, thumbUrl: `/${name}.jpg`, id: 7, role: 'Somebody' });
+        const films = jest.spyOn(PlexSource.prototype, 'fetchMedia').mockResolvedValue([
+            {
+                title: 'One',
+                directorsDetailed: [person('Maker')],
+                cast: [person('Often'), person('Once'), null],
+                audioTracks: [{}],
+                overview: 'Long',
+            },
+            { title: 'Two', cast: ['Often'], collections: ['Set'] },
+        ]);
+        const app = createApp({ items: [film], query: validateGetMediaQuery });
+        const ask = async query =>
+            (
+                await request(app)
+                    .get('/get-media')
+                    .query({ filmCards: '1', ...query })
+            ).body;
+        const face = name => ({ name, thumbUrl: `/${name}.jpg` });
+        expect(await ask({ cards: 'director' })).toEqual([
+            { title: 'One', directorsDetailed: [face('Maker')] },
+            { title: 'Two' },
+        ]);
+        expect(await ask({ cards: 'actor' })).toEqual([
+            { title: 'One', cast: [face('Often')] },
+            { title: 'Two', cast: ['Often'] },
+        ]);
+        expect((await ask({ cards: 'actor', alone: '1' }))[0].cast).toHaveLength(2);
+        expect((await ask({}))[1]).toEqual({ title: 'Two', cast: ['Often'], collections: ['Set'] });
+        films.mockRestore();
+    });
+
     describe('film cards', () => {
         const ask = (app, count = 1000) =>
             request(app)

@@ -1,6 +1,7 @@
 /**
  * How a poster on the wall changes into another one. The old and the new poster are both there, so
- * a tile is never empty. Only moves and fades that a TV can do on its graphics chip.
+ * a tile is never empty. Only moves and fades that a TV can do on its graphics chip. Some are the
+ * same as in cinema, see changes.js.
  */
 (function () {
     'use strict';
@@ -66,26 +67,14 @@
             return 1200;
         },
 
-        // Through the old poster, to the new one behind it
-        zoom({ before, after, layer }) {
-            layer.insertBefore(after, before);
-            move(
-                before,
-                { transform: ['scale(1)', 'scale(2.4)'] },
-                1100,
-                'cubic-bezier(0.5, 0, 0.75, 0.4)'
-            );
-            move(before, { opacity: [1, 1, 0] }, 1000, 'ease-in');
-            move(after, { transform: ['scale(0.72)', 'scale(1)'] }, 1300, OUT);
-            return 1300;
-        },
-
         // A card with the new poster on its back. Light runs over it while it turns.
         flip({ before, after, layer, tile }) {
             const turned = 'rotateY(180deg)';
             tile.style.overflow = 'visible';
             tile.style.zIndex = '5';
             layer.style.perspective = '900px';
+            // Not the old poster, that still hangs under this layer
+            layer.style.background = '#050506';
             const card = element('transform-style: preserve-3d; will-change: transform;');
             [before, after].forEach(face => {
                 face.style.backfaceVisibility = 'hidden';
@@ -111,120 +100,6 @@
             );
             move(light, { opacity: [0.9, 0] }, 600, 'ease-out', 560);
             return 1200;
-        },
-
-        // Two layers at their own pace
-        parallax({ before, after }) {
-            move(before, { transform: ['scale(1)', 'scale(1.12) translateX(-7%)'] }, 1900, BOTH);
-            move(after, { transform: ['scale(1.2) translateX(13%)', 'none'] }, 1900, OUT);
-            move(after, { opacity: [0, 1] }, 1000, 'ease-in-out');
-            return 1900;
-        },
-
-        // A flash of coloured light, that goes on as a glowing edge
-        neonpulse({ after, layer }) {
-            const color = ['34, 230, 255', '255, 46, 170', '150, 90, 255', '80, 255, 170'][
-                Math.floor(Math.random() * 4)
-            ];
-            const flash = element(
-                `background: radial-gradient(closest-side, #fff 0%, rgba(${color}, 0.95) 38%, rgba(${color}, 0.4) 70%, rgba(${color}, 0) 100%);`
-            );
-            const edge = element(
-                `box-shadow: inset 0 0 0 2px rgb(${color}), inset 0 0 26px 6px rgba(${color}, 0.75);`
-            );
-            layer.append(flash, edge);
-            move(after, { opacity: [0, 1] }, 120, 'linear', 330);
-            move(
-                flash,
-                { opacity: [0, 1, 0], transform: ['scale(0.2)', 'scale(2.6)', 'scale(3.4)'] },
-                900,
-                'ease-in-out'
-            );
-            move(edge, { opacity: [0, 1, 0.25, 1, 0.5, 0] }, 2000, 'ease-in-out', 250);
-            return 2250;
-        },
-
-        // Red, green and blue come together, as on a projector that is being adjusted
-        chromaticshift({ after, layer }, url) {
-            after.remove();
-            const screen = element('isolation: isolate; background: #000;');
-            const image = `url("${url.replace(/["\\]/g, '\\$&')}")`;
-            [
-                ['#f00', -16, -3],
-                ['#0f0', 0, 5],
-                ['#00f', 16, -3],
-            ].forEach(([color, x, y]) => {
-                const channel = element(
-                    `background: ${image} center / cover, ${color}; background-blend-mode: multiply; mix-blend-mode: screen;`
-                );
-                screen.appendChild(channel);
-                move(
-                    channel,
-                    {
-                        transform: [
-                            `translate(${x}%, ${y}%) scale(1.12)`,
-                            `translate(${-x / 5}%, 0) scale(1.03)`,
-                            'none',
-                        ],
-                    },
-                    1700,
-                    'cubic-bezier(0.35, 0, 0.15, 1)'
-                );
-            });
-            layer.appendChild(screen);
-            move(screen, { opacity: [0, 1] }, 350, 'ease-out');
-            return 1700;
-        },
-
-        // The new poster falls into place, piece by piece
-        mosaicshatter({ after, layer }, url) {
-            after.remove();
-            const [columns, rows] = [4, 6];
-            const middle = [Math.random() * columns, Math.random() * rows];
-            layer.style.perspective = '700px';
-            const { clientWidth, clientHeight } = layer;
-            let last = 0;
-            for (let i = 0; i < columns * rows; i++) {
-                const [c, r] = [i % columns, Math.floor(i / columns)];
-                // The picture lies in every piece as large as the tile, so the pieces fit exactly
-                const piece = document.createElement('div');
-                piece.style.cssText = `position: absolute; overflow: hidden; left: ${(c * 100) / columns}%; top: ${(r * 100) / rows}%; width: ${100.4 / columns}%; height: ${100.4 / rows}%;`;
-                const part = picture(
-                    url,
-                    `left: ${(-c * clientWidth) / columns}px; top: ${(-r * clientHeight) / rows}px; width: ${clientWidth}px; height: ${clientHeight}px;`
-                );
-                piece.appendChild(part);
-                layer.appendChild(piece);
-                const delay = Math.hypot(c - middle[0], r - middle[1]) * 95 + Math.random() * 90;
-                last = Math.max(last, delay);
-                move(
-                    piece,
-                    {
-                        transform: ['rotateX(-100deg) scale(0.6)', 'none'],
-                        opacity: [0, 1, 1],
-                    },
-                    700,
-                    OUT,
-                    delay
-                );
-            }
-            return last + 700;
-        },
-
-        // A line of light draws the new poster from top to bottom
-        wipe({ after, layer }) {
-            const window_ = element('overflow: hidden; will-change: transform;');
-            window_.appendChild(after);
-            const line = element(
-                'inset: auto 0 0; height: 14%; background: linear-gradient(0deg, #fff 0%, rgba(140, 225, 255, 0.85) 6%, rgba(90, 190, 255, 0) 100%);'
-            );
-            window_.appendChild(line);
-            layer.appendChild(window_);
-            // The frame goes down while the picture in it goes up just as fast: it stands still
-            move(window_, { transform: ['translateY(-100%)', 'none'] }, 1000, 'linear');
-            move(after, { transform: ['translateY(100%)', 'none'] }, 1000, 'linear');
-            move(line, { opacity: [1, 1, 0] }, 1300, 'ease-in');
-            return 1300;
         },
 
         // The sleeve slides away, the record turns, and the next sleeve comes over it
@@ -255,7 +130,41 @@
         },
     };
 
-    const alias = { scanline: 'wipe', staggered: 'fade', ripple: 'zoom' };
+    // Groups of posters that change in a certain order, and the effects of before 5.3
+    const alias = {
+        staggered: 'fade',
+        ripple: 'depth',
+        scanline: 'sweep',
+        zoom: 'depth',
+        parallax: 'fade',
+        neonpulse: 'lamp',
+        chromaticshift: 'sweep',
+        mosaicshatter: 'slats',
+    };
+
+    /** One of the changes of cinema, in a tile. How many milliseconds it takes. */
+    const asInCinema = (name, { before, after, layer }) => {
+        const ms = 1500;
+        const { clientWidth: width, clientHeight: height } = layer;
+        for (const one of [before, after]) {
+            one.removeAttribute('style');
+            one.className = 'change-poster';
+            one.decoding = 'sync'; // Not empty for a moment when it comes in
+        }
+        after.remove();
+        layer.classList.add('change');
+        layer.style.perspective = `${height * 1.4}px`;
+        window.PosterramaChanges.draw(name, {
+            layer,
+            from: before,
+            to: after,
+            ms,
+            width,
+            height,
+        }).catch(() => {}); // Taken away before the end
+        return ms + 40;
+    };
+    const isFromCinema = name => !!window.PosterramaChanges?.NAMES.includes(name);
 
     window.PosterChange = {
         /**
@@ -273,10 +182,10 @@
             layer.append(before, after);
             tile.appendChild(layer);
             const name = alias[effect] || effect;
-            const time = (effects[name] || effects.fade)(
-                { before, after, layer, tile },
-                item.posterUrl
-            );
+            const parts = { before, after, layer, tile };
+            const time = isFromCinema(name)
+                ? asInCinema(name, parts)
+                : (effects[name] || effects.fade)(parts, item.posterUrl);
 
             const { overflow, zIndex } = tile.dataset;
             let timer = null;

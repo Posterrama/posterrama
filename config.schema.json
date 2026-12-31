@@ -109,6 +109,12 @@
             "description": "Screensaver mode settings - displays single poster with metadata and effects",
             "type": "object",
             "properties": {
+                "design": {
+                    "type": "string",
+                    "enum": ["classic", "title", "wide", "time"],
+                    "default": "classic",
+                    "description": "A complete design: the logo of the film with the time, a picture as broad as in the cinema, or the film inside the figures of the time. With 'classic' the poster, texts, logo and clock are chosen separately."
+                },
                 "orientation": {
                     "type": "string",
                     "enum": [
@@ -124,6 +130,7 @@
             },
             "additionalProperties": false,
             "default": {
+                "design": "classic",
                 "orientation": "auto"
             }
         },
@@ -184,10 +191,15 @@
                         "parallaxDepth",
                         "neonPulse",
                         "chromaticShift",
-                        "mosaicShatter"
+                        "mosaicShatter",
+                        "lamp",
+                        "sweep",
+                        "slats",
+                        "flap",
+                        "depth"
                     ],
                     "default": "flip",
-                    "description": "Animation style used for grid updates"
+                    "description": "How a poster changes into another one. zoom, parallax, neonPulse, chromaticShift and mosaicShatter still work, and show the closest of the others."
                 },
                 "show": {
                     "type": "string",
@@ -212,9 +224,9 @@
                 },
                 "layoutVariant": {
                     "type": "string",
-                    "enum": ["classic", "heroGrid", "filmCards"],
+                    "enum": ["classic", "heroGrid", "filmCards", "reveal", "rainbow", "round"],
                     "default": "heroGrid",
-                    "description": "Wallart layout variant - heroGrid recommended for modern look, filmCards for elegant card-based display"
+                    "description": "How the wall is arranged: classic (all equal), heroGrid (one large poster), filmCards (a card for every maker or genre), family (a film with the covers that belong to it), reveal (the whole wall turns into one picture), rainbow (by colour) or round (inside a round wall that turns)"
                 },
                 "classicSoftTiles": {
                     "type": "boolean",
@@ -263,9 +275,16 @@
                                 },
                                 "look": {
                                     "type": "string",
-                                    "enum": ["classic", "cinema"],
-                                    "default": "classic",
-                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                    "enum": [
+                                        "showcase",
+                                        "portrait",
+                                        "gallery",
+                                        "cover",
+                                        "classic",
+                                        "cinema"
+                                    ],
+                                    "default": "showcase",
+                                    "description": "Look of the card: one title at a time in the light (showcase), the maker as the picture (portrait), framed on a lit wall (gallery), or one large in its own light (cover). The older classic and cinema are shown as portrait and showcase"
                                 },
                                 "cardRotationSeconds": {
                                     "type": "integer",
@@ -278,8 +297,8 @@
                                     "type": "integer",
                                     "minimum": 5,
                                     "maximum": 120,
-                                    "default": 15,
-                                    "description": "How often posters rotate within group (seconds)"
+                                    "default": 10,
+                                    "description": "How long one film of the group is in the light (seconds)"
                                 },
                                 "minGroupSize": {
                                     "type": "integer",
@@ -292,7 +311,7 @@
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",
                                     "default": "#b40f0f",
-                                    "description": "Accent color for the cinematic filter effect (hex color code)"
+                                    "description": "Not used any more: the colours of a card come from its pictures"
                                 }
                             }
                         }
@@ -435,15 +454,22 @@
                             "properties": {
                                 "look": {
                                     "type": "string",
-                                    "enum": ["classic", "cinema"],
-                                    "default": "classic",
-                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                    "enum": [
+                                        "showcase",
+                                        "portrait",
+                                        "gallery",
+                                        "cover",
+                                        "classic",
+                                        "cinema"
+                                    ],
+                                    "default": "cover",
+                                    "description": "Look of the card: one title at a time in the light (showcase), the maker as the picture (portrait), framed on a lit wall (gallery), or one large in its own light (cover). The older classic and cinema are shown as portrait and showcase"
                                 },
                                 "accentColor": {
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",
                                     "default": "#143c8c",
-                                    "description": "Accent color for artist cards overlay (Deep Blue default)"
+                                    "description": "Not used any more: the colours of a card come from its pictures"
                                 }
                             },
                             "additionalProperties": false
@@ -468,6 +494,12 @@
             "description": "Cinema mode overlays and presentation settings (header/footer, marquee, specs, ambilight).",
             "type": "object",
             "properties": {
+                "design": {
+                    "type": "string",
+                    "enum": ["classic", "lightbox", "premiere", "scene", "museum"],
+                    "default": "classic",
+                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, or framed under a lamp. With 'classic' the poster, background, letters and texts are chosen separately."
+                },
                 "globalEffects": {
                     "type": "object",
                     "description": "Global visual effects and typography master controls (synced to header/footer)",
@@ -633,6 +665,18 @@
                                     "type": "string",
                                     "enum": [
                                         "none",
+                                        "gold",
+                                        "steel",
+                                        "bulbs",
+                                        "backlit",
+                                        "flare",
+                                        "spot",
+                                        "film",
+                                        "glass",
+                                        "solid",
+                                        "flow",
+                                        "flap",
+                                        "dust",
                                         "gradient",
                                         "gradient-rainbow",
                                         "gradient-gold",
@@ -651,7 +695,7 @@
                                         "marquee"
                                     ],
                                     "default": "none",
-                                    "description": "Advanced text effect styling (gradient fills, metallic, animations, etc.)"
+                                    "description": "Drawn letters: metal, light, or with the colours of the film. The names from gradient to ice are those until 5.2 and give the drawn one that is most like them."
                                 },
                                 "entranceAnimation": {
                                     "type": "string",
@@ -681,7 +725,7 @@
                                     "type": "string",
                                     "enum": ["none", "frame", "underline"],
                                     "default": "none",
-                                    "description": "Header decoration style (only when textEffect has no animation)"
+                                    "description": "No longer used since 5.3"
                                 }
                             },
                             "additionalProperties": false,
@@ -1250,24 +1294,16 @@
                                     "items": {
                                         "type": "string",
                                         "enum": [
-                                            "fade",
-                                            "slideUp",
-                                            "cinematic",
-                                            "lightFlare",
-                                            "shatter",
-                                            "unfold",
-                                            "swing",
-                                            "ripple",
-                                            "curtainReveal",
-                                            "filmGate",
-                                            "projectorFlicker",
-                                            "parallaxFloat",
-                                            "dollyIn",
-                                            "splitFlap",
-                                            "lensIris"
+                                            "dissolve",
+                                            "lamp",
+                                            "roll",
+                                            "sweep",
+                                            "slats",
+                                            "flap",
+                                            "depth"
                                         ]
                                     },
-                                    "default": ["fade", "cinematic", "dollyIn"],
+                                    "default": ["dissolve", "lamp", "sweep", "depth"],
                                     "description": "List of enabled transitions to use"
                                 },
                                 "selectionMode": {
@@ -1279,38 +1315,30 @@
                                 "singleTransition": {
                                     "type": "string",
                                     "enum": [
-                                        "fade",
-                                        "slideUp",
-                                        "cinematic",
-                                        "lightFlare",
-                                        "shatter",
-                                        "unfold",
-                                        "swing",
-                                        "ripple",
-                                        "curtainReveal",
-                                        "filmGate",
-                                        "projectorFlicker",
-                                        "parallaxFloat",
-                                        "dollyIn",
-                                        "splitFlap",
-                                        "lensIris"
+                                        "dissolve",
+                                        "lamp",
+                                        "roll",
+                                        "sweep",
+                                        "slats",
+                                        "flap",
+                                        "depth"
                                     ],
-                                    "default": "fade",
+                                    "default": "dissolve",
                                     "description": "The transition to use when selectionMode is 'single'"
                                 }
                             },
                             "additionalProperties": false,
                             "default": {
-                                "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                                "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                                 "selectionMode": "random",
-                                "singleTransition": "fade"
+                                "singleTransition": "dissolve"
                             }
                         },
                         "transitionDuration": {
                             "type": "number",
                             "minimum": 0.5,
                             "maximum": 5,
-                            "default": 1.5,
+                            "default": 2,
                             "description": "Transition animation duration in seconds"
                         },
                         "frameColor": {
@@ -1337,11 +1365,11 @@
                     "default": {
                         "style": "floating",
                         "cinematicTransitions": {
-                            "enabledTransitions": ["fade", "cinematic", "dollyIn"],
+                            "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
                             "selectionMode": "random",
-                            "singleTransition": "fade"
+                            "singleTransition": "dissolve"
                         },
-                        "transitionDuration": 1.5,
+                        "transitionDuration": 2,
                         "frameColor": "#333333",
                         "frameColorMode": "custom",
                         "frameWidth": 8
@@ -1695,7 +1723,7 @@
                     "style": "floating",
                     "overlay": "none",
                     "animation": "fade",
-                    "transitionDuration": 1.5,
+                    "transitionDuration": 2,
                     "frameColor": "#333333",
                     "frameColorMode": "custom",
                     "frameWidth": 8

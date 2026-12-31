@@ -6,6 +6,8 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const { PassThrough } = require('stream');
+const logger = require('../../utils/logger');
 const createLocalPacksRouter = require('../../routes/local-packs');
 
 const VIDEO = crypto.randomBytes(6 * 1024 * 1024);
@@ -102,6 +104,24 @@ test.each([
 ])('a browser that stops halfway leaves nothing open: %s', async (_name, url) => {
     for (let i = 0; i < 5; i++) await ask(url, { range: 'bytes=0-', stopEarly: true });
     expect(await allClosed()).toBe(true);
+});
+
+test('a screen that goes on while the file is still being opened is no error', async () => {
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    const { port } = server.address();
+    const request = http.get({ port, host: '127.0.0.1', path: zipped('motion') });
+    request.on('error', () => {});
+    fs.createReadStream.mockImplementation((...args) => {
+        // A slow disk: the screen is gone before the first bytes are there
+        const late = new PassThrough();
+        opened.push(late);
+        request.destroy();
+        setTimeout(() => createReadStream(...args).pipe(late), 200);
+        return late;
+    });
+    await new Promise(resolve => request.on('close', resolve));
+    expect(await allClosed()).toBe(true);
+    expect(error).not.toHaveBeenCalled();
 });
 
 test.each([

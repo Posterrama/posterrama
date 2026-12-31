@@ -117,6 +117,8 @@ describe('settings', () => {
             'syncAlignMaxDelayMs', // Does nothing any more
             'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
             'cinema.promotional.showWatchProviders', // Does nothing any more
+            'wallartMode.layoutSettings.filmCards.accentColor', // Does nothing any more
+            'wallartMode.musicMode.artistCards.accentColor', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
             'burnInPrevention.pixelShift.intervalMs',
@@ -132,7 +134,9 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
+            'wallartMode.parallaxDepth.perspective', // A slider that did next to nothing
             // No longer used, only still allowed in older settings
+            'cinema.header.typography.decoration',
             'rootRoute.defaultMode',
         ];
         const have = new Set(all().map(field => field.key));

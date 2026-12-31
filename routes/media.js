@@ -27,7 +27,13 @@ const {
     fetchImage,
 } = require('./helpers/image-origin');
 
-const { publicItems, screenItems, pickSome } = require('./helpers/public-item');
+const {
+    publicItems,
+    screenItems,
+    cardItems,
+    wallItems,
+    pickSome,
+} = require('./helpers/public-item');
 const { createSharedAnswers } = require('../utils/shared-answer');
 const { mapLimit } = require('../utils/map-limit');
 const { isAdminRequest } = require('../lib/auth-helpers');
@@ -185,7 +191,7 @@ function withExtras(items, servers, answers, logger) {
  * @param {Function} deps.validateImageQuery - Validate image query parameters
  * @param {Object} deps.apiCacheMiddleware - API cache middleware
  * @param {(key: string) => boolean|Promise<boolean>} [deps.isChosen] - Whether the settings name this title
- * @returns {express.Router} Configured router
+ * @returns {express.Router & {prepareFilmCards: () => Promise<any>}} Configured router
  */
 module.exports = function createMediaRouter({
     config,
@@ -227,6 +233,13 @@ module.exports = function createMediaRouter({
             if (Array.isArray(body)) {
                 const items = body.map(hidePaths);
                 if (isYes(req.query.full)) return json(items);
+                if (isYes(req.query.filmCards))
+                    return json(
+                        cardItems(items, String(req.query.cards || ''), {
+                            alone: isYes(req.query.alone),
+                        })
+                    );
+                if (isYes(req.query.wall)) return json(wallItems(items));
                 return json(
                     req.query.sample
                         ? screenItems(items, { faces: !!req.query.faces })
@@ -247,11 +260,50 @@ module.exports = function createMediaRouter({
 
     // What a screen can ask a server for directly. Each setting of a server gives another answer.
     const gameAnswers = createSharedAnswers({ freshMs: 60 * 1000 });
-    const filmAnswers = createSharedAnswers({ freshMs: 30 * 60 * 1000 });
+    // To read them all takes seconds: for a day the last list is given while a new one is made
+    const filmAnswers = createSharedAnswers({
+        freshMs: 30 * 60 * 1000,
+        aheadMs: 24 * 60 * 60 * 1000,
+    });
     const albumAnswers = createSharedAnswers({ freshMs: 5 * 60 * 1000, retryMs: 15 * 1000 });
     const artistAnswers = createSharedAnswers({ freshMs: 5 * 60 * 1000 });
     // Anybody can choose a number: a few sizes, so that not every number is another question
     const FILMS = 1000;
+    /**
+     * Every film of Plex, for the film cards
+     * @returns {Promise<{value: any[], age: number | null} | null>} null without Plex
+     */
+    const plexFilms = async () => {
+        const plexServer = (config.mediaServers || []).find(s => s.enabled && s.type === 'plex');
+        const libraries = plexServer?.movieLibraryNames || plexServer?.libraryNames || [];
+        if (!libraries.length) return null;
+        const minimumScore = config.rottenTomatoesMinimumScore || 0;
+        return filmAnswers.get(
+            [plexServer, minimumScore],
+            async (/** @type {any[]} */ before = []) => {
+                logger.info(
+                    `[Film Cards Mode] Fetching movies from libraries: ${libraries.join(', ')}`
+                );
+                const PlexSourceClass = require('../sources/plex');
+                const plexSource = new PlexSourceClass(
+                    plexServer,
+                    getPlexClient,
+                    processPlexItem,
+                    getPlexLibraries,
+                    shuffleArray,
+                    minimumScore,
+                    isDebug
+                );
+                const movies = await plexSource.fetchMedia(libraries, 'movie', FILMS);
+                // A few titles without details are no reason to read everything again
+                const complete = plexSource.fetchErrors.every(({ minor }) => minor);
+                return {
+                    value: movies.length || complete ? movies : before,
+                    keep: movies.length > 0 && complete,
+                };
+            }
+        );
+    };
     const albumsFor = count => [50, 100, 250, 500].find(size => size >= count) || 1000;
     const extrasAnswers = createSharedAnswers({ freshMs: 60 * 60 * 1000, max: 2000 });
 
@@ -334,7 +386,6 @@ module.exports = function createMediaRouter({
             const countRaw = Number(body.count);
             const count = Number.isFinite(countRaw) ? Math.max(1, Math.min(2000, countRaw)) : 200;
 
-            const requestedType = (body.type || 'movie').toString();
             const requestMusicMode = body.musicMode === true || body.musicMode === '1';
             const requestFilmCards = body.filmCards === true || body.filmCards === '1';
             const requestGamesOnly = body.gamesOnly === true || body.gamesOnly === '1';
@@ -432,32 +483,13 @@ module.exports = function createMediaRouter({
             // Film Cards preview requests more movies (Plex)
             if (requestFilmCards || effectiveWallartMode.layoutVariant === 'filmCards') {
                 try {
-                    const PlexSourceClass = getPlexSource();
-                    const plexServer = (currentConfig.mediaServers || []).find(
-                        s => s.enabled && s.type === 'plex'
+                    const answer = await plexFilms();
+                    const wanted = effectiveWallartMode.layoutSettings?.filmCards || {};
+                    return res.json(
+                        cardItems((answer?.value || []).slice(0, count || 1000), wanted.groupBy, {
+                            alone: wanted.minGroupSize === 1,
+                        })
                     );
-                    if (!plexServer) return res.json([]);
-
-                    const movieLibraries =
-                        plexServer.movieLibraryNames || plexServer.libraryNames || [];
-                    if (!movieLibraries.length) return res.json([]);
-
-                    const plexSource = new PlexSourceClass(
-                        plexServer,
-                        getPlexClient,
-                        processPlexItem,
-                        getPlexLibraries,
-                        shuffleArray,
-                        currentConfig.rottenTomatoesMinimumScore || 0,
-                        isDebug
-                    );
-
-                    const movies = await plexSource.fetchMedia(
-                        movieLibraries,
-                        String(requestedType || 'movie'),
-                        Math.max(1, Math.min(2000, count || 1000))
-                    );
-                    return res.json(movies);
                 } catch (err) {
                     logger.error(`[Admin Preview] FilmCards fetch failed: ${err.message}`, {
                         error: err.stack,
@@ -1386,6 +1418,14 @@ module.exports = function createMediaRouter({
      *           For a screen: at most this many titles, chosen at random, each with only what a
      *           screen shows. Without it the whole playlist comes.
      *       - in: query
+     *         name: wall
+     *         schema:
+     *           type: string
+     *           enum: ['1']
+     *         description: >
+     *           For a wall of many films: each title with only its pictures, year, genres, length,
+     *           rating, tagline, two directors and six actors, as names.
+     *       - in: query
      *         name: faces
      *         schema:
      *           type: string
@@ -1735,54 +1775,11 @@ module.exports = function createMediaRouter({
             // If film cards mode is active, fetch more items directly from source (bypass 300-item cache)
             if (isFilmCardsModeRequest) {
                 try {
-                    // Find enabled Plex server
-                    const PlexSourceClass = getPlexSource();
-                    const plexServer = (config.mediaServers || []).find(
-                        s => s.enabled && s.type === 'plex'
-                    );
-
-                    if (!plexServer) {
-                        // Other sources: group the films of the playlist
-                        return next();
-                    }
-
-                    // Get movie library names from server config
-                    const movieLibraries =
-                        plexServer.movieLibraryNames || plexServer.libraryNames || [];
-                    if (movieLibraries.length === 0) {
-                        return next();
-                    }
-
+                    const answer = await plexFilms();
+                    // Other sources: group the films of the playlist
+                    if (!answer) return next();
+                    const { value: films, age } = answer;
                     const count = parseInt(req.query?.count, 10) || 1000;
-
-                    const { value: films, age } = await filmAnswers.get(
-                        plexServer,
-                        async (/** @type {any[]} */ before = []) => {
-                            logger.info(
-                                `[Film Cards Mode] Fetching movies from libraries: ${movieLibraries.join(', ')}`
-                            );
-                            const plexSource = new PlexSourceClass(
-                                plexServer,
-                                getPlexClient,
-                                processPlexItem,
-                                getPlexLibraries,
-                                shuffleArray,
-                                config.rottenTomatoesMinimumScore || 0,
-                                isDebug
-                            );
-                            const movies = await plexSource.fetchMedia(
-                                movieLibraries,
-                                'movie',
-                                FILMS
-                            );
-                            // A few titles without details are no reason to read everything again
-                            const complete = plexSource.fetchErrors.every(({ minor }) => minor);
-                            return {
-                                value: movies.length || complete ? movies : before,
-                                keep: movies.length > 0 && complete,
-                            };
-                        }
-                    );
                     // Plex is down, or nothing passes the filters
                     if (!films.length) return next();
 
@@ -2503,5 +2500,9 @@ module.exports = function createMediaRouter({
         res.type('image/svg+xml').send(svg);
     });
 
-    return router;
+    /** So that the first film card needs no waiting */
+    const prepareFilmCards = () =>
+        plexFilms().catch(err => logger.debug(`[Film Cards Mode] Not ready ahead: ${err.message}`));
+
+    return Object.assign(router, { prepareFilmCards });
 };

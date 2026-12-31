@@ -33,6 +33,12 @@
                 const stored = localStorage?.getItem?.('posterrama.device.id');
                 if (stored) headers['X-Device-Id'] = stored;
             }
+            // Every question says the same about this screen (mode-redirect.js does it too). Else the
+            // server knows it one time and not the next, and it goes from one mode to the other and back.
+            if (!headers['X-Hardware-Id']) {
+                const stored = localStorage?.getItem?.('posterrama.hardwareId');
+                if (stored) headers['X-Hardware-Id'] = stored;
+            }
         } catch (_) {
             // Ignore device header injection failures
         }
@@ -83,8 +89,12 @@
         }
         if (!reloadAt) reloadAt = Date.now() + 15000 + Math.random() * RELOAD_SPREAD_MS;
         if (Date.now() < reloadAt || isOccupied(config)) return false;
+        return startAgainFor(now);
+    }
+
+    function startAgainFor(version) {
         try {
-            const key = `posterrama.reloaded.${now}`;
+            const key = `posterrama.reloaded.${version}`;
             if (sessionStorage.getItem(key)) return false;
             sessionStorage.setItem(key, 'yes');
         } catch (_) {
@@ -93,6 +103,10 @@
         window.location.reload();
         return true;
     }
+
+    /** Somebody opens the menu right after an update: its settings are those of the new version */
+    Core.followVersionNow = version =>
+        !!version && !!loadedVersion && version !== loadedVersion && startAgainFor(version);
 
     /** Something is on this screen that somebody chose or watches */
     function isOccupied(config) {
@@ -315,15 +329,19 @@
      * @param {number} [height] - Height it has to cover, for anything else than a 2:3 poster
      */
     Core.sizedImage = function sizedImage(url, width, height) {
-        if (!/^\/image\?/.test(url || '') || !/[?&]server=/.test(url)) return url;
+        const isSized =
+            /^\/image\?(.*&)?server=/.test(url || '') ||
+            /^\/(local-posterpack\?|local-media\/)/.test(url || '');
+        if (!isSized) return url;
         if (/[?&]width=/.test(url) || !(width > 0)) return url;
         const step = IMAGE_WIDTHS.find(
             w => w >= Math.floor(width * (window.devicePixelRatio || 1))
         );
         if (!step) return url;
-        if (!height) return `${url}&width=${step}`;
+        const asked = `${url}${url.includes('?') ? '&' : '?'}width=${step}`;
+        if (!height) return asked;
         const high = Math.ceil((step * height) / width);
-        return high > 4000 ? url : `${url}&width=${step}&height=${high}`;
+        return high > 4000 ? url : `${asked}&height=${high}`;
     };
 
     /**
@@ -1309,6 +1327,9 @@
         !window.appConfig.isPublicSite &&
         window.appConfig.screenMenu?.enabled !== false;
     let menu = null;
+    // The TV app sends the remote control to an open menu. A page that just began has none, whatever
+    // the one before it said last.
+    window.posterramaApp?.postMessage('menu:closed');
     Core.screenMenu = {
         /** @returns {Promise<boolean>} Whether it is there */
         async open(place) {
