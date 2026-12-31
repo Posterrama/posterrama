@@ -292,7 +292,6 @@ GET /api/plex/users [IsAuthenticated]
 GET /api/players [IsAuthenticated]
 POST /api/admin/test-player [IsAuthenticated]
 GET /admin/debug [IsAuthenticated]
-GET /api/admin/events
 -- notFoundHandler
 -- error"
 `;

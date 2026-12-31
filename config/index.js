@@ -50,7 +50,7 @@ class Config {
 
             // External API timeouts (Issue #3 fix: standardized configuration)
             externalApiBase: 30000, // Base timeout for all external API calls - increased for large libraries
-            externalApiPlex: 15000, // Plex API timeout
+            externalApiPlex: 30000, // Plex API timeout
             externalApiJellyfin: 30000, // Jellyfin API timeout - increased for VirtualFolders + count fetching
             externalApiRomm: 15000, // ROMM API timeout
             externalApiTestConnection: 8000, // Connection test timeout

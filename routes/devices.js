@@ -32,6 +32,7 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
  * @param {Function} [deps.ownLookLimiter] - Rate limiter for choices on a screen itself
+ * @param {(from: string, to: string) => void} [deps.replaceScreen] - Screens were merged, for Front Row
  * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
  * @param {Function} deps.ApiError - API error class constructor
@@ -51,6 +52,7 @@ module.exports = function createDevicesRouter({
     deviceRegisterLimiter,
     devicePairClaimLimiter,
     ownLookLimiter = (_req, _res, next) => next(),
+    replaceScreen,
     // @ts-ignore - unused parameter for API compatibility
     _asyncHandler,
     // @ts-ignore - unused parameter for API compatibility
@@ -1321,6 +1323,13 @@ module.exports = function createDevicesRouter({
                                     error: e?.message,
                                 })
                             );
+                        try {
+                            replaceScreen?.(targetId, id);
+                        } catch (e) {
+                            logger.warn('[Device Merge] Front Row still has the old screen', {
+                                error: e?.message,
+                            });
+                        }
                         // This display goes on, now with the settings of the one it was merged with
                         await requestDeviceReload(id, 'merged');
                     }

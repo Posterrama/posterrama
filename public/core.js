@@ -130,7 +130,7 @@
         }
         if (Core.isPreviewMode() || !/\/(cinema|wallart|screensaver)\b/.test(location.pathname))
             return;
-        if (extras?.version === version) {
+        if (extras?.version === version && !extras.tries) {
             try {
                 extras.part?.update?.(config);
             } catch (error) {
@@ -139,15 +139,26 @@
             return;
         }
         if (extras?.layer) dropExtras();
+        const tries = extras?.version === version ? extras.tries : 0;
         const layer = document.createElement('div');
         layer.id = 'front-row';
         layer.style.cssText = 'position:fixed;inset:0;z-index:20000;pointer-events:none';
         const mine = (extras = { version, layer });
+        let start;
         try {
-            const { start } = await import(
-                `/front-row/display.js?v=${encodeURIComponent(version)}`
-            );
-            if (extras !== mine) return;
+            // Under another address, as a browser can remember that the first one did not work
+            const again = tries ? `&try=${tries}` : '';
+            ({ start } = await import(
+                `/front-row/display.js?v=${encodeURIComponent(version)}${again}`
+            ));
+        } catch (error) {
+            console.warn('[Front Row] Not loaded', error);
+            // The network, or a server that starts: once more with the next look at the settings
+            if (extras === mine) extras = { version, tries: tries + 1 };
+            return;
+        }
+        if (extras !== mine) return;
+        try {
             document.body.appendChild(layer);
             extras.part = start({ layer, config, fail: dropExtras });
         } catch (error) {

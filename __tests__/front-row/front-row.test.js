@@ -463,6 +463,51 @@ describe('a disk that does not work', () => {
         expect(later.status()).toMatchObject({ state: 'on', version: '1.0.0' });
     });
 
+    test('settings on a disk that is slow to come up are read a moment later', async () => {
+        turnedOn().stop();
+        const read = fs.readFileSync;
+        let isDown = true;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((name, ...rest) => {
+            if (isDown && String(name).endsWith('front-row.json'))
+                throw Object.assign(new Error('not now'), { code: 'EIO' });
+            return read(name, ...rest);
+        });
+        const frontRow = make({ soon: () => 20 });
+        frontRow.begin();
+        expect(frontRow.status().state).toBe('none');
+        isDown = false;
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(frontRow.status().state).toBe('on');
+        jest.restoreAllMocks();
+    });
+
+    test('screens that were merged keep what was chosen for them', async () => {
+        const frontRow = turnedOn();
+        frontRow.stop();
+        const settings = path.join(dir, 'front-row.json');
+        const before = JSON.parse(fs.readFileSync(settings, 'utf8'));
+        const chosen = (one, other) => ({
+            board: { screens: [one, other] },
+            looks: { [one]: 'hall' },
+            house: { screens: [{ id: one, name: 'Hall' }] },
+        });
+        fs.writeFileSync(
+            settings,
+            JSON.stringify({ ...before, settings: chosen('old-id', 'new-id') })
+        );
+        const next = make();
+        next.begin();
+        next.replaceScreen('nobody', 'new-id');
+        next.replaceScreen('old-id', 'new-id');
+        expect(JSON.parse(fs.readFileSync(settings, 'utf8')).settings).toEqual({
+            ...chosen('new-id', 'other'),
+            board: { screens: ['new-id'] },
+        });
+        expect(next.status().state).toBe('on');
+        const { body } = await serve(next).get('/api/front-row/admin/choices').set('x-admin', '1');
+        expect(body.board.screens).toEqual(['new-id']);
+    });
+
     test('settings that nobody can read are kept, and it says so without a detail of the buyer', () => {
         turnedOn().stop();
         const settings = path.join(dir, 'front-row.json');

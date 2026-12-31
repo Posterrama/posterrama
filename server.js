@@ -760,6 +760,7 @@ app.use(
 const createAuthRouter = require('./routes/auth');
 const authRouter = createAuthRouter({
     isAdminSetup,
+    isInUse: () => (config.mediaServers || []).some(server => server?.enabled),
     writeEnvFile,
     restartPM2ForEnvUpdate,
     isDebug,
@@ -819,6 +820,7 @@ app.use(
         deviceRegisterLimiter,
         devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
         ownLookLimiter,
+        replaceScreen: frontRow.replaceScreen,
         asyncHandler,
         ApiError,
         logger,
@@ -1315,7 +1317,7 @@ if (!__isJestRun && require.main === module) {
 // --- Admin SSE: /api/admin/events (logs + alerts) ---
 // Register BEFORE the 404 handler so it isn't shadowed.
 try {
-    initializeSSEServer({ app, logger });
+    initializeSSEServer();
 } catch (e) {
     logger.warn('[SSE] init failed', e?.message || e);
 }

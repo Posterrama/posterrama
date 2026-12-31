@@ -167,17 +167,22 @@ describe('fetching by itself', () => {
 
     test('looks by itself, and not in the middle of a film', async () => {
         let step = 'film';
+        let startsAt = 0;
         const app = {
             getTitles: () => [],
             onRefresh: () => {},
-            evening: () => ({ step }),
+            evening: () => ({ step, startsAt }),
         };
         const one = make({ app, soon: () => 5 });
         await fillIn(one);
         folder = makeFolder(keys, [ONE, TWO]);
         await new Promise(resolve => setTimeout(resolve, 100));
         expect(one.status().version).toBe('1.0.0');
-        step = 'own';
+        // Nor when the guests are at the door
+        [step, startsAt] = ['own', Date.now() + 30 * 60 * 1000];
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(one.status().version).toBe('1.0.0');
+        startsAt = Date.now() + 5 * 60 * 60 * 1000;
         await until(() => one.status().version === '1.1.0');
     });
 
@@ -335,6 +340,19 @@ describe('fetching by itself', () => {
         expect(one.status().state).toBe('off');
         answer = (name, res) => res.destroy() || true;
         await one.look({ again: true });
+        expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0' });
+    });
+
+    test('went wrong too often: it is not off for good', async () => {
+        await fillIn(make());
+        for (let i = 0; i < 3; i++) make();
+        const one = make();
+        await one.look();
+        expect(one.status().state).toBe('off');
+        const now = Date.now();
+        const clock = jest.spyOn(Date, 'now').mockImplementation(() => now + 2 * 60 * 60 * 1000);
+        await one.look();
+        clock.mockRestore();
         expect(one.status()).toMatchObject({ state: 'on', version: '1.0.0' });
     });
 

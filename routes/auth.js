@@ -15,6 +15,7 @@ const path = require('path');
 
 const pkg = require('../package.json');
 
+const { isHomeAddress } = require('../utils/home-address');
 const logger = require('../utils/logger');
 const { createSessionUser, forgetHalfway } = require('../middleware/password-session');
 const { takeDeviceAddress } = require('../lib/pending-device');
@@ -52,6 +53,7 @@ const saveSession = req =>
  * @param {Function} deps.restartPM2ForEnvUpdate - Restart PM2 after env changes
  * @param {boolean} deps.isDebug - Debug mode flag
  * @param {Function} deps.isAuthenticated - Authentication middleware
+ * @param {() => boolean} [deps.isInUse] - There are media servers: this is no new installation
  * @param {Function} deps.authLimiter - Rate limiter for auth endpoints
  * @param {Function} deps.asyncHandler - Async error handler wrapper
  * @param {Function} deps.ApiError - API error class constructor
@@ -59,6 +61,7 @@ const saveSession = req =>
  */
 module.exports = function createAuthRouter({
     isAdminSetup,
+    isInUse = () => false,
     writeEnvFile,
     restartPM2ForEnvUpdate,
     isDebug,
@@ -154,7 +157,7 @@ module.exports = function createAuthRouter({
      *       400:
      *         description: Missing username or password, or a wrong or expired code
      *       403:
-     *         description: Admin user already configured
+     *         description: Admin user already configured, or in use already and asked from outside the home network
      */
     router.post(
         '/setup',
@@ -165,6 +168,14 @@ module.exports = function createAuthRouter({
                 if (isDebug)
                     logger.debug('[Admin Setup] Aborted: Admin user is already configured.');
                 throw new /** @type {any} */ (ApiError)(403, 'There is already an account.');
+            }
+            // The account got lost, with the .env file: whoever is first would get all the settings
+            if (isInUse() && !isHomeAddress(req.ip)) {
+                logger.warn('[Admin Setup] Refused from outside the home network', { ip: req.ip });
+                throw new /** @type {any} */ (ApiError)(
+                    403,
+                    'Posterrama is in use already. Make the new account from your home network.'
+                );
             }
 
             const { password, enable2fa, totp_code } = req.body;
