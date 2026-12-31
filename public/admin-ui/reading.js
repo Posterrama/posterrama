@@ -1,5 +1,6 @@
 // Reading the library: following it after a change, and saying in words what came out of it.
 import { h, field, button, toast, warn, working, formDialog } from './ui.js';
+import { range } from './controls.js';
 import { get, post, loadSettings, saveSettings, restart } from './api.js';
 
 /** At most this many of one server at a time, unless something else is chosen */
@@ -137,12 +138,19 @@ export async function finish(answer, text, counted) {
     toast('Saved');
 }
 
-/** How many films and series are used at a time */
+const SCORE = 'rottenTomatoesMinimumScore';
+/** Which films and series come by, on every screen: how many at a time, and how good */
 export async function askLimits(counted) {
-    const now = limitsOf((await loadSettings(true)).config);
+    const { config } = await loadSettings(true);
+    const now = limitsOf(config);
     const inputs = {};
+    // Kept as a percentage, shown the way ratings are
+    let score = (Number(config[SCORE]) || 0) / 10;
+    const said = h('output', {});
+    const sayScore = () => (said.textContent = score ? `${score} of 10` : 'Every rating');
+    sayScore();
     return formDialog({
-        title: 'How many at a time',
+        title: 'What comes by',
         content: () => [
             h(
                 'p',
@@ -162,15 +170,37 @@ export async function askLimits(counted) {
                 });
                 return field(label, inputs[key], `From ${min} to ${number(max)}. Normally ${def}.`);
             }),
+            h(
+                'div',
+                { class: 'field' },
+                h('div', { class: 'top' }, h('b', {}, 'Only films rated from'), said),
+                range({
+                    'aria-label': 'Only films rated from',
+                    min: 0,
+                    max: 10,
+                    step: 0.5,
+                    value: score,
+                    onInput: event => {
+                        score = Number(event.target.value);
+                        sayScore();
+                    },
+                }),
+                h(
+                    'div',
+                    { class: 'help' },
+                    'By Rotten Tomatoes. Films below this do not come by on any screen; films without a rating stay.'
+                )
+            ),
         ],
         submit: async () => {
             const libraryLimits = Object.fromEntries(
                 Object.keys(LIMITS).map(key => [key, Number(inputs[key].value)])
             );
-            await finish(await saveSettings({ libraryLimits }), undefined, counted);
+            const change = { libraryLimits, [SCORE]: Math.round(score * 10) };
+            await finish(await saveSettings(change), undefined, counted);
         },
     });
 }
 
 export const limitsButton = counted =>
-    button('How many at a time', { onClick: () => askLimits(counted) });
+    button('What comes by', { onClick: () => askLimits(counted) });

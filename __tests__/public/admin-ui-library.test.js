@@ -504,18 +504,28 @@ test('titles without an age rating: asked once a rating is chosen, and saved', a
 
 describe('how many at a time', () => {
     test('is said with the numbers of this library, and can be changed', async () => {
-        await open('plex', { mediaServers: [plex()], libraryLimits: { shows: 20 } });
+        await open('plex', {
+            mediaServers: [plex()],
+            libraryLimits: { shows: 20 },
+            rottenTomatoesMinimumScore: 60,
+        });
         expect(notes().join()).toContain('965 titles to choose from.');
         expect(notes().join()).toContain('300 of 925 films and 20 of 40 series');
-        await press('How many at a time');
-        const [films, series] = dialogs()[0].querySelectorAll('input');
-        expect([films.value, series.value]).toEqual(['300', '20']);
+        await press('What comes by');
+        const [films, series, rating] = dialogs()[0].querySelectorAll('input');
+        expect([films.value, series.value, rating.value]).toEqual(['300', '20', '6']);
         films.value = '5';
         await press('Save', dialogs()[0]);
         expect(dialogs()[0].querySelector('.error').textContent).toBe('Films: At least 10');
         films.value = '500';
+        rating.value = '7.5';
+        rating.dispatchEvent(new window.Event('input', { bubbles: true }));
+        expect(dialogs()[0].querySelector('output').textContent).toBe('7.5 of 10');
         await press('Save', dialogs()[0]);
-        expect(saved().config).toEqual({ libraryLimits: { movies: 500, shows: 20 } });
+        expect(saved().config).toEqual({
+            libraryLimits: { movies: 500, shows: 20 },
+            rottenTomatoesMinimumScore: 75,
+        });
     });
 
     test('is said with all titles', async () => {

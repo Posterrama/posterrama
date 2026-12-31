@@ -25,7 +25,8 @@ const fields = look
     .allLookFields()
     .map(({ field }) => field)
     .filter(field => field.key?.includes('.'));
-const choices = fields.filter(field => Array.isArray(field.options));
+// One that is kept as several settings has switches below it, not a word of its own
+const choices = fields.filter(field => Array.isArray(field.options) && !field.answers);
 
 test.each(choices.map(field => [field.key, field]))('every choice for %s stays', (key, field) => {
     const offered = values(field.options);

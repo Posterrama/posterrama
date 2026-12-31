@@ -332,20 +332,6 @@ test('the address in a code is an address', async () => {
     expect(stored.cinema.promotional.qrCode.url).toBe('https://example.test/menu');
 });
 
-test('what counts for every screen is not offered in the look of one profile', async () => {
-    const off = { showPoster: false, showMetadata: false, showClearLogo: false };
-    const settings = { ...off, showRottenTomatoes: true, rottenTomatoesMinimumScore: 80 };
-    const profiles = [{ id: 'kids', name: 'Kids', settings }];
-    await open({ showRottenTomatoes: false }, ['details'], { profiles });
-    expect(shows('rottenTomatoesMinimumScore')).toBe(true);
-    view.leave();
-    await open({}, ['profile', 'kids'], { profiles });
-    expect(document.querySelector('.topics').textContent).not.toContain('Films from');
-    view.open(['details']);
-    expect(shows('showRottenTomatoes')).toBe(true);
-    expect(line('rottenTomatoesMinimumScore')).toBeNull();
-});
-
 test('the lines under the topics say what a value is about', async () => {
     await open(cinema({ globalEffects: { contrast: 120 }, background: { vignette: 'subtle' } }));
     const topics = Object.fromEntries(
@@ -356,37 +342,71 @@ test('the lines under the topics say what a value is about', async () => {
     );
     expect(topics['Colour and light']).toBe('No filter, Contrast 120%');
     expect(topics.Background).toBe('One colour, Edges a little darker, Glow around the poster');
-    expect(topics.Letters).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+    expect(topics['Font and colour']).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+    // What is off says so, and what is on does not repeat its own name
+    expect(topics.Trailer).toBe('Off');
+    expect(topics['Above the poster']).toMatch(/^“Now Playing”, /);
 });
 
-describe('only games, chosen for the wall', () => {
+test.each([
+    ['cinema', { cinemaMode: true }],
+    ['screensaver', {}],
+])('only games can be seen and turned off in %s', async (_name, chosen) => {
     const key = 'wallartMode.gamesOnly';
-    const topic = () =>
-        [...document.querySelectorAll('.topics a, .topics button')].find(one =>
-            one.textContent.includes('What is on the screen')
-        );
+    const said = () => document.querySelector('.topics a[href="#look/games"] .small').textContent;
+    await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
+    expect(said()).toBe('On');
+    view.open(['games']);
+    line(key).querySelector('[role=switch]').click();
+    head('Save').click();
+    await flush();
+    expect(stored.wallartMode.gamesOnly).toBe(false);
+    view.open([]);
+    expect(said()).toBe('Off');
+});
 
-    test.each([
-        ['cinema', { cinemaMode: true }],
-        ['screensaver', {}],
-    ])('can be seen and turned off in %s', async (_name, chosen) => {
-        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } });
-        expect(topic().textContent).toContain('Only games');
-        view.leave();
-        await open({ ...chosen, wallartMode: { enabled: false, gamesOnly: true } }, ['games']);
-        expect(shows(key)).toBe(true);
-        line(key).querySelector('input, [role=switch]').click();
-        expect(shows(key)).toBe(true); // Turning it on again is possible until it is saved
-        head('Save').click();
-        await flush();
-        expect(stored.wallartMode.gamesOnly).toBe(false);
-        expect(topic()).toBeUndefined();
-    });
+test('what hangs on the wall is one choice, one step back, and says what is missing', async () => {
+    const key = 'wallartMode.musicMode.enabled';
+    await open({ wallartMode: { enabled: true, gamesOnly: true } }, ['content']);
+    const chosen = () => line(key).querySelector('[aria-pressed=true]').textContent;
+    expect(chosen()).toBe('Games');
+    press('Music', line(key));
+    expect(document.querySelector('.look-panel .note').textContent).toContain('Plex');
+    expect(status()).toMatch(/^2 changes/);
+    head('Undo').click();
+    expect([chosen(), status()]).toEqual(['Games', 'Everything is saved']);
+    press('Music', line(key));
+    head('Save').click();
+    await flush();
+    expect(stored.wallartMode).toMatchObject({ gamesOnly: false, musicMode: { enabled: true } });
+});
 
-    test('is no topic there while it is off', async () => {
-        await open({ cinemaMode: true });
-        expect(topic()).toBeUndefined();
-    });
+test('the same groups in the same order in every mode, each with something in it', async () => {
+    const names = settings.GROUPS.map(([id]) => id);
+    for (const topics of Object.values(settings.TOPICS)) {
+        const order = topics.map(topic => names.indexOf(topic.group));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        expect(order).not.toContain(-1);
+        expect(new Set(topics.map(topic => topic.id)).size).toBe(topics.length);
+    }
+    await open(cinema());
+    expect([...document.querySelectorAll('.topics h3')].map(one => one.textContent)).toEqual([
+        'Look',
+        'Texts',
+        'Extras',
+        'The screens',
+    ]);
+});
+
+test('a name between the settings is only there with something below it', async () => {
+    await open(cinema({ footer: { type: 'metadata' } }), ['bottom']);
+    const parts = () =>
+        [...document.querySelectorAll('.part')]
+            .filter(one => !one.hidden)
+            .map(one => one.textContent);
+    expect(parts()).toEqual(['Film details', 'Font and colour']);
+    press('Tagline', line('cinema.footer.type'));
+    expect(parts()).toEqual(['Font and colour']);
 });
 
 describe('a wall only offers what does something there', () => {
@@ -396,7 +416,7 @@ describe('a wall only offers what does something there', () => {
     const offered = async config => {
         await open(config);
         const keys = [];
-        for (const id of ['layout', 'movement', 'light', 'music']) {
+        for (const id of ['layout', 'movement', 'light', 'albums', 'together']) {
             view.open([id]);
             if (document.querySelector('.topic-head'))
                 for (const one of document.querySelectorAll('.look-panel [data-key]'))

@@ -22,6 +22,13 @@ const rows = () => [...document.querySelectorAll('.tvm-list button')];
 const at = () => document.querySelector('.is-on');
 const label = node => text(node.querySelector('.tvm-label'));
 const value = node => text(node.querySelector('.tvm-value'));
+/** From the first list into a group, and into a topic of it */
+const into = async (...names) => {
+    for (const name of names) {
+        await goTo(name);
+        await press('Enter');
+    }
+};
 /** Down until a row, as somebody with a remote does */
 const goTo = async name => {
     for (let i = 0; i < 40 && label(at()) !== name; i++) await press('ArrowDown');
@@ -88,9 +95,8 @@ test('starts at the mode that is on, and tells the app that it is there', () => 
 });
 
 test('a choice shows at once, and is stored once for a row of steps', async () => {
-    await goTo('Layout');
-    await press('Enter');
-    expect(title()).toBe('Layout');
+    await into('Look', 'Design');
+    expect(title()).toBe('Design');
     await goTo('How many posters');
     expect(value(at())).toBe('Normal');
     await press('ArrowRight', 'ArrowRight');
@@ -105,16 +111,16 @@ test('a choice shows at once, and is stored once for a row of steps', async () =
 });
 
 test('a setting that does nothing now is not there', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     expect(rows().map(label)).toContain('The large poster is on the');
-    await goTo('Arrangement');
+    await goTo('Design');
     await press('ArrowRight');
     expect(value(at())).toBe('All equal');
     expect(rows().map(label)).not.toContain('The large poster is on the');
 });
 
 test('on and off times: every day the same, and dark only after the menu', async () => {
+    await into('This screen');
     await goTo('On and off times');
     expect(value(at())).toBe('Always on');
     await press('Enter', 'ArrowRight');
@@ -152,12 +158,12 @@ test('several to choose from: each has a switch, one stays, and a new one shows 
     await shown;
     await flush();
     window.postMessage = jest.fn();
-    await goTo('Next poster');
-    await press('Enter');
-    await goTo('Effects to choose from');
+    await into('Next film');
+    expect(title()).toBe('Next film');
+    await goTo('Changes to choose from');
     expect(value(at())).toMatch(/^1 of /);
     await press('Enter');
-    expect(title()).toBe('Effects to choose from');
+    expect(title()).toBe('Changes to choose from');
     await press('Enter'); // The only one
     expect(sent).toEqual([]);
     await press('ArrowDown', 'Enter');
@@ -166,8 +172,11 @@ test('several to choose from: each has a switch, one stays, and a new one shows 
     expect(sent).toHaveLength(1);
     expect(sent[0].set[effects]).toHaveLength(2);
     await press('Escape');
-    expect(title()).toBe('Next poster');
-    expect(label(at())).toBe('Effects to choose from');
+    expect(title()).toBe('Next film');
+    expect(label(at())).toBe('Changes to choose from');
+    // It is alone in its group, so there is nothing in between
+    await press('Escape');
+    expect([title(), label(at())]).toEqual(['This screen', 'Next film']);
 });
 
 test('a look of your own is between the ready-made ones', async () => {
@@ -184,8 +193,7 @@ test('a look of your own is between the ready-made ones', async () => {
     await flush();
     await shown;
     await flush();
-    await goTo('Looks');
-    await press('Enter');
+    await into('Ready-made looks');
     await goTo('Mine');
     await press('Enter');
     expect(at().classList.contains('is-chosen')).toBe(true);
@@ -195,18 +203,71 @@ test('a look of your own is between the ready-made ones', async () => {
 });
 
 test('Back goes one level up, to where somebody was, and then closes', async () => {
-    await goTo('Layout');
-    await press('Enter', 'Escape');
-    expect(title()).toBe('This screen');
-    expect(label(at())).toBe('Layout');
+    await into('Look');
+    await goTo('Coloured light');
+    await press('ArrowRight'); // The way the arrow points
+    expect(title()).toBe('Coloured light');
+    expect(text(document.querySelector('.tvm-sub'))).toBe('Look');
+    await press('Escape');
+    expect([title(), label(at())]).toEqual(['Look', 'Coloured light']);
+    await press('ArrowLeft');
+    expect([title(), label(at())]).toEqual(['This screen', 'Look']);
     await press('Escape');
     expect(menu.isOpen()).toBe(false);
     expect(window.posterramaApp.postMessage).toHaveBeenLastCalledWith('menu:closed');
 });
 
+test('what hangs on the wall: only what the server has, and stored as it always was', async () => {
+    // Without games and music there is nothing to choose
+    expect(rows().map(label)).not.toContain('On the wall');
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500);
+    answer.body = { ...answer.body, has: { music: true } };
+    menu.show();
+    await flush();
+    await flush();
+    await goTo('On the wall');
+    expect(value(at())).toBe('Films and series');
+    await press('Enter', 'ArrowRight');
+    expect(value(at())).toBe('Music');
+    await jest.advanceTimersByTimeAsync(600);
+    expect(sent).toEqual([
+        { set: { 'wallartMode.musicMode.enabled': true, 'wallartMode.gamesOnly': false } },
+    ]);
+    // Now there are albums to choose as well
+    await press('Escape');
+    expect(title()).toBe('On the wall');
+    expect(rows().map(label)).toEqual(['Films, games or music', 'Albums']);
+});
+
+test('the first list says what is on', async () => {
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500);
+    window.appConfig = {
+        cinemaMode: true,
+        cinema: {
+            header: { enabled: true, text: 'Coming Soon' },
+            promotional: { trailer: { enabled: true }, qrCode: { enabled: true } },
+        },
+    };
+    menu.show();
+    await flush();
+    await flush();
+    const said = Object.fromEntries(rows().map(row => [label(row), value(row)]));
+    expect(said).toMatchObject({
+        Look: 'My own',
+        Texts: 'Coming Soon',
+        Extras: 'Trailer, QR code',
+        'Next film': '5 minutes',
+        'Now playing': 'Off',
+        'This screen': 'Not turned',
+    });
+    // Few enough to see at once
+    expect(rows().length).toBeLessThan(14);
+});
+
 test('what was just chosen is stored when the menu closes right away', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     await goTo('How many posters');
     await press('ArrowLeft', 'm');
     await flush();
@@ -223,11 +284,10 @@ test('another mode: stored first, and the menu is there again after it', async (
 });
 
 test('the page starts again below an open menu: the app hears that it is gone, and it comes back', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     window.dispatchEvent(new window.Event('pagehide'));
     expect(window.posterramaApp.postMessage).toHaveBeenLastCalledWith('menu:closed');
-    expect(menu.placeToReturn()).toMatchObject({ topic: expect.stringMatching(/./) });
+    expect(menu.placeToReturn()).toMatchObject({ group: 'look', topic: 'layout' });
 });
 
 test('a closed menu does not come back on the next page', async () => {
@@ -258,8 +318,7 @@ const changeElsewhere = async change => {
 };
 
 test('a change somewhere else shows in the open menu, and somebody stays where they were', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     await goTo('How many posters');
     const { wallartMode } = window.appConfig;
     await changeElsewhere({ wallartMode: { ...wallartMode, density: 'low' } });
@@ -274,8 +333,7 @@ test('a change somewhere else shows in the open menu, and somebody stays where t
 });
 
 test('what was just chosen here stays when something else changes', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     await goTo('How many posters');
     await press('ArrowRight', 'ArrowRight');
     await changeElsewhere({ clockWidget: true });
@@ -283,8 +341,7 @@ test('what was just chosen here stays when something else changes', async () => 
 });
 
 test('a server with other settings than before: the menu has those, and closes when it is turned off', async () => {
-    await goTo('Layout');
-    await press('Enter');
+    await into('Look', 'Design');
     answer.body.keys = KEYS.filter(key => key !== 'wallartMode.density');
     await changeElsewhere({ clockWidget: true });
     expect(rows().map(label)).not.toContain('How many posters');

@@ -1,6 +1,6 @@
 // Search through every setting, action and title, by what it is called and what it does.
 import { h, fill, icon, dialog, toast } from './ui.js';
-import { allLookFields, MODES } from './look-settings.js';
+import { allLookFields, MODES, GROUPS, shownIn } from './look-settings.js';
 import { allSystemFields, topicsOf } from './system-settings.js';
 import { getPath, describe } from './fields.js';
 import { get, loadSettings } from './api.js';
@@ -65,8 +65,8 @@ const ACTIONS = [
     ['Change photo', 'avatar picture profile', account.changePhoto, 'user'],
     ['Light or dark', 'theme night day appearance', account.theme, 'look'],
     [
-        'How many films and series at a time',
-        'maximum limit library titles count random number',
+        'Which titles come by, and how many',
+        'maximum limit library count random number films series at a time minimum only rated from rating score rotten tomatoes',
         () => askLimits(),
         'library',
         'Library',
@@ -117,18 +117,17 @@ function all({ config, ...about }) {
             key: field.key,
             value: describe(
                 field,
-                field.read ? field.read(getPath(config, field.key)) : getPath(config, field.key)
+                shownIn(field, key => {
+                    const stored = getPath(config, key);
+                    return key === field.key && field.read ? field.read(stored) : stored;
+                })
             ),
         });
-    for (const { mode, topic, field } of allLookFields())
-        // A setting of another mode is only here while it is on
-        if (!field.whileOn || getPath(config, field.key))
-            add(
-                field,
-                `${MODES.find(one => one[0] === mode)[1]} › ${topic.title}`,
-                `look/${topic.id}/${mode}`,
-                topic
-            );
+    const nameIn = (names, id) => names.find(one => one[0] === id)[1];
+    for (const { mode, topic, field } of allLookFields()) {
+        const where = [nameIn(MODES, mode), nameIn(GROUPS, topic.group), topic.title];
+        add(field, [...new Set(where)].join(' › '), `look/${topic.id}/${mode}`, topic);
+    }
     for (const { topic, field } of allSystemFields())
         add(field, `System › ${topic.title}`, `system/${topic.id}`, topic);
     return list;

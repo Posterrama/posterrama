@@ -23,6 +23,7 @@ import { askPlayers, playerChips } from './player-choice.js';
 import {
     MODES,
     TOPICS,
+    GROUPS,
     LOOKS,
     TEXTS,
     MOMENTS,
@@ -30,6 +31,9 @@ import {
     allLookFields,
     LOOK_PARTS,
     settingsOf,
+    shownIn,
+    keptFor,
+    isOn,
 } from './look-settings.js';
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -186,7 +190,6 @@ export async function show(root, app, path) {
         const stored = getPath(state.draft, key);
         return known?.read ? known.read(stored, v) : stored;
     };
-    v.saved = key => getPath(state.base, key);
 
     /* ---- Head ---- */
     const status = h('span', { class: 'soft', role: 'status' });
@@ -352,7 +355,8 @@ export async function show(root, app, path) {
 
     const change = (key, value, field) => {
         const before = clone(state.draft);
-        setPath(state.draft, key, value);
+        if (field?.answers) for (const one in value) setPath(state.draft, one, value[one]);
+        else setPath(state.draft, key, value);
         for (const to of field?.copies || [])
             setPath(state.draft, to, field.copyAs ? field.copyAs(value, to) : value);
         if (field?.clears && value) setPath(state.draft, field.clears, false);
@@ -430,22 +434,23 @@ export async function show(root, app, path) {
 
     const ctx = {
         value: v,
-        get: field => v(field.key) ?? field.def,
+        get: field => shownIn(field, v) ?? field.def,
         set: (field, value) => {
             if (field.atLeast && !value.length) {
-                warn('At least one effect stays chosen');
+                warn('At least one stays chosen');
                 value = [field.atLeast];
                 setTimeout(() => drawn?.refresh());
             }
             const before = getPath(state.draft, field.key);
-            change(field.key, field.write ? field.write(value) : value, field);
+            const kept = keptFor(field, value);
+            change(field.key, field.answers ? kept : kept[field.key], field);
             // An effect that is chosen is shown at once
             if (field.key.endsWith('singleTransition')) play('', value);
             if (field.key.endsWith('enabledTransitions')) {
                 const added = value.find(one => !before?.includes(one));
                 if (added) play('', added);
             }
-            if (field.needs) checkNeeds();
+            if (field.needs || field.comesFrom) checkNeeds();
         },
         invalid: (field, message) => {
             if (message) invalid.set(field.key, message);
@@ -661,17 +666,15 @@ export async function show(root, app, path) {
         ],
     };
     const needs = h('div', { style: { display: 'grid', gap: '10px' } });
+    const needOf = field => {
+        if (field.comesFrom) return field.comesFrom[shownIn(field, v)];
+        const isAsked = field.needs && (field.needsWhen ? field.needsWhen(v) : v(field.key));
+        return isAsked ? field.needs : null;
+    };
     const checkNeeds = () => {
         const topic = topics().find(one => one.id === state.topic);
         const missing = new Set(
-            (topic?.fields || [])
-                .filter(
-                    field =>
-                        field.needs &&
-                        (field.needsWhen ? field.needsWhen(v) : v(field.key)) &&
-                        !has[field.needs]()
-                )
-                .map(field => field.needs)
+            (topic?.fields || []).map(needOf).filter(need => need && !has[need]())
         );
         fill(
             needs,
@@ -690,15 +693,22 @@ export async function show(root, app, path) {
     };
 
     const topics = () => TOPICS[modeOf(state.draft)].filter(topic => !topic.when || topic.when(v));
-    /** Some settings are the same for every screen, so a profile cannot have its own */
-    const offered = topic => topic.fields.filter(field => !(state.target && field.everywhere));
+    /** The groups that have something in this mode, each with its topics */
+    const groups = () =>
+        GROUPS.map(([id, title]) => ({
+            // What is chosen here can be for more than one screen
+            title: id === 'screen' && !theScreen() ? 'The screens' : title,
+            topics: topics().filter(one => one.group === id),
+        })).filter(group => group.topics.length);
     const summary = topic => {
         if (topic.summary) return topic.summary(v);
+        const on = isOn(topic, v);
+        if (on === false) return 'Off';
         const parts = [];
-        for (const field of offered(topic)) {
+        for (const field of topic.fields) {
             if (parts.length === 3) break;
-            if (field.when && !field.when(v)) continue;
-            const value = v(field.key);
+            if (field.key === topic.gate || (field.when && !field.when(v))) continue;
+            const value = shownIn(field, v);
             // Some values say nothing without what they are about, and some not enough to name
             if (field.brief) parts.push(...[field.brief(value)].filter(Boolean));
             else if (field.type === 'switch') {
@@ -707,13 +717,28 @@ export async function show(root, app, path) {
                 if (value !== field.def || parts.length < 2) parts.push(describe(field, value));
             } else if (field.type === 'text-choice' && value) parts.push(`“${value}”`);
         }
-        return (
-            parts.filter(Boolean).join(', ') ||
-            (topic.fields[0].type === 'switch' ? 'Off' : 'Nothing chosen')
-        );
+        return parts.filter(Boolean).join(', ') || (on ? 'On' : 'Nothing chosen');
     };
     const active = look =>
         Object.entries(look.set).every(([key, value]) => same(getPath(state.draft, key), value));
+
+    /** One topic in the list */
+    const line = topic => {
+        const isChanged = ({ key }) => !same(getPath(state.base, key), getPath(state.draft, key));
+        return h(
+            'a',
+            { href: `#look/${topic.id}` },
+            h(
+                'span',
+                {},
+                h('b', {}, topic.title),
+                h('span', { class: 'soft small' }, summary(topic))
+            ),
+            topic.fields.some(isChanged) &&
+                h('span', { class: 'dot', title: 'Changed, not saved' }),
+            icon('next')
+        );
+    };
 
     function draw(focus) {
         const mode = modeOf(state.draft);
@@ -727,7 +752,7 @@ export async function show(root, app, path) {
         }
         if (topic) {
             playersAsked = undefined; // One that was turned on just now is there too
-            drawn = fields(offered(topic).map(special), ctx);
+            drawn = fields(topic.fields.map(special), ctx);
             const lead = h(
                 'div',
                 { class: 'topic-head' },
@@ -834,27 +859,16 @@ export async function show(root, app, path) {
                 h(
                     'nav',
                     { class: 'topics', 'aria-label': 'Settings for this look' },
-                    topics().map(one => {
-                        const count = one.fields.filter(
-                            field =>
-                                !same(
-                                    getPath(state.base, field.key),
-                                    getPath(state.draft, field.key)
-                                )
-                        ).length;
-                        return h(
-                            'a',
-                            { href: `#look/${one.id}` },
-                            h(
-                                'span',
-                                {},
-                                h('b', {}, one.title),
-                                h('span', { class: 'soft small' }, summary(one))
-                            ),
-                            count ? h('span', { class: 'dot', title: 'Changed, not saved' }) : null,
-                            icon('next')
-                        );
-                    })
+                    groups().map(group =>
+                        h(
+                            'section',
+                            {},
+                            // One that is alone there says it already
+                            (group.topics.length > 1 || group.topics[0].title !== group.title) &&
+                                h('h3', {}, group.title),
+                            group.topics.map(line)
+                        )
+                    )
                 )
             );
         }

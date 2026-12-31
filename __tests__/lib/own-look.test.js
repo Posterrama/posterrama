@@ -4,7 +4,7 @@
  */
 const ownLook = require('../../lib/own-look');
 const { createDeviceRouteTestContext } = require('../test-utils/route-test-helpers');
-const { allLookFields, LOOKS, TEXTS } = require('../../public/admin-ui/look-settings.js');
+const { allLookFields, keptFor, LOOKS, TEXTS } = require('../../public/admin-ui/look-settings.js');
 
 describe('what can be chosen on a screen', () => {
     test.each([
@@ -94,17 +94,13 @@ describe('what can be chosen on a screen', () => {
         const kinds = ['switch', 'choice', 'select', 'range', 'color', 'text-choice', 'multi'];
         const missing = allLookFields()
             .map(({ field }) => field)
-            .filter(
-                one =>
-                    !kinds.includes(one.type) || one.everywhere || !ownLook.KEYS.includes(one.key)
-            )
+            .filter(one => !kinds.includes(one.type) || !ownLook.KEYS.includes(one.key))
             .map(one => one.key)
             // Who is watching what is not for whoever holds the remote
             .filter(key => !key.startsWith('cinema.nowPlaying.'));
         expect([...new Set(missing)].sort()).toEqual([
             'cinema.header.contextHeaders.priorityOrder',
             'cinema.promotional.qrCode.url',
-            'rottenTomatoesMinimumScore',
         ]);
     });
 
@@ -118,10 +114,10 @@ describe('what can be chosen on a screen', () => {
                 );
                 const ends = field.type === 'range' ? [field.min, field.max] : [];
                 return [...options, ...ends]
-                    .map(value => (field.write ? field.write(value) : value))
                     .map(value => (field.type === 'multi' ? [value] : value))
-                    .filter(value => !ownLook.isAllowed(field.key, value))
-                    .map(value => `${field.key}: ${value}`);
+                    .flatMap(value => Object.entries(keptFor(field, value)))
+                    .filter(([key, value]) => !ownLook.isAllowed(key, value))
+                    .map(([key, value]) => `${key}: ${value}`);
             });
         expect(wrong).toEqual([]);
         expect(ownLook.TEXTS).toEqual(TEXTS);

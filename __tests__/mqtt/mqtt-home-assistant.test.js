@@ -263,7 +263,7 @@ test.each([
 });
 
 describe('commands', () => {
-    const decoration = style => ({ cinema: { header: { typography: { decoration: style } } } });
+    const madeOf = what => ({ cinema: { header: { typography: { textEffect: what } } } });
     const send = async (what, value) => {
         await bridge.handleDeviceCommand('d1', what, value);
         return bridge.commandHistory.at(-1);
@@ -292,9 +292,9 @@ describe('commands', () => {
         ['settings_transitionInterval', '{"value": 5}', { transitionIntervalSeconds: 5 }],
         ['settings_transitionEffect', 'fade', { transitionEffect: 'fade' }],
         // The option none is called off in Home Assistant
-        ['settings_cinema_header_typography_decoration', 'off', decoration('none')],
-        ['settings_cinema_header_typography_decoration', 'none', decoration('none')],
-        ['settings_cinema_header_typography_decoration', 'frame', decoration('frame')],
+        ['settings_cinema_header_typography_textEffect', 'off', madeOf('none')],
+        ['settings_cinema_header_typography_textEffect', 'none', madeOf('none')],
+        ['settings_cinema_header_typography_textEffect', 'gold', madeOf('gold')],
         // An own text does not have to be in the list
         [
             'settings_cinema_header_text',

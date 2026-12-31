@@ -121,6 +121,24 @@
 
 .topics {
     display: grid;
+    gap: 26px;
+}
+
+.topics h3,
+.fields > .part {
+    font:
+        400 22px/1.1 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+    letter-spacing: 0.01em;
+}
+
+.topics h3 {
+    margin-bottom: 8px;
+}
+
+.fields > .part {
+    margin: 26px 0 4px;
 }
 
 .topics a {

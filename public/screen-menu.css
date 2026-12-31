@@ -34,9 +34,9 @@
     background: linear-gradient(
         to right,
         rgb(12 10 9 / 0%),
-        rgb(12 10 9 / 78%) 9%,
-        rgb(12 10 9 / 94%) 26%,
-        rgb(12 10 9 / 97%)
+        rgb(12 10 9 / 90%) 7%,
+        rgb(12 10 9 / 96%) 18%,
+        rgb(12 10 9 / 98%)
     );
     opacity: 0;
     transform: translateX(6%);
@@ -170,6 +170,12 @@
     position: relative;
 }
 
+.tvm-part {
+    margin: calc(2.6 * var(--u)) calc(2.4 * var(--u)) calc(0.6 * var(--u));
+    color: var(--soft);
+    font-size: 0.86em;
+    font-weight: 600;
+}
 .tvm-label {
     flex: 1 1 auto;
     min-width: 0;

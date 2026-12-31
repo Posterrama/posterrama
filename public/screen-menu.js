@@ -4,11 +4,15 @@
 import {
     MODES,
     TOPICS,
+    GROUPS,
     LOOKS,
     TEXTS,
     modeOf,
     allLookFields,
     settingsOf,
+    shownIn,
+    keptFor,
+    isOn,
 } from './admin-ui/look-settings.js';
 
 const OWN_LOOKS = 'cinema.presets.customStyles';
@@ -97,6 +101,7 @@ clockTime.show = clockTime.write;
 /** Not about how it looks, so it is not under Look in the admin but at the screen itself */
 const TIMES = {
     id: 'times',
+    group: 'screen',
     title: 'On and off times',
     summary: v =>
         v('displaySchedule.enabled')
@@ -174,7 +179,8 @@ const PROBLEMS = {
 class Menu {
     constructor(place) {
         this.settings = clone(window.appConfig || {});
-        this.topic = place?.topic || '';
+        this.group = place?.group || '';
+        this.topic = place?.topic || ''; // The looks are a topic without a group
         this.at = place?.at ?? null;
         this.back = place?.back ?? null; // Where in the list the open part is
         this.many = ''; // The setting of which several can be chosen, while that list is open
@@ -187,7 +193,6 @@ class Menu {
             const stored = read(this.settings, key) ?? clone(field?.def);
             return field?.read ? field.read(stored, this.v) : stored;
         };
-        this.v.saved = key => read(this.settings, key);
 
         this.title = el('h2', 'title');
         this.sub = el('p', 'sub');
@@ -234,7 +239,7 @@ class Menu {
         if (open !== this) return;
         // The server was updated: the page starts again, and this menu is there again after it
         if (window.PosterramaCore?.followVersionNow?.(this.about.version)) return;
-        if (this.about.error) Object.assign(this, { topic: '', at: 0 });
+        if (this.about.error) Object.assign(this, { group: '', topic: '', at: 0 });
         this.draw();
     }
 
@@ -259,9 +264,9 @@ class Menu {
     redraw() {
         const nameOf = row => row?.dataset.key || row?.querySelector('.tvm-label')?.textContent;
         const name = nameOf(this.rows()[this.at]);
-        const topic = this.topic;
+        const { group, topic } = this;
         this.draw();
-        if (this.topic !== topic) return this.focus(0, true);
+        if (this.group !== group || this.topic !== topic) return this.focus(0, true);
         const at = this.rows().findIndex(row => nameOf(row) === name);
         if (at >= 0) this.focus(at, true);
     }
@@ -300,8 +305,8 @@ class Menu {
             topic.fields.filter(
                 field =>
                     KINDS.includes(field.type) &&
-                    !field.everywhere &&
                     this.about?.keys?.includes(field.key) &&
+                    (!field.comesFrom || this.optionsNow(field).length > 1) &&
                     (!field.needs || field.needsWhen || this.about.has?.[field.needs]) &&
                     (!field.when || field.when(this.v))
             );
@@ -309,6 +314,25 @@ class Menu {
             .filter(topic => !topic.when || topic.when(this.v))
             .map(topic => ({ ...topic, fields: fields(topic) }))
             .filter(topic => topic.fields.length);
+    }
+
+    /** The groups of the first list, each with its topics */
+    groups() {
+        const topics = this.topics();
+        return GROUPS.map(([id, title]) => ({
+            id,
+            title,
+            topics: topics.filter(topic => topic.group === id),
+        })).filter(group => group.topics.length);
+    }
+
+    /** What can be chosen with these settings, from what the server has something to show for */
+    optionsNow(field) {
+        return optionsOf(field).filter(([id]) => {
+            const needs = field.comesFrom?.[id];
+            const isThere = !needs || this.about?.has?.[needs] || id === shownIn(field, this.v);
+            return isThere && (!field.offers || field.offers(id, this.v));
+        });
     }
 
     looks() {
@@ -328,7 +352,9 @@ class Menu {
     }
 
     draw() {
-        const topic = this.topics().find(one => one.id === this.topic);
+        const group = this.groups().find(one => one.id === this.group);
+        if (!group) this.group = '';
+        const topic = group?.topics.find(one => one.id === this.topic);
         if (!topic && this.topic !== 'looks') this.topic = '';
         const many = topic?.fields.find(field => field.key === this.many);
         if (!many) this.many = '';
@@ -337,14 +363,24 @@ class Menu {
             : this.topic === 'looks'
               ? this.drawLooks()
               : topic
-                ? topic.fields.map(field => this.drawField(field))
-                : this.drawHome();
-        this.title.textContent =
-            many?.label || topic?.title || (this.topic ? 'Looks' : 'This screen');
-        this.sub.textContent = this.topic ? '' : this.about?.name || '';
+                ? this.drawTopic(topic)
+                : group
+                  ? group.topics.map(one =>
+                        this.drawLine(one.title, one, () => this.go(group, one))
+                    )
+                  : this.drawHome();
+        const title =
+            many?.label ||
+            topic?.title ||
+            (this.topic ? 'Ready-made looks' : group?.title) ||
+            'This screen';
+        // Which screen this is, or what this is a part of
+        const above = many ? topic.title : topic ? group.title : '';
+        this.title.textContent = title;
+        this.sub.textContent = this.isIn ? (above === title ? '' : above) : this.about?.name || '';
         this.list.replaceChildren(...rows);
         const all = this.rows();
-        this.at ??= this.topic ? 0 : MODES.findIndex(([id]) => id === this.mode);
+        this.at ??= this.isIn ? 0 : MODES.findIndex(([id]) => id === this.mode);
         this.focus(Math.min(this.at, all.length - 1), true);
     }
 
@@ -355,7 +391,10 @@ class Menu {
     row(label, { value, chevron, onOk, onSide, help, name = 'row' }, ...inside) {
         const words = el('span', 'label', label);
         const node = el('button', name, words, value !== undefined && el('span', 'value', value));
-        if (chevron) node.append(el('span', 'chevron'));
+        if (chevron) {
+            node.append(el('span', 'chevron'));
+            node.classList.add('tvm-opens');
+        }
         node.append(...inside);
         node.type = 'button';
         node.tvm = { onOk, onSide, help };
@@ -402,35 +441,60 @@ class Menu {
             })
         );
         if (!this.about) return [modes];
-        const go = id => () => {
-            this.back = this.at;
-            this.topic = id;
-            this.at = 0;
-            this.draw();
-        };
         const chosen = this.looks().find(look => this.isLook(look));
         return [
             window.appConfig?.filmNight &&
                 el('p', 'note', 'Film night is on. What you choose here shows when it is over.'),
             modes,
-            this.row('Looks', {
+            this.row('Ready-made looks', {
                 value: chosen?.label || '',
                 chevron: true,
                 help: 'Everything at once, as a start',
-                onOk: go('looks'),
+                onOk: () => this.go(null, { id: 'looks' }),
             }),
-            ...this.topics().map(topic =>
-                this.row(topic.title, {
-                    value: this.summary(topic),
-                    chevron: true,
-                    help: topic.help,
-                    onOk: go(topic.id),
-                })
+            ...this.groups().map(group =>
+                // With one topic in it there is nothing to choose in between
+                group.topics.length > 1
+                    ? this.drawLine(group.title, group, () => this.go(group))
+                    : this.drawLine(group.title, group.topics[0], () =>
+                          this.go(group, group.topics[0])
+                      )
             ),
             this.about.own && this.drawReset(),
             this.drawApp(),
             this.row('Back to the posters', { onOk: () => this.close() }),
         ].filter(Boolean);
+    }
+
+    /** Below the first list: where this is */
+    get isIn() {
+        return !!(this.group || this.topic);
+    }
+
+    go(group, topic) {
+        if (!this.isIn) this.back = this.at;
+        this.group = group?.id || '';
+        this.topic = topic?.id || '';
+        this.at = 0;
+        this.draw();
+    }
+
+    /** A line that opens a group or a topic */
+    drawLine(title, what, onOk) {
+        const help = what.topics
+            ? what.topics.map(topic => topic.title).join(', ')
+            : what.help || '';
+        return this.row(title, { value: this.summary(what), chevron: true, help, onOk });
+    }
+
+    /** In a long topic there are names between the settings */
+    drawTopic(topic) {
+        let part;
+        return topic.fields.flatMap(field => {
+            const isNew = field.part && field.part !== part;
+            part = field.part || part;
+            return [isNew && el('h3', 'part', field.part), this.drawField(field)].filter(Boolean);
+        });
     }
 
     /** In the TV app: the choices of the app itself */
@@ -482,13 +546,21 @@ class Menu {
         });
     }
 
-    summary(topic) {
+    /** What a topic or a group is now, in a few words */
+    summary(what) {
+        if (what.id === 'extras') {
+            const on = what.topics.filter(topic => isOn(topic, this.v));
+            return on.map(topic => topic.title).join(', ') || 'Off';
+        }
+        const topic = what.topics?.[0] || what;
         if (topic.summary) return topic.summary(this.v);
-        const [first] = topic.fields;
-        return ['switch', 'color'].includes(first.type) ? '' : this.words(first);
+        const on = isOn(topic, this.v);
+        if (on === false) return 'Off';
+        if (topic.says) return topic.says(this.v);
+        return on ? 'On' : this.words(topic.fields[0]);
     }
 
-    words(field, value = this.v(field.key)) {
+    words(field, value = shownIn(field, this.v)) {
         if (field.type === 'switch') return value ? 'On' : 'Off';
         if (field.type === 'range') return field.show ? field.show(value) : String(value);
         if (field.type === 'multi') return `${value.length} of ${optionsOf(field).length}`;
@@ -538,7 +610,7 @@ class Menu {
     }
 
     drawField(field) {
-        const value = this.v(field.key);
+        const value = shownIn(field, this.v);
         if (field.type === 'multi') {
             const row = this.row(field.label, {
                 value: this.words(field, value),
@@ -584,7 +656,7 @@ class Menu {
 
     /** One step to the left or the right; longer steps while the button is held down */
     step(field, way, held = 0) {
-        const now = this.v(field.key);
+        const now = shownIn(field, this.v);
         let next;
         if (field.type === 'switch') next = !now;
         else if (field.type === 'range') {
@@ -596,16 +668,13 @@ class Menu {
             next = Number(exact.toFixed(3));
             if (field.round && next === now) next = way > 0 ? field.min : field.max;
         } else {
-            const options = optionsOf(field).filter(
-                ([id]) => !field.offers || field.offers(id, this.v)
-            );
+            const options = this.optionsNow(field);
             const at = options.findIndex(([id]) => same(id, now));
             next = options.at(at < 0 && way < 0 ? -1 : (at + way) % options.length)[0];
         }
         if (same(next, now)) return;
-        const set = {};
-        const put = field.write ? field.write(next) : next;
-        set[field.key] = put;
+        const set = keptFor(field, next);
+        const put = set[field.key];
         for (const to of field.copies || []) set[to] = field.copyAs ? field.copyAs(put, to) : put;
         if (field.clears && next) set[field.clears] = false;
         Object.assign(set, (next && field.starts?.(this.v)) || {}, field.along);
@@ -677,7 +746,8 @@ class Menu {
 
     remember() {
         try {
-            const place = { topic: this.topic, at: this.at, back: this.back, time: Date.now() };
+            const { group, topic, at, back } = this;
+            const place = { group, topic, at, back, time: Date.now() };
             sessionStorage.setItem(PLACE, JSON.stringify(place));
         } catch (_) {
             /* Then the menu does not come back by itself */
@@ -721,7 +791,9 @@ class Menu {
         const side = way => {
             if (isMode) this.focus(Math.min(modes - 1, Math.max(0, this.at + way)));
             else if (node?.tvm.onSide) node.tvm.onSide(way, (this.held = (this.held || 0) + 1));
-            else if (way < 0 && this.topic) this.goBack();
+            else if (way > 0 && !event.repeat && node?.classList.contains('tvm-opens'))
+                node.tvm.onOk();
+            else if (way < 0 && this.isIn) this.goBack();
         };
         const actions = {
             ArrowUp: () => {
@@ -759,7 +831,7 @@ class Menu {
     /** One level up. False when that closed the menu. */
     goBack() {
         this.stay();
-        if (!this.topic) {
+        if (!this.isIn) {
             this.close();
             return false;
         }
@@ -769,8 +841,15 @@ class Menu {
             this.draw();
             return true;
         }
+        const topics = this.groups().find(one => one.id === this.group)?.topics || [];
+        const at = topics.findIndex(one => one.id === this.topic);
+        // Not to a group with only this in it
+        if (at >= 0 && topics.length > 1) this.at = at;
+        else {
+            this.group = '';
+            this.at = this.back;
+        }
         this.topic = '';
-        this.at = this.back;
         this.draw();
         return true;
     }

@@ -119,15 +119,14 @@ describe('what hides a setting', () => {
         return [item?.key, off];
     };
 
-    test('is found for a whole topic, a choice and a switch that has to go off', () => {
+    test('is found for a whole topic, a choice and a switch', () => {
         const music = { wallartMode: { musicMode: { enabled: true } } };
-        expect(why('wallartMode.musicMode.sortMode', {})).toEqual([
-            'wallartMode.musicMode.enabled',
+        const onTheWall = ['wallartMode.musicMode.enabled', undefined];
+        expect(why('wallartMode.musicMode.sortMode', {})).toEqual(onTheWall);
+        expect(why('wallartMode.animationType', music)).toEqual(onTheWall);
+        expect(why('cinema.nowPlaying.intermission', {})).toEqual([
+            'cinema.nowPlaying.enabled',
             true,
-        ]);
-        expect(why('wallartMode.animationType', music)).toEqual([
-            'wallartMode.musicMode.enabled',
-            false,
         ]);
         expect(
             why('cinema.background.solidColor', { cinema: { background: { mode: 'blurred' } } })
