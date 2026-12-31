@@ -20,9 +20,12 @@
         <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="stylesheet" href="front-row.css?v=6" />
+        <!-- The hallway stands there at once; walk.js brings it to life -->
+        <link rel="preload" as="image" href="hall.webp" media="(min-aspect-ratio: 95/100) and (prefers-reduced-motion: no-preference)" fetchpriority="high" />
+        <link rel="preload" as="image" href="hall-tall.webp" media="(max-aspect-ratio: 95/100) and (prefers-reduced-motion: no-preference)" fetchpriority="high" />
+        <link rel="stylesheet" href="front-row.css?v=7" />
         <link rel="stylesheet" href="../menu.css?v=4" />
-        <script type="module" src="front-row.js?v=2"></script>
+        <script type="module" src="front-row.js?v=3"></script>
         <script type="module" src="../menu.js?v=3"></script>
     </head>
     <body>
@@ -48,12 +51,17 @@
             <!-- The walk. With WebGL the words lie over one hallway (walk.js); without it, or for who wants no
                  movement, every part stands below the other with its own clip -->
             <section class="walk" id="walk" aria-label="A walk through the house">
+                <script>
+                    // Before the first picture, so that nothing on the page moves to another place later
+                    if (window.WebGL2RenderingContext && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+                        document.currentScript.parentNode.classList.add('is-on');
+                </script>
                 <div class="stage">
                     <canvas aria-hidden="true"></canvas>
                     <div class="beat hero" data-from="-1" data-to="0.075">
                         <h1>Turn your whole house into a&nbsp;cinema</h1>
                         <p>Posterrama Front Row. Come in, the hallway is where it starts.</p>
-                        <p class="go"><a class="button" href="#price">Get Front Row</a><span class="cue">Scroll to walk in</span></p>
+                        <p class="go"><a class="button" href="#price">Get Front Row</a><button class="button watch" type="button">Watch a film night</button><span class="cue">Scroll to walk in</span></p>
                         <video class="clip" src="house.mp4" poster="house.jpg" width="1600" height="640" muted loop playsinline preload="none" aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."></video>
                     </div>
                     <article class="beat left" id="evening" data-from="0.135" data-to="0.275">
@@ -166,9 +174,27 @@
                 </div>
             </section>
 
-            <!-- The price and the button to buy are only in this block. When it goes on sale: replace the span with
-                 <a class="button" href="[the address of the checkout at Polar]">Get Front Row</a>, and take the date out of
-                 "How do I get it?" and out of the page before this one -->
+            <section class="compare" id="compare" aria-labelledby="compare-title">
+                <h2 id="compare-title">The cinema is&nbsp;free. <span>The show is Front&nbsp;Row.</span></h2>
+                <table>
+                    <thead>
+                        <tr><td></td><th scope="col">Posterrama</th><th scope="col">Front Row</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">On the wall</th><td data-of="Posterrama">Cinema, Wallart and Screensaver, with all their designs</td><td data-of="Front Row">And fourteen looks that move, from neon and rain to a bookcase with your own films</td></tr>
+                        <tr><th scope="row">Tonight</th><td data-of="Posterrama">Pick a film and a time, and your screens build up to it</td><td data-of="Front Row">And a board with showtimes hangs in the hallway</td></tr>
+                        <tr><th scope="row">Your guests</th><td data-of="Posterrama">See the posters, and guess the film in the hallway</td><td data-of="Front Row">Choose the film, play for points, get a ticket and roll by in the credits</td></tr>
+                        <tr><th scope="row">The film begins</th><td data-of="Posterrama">Its poster hangs beside the door</td><td data-of="Front Row">Your screens go out one by one, and a curtain opens with the name of your cinema</td></tr>
+                        <tr><th scope="row">You press pause</th><td data-of="Posterrama">A sign says intermission, and how long the film still takes</td><td data-of="Front Row">A clock counts down on every screen in the house</td></tr>
+                        <tr><th scope="row">Home Assistant</th><td data-of="Posterrama">Switches your screens and gives each one its mode</td><td data-of="Front Row">And your lamps follow the film</td></tr>
+                        <tr><th scope="row">What it costs</th><td data-of="Posterrama">Nothing, and that stays so</td><td data-of="Front Row">€149, once</td></tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- The button to buy is only in this block. When it goes on sale: replace the span, the link and the line
+                 below it with <a class="button" href="[the address of the checkout]">Get Front Row</a>, and take the
+                 date out of "How do I get it?" and out of the page before this one. The price is also in the table above -->
             <section class="price" id="price" aria-labelledby="price-title">
                 <div class="ticket">
                     <div class="ticket-main">
@@ -183,6 +209,8 @@
                         <p class="amount">€149</p>
                         <p>Once. No subscription.</p>
                         <span class="button off">On sale from 1&nbsp;February&nbsp;2027</span>
+                        <a class="button" href="mailto:support@posterrama.app?subject=Front%20Row&amp;body=Please%20mail%20me%20on%20the%20day%20that%20Front%20Row%20goes%20on%20sale.">Mail me on that&nbsp;day</a>
+                        <p class="small">One mail, and nothing else.</p>
                     </div>
                 </div>
                 <p class="free">
@@ -204,7 +232,7 @@
                     </details>
                     <details name="faq">
                         <summary>How do I get it?</summary>
-                        <p>You can buy it on this page from 1 February 2027. After you pay you get a mail with your licence. Every licence is made by hand, so give it a day. Paste it in Posterrama under System, Front Row, and the rest goes by itself.</p>
+                        <p>You can buy it on this page from 1 February 2027. Write to <a href="mailto:support@posterrama.app?subject=Front%20Row&amp;body=Please%20mail%20me%20on%20the%20day%20that%20Front%20Row%20goes%20on%20sale.">support@posterrama.app</a> and we mail you on that day. After you pay you get a mail with your licence. Every licence is made by hand, so give it a day. Paste it in Posterrama under System, Front Row, and the rest goes by itself.</p>
                     </details>
                     <details name="faq">
                         <summary>Does it stay tied to one computer?</summary>
@@ -223,5 +251,13 @@
             <p><a href="../">Posterrama</a> <a href="https://github.com/Posterrama/posterrama">GitHub</a></p>
         </footer>
         <button class="still" type="button" aria-pressed="false">Stop the clips</button>
+        <!-- One evening in a minute. It is fetched when somebody asks for it -->
+        <dialog class="night" aria-label="A film night in a minute">
+            <video width="1920" height="1080" controls playsinline preload="none" aria-label="A Friday evening: the hallway wakes up, the week is on a board, guests choose Orbit Nine and get a ticket. They play Guess the film. The lights go out and a curtain opens. There is an intermission, their names are in the credits, and in the morning the film is back on the shelf.">
+                <source src="night-av1.mp4" type="video/mp4; codecs=&quot;av01.0.09M.08, mp4a.40.2&quot;" />
+                <source src="night.mp4" type="video/mp4" />
+            </video>
+            <button class="menu-close" type="button" aria-label="Close the film"><i></i><i></i></button>
+        </dialog>
     </body>
 </html>

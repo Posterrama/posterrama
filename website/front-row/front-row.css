@@ -216,12 +216,24 @@ a.button:hover {
     overflow: hidden;
 }
 
+/* Until the hallway moves you see a picture of it, from the same place. The point where the hallway
+   ends lies on 68% of the picture, so it is on the same spot in every window */
+.is-on .stage {
+    background: url('hall.webp') 68% 50% / cover;
+}
+
 .is-on canvas {
     position: absolute;
     inset: 0;
     display: block;
     width: 100%;
     height: 100%;
+    opacity: 0;
+    transition: opacity 0.7s;
+}
+
+.is-on canvas.is-there {
+    opacity: 1;
 }
 
 .is-on .clip {
@@ -320,6 +332,60 @@ a.button:hover {
     to {
         background-position: 50% 1rem;
     }
+}
+
+/* A second button, that leaves the first one first */
+.button.watch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    border: 0;
+    box-shadow: inset 0 0 0 1px rgb(245 238 225 / 0.5);
+    background: rgb(6 6 7 / 0.45);
+    color: var(--ivory);
+    cursor: pointer;
+}
+
+.button.watch::before {
+    content: '';
+    width: 0.7rem;
+    height: 0.85rem;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.button.watch:hover {
+    background: var(--ivory);
+    color: var(--dark);
+}
+
+.night {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: #000;
+}
+
+.night .menu-close {
+    position: absolute;
+    top: 0.9rem;
+    right: 0.9rem;
+    background: rgb(6 6 7 / 0.6);
+    color: var(--ivory);
+}
+
+.night::backdrop {
+    background: #000;
+}
+
+.night video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
 /* A shade below the words */
@@ -689,6 +755,87 @@ a.button:hover {
     text-wrap: balance;
 }
 
+/* What is free, and what this adds */
+
+.compare {
+    max-width: 82rem;
+    margin: var(--between) auto 0;
+    padding: 0 var(--edge);
+}
+
+.compare h2 {
+    margin-bottom: clamp(2.2rem, 6vh, 4rem);
+    text-align: center;
+}
+
+.compare h2 span {
+    display: block;
+}
+
+.compare table {
+    width: 100%;
+    border-spacing: 0;
+    table-layout: fixed;
+    line-height: 1.4;
+}
+
+.compare :is(th, td) {
+    padding: 1.05rem clamp(1rem, 2.2vw, 2rem);
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+    text-wrap: pretty;
+}
+
+.compare tbody :is(th, td) {
+    border-top: 1px solid rgb(245 238 225 / 0.16);
+}
+
+.compare tr > :first-child {
+    width: 22%;
+    padding-left: 0;
+}
+
+.compare tbody th {
+    font: 400 1.7rem/1 var(--display);
+    text-transform: uppercase;
+}
+
+.compare tbody td:nth-child(2) {
+    color: var(--soft);
+}
+
+.compare thead th {
+    padding-block: 1.3rem;
+    font: 400 clamp(2rem, 2.8vw, 3rem)/0.9 var(--display);
+    text-transform: uppercase;
+}
+
+/* The side of Front Row is a ticket: gold at the top, and a fold with two holes */
+.compare tr > :last-child {
+    border-inline: 1px solid rgb(240 201 138 / 0.4);
+    background: rgb(240 201 138 / 0.07);
+}
+
+.compare tbody tr:last-child > :last-child {
+    border-bottom: 1px solid rgb(240 201 138 / 0.4);
+    border-radius: 0 0 0.8rem 0.8rem;
+}
+
+.compare thead th:last-child {
+    --cut: transparent 0.7rem, #000 calc(0.7rem + 0.5px);
+    border: 0;
+    border-radius: 0.8rem 0.8rem 0 0;
+    background: linear-gradient(105deg, #c4965a, #f3dcb0 38%, #dcb272);
+    color: #17110a;
+    -webkit-mask:
+        radial-gradient(circle at 0 100%, var(--cut)) 0 0 / 51% 100% no-repeat,
+        radial-gradient(circle at 100% 100%, var(--cut)) 100% 0 / 51% 100% no-repeat;
+    mask:
+        radial-gradient(circle at 0 100%, var(--cut)) 0 0 / 51% 100% no-repeat,
+        radial-gradient(circle at 100% 100%, var(--cut)) 100% 0 / 51% 100% no-repeat;
+}
+
 /* One golden ticket */
 
 .price {
@@ -762,8 +909,18 @@ a.button:hover {
 }
 
 .ticket-stub .button.off {
-    background: rgb(20 16 10 / 0.14);
+    padding: 0;
+    background: none;
     color: #17110a;
+}
+
+.ticket-stub .button.off + .button {
+    margin-top: 0.9rem;
+}
+
+.ticket-stub .small {
+    margin-top: 0.7rem;
+    font-size: 1rem;
 }
 
 .free {
@@ -866,6 +1023,10 @@ footer a + a {
 
 /* Higher than wide: the picture above, the words below */
 @media (max-aspect-ratio: 95/100) {
+    .is-on .stage {
+        background: url('hall-tall.webp') 50% 50% / cover;
+    }
+
     .is-on .left,
     .is-on .right {
         inset: auto var(--edge) clamp(4.2rem, 9vh, 7rem);
@@ -970,6 +1131,15 @@ footer a + a {
 }
 
 @media (max-width: 860px) {
+    .beat .go {
+        flex-wrap: wrap;
+        gap: 1.1rem 0.6rem;
+    }
+
+    .beat .go .button {
+        padding-inline: 0.95rem;
+    }
+
     .beat p,
     .act p {
         font-size: 1.125rem;
@@ -986,6 +1156,42 @@ footer a + a {
     .faq,
     .price .ticket {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Two tickets beside each other, with what it is about above them */
+    .compare tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    }
+
+    .compare thead td {
+        display: none;
+    }
+
+    .compare tr > :nth-child(n) {
+        width: auto;
+        padding: 0.8rem 0.9rem;
+    }
+
+    .compare tr > :nth-child(2):nth-child(2) {
+        padding-left: 0;
+    }
+
+    .compare tbody tr > :first-child {
+        grid-column: 1 / -1;
+        padding: 1.3rem 0 0.6rem;
+        border-top: 0;
+    }
+
+    .compare tr > :last-child,
+    .compare tbody tr:last-child > :last-child {
+        border: 1px solid rgb(240 201 138 / 0.4);
+        border-radius: 0.6rem;
+    }
+
+    .compare thead tr > th:last-child {
+        border: 0;
+        border-radius: 0.6rem 0.6rem 0 0;
     }
 
     .ticket-main,

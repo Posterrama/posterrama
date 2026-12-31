@@ -392,6 +392,80 @@ for (const [width, height] of SIZES) {
     });
 }
 
+for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+]) {
+    test(`the page of Front Row begins with the hallway in a window of ${width} by ${height}`, async () => {
+        // As long as walk.js is not there: what somebody with a slow connection sees
+        const page = await browser.newPage();
+        await page.setViewport({ width, height });
+        await page.setRequestInterception(true);
+        page.on('request', one => /walk\.js/.test(one.url()) || one.continue());
+        page.goto(`${url}/front-row/`).catch(() => {});
+        await page.waitForSelector('footer');
+        const seen = await page.evaluate(async () => {
+            const stage = document.querySelector('.stage');
+            const picture = getComputedStyle(stage).backgroundImage.match(/"(.+)"/)[1];
+            const { top, bottom } = document.querySelector('.hero h1').getBoundingClientRect();
+            return {
+                picture: picture.split('/').at(-1),
+                isThere: (await fetch(picture)).ok,
+                fills: stage.clientHeight === window.innerHeight,
+                // The words lie over it, where they stay when it comes to life
+                words: top > window.innerHeight * 0.2 && bottom < window.innerHeight,
+                clips: [...document.querySelectorAll('.walk video')].filter(one =>
+                    one.checkVisibility()
+                ).length,
+            };
+        });
+        assert.deepEqual(seen, {
+            picture: width > height ? 'hall.webp' : 'hall-tall.webp',
+            isThere: true,
+            fills: true,
+            words: true,
+            clips: 0,
+        });
+        await page.close();
+    });
+}
+
+test('a film night plays when somebody asks for it, and stops when it is closed', async () => {
+    const { page, problems } = await openSite(1280, 720, { part: '/front-row/' });
+    const state = () =>
+        page.$eval('.night', one => {
+            const film = one.querySelector('video');
+            return { open: one.open, playing: !film.paused, begun: film.networkState > 1 };
+        });
+    // Nothing of it is fetched before
+    assert.deepEqual(await state(), { open: false, playing: false, begun: false });
+    await page.click('.watch');
+    await page.waitForFunction(() => document.querySelector('.night video').currentTime > 0.3, {
+        timeout: 10000,
+    });
+    assert.equal((await state()).playing, true);
+    await page.click('.night button');
+    await page.waitForFunction(() => {
+        const night = document.querySelector('.night');
+        return !night.open && night.querySelector('video').paused;
+    });
+    assert.deepEqual(problems, []);
+    await page.close();
+});
+
+test('what is free stands beside what Front Row adds, and who wants a mail can ask for it', async () => {
+    const { page } = await openSite(1280, 720, { part: '/front-row/' });
+    const rows = await page.$$eval('.compare tbody tr', all =>
+        all.map(row => [...row.children].map(one => one.textContent.trim()).filter(Boolean).length)
+    );
+    assert.ok(rows.length >= 6);
+    assert.ok(rows.every(filled => filled === 3));
+    const mail = new URL(await page.$eval('.ticket-stub a', one => one.href));
+    assert.equal(mail.protocol + mail.pathname, 'mailto:support@posterrama.app');
+    assert.ok(mail.searchParams.get('subject') && mail.searchParams.get('body'));
+    await page.close();
+});
+
 test('the clips of Front Row play while they are seen, and can be stopped', async () => {
     const { page, problems } = await openSite(1280, 720, { still: false, part: '/front-row/' });
     const playing = () =>
