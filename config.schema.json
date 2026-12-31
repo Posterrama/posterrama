@@ -263,9 +263,16 @@
                                 },
                                 "look": {
                                     "type": "string",
-                                    "enum": ["classic", "cinema"],
-                                    "default": "classic",
-                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                    "enum": [
+                                        "showcase",
+                                        "portrait",
+                                        "gallery",
+                                        "cover",
+                                        "classic",
+                                        "cinema"
+                                    ],
+                                    "default": "showcase",
+                                    "description": "Look of the card: one title at a time in the light (showcase), the maker as the picture (portrait), framed on a lit wall (gallery), or one large in its own light (cover). The older classic and cinema are shown as portrait and showcase"
                                 },
                                 "cardRotationSeconds": {
                                     "type": "integer",
@@ -278,8 +285,8 @@
                                     "type": "integer",
                                     "minimum": 5,
                                     "maximum": 120,
-                                    "default": 15,
-                                    "description": "How often posters rotate within group (seconds)"
+                                    "default": 10,
+                                    "description": "How long one film of the group is in the light (seconds)"
                                 },
                                 "minGroupSize": {
                                     "type": "integer",
@@ -292,7 +299,7 @@
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",
                                     "default": "#b40f0f",
-                                    "description": "Accent color for the cinematic filter effect (hex color code)"
+                                    "description": "Not used any more: the colours of a card come from its pictures"
                                 }
                             }
                         }
@@ -435,15 +442,22 @@
                             "properties": {
                                 "look": {
                                     "type": "string",
-                                    "enum": ["classic", "cinema"],
-                                    "default": "classic",
-                                    "description": "Look of the card: a colored panel beside the picture (classic), or a picture that fills the screen (cinema)"
+                                    "enum": [
+                                        "showcase",
+                                        "portrait",
+                                        "gallery",
+                                        "cover",
+                                        "classic",
+                                        "cinema"
+                                    ],
+                                    "default": "cover",
+                                    "description": "Look of the card: one title at a time in the light (showcase), the maker as the picture (portrait), framed on a lit wall (gallery), or one large in its own light (cover). The older classic and cinema are shown as portrait and showcase"
                                 },
                                 "accentColor": {
                                     "type": "string",
                                     "pattern": "^#[0-9A-Fa-f]{6}$",
                                     "default": "#143c8c",
-                                    "description": "Accent color for artist cards overlay (Deep Blue default)"
+                                    "description": "Not used any more: the colours of a card come from its pictures"
                                 }
                             },
                             "additionalProperties": false

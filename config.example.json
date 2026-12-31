@@ -28,11 +28,10 @@
             },
             "filmCards": {
                 "groupBy": "director",
-                "look": "classic",
+                "look": "showcase",
                 "cardRotationSeconds": 60,
-                "posterRotationSeconds": 15,
-                "minGroupSize": 3,
-                "accentColor": "#b40f0f"
+                "posterRotationSeconds": 10,
+                "minGroupSize": 3
             }
         },
         "parallaxDepth": {
@@ -55,8 +54,7 @@
                 "random": 50
             },
             "artistCards": {
-                "look": "classic",
-                "accentColor": "#143c8c"
+                "look": "cover"
             }
         }
     },

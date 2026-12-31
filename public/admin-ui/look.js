@@ -160,11 +160,11 @@ async function load(target = state.target) {
 }
 
 const targetIn = ([what, id]) =>
-    !id ? '' : what === 'profile' ? id : what === 'screen' ? ONE + id : '';
+    !id ? '' : what === 'profile' ? id : what === 'only' ? ONE + id : '';
 
 export async function show(root, app, path) {
     if (!changedKeys().length) await load();
-    // A profile or a screen can be opened from elsewhere: #look/profile/<id>, #look/screen/<id>
+    // A profile or a screen can be opened from elsewhere: #look/profile/<id>, #look/only/<id>
     const asked = targetIn(path);
     if (asked) {
         if (asked !== state.target && (await mayLeave())) await load(asked);

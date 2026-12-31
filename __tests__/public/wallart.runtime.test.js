@@ -53,7 +53,7 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
         'wall-shows',
         'colour-shows',
         'poster-change',
-        'spotlight-card',
+        'cards',
         'film-cards',
         'artist-cards',
         'wallart-display',
@@ -242,32 +242,28 @@ describe('image sizes', () => {
         expect(tile.dataset.posterId).toBe('f77');
     });
 
-    test.each([
-        ['film', '.film-poster-grid img', { layoutVariant: 'filmCards' }],
-        [
-            'artist',
-            '.artist-album-grid img',
-            { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
-        ],
-    ])('a poster on %s cards fades out before it changes', async (_name, selector, mode) => {
+    test('another poster on a card comes over the one before, which stays until then', async () => {
         withCore({
-            media: films(40, { type: 'music', genres: ['Drama'], artist: 'Artist' }),
-            wallartMode: { ...mode, layoutSettings: { filmCards: { groupBy: 'genre' } } },
+            media: films(40, { genres: ['Drama'] }),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: {
+                    filmCards: { groupBy: 'genre', look: 'portrait', posterRotationSeconds: 5 },
+                },
+            },
         });
         start();
-        const img = win.document.querySelector(selector);
-        const before = img.src;
-        // An animation that has ended still wins from the opacity below
-        expect(img.style.animation).toContain('forwards');
-        while (img.style.opacity !== '0' || img.style.animation.includes('forwards')) {
-            expect(img.src).toBe(before);
+        const frame = win.document.querySelector('.tile .frame');
+        const [before] = frame.children;
+        while (frame.children.length < 2) {
             expect(now++).toBeLessThan(300);
             await loadFor(100);
         }
-        expect(img.src).toBe(before);
-        await loadFor(1000);
-        expect(img.src).not.toBe(before);
-        expect(img.style.opacity).toBe('1');
+        const [below, above] = frame.children;
+        expect(below).toBe(before);
+        expect(above.classList.contains('on')).toBe(true);
+        await loadFor(1500);
+        expect([...frame.children]).toEqual([above]);
     });
 
     test('film cards never show the same film twice', async () => {
@@ -275,18 +271,19 @@ describe('image sizes', () => {
             media: films(10, { genres: ['Drama'] }),
             wallartMode: {
                 layoutVariant: 'filmCards',
-                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+                layoutSettings: {
+                    filmCards: { groupBy: 'genre', look: 'portrait', posterRotationSeconds: 5 },
+                },
             },
         });
         win.innerWidth = 1920;
         win.innerHeight = 1080;
         start();
-        const shown = () =>
-            [...win.document.querySelectorAll('.film-poster-grid img')].map(img => img.alt);
+        const shown = () => [...win.document.querySelectorAll('.tile img.on')].map(img => img.alt);
         const first = shown();
         for (let i = 0; i < 6; i++) {
             await loadFor(5000);
-            expect(new Set(shown()).size).toBe(8);
+            expect(new Set(shown()).size).toBe(6);
         }
         expect(shown()).not.toEqual(first);
     });
@@ -296,7 +293,9 @@ describe('image sizes', () => {
             media: films(10, { genres: ['Drama'] }),
             wallartMode: {
                 layoutVariant: 'filmCards',
-                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+                layoutSettings: {
+                    filmCards: { groupBy: 'genre', look: 'portrait', posterRotationSeconds: 5 },
+                },
             },
         });
         const { loadImage } = win.PosterramaCore;
@@ -309,31 +308,32 @@ describe('image sizes', () => {
         start();
         for (let i = 0; i < 60; i++) {
             await loadFor(1000);
-            const shown = [...win.document.querySelectorAll('.film-poster-grid img')];
-            expect(new Set(shown.map(img => img.alt)).size).toBe(8);
+            const shown = [...win.document.querySelectorAll('.tile img.on')];
+            expect(new Set(shown.map(img => img.alt)).size).toBe(6);
         }
     });
 
     test('film cards ask for small posters and still show every film once', async () => {
-        const media = films(9, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
+        const media = films(7, { genres: ['Drama'], backgroundUrl: '/image?server=Plex&path=/b' });
         withCore({
             media,
             wallartMode: {
                 layoutVariant: 'filmCards',
-                layoutSettings: { filmCards: { groupBy: 'genre', posterRotationSeconds: 5 } },
+                layoutSettings: {
+                    filmCards: { groupBy: 'genre', look: 'portrait', posterRotationSeconds: 5 },
+                },
             },
         });
         win.innerWidth = 1920;
         win.innerHeight = 1080;
         start();
         const shown = () =>
-            [...win.document.querySelectorAll('.film-poster-grid img')].map(img =>
-                img.getAttribute('src')
-            );
-        expect(shown()).toHaveLength(8);
+            [...win.document.querySelectorAll('.tile img.on')].map(img => img.getAttribute('src'));
+        expect(shown()).toHaveLength(6);
         shown().forEach(src => expect(src).toMatch(/&width=240$/));
         const missing = media.find(f => !shown().includes(`${f.posterUrl}&width=240`));
 
+        await jest.advanceTimersByTimeAsync(1000);
         win.fetch.mockClear();
         await jest.advanceTimersByTimeAsync(6000);
         // Only the film that is not on screen yet can come next
@@ -693,7 +693,7 @@ describe('poster replacement', () => {
                 wallartMode: {
                     ...wallartMode,
                     layoutSettings: {
-                        filmCards: { groupBy: 'genre', cardRotationSeconds: 3600 },
+                        filmCards: { groupBy: 'genre', look: 'cover', cardRotationSeconds: 3600 },
                     },
                 },
             });
@@ -791,18 +791,25 @@ describe('wallart options', () => {
         });
         start();
         for (let i = 0; i < 4; i++) {
-            expect(win.document.querySelector('.film-card').textContent).toContain('3 Films');
+            expect(win.document.querySelector('.film-card').textContent).toContain('3 films');
             win.__posterramaPlayback.next();
         }
     });
 
-    test('an artist without a photo gets an album cover as background', () => {
-        createPage({
+    test('an artist without a photo gets an album cover as background', async () => {
+        withCore({
             media: films(3).map(f => ({ ...f, type: 'music', artist: 'Artist' })),
-            wallartMode: { musicMode: { enabled: true, displayStyle: 'artist-cards' } },
+            wallartMode: {
+                musicMode: {
+                    enabled: true,
+                    displayStyle: 'artist-cards',
+                    artistCards: { look: 'showcase' },
+                },
+            },
         });
         start();
-        const background = win.document.querySelector('.artist-card > img');
+        await loadFor(1000);
+        const background = win.document.querySelector('.artist-card .scene img');
         expect(background.getAttribute('src')).toContain('/image?server=Plex');
     });
 });
@@ -1216,57 +1223,13 @@ test.each([
     expect(win.document.querySelector('.film-card').textContent).toContain(name);
 });
 
-describe('what is on a film card', () => {
-    const card = (group, groupBy) => {
-        createPage();
-        win.innerWidth = 1920;
-        win.innerHeight = 1080;
-        return win.FilmCards.createFilmCard(
-            { films: films(4), genres: new Set(), backdrop: '/wide', ...group },
-            groupBy
-        );
-    };
-
-    test('games are called games', () => {
-        const count = (list, name = 'Platform') => card({ name, films: list }, 'genre').textContent;
-        const games = films(3, { type: 'game' });
-        expect(count(games)).toContain('3 Games');
-        expect(count(games.slice(0, 1))).toContain('1 Game"');
-        expect(count(films(3))).toContain('3 Films');
-        expect(count([...games, film(9)])).toContain('4 Films');
-    });
-
-    test('the name leaves room for the photo, with smaller letters for a long word', () => {
-        const name = (text, photo = '/photo') => {
-            const el = [...card({ name: text, photo }, 'director').querySelectorAll('div')].find(
-                one => one.textContent === text
-            );
-            const { paddingRight } = el.parentElement.style;
-            return { size: parseFloat(el.style.fontSize), room: parseFloat(paddingRight) };
-        };
-        // The photo reaches 5.5vw into the text
-        expect(name('Bo Lindqvist')).toEqual({ size: 4, room: 7 });
-        expect(name('Bo Lindqvist', null)).toEqual({ size: 4, room: 3 });
-        const long = name('Marta Oyelaran-Featherstonehaugh');
-        expect(long.size).toBeLessThan(3);
-        expect(long.size).toBeGreaterThan(2);
-    });
-
-    test('both halves show the same part of the background', () => {
-        const pictures = [...card({ name: 'Drama' }, 'genre').querySelectorAll('img')].filter(img =>
-            img.classList.contains('film-card-backdrop')
-        );
-        expect(pictures.map(img => img.style.objectPosition)).toEqual(['center', 'center']);
-    });
-});
-
-describe('cards with a picture that fills the screen', () => {
-    const filmWall = (media, more = {}) => {
+describe('the looks of a card', () => {
+    const wall = (media, look = 'showcase', more = {}) => {
         createPage({
             media,
             wallartMode: {
                 layoutVariant: 'filmCards',
-                layoutSettings: { filmCards: { groupBy: 'genre', look: 'cinema', ...more } },
+                layoutSettings: { filmCards: { groupBy: 'genre', look, ...more } },
             },
         });
         win.innerWidth = 1920;
@@ -1274,38 +1237,84 @@ describe('cards with a picture that fills the screen', () => {
         start();
         return win.document.querySelector('.film-card');
     };
-    const drama = count => films(count, { genres: ['Drama'], backgroundUrl: '/wide' });
+    const drama = (count, more) =>
+        films(count, { genres: ['Drama'], backgroundUrl: '/wide', ...more });
+    const posters = card => [...card.querySelectorAll('.tile')].map(tile => tile.dataset.poster);
+
+    test('games are called games', () => {
+        const text = list => wall(list, 'portrait', { minGroupSize: 1 }).textContent;
+        expect(text(drama(3, { type: 'game' }))).toContain('3 games');
+        expect(text(drama(1, { type: 'game' }))).toContain('1 game');
+        expect(text(drama(3))).toContain('3 films');
+        expect(text([...drama(3, { type: 'game' }), ...drama(1)])).toContain('4 films');
+    });
+
+    test.each(['showcase', 'portrait', 'gallery', 'cover'])('%s', async look => {
+        const card = wall(drama(9), look);
+        expect(card.classList.contains(`look-${look}`)).toBe(true);
+        expect(card.querySelector('.kind').textContent).toContain('Genre');
+        expect(card.querySelector('.name').textContent.toLowerCase()).toBe('drama');
+        await loadFor(8000);
+        expect(card.classList.contains('in')).toBe(true);
+        win.PosterramaWallart.stop();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test.each([
+        ['classic', 'portrait'],
+        ['cinema', 'showcase'],
+        ['something', 'showcase'],
+    ])('who had chosen %s sees %s', (stored, look) => {
+        expect(wall(drama(3), stored).classList.contains(`look-${look}`)).toBe(true);
+    });
 
     test('a film that is in two libraries is there once', () => {
-        const card = filmWall([...drama(3), ...drama(3)]);
-        expect(card.classList.contains('spotlight')).toBe(true);
-        expect(card.querySelectorAll('.film-poster-grid img')).toHaveLength(3);
-        expect(card.textContent).toContain('3 Films');
-        expect(card.querySelector('.spotlight-label').textContent).toBe('Genre');
-        expect(card.querySelector('.spotlight-picture').getAttribute('src')).toContain('/wide');
+        const card = wall([...drama(3), ...drama(3)]);
+        expect(posters(card)).toHaveLength(3);
+        expect(card.textContent).toContain('3 films');
     });
 
-    test('a long word in the name gets smaller letters', () => {
+    test('every film gets its turn in the light, also those that wait outside the row', async () => {
+        const settings = { cardRotationSeconds: 300, posterRotationSeconds: 5 };
+        const card = wall(drama(10), 'showcase', settings);
+        win.PosterramaCore = { ...win.PosterramaCore, loadImage: async () => ({}) };
+        const seen = new Set();
+        const rows = new Set();
+        for (let i = 0; i < 10; i++) {
+            await loadFor(5000);
+            seen.add(card.querySelector('.tile.on img.on').alt);
+            rows.add(posters(card).join());
+        }
+        expect(seen.size).toBe(10);
+        expect(rows.size).toBeGreaterThan(1);
+        expect(card.querySelectorAll('.tile')).toHaveLength(8);
+    });
+
+    test('a gallery with few films stands still, one with many passes', () => {
+        const strip = count => wall(drama(count), 'gallery').querySelector('.strip');
+        expect(strip(3).classList.contains('is-still')).toBe(true);
+        expect(strip(3).children).toHaveLength(3);
+        expect(strip(8).classList.contains('is-still')).toBe(false);
+        expect(strip(8).children.length).toBeGreaterThan(8);
+    });
+
+    test('a long name gets smaller letters', () => {
         const size = name => {
-            const card = filmWall(films(3, { genres: [name] }));
-            const el = card.querySelector('.spotlight-name');
-            expect(el.textContent).toBe(name);
-            return Number(el.style.getPropertyValue('--name-size'));
+            const el = wall(films(3, { genres: [name] })).querySelector('.name');
+            return Number(el.style.getPropertyValue('--fit'));
         };
-        expect(size('Bo Lindqvist')).toBe(5);
-        const long = size('Marta Oyelaran-Featherstonehaugh');
-        expect(long).toBeLessThan(4.5);
-        expect(long).toBeGreaterThan(2);
+        expect(size('Bo Lindqvist')).toBe(9);
+        expect(size('The Collected Films Of Marta Oyelaran-Featherstonehaugh')).toBeLessThan(4);
     });
 
-    test('the next card comes in over the one before, which then leaves', () => {
+    test('the next card comes in over the one before, which then leaves', async () => {
         const media = films(30).map((f, i) => ({ ...f, genres: [`Genre ${i % 5}`] }));
-        filmWall(media, { cardRotationSeconds: 300, posterRotationSeconds: 120 });
+        wall(media, 'showcase', { cardRotationSeconds: 300, posterRotationSeconds: 120 });
         win.__posterramaPlayback.next();
-        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(2);
+        expect(win.document.querySelectorAll('.poster-card')).toHaveLength(2);
         expect(win.document.querySelectorAll('.film-card')).toHaveLength(1);
-        jest.advanceTimersByTime(5000);
-        expect(win.document.querySelectorAll('.spotlight')).toHaveLength(1);
+        await loadFor(9000);
+        expect(win.document.querySelectorAll('.poster-card')).toHaveLength(1);
         win.PosterramaWallart.stop();
         expect(jest.getTimerCount()).toBe(0);
     });
@@ -1314,7 +1323,6 @@ describe('cards with a picture that fills the screen', () => {
         [
             '.film-card',
             { genres: ['Drama'] },
-            'cinema',
             look => ({
                 layoutVariant: 'filmCards',
                 layoutSettings: { filmCards: { groupBy: 'genre', look } },
@@ -1323,50 +1331,24 @@ describe('cards with a picture that fills the screen', () => {
         [
             '.artist-card',
             { type: 'music', artist: 'Artist' },
-            'cinema',
             look => ({
                 musicMode: { enabled: true, displayStyle: 'artist-cards', artistCards: { look } },
             }),
         ],
-    ])('%s takes over another look while it runs', (selector, more, look, settings) => {
-        createPage({ media: films(6, more), wallartMode: settings('classic') });
+    ])('%s takes over another look while it runs', (selector, more, settings) => {
+        createPage({ media: films(6, more), wallartMode: settings('gallery') });
         start();
-        const isCinema = () => win.document.querySelector(selector).classList.contains('spotlight');
-        expect(isCinema()).toBe(false);
-        win.appConfig = { wallartMode: { ...win.appConfig.wallartMode, ...settings(look) } };
+        const has = look =>
+            win.document
+                .querySelector(`#wallart-grid ${selector}`)
+                .classList.contains(`look-${look}`);
+        expect(has('gallery')).toBe(true);
+        win.appConfig = { wallartMode: { ...win.appConfig.wallartMode, ...settings('cover') } };
         win.dispatchEvent(
             new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
         );
         jest.advanceTimersByTime(3000);
-        expect(isCinema()).toBe(true);
-    });
-
-    test('on a standing screen the camera goes along a wide picture', () => {
-        const picture = (width, height) => {
-            const img = filmWall(drama(3)).querySelector('.spotlight-picture');
-            win.innerWidth = width;
-            win.innerHeight = height;
-            Object.defineProperty(img, 'naturalWidth', { value: 1600 });
-            Object.defineProperty(img, 'naturalHeight', { value: 900 });
-            img.dispatchEvent(new win.Event('load'));
-            return img;
-        };
-        const standing = picture(1080, 1920);
-        expect(standing.classList.contains('is-wide')).toBe(true);
-        const at = name => parseInt(standing.style.getPropertyValue(name), 10);
-        // It never goes past the edge of the picture
-        [at('--from'), at('--to')].forEach(left => {
-            expect(left).toBeLessThan(0);
-            expect(left + at('--wide')).toBeGreaterThan(1080);
-        });
-        expect(picture(1920, 1080).classList.contains('is-wide')).toBe(false);
-    });
-
-    test('a color from the admin colors the card that is shown', () => {
-        const card = filmWall(drama(3));
-        const data = { type: 'FILMCARDS_ACCENT_COLOR_UPDATE', color: '#c02020' };
-        win.dispatchEvent(new win.MessageEvent('message', { data }));
-        expect(card.style.getPropertyValue('--accent')).toBe('192, 32, 32');
+        expect(has('cover')).toBe(true);
     });
 });
 
@@ -1398,18 +1380,34 @@ describe('settings that change while the wall is running', () => {
         start();
     };
 
-    test('artist cards get another color, now and on the next cards', () => {
-        run({ displayStyle: 'artist-cards', artistCards: { accentColor: '#143c8c' } });
-        const color = () =>
-            win.document.querySelector('.artist-card-overlay').style.background.replace(/ /g, '');
-        const card = win.document.querySelector('.artist-card');
-        expect(color()).toContain('rgba(20,60,140,0.75)');
-        change({ artistCards: { accentColor: '#c02020' } });
-        expect(color()).toContain('rgba(192,32,32,0.75)');
-        expect(win.document.querySelector('.artist-card')).toBe(card);
-        win.__posterramaPlayback.next();
-        expect(color()).toContain('rgba(192,32,32,0.75)');
+    test('cards of another kind ask for another list, another look does not', async () => {
+        createPage({
+            media: films(6, { genres: ['Drama'] }),
+            wallartMode: {
+                layoutVariant: 'filmCards',
+                layoutSettings: { filmCards: { groupBy: 'genre', look: 'portrait' } },
+            },
+        });
+        win.fetchMedia = jest.fn(async () => true);
+        start();
+        const filmCards = more => {
+            const own = { groupBy: 'genre', look: 'portrait', ...more };
+            const wallartMode = {
+                ...win.appConfig.wallartMode,
+                layoutSettings: { filmCards: own },
+            };
+            win.appConfig = { wallartMode };
+            win.dispatchEvent(
+                new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+            );
+        };
+        filmCards({ look: 'cover' });
+        await jest.advanceTimersByTimeAsync(1000);
         expect(win.fetchMedia).not.toHaveBeenCalled();
+        expect(win.document.querySelector('#wallart-grid .look-cover')).not.toBeNull();
+        filmCards({ look: 'cover', groupBy: 'actor' });
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(win.fetchMedia).toHaveBeenCalledTimes(1);
     });
 
     test('artist cards get other times', async () => {
@@ -1418,16 +1416,19 @@ describe('settings that change while the wall is running', () => {
             artistRotationSeconds: 600,
             albumRotationSeconds: 600,
         });
-        const card = () => win.document.querySelector('.artist-card');
+        const card = () => win.document.querySelector('#wallart-grid .artist-card');
         change({ artistRotationSeconds: 10 });
         const first = card();
         await loadFor(11000);
         expect(card()).not.toBe(first);
 
         change({ artistRotationSeconds: 600, albumRotationSeconds: 5 });
-        const covers = card().querySelector('.artist-album-grid').innerHTML;
-        await loadFor(7000);
-        expect(card().querySelector('.artist-album-grid').innerHTML).not.toBe(covers);
+        win.PosterramaCore = { ...win.PosterramaCore, loadImage: async () => ({}) };
+        await loadFor(100);
+        const shown = () => card().querySelector('.big .on > img').getAttribute('src');
+        const cover = shown();
+        await loadFor(12000);
+        expect(shown()).not.toBe(cover);
         expect(win.fetchMedia).not.toHaveBeenCalled();
     });
 
@@ -1484,7 +1485,7 @@ describe('settings that change while the wall is running', () => {
         change(setting);
         await jest.advanceTimersByTimeAsync(2000);
         expect(win.fetchMedia).toHaveBeenCalled();
-        const shown = [...win.document.querySelectorAll('.wallart-poster-item')];
+        const shown = [...win.document.querySelectorAll('#wallart-grid .wallart-poster-item')];
         expect(shown.length).toBeGreaterThan(20);
         expect(new Set(shown.map(tile => tile.dataset.posterId)).size).toBe(5);
 

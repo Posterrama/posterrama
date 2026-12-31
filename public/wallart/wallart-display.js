@@ -683,6 +683,12 @@
             _state.mediaFetchPromise = promise;
         };
 
+        // Which films the server selects for the cards: only what those show
+        const cardSelection = mode => {
+            const { groupBy, minGroupSize } = mode?.layoutSettings?.filmCards || {};
+            return `${groupBy || 'director'}${Number(minGroupSize) === 1 ? ' alone' : ''}`;
+        };
+
         // Which albums the server selects, and in what order
         const musicSelection = mode => {
             const { enabled, minRating, sortMode, sortWeights } = mode?.musicMode || {};
@@ -2607,6 +2613,8 @@
                             // Only the film cards have a list of their own
                             (oldLayoutVariant === 'filmCards') !==
                                 (newLayoutVariant === 'filmCards') ||
+                            (newLayoutVariant === 'filmCards' &&
+                                cardSelection(oldConfig) !== cardSelection(mergedWallartConfig)) ||
                             // artist-cards uses a different endpoint
                             (oldMusicStyle === 'artist-cards') !==
                                 (newMusicStyle === 'artist-cards') ||
@@ -2651,21 +2659,17 @@
                                 }
                             }
 
-                            // Artist cards read their times when they are built. The color can
-                            // change on the card that is shown.
-                            if (newMusicEnabled && newMusicStyle === 'artist-cards') {
-                                if (
-                                    newMusic.artistRotationSeconds !==
-                                        oldMusic.artistRotationSeconds ||
+                            // Artist cards read their times when they are built
+                            if (
+                                newMusicEnabled &&
+                                newMusicStyle === 'artist-cards' &&
+                                (newMusic.artistRotationSeconds !==
+                                    oldMusic.artistRotationSeconds ||
                                     newMusic.albumRotationSeconds !==
                                         oldMusic.albumRotationSeconds ||
-                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look
-                                )
-                                    needsLayoutRebuild = true;
-                                window.ArtistCards?.setAccentColor(
-                                    newMusic.artistCards?.accentColor
-                                );
-                            }
+                                    newMusic.artistCards?.look !== oldMusic.artistCards?.look)
+                            )
+                                needsLayoutRebuild = true;
 
                             // Display style and animation changes should update existing posters, not rebuild
                             const displayKeys = ['displayStyle', 'animation'];
@@ -2732,7 +2736,6 @@
                                 'cardRotationSeconds',
                                 'posterRotationSeconds',
                                 'minGroupSize',
-                                'accentColor',
                             ];
 
                             for (const key of filmCardKeys) {

@@ -456,7 +456,7 @@ export async function show(root, app, path) {
                     type: 'button',
                     class: 'screen',
                     onClick: event => choose(screen.id, event),
-                    onDblclick: () => !keep.several && app.go(`look/screen/${screen.id}`),
+                    onDblclick: () => !keep.several && app.go(`look/only/${screen.id}`),
                 },
                 frame,
                 h('span', { class: 'tag' }, name, status)
@@ -690,7 +690,7 @@ export async function show(root, app, path) {
                     button('Settings', {
                         icon: 'look',
                         'data-key': 'settings',
-                        onClick: () => app.go(`look/screen/${one.id}`),
+                        onClick: () => app.go(`look/only/${one.id}`),
                     }),
                 moreOf
             )

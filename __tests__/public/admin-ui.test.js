@@ -117,6 +117,8 @@ describe('settings', () => {
             'syncAlignMaxDelayMs', // Does nothing any more
             'wallartMode.parallaxDepth.smoothScroll', // Does nothing any more
             'cinema.promotional.showWatchProviders', // Does nothing any more
+            'wallartMode.layoutSettings.filmCards.accentColor', // Does nothing any more
+            'wallartMode.musicMode.artistCards.accentColor', // Does nothing any more
             'effectPauseTime',
             'burnInPrevention.pixelShift.amount',
             'burnInPrevention.pixelShift.intervalMs',

@@ -29,6 +29,24 @@ describe('answers that screens share', () => {
         expect(ask).toHaveBeenLastCalledWith('a');
     });
 
+    test('for longer the last answer is given at once, while a new one is made', async () => {
+        const { get } = createSharedAnswers({ freshMs: 60, aheadMs: 100, clock });
+        const ask = make(good('a'), good('b'), bad('c'), new Error('down'));
+        await get('x', ask);
+        now += 61;
+        expect(await get('x', ask)).toEqual({ value: 'a', age: 61 });
+        await new Promise(setImmediate);
+        expect(await get('x', ask)).toEqual({ value: 'b', age: 0 });
+        expect(ask).toHaveBeenCalledTimes(2);
+        for (let i = 0; i < 2; i++) {
+            now += 61 - i;
+            expect((await get('x', ask)).value).toBe('b'); // The server is down: what it had
+            await new Promise(setImmediate);
+        }
+        now += 200; // Too long ago
+        await expect(get('x', make(new Error('down')))).rejects.toThrow('down');
+    });
+
     test('an answer that is not worth keeping is asked again, and the last good one is known', async () => {
         const { get } = createSharedAnswers({ freshMs: 60, clock });
         const ask = make(bad([]), good([1]), bad([]), good([2]));

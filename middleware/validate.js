@@ -102,6 +102,9 @@ const getMediaQuerySchema = Joi.object({
     filmCards: Joi.alternatives()
         .try(Joi.boolean(), Joi.string().valid('1', 'true', 'false', '0'), Joi.number().valid(0, 1))
         .optional(),
+    // What there is a film card for, and whether an actor of one film has one too
+    cards: Joi.string().valid('director', 'genre', 'actor', 'collection', 'random').optional(),
+    alone: Joi.string().valid('1').optional(),
     // Only what is on its way, or only what is there already (film night in cinema)
     titles: Joi.string().valid('coming', 'library').optional(),
     // Optional count parameter for limiting results (used with music mode, games mode, and film cards mode)

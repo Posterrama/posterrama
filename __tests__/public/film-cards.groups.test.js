@@ -17,13 +17,16 @@ const films = [
     { title: 'C', cast: [{ name: { a: 1 } }, {}], directors: [''], genres: null },
     null,
 ];
-const groups = name =>
+const groups = mode =>
     Object.fromEntries(
-        [...win.FilmCards[name](films, 1)].map(([key, group]) => [key, group.films.length])
+        [...win.FilmCards.groupFilms(films, mode, 1)].map(([key, group]) => [
+            key,
+            group.films.length,
+        ])
     );
 
 test('holes and things of another kind do not count', () => {
-    expect(groups('groupByActor')).toEqual({ Ada: 1, Bo: 1 });
-    expect(groups('groupByDirector')).toEqual({ Cy: 1 });
-    expect(groups('groupByGenre')).toEqual({ Drama: 2 });
+    expect(groups('actor')).toEqual({ Ada: 1, Bo: 1 });
+    expect(groups('director')).toEqual({ Cy: 1 });
+    expect(groups('genre')).toEqual({ Drama: 2 });
 });

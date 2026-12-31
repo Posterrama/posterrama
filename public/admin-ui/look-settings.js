@@ -204,6 +204,8 @@ const isMusic = v => !!v('wallartMode.musicMode.enabled');
 const layout = name => v => v('wallartMode.layoutVariant') === name;
 const isCards = v => v('wallartMode.musicMode.displayStyle') === 'artist-cards';
 // Film cards and artist cards bring an arrangement and a pace of their own
+/** The two looks of the cards until 5.2 go on as the ones they come closest to */
+const cardLook = stored => ({ classic: 'portrait', cinema: 'showcase' })[stored] || stored;
 const isGrid = v => (isMusic(v) ? !isCards(v) : !layout('filmCards')(v));
 // Scrolling with depth does too, but only on a wall of posters
 const isDepth = v => isWall(v) && v('wallartMode.animationType') === 'parallaxDepth';
@@ -546,11 +548,15 @@ export const TOPICS = {
                     key: 'wallartMode.layoutSettings.filmCards.look',
                     label: 'Look of the card',
                     type: 'select',
+                    tall: true,
                     options: [
-                        ['classic', 'Coloured panel beside the picture'],
-                        ['cinema', 'Picture that fills the screen'],
+                        ['showcase', 'In the spotlight'],
+                        ['portrait', 'Portrait'],
+                        ['gallery', 'Gallery'],
+                        ['cover', 'One large poster'],
                     ],
-                    def: 'classic',
+                    read: cardLook,
+                    def: 'showcase',
                     when: layout('filmCards'),
                 },
                 {
@@ -567,12 +573,12 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.posterRotationSeconds',
-                    label: 'Next poster on the card after',
+                    label: 'Next film on the card after',
                     type: 'range',
                     min: 5,
                     max: 120,
                     step: 5,
-                    def: 15,
+                    def: 10,
                     show: seconds,
                     when: layout('filmCards'),
                 },
@@ -584,13 +590,6 @@ export const TOPICS = {
                     max: 20,
                     def: 3,
                     show: v => (v === 1 ? 'At least 1 film' : `At least ${v} films`),
-                    when: layout('filmCards'),
-                },
-                {
-                    key: 'wallartMode.layoutSettings.filmCards.accentColor',
-                    label: 'Colour of the card',
-                    type: 'color',
-                    def: '#b40f0f',
                     when: layout('filmCards'),
                 },
             ],
@@ -808,18 +807,15 @@ export const TOPICS = {
                     key: 'wallartMode.musicMode.artistCards.look',
                     label: 'Look of the card',
                     type: 'select',
+                    tall: true,
                     options: [
-                        ['classic', 'Coloured panel beside the picture'],
-                        ['cinema', 'Picture that fills the screen'],
+                        ['showcase', 'In the spotlight'],
+                        ['portrait', 'Portrait'],
+                        ['gallery', 'Gallery'],
+                        ['cover', 'Record'],
                     ],
-                    def: 'classic',
-                    when: isCards,
-                },
-                {
-                    key: 'wallartMode.musicMode.artistCards.accentColor',
-                    label: 'Colour of the card',
-                    type: 'color',
-                    def: '#143c8c',
+                    read: cardLook,
+                    def: 'cover',
                     when: isCards,
                 },
                 {

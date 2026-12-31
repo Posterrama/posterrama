@@ -34,6 +34,7 @@ const MAX_PAIRING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * @param {Function} deps.deviceBypassMiddleware - Device bypass middleware
  * @param {Function} deps.deviceRegisterLimiter - Rate limiter for registration
  * @param {Function} [deps.ownLookLimiter] - Rate limiter for choices on a screen itself
+ * @param {() => void} [deps.onMenu] - Somebody opened the menu of a screen on a wall of posters
  * @param {(from: string, to: string) => void} [deps.replaceScreen] - Screens were merged, for Front Row
  * @param {Function|Function[]} deps.devicePairClaimLimiter - Rate limiters for pairing
  * @param {Function} deps.asyncHandler - Async error handler wrapper
@@ -54,6 +55,7 @@ module.exports = function createDevicesRouter({
     deviceRegisterLimiter,
     devicePairClaimLimiter,
     ownLookLimiter = (_req, _res, next) => next(),
+    onMenu,
     replaceScreen,
     // @ts-ignore - unused parameter for API compatibility
     _asyncHandler,
@@ -507,6 +509,7 @@ module.exports = function createDevicesRouter({
                 if (!isKnown) return res.status(401).json({ error: 'unknown_screen' });
                 if (!ownLook.isOn(config)) return res.status(403).json({ error: 'turned_off' });
                 const choice = { set, mode, reset };
+                onMenu?.();
                 const field = ownLook.problemIn(choice, config);
                 if (field) return res.status(400).json({ error: 'not_possible', field });
                 if (mode || reset || Object.keys(set || {}).length) {

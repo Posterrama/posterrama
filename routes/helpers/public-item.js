@@ -168,6 +168,58 @@ function screenItems(items, { faces = false } = {}) {
     });
 }
 
+// What a film card shows of a film, and what a screen tells about the title it shows
+const ON_CARDS = [
+    'id',
+    'key',
+    'title',
+    'year',
+    'type',
+    'source',
+    'rating',
+    'contentRating',
+    'runtime',
+    'genres',
+    'posterUrl',
+    'backgroundUrl',
+    'backdropUrl',
+    'backgroundArt',
+    'clearLogoUrl',
+    'directors',
+];
+const CARDS = ['director', 'genre', 'actor', 'collection'];
+const face = person =>
+    typeof person === 'string'
+        ? person
+        : { name: person.name, ...(person.thumbUrl && { thumbUrl: person.thumbUrl }) };
+
+/**
+ * For film cards a screen gets a whole library at once. With everything that is known of each film
+ * that is megabytes, which takes a TV seconds to read.
+ * @param {any[]} items
+ * @param {string} [by] - What there is a card for: only then who or what that is
+ * @param {{alone?: boolean}} [wishes] - alone: also actors of one film
+ * @returns {any[]}
+ */
+function cardItems(items, by, { alone = false } = {}) {
+    const wants = what => !CARDS.includes(by || '') || by === what;
+    const several = wants('actor') && !alone ? namesInSeveral(items) : null;
+    return items.map(item => {
+        if (!item || typeof item !== 'object') return item;
+        const result = {};
+        for (const field of ON_CARDS)
+            if (item[field] !== null && item[field] !== undefined) result[field] = item[field];
+        if (wants('director') && Array.isArray(item.directorsDetailed))
+            result.directorsDetailed = item.directorsDetailed.filter(nameOf).map(face);
+        if (wants('collection') && item.collections?.length) result.collections = item.collections;
+        if (wants('actor') && Array.isArray(item.cast))
+            result.cast = item.cast
+                .filter(person => nameOf(person) && (!several || several.has(nameOf(person))))
+                .map(face);
+        return result;
+    });
+}
+
 /**
  * A number of titles, each with the same chance
  * @template T
@@ -186,4 +238,4 @@ function pickSome(items, count, random = Math.random, always = () => false) {
     return all.slice(0, count);
 }
 
-module.exports = { publicItems, screenItems, pickSome };
+module.exports = { publicItems, screenItems, cardItems, pickSome };

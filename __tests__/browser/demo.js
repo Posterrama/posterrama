@@ -132,21 +132,6 @@ test('every page of the admin opens in the demo', { timeout: 180000 }, async () 
     for (const hash of todo) {
         await page.evaluate(to => (window.location.hash = to), hash);
         const [id] = hash.slice(1).split('/');
-        // A link to a mode chose that mode: going to one screen asks about that change first
-        if (hash.startsWith('#look/screen/') || hash.startsWith('#look/profile/'))
-            await page
-                .waitForFunction(
-                    () => {
-                        const yes = [
-                            ...document.querySelectorAll('dialog button, [role=dialog] button'),
-                        ];
-                        const leave = yes.find(one => one.innerText.trim() === 'Leave them');
-                        leave?.click();
-                        return leave;
-                    },
-                    { timeout: 2500 }
-                )
-                .catch(() => null);
         await page.waitForFunction(
             name =>
                 document.querySelector(`.nav [aria-current]`)?.getAttribute('href') ===

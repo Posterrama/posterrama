@@ -186,7 +186,7 @@
     <script defer src="/wallart/wall-shows.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/colour-shows.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/poster-change.js?v={{ASSET_VERSION}}"></script>
-    <script defer src="/wallart/spotlight-card.js?v={{ASSET_VERSION}}"></script>
+    <script defer src="/wallart/cards.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/artist-cards.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/film-cards.js?v={{ASSET_VERSION}}"></script>
     <script defer src="/wallart/parallax-scrolling.js?v={{ASSET_VERSION}}"></script>
@@ -393,9 +393,10 @@
                         const layoutVariant = window.appConfig?.wallartMode?.layoutVariant;
                         if (layoutVariant === 'filmCards') {
                             url += '&filmCards=1';
-                            // A card for somebody with one film: the server leaves those out otherwise
+                            // Only what these cards show: a whole library is a lot for a TV
                             const cards = window.appConfig?.wallartMode?.layoutSettings?.filmCards;
-                            if (cards?.minGroupSize === 1) url += '&full=1';
+                            url += `&cards=${encodeURIComponent(cards?.groupBy || 'director')}`;
+                            if (cards?.minGroupSize === 1) url += '&alone=1';
                         } else if (!musicMode) {
                             // Every refresh of the list brings others
                             url += '&sample=600';
