@@ -14,7 +14,7 @@ class HttpError extends Error {
         this.status = message ? status : 404;
     }
 }
-function createApp({ items = [], plex, query = pass, jellyfin }) {
+function createApp({ items = [], plex, query = pass, jellyfin, isChosen }) {
     const app = express();
     app.use(compressionMiddleware());
     app.use(
@@ -34,6 +34,7 @@ function createApp({ items = [], plex, query = pass, jellyfin }) {
             validateMediaKeyParam,
             validateImageQuery: pass,
             apiCacheMiddleware: { media: pass },
+            isChosen,
             cacheDiskManager: {},
             shuffleArray: list => list,
             getPlexClient: async () => plex,
@@ -206,9 +207,14 @@ test('looking up a Jellyfin item asks for its details', async () => {
         enabled: true,
         _directClient: { http: { get } },
     };
-    const { body } = await request(createApp({ jellyfin }))
-        .get('/api/media/lookup')
-        .query({ key: 'jellyfin_JF_a1' });
+    const lookUp = key =>
+        request(createApp({ jellyfin, isChosen: one => one === 'jellyfin_JF_a1' }))
+            .get('/api/media/lookup')
+            .query({ key });
+    // Left out of the playlist, and not chosen for a screen: only the admin may know about it
+    expect((await lookUp('jellyfin_JF_a2')).body).toEqual({ result: null });
+    expect(get).not.toHaveBeenCalled();
+    const { body } = await lookUp('jellyfin_JF_a1');
     expect(body.result).toMatchObject({ title: 'Moth', overview: 'Wings' });
     expect(get.mock.calls[0][1].params.Fields).toMatch(/Overview.*People|People.*Overview/);
 });

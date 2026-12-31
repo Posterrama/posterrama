@@ -7,11 +7,18 @@
 const express = require('express');
 const router = express.Router();
 const { getBasicHealth, getDetailedHealth } = require('../utils/healthCheck');
+const { isAdminRequest } = require('../lib/auth-helpers');
 
 // Async handler wrapper
 const asyncHandler = fn => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
 };
+
+/** Anybody may know how it goes, but not the names, places and addresses behind it */
+const withoutDetails = health => ({
+    ...health,
+    checks: health.checks?.map(({ name, status }) => ({ name, status })),
+});
 
 /**
  * @swagger
@@ -22,6 +29,7 @@ const asyncHandler = fn => (req, res, next) => {
  *       Health check endpoint that returns basic service status by default.
  *       Use ?detailed=true query parameter for comprehensive health checks
  *       including configuration validation, filesystem access, and media server connectivity.
+ *       Without a login each check only says its name and status.
  *     tags: ['Public API']
  *     parameters:
  *       - in: query
@@ -47,7 +55,7 @@ router.get(
 
         if (detailed) {
             const health = await getDetailedHealth();
-            res.json(health);
+            res.json(isAdminRequest(req) ? health : withoutDetails(health));
         } else {
             const health = getBasicHealth();
             res.json(health);

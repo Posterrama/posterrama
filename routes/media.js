@@ -30,6 +30,7 @@ const {
 const { publicItems, screenItems, pickSome } = require('./helpers/public-item');
 const { createSharedAnswers } = require('../utils/shared-answer');
 const { mapLimit } = require('../utils/map-limit');
+const { isAdminRequest } = require('../lib/auth-helpers');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
 
@@ -183,6 +184,7 @@ function withExtras(items, servers, answers, logger) {
  * @param {Function} deps.validateMediaKeyParam - Validate media key parameter
  * @param {Function} deps.validateImageQuery - Validate image query parameters
  * @param {Object} deps.apiCacheMiddleware - API cache middleware
+ * @param {(key: string) => boolean|Promise<boolean>} [deps.isChosen] - Whether the settings name this title
  * @returns {express.Router} Configured router
  */
 module.exports = function createMediaRouter({
@@ -208,6 +210,7 @@ module.exports = function createMediaRouter({
     validateMediaKeyParam,
     validateImageQuery,
     apiCacheMiddleware,
+    isChosen = () => false,
 }) {
     const router = express.Router();
 
@@ -231,6 +234,12 @@ module.exports = function createMediaRouter({
         };
         next();
     });
+
+    /**
+     * Titles outside the playlist were left out for a reason: only for the admin, and for the
+     * screen that an admin chose one for.
+     */
+    const mayRead = async (req, key) => isAdminRequest(req) || (await isChosen(key));
 
     // What a screen can ask a server for directly. Each setting of a server gives another answer.
     const gameAnswers = createSharedAnswers({ freshMs: 60 * 1000 });
@@ -1159,6 +1168,7 @@ module.exports = function createMediaRouter({
             const found = items.find(it => String(it?.key || it?.id || '') === key) || null;
 
             if (!found) {
+                if (!(await mayRead(req, key))) return res.json({ result: null });
                 // Fallback: resolve by key directly from upstream server.
                 // This enables pinning items that are not currently in the playlist cache.
                 const currentConfig =
@@ -2087,6 +2097,10 @@ module.exports = function createMediaRouter({
                 // Must have at least type, name, and key
                 // @ts-ignore - ApiError is constructable
                 throw new ApiError(400, 'Invalid media key format.');
+            }
+            if (!(await mayRead(req, req.params.key))) {
+                // @ts-ignore - NotFoundError is constructable
+                throw new NotFoundError('Media not found or could not be processed.');
             }
             const type = keyParts.shift();
             const originalKey = keyParts.pop();

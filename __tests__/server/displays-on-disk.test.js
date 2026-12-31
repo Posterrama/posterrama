@@ -27,7 +27,9 @@ test('a crash loses no settings, and a stop no reports', async () => {
         post('/api/devices/heartbeat', { deviceId, secret, status: { mode: 'cinema', title } });
 
     // Never seen is not "seen 27 years ago"
-    const sla = (await get('/health?detailed=true')).checks.find(c => c.name === 'device_sla');
+    const sla = (await (await server.admin('/health?detailed=true')).json()).checks.find(
+        c => c.name === 'device_sla'
+    );
     expect(sla).toMatchObject({ status: 'ok', details: { staleErrorCount: 0 } });
 
     await beat('First');

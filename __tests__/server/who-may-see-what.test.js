@@ -155,6 +155,22 @@ test('the public page shows the displays, and the admin only to who is logged in
     expect((await site('/api/admin/mqtt/status')).status).toBe(401);
 });
 
+test('how it goes is for everybody, the names behind it are not', async () => {
+    const open = JSON.parse((await ask('/health?detailed=true')).body);
+    expect(open.checks.length).toBeGreaterThan(3);
+    for (const check of open.checks) expect(Object.keys(check)).toEqual(['name', 'status']);
+    const admin = await (await server.admin('/health?detailed=true')).json();
+    expect(admin.checks[0]).toHaveProperty('message');
+});
+
+test('an answer is never kept by a browser or a proxy, whatever is behind its address', async () => {
+    const kept = async path =>
+        (await fetch(`http://127.0.0.1:${server.port}${path}`)).headers.get('cache-control');
+    expect(await kept('/core.js?v=1')).toMatch(/immutable|no-store/);
+    for (const path of ['/api/devices?v=1', '/api/version?v=1', '/gone.js?v=1', '/get-config?v=1'])
+        expect([path, await kept(path)]).toEqual([path, expect.stringContaining('no-store')]);
+});
+
 describe('the login cookie of an admin', () => {
     let cookie;
     beforeAll(async () => {

@@ -229,6 +229,9 @@ function notFoundHandler(req, res, _next) {
             userAgent: short(req.get('User-Agent')),
         });
 
+    // It can be there tomorrow, such as a file of the next version
+    res.setHeader('Cache-Control', 'no-store');
+
     // Somebody who mistypes an address in a browser gets a page, programs get JSON
     const isPage = ['GET', 'HEAD'].includes(method) && !/^\/api(\/|$)/.test(requested);
     if (isPage && req.accepts(['json', 'html']) === 'html') {

@@ -20,6 +20,7 @@ GET /api/v1/media/:key
 GET /api/v1/devices/bypass-status
 POST /api/v1/devices/reload
 -- middleware
+-- /api middleware
 GET /setup.html
 GET /login.html
 GET /2fa-verify.html [requestLimiter]

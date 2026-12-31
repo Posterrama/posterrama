@@ -303,6 +303,11 @@ const {
     blockNextJs,
 } = require('./middleware/static-files');
 app.use(assetVersionQuery());
+// What the API says is for who asked and for now, unless a route says otherwise
+app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+});
 
 // === FRONTEND PAGES ===
 // All HTML serving routes extracted to routes/frontend-pages.js
@@ -835,6 +840,12 @@ app.use(
     '/',
     createMediaRouter({
         config,
+        isChosen: async key => {
+            const own = (await deviceStore.getAll()).map(device => device.settingsOverride);
+            return JSON.stringify([config.config, own, await profilesStore.getAll()]).includes(
+                JSON.stringify(key)
+            );
+        },
         logger,
         isDebug,
         localDirectorySource,
