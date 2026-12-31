@@ -1309,6 +1309,9 @@
         !window.appConfig.isPublicSite &&
         window.appConfig.screenMenu?.enabled !== false;
     let menu = null;
+    // The TV app sends the remote control to an open menu. A page that just began has none, whatever
+    // the one before it said last.
+    window.posterramaApp?.postMessage('menu:closed');
     Core.screenMenu = {
         /** @returns {Promise<boolean>} Whether it is there */
         async open(place) {

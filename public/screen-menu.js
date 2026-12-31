@@ -148,6 +148,13 @@ class Menu {
             if (!this.root.contains(event.target)) this.close();
         };
         setTimeout(() => window.addEventListener('pointerdown', this.onPress, true));
+        // The page starts again below an open menu, such as when the picture turns or another mode
+        // is on its way: then it is there again on the next page
+        this.onLeave = () => {
+            this.remember();
+            window.posterramaApp?.postMessage('menu:closed');
+        };
+        window.addEventListener('pagehide', this.onLeave);
         // Back where somebody was needs what the server says first
         if (!place) this.draw();
         void this.root.offsetWidth; // It comes from there
@@ -175,6 +182,7 @@ class Menu {
         clearTimeout(this.idle);
         window.removeEventListener('keydown', this.onKey, true);
         window.removeEventListener('pointerdown', this.onPress, true);
+        window.removeEventListener('pagehide', this.onLeave);
         this.save();
         this.root.classList.remove('is-here');
         setTimeout(() => this.root.remove(), 400);
@@ -467,7 +475,9 @@ class Menu {
             if (answer.error) this.tell(PROBLEMS[answer.error]);
             else {
                 this.about = answer;
-                if (choice.set && 'displayRotation' in choice.set) {
+                // Pressed on already: the last one is what counts, and it is on its way
+                const isLast = !('displayRotation' in this.waiting);
+                if (choice.set && 'displayRotation' in choice.set && isLast) {
                     this.remember();
                     window.PosterramaTurn?.follow(this.settings);
                 }

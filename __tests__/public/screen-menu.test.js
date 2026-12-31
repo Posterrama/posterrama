@@ -142,6 +142,20 @@ test('another mode: stored first, and the menu is there again after it', async (
     expect(menu.placeToReturn()).toBeNull();
 });
 
+test('the page starts again below an open menu: the app hears that it is gone, and it comes back', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    window.dispatchEvent(new window.Event('pagehide'));
+    expect(window.posterramaApp.postMessage).toHaveBeenLastCalledWith('menu:closed');
+    expect(menu.placeToReturn()).toMatchObject({ topic: expect.stringMatching(/./) });
+});
+
+test('a closed menu does not come back on the next page', async () => {
+    await press('Escape');
+    window.dispatchEvent(new window.Event('pagehide'));
+    expect(menu.placeToReturn()).toBeNull();
+});
+
 test('another mode that the server did not store does not come', async () => {
     answer = { status: 500, body: {} };
     await press('ArrowRight', 'Enter');

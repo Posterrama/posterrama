@@ -291,3 +291,70 @@ test('a screen goes through an evening of film night and back', { timeout: 15000
     assert.deepStrictEqual(problems, []);
     await context.close();
 });
+
+test('the menu on a screen is there again after its picture is turned, and the TV app knows it', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const before = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: true,
+        displayRotation: 0,
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: [] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(before));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const made = await fetch(`${server.url}/api/devices/register`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-install-id': 'made-up-tv',
+            'x-hardware-id': 'made-up-tv',
+        },
+        body: JSON.stringify({ name: 'TV' }),
+    });
+    const { deviceId } = await made.json();
+    const pairing = await server.admin(`/api/devices/${deviceId}/pairing-code`, {
+        method: 'POST',
+        body: {},
+    });
+    const { code } = await pairing.json();
+
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    // What the TV app hears of the page
+    const heard = [];
+    await page.exposeFunction('tellApp', said => void heard.push(said));
+    await page.evaluateOnNewDocument(() => {
+        window.posterramaApp = { postMessage: said => window.tellApp(said) };
+    });
+    await page.goto(`${server.url}/cinema?pair=${code}`);
+    const picture = () => page.frames().at(-1);
+    const until = async (isSo, what) => {
+        for (
+            const end = Date.now() + 30000;
+            Date.now() < end;
+            await new Promise(resolve => setTimeout(resolve, 200))
+        )
+            if (await isSo().catch(() => false)) return;
+        assert.fail(what);
+    };
+    const isOpen = () => picture().evaluate(() => !!document.querySelector('.tvm-menu.is-here'));
+    await until(
+        () => picture().evaluate(() => !!window.PosterramaDevice?.getState?.()?.deviceId),
+        'this screen is connected'
+    );
+    await picture().evaluate(() => window.PosterramaCore.screenMenu.open());
+    await until(isOpen, 'the menu opens');
+    await server.admin(`/api/devices/${deviceId}`, {
+        method: 'PATCH',
+        body: { settingsOverride: { displayRotation: 90 } },
+    });
+    await until(async () => page.frames().length > 1 && (await isOpen()), 'the menu is back');
+    assert.strictEqual(heard.at(-1), 'menu:open');
+    assert.ok(heard.lastIndexOf('menu:closed') > heard.indexOf('menu:open'), heard.join());
+    await picture().evaluate(() => window.PosterramaCore.screenMenu.close());
+    await until(async () => heard.at(-1) === 'menu:closed', 'the app has the remote control again');
+    await context.close();
+});
