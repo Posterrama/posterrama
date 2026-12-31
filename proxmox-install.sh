@@ -175,6 +175,7 @@ pct create "$next_ctid" "$tmpl" \
     --net0 "$net0" \
     --rootfs "$rootfs_storage":"$disk_size" \
     --features nesting=1 \
+    --unprivileged 1 \
     --onboot 1
 
 # ===== Start container =====

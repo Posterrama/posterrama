@@ -133,3 +133,12 @@ test('stopping while it starts leaves nothing behind', async () => {
     expect(keeper.child).toBeNull();
     expect(keeper.state).toBe('stopped');
 });
+
+test('the log stays small while the server runs for months', () => {
+    const log = path.join(dir, 'logs', 'program.log');
+    const line = `${'x'.repeat(1023)}\n`;
+    for (let i = 0; i < 5000; i++) keeper.keep(line);
+    expect(fs.readdirSync(path.dirname(log)).sort()).toEqual(['program.log', 'program.log.1']);
+    expect(fs.statSync(log).size).toBeLessThan(2.1 * 1024 * 1024);
+    expect(fs.statSync(`${log}.1`).size).toBeLessThan(2.1 * 1024 * 1024);
+});

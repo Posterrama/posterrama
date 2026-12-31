@@ -25,14 +25,18 @@ data class ServerAddress(val scheme: String, val host: String, val port: Int) {
     companion object {
         const val POSTERRAMA_PORT = 4000
         private val HOST = Regex("[a-z0-9]([a-z0-9_-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9_-]*[a-z0-9])?)*")
+        private val NAME_AND_PORT = Regex("([A-Za-z0-9._-]+)(?::(\\d{1,5}))?")
         private val HOME_ENDINGS = listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain")
 
         fun fromUrl(url: String): ServerAddress? {
             val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
             if (scheme != "http" && scheme != "https") return null
-            val host = uri.host?.lowercase()?.removeSurrounding("[", "]") ?: return null
-            val port = if (uri.port == -1) (if (scheme == "https") 443 else 80) else uri.port
+            // Java knows no name with an underscore, and many a machine at home has one
+            val named = NAME_AND_PORT.matchEntire(uri.rawAuthority.orEmpty())?.groupValues
+            val host = (uri.host ?: named?.get(1))?.lowercase()?.removeSurrounding("[", "]") ?: return null
+            val given = if (uri.host != null) uri.port else named?.get(2)?.ifEmpty { "-1" }?.toIntOrNull() ?: return null
+            val port = if (given == -1) (if (scheme == "https") 443 else 80) else given
             if (port !in 1..65535) return null
             return ServerAddress(scheme, host, port)
         }

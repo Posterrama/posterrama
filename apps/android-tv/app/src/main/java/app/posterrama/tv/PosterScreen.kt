@@ -50,6 +50,7 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     private var connection = Connection(SystemClock::elapsedRealtime)
     private var running = false
     private var asking = false
+    private var round = 0 // What was asked before a stop does not count any more
     private var lastAnswer = Prober.Answer.NOTHING
 
     // Beats that the page did not answer
@@ -83,6 +84,8 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     /** Nothing goes on in the background: no sound, no traffic. The next start begins afresh. */
     fun stop() {
         running = false
+        round++
+        asking = false
         main.removeCallbacksAndMessages(null)
         finder.stop()
         dropPage()
@@ -131,9 +134,11 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
         if (connection.isStuck()) act(connection.pageFailed())
         if (connection.look == Connection.Look.POSTERS) checkPage()
         asking = true
+        val mine = round
         worker.execute {
             val answer = Prober.ask(server)
             main.post {
+                if (mine != round) return@post
                 asking = false
                 if (running && server == settings.server) heard(answer) else if (running) look()
             }
@@ -166,12 +171,13 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
         if (connection.isWorthTelling()) message.away(server, lastAnswer, Finder.ownAddresses().isEmpty())
     }
 
-    /** The router may have given the server another address. Only one that knows this screen counts. */
+    /** The router may have given the server another address. Only the one that knows this screen counts. */
     private fun searchElsewhere() {
         val old = settings.server
+        val proof = settings.proof ?: return
         finder.start(onFound = { found ->
             if (found.address != old) worker.execute {
-                if (Prober.knows(found.address, settings.screenId)) main.post {
+                if (Prober.isMine(found.address, proof)) main.post {
                     if (running && settings.server == old && connection.look == Connection.Look.AWAY) {
                         moveTo(found.address)
                         restart()
@@ -219,6 +225,11 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
             return
         }
         page.evaluateJavascript("1") { if (web === page) silent = 0 }
+        askMe { id, secret ->
+            if (id.isEmpty()) return@askMe
+            val proof = ServerProof.of(id, secret)
+            if (proof != settings.proof) settings.proof = proof
+        }
     }
 
     private fun failed(page: WebView, why: String) {
@@ -428,15 +439,22 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
         page.evaluateJavascript(asked) { answer(it?.takeIf { text -> text != "null" }) }
     }
 
-    /** The name of this TV in the admin; null when it is not in the list of screens */
-    fun askName(onAnswer: (String?) -> Unit) {
-        val server = settings.server ?: return onAnswer(null)
+    /** Which screen this is for the server, and its secret; both empty while it has no number yet */
+    private fun askMe(onAnswer: (String, String) -> Unit) {
         val state = "(window.PosterramaDevice&&PosterramaDevice.getState&&PosterramaDevice.getState())||null"
         askPage(state) { text ->
             val me = text?.let { runCatching { JSONObject(it) }.getOrNull() }
             val id = me?.optString("deviceId").orEmpty()
             val secret = me?.optString("deviceSecret").orEmpty()
-            if (id.isEmpty() || id == "null" || secret.isEmpty()) return@askPage onAnswer(null)
+            if (id.isEmpty() || id == "null" || secret.isEmpty()) onAnswer("", "") else onAnswer(id, secret)
+        }
+    }
+
+    /** The name of this TV in the admin; null when it is not in the list of screens */
+    fun askName(onAnswer: (String?) -> Unit) {
+        val server = settings.server ?: return onAnswer(null)
+        askMe { id, secret ->
+            if (id.isEmpty()) return@askMe onAnswer(null)
             runCatching {
                 worker.execute {
                     val name = Prober.nameOf(server, id, secret)

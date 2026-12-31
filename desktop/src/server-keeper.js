@@ -77,10 +77,21 @@ class ServerKeeper extends EventEmitter {
         );
         this.lines.splice(0, this.lines.length - LINES_KEPT);
         try {
+            if (this.logSize === undefined) this.openLog();
+            if (this.logSize > LOG_LIMIT) {
+                fs.renameSync(this.logFile, `${this.logFile}.1`);
+                this.logSize = 0;
+            }
             fs.appendFileSync(this.logFile, text);
+            this.logSize += Buffer.byteLength(text);
         } catch (_) {
             // A full disk is no reason to stop the server
         }
+    }
+
+    openLog() {
+        fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
+        this.logSize = fs.statSync(this.logFile, { throwIfNoEntry: false })?.size || 0;
     }
 
     /** What the server said in its last attempt */
@@ -105,13 +116,7 @@ class ServerKeeper extends EventEmitter {
         this.port = port;
 
         fs.mkdirSync(this.dataDir, { recursive: true });
-        fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
-        try {
-            if (fs.statSync(this.logFile).size > LOG_LIMIT)
-                fs.renameSync(this.logFile, `${this.logFile}.1`);
-        } catch (_) {
-            // There is no log yet
-        }
+        this.logSize = undefined; // Somebody can have thrown it away
         this.keep(`\n--- ${new Date().toISOString()} start on port ${port}\n`);
 
         const inherited = Object.fromEntries(

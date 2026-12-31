@@ -197,6 +197,10 @@ function hashSecret(secret) {
     return 'sha256:' + crypto.createHash('sha256').update(secret).digest('hex');
 }
 
+/** Shows who asks that this server knows the secret of a screen, without telling it */
+const proofFor = (device, question) =>
+    crypto.createHmac('sha256', String(device.secretHash)).update(question).digest('hex');
+
 /** A device as others see it: a copy, with the status it has right now */
 const describe = device => ({ ...device, status: deviceStatus(device) });
 
@@ -918,6 +922,7 @@ module.exports = {
     getAll,
     getById,
     registerDevice,
+    proofFor,
     verifyDevice,
     patchDevice,
     updateHeartbeat,

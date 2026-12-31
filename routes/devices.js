@@ -305,6 +305,9 @@ module.exports = function createDevicesRouter({
      *                 reason:
      *                   type: string
      *                   description: Reason code (device_not_found, secret_required, etc.)
+     *                 proof:
+     *                   type: string
+     *                   description: Answer to the question that was sent along, 64 hexadecimal characters. Only the server that knows this screen can make it (HMAC with SHA-256 of the question, with the kept hash of the secret as key).
      *               examples:
      *                 not_found:
      *                   value: {valid: false, isRegistered: false, reason: 'device_not_found'}
@@ -319,7 +322,7 @@ module.exports = function createDevicesRouter({
      */
     router.post('/check', express.json(), async (req, res) => {
         try {
-            const { deviceId, secret } = req.body || {};
+            const { deviceId, secret, question } = req.body || {};
             const hardwareId = String(req.headers['x-hardware-id'] || '');
             const installId = String(req.headers['x-install-id'] || '');
 
@@ -329,6 +332,7 @@ module.exports = function createDevicesRouter({
                 hardwareId,
                 installId,
                 address: req.ip,
+                question,
             });
 
             // Handle error responses from business logic

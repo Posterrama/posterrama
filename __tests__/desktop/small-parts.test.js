@@ -10,7 +10,7 @@ const { explain } = require('../../desktop/src/explain');
 const { buildMenu, macMenu } = require('../../desktop/src/menu');
 const { findPort, isFree, portNews } = require('../../desktop/src/ports');
 const { Settings } = require('../../desktop/src/settings');
-const { visibleBounds, whereTo } = require('../../desktop/src/window-rules');
+const { chosenDisplays, visibleBounds, whereTo } = require('../../desktop/src/window-rules');
 
 const root = path.resolve(__dirname, '../..');
 let dir;
@@ -41,9 +41,9 @@ describe('port', () => {
         expect(portNews({ ...now, wasAway: true })).toContain('again');
     });
 
-    test('a program that only listens on this computer itself counts too', async () => {
+    test.each(['127.0.0.1', '::1'])('a program that only listens on %s counts too', async host => {
         const other = net.createServer();
-        await new Promise(resolve => other.listen(0, '127.0.0.1', () => resolve(undefined)));
+        await new Promise(resolve => other.listen(0, host, () => resolve(undefined)));
         const { port } = /** @type {import('net').AddressInfo} */ (other.address());
         expect(await isFree(port)).toBe(false);
         await new Promise(resolve => other.close(resolve));
@@ -84,6 +84,28 @@ describe('files of the server', () => {
         fs.writeFileSync(file, '{');
         expect(new Settings(file).get('keepAwake')).toBe(true);
     });
+
+    test('a choice that cannot be kept still counts, and somebody hears of it', () => {
+        const lost = jest.fn();
+        write('file', '');
+        const settings = new Settings(path.join(dir, 'file', 'program.json'), lost);
+        settings.set('keepAwake', false);
+        expect(settings.get('keepAwake')).toBe(false);
+        expect(lost).toHaveBeenCalledTimes(1);
+    });
+});
+
+test('two displays of the same kind are chosen one by one', () => {
+    const [left, right] = [1, 2].map(id => ({ id, label: 'Dell' }));
+    const ids = (saved, displays) => [...chosenDisplays(saved, displays).keys()];
+    expect(ids([left], [left, right])).toEqual([1]);
+    expect(ids([left, right], [left, right])).toEqual([1, 2]);
+    // Back with another number
+    expect(ids([left], [{ id: 7, label: 'Dell' }, right])).toEqual([7]);
+    expect(ids([left, right], [{ id: 7, label: 'Dell' }, right]).sort()).toEqual([2, 7]);
+    // Gone, or never chosen
+    expect(ids([left], [{ id: 3, label: 'LG' }])).toEqual([]);
+    expect(ids([{ id: 1, label: '' }], [{ id: 5, label: '' }])).toEqual([]);
 });
 
 test('a TV gets the address at home, not that of a VPN or a virtual machine', () => {

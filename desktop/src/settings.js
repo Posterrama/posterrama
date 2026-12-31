@@ -15,9 +15,13 @@ const DEFAULTS = {
 };
 
 class Settings {
-    /** @param {string} file */
-    constructor(file) {
+    /**
+     * @param {string} file
+     * @param {(error: Error) => void} [onLost] - A choice counts, but could not be kept
+     */
+    constructor(file, onLost = () => {}) {
         this.file = file;
+        this.onLost = onLost;
         let saved = {};
         try {
             saved = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
@@ -34,9 +38,15 @@ class Settings {
 
     set(key, value) {
         this.values[key] = value;
-        fs.mkdirSync(path.dirname(this.file), { recursive: true });
-        fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.values, null, 2));
-        fs.renameSync(`${this.file}.tmp`, this.file);
+        try {
+            fs.mkdirSync(path.dirname(this.file), { recursive: true });
+            fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.values, null, 2), {
+                flush: true,
+            });
+            fs.renameSync(`${this.file}.tmp`, this.file);
+        } catch (error) {
+            this.onLost(/** @type {Error} */ (error));
+        }
     }
 }
 

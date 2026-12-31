@@ -307,6 +307,23 @@ Titles without a community rating stay.
 
 ---
 
+### 5. With or Without a Reverse Proxy
+
+A reverse proxy tells Posterrama which address a visitor has. By default Posterrama believes any
+proxy on the same machine or on a private network, so that the usual setups work without a setting.
+Say in `.env` what your own setup is, because somebody on your network can also pretend to be a proxy:
+
+```bash
+# No proxy in front of Posterrama
+TRUST_PROXY=false
+
+# A proxy on another machine: its address
+TRUST_PROXY=192.168.1.5
+```
+
+This matters for the limits on wrong passwords, and for the addresses that need no pairing under
+Screens. Never open port 4000 of Posterrama to the internet. Use a proxy with `https://`, or a VPN.
+
 ## Memory
 
 `ecosystem.config.js` picks the limits from the memory of the machine:

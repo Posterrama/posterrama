@@ -297,7 +297,7 @@ describe('device-operations', () => {
                 deviceId: 'device-123',
                 secret: 'correct-secret',
                 userAgent: 'TestClient/1.0',
-                screen: { width: 1920, height: 1080 },
+                screen: { w: 1920, h: 1080, dpr: 1 },
             });
 
             expect(result).toEqual({
@@ -311,7 +311,7 @@ describe('device-operations', () => {
                 expect.objectContaining({
                     clientInfo: expect.objectContaining({
                         userAgent: 'TestClient/1.0',
-                        screen: { width: 1920, height: 1080 },
+                        screen: { w: 1920, h: 1080, dpr: 1 },
                     }),
                 })
             );

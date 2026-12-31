@@ -26,9 +26,12 @@ object Prober {
         return if (isPosterrama(reply.text)) Answer.POSTERRAMA else Answer.SOMETHING_ELSE
     }
 
-    /** Whether this server knows this screen, so that a server on a new address is the right one */
-    fun knows(address: ServerAddress, screenId: String): Boolean =
-        check(address, JSONObject(), screenId)?.optBoolean("isRegistered") ?: false
+    /** Whether this is the server that knows this screen, now at a new address */
+    fun isMine(address: ServerAddress, proof: ServerProof): Boolean {
+        val question = ServerProof.question()
+        val answer = check(address, JSONObject().put("deviceId", proof.id).put("question", question))
+        return proof.isRight(question, answer?.optString("proof").orEmpty())
+    }
 
     /** The name that this screen has in the admin. Empty for a server that does not tell yet. */
     fun nameOf(address: ServerAddress, id: String, secret: String): String? {
@@ -36,8 +39,8 @@ object Prober {
         return if (answer.optBoolean("isRegistered")) answer.optString("name") else null
     }
 
-    private fun check(address: ServerAddress, question: JSONObject, screenId: String? = null) = try {
-        val reply = request(address, "/api/devices/check", 5_000, question.toString(), screenId)
+    private fun check(address: ServerAddress, question: JSONObject) = try {
+        val reply = request(address, "/api/devices/check", 5_000, question.toString())
         if (reply.code == 200) JSONObject(reply.text) else null
     } catch (_: Exception) {
         null
@@ -59,7 +62,6 @@ object Prober {
         path: String,
         timeout: Int,
         body: String? = null,
-        screenId: String? = null,
     ): Reply {
         val connection = URL(address.origin + path).openConnection() as HttpURLConnection
         try {
@@ -68,7 +70,6 @@ object Prober {
             connection.useCaches = false
             // A page of somebody else may send us anywhere
             connection.instanceFollowRedirects = false
-            if (screenId != null) connection.setRequestProperty("X-Install-Id", screenId)
             if (body != null) {
                 connection.requestMethod = "POST"
                 connection.doOutput = true
