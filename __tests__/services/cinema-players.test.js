@@ -181,7 +181,7 @@ describe('Dune HD', () => {
             viewOffset: 1800000,
             state: 'playing',
             posterUrl: null,
-            playerId: `${type}:one`,
+            playerId: 'dune:one',
             _source: 'dune',
         });
         expect(await isThere(session.otherPicture)).toBe(true);
