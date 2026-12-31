@@ -94,6 +94,21 @@
     margin-top: -16px;
 }
 
+/* In a narrow panel the list goes below its name, not over it. It only grows when it is alone there. */
+.look-panel .row:has(> .select) {
+    flex-wrap: wrap;
+    gap: 10px 20px;
+}
+
+.look-panel .row:has(> .select) > .what {
+    flex: 999 0 auto;
+    max-width: 100%;
+}
+
+.look-panel .row > .select {
+    flex: 1 1 240px;
+}
+
 /* Beside a list there is no room for an explanation: it would be a column of a few words wide */
 .look-panel .row:has(> .what > .help):has(> .select) {
     flex-wrap: wrap;
