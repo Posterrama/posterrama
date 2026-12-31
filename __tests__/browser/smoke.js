@@ -403,3 +403,46 @@ test('the menu on a screen is there again after its picture is turned, and the T
     await until(async () => heard.at(-1) === 'menu:closed', 'the app has the remote control again');
     await context.close();
 });
+
+test('a known TV that has the app anew stays in its own mode, also when it needs no connection', async () => {
+    const config = path.join(dataDir, 'config.json');
+    const settings = {
+        ...JSON.parse(fs.readFileSync(config, 'utf8')),
+        cinemaMode: true,
+        deviceMgmt: { enabled: true, bypass: { ipAllowList: ['127.0.0.1'] } },
+        displaySchedule: { enabled: false },
+    };
+    await server.stop('SIGKILL');
+    fs.writeFileSync(config, JSON.stringify(settings));
+    server = await startServer(appDir, { env: { POSTERRAMA_DATA_DIR: dataDir } });
+    assert.ok(server.ready, server.output());
+    const made = await fetch(`${server.url}/api/devices/register`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-install-id': 'made-up-old-app',
+            'x-hardware-id': 'made-up-known-tv',
+        },
+        body: JSON.stringify({ name: 'Known TV' }),
+    });
+    const { deviceId } = await made.json();
+    await server.admin(`/api/devices/${deviceId}`, {
+        method: 'PATCH',
+        body: { settingsOverride: { mode: 'screensaver', cinemaMode: false } },
+    });
+
+    const context = await browser.createBrowserContext();
+    const { page } = await openPage(context);
+    await page.evaluateOnNewDocument(() => {
+        window.localStorage.setItem('posterrama.hardwareId', 'made-up-known-tv');
+    });
+    const opened = [];
+    page.on('framenavigated', frame => {
+        if (frame === page.mainFrame()) opened.push(new URL(frame.url()).pathname);
+    });
+    await page.goto(`${server.url}/screensaver`);
+    // The first look at the settings is after 3 seconds, the second after 15 to 17
+    await new Promise(resolve => setTimeout(resolve, 9000));
+    assert.deepStrictEqual(opened, ['/screensaver']);
+    await context.close();
+});

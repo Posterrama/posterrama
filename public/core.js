@@ -33,6 +33,12 @@
                 const stored = localStorage?.getItem?.('posterrama.device.id');
                 if (stored) headers['X-Device-Id'] = stored;
             }
+            // Every question says the same about this screen (mode-redirect.js does it too). Else the
+            // server knows it one time and not the next, and it goes from one mode to the other and back.
+            if (!headers['X-Hardware-Id']) {
+                const stored = localStorage?.getItem?.('posterrama.hardwareId');
+                if (stored) headers['X-Hardware-Id'] = stored;
+            }
         } catch (_) {
             // Ignore device header injection failures
         }
