@@ -31,22 +31,15 @@ function pageOf(html) {
     return page;
 }
 
-/** Draws what a script on the screen had drawn */
-async function paint(root, pictures) {
-    await Promise.all(
-        [...root.querySelectorAll('[data-paint]')].map(async node => {
-            const data = pictures[Number(node.dataset.paint)];
-            if (!data) return;
-            if (node.localName === 'img') return void (node.src = data);
-            if (node.localName === 'video') return void (node.poster = data);
-            const image = new Image();
-            image.src = data;
-            await image.decode().catch(() => {});
-            node.width = image.naturalWidth || 1;
-            node.height = image.naturalHeight || 1;
-            if (image.naturalWidth) node.getContext('2d').drawImage(image, 0, 0);
-        })
-    );
+/** Hangs up what a script on the screen had drawn */
+function paint(root, pictures) {
+    for (const node of root.querySelectorAll('[data-paint]')) {
+        const data = pictures[Number(node.dataset.paint)];
+        if (!data) continue;
+        if (node.localName === 'img') node.src = data;
+        else if (node.localName === 'video') node.poster = data;
+        else node.style.setProperty('background-image', `url("${data}")`, 'important');
+    }
 }
 
 /** One screen: a page that is made once, and gets the new picture when all of it is there */
@@ -101,7 +94,7 @@ export function createMirror() {
                     return Promise.race([image.decode().catch(() => {}), loaded(image)]);
                 })
             );
-            await paint(page, picture.paint);
+            paint(page, picture.paint);
             const { w, h: high, turn } = picture;
             size = [w, high];
             frame.style.width = `${w}px`;
@@ -120,7 +113,6 @@ export function createMirror() {
                 there.head.replaceWith(styles);
                 await Promise.all(links);
             }
-            // A canvas that was drawn on goes along as it is; a copy of it would be empty
             there.body.replaceWith(there.adoptNode(page.body));
         },
     };

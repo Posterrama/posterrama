@@ -4,6 +4,11 @@
 
 const LONGEST = 720; // Of a copy of a canvas or a video, in pixels
 const WAIT = 600;
+/* Letters that a script added: the page does not tell where those came from */
+const LETTERS = {
+    'Front Row': '/fonts/league-gothic.woff2',
+    'Front Row cards': '/fonts/archivo.woff2',
+};
 
 const kebab = name => name.replace(/[A-Z]/g, one => `-${one.toLowerCase()}`);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -67,6 +72,22 @@ function moving() {
     return places;
 }
 
+/** A frame without scripts draws no canvas: there it is a box of the same size with a picture in it */
+function asBox(node, twin) {
+    const style = getComputedStyle(node);
+    const fit = style.objectFit;
+    const now = {
+        display: style.display === 'inline' ? 'inline-block' : style.display,
+        width: style.width,
+        height: style.height,
+        'background-size': fit === 'cover' || fit === 'contain' ? fit : '100% 100%',
+        'background-position': style.objectPosition,
+        'background-repeat': 'no-repeat',
+    };
+    for (const [name, value] of Object.entries(now))
+        twin.style.setProperty(name, value, 'important');
+}
+
 /** Quarters that the page itself is turned, for a screen that hangs upside down */
 function turnOfPage() {
     const { transform } = getComputedStyle(document.body);
@@ -94,6 +115,7 @@ export async function take() {
             if (paper) twin.setAttribute('data-paint', String(papers.push(paper) - 1));
             for (const old of ['src', 'srcset', 'autoplay', 'poster']) twin.removeAttribute(old);
             if (name === 'video') twin.replaceChildren();
+            if (name === 'canvas') asBox(node, twin);
         }
         if (name === 'img') twin.removeAttribute('loading');
         // Rules that a script added are not in the text
@@ -107,6 +129,18 @@ export async function take() {
     ))
         node.remove();
     for (const node of copy.querySelectorAll('iframe')) node.removeAttribute('src');
+    const letters = [...(document.fonts || [])]
+        .map(({ family }) => family.replace(/["']/g, ''))
+        .filter((family, i, all) => LETTERS[family] && all.indexOf(family) === i)
+        .map(
+            family =>
+                `@font-face{font-family:'${family}';src:url('${LETTERS[family]}');font-weight:100 900}`
+        );
+    if (letters.length) {
+        const style = document.createElement('style');
+        style.textContent = letters.join('');
+        copy.querySelector('head').append(style);
+    }
     const paint = await Promise.all(papers.map(asText));
     return {
         w: window.innerWidth,
