@@ -237,7 +237,8 @@
         const room = probe.lastChild.offsetHeight;
         probe.remove();
         // A frame or underline needs more height than the text alone
-        const lines = /decoration-/.test(headerEl.className) ? 1.45 : 1.15;
+        // and letters that touch the edge of the screen look like a mistake
+        const lines = /decoration-/.test(headerEl.className) ? 1.65 : 1.45;
         const fit = Math.min(
             1,
             width > 0 ? (window.innerWidth * 0.94) / width : 1,
