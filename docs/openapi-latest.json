@@ -2325,6 +2325,107 @@
                     }
                 }
             },
+            "Ballot": {
+                "type": "object",
+                "nullable": true,
+                "description": "null when there is no vote",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string",
+                        "example": "/ballot/k7m2pq9x",
+                        "description": "The page for the guests"
+                    },
+                    "openedAt": {
+                        "type": "integer"
+                    },
+                    "films": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string"
+                                },
+                                "about": {
+                                    "type": "string"
+                                },
+                                "key": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "voters": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "picks": {
+                                    "type": "array",
+                                    "description": "The places of the films in the list",
+                                    "items": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "winner": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "isKnown": {
+                        "type": "boolean",
+                        "description": "Whether the guests know the winner"
+                    }
+                }
+            },
+            "Watched": {
+                "type": "object",
+                "properties": {
+                    "remember": {
+                        "type": "boolean"
+                    },
+                    "films": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "source": {
+                                    "type": "string"
+                                },
+                                "ratingKey": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "year": {
+                                    "type": "integer"
+                                },
+                                "minutes": {
+                                    "type": "integer"
+                                },
+                                "genre": {
+                                    "type": "string"
+                                },
+                                "endedAt": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "ScreenPicture": {
                 "type": "object",
                 "properties": {
@@ -9763,6 +9864,351 @@
                 }
             }
         },
+        "/api/ballot": {
+            "get": {
+                "summary": "Get the vote",
+                "description": "The vote that was opened from the app on the phone, and who voted for what.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The vote",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ballot": {
+                                            "$ref": "#/components/schemas/Ballot"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Open a vote",
+                "description": "Opens a vote among guests in the place of the one there was. Guests vote in their browser on the page of the vote, without logging in. It lasts at most twelve hours, and not longer than Posterrama runs.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["films"],
+                                "properties": {
+                                    "films": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": 8,
+                                        "items": {
+                                            "type": "object",
+                                            "required": ["title"],
+                                            "properties": {
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "about": {
+                                                    "type": "string"
+                                                },
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "picture": {
+                                                    "type": "string",
+                                                    "description": "The poster, a JPEG in base64"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The vote is open"
+                    },
+                    "400": {
+                        "description": "The films are not right"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "End the vote",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "There is no vote any more"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ballot/winner": {
+            "post": {
+                "summary": "Choose the winner of the vote",
+                "description": "The film with the most votes wins; luck decides between equals. Nobody can vote after it. The guests see the winner once known is true.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "known": {
+                                        "type": "boolean",
+                                        "description": "Tell the guests as well"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The vote with its winner"
+                    },
+                    "400": {
+                        "description": "Nobody has voted yet"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/watched": {
+            "get": {
+                "summary": "Get the films that were watched",
+                "description": "The films of the last thirty days that were watched to the end. Empty until remember is on.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Watched"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "summary": "Remember which films are watched",
+                "description": "Keeps the title and the time, not who watched or on what. Turning it off also forgets the films.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["remember"],
+                                "properties": {
+                                    "remember": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The situation now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Watched"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "remember is not true or false"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ballot/{code}": {
+            "get": {
+                "summary": "Open the page where guests vote",
+                "tags": ["Frontend"],
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "<!DOCTYPE html>..."
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This vote is over"
+                    }
+                },
+                "security": []
+            }
+        },
         "/api/admin/config-backups": {
             "get": {
                 "summary": "List configuration backups",
@@ -14969,7 +15415,7 @@
                             "type": "string"
                         },
                         "required": true,
-                        "description": "Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId)"
+                        "description": "Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId), or own-poster:name.jpg for a picture you added"
                     }
                 ],
                 "responses": {
@@ -17413,6 +17859,136 @@
                     },
                     "503": {
                         "description": "Sessions poller not initialized"
+                    }
+                }
+            }
+        },
+        "/api/settings/form": {
+            "post": {
+                "summary": "Get the settings as a form",
+                "description": "Every setting with its name, what it is now and what has to be kept for each choice, for all screens or for one. Changes nothing. With set it answers as if those were chosen, and save holds the requests that keep them.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "screen": {
+                                        "type": "string",
+                                        "description": "The id of a screen. Without it the settings are for all screens"
+                                    },
+                                    "set": {
+                                        "type": "object",
+                                        "additionalProperties": true,
+                                        "description": "What was changed and is not kept yet, by path",
+                                        "example": {
+                                            "cinema.design": "museum"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The form",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "mode": {
+                                            "type": "string",
+                                            "enum": ["screensaver", "wallart", "cinema"]
+                                        },
+                                        "modes": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "looks": {
+                                            "type": "array",
+                                            "description": "Ready-made looks for this mode",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "groups": {
+                                            "type": "array",
+                                            "description": "How the screens look",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "system": {
+                                            "type": "array",
+                                            "description": "The other settings of Posterrama. Empty for one screen",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "preview": {
+                                            "type": "object"
+                                        },
+                                        "changed": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "save": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "reset": {
+                                            "type": "object",
+                                            "nullable": true,
+                                            "description": "The request that gives this screen the look of the others again"
+                                        },
+                                        "restarts": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "set is not an object"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "There is no such screen"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
                     }
                 }
             }

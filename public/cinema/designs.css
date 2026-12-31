@@ -49,6 +49,17 @@ body.cinema-designed::after {
 #cinema-design.is-on {
     opacity: 1;
 }
+/* An upright screen that is wider than 10 to 16, such as an iPad: a hundredth of its height counts
+   then, or a poster with its words would be higher than the screen */
+@media (orientation: portrait) and (min-aspect-ratio: 5/8) {
+    #cinema-design {
+        --v: 0.625vh;
+    }
+    #cinema-design.design-premiere .melt,
+    #cinema-design.design-premiere .moving {
+        height: 93.75vh;
+    }
+}
 /* Light enough for the margins below to win */
 .design-stage *,
 .design-stage *::after {

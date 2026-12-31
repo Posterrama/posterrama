@@ -186,7 +186,9 @@
         const tall = isTall();
         const ratio = Math.min(2, window.devicePixelRatio || 1);
         const { innerWidth: w, innerHeight: h } = window;
-        const out = canvas((tall ? w : h / 1.5) * ratio, (tall ? w * 1.5 : h) * ratio);
+        // On an upright screen that is rather wide the poster ends a little sooner, for the words
+        const long = Math.min(w * 1.5, h * 0.9375);
+        const out = canvas((tall ? w : h / 1.5) * ratio, (tall ? long : h) * ratio);
         out.className = 'melt';
         const pen = penOf(out);
         if (!pen || !img) return out;
@@ -194,7 +196,13 @@
         const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
         const [pw, ph] = [img.naturalWidth * scale, img.naturalHeight * scale];
         pen.imageSmoothingQuality = 'high';
-        pen.drawImage(img, (width - pw) / 2, (height - ph) / 2, pw, ph);
+        pen.drawImage(
+            img,
+            (width - pw) / 2,
+            (height - ph) * (tall && long < w * 1.5 ? 0.2 : 0.5),
+            pw,
+            ph
+        );
         const side = tall
             ? pen.createLinearGradient(0, height, 0, height * 0.62)
             : pen.createLinearGradient(0, 0, width * 0.13, 0);

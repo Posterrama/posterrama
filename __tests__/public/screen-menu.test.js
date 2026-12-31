@@ -97,7 +97,7 @@ test('starts at the mode that is on, and tells the app that it is there', () => 
 test('a choice shows at once, and is stored once for a row of steps', async () => {
     await into('Look', 'Design');
     expect(title()).toBe('Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     expect(value(at())).toBe('Normal');
     await press('ArrowRight', 'ArrowRight');
     expect(value(at())).toBe('Packed');
@@ -112,11 +112,11 @@ test('a choice shows at once, and is stored once for a row of steps', async () =
 
 test('a setting that does nothing now is not there', async () => {
     await into('Look', 'Design');
-    expect(rows().map(label)).toContain('The large poster is on the');
+    expect(rows().map(label)).toContain('Position of the large poster');
     await goTo('Design');
     await press('ArrowRight');
     expect(value(at())).toBe('All equal');
-    expect(rows().map(label)).not.toContain('The large poster is on the');
+    expect(rows().map(label)).not.toContain('Position of the large poster');
 });
 
 test('on and off times: every day the same, and dark only after the menu', async () => {
@@ -268,7 +268,7 @@ test('the first list says what is on', async () => {
 
 test('what was just chosen is stored when the menu closes right away', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     await press('ArrowLeft', 'm');
     await flush();
     expect(menu.isOpen()).toBe(false);
@@ -319,22 +319,22 @@ const changeElsewhere = async change => {
 
 test('a change somewhere else shows in the open menu, and somebody stays where they were', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     const { wallartMode } = window.appConfig;
     await changeElsewhere({ wallartMode: { ...wallartMode, density: 'low' } });
-    expect(label(at())).toBe('How many posters');
+    expect(label(at())).toBe('Number of posters');
     expect(value(at())).not.toBe('Normal');
     // A setting that does nothing now goes, and comes back
-    expect(rows().map(label)).toContain('The large poster is on the');
+    expect(rows().map(label)).toContain('Position of the large poster');
     await changeElsewhere({ wallartMode: { ...wallartMode, layoutVariant: 'classic' } });
-    expect(rows().map(label)).not.toContain('The large poster is on the');
-    expect(label(at())).toBe('How many posters');
+    expect(rows().map(label)).not.toContain('Position of the large poster');
+    expect(label(at())).toBe('Number of posters');
     expect(sent).toEqual([]);
 });
 
 test('what was just chosen here stays when something else changes', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     await press('ArrowRight', 'ArrowRight');
     await changeElsewhere({ clockWidget: true });
     expect(value(at())).toBe('Packed');
@@ -344,7 +344,7 @@ test('a server with other settings than before: the menu has those, and closes w
     await into('Look', 'Design');
     answer.body.keys = KEYS.filter(key => key !== 'wallartMode.density');
     await changeElsewhere({ clockWidget: true });
-    expect(rows().map(label)).not.toContain('How many posters');
+    expect(rows().map(label)).not.toContain('Number of posters');
     await changeElsewhere({ screenMenu: { enabled: false } });
     expect(menu.isOpen()).toBe(false);
 });

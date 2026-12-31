@@ -50,7 +50,7 @@ export const TURN_HELP =
     'For a TV that hangs on its side but cannot turn the picture itself. Is the picture upside down? Then take the other quarter turn.';
 const TURN = {
     key: 'displayRotation',
-    label: 'Turn the picture',
+    label: 'Rotate the picture',
     help: TURN_HELP,
     type: 'select',
     options: TURNS,
@@ -59,8 +59,8 @@ const TURN = {
 const turned = v => TURNS.find(([id]) => id === v(TURN.key))?.[1];
 const GAMES = {
     key: 'wallartMode.gamesOnly',
-    label: 'Only games',
-    help: 'In all three modes: also in Cinema, the screensaver and on the wall.',
+    label: 'Games only',
+    help: 'Applies to Cinema, the screensaver and the wall.',
     type: 'switch',
     def: false,
     needs: 'romm',
@@ -178,7 +178,7 @@ export const MOMENTS = [
         def: 'Late Night Feature',
         help: 'From 23:00 to 6:00',
     },
-    { id: 'weekend', label: 'In the weekend', def: 'Weekend Matinee', help: 'Saturday and Sunday' },
+    { id: 'weekend', label: 'At the weekend', def: 'Weekend Matinee', help: 'Saturday and Sunday' },
 ];
 
 /** Places that a browser may only know by the name they had before */
@@ -293,7 +293,7 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
     },
     {
         key: `${base}.tonSurTonIntensity`,
-        label: 'How strong that colour is',
+        label: 'Colour strength',
         brief: () => '',
         type: 'range',
         min: 10,
@@ -305,7 +305,7 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
     },
     {
         key: `${base}.color`,
-        label: 'My own colour',
+        label: 'Custom colour',
         type: 'color',
         def: color,
         when: and(v => !v(`${base}.tonSurTon`), coloured),
@@ -358,7 +358,7 @@ export const TOPICS = {
             id: 'design',
             group: 'look',
             title: 'Design',
-            help: 'A complete picture, or everything chosen by yourself',
+            help: 'Choose a complete design or set everything yourself',
             fields: [
                 {
                     key: 'screensaverMode.design',
@@ -454,7 +454,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'clockFormat',
-                    label: 'Notation',
+                    label: 'Time format',
                     type: 'choice',
                     options: [
                         ['24h', '20:15'],
@@ -484,7 +484,7 @@ export const TOPICS = {
             fields: [
                 {
                     key: 'guessTheFilm',
-                    label: 'Films without their name',
+                    label: 'Hide film titles',
                     type: 'choice',
                     options: [
                         ['off', 'Off'],
@@ -499,7 +499,7 @@ export const TOPICS = {
         {
             id: 'games',
             group: 'extras',
-            title: 'Only games',
+            title: 'Games only',
             help: 'Box art from your RomM library instead of films',
             gate: 'wallartMode.gamesOnly',
             fields: [GAMES],
@@ -522,7 +522,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'transitionEffect',
-                    label: 'How it moves',
+                    label: 'Movement',
                     type: 'choice',
                     options: [
                         ['kenburns', 'Slow zoom'],
@@ -532,20 +532,20 @@ export const TOPICS = {
                     ],
                     def: 'fade',
                     when: v => v('screensaverMode.design') !== 'time',
-                    help: 'With a slow zoom the picture always moves. Travelling along shows the whole width of it, also on a standing screen.',
+                    help: 'Slow zoom keeps the picture moving. Travelling along shows its full width, also on a portrait screen.',
                 },
             ],
         },
         {
             id: 'screen',
             group: 'screen',
-            title: 'Direction',
+            title: 'Orientation',
             says: turned,
             fields: [
                 {
                     key: 'screensaverMode.orientation',
-                    label: 'How the screen hangs',
-                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
+                    label: 'Screen orientation',
+                    help: 'By default the picture follows the shape of the screen.',
                     type: 'select',
                     options: ORIENTATION,
                     read: hangs,
@@ -600,7 +600,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.density',
-                    label: 'How many posters',
+                    label: 'Number of posters',
                     type: 'choice',
                     options: LEVELS,
                     def: 'high',
@@ -608,7 +608,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.musicMode.density',
-                    label: 'How many covers',
+                    label: 'Number of covers',
                     type: 'choice',
                     options: LEVELS,
                     def: 'high',
@@ -623,7 +623,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroSide',
-                    label: 'The large poster is on the',
+                    label: 'Position of the large poster',
                     brief: v => `On the ${v}`,
                     type: 'choice',
                     options: [
@@ -635,7 +635,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.groupBy',
-                    label: 'A card for every',
+                    label: 'Group cards by',
                     type: 'select',
                     tall: true,
                     options: [
@@ -668,7 +668,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.layoutSettings.filmCards.minGroupSize',
-                    label: 'Films needed for a card',
+                    label: 'Minimum films per card',
                     type: 'range',
                     min: 1,
                     max: 20,
@@ -720,7 +720,7 @@ export const TOPICS = {
             id: 'content',
             group: 'wall',
             title: 'Films, games or music',
-            help: 'What hangs on the wall',
+            help: 'What the wall shows',
             fields: [CONTENT],
         },
         {
@@ -732,7 +732,7 @@ export const TOPICS = {
             fields: [
                 {
                     key: 'wallartMode.musicMode.minRating',
-                    label: 'Only from a rating of',
+                    label: 'Minimum rating',
                     type: 'range',
                     min: 0,
                     max: 10,
@@ -777,8 +777,8 @@ export const TOPICS = {
         {
             id: 'together',
             group: 'extras',
-            title: 'The whole wall together',
-            help: 'Now and then all posters do something as one',
+            title: 'Wall effects',
+            help: 'All posters move together from time to time',
             when: v => isTiled(v) && isWall(v),
             on: v => (v('wallartMode.show') || 'none') !== 'none',
             fields: [
@@ -818,7 +818,7 @@ export const TOPICS = {
             fields: [
                 {
                     key: 'wallartMode.animationType',
-                    label: 'How it changes',
+                    label: 'Transition',
                     type: 'select',
                     options: [
                         ['random', 'A different one each time'],
@@ -843,7 +843,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.musicMode.animation',
-                    label: 'How it changes',
+                    label: 'Transition',
                     type: 'select',
                     options: [
                         ['vinyl-spin', 'Spinning record'],
@@ -867,7 +867,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'wallartMode.layoutSettings.heroGrid.heroRotationMinutes',
-                    label: 'Another large poster after',
+                    label: 'Next large poster after',
                     type: 'range',
                     min: 1,
                     max: 60,
@@ -958,13 +958,13 @@ export const TOPICS = {
         {
             id: 'screen',
             group: 'screen',
-            title: 'Direction',
+            title: 'Orientation',
             says: turned,
             fields: [
                 {
                     key: 'wallartMode.orientation',
-                    label: 'How the screen hangs',
-                    help: 'Lying down or upright: the picture follows the shape of the screen by itself.',
+                    label: 'Screen orientation',
+                    help: 'By default the picture follows the shape of the screen.',
                     type: 'select',
                     options: ORIENTATION,
                     read: hangs,
@@ -980,7 +980,7 @@ export const TOPICS = {
             id: 'design',
             group: 'look',
             title: 'Design',
-            help: 'A complete picture, or everything chosen by yourself',
+            help: 'Choose a complete design or set everything yourself',
             fields: [
                 {
                     key: 'cinema.design',
@@ -1026,10 +1026,10 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.poster.frameColorMode',
-                    label: 'Colour of the frame',
+                    label: 'Frame colour',
                     type: 'select',
                     options: [
-                        ['custom', 'My own colour'],
+                        ['custom', 'Custom colour'],
                         ['tonSurTonLight', 'From the poster, light'],
                         ['tonSurTonDark', 'From the poster, dark'],
                     ],
@@ -1038,14 +1038,14 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.poster.frameColor',
-                    label: 'My own colour',
+                    label: 'Custom colour',
                     type: 'color',
                     def: '#333333',
                     when: v => hasFrame(v) && v('cinema.poster.frameColorMode') === 'custom',
                 },
                 {
                     key: 'cinema.poster.frameWidth',
-                    label: 'Width of the frame',
+                    label: 'Frame width',
                     type: 'range',
                     min: 2,
                     max: 20,
@@ -1094,7 +1094,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.background.blurAmount',
-                    label: 'How blurred',
+                    label: 'Blur',
                     brief: () => '',
                     type: 'range',
                     min: 5,
@@ -1129,7 +1129,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.ambilight.strength',
-                    label: 'Strength of the glow',
+                    label: 'Glow strength',
                     type: 'range',
                     min: 0,
                     max: 100,
@@ -1160,7 +1160,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.globalEffects.tintColor',
-                    label: 'Colour of the tint',
+                    label: 'Tint colour',
                     type: 'color',
                     def: '#ff6b00',
                     when: v => v('cinema.globalEffects.colorFilter') === 'tint',
@@ -1188,7 +1188,7 @@ export const TOPICS = {
             gate: 'cinema.header.enabled',
             says: v =>
                 v('cinema.header.contextHeaders.enabled')
-                    ? 'Fitting the moment'
+                    ? 'Change the text by moment'
                     : v('cinema.header.text'),
             fields: [
                 { key: 'cinema.header.enabled', label: 'Show a text', type: 'switch', def: true },
@@ -1201,8 +1201,8 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.header.contextHeaders.enabled',
-                    label: 'Fitting the moment',
-                    help: 'Another text when something is playing, late at night or in the weekend',
+                    label: 'Change the text by moment',
+                    help: 'Shows a different text when something is playing, late at night or at the weekend',
                     type: 'switch',
                     def: false,
                     // The text there was is now the one for all other moments
@@ -1213,14 +1213,14 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.header.contextHeaders.default',
-                    label: 'Otherwise',
+                    label: 'Default text',
                     type: 'text-choice',
                     def: 'Now Playing',
                     when: v => v('cinema.header.contextHeaders.enabled'),
                 },
                 {
                     key: 'cinema.header.contextHeaders.priorityOrder',
-                    label: 'The first that fits is shown',
+                    label: 'The first match is shown',
                     type: 'moments',
                     def: MOMENTS.map(one => one.id),
                     when: v => v('cinema.header.contextHeaders.enabled'),
@@ -1271,7 +1271,7 @@ export const TOPICS = {
                                 ['flap', 'Departure board'],
                                 ['dust', 'Stardust'],
                                 ['pulse', 'Pulse'],
-                                ['marquee', 'Runs across the screen'],
+                                ['marquee', 'Scroll across the screen'],
                             ],
                         },
                     ],
@@ -1280,7 +1280,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.header.typography.entranceAnimation',
-                    label: 'Appears with',
+                    label: 'Animation',
                     type: 'select',
                     options: [
                         ['none', 'Nothing special'],
@@ -1334,7 +1334,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.footer.taglineMarquee',
-                    label: 'Runs across the screen',
+                    label: 'Scroll across the screen',
                     type: 'switch',
                     def: false,
                     when: v => v('cinema.footer.type') === 'tagline',
@@ -1393,7 +1393,7 @@ export const TOPICS = {
             id: 'letters',
             group: 'texts',
             title: 'Font and colour',
-            help: 'For both texts at once; each can still differ',
+            help: 'Applies to both texts. You can still change each one separately',
             when: isClassic,
             fields: [
                 {
@@ -1410,7 +1410,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.globalEffects.textColorMode',
                     label: 'Colour',
-                    brief: v => (v === 'tonSurTon' ? 'Colour from the poster' : 'My own colour'),
+                    brief: v => (v === 'tonSurTon' ? 'Colour from the poster' : 'Custom colour'),
                     type: 'choice',
                     options: [
                         ['custom', 'My own'],
@@ -1425,7 +1425,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.globalEffects.textColor',
-                    label: 'My own colour',
+                    label: 'Custom colour',
                     type: 'color',
                     def: '#ffffff',
                     copies: ['cinema.header.typography.color', 'cinema.footer.typography.color'],
@@ -1433,7 +1433,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.globalEffects.tonSurTonIntensity',
-                    label: 'How strong that colour is',
+                    label: 'Colour strength',
                     brief: () => '',
                     type: 'range',
                     min: 10,
@@ -1463,7 +1463,7 @@ export const TOPICS = {
             id: 'trailer',
             group: 'extras',
             title: 'Trailer',
-            help: 'Over the lower part of the poster, when there is one',
+            help: 'Plays over the lower part of the poster, if there is one',
             gate: 'cinema.promotional.trailer.enabled',
             fields: [
                 {
@@ -1486,8 +1486,8 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.promotional.trailer.muted',
-                    label: 'Without sound',
-                    help: 'Many browsers do not start a trailer with sound by themselves',
+                    label: 'Mute',
+                    help: 'Many browsers do not play a trailer with sound automatically',
                     type: 'switch',
                     def: true,
                     when: v => v('cinema.promotional.trailer.enabled'),
@@ -1517,7 +1517,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.promotional.trailer.reshow',
-                    label: 'Trailer again',
+                    label: 'Play the trailer again',
                     type: 'select',
                     options: [
                         ['never', 'With the next film'],
@@ -1635,8 +1635,8 @@ export const TOPICS = {
         {
             id: 'scenes',
             group: 'extras',
-            title: 'More of the film',
-            help: 'A teaser poster, the cast, and films of this day',
+            title: 'More about the film',
+            help: 'Teaser poster, cast and films released on this day',
             on: v =>
                 (v('cinema.scenes.teaser') || 'never') !== 'never' ||
                 !!v('cinema.scenes.cast') ||
@@ -1645,7 +1645,7 @@ export const TOPICS = {
                 {
                     key: 'cinema.scenes.teaser',
                     label: 'Teaser poster',
-                    help: 'Made of a scene from the film, with its logo, tagline and names',
+                    help: 'Made from a scene of the film, with its logo, tagline and names',
                     type: 'select',
                     options: [
                         ['never', 'No'],
@@ -1660,14 +1660,14 @@ export const TOPICS = {
                 {
                     key: 'cinema.scenes.cast',
                     label: 'Meet the cast',
-                    help: 'Portraits of the actors, with who they play',
+                    help: 'Portraits of the actors and their roles',
                     type: 'switch',
                     def: false,
                 },
                 {
                     key: 'cinema.scenes.anniversary',
-                    label: 'Today in the cinema',
-                    help: 'Films that came out on this day come by more often, with how many years ago that was',
+                    label: 'Released on this day',
+                    help: 'Shows films released on this day more often, with the number of years since',
                     type: 'switch',
                     def: false,
                 },
@@ -1676,7 +1676,7 @@ export const TOPICS = {
         {
             id: 'games',
             group: 'extras',
-            title: 'Only games',
+            title: 'Games only',
             help: 'Box art from your RomM library instead of films',
             gate: 'wallartMode.gamesOnly',
             fields: [GAMES],
@@ -1685,11 +1685,11 @@ export const TOPICS = {
             id: 'change',
             group: 'next',
             title: 'Next film',
-            help: 'When another film comes, and how it appears',
+            help: 'When the next film appears, and how',
             fields: [
                 {
                     key: 'cinema.rotationIntervalMinutes',
-                    label: 'Another film after',
+                    label: 'Next film after',
                     type: 'range',
                     min: 0,
                     max: 60,
@@ -1699,7 +1699,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.selectionMode',
-                    label: 'Which change',
+                    label: 'Transitions',
                     type: 'select',
                     options: [
                         ['random', 'At random from my choice'],
@@ -1712,7 +1712,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.singleTransition',
-                    label: 'How it changes',
+                    label: 'Transition',
                     type: 'select',
                     options: TRANSITIONS,
                     def: 'dissolve',
@@ -1736,7 +1736,7 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.poster.transitionDuration',
-                    label: 'How long the change takes',
+                    label: 'Transition time',
                     type: 'range',
                     min: 0.5,
                     max: 5,
@@ -1751,7 +1751,7 @@ export const TOPICS = {
             id: 'playing',
             group: 'playing',
             title: 'Now playing',
-            help: 'The film that someone is watching goes first',
+            help: 'Shows the film that someone is watching',
             gate: 'cinema.nowPlaying.enabled',
             fields: [
                 {
@@ -1763,8 +1763,8 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.nowPlaying.players',
-                    label: 'Players that count',
-                    help: 'For example only the one in the film room. Choose nothing to count them all',
+                    label: 'Players',
+                    help: 'For example only the one in the film room. If you choose none, all of them are used',
                     type: 'players',
                     def: [],
                     words: value => (value.length ? namesOf(value) : 'All players'),
@@ -1772,8 +1772,8 @@ export const TOPICS = {
                 },
                 {
                     key: 'cinema.nowPlaying.libraries',
-                    label: 'Libraries that count',
-                    help: 'Choose nothing to count them all',
+                    label: 'Libraries',
+                    help: 'If you choose none, all of them are used',
                     type: 'libraries',
                     def: [],
                     words: value => (value.length ? value.join(', ') : 'All libraries'),
@@ -1800,14 +1800,14 @@ export const TOPICS = {
                 {
                     key: 'cinema.nowPlaying.takeTurns',
                     label: 'Take turns',
-                    help: 'All films that are playing come by. The choice above says which one is first. Off: only that one',
+                    help: 'Shows all films that are playing in turn, starting with the choice above. When off, only that one is shown',
                     type: 'switch',
                     def: true,
                 },
                 {
                     key: 'cinema.nowPlaying.turnSeconds',
                     label: 'Each film stays',
-                    help: 'Your posters never change, so choose a time here to let them take turns',
+                    help: 'Your posters are set to never change. Choose a time here to let them take turns',
                     helpWhen: v => v('cinema.rotationIntervalMinutes') === 0,
                     type: 'select',
                     options: [
@@ -1841,20 +1841,20 @@ export const TOPICS = {
             id: 'paused',
             group: 'playing',
             title: 'While paused',
-            help: 'The curtain closes until the film goes on',
+            help: 'The curtain closes until the film continues',
             when: v => v('cinema.nowPlaying.enabled'),
             gate: 'cinema.nowPlaying.intermission',
             fields: [
                 {
                     key: 'cinema.nowPlaying.intermission',
                     label: 'Intermission',
-                    help: 'The curtain closes, with a lit sign and how long the film still takes',
+                    help: 'The curtain closes, with a lit sign and the time left',
                     type: 'switch',
                     def: false,
                 },
                 {
                     key: 'cinema.nowPlaying.intermissionText',
-                    label: 'What the sign says',
+                    label: 'Text on the sign',
                     type: 'text',
                     maxlength: 60,
                     def: 'Intermission',
@@ -1865,29 +1865,29 @@ export const TOPICS = {
         {
             id: 'line',
             group: 'playing',
-            title: 'Line around the screen',
-            help: 'Fills up as the film goes on',
+            title: 'Progress line',
+            help: 'Fills up as the film progresses',
             when: v => v('cinema.nowPlaying.enabled'),
             gate: 'cinema.nowPlaying.timelineBorder.enabled',
             fields: [
                 {
                     key: 'cinema.nowPlaying.timelineBorder.enabled',
                     label: 'Show the line',
-                    help: 'Fills up as the film goes on',
+                    help: 'Fills up as the film progresses',
                     type: 'switch',
                     def: false,
                 },
                 ...[
                     {
                         key: 'thickness',
-                        label: 'Width of the line',
+                        label: 'Line width',
                         type: 'range',
                         min: 1,
                         max: 10,
                         def: 3,
                         show: v => (v === 1 ? '1 pixel' : `${v} pixels`),
                     },
-                    { key: 'gradient', label: 'In several colours', type: 'switch', def: false },
+                    { key: 'gradient', label: 'Multiple colours', type: 'switch', def: false },
                     {
                         key: 'colorMode',
                         label: 'Colour',
@@ -1901,7 +1901,7 @@ export const TOPICS = {
                     },
                     {
                         key: 'color',
-                        label: 'My own colour',
+                        label: 'Custom colour',
                         type: 'color',
                         def: '#ffffff',
                         when: v =>
@@ -1937,12 +1937,12 @@ export const TOPICS = {
         {
             id: 'screen',
             group: 'screen',
-            title: 'Direction',
+            title: 'Orientation',
             says: turned,
             fields: [
                 {
                     key: 'cinema.orientation',
-                    label: 'How the screen hangs',
+                    label: 'Screen orientation',
                     type: 'select',
                     options: [
                         ['auto', 'As the screen reports'],

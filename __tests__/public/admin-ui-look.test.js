@@ -81,7 +81,7 @@ afterEach(() => {
 
 test('a text for a moment can be typed to the end', async () => {
     await open(moments({ weekend: '' }), ['top']);
-    const input = document.querySelector('[aria-label="Text when: In the weekend"]');
+    const input = document.querySelector('[aria-label="Text when: At the weekend"]');
     for (const text of ['S', 'Sa', 'Saturday fun']) type(input, text);
     expect(input.isConnected).toBe(true);
     expect(document.activeElement).toBe(input);
@@ -342,7 +342,7 @@ test('the lines under the topics say what a value is about', async () => {
     );
     expect(topics['Colour and light']).toBe('No filter, Contrast 120%');
     expect(topics.Background).toBe('One colour, Edges a little darker, Glow around the poster');
-    expect(topics['Font and colour']).toBe('Cinematic (Bebas Neue), My own colour, Soft shadow');
+    expect(topics['Font and colour']).toBe('Cinematic (Bebas Neue), Custom colour, Soft shadow');
     // What is off says so, and what is on does not repeat its own name
     expect(topics.Trailer).toBe('Off');
     expect(topics['Above the poster']).toMatch(/^“Now Playing”, /);

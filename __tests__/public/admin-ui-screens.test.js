@@ -350,9 +350,7 @@ describe('settings for one screen or several', () => {
         const room = { id: 'plex:hall', name: 'Hall TV' };
         const send = async (one, text) => {
             await openOwn([one]);
-            const list = lists().find(node =>
-                node.parentElement.textContent.startsWith('Players that count')
-            );
+            const list = lists().find(node => node.parentElement.textContent.startsWith('Players'));
             await choose(lists().indexOf(list), text);
             return save();
         };
