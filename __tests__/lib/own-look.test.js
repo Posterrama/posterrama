@@ -145,9 +145,7 @@ describe('the address for it', () => {
         const { body } = await send({ set: { 'wallartMode.density': 'high' }, mode: 'wallart' });
         expect(body.own).toBe(true);
         expect(await stored()).toMatchObject({ mode: 'wallart', wallartMode: { density: 'high' } });
-        expect(await stored(other.deviceId)).toEqual(
-            expect.not.objectContaining({ mode: 'wallart' })
-        );
+        expect((await stored(other.deviceId))?.mode).toBeUndefined();
         await send(
             { set: { 'wallartMode.density': 'low' } },
             { deviceId: other.deviceId, deviceSecret: me.deviceSecret }
