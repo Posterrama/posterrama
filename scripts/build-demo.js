@@ -76,6 +76,9 @@ const withoutFrontRow = text =>
               .filter(line => !FRONT_ROW.test(line))
               .join('\n');
 
+// The help has a part of its own about it
+const HELP_FRONT_ROW = /<section id="front-row"[^]*?<\/section>\s*/;
+
 const read = file => fs.readFileSync(file, 'utf8');
 const stamp = text =>
     text.replaceAll('{{ASSET_VERSION}}', version).replaceAll('{{APP_VERSION}}', version);
@@ -101,6 +104,8 @@ function copy(from, to, depth = 0) {
     }
     const kind = path.extname(from);
     if (kind === '.css') return fs.writeFileSync(to, css(read(from), depth));
+    if (kind === '.html' && !withFrontRow)
+        return fs.writeFileSync(to, read(from).replace(HELP_FRONT_ROW, ''));
     if (kind !== '.js') return fs.copyFileSync(from, to);
     fs.writeFileSync(to, goTo(stamp(withoutFrontRow(read(from)))));
 }

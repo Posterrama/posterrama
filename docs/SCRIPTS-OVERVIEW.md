@@ -63,6 +63,7 @@ Set `TEST_URL` when it is not `http://localhost:4000`.
 | `export-openapi.js`           | `npm run openapi:sync`                | Writes `docs/openapi-latest.json`, see `OPENAPI-WORKFLOW.md`   |
 | `generate-icons.js`           | `npm run icons:generate`              | All icons and logos, from `public/icons/posterrama-icon.svg`   |
 | `build-demo.js`               | `node scripts/build-demo.js [folder]` | The online demo, with the made-up library from `scripts/demo/` |
+| `build-help.js`               | `node scripts/build-help.js [folder]` | The help of the website, from `public/help/help.html`          |
 | `generate-coverage-table.js`  | `npm run coverage:table`              | `coverage/COVERAGE.md`, after `npm run test:coverage`          |
 | `generate-release-summary.js` | `npm run release:summary`             | `private/release-check-summary.md`, from the last test results |
 | `cleanup-test-artifacts.sh`   | `npm run test:cleanup`                | Removes files that tests left behind                           |

@@ -104,17 +104,20 @@ test('rootRoute.defaultMode null removes the stored value', async () => {
     expect(state.config.rootRoute).toEqual({ behavior: 'landing' });
 });
 
-test('screens only look for another mode when the one under Look changes', async () => {
+test('after every save the screens ask for their settings, and only Look says another mode', async () => {
     const wsHub = { broadcast: jest.fn(() => true) };
     const { save } = setup(
         { cinemaMode: false, rootRoute: { behavior: 'redirect', defaultMode: 'wallart' } },
         { wsHub }
     );
-    // Older settings can have this one. The screens would come back at once.
-    await save({ rootRoute: { behavior: 'redirect', defaultMode: 'cinema' } });
-    expect(wsHub.broadcast).not.toHaveBeenCalled();
-    await save({ cinemaMode: true });
-    expect(wsHub.broadcast).toHaveBeenCalledWith({ kind: 'config-updated', payload: {} });
+    const asks = { kind: 'config-updated', payload: {} };
+    // Older settings can have this one: it is no other mode, the screens would come back at once
+    const old = await save({ rootRoute: { behavior: 'redirect', defaultMode: 'cinema' } });
+    expect(old.body.modeChanged).toBe(false);
+    expect(wsHub.broadcast.mock.calls).toEqual([[asks]]);
+    const look = await save({ cinemaMode: true });
+    expect(look.body).toMatchObject({ modeChanged: true, targetMode: 'cinema' });
+    expect(wsHub.broadcast.mock.calls).toEqual([[asks], [asks]]);
 });
 
 test('rottenTomatoesMinimumScore accepts 0 to 100', () => {
