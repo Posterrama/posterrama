@@ -624,6 +624,10 @@ module.exports = function createFrontendPagesRouter({
                     `/wallart/film-cards.js?v=${versions['wallart/film-cards.js'] || ASSET_VERSION}`
                 )
                 .replace(
+                    /changes\.(css|js)\?v=\{\{ASSET_VERSION\}\}/g,
+                    (_, kind) => `changes.${kind}?v=${versions[`changes.${kind}`] || ASSET_VERSION}`
+                )
+                .replace(
                     /\/wallart\/surface\.js(\?v=[^"'\s>]+)?/g,
                     `/wallart/surface.js?v=${versions['wallart/surface.js'] || ASSET_VERSION}`
                 )

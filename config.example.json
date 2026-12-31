@@ -16,7 +16,7 @@
         "refreshRate": 4,
         "randomness": 2,
         "animationType": "flip",
-        "layoutVariant": "heroGrid",
+        "layoutVariant": "reveal",
         "classicSoftTiles": false,
         "ambientGradient": false,
         "gamesOnly": false,
