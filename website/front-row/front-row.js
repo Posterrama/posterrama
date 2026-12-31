@@ -1,4 +1,4 @@
-import { Walk } from './walk.js';
+import { Walk } from './walk.js?v=2';
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const all = (query, from = document) => [...from.querySelectorAll(query)];
@@ -30,37 +30,48 @@ window.addEventListener('pointermove', event => {
     pointer[1] = (event.clientY / window.innerHeight) * 2 - 1;
 });
 
-async function startWalk() {
-    if (isStill) return;
-    let walk;
-    try {
-        walk = new Walk(section.querySelector('canvas'));
-        await walk.load();
-    } catch (error) {
+function startWalk() {
+    // The page itself decides, before its first picture
+    if (!section.classList.contains('is-on')) return;
+    const canvas = section.querySelector('canvas');
+    let walk = null;
+    const open = async () => {
+        // The words and the picture come first
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+        const made = new Walk(canvas);
+        await made.load(Infinity);
+        // It goes on from the picture that is there: every screen is on already
+        made.awake();
+        walk = made;
+    };
+    open().catch(error => {
         // Everything can also be seen without it
         console.info('No walk:', error.message);
-        return;
-    }
-    section.classList.add('is-on');
-    watchClips();
+        section.classList.remove('is-on');
+        watchClips();
+    });
     let at = null;
     let clock = 0;
     let before = performance.now();
     const step = now => {
+        if (!section.classList.contains('is-on')) return;
         requestAnimationFrame(step);
         const passed = Math.min(0.1, (now - before) / 1000);
         before = now;
         const { top, height } = section.getBoundingClientRect();
-        if (top + height < 0) return walk.rest();
-        if (!isStill) clock += passed;
+        if (top + height < 0) return walk?.rest();
+        if (walk && !isStill) clock += passed;
         const want = clamp(-top / (height - window.innerHeight));
         at =
             at === null || Math.abs(want - at) > 0.4
                 ? want
                 : at + (want - at) * (1 - Math.exp(-passed * 7));
         for (const i of [0, 1]) eased[i] += (pointer[i] - eased[i]) * (1 - Math.exp(-passed * 4));
-        walk.pointer = eased;
-        walk.draw(at, clock, !isStill);
+        if (walk) {
+            walk.pointer = eased;
+            walk.draw(at, clock, !isStill);
+            canvas.classList.add('is-there');
+        }
         for (const { el, from, to } of beats) {
             const middle = (from + to) / 2;
             const seen = clamp(Math.min(at - from, to - at) / 0.022);
@@ -81,7 +92,7 @@ async function startWalk() {
 
 const seen = new Set();
 const play = () => {
-    for (const film of all('video')) {
+    for (const film of all('main video')) {
         if (film.closest('.looks')) continue;
         if (!isStill && seen.has(film)) film.play().catch(() => {});
         else film.pause();
@@ -190,6 +201,20 @@ listeners.push(playLooks);
 setInterval(() => {
     if (isNear && !isStill && performance.now() - lastTouch > 15000) go(1);
 }, 4200);
+
+/* ---- A whole film night ---- */
+
+const night = document.querySelector('.night');
+const film = night.querySelector('video');
+document.querySelector('.watch').addEventListener('click', () => {
+    night.showModal();
+    film.currentTime = 0;
+    film.play().catch(() => {});
+});
+night.querySelector('button').addEventListener('click', () => night.close());
+night.addEventListener('click', event => event.target === night && night.close());
+night.addEventListener('close', () => film.pause());
+film.addEventListener('ended', () => night.close());
 
 list.scrollLeft = looks[2].offsetLeft + looks[2].offsetWidth / 2 - list.clientWidth / 2;
 turn();

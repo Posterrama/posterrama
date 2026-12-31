@@ -489,8 +489,8 @@ export class Walk {
         this.onEnd = null;
     }
 
-    /** The still pictures. The page can begin as soon as the first of them are there */
-    async load() {
+    /** The still pictures. A page can begin as soon as the first of them are there */
+    async load(many = 6) {
         const wait = this.screens.map(async (one, i) => {
             const picture = new window.Image();
             picture.src = `${this.folder}${one.name}.${i < 6 || i === 9 || i === 10 ? 'webp' : 'jpg'}`;
@@ -498,7 +498,7 @@ export class Walk {
             // The film at the end begins in the dark, so that one waits for its own first picture
             if (!one.film) this.put(one, i, picture);
         });
-        await Promise.all(wait.slice(0, 6));
+        await Promise.all(wait.slice(0, many));
     }
 
     put(one, i, from) {
@@ -507,6 +507,12 @@ export class Walk {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
         gl.generateMipmap(gl.TEXTURE_2D);
         one.hasPicture = true;
+    }
+
+    /** As if somebody has been here for a while: everything is on, and the light is about to come by */
+    awake() {
+        this.wakes = -9.2;
+        for (const [i, one] of this.screens.entries()) one.lit = i === LAST ? 0.55 : 1;
     }
 
     /** Once more from the front door, with the lights out */
