@@ -138,6 +138,22 @@ describe('each design', () => {
         ]);
     });
 
+    test('a text that is too long for its place becomes smaller', async () => {
+        await open({ cinema: { design: 'museum' } });
+        const sides = win.HTMLElement.prototype;
+        Object.defineProperty(sides, 'clientWidth', { get: () => 600, configurable: true });
+        Object.defineProperty(sides, 'scrollWidth', { get: () => 800, configurable: true });
+        const words = 'Coming soon · 14 February';
+        await change({ design: 'lightbox', header: { enabled: true, text: words } });
+        const size = () => Number(stage().querySelector('.sign').style.getPropertyValue('--fit'));
+        const long = size();
+        Object.defineProperty(sides, 'scrollWidth', { get: () => 600, configurable: true });
+        await change({ header: { enabled: true, text: '14 February · Coming soon' } });
+        expect(said('.sign')).toBe('14 February · Coming soon');
+        expect(long).toBeCloseTo(size() * 0.75, 0);
+        expect(long).toBeLessThan(size());
+    });
+
     test('a frame has a plate with who made it', async () => {
         await open({ cinema: { design: 'museum' } });
         expect(said('.title')).toBe('Orbit Nine');

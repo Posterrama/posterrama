@@ -466,7 +466,7 @@ a.button:hover {
 }
 
 /* Darker than it is: only the eyes, and whoever stands there */
-.act:first-child > video {
+.act.dim > video {
     filter: brightness(0.6) saturate(0.75) contrast(1.15);
 }
 
@@ -475,6 +475,14 @@ a.button:hover {
     grid-template-columns: minmax(0, 1fr) min(56vw, 122vh);
     align-items: center;
     background: radial-gradient(circle at 72% 45%, #5a2748, #26133c 36%, var(--dark) 76%);
+}
+
+.act.game {
+    background: radial-gradient(circle at 72% 45%, #0e5560, #0b2c3a 36%, var(--dark) 76%);
+}
+
+.act.shelf {
+    background: radial-gradient(circle at 72% 45%, #5b3417, #2b180c 36%, var(--dark) 76%);
 }
 
 .hung > video {
@@ -911,6 +919,14 @@ footer a + a {
         background: radial-gradient(circle at 50% 38%, #5a2748, #26133c 40%, var(--dark) 74%);
     }
 
+    .act.game {
+        background: radial-gradient(circle at 72% 45%, #0e5560, #0b2c3a 36%, var(--dark) 76%);
+    }
+
+    .act.shelf {
+        background: radial-gradient(circle at 72% 45%, #5b3417, #2b180c 36%, var(--dark) 76%);
+    }
+
     .hung > video {
         grid-area: 1 / 1;
         justify-self: center;
@@ -942,7 +958,7 @@ footer a + a {
     }
 
     /* Whoever stands behind the curtain stays in the picture */
-    .act:first-child > video {
+    .act.dim > video {
         object-position: 9% 50%;
     }
 

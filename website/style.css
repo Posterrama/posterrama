@@ -408,7 +408,7 @@ main code,
 }
 
 #on-sleep time {
-    font: 300 4.6rem/1 var(--text);
+    font: 400 4.4rem/1 var(--display);
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 2rem rgb(0 0 0 / 0.5);
 }
@@ -589,7 +589,7 @@ main code,
     container-type: size;
 }
 
-.s-cinema img {
+.s-real img {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -627,73 +627,6 @@ main code,
 
 .s-wallart img.gone {
     transform: rotateY(180deg);
-}
-
-.s-sleep .art {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    animation: drift 14s ease-in-out infinite alternate;
-}
-
-.s-sleep .poster {
-    position: absolute;
-    left: 4%;
-    bottom: 7%;
-    height: 48%;
-    box-shadow: 0 1.6cqh 6cqh rgb(0 0 0 / 0.5);
-}
-
-.s-sleep p {
-    position: absolute;
-    /* Next to the poster, whatever the shape of the screen */
-    left: calc(7cqw + 32cqh);
-    bottom: 7%;
-    text-shadow: 0 0 2.2cqh rgb(0 0 0 / 0.75);
-    font-size: max(3.4cqh, 0.7rem);
-}
-
-.s-sleep b {
-    display: block;
-    font: 400 13cqh/1 var(--display);
-    text-transform: uppercase;
-}
-
-.s-sleep time {
-    position: absolute;
-    right: 4%;
-    top: 5%;
-    font-size: 11cqh;
-    font-weight: 300;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 2.2cqh rgb(0 0 0 / 0.5);
-}
-
-.s-sleep.tall .poster {
-    left: 6%;
-    bottom: 4%;
-    height: 24%;
-}
-
-.s-sleep.tall p {
-    left: calc(10cqw + 16cqh);
-    right: 5%;
-    bottom: 4%;
-    font-size: max(4.4cqw, 0.5rem);
-    line-height: 1.35;
-}
-
-.s-sleep.tall b {
-    font-size: 14cqw;
-}
-
-.s-sleep.tall time {
-    right: 6%;
-    top: 3%;
-    font-size: 14cqw;
 }
 
 /* Full screen: this display becomes the screen on the wall */
@@ -739,15 +672,6 @@ main code,
 
 .screen.idle .leave:not(:focus-visible) {
     opacity: 0;
-}
-
-@keyframes drift {
-    from {
-        transform: scale(1.02);
-    }
-    to {
-        transform: scale(1.16) translateX(-2%);
-    }
 }
 
 .controls {

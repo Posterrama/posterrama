@@ -21,21 +21,21 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 
 ## Now showing
 
-![Cinema mode: a film foyer in your hallway. Three portrait screens with one lit poster each. Start a film on Plex or Jellyfin and its poster appears by itself.](docs/images/cinema.webp)
+![Cinema mode: a film foyer in your hallway. Three portrait screens: a framed poster under a lamp, a lit poster case, and a poster that fills the screen. Start a film on Plex or Jellyfin and its poster appears by itself.](docs/images/cinema.webp)
 
-![Look closer: the gold frame around a poster, and three footers in neon, blockbuster and Art Deco lettering with the year, runtime, rating, 4K, Atmos and Dolby Vision.](docs/images/details.webp)
+![Look closer: a poster in a black frame under a small lamp, and three lines of letters: in gold leaf, in light bulbs and as a departure board.](docs/images/details.webp)
 
-![Twelve looks, one press. The same screen as Drive-In, Noir, Neon, IMAX, Art Deco and more.](docs/images/looks.webp)
+![A look for every wall, one press. Twelve portrait screens side by side, from a lit poster case to Drive-in, Noir and Art Deco.](docs/images/looks.webp)
 
-![Wallart mode: your whole collection, never standing still. One large poster beside a wall of smaller ones that keep turning over.](docs/images/wallart.webp)
+![Wallart mode: your whole collection, never standing still. Posters in several sizes, from edge to edge.](docs/images/wallart.webp)
 
-![Film cards: a night for one director, with their name, their genres and their films beside full-screen artwork.](docs/images/people.webp)
+![Film cards: a night for one director, with their name and their films beside full-screen artwork.](docs/images/people.webp)
 
-![Screensaver mode: something to look at when nothing is on. Full-screen artwork with the title, tagline, year and rating.](docs/images/screensaver.webp)
+![Screensaver mode: something to look at when nothing is on. A full-screen scene with the title, the year, the rating and the time.](docs/images/screensaver.webp)
 
 ![Screens: every room gets its own programme. The hallway, living room, home cinema and kitchen tablet are live, each with its own mode and poster.](docs/images/rooms.webp)
 
-![Look: press a look and watch it change. The Neon look on the admin page, with the result on a portrait screen beside it.](docs/images/studio.webp)
+![Look: press a look and watch it change. The Look page, with the ready-made looks and the exact picture of the screen beside them.](docs/images/studio.webp)
 
 <p align="center">These are pictures. <a href="https://posterrama.app/"><b>Walk through the real room</b></a>, change the wall and turn off the lights.</p>
 
@@ -45,10 +45,10 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Four complete designs, or your own mix: five ways to frame the poster, twelve effects for the text above it, from gold leaf to a departure board, and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
 <tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi or a media player in Home Assistant, and goes back to your own posters when the film ends. Also made for Kaleidescape, Zidoo and Dune HD, from what their makers and others write: nobody has tried it on a real one yet, so testers are welcome. Choose which players count, for every screen or for one.</td></tr>
 <tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen when your media server or Radarr has one, or let visitors open it on their phone.</td></tr>
-<tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move, and now and then the whole wall plays along: one big picture, a mosaic of hundreds of posters, or a rainbow.</td></tr>
+<tr><td><b>Wallart</b></td><td>Three complete designs: one film spread over the whole wall, all posters in the order of the rainbow, or a round room full of them. Or an even grid, one large poster with a crowd around it, and pages for a single director. Thirteen ways to move.</td></tr>
 <tr><td><b>Music</b></td><td>Album covers from Plex, edge to edge or one artist at a time. Mix recent, popular and random albums.</td></tr>
 <tr><td><b>Games</b></td><td>The covers of your retro and modern games, from RomM.</td></tr>
-<tr><td><b>Screensaver</b></td><td>Full-screen artwork that fades, slides or zooms, in landscape and portrait. With a clock if you like.</td></tr>
+<tr><td><b>Screensaver</b></td><td>Full-screen scenes of your films, in landscape and portrait: with the title and the time, as wide as in the cinema, or only the time, cut out of the film.</td></tr>
 <tr><td><b>Guess the film</b></td><td>A game on the screensaver: a film comes in without its name, out of focus, with a hint every few seconds. Then the picture turns sharp and the answer is there. Off, now and then, or every film.</td></tr>
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby and RomM. Choose the libraries, or only some collections and playlists, and filter by genre, rating or quality.</td></tr>
 <tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
@@ -56,7 +56,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
 <tr><td><b>Screens</b></td><td>Name them, give them a profile, and restart or pause them from one page. Many screens hang together by place, and you choose a whole floor at once.</td></tr>
-<tr><td><b>Live preview</b></td><td>See every change while you make it. Most settings reach your screens without a restart.</td></tr>
+<tr><td><b>Live preview</b></td><td>See exactly what a screen shows, and every change while you make it. Most settings reach your screens without a restart.</td></tr>
 <tr><td><b>Admin page</b></td><td>Everything in four places: Screens, Look, Library and System. In light and dark, on a computer or on your phone.</td></tr>
 <tr><td><b>Screens on their side</b></td><td>Does your TV hang upright, but can it not turn the picture itself? Posterrama turns it: right, left or upside down, for every screen or only for one.</td></tr>
 <tr><td><b>On and off times</b></td><td>Screens go dark at night and come back in the morning, by themselves. With other times per day, profile or screen.</td></tr>

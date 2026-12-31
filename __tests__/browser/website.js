@@ -143,8 +143,8 @@ for (const [width, height] of SIZES) {
                 const wanted = screen === 'portrait' ? 9 / 16 : 16 / 9;
                 assert.ok(Math.abs(shape - wanted) < 0.02, `${name}: a shape of ${shape}`);
                 // Only what does something in this mode
-                assert.strictEqual(choices.includes('pick-look'), mode === 'cinema', name);
-                assert.strictEqual(choices.includes('pick-programme'), mode !== 'wallart', name);
+                assert.ok(choices.includes('pick-look'), name);
+                assert.strictEqual(choices.includes('pick-programme'), mode === 'cinema', name);
             }
         }
         assert.deepStrictEqual(problems, []);
@@ -155,15 +155,30 @@ for (const [width, height] of SIZES) {
 test('every look has its pictures', async () => {
     const { page, problems } = await openSite(1366, 768);
     await lookAtWall(page);
-    const looks = await page.$$eval('#wall-look option', options => options.map(one => one.value));
-    assert.strictEqual(looks.length, 12);
+    const looksOf = async mode => {
+        await page.click(`[name="mode"][value="${mode}"]`);
+        return page.$$eval('#wall-look option', options => options.map(one => one.value));
+    };
+    const isThere = name => {
+        const file = `img/looks/${name}.webp`;
+        assert.ok(fs.existsSync(path.join(SITE, file)), file);
+    };
+    const wall = await looksOf('wallart');
+    assert.strictEqual(wall.length, 4);
+    for (const look of wall.filter(one => one !== 'gallery'))
+        for (const wide of ['', '-wide'])
+            for (const moment of ['', '-2', '-3']) isThere(`wallart-${look}${wide}${moment}`);
+    const calm = await looksOf('screensaver');
+    assert.strictEqual(calm.length, 4);
+    for (const look of calm)
+        for (const wide of ['', '-wide'])
+            for (const second of ['', '-2']) isThere(`screensaver-${look}${wide}${second}`);
+    const looks = await looksOf('cinema');
+    assert.strictEqual(looks.length, 14);
     for (const look of looks)
         for (const wide of ['', '-wide'])
             for (const soon of ['', '-soon'])
-                for (const second of ['', '-2']) {
-                    const file = `img/looks/${look}${wide}${soon}${second}.webp`;
-                    assert.ok(fs.existsSync(path.join(SITE, file)), file);
-                }
+                for (const second of ['', '-2']) isThere(`${look}${wide}${soon}${second}`);
     const shown = () =>
         page.waitForFunction(
             () => document.querySelector('.picture .layer.on:last-child img')?.getAttribute('src'),
@@ -171,11 +186,11 @@ test('every look has its pictures', async () => {
         );
     await page.select('#wall-look', 'home');
     await page.click('.step[value="1"]');
-    assert.strictEqual(await page.$eval('#wall-look', picker => picker.value), 'classic');
+    assert.strictEqual(await page.$eval('#wall-look', picker => picker.value), 'lightbox');
     await page.click('[name="programme"][value="soon"]');
-    assert.strictEqual(await (await shown()).jsonValue(), 'img/looks/classic-soon.webp');
+    assert.strictEqual(await (await shown()).jsonValue(), 'img/looks/lightbox-soon.webp');
     const label = await page.$eval('.picture', picture => picture.getAttribute('aria-label'));
-    assert.match(label, /portrait screen.*cinema.*Classic cinema.*Coming soon: Fathom/);
+    assert.match(label, /portrait screen.*cinema.*Lit poster case.*Coming soon: Fathom/);
     assert.deepStrictEqual(problems, []);
     await page.close();
 });

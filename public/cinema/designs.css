@@ -475,9 +475,16 @@ body.cinema-designed::after {
             rgb(var(--dark) / 0.18) 48%,
             transparent 60%
         ),
-        linear-gradient(to bottom, rgb(var(--dark) / 0.75), transparent 24%);
+        linear-gradient(
+            to bottom,
+            rgb(var(--dark) / 0.92),
+            rgb(var(--dark) / 0.78) 9%,
+            rgb(var(--dark) / 0.3) 19%,
+            transparent 30%
+        );
 }
 .design-scene .top {
+    text-shadow: 0 0 calc(1.4 * var(--v)) rgb(var(--dark));
     position: absolute;
     left: calc(7 * var(--v));
     right: calc(7 * var(--v));
@@ -596,8 +603,8 @@ body.cinema-designed::after {
     }
     .design-premiere .moving {
         width: 66.7vh;
-        -webkit-mask-image: linear-gradient(to right, transparent, #000 34%);
-        mask-image: linear-gradient(to right, transparent, #000 34%);
+        -webkit-mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) 5%, #000 11%);
+        mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) 5%, #000 11%);
     }
     .design-premiere .words {
         right: auto;

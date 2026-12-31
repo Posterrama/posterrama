@@ -574,10 +574,9 @@ export class Room {
         };
         this.tv = { w: 16 * cell, h: 6 * cell * POSTER_H, y: tvY };
 
-        // 3. Screensaver: the television shows one scene, the poster floats in its corner
+        // 3. Screensaver: the television shows one scene, and the poster disappears into it
         const sleep = i => {
-            if (i === hero)
-                return put(-this.tv.w * 0.37, tvY - this.tv.h * 0.13, 0.06, { k: 1.02, l: 1.05 });
+            if (i === hero) return put(0, tvY, -0.1, { k: 1.9, l: 0.6, a: 0 });
             const n = order.get(i);
             const a = (n / others.length) * Math.PI * 2;
             return put(Math.cos(a) * 13, tvY + Math.sin(a) * 9, -7 - (n % 5), {

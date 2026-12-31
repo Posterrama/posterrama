@@ -87,8 +87,8 @@
                         lightbox. Start a film on Plex or Jellyfin and its poster appears by itself.
                     </p>
                     <ul>
-                        <li>Frames, film grain and glow that follow the colours of the poster</li>
-                        <li>Runtime, ratings, 4K and Atmos badges, or nothing at all</li>
+                        <li>Lit like a poster case, framed under a lamp, or a scene from edge to edge</li>
+                        <li>Words above it in gold leaf, light bulbs or the letters of a departure board</li>
                         <li>Trailers, and QR codes that open them on a phone</li>
                     </ul>
                 </div>
@@ -102,7 +102,7 @@
                         over. Films today, album covers tonight, the Nintendo 64 shelf on Sunday.
                     </p>
                     <ul>
-                        <li>An even grid, or one large poster with a crowd around it</li>
+                        <li>One film spread over the whole wall, a round room full of posters, or an even grid</li>
                         <li>Pages for a single director or artist</li>
                         <li>Thirteen ways to move</li>
                     </ul>
@@ -113,10 +113,13 @@
                 <div class="copy">
                     <h2>Something to look at when nothing is on</h2>
                     <p>
-                        Screensaver mode drifts slowly through full-screen artwork with the title and
-                        the time in the corner. For an OLED, burn-in protection can shift the picture by a
-                        few pixels.
+                        Screensaver mode drifts slowly through full-screen scenes of your films. For an
+                        OLED, burn-in protection can shift the picture by a few pixels.
                     </p>
+                    <ul>
+                        <li>With the title and the time, or as wide as in the cinema</li>
+                        <li>Or only the time, cut out of the film</li>
+                    </ul>
                 </div>
             </section>
 
@@ -130,6 +133,7 @@
                     <ul>
                         <li>Dark at night, back in the morning, with other times for the weekend</li>
                         <li>Turns the picture for a TV that hangs upright but cannot do that itself</li>
+                        <li>Change a screen from the sofa, with the remote control of the TV</li>
                     </ul>
                 </div>
             </section>
@@ -138,7 +142,7 @@
                 <section class="wall-section" id="wall" aria-labelledby="wall-title">
                     <div class="wall-intro">
                         <h2 id="wall-title">See it on your wall</h2>
-                        <p>Hang up a screen and pick one of twelve ready-made looks. Then turn off the lights.</p>
+                        <p>Hang up a screen and pick a ready-made look. Then turn off the lights.</p>
                     </div>
                     <div class="wall" id="preview">
                         <div class="wall-light"></div>
@@ -178,20 +182,7 @@
                         <div class="row" id="pick-look">
                             <label for="wall-look">Look</label>
                             <button type="button" class="step" value="-1" aria-label="Previous look"></button>
-                            <select id="wall-look">
-                                <option value="classic">Classic cinema</option>
-                                <option value="noir">Noir</option>
-                                <option value="neon">Neon nights</option>
-                                <option value="vintage">Old theatre</option>
-                                <option value="minimal">Minimal</option>
-                                <option value="projector">Projector</option>
-                                <option value="blockbuster">Blockbuster</option>
-                                <option value="artdeco">Art deco</option>
-                                <option value="drivein">Drive-in</option>
-                                <option value="premium">Premium</option>
-                                <option value="indie">Indie</option>
-                                <option value="home">Home cinema</option>
-                            </select>
+                            <select id="wall-look"></select>
                             <button type="button" class="step" value="1" aria-label="Next look"></button>
                         </div>
                         <fieldset id="pick-screen">
@@ -218,7 +209,7 @@
                     <h2 id="programme-title">Three parts, like any good cinema</h2>
                     <ol>
                         <li>
-                            <img src="img/looks/blockbuster-2.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen that says Now showing, with the poster of Paper Tigers" />
+                            <img src="img/looks/lightbox.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A lit poster case with Now showing above it, and the poster of Paper Tigers in it" />
                             <h3>Now showing</h3>
                             <p>
                                 Start a film on Plex or Jellyfin and its poster takes the screen. When it
@@ -226,7 +217,7 @@
                             </p>
                         </li>
                         <li>
-                            <img src="img/looks/classic-soon.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen that says Coming soon, 14 February, with the poster of Fathom" />
+                            <img src="img/looks/premiere-soon-2.webp" width="720" height="1280" loading="lazy" decoding="async" alt="The poster of Fathom fills a portrait screen, with Coming soon, 14 February, below it" />
                             <h3>Coming soon</h3>
                             <p>
                                 Radarr and Sonarr know what you are waiting for. Those posters hang
@@ -234,7 +225,7 @@
                             </p>
                         </li>
                         <li>
-                            <img src="img/looks/screensaver.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait screen with a large picture of Orbit Nine, the clock at the top, and its poster, title and rating at the bottom" />
+                            <img src="img/looks/wallart-reveal.webp" width="720" height="1280" loading="lazy" decoding="async" alt="A portrait wall of posters in several sizes, with two large ones between them" />
                             <h3>In your collection</h3>
                             <p>
                                 Everything you already have, one title at a time or a whole wall at once.
@@ -314,7 +305,7 @@
                         </div>
                     </div>
                     <ul>
-                        <li class="tall"><video src="front-row/neon-high.mp4" poster="front-row/neon-high.webp" width="720" height="1440" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video><div><h3>Twelve living looks</h3><p>Neon, rain, smoke, velvet. In the colours of the film.</p></div></li>
+                        <li class="tall"><video src="front-row/neon-high.mp4" poster="front-row/neon-high.webp" width="720" height="1440" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video><div><h3>Fourteen living looks</h3><p>Neon, rain, smoke, velvet. In the colours of the film.</p></div></li>
                         <li class="wide"><video src="front-row/vote.mp4" poster="front-row/vote.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Four posters on beams of light, each with its number of votes"></video><div><h3>Guests pick the film</h3><p>They vote on their phone. Every vote lifts a poster.</p></div></li>
                         <li class="tall"><video src="front-row/board-high.mp4" poster="front-row/board-high.webp" width="720" height="1440" muted loop playsinline preload="none" aria-label="A black board with letters that turn: five films with their times"></video><div><h3>Showtimes</h3><p>Your programme in the hallway, letter by letter.</p></div></li>
                         <li><span class="hand"><img src="front-row/ticket-1.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="" /><img src="front-row/ticket-3.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="" /><img src="front-row/ticket-2.webp" width="1000" height="1640" loading="lazy" decoding="async" alt="Three tickets, each with a name, a seat and a code" /></span><div><h3>Tickets</h3><p>With their name and their seat.</p></div></li>

@@ -197,7 +197,7 @@
         pen.drawImage(img, (width - pw) / 2, (height - ph) / 2, pw, ph);
         const side = tall
             ? pen.createLinearGradient(0, height, 0, height * 0.62)
-            : pen.createLinearGradient(0, 0, width * 0.34, 0);
+            : pen.createLinearGradient(0, 0, width * 0.13, 0);
         const soft = [
             [0, 0],
             [0.15, 0.05],
@@ -261,7 +261,17 @@
         const signs = own.querySelector('.signs');
         if (!signs || !DESIGNS[own.dataset.design]?.sign) return;
         if (signs.lastChild && signs.lastChild.textContent === (words || '')) return;
-        changeWords(signs, el('', [signOf(words || '')]), ms);
+        const sign = signOf(words || '');
+        changeWords(signs, el('', [sign]), ms);
+        const fit = () => {
+            const [room, need] = [sign.clientWidth, sign.scrollWidth];
+            const size = parseFloat(sign.style.getPropertyValue('--fit'));
+            if (room && need > room)
+                sign.style.setProperty('--fit', (((size * room) / need) * 0.99).toFixed(2));
+        };
+        fit();
+        // Its own letters can be wider than those that stand in for them
+        document.fonts?.ready?.then(fit);
     }
 
     /** The words of the present film leave first; those of the next come with its poster */
