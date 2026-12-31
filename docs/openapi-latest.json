@@ -9307,7 +9307,7 @@
                         "description": "Missing username or password, or a wrong or expired code"
                     },
                     "403": {
-                        "description": "Admin user already configured"
+                        "description": "Admin user already configured, or in use already and asked from outside the home network"
                     }
                 },
                 "security": []
@@ -9475,13 +9475,33 @@
             }
         },
         "/admin/logout": {
-            "get": {
+            "post": {
                 "summary": "Admin logout",
-                "description": "Logs out the admin user by destroying their session and redirects to login page",
+                "description": "Logs out the admin user by destroying their session. Only with POST, because a page can make a browser open an address, for example as a picture.",
                 "tags": ["Authentication"],
                 "responses": {
+                    "200": {
+                        "description": "Session destroyed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
                     "302": {
-                        "description": "Session destroyed, redirects to login page"
+                        "description": "Session destroyed, redirects to login page (for a form)"
                     },
                     "500": {
                         "description": "Error destroying session"
@@ -10442,6 +10462,9 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "The list of screens is full (500), remove screens that are gone first"
+                    },
                     "429": {
                         "description": "Too many registration requests. Rate limit is 5 requests per minute.",
                         "headers": {
@@ -10543,6 +10566,10 @@
                                         "reason": {
                                             "type": "string",
                                             "description": "Reason code (device_not_found, secret_required, etc.)"
+                                        },
+                                        "proof": {
+                                            "type": "string",
+                                            "description": "Answer to the question that was sent along, 64 hexadecimal characters. Only the server that knows this screen can make it (HMAC with SHA-256 of the question, with the kept hash of the secret as key)."
                                         }
                                     },
                                     "examples": {
@@ -12293,7 +12320,7 @@
         "/health": {
             "get": {
                 "summary": "Health Check Endpoint",
-                "description": "Health check endpoint that returns basic service status by default. Use ?detailed=true query parameter for comprehensive health checks including configuration validation, filesystem access, and media server connectivity.\n",
+                "description": "Health check endpoint that returns basic service status by default. Use ?detailed=true query parameter for comprehensive health checks including configuration validation, filesystem access, and media server connectivity. Without a login each check only says its name and status.\n",
                 "tags": ["Public API"],
                 "parameters": [
                     {
