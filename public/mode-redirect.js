@@ -124,9 +124,12 @@ export async function fetchConfig() {
 }
 
 /**
- * Get the active mode from configuration
+ * Get the active mode from configuration. The same rule as in core.js: with another answer here the
+ * page would go from one mode to the other and back.
  */
 export function getActiveMode(config) {
+    const own = typeof config.mode === 'string' ? config.mode.toLowerCase() : '';
+    if (['cinema', 'wallart', 'screensaver'].includes(own)) return own;
     if (config.cinemaMode === true) {
         return 'cinema';
     }
