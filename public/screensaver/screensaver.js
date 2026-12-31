@@ -47,6 +47,7 @@
             'rottenTomatoesMinimumScore',
             'uiElementScaling',
             'uiScaling', // Handle nested uiScaling object
+            'guessTheFilm',
         ];
         // Snapshot of the settings this module acts on. core.js updates window.appConfig before it
         // dispatches settingsUpdated, so the previous values have to be remembered here.
@@ -444,6 +445,67 @@
             title.style.overflow = 'hidden';
         };
 
+        // "Guess the film" (guess.js), only loaded when that option is on
+        const GUESS_EVERY = 4; // With 'sometimes'
+        let _guessScript = null;
+        let _guess = null; // The title that came in without its name; `isOpen` until the answer
+        let _titlesSinceGuess = GUESS_EVERY; // The first one that can be is one
+        const isGuessOn = () => ['sometimes', 'always'].includes(window.appConfig?.guessTheFilm);
+        const isGuessing = () => !!_guess?.isOpen;
+        const loadGuess = () => {
+            if (window.PosterramaGuess) return Promise.resolve(window.PosterramaGuess);
+            _guessScript =
+                _guessScript ||
+                new Promise(resolve => {
+                    const script = document.createElement('script');
+                    script.src = `/screensaver/guess.js${window.PosterramaCore?.fileVersion?.() || ''}`;
+                    script.onload = () => resolve(window.PosterramaGuess);
+                    script.onerror = () => {
+                        // Titles come in as usual, and the next one tries again
+                        _guessScript = null;
+                        script.remove();
+                        resolve(null);
+                    };
+                    document.head.appendChild(script);
+                });
+            return _guessScript;
+        };
+        // How long a title that comes now is on the screen
+        const timeLeft = () => {
+            const interval = getIntervalMs();
+            const { syncEnabled } = window.appConfig || {};
+            const isSynced = syncEnabled !== false && syncEnabled !== 'different';
+            if (!isSynced) return interval;
+            const passed = Date.now() - _state.syncedAt;
+            if (passed < interval) return interval - passed;
+            // The other screens change at whole steps of the clock; the first sign is still to come
+            const isWaiting =
+                !_state.syncedAt &&
+                !_state.shownItem &&
+                !!window.PosterramaDevice?.getState?.()?.deviceId;
+            return isWaiting ? interval - (Date.now() % interval) : interval;
+        };
+        const isGuessTurn = (item, opts) => {
+            if (!isGuessOn()) return false;
+            // The same title once more, for example with another movement
+            if (opts.keepIndex && item === _state.shownItem) return isGuessing();
+            if (opts.step < 0) return false; // Back to one that was there: with its name
+            if (window.appConfig.guessTheFilm === 'always' || opts.guess) return true;
+            // Together with the other screens
+            if (opts.slot !== undefined) return opts.slot % GUESS_EVERY === 0;
+            return _titlesSinceGuess >= GUESS_EVERY - 1;
+        };
+        /** The game for a title, or null when it comes in as usual */
+        const guessFor = async (item, url, opts, wanted) => {
+            if (!isGuessTurn(item, opts)) return null;
+            const guess = await loadGuess();
+            // Too short to think about it, and to read the answer
+            const isLongEnough = timeLeft() >= Math.min(getIntervalMs(), 12000) * 0.85;
+            if (!guess?.canGuess(item) || !isLongEnough || !wanted()) return null;
+            return guess.prepare({ item, url, isWhole: opts.isTravel, wanted });
+        };
+        const clearGuessScene = layer => layer.querySelector('.guess-scene')?.remove();
+
         // Global clock update function that can be called from anywhere
         let _clockUpdateFn = null;
 
@@ -547,6 +609,8 @@
                     } catch (_) {
                         /* clock update is optional */
                     }
+
+                    if (isGuessOn()) loadGuess();
 
                     // Seed a random starting index so refresh doesn't always begin at same item
                     try {
@@ -857,6 +921,7 @@
                             },
                             pause: () => {
                                 setPaused(true);
+                                _guess?.pause();
                                 try {
                                     triggerLiveBeat();
                                 } catch (_) {
@@ -865,6 +930,12 @@
                             },
                             resume: () => {
                                 setPaused(false);
+                                // Time to think: the same title goes on, up to its answer
+                                if (_guess?.resume()) {
+                                    api.startCycler();
+                                    triggerLiveBeat();
+                                    return;
+                                }
                                 // Note: triggerLiveBeat() removed - showNextBackground sends it
                                 api.showNextBackground({ forceNext: true });
                             },
@@ -916,6 +987,8 @@
                         _state.clockTimer = null;
                     }
                     clearTimeout(_state.syncTimer);
+                    _guess?.end();
+                    _guess = null;
                     _state.started = false;
                 } catch (_) {
                     /* noop */
@@ -977,6 +1050,8 @@
                 if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
                 // A screen with an interval of its own (device profile) keeps its own pace
                 if (periodMs !== getIntervalMs()) return;
+                // Somebody took the time to think about this title: first its answer
+                if (_guess?.wasPaused) return;
 
                 // Measured on the server's clock, as the clock of a display can be off
                 const delay = Math.max(0, nextAt - Number(tick.serverTime || Date.now()));
@@ -997,6 +1072,7 @@
                 clearTimeout(_state.syncTimer);
                 _state.syncTimer = setTimeout(() => {
                     _state.syncedSlot = slot;
+                    _state.syncedAt = Date.now();
                     if (!_state.started) return;
                     api.startCycler();
                     if (_state.paused || _state.isPinned || window.__posterramaPoweredOff) return;
@@ -1006,7 +1082,7 @@
                     if (target === -1) return;
                     _state.idx = target;
                     if (isAlreadyShown(window.mediaQueue[_state.order[target]])) return;
-                    api.showNextBackground({ keepIndex: true, forceNext: true });
+                    api.showNextBackground({ keepIndex: true, forceNext: true, slot });
                 }, delay);
             },
             // Advance to next media item and transition layers
@@ -1234,7 +1310,7 @@
                         }
                         return null;
                     };
-                    const show = startTravel => {
+                    const show = (startTravel, game = null) => {
                         // A newer request has replaced this one
                         if (loadToken !== _state.loadToken) return;
                         _state.loadingSince = 0;
@@ -1242,6 +1318,24 @@
                         window.PosterramaCore.hideOwnPoster?.();
                         const transitionToken = ++_state.transitionToken;
                         const isCurrent = () => transitionToken === _state.transitionToken;
+                        // From here on the answer of the title before does not come any more
+                        _guess?.stop();
+                        const until = Date.now() + timeLeft();
+                        const putTexts = () => {
+                            _guess?.end();
+                            _guess = game;
+                            _titlesSinceGuess = game ? 0 : _titlesSinceGuess + 1;
+                            if (!game) return updateInfo(nextItem);
+                            game.start({
+                                ms: until - Date.now(),
+                                onAnswer: () => {
+                                    setSceneVars({ ms: 900, xPx: 0, opacity: 1 });
+                                    updateInfo(nextItem);
+                                    api.ensureVisibility();
+                                },
+                            });
+                            if (_state.paused) game.pause();
+                        };
                         // Choose inactive/active layers from globals if present
                         const active = window.activeLayer || la;
                         const inactive = window.inactiveLayer || lb;
@@ -1275,6 +1369,12 @@
                             // Prepare inactive background
                             inactive.style.backgroundImage = cssUrl(backgroundImage(nextUrl));
                             startTravel?.();
+                            clearGuessScene(inactive);
+                            if (game) {
+                                game.cover(inactive);
+                                // It has its whole time, also when somebody asked for this title
+                                api.startCycler();
+                            }
 
                             active.style.zIndex = '0';
                             inactive.style.zIndex = '1';
@@ -1289,7 +1389,7 @@
                                 } catch (_) {
                                     /* noop */
                                 }
-                                updateInfo(nextItem);
+                                putTexts();
                                 try {
                                     api.ensureVisibility();
                                 } catch (_) {
@@ -1314,7 +1414,7 @@
                                 setTimeout(() => {
                                     if (!isCurrent()) return;
                                     try {
-                                        updateInfo(nextItem);
+                                        putTexts();
                                         api.ensureVisibility();
                                     } catch (_) {
                                         /* noop */
@@ -1342,6 +1442,7 @@
                                         window.activeLayer = inactive;
                                         window.inactiveLayer = active;
                                         resetLayer(active);
+                                        clearGuessScene(active);
                                         active.style.opacity = '0';
                                         inactive.style.opacity = '1';
                                     } catch (_) {
@@ -1366,7 +1467,7 @@
                                 setTimeout(() => {
                                     if (!isCurrent()) return;
                                     try {
-                                        updateInfo(nextItem);
+                                        putTexts();
                                         api.ensureVisibility();
                                     } catch (_) {
                                         /* noop */
@@ -1384,6 +1485,7 @@
                                         window.activeLayer = inactive;
                                         window.inactiveLayer = active;
                                         resetLayer(active);
+                                        clearGuessScene(active);
                                         active.style.opacity = '0';
                                         inactive.style.opacity = '1';
                                         inactive.style.transform = 'translate3d(0,0,0)';
@@ -1461,6 +1563,7 @@
                                         window.inactiveLayer = active;
                                         // Keep old active clean; KB must remain on active layer
                                         resetLayer(active);
+                                        clearGuessScene(active);
                                         active.style.opacity = '0';
                                     } catch (_) {
                                         /* noop */
@@ -1499,13 +1602,23 @@
                         if (loadToken !== _state.loadToken) return;
                         if (!background) return skip();
                         nextUrl = background;
+                        const game =
+                            isGuessOn() &&
+                            background === nextItem?.backgroundUrl &&
+                            (await guessFor(
+                                nextItem,
+                                backgroundImage(background),
+                                { ...opts, isTravel },
+                                () => loadToken === _state.loadToken
+                            ));
+                        if (loadToken !== _state.loadToken) return;
                         // The small poster changes at the same moment, so it has to be there too.
                         // The first time it may follow later: there is nothing on screen yet.
                         const url =
                             window.appConfig?.showPoster !== false && nextItem?.posterUrl
                                 ? smallPoster(nextItem.posterUrl)
                                 : null;
-                        if (url && $('poster')?.style.backgroundImage) {
+                        if (url && (game || $('poster')?.style.backgroundImage)) {
                             const stop = new AbortController();
                             const timer = setTimeout(() => stop.abort(), 15000);
                             const loaded = await window.PosterramaCore.loadImage(url, stop.signal);
@@ -1525,7 +1638,7 @@
                                 backgroundImage(background),
                                 Math.min(120, intervalMs / 1000 + 2)
                             ));
-                        show(startTravel || undefined);
+                        show(startTravel || undefined, game || null);
                     });
                 } catch (_) {
                     /* noop */
@@ -1775,9 +1888,21 @@
                         changed('rottenTomatoesMinimumScore')
                     ) {
                         const current = window.__posterramaCurrentMedia;
-                        if (current && !_state.isTransitioning) {
+                        if (current && !_state.isTransitioning && !isGuessing()) {
                             updateInfo(current);
                             api.ensureVisibility();
+                        }
+                    }
+
+                    // At once, as somebody wants to see what it does; or the answer when it is off
+                    if (changed('guessTheFilm')) {
+                        const stays =
+                            _state.paused || _state.isPinned || window.__posterramaPoweredOff;
+                        if (!isGuessOn()) _guess?.answer();
+                        else if (!isGuessing() && !stays) {
+                            api.startCycler();
+                            api.showNextBackground({ forceNext: true, guess: true });
+                            return;
                         }
                     }
 
@@ -1842,6 +1967,7 @@
             if (!wanted()) return;
             _state.loadingSince = 0;
             if (!shown) return otherwise?.();
+            _guess?.stop();
             window.__posterramaCurrentMedia = item;
             window.__posterramaCurrentMediaId = item.id;
             window.__posterramaPaused = !!_state.paused;

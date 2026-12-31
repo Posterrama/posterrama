@@ -52,6 +52,16 @@ With `"different"` every screen still chooses for itself, with `PosterramaCore.a
 
 A screen that is not in the list of screens goes its own way.
 
+### Guess the film
+
+`guessTheFilm` is `"off"`, `"sometimes"` (one in four titles) or `"always"`. When it is on, `screensaver.js` loads `screensaver/guess.js` and `guess.css`; without them, or when something goes wrong, titles come in as usual.
+
+- **Which titles.** Films and series with a scene of their own and at least two hints: tagline, year and genre, director, actors. Not games, own posters and titles that are still to come. Back to an earlier title shows it with its name.
+- **No early answer.** A hint with a word of the title in it, a part of one or another form of it, is left out. The title, logo and poster are only put in the page at the answer.
+- **Time.** The hints and the answer follow from how long the title is on the screen. The answer has at least 40% of it. With little time there are fewer hints. A pause stops the clock of the game, and after it the same title goes on.
+- **The scene.** The blurred pictures are made once, before the title comes in, from a small version of about 300 pixels wide. They lie in the layer that has the sharp picture and only fade, so there is no filter that a TV has to calculate for every frame.
+- **Together.** Screens that change at the same moment play the same title: with `"sometimes"` every fourth step of the clock.
+
 ## The admin
 
 `admin-ui/` holds native ES modules, loaded by `app.js`.

@@ -15,6 +15,7 @@ describe('what can be chosen on a screen', () => {
         ['cinema.header.text', 'Coming Soon'],
         ['cinema.nowPlaying.intermission', true],
         ['transitionEffect', 'travel'],
+        ['guessTheFilm', 'always'],
         ['displayRotation', 90],
     ])('%s: %s', (key, value) => {
         expect(ownLook.isAllowed(key, value)).toBe(true);
