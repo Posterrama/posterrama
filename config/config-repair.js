@@ -33,9 +33,7 @@ const VALID = {
     footerType: allowed('cinema.footer.type'),
     footerFontFamily: allowed('cinema.footer.typography.fontFamily'),
     footerShadow: allowed('cinema.footer.typography.shadow'),
-    metadataLayout: allowed('cinema.metadata.layout'),
     specsStyle: allowed('cinema.metadata.specs.style'),
-    specsIconSet: allowed('cinema.metadata.specs.iconSet'),
     backgroundMode: allowed('cinema.background.mode'),
     vignette: allowed('cinema.background.vignette'),
     posterStyle: allowed('cinema.poster.style'),
@@ -397,13 +395,6 @@ function migrateConfig(cfg, options = {}) {
 
     // === REMOVE OLD cinema.typography ===
     if (cinema.typography) {
-        // Move metadataOpacity to metadata before deleting
-        if (cinema.typography.metadataOpacity !== undefined) {
-            if (!cinema.metadata) cinema.metadata = {};
-            if (cinema.metadata.opacity === undefined) {
-                cinema.metadata.opacity = cinema.typography.metadataOpacity;
-            }
-        }
         delete cinema.typography;
         if (report) report.migration('[Config Migration] Removed deprecated cinema.typography');
         modified = true;
@@ -412,20 +403,6 @@ function migrateConfig(cfg, options = {}) {
     // === METADATA ===
     modified = ensureObj(cinema, 'metadata') || modified;
     const metadata = cinema.metadata;
-
-    // Ensure metadata has required fields
-    if (metadata.opacity === undefined) {
-        metadata.opacity = 80;
-        modified = true;
-    }
-
-    // Ensure layout has valid value (new property)
-    if (metadata.layout === undefined) {
-        metadata.layout = 'comfortable';
-        modified = true;
-    }
-    modified =
-        fixEnum(metadata, 'layout', VALID.metadataLayout, 'comfortable', 'metadata') || modified;
 
     // === METADATA SPECS ===
     modified = ensureObj(metadata, 'specs') || modified;
@@ -441,9 +418,11 @@ function migrateConfig(cfg, options = {}) {
 
     // Migrate old style values to new values
     const styleMapping = {
-        subtle: 'dark-glass',
+        subtle: 'glass',
+        'dark-glass': 'glass',
         badges: 'icons-text',
-        icons: 'icons-only',
+        icons: 'icons-text',
+        'icons-only': 'icons-text',
     };
     if (specs.style && styleMapping[specs.style]) {
         if (report) {
@@ -457,30 +436,6 @@ function migrateConfig(cfg, options = {}) {
     }
     modified =
         fixEnum(specs, 'style', VALID.specsStyle, 'icons-text', 'metadata.specs') || modified;
-
-    // Migrate old iconSet values (filled/outline/mediaflags) to new values (tabler/material)
-    if (specs.iconSet === 'filled' || specs.iconSet === 'outline') {
-        if (report) {
-            report.migration('[Config Migration] Normalized specs.iconSet', {
-                from: specs.iconSet,
-                to: 'tabler',
-            });
-        }
-        specs.iconSet = 'tabler';
-        modified = true;
-    }
-    if (specs.iconSet === 'mediaflags') {
-        if (report) {
-            report.migration('[Config Migration] Normalized specs.iconSet', {
-                from: 'mediaflags',
-                to: 'material',
-            });
-        }
-        specs.iconSet = 'material';
-        modified = true;
-    }
-    modified =
-        fixEnum(specs, 'iconSet', VALID.specsIconSet, 'tabler', 'metadata.specs') || modified;
 
     // === BACKGROUND ===
     if (cinema.background) {

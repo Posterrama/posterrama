@@ -920,13 +920,16 @@ export const TOPICS = {
                 {
                     key: 'cinema.scenes.teaser',
                     label: 'Teaser poster',
-                    help: 'Made of a scene from the film, with its logo, tagline and names. Makes room for a trailer',
+                    help: 'Made of a scene from the film, with its logo, tagline and names',
                     type: 'select',
                     options: [
                         ['never', 'No'],
                         ['turns', 'In turns with the poster'],
                         ['always', 'Instead of the poster'],
                     ],
+                    brief: v =>
+                        ({ turns: 'Teaser in turns', always: 'Teaser instead' })[v] ||
+                        'Only the poster',
                     def: 'never',
                 },
                 {
@@ -1373,47 +1376,21 @@ export const TOPICS = {
                     def,
                 })),
                 {
-                    key: 'cinema.metadata.layout',
-                    label: 'Space',
-                    type: 'choice',
-                    options: [
-                        ['compact', 'Little'],
-                        ['comfortable', 'Normal'],
-                        ['spacious', 'Much'],
-                    ],
-                    def: 'comfortable',
-                },
-                {
-                    key: 'cinema.metadata.opacity',
-                    label: 'How clear the text is',
-                    type: 'range',
-                    min: 0,
-                    max: 100,
-                    step: 5,
-                    def: 80,
-                    show: percent,
-                },
-                {
                     key: 'cinema.metadata.specs.style',
                     label: 'Picture and sound as',
-                    type: 'select',
-                    options: [
-                        ['dark-glass', 'Dark glass'],
-                        ['glass', 'Light glass'],
-                        ['icons-only', 'Icons'],
-                        ['icons-text', 'Icons with text'],
-                    ],
-                    def: 'icons-text',
-                },
-                {
-                    key: 'cinema.metadata.specs.iconSet',
-                    label: 'Icons',
                     type: 'choice',
                     options: [
-                        ['tabler', 'Outlined'],
-                        ['material', 'Filled'],
+                        ['icons-text', 'Icons with text'],
+                        ['glass', 'Badges'],
                     ],
-                    def: 'tabler',
+                    // Older settings can have a look that is gone
+                    read: stored => (/glass/.test(stored) ? 'glass' : 'icons-text'),
+                    def: 'icons-text',
+                    when: v =>
+                        v('cinema.metadata.specs.showResolution') ||
+                        v('cinema.metadata.specs.showAudio') ||
+                        v('cinema.metadata.specs.showHDR') ||
+                        v('cinema.metadata.specs.showAspectRatio'),
                 },
             ],
         },

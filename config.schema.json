@@ -1437,13 +1437,6 @@
                     "type": "object",
                     "description": "Metadata display toggles",
                     "properties": {
-                        "opacity": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 100,
-                            "default": 80,
-                            "description": "Metadata opacity percentage"
-                        },
                         "showYear": {
                             "type": "boolean",
                             "default": true,
@@ -1489,12 +1482,6 @@
                             "default": false,
                             "description": "Display the name of the studio"
                         },
-                        "layout": {
-                            "type": "string",
-                            "enum": ["compact", "comfortable", "spacious"],
-                            "default": "comfortable",
-                            "description": "Layout density: compact (smallest), comfortable (balanced), spacious (largest)"
-                        },
                         "specs": {
                             "type": "object",
                             "description": "Technical specs display options",
@@ -1521,23 +1508,9 @@
                                 },
                                 "style": {
                                     "type": "string",
-                                    "enum": [
-                                        "dark-glass",
-                                        "glass",
-                                        "icons-only",
-                                        "icons-text",
-                                        "subtle",
-                                        "badges",
-                                        "icons"
-                                    ],
+                                    "enum": ["icons-text", "glass"],
                                     "default": "icons-text",
-                                    "description": "Specs display style: dark-glass (text only, dark), glass (text only, light), icons-only (icons without text), icons-text (icons with text)"
-                                },
-                                "iconSet": {
-                                    "type": "string",
-                                    "enum": ["tabler", "material"],
-                                    "default": "tabler",
-                                    "description": "Icon style: tabler (Tabler Icons), material (Material Symbols)"
+                                    "description": "Picture and sound as: icons-text (icons with text), glass (badges)"
                                 }
                             },
                             "additionalProperties": false,
@@ -1546,14 +1519,12 @@
                                 "showAudio": true,
                                 "showAspectRatio": false,
                                 "showHDR": true,
-                                "style": "icons-text",
-                                "iconSet": "tabler"
+                                "style": "icons-text"
                             }
                         }
                     },
                     "additionalProperties": false,
                     "default": {
-                        "opacity": 80,
                         "showYear": true,
                         "showRuntime": true,
                         "showRating": true,
@@ -1563,14 +1534,12 @@
                         "showCast": false,
                         "showPlot": false,
                         "showStudioLogo": false,
-                        "layout": "comfortable",
                         "specs": {
                             "showResolution": true,
                             "showAudio": true,
                             "showAspectRatio": false,
                             "showHDR": true,
-                            "style": "badges",
-                            "iconSet": "tabler"
+                            "style": "icons-text"
                         }
                     }
                 },

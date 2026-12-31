@@ -90,19 +90,17 @@
         },
         "footer": {
             "enabled": true,
-            "type": "marquee",
+            "type": "metadata",
             "marqueeText": "Feature Presentation",
             "taglineMarquee": false,
             "typography": {
-                "fontFamily": "cinematic",
+                "fontFamily": "system",
                 "fontSize": 100,
                 "color": "#ffffff",
                 "shadow": "subtle"
             }
         },
         "metadata": {
-            "layout": "comfortable",
-            "opacity": 80,
             "showYear": true,
             "showRating": true,
             "showRuntime": true,
@@ -112,8 +110,7 @@
                 "showAudio": true,
                 "showAspectRatio": true,
                 "showHDR": true,
-                "style": "icons-text",
-                "iconSet": "tabler"
+                "style": "icons-text"
             }
         },
         "scenes": {

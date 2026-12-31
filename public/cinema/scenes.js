@@ -586,7 +586,7 @@ body.cinema-scene-cast .cinema-qr-code,body.cinema-scene-years .cinema-qr-code{v
     /**
      * @param {any} media - The film whose poster is on the screen
      * @param {any} wishes - See planOf, and: isBusy (something else has the screen, such as a
-     *   trailer), coming (words instead of the year), onlyPoster, first (what to begin with)
+     *   trailer), makeRoom (told what comes, so that a trailer can go for a while), coming (words instead of the year), onlyPoster, first (what to begin with)
      */
     async function start(media, wishes) {
         const mine = ++token;
@@ -617,6 +617,7 @@ body.cinema-scene-cast .cinema-qr-code,body.cinema-scene-years .cinema-qr-code{v
                     continue;
                 }
             }
+            wishes.makeRoom?.(kind);
             if (next && !wishes.isBusy?.()) await comeIn(next, kind);
             else leave();
             for (let left = ms; left > 0 || plan.length === 1;) {
@@ -627,7 +628,7 @@ body.cinema-scene-cast .cinema-qr-code,body.cinema-scene-years .cinema-qr-code{v
                 else if (!isBusy && next && !stage) await comeIn(next, kind);
                 const isHeld =
                     window.__posterramaPaused || window.__posterramaPoweredOff || document.hidden;
-                if (!isBusy && !isHeld) left -= 500;
+                if (!isHeld) left -= 500;
             }
         }
     }

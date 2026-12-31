@@ -2165,7 +2165,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:shape',
-            options: ['dark-glass', 'glass', 'icons-only', 'icons-text'],
+            options: ['icons-text', 'glass'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, {
@@ -2173,25 +2173,20 @@ class CapabilityRegistry {
                 });
             },
             stateGetter: device => {
-                return this.getCinemaSetting(device, 'metadata.specs.style', 'icons-text');
+                const style = this.getCinemaSetting(device, 'metadata.specs.style', 'icons-text');
+                return /glass/.test(style) ? 'glass' : 'icons-text';
             },
         });
 
+        // There is one set of icons now
         this.register('settings.cinema.metadata.specs.iconSet', {
             name: 'Specs Icon Set',
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:image-filter-none',
             options: ['tabler', 'material'],
-            availableWhen: device => this.getDeviceMode(device) === 'cinema',
-            commandHandler: (deviceId, value) => {
-                return applyAndPersistSettings(deviceId, {
-                    cinema: { metadata: { specs: { iconSet: value } } },
-                });
-            },
-            stateGetter: device => {
-                return this.getCinemaSetting(device, 'metadata.specs.iconSet', 'tabler');
-            },
+            availableWhen: deprecated,
+            commandHandler: () => Promise.resolve(),
         });
 
         this.register('settings.cinema.metadata.specs.showResolution', {

@@ -211,6 +211,32 @@ describe('the teaser poster', () => {
     });
 });
 
+test('a trailer goes for as long as something else has its turn', async () => {
+    await open({ cinema: { rotationIntervalMinutes: 0, scenes: { teaser: 'turns' } } });
+    const calls = [];
+    let isPlaying = true;
+    win.PosterramaScenes.start(FILM, {
+        teaser: 'turns',
+        turnMs: MINUTE,
+        isBusy: () => isPlaying,
+        makeRoom: what => {
+            calls.push(what);
+            isPlaying = what === 'poster';
+        },
+    });
+    await later(33000);
+    expect(kind()).toBe('teaser');
+    await later(31000);
+    expect(kind()).toBe('poster');
+    expect(calls).toEqual(['poster', 'teaser', 'poster']);
+    // One that begins by itself takes the screen
+    await later(31000);
+    expect(kind()).toBe('teaser');
+    isPlaying = true;
+    await later(1000);
+    expect(kind()).toBe('poster');
+});
+
 test('the cast: faces, names and roles, and the faces are asked for', async () => {
     await open({ cinema: { scenes: { cast: true } } });
     expect(asked[0]).toContain('faces=1');

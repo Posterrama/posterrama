@@ -20,11 +20,21 @@ test('they are gone', () => {
         expect(schema.properties).not.toHaveProperty(key);
         expect(example).not.toHaveProperty(key);
     }
-    expect(schema.properties.cinema.properties).not.toHaveProperty('selectedPreset');
+    const { cinema } = schema.properties;
+    expect(cinema.properties).not.toHaveProperty('selectedPreset');
+    for (const key of ['layout', 'opacity', 'specs.properties.iconSet'])
+        expect(cinema.properties.metadata.properties).not.toHaveProperty(key);
 });
 
 test('a config.json with all of them still starts, and can be saved', async () => {
-    const cinema = { ...example.cinema, selectedPreset: 'noir' };
+    const metadata = {
+        ...example.cinema.metadata,
+        layout: 'compact',
+        opacity: 40,
+        showPlot: true,
+        specs: { showHDR: false, style: 'dark-glass', iconSet: 'material' },
+    };
+    const cinema = { ...example.cinema, selectedPreset: 'noir', metadata };
     const dir = createAppFolder({ config: { ...REMOVED, cinema } });
     const server = await startServer(dir);
     try {
@@ -33,6 +43,12 @@ test('a config.json with all of them still starts, and can be saved', async () =
         const { selectedPreset, ...rest } = stored().cinema;
         expect(selectedPreset).toBeUndefined();
         expect(rest.footer).toEqual(example.cinema.footer);
+        const { layout, opacity, ...details } = rest.metadata;
+        expect([layout, opacity]).toEqual([undefined, undefined]);
+        expect(details).toMatchObject({
+            showPlot: true,
+            specs: { showHDR: false, style: 'glass' },
+        });
         expect(stored().serverName).toBe(REMOVED.serverName);
 
         // The old value comes back in when a page that was open during the update saves
