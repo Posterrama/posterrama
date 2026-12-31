@@ -19,7 +19,8 @@ test('who asks gets the picture, and two who ask together make the screen do it 
         payload: { v: expect.stringMatching(/^\w+$/) },
     });
     expect(pictures.give('a', { ...PICTURE, more: 'x' })).toBe(true);
-    expect(await Promise.all(both)).toEqual([PICTURE, PICTURE]);
+    const whole = { ...PICTURE, moves: [], films: [], worked: 0 };
+    expect(await Promise.all(both)).toEqual([whole, whole]);
     // It is not kept
     expect(pictures.isAsked('a')).toBe(false);
     expect(pictures.give('a', PICTURE)).toBe(false);

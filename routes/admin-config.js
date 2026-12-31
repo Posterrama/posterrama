@@ -572,14 +572,12 @@ module.exports = function createAdminConfigRouter({
                 logger.warn('Cache invalidation failed', { error: cacheErr?.message });
             }
 
-            // Another mode under Look: every screen asks for its settings again, now that the new
-            // ones are there. A screen with a mode of its own then stays where it is.
-            if (broadcastModeChange) {
-                try {
-                    wsHub?.broadcast({ kind: 'config-updated', payload: {} });
-                } catch (e) {
-                    logger.warn('[WS] config-updated broadcast failed:', e?.message || e);
-                }
+            // Every screen asks for its settings again, now that the new ones are there. A screen
+            // with a choice of its own keeps that.
+            try {
+                wsHub?.broadcast({ kind: 'config-updated', payload: {} });
+            } catch (e) {
+                logger.warn('[WS] config-updated broadcast failed:', e?.message || e);
             }
 
             // Other titles: fetch them now instead of at the next scheduled refresh. Nobody has

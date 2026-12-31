@@ -8,6 +8,7 @@ const deviceOps = require('../lib/device-operations');
 const profilesStore = require('../utils/profilesStore');
 const { filmNight } = require('../lib/film-night-runner');
 const ownLook = require('../lib/own-look');
+const { version } = require('../package.json');
 const { changeDevice } = require('../utils/changeDevice');
 const { createScreenPictures, LARGEST } = require('../lib/screen-pictures');
 
@@ -481,6 +482,9 @@ module.exports = function createDevicesRouter({
      *                   description: Names of the settings that can be chosen
      *                   items:
      *                     type: string
+     *                 version:
+     *                   type: string
+     *                   description: Version of the server
      *       400:
      *         description: Not something that can be chosen on a screen; `field` tells what
      *       401:
@@ -516,6 +520,7 @@ module.exports = function createDevicesRouter({
                     own: ownLook.isOwn(device?.settingsOverride),
                     has: ownLook.sourcesOf(config),
                     keys: ownLook.KEYS,
+                    version, // A menu of another version is not the menu of this server
                 });
             } catch (e) {
                 logger.error('[Own look] Unexpected error', { error: e.message });
@@ -590,6 +595,19 @@ module.exports = function createDevicesRouter({
      *           description: Pictures of what the page draws by itself, in the order of data-paint
      *           items:
      *             type: string
+     *         moves:
+     *           type: array
+     *           description: What moves by itself, and how far it is
+     *           items:
+     *             type: object
+     *         films:
+     *           type: array
+     *           description: Trailers that play, and how far they are
+     *           items:
+     *             type: object
+     *         worked:
+     *           type: integer
+     *           description: Milliseconds that the screen needed for it
      *
      * /api/devices/{id}/picture:
      *   get:
@@ -606,18 +624,16 @@ module.exports = function createDevicesRouter({
      *           type: string
      *     responses:
      *       200:
-     *         description: The page as it is on the screen
+     *         description: The page as it is on the screen, or null when the screen does not answer
      *         content:
      *           application/json:
      *             schema:
      *               $ref: '#/components/schemas/ScreenPicture'
-     *       504:
-     *         description: The screen does not answer
      */
     // @ts-ignore - Express router overload issue with adminAuth
     router.get('/:id/picture', adminAuth, async (req, res) => {
+        // A screen that is loading again gives nothing for a moment: that is no error
         const picture = await pictures.ask(req.params.id);
-        if (!picture) return res.status(504).json({ error: 'no_answer' });
         res.set('Cache-Control', 'no-store').json(picture);
     });
 
@@ -1299,6 +1315,9 @@ module.exports = function createDevicesRouter({
                     await requestDeviceReload(deviceId, 'profile_changed');
                 } else if (overridesCleared) {
                     await requestDeviceReload(deviceId, 'overrides_cleared');
+                } else if (patch.settingsOverride !== undefined) {
+                    // It asks for its settings now, and not at its next look
+                    wsHub.sendToDevice?.(deviceId, { kind: 'config-updated', payload: {} });
                 }
             } catch (e) {
                 logger.warn('[Device PATCH] Reload request failed (non-fatal)', {

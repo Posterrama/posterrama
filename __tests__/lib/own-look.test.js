@@ -55,6 +55,28 @@ describe('what can be chosen on a screen', () => {
         expect(wrong).toEqual([]);
     });
 
+    // A new setting of Look is on the screens by itself, or it says here why it is not
+    test('every setting of Look can be chosen on a screen, except these', () => {
+        const kinds = ['switch', 'choice', 'select', 'range', 'color', 'text-choice'];
+        const missing = allLookFields()
+            .map(({ field }) => field)
+            .filter(
+                one =>
+                    !kinds.includes(one.type) || one.everywhere || !ownLook.KEYS.includes(one.key)
+            )
+            .map(one => one.key)
+            // Who is watching what is not for whoever holds the remote
+            .filter(key => !key.startsWith('cinema.nowPlaying.'));
+        expect([...new Set(missing)].sort()).toEqual([
+            'cinema.header.contextHeaders.default',
+            'cinema.header.contextHeaders.priorityOrder',
+            'cinema.poster.cinematicTransitions.enabledTransitions',
+            'cinema.promotional.qrCode.url',
+            'clockTimezone',
+            'rottenTomatoesMinimumScore',
+        ]);
+    });
+
     test('and every option of every setting in it', () => {
         const wrong = allLookFields()
             .map(one => one.field)

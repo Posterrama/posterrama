@@ -83,8 +83,12 @@
         }
         if (!reloadAt) reloadAt = Date.now() + 15000 + Math.random() * RELOAD_SPREAD_MS;
         if (Date.now() < reloadAt || isOccupied(config)) return false;
+        return startAgainFor(now);
+    }
+
+    function startAgainFor(version) {
         try {
-            const key = `posterrama.reloaded.${now}`;
+            const key = `posterrama.reloaded.${version}`;
             if (sessionStorage.getItem(key)) return false;
             sessionStorage.setItem(key, 'yes');
         } catch (_) {
@@ -93,6 +97,10 @@
         window.location.reload();
         return true;
     }
+
+    /** Somebody opens the menu right after an update: its settings are those of the new version */
+    Core.followVersionNow = version =>
+        !!version && !!loadedVersion && version !== loadedVersion && startAgainFor(version);
 
     /** Something is on this screen that somebody chose or watches */
     function isOccupied(config) {

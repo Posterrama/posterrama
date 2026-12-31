@@ -170,6 +170,58 @@ test('the page underneath hears nothing of the keys', async () => {
     expect(page).not.toHaveBeenCalled();
 });
 
+/** As core.js does when the server says that something changed */
+const changeElsewhere = async change => {
+    Object.assign(window.appConfig, change);
+    window.dispatchEvent(new window.CustomEvent('settingsUpdated', { detail: {} }));
+    await flush();
+};
+
+test('a change somewhere else shows in the open menu, and somebody stays where they were', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    await goTo('How many posters');
+    const { wallartMode } = window.appConfig;
+    await changeElsewhere({ wallartMode: { ...wallartMode, density: 'low' } });
+    expect(label(at())).toBe('How many posters');
+    expect(value(at())).not.toBe('Normal');
+    // A setting that does nothing now goes, and comes back
+    expect(rows().map(label)).toContain('The large poster is on the');
+    await changeElsewhere({ wallartMode: { ...wallartMode, layoutVariant: 'classic' } });
+    expect(rows().map(label)).not.toContain('The large poster is on the');
+    expect(label(at())).toBe('How many posters');
+    expect(sent).toEqual([]);
+});
+
+test('what was just chosen here stays when something else changes', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    await goTo('How many posters');
+    await press('ArrowRight', 'ArrowRight');
+    await changeElsewhere({ clockWidget: true });
+    expect(value(at())).toBe('Packed');
+});
+
+test('a server with other settings than before: the menu has those, and closes when it is turned off', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    answer.body.keys = KEYS.filter(key => key !== 'wallartMode.density');
+    await changeElsewhere({ clockWidget: true });
+    expect(rows().map(label)).not.toContain('How many posters');
+    await changeElsewhere({ screenMenu: { enabled: false } });
+    expect(menu.isOpen()).toBe(false);
+});
+
+test('after an update of the server the page starts again first', async () => {
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500);
+    answer.body.version = '9.9.9';
+    window.PosterramaCore.followVersionNow = jest.fn(() => true);
+    menu.show();
+    await flush();
+    expect(window.PosterramaCore.followVersionNow).toHaveBeenCalledWith('9.9.9');
+});
+
 test('goes away by itself', async () => {
     await jest.advanceTimersByTimeAsync(60 * 1000);
     await press('ArrowDown');

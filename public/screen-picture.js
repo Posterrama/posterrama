@@ -10,7 +10,6 @@ const LETTERS = {
     'Front Row cards': '/fonts/archivo.woff2',
 };
 
-const kebab = name => name.replace(/[A-Z]/g, one => `-${one.toLowerCase()}`);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextFrame = () =>
     Promise.race([new Promise(resolve => requestAnimationFrame(resolve)), pause(WAIT)]);
@@ -52,24 +51,61 @@ const asText = paper =>
         }
     });
 
-/** Where everything that moves is at this moment */
+/**
+ * Everything that moves by itself, and how far it is. The admin lets it move on from there, so that
+ * this screen has to send a picture only now and then.
+ */
 function moving() {
-    const places = new Map();
+    const all = [];
     for (const one of document.getAnimations?.() || []) {
-        const { effect } = one;
-        const { target } = effect || {};
-        if (!target || effect.pseudoElement) continue;
-        const style = getComputedStyle(target);
-        const now = places.get(target) || {};
-        for (const step of effect.getKeyframes())
-            for (const name of Object.keys(step))
-                if (!['offset', 'computedOffset', 'easing', 'composite'].includes(name)) {
-                    const property = name === 'cssFloat' ? 'float' : kebab(name);
-                    now[property] = style.getPropertyValue(property);
-                }
-        places.set(target, now);
+        const { effect, currentTime, playbackRate, playState } = one;
+        if (!effect?.target || typeof currentTime !== 'number') continue;
+        const timing = effect.getTiming();
+        all.push({
+            target: effect.target,
+            pseudo: effect.pseudoElement || null,
+            steps: effect.getKeyframes().map(({ computedOffset: _, ...step }) => step),
+            // JSON has no word for endless
+            timing: {
+                ...timing,
+                iterations: Number.isFinite(timing.iterations) ? timing.iterations : -1,
+            },
+            at: Math.round(currentTime),
+            rate: playbackRate,
+            stands: playState === 'paused',
+        });
     }
-    return places;
+    return all;
+}
+
+/** A trailer that the admin can play as well, from where it is now */
+function filmOf(node) {
+    if (node.localName === 'video') {
+        const { origin, pathname, search } = new URL(
+            node.currentSrc || node.src || '/',
+            location.href
+        );
+        if (origin !== location.origin || pathname === '/' || node.readyState < 2) return null;
+        return {
+            src: pathname + search,
+            at: node.currentTime,
+            stands: node.paused,
+            loop: node.loop,
+        };
+    }
+    const id = youtubeOf(node);
+    if (!id) return null;
+    const player = window.YT?.get?.(node.id);
+    const { left, top, width, height } = node.getBoundingClientRect();
+    let opacity = 1;
+    for (let one = node; one; one = one.parentElement) opacity *= getComputedStyle(one).opacity;
+    return {
+        youtube: id,
+        at: player?.getCurrentTime?.() || 0,
+        stands: player?.getPlayerState?.() === 2,
+        place: [left, top, width, height].map(Math.round),
+        isSeen: opacity > 0.5,
+    };
 }
 
 /* What a box needs to lie where the video or the trailer lay */
@@ -119,10 +155,8 @@ function asBox(node, twin) {
 }
 
 /** The trailer of another site cannot be copied: its own still picture stands for it */
-const stillOf = ({ src }) => {
-    const [, id] = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,20})/.exec(src) || [];
-    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
-};
+const youtubeOf = ({ src }) =>
+    /youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,20})/.exec(src || '')?.[1] || '';
 
 /** Quarters that the page itself is turned, for a screen that hangs upside down */
 function turnOfPage() {
@@ -138,35 +172,41 @@ export async function take() {
     await nextFrame();
 
     const real = document.documentElement;
-    const places = moving();
+    const began = performance.now();
+    const moves = moving();
+    const films = [];
     const copy = real.cloneNode(true);
     const [here, there] = [real, copy].map(root => [...root.querySelectorAll('*')]);
     const papers = [];
+    const numbers = new Map(moves.map(({ target }, i) => [target, i]));
     here.forEach((node, i) => {
         let twin = there[i];
         const name = node.localName;
         const isBlob = name === 'img' && /^blob:/.test(node.currentSrc || node.src);
         if (name === 'canvas' || name === 'video' || isBlob) {
             const paper = copyOf(node);
-            if (!isBlob) twin = asBox(node, twin);
+            const film = name === 'video' && filmOf(node);
+            if (film) twin.setAttribute('data-film', String(films.push(film) - 1));
+            else if (!isBlob) twin = asBox(node, twin);
             if (paper) twin.setAttribute('data-paint', String(papers.push(paper) - 1));
+            if (film && paper) film.paint = papers.length - 1;
             for (const old of ['src', 'srcset', 'autoplay', 'poster']) twin.removeAttribute(old);
         }
         if (name === 'img') twin.removeAttribute('loading');
-        const still = name === 'iframe' && stillOf(node);
-        if (still) {
+        const id = name === 'iframe' && youtubeOf(node);
+        if (id) {
+            films.push(filmOf(node));
             twin = asBox(node, twin);
             twin.style.setProperty(
                 'background',
-                `#000 url("${still}") center / cover no-repeat`,
+                `#000 url("https://i.ytimg.com/vi/${id}/hqdefault.jpg") center / cover no-repeat`,
                 'important'
             );
         }
+        if (numbers.has(node)) twin.setAttribute('data-move', String(numbers.get(node)));
         // Rules that a script added are not in the text
         if (name === 'style' && node.sheet && !node.textContent.trim())
             twin.textContent = [...node.sheet.cssRules].map(rule => rule.cssText).join('\n');
-        for (const [property, value] of Object.entries(places.get(node) || {}))
-            twin.style.setProperty(property, value, 'important');
     });
     for (const node of copy.querySelectorAll(
         'script, noscript, template, meta, base, link:not([rel="stylesheet"])'
@@ -185,6 +225,7 @@ export async function take() {
         style.textContent = letters.join('');
         copy.querySelector('head').append(style);
     }
+    const worked = Math.round(performance.now() - began);
     const paint = await Promise.all(papers.map(asText));
     return {
         w: window.innerWidth,
@@ -193,6 +234,9 @@ export async function take() {
         // The admin can have another address for the same Posterrama
         html: copy.outerHTML.split(`${location.origin}/`).join('/'),
         paint,
+        moves: moves.map(({ target, ...one }) => ({ node: numbers.get(target), ...one })),
+        films,
+        worked,
     };
 }
 

@@ -117,6 +117,7 @@ class Menu {
         this.at = place?.at ?? null;
         this.back = place?.back ?? null; // Where in the list the open part is
         this.waiting = {};
+        this.sending = {};
         this.saving = Promise.resolve();
         this.about = null;
         this.v = key => {
@@ -155,6 +156,9 @@ class Menu {
             window.posterramaApp?.postMessage('menu:closed');
         };
         window.addEventListener('pagehide', this.onLeave);
+        // Changed somewhere else, such as in the admin
+        this.onSettings = () => this.follow();
+        window.addEventListener('settingsUpdated', this.onSettings);
         // Back where somebody was needs what the server says first
         if (!place) this.draw();
         void this.root.offsetWidth; // It comes from there
@@ -166,8 +170,38 @@ class Menu {
     async start() {
         this.about = await ask();
         if (open !== this) return;
+        // The server was updated: the page starts again, and this menu is there again after it
+        if (window.PosterramaCore?.followVersionNow?.(this.about.version)) return;
         if (this.about.error) Object.assign(this, { topic: '', at: 0 });
         this.draw();
+    }
+
+    /** The settings of this screen changed while the menu is there: it shows them as they are now */
+    async follow() {
+        if (window.appConfig?.screenMenu?.enabled === false) return this.close();
+        const now = clone(window.appConfig || {});
+        // What was chosen here just now is still on its way to the server
+        for (const [key, value] of Object.entries({ ...this.sending, ...this.waiting }))
+            write(now, key, clone(value));
+        if (same(now, this.settings)) return;
+        this.settings = now;
+        const wasOpen = this.about;
+        this.redraw();
+        const about = await ask();
+        if (open !== this || about.error || this.about !== wasOpen) return;
+        this.about = about;
+        this.redraw();
+    }
+
+    /** What it shows can be another list now: somebody stays on the same row */
+    redraw() {
+        const nameOf = row => row?.dataset.key || row?.querySelector('.tvm-label')?.textContent;
+        const name = nameOf(this.rows()[this.at]);
+        const topic = this.topic;
+        this.draw();
+        if (this.topic !== topic) return this.focus(0, true);
+        const at = this.rows().findIndex(row => nameOf(row) === name);
+        if (at >= 0) this.focus(at, true);
     }
 
     /** Nobody touches it: the posters again */
@@ -183,6 +217,7 @@ class Menu {
         window.removeEventListener('keydown', this.onKey, true);
         window.removeEventListener('pointerdown', this.onPress, true);
         window.removeEventListener('pagehide', this.onLeave);
+        window.removeEventListener('settingsUpdated', this.onSettings);
         this.save();
         this.root.classList.remove('is-here');
         setTimeout(() => this.root.remove(), 400);
@@ -471,7 +506,9 @@ class Menu {
 
     send(choice) {
         this.saving = this.saving.then(async () => {
+            this.sending = choice.set || {};
             const answer = await ask(choice);
+            this.sending = {};
             if (answer.error) this.tell(PROBLEMS[answer.error]);
             else {
                 this.about = answer;

@@ -1261,7 +1261,8 @@ export async function show(root, app, path) {
                 main.hidden
                     ? []
                     : (keep.screens || []).filter(one => isOn(one) && !isDark(one) && isSeen(one)),
-            (screen, picture) => void showReal(screen, picture).catch(() => {})
+            (screen, picture) => void showReal(screen, picture).catch(() => {}),
+            screen => tiles.get(screen.id)?.getAttribute('aria-pressed') === 'true'
         ),
         () => tiles.forEach(({ mirror }) => mirror?.stop()),
     ];
