@@ -306,6 +306,7 @@ export async function show(root, app, path) {
               : '';
     };
     const send = debounce(() => {
+        if (!frame.isConnected) return; // Another page by now
         const mode = modeOf(state.draft);
         if (frame.dataset.mode !== mode) return openPreview();
         const payload = Object.fromEntries(DISPLAY.map(key => [key, state.draft[key]]));

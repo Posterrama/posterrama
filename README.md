@@ -42,7 +42,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 ## What it does
 
 <table>
-<tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Eight frame styles, film grain, velvet curtains, starfields and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
+<tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Four complete designs, or your own mix: five ways to frame the poster, twelve effects for the text above it, from gold leaf to a departure board, and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
 <tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi or a media player in Home Assistant, and goes back to your own posters when the film ends. Also made for Kaleidescape, Zidoo and Dune HD, from what their makers and others write: nobody has tried it on a real one yet, so testers are welcome. Choose which players count, for every screen or for one.</td></tr>
 <tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen when your media server or Radarr has one, or let visitors open it on their phone.</td></tr>
 <tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move, and now and then the whole wall plays along: one big picture, a mosaic of hundreds of posters, or a rainbow.</td></tr>

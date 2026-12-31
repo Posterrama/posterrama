@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const SafeFileStore = require('./safeFileStore');
 const deviceStore = require('./deviceStore');
 const { createMutex } = require('./asyncMutex');
+const { tidy } = require('./choices-before');
 
 /**
  * Device Profiles Store
@@ -50,6 +51,7 @@ async function loadCache() {
             .read()
             .then(data => {
                 cache = Array.isArray(data) ? data : [];
+                for (const profile of cache) tidy(profile?.settings?.cinema);
                 return cache;
             })
             .finally(() => {

@@ -988,37 +988,6 @@ class CapabilityRegistry {
             commandHandler: () => Promise.resolve(),
         });
 
-        // Wallart randomness (0-10)
-        this.register('settings.wallartMode.randomness', {
-            name: 'Randomness',
-            category: 'settings',
-            entityType: 'number',
-            icon: 'mdi:dice-multiple',
-            min: 0,
-            max: 10,
-            step: 1,
-            availableWhen: device => this.getDeviceMode(device) === 'wallart',
-            commandHandler: (deviceId, value) => {
-                return applyAndPersistSettings(deviceId, {
-                    wallartMode: { randomness: parseInt(value) },
-                });
-            },
-            stateGetter: device => {
-                if (device.settingsOverride?.wallartMode?.randomness !== undefined) {
-                    return device.settingsOverride.wallartMode.randomness;
-                }
-                try {
-                    const config = require(CONFIG_FILE);
-                    if (config.wallartMode?.randomness !== undefined) {
-                        return config.wallartMode.randomness;
-                    }
-                } catch (_) {
-                    // Config not available
-                }
-                return 2;
-            },
-        });
-
         // Wallart animation type
         this.register('settings.wallartMode.animationType', {
             name: 'Wallart Animation',
@@ -1620,12 +1589,8 @@ class CapabilityRegistry {
                 'modern',
                 'elegant',
                 'marquee',
-                'retro',
-                'neon',
-                'scifi',
                 'poster',
                 'epic',
-                'bold',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
@@ -1718,7 +1683,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:format-color-text',
-            options: ['none', 'subtle', 'dramatic', 'neon', 'glow'],
+            options: ['none', 'subtle', 'dramatic'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, {
@@ -1737,20 +1702,18 @@ class CapabilityRegistry {
             icon: 'mdi:format-color-fill',
             options: [
                 'none',
-                'gradient',
-                'gradient-rainbow',
-                'gradient-gold',
-                'gradient-silver',
-                'outline',
-                'outline-thick',
-                'outline-double',
-                'metallic',
-                'chrome',
-                'gold-metallic',
-                'vintage',
-                'retro',
-                'fire',
-                'ice',
+                'gold',
+                'steel',
+                'bulbs',
+                'backlit',
+                'flare',
+                'spot',
+                'film',
+                'glass',
+                'solid',
+                'flow',
+                'flap',
+                'dust',
                 'pulse',
                 'marquee',
             ],
@@ -1770,25 +1733,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:animation',
-            options: [
-                'none',
-                'typewriter',
-                'fade-words',
-                'slide-left',
-                'slide-right',
-                'slide-top',
-                'slide-bottom',
-                'zoom',
-                'zoom-bounce',
-                'blur-focus',
-                'float',
-                'letter-spread',
-                'rotate-3d',
-                'flip',
-                'drop',
-                'fade',
-                'cinematic',
-            ],
+            options: ['none', 'fade', 'blur-focus', 'letter-spread', 'typewriter'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {
                 return applyAndPersistSettings(deviceId, {
@@ -1797,23 +1742,6 @@ class CapabilityRegistry {
             },
             stateGetter: device => {
                 return this.getCinemaSetting(device, 'header.typography.entranceAnimation', 'none');
-            },
-        });
-
-        this.register('settings.cinema.header.typography.decoration', {
-            name: 'Header Decoration',
-            category: 'settings',
-            entityType: 'select',
-            icon: 'mdi:format-underline',
-            options: ['none', 'frame', 'underline'],
-            availableWhen: device => this.getDeviceMode(device) === 'cinema',
-            commandHandler: (deviceId, value) => {
-                return applyAndPersistSettings(deviceId, {
-                    cinema: { header: { typography: { decoration: value } } },
-                });
-            },
-            stateGetter: device => {
-                return this.getCinemaSetting(device, 'header.typography.decoration', 'none');
             },
         });
 
@@ -2262,12 +2190,8 @@ class CapabilityRegistry {
                 'modern',
                 'elegant',
                 'marquee',
-                'retro',
-                'neon',
-                'scifi',
                 'poster',
                 'epic',
-                'bold',
             ],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) => {

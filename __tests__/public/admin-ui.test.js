@@ -134,7 +134,9 @@ describe('settings', () => {
             'mqtt.topicPrefix',
             'mqtt.publishInterval',
             'mqtt.externalUrl',
+            'wallartMode.parallaxDepth.perspective', // A slider that did next to nothing
             // No longer used, only still allowed in older settings
+            'cinema.header.typography.decoration',
             'rootRoute.defaultMode',
         ];
         const have = new Set(all().map(field => field.key));

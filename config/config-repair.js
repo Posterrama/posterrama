@@ -6,6 +6,7 @@
 const { CONFIG_FILE: configPath } = require('./paths');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const { replaceFileSync } = require('../utils/privateFiles');
+const { tidy } = require('../utils/choices-before');
 
 const schema = require('../config.schema.json');
 
@@ -177,6 +178,7 @@ function migrateConfig(cfg, options = {}) {
     const cinema = typeof cfg.cinema === 'object' && !Array.isArray(cfg.cinema) ? cfg.cinema : {};
 
     modified = fixEnum(cinema, 'orientation', VALID.orientation, 'auto', 'cinema') || modified;
+    modified = tidy(cinema) || modified;
 
     // === GLOBAL EFFECTS ===
     modified = ensureObj(cinema, 'globalEffects') || modified;

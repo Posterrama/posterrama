@@ -797,10 +797,10 @@ describe('colours', () => {
 
     test('a stored colour that is not in use does not decide the colour of the text', async () => {
         await start({ header: { enabled: true, text: 'A', typography } });
-        for (const mode of ['spotlight', 'starfield', 'curtain'])
-            expect(await color({ mode, solidColor: '#ffffff' })).toBe(
-                await color({ mode, solidColor: '#000000' })
-            );
+        const mode = 'spotlight';
+        expect(await color({ mode, solidColor: '#ffffff' })).toBe(
+            await color({ mode, solidColor: '#000000' })
+        );
         expect(await color({ mode: 'solid', solidColor: '#ffffff' })).not.toBe(
             await color({ mode: 'solid', solidColor: '#000000' })
         );

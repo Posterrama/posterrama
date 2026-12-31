@@ -665,6 +665,18 @@
                                     "type": "string",
                                     "enum": [
                                         "none",
+                                        "gold",
+                                        "steel",
+                                        "bulbs",
+                                        "backlit",
+                                        "flare",
+                                        "spot",
+                                        "film",
+                                        "glass",
+                                        "solid",
+                                        "flow",
+                                        "flap",
+                                        "dust",
                                         "gradient",
                                         "gradient-rainbow",
                                         "gradient-gold",
@@ -683,7 +695,7 @@
                                         "marquee"
                                     ],
                                     "default": "none",
-                                    "description": "Advanced text effect styling (gradient fills, metallic, animations, etc.)"
+                                    "description": "Drawn letters: metal, light, or with the colours of the film. The names from gradient to ice are those until 5.2 and give the drawn one that is most like them."
                                 },
                                 "entranceAnimation": {
                                     "type": "string",
@@ -713,7 +725,7 @@
                                     "type": "string",
                                     "enum": ["none", "frame", "underline"],
                                     "default": "none",
-                                    "description": "Header decoration style (only when textEffect has no animation)"
+                                    "description": "No longer used since 5.3"
                                 }
                             },
                             "additionalProperties": false,

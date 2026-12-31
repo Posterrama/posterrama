@@ -80,7 +80,7 @@
         },
         // === Poster presentation ===
         poster: {
-            style: 'floating', // fullBleed, framed, floating, perspective
+            style: 'floating', // fullBleed, framed, floating, polaroid, shadowBox
             transitionDuration: 1.5, // seconds
             frameColor: '#333333',
             frameColorMode: 'custom', // custom, tonSurTonLight, tonSurTonDark
@@ -93,7 +93,7 @@
         },
         // === NEW: Background settings ===
         background: {
-            mode: 'solid', // solid, blurred, gradient, ambient
+            mode: 'solid', // solid, blurred, ambient, spotlight
             solidColor: '#000000',
             blurAmount: 20, // pixels
             vignette: 'subtle', // none, subtle, dramatic
@@ -135,7 +135,7 @@
         },
         // === NEW: Global effects ===
         globalEffects: {
-            colorFilter: 'none', // none, sepia, cool, warm, tint
+            colorFilter: 'none', // none, sepia, tint
             tintColor: '#ff6b00', // Custom tint color when colorFilter='tint'
             contrast: 100, // 50-150
             brightness: 100, // 50-150
@@ -222,7 +222,7 @@
         if (!headerEl) return;
         if (text !== undefined) headerFitText = text;
         const probe = document.createElement('div');
-        probe.className = headerEl.className.replace(/\b(entrance|anim|text-effect)-\S+/g, '');
+        probe.className = headerEl.className.replace(/\b(entrance|anim)-\S+/g, '');
         probe.style.cssText = headerEl.style.cssText;
         probe.style.setProperty('--header-fit', '1');
         probe.style.setProperty('visibility', 'hidden', 'important');
@@ -234,15 +234,15 @@
         const fontSize = parseFloat(window.getComputedStyle(probe).fontSize) || 0;
         const room = probe.lastChild.offsetHeight;
         probe.remove();
-        // A frame or underline needs more height than the text alone
-        // and letters that touch the edge of the screen look like a mistake
-        const lines = /decoration-/.test(headerEl.className) ? 1.65 : 1.45;
+        // Letters that touch the edge of the screen look like a mistake
+        const lines = 1.45;
         const fit = Math.min(
             1,
             width > 0 ? (window.innerWidth * 0.94) / width : 1,
             fontSize > 0 && room > 0 ? room / (fontSize * lines) : 1
         );
         headerEl.style.setProperty('--header-fit', fit.toFixed(3));
+        redrawHeader();
     }
 
     // Size the footer text for reading at a distance. How large that can be depends on the screen and
@@ -373,6 +373,7 @@
     if (document.fonts && document.fonts.addEventListener) {
         document.fonts.addEventListener('loadingdone', () => {
             fitHeader();
+            redrawHeader(true);
             fitFooterAgain();
         });
     }
@@ -683,6 +684,61 @@
     }
 
     // ===== Cinema Header =====
+    /** The effect that is drawn, or '' for a text in letters */
+    const drawnEffect = ({ textEffect = 'none' } = {}) =>
+        ['none', 'pulse', 'marquee'].includes(textEffect) ? '' : textEffect;
+
+    let headerDrawing = null;
+    /** Only the last one counts: a next film can come while the pictures of this one are loading */
+    async function drawHeader(inner, name, text) {
+        const before = headerDrawing;
+        const mine = (headerDrawing = name ? { inner, name, text, fontSize: 0 } : null);
+        if (!name) return window.PosterramaLettering?.stop();
+        inner.classList.add('is-drawn');
+        inner.dataset.text = text;
+        const isSame = before?.isDone && before.name === name && before.text === text;
+        // The letters stay, and take the colours of the next film while the poster changes
+        const goesOn = isSame && window.PosterramaLettering.keep(inner);
+        if (!goesOn) window.PosterramaLettering?.stop();
+        const media = currentMedia;
+        const wait = goesOn && media ? changeTime() * 0.5 : 0;
+        await Promise.all([
+            loadPart('/pictures'),
+            loadPart('lettering'),
+            new Promise(resolve => setTimeout(resolve, wait)),
+        ]);
+        const { sized, load } = window.PosterramaPictures || {};
+        if (mine !== headerDrawing) return;
+        const [poster, art] = load
+            ? await Promise.all([
+                  media?.posterUrl && load(sized(media.posterUrl, 20)),
+                  ['film', 'glass'].includes(name) &&
+                      media?.backgroundUrl &&
+                      load(sized(media.backgroundUrl, 80)),
+              ])
+            : [];
+        if (mine !== headerDrawing) return;
+        Object.assign(mine, { poster, art });
+        // An effect that cannot be drawn here, or that nobody knows: just the text
+        mine.isDone = dressHeader(mine);
+        inner.classList.toggle('is-drawn', mine.isDone);
+    }
+    function dressHeader(one) {
+        one.fontSize = window.getComputedStyle(one.inner).fontSize;
+        try {
+            return !!window.PosterramaLettering?.dress(one.inner, one);
+        } catch (e) {
+            warn('Failed to draw the header', { message: e?.message });
+            return false;
+        }
+    }
+    /** Other letters or another size: sharp again, in the new size */
+    function redrawHeader(always = false) {
+        if (!headerDrawing?.isDone || !headerDrawing.inner.isConnected) return;
+        const { fontSize } = window.getComputedStyle(headerDrawing.inner);
+        if (always || fontSize !== headerDrawing.fontSize) dressHeader(headerDrawing);
+    }
+
     function createHeader(options = {}) {
         const { restartEntranceAnimation = false } = options;
         if (!headerShown()) {
@@ -691,6 +747,7 @@
                 headerEl = null;
             }
             document.body.classList.remove('cinema-header-active');
+            drawHeader(null, '');
             return;
         }
 
@@ -708,36 +765,18 @@
         // Apply header typography classes
         const fontClass = `font-${typo.fontFamily || 'cinematic'}`;
         const shadowClass = `shadow-${typo.shadow || 'subtle'}`;
-        // Animation effects that need anim- prefix (pulse, marquee are in textEffect now)
-        const animationEffects = ['pulse', 'marquee'];
-        const isAnimationEffect = animationEffects.includes(typo.textEffect);
+        const isAnimationEffect = ['pulse', 'marquee'].includes(typo.textEffect);
         const animClass = isAnimationEffect ? `anim-${typo.textEffect}` : '';
+        const drawn = drawnEffect(typo);
 
-        // Text Reveal entrance animations don't work with decorations
-        const textRevealEntrances = ['typewriter', 'fade-words', 'letter-spread'];
-        const isTextRevealEntrance = textRevealEntrances.includes(typo.entranceAnimation);
-
-        // Decoration only applies when no animation effect and no text reveal entrance is selected
-        const decorationClass =
-            !isAnimationEffect &&
-            !isTextRevealEntrance &&
-            typo.decoration &&
-            typo.decoration !== 'none'
-                ? `decoration-${typo.decoration}`
-                : '';
-        // Text effect class (gradient, metallic, outline, neon, etc.) - Issue #126
-        // Skip anim- prefix effects as they use different class naming
-        const textEffectClass =
-            typo.textEffect && typo.textEffect !== 'none' && !isAnimationEffect
-                ? `text-effect-${typo.textEffect}`
-                : '';
         // Entrance animation class (typewriter, slide-in, zoom, etc.) - Issue #126
-        const entranceClass =
-            typo.entranceAnimation && typo.entranceAnimation !== 'none'
-                ? `entrance-${typo.entranceAnimation}`
-                : '';
+        // A drawn text is one picture: it cannot come letter by letter
+        const byLetter = ['typewriter', 'letter-spread'];
+        const chosenEntrance = typo.entranceAnimation || 'none';
+        const entrance = drawn && byLetter.includes(chosenEntrance) ? 'fade' : chosenEntrance;
+        const entranceClass = entrance === 'none' ? '' : `entrance-${entrance}`;
         headerEl.className =
-            `cinema-header ${fontClass} ${shadowClass} ${animClass} ${decorationClass} ${textEffectClass} ${entranceClass}`
+            `cinema-header ${fontClass} ${shadowClass} ${animClass} ${entranceClass}`
                 .trim()
                 .replace(/\s+/g, ' ');
 
@@ -764,12 +803,12 @@
 
         // The text gets its own element, so that text effects cover the text and not the whole bar
         const inner = document.createElement('span');
-        inner.className = `cinema-header-text ${textEffectClass}`.trim();
+        inner.className = 'cinema-header-text';
         headerEl.innerHTML = '';
         headerEl.appendChild(inner);
 
         // For typewriter entrance animation - type character by character
-        if (typo.entranceAnimation === 'typewriter') {
+        if (entrance === 'typewriter') {
             inner.classList.add('typewriter-inner');
 
             const chars = headerText.split('');
@@ -789,19 +828,6 @@
                     }, 200);
                 }
             }, msPerChar);
-        }
-        // For fade-words entrance animation, wrap each word in a span with staggered delay
-        else if (typo.entranceAnimation === 'fade-words') {
-            const words = headerText.split(' ').filter(w => w.length > 0);
-            // Words are positioned separately: each one needs the text effect itself
-            const wordClass = `word cinema-header-text ${textEffectClass}`.trim();
-            inner.className = 'cinema-header-text';
-            inner.innerHTML = words
-                .map(
-                    (word, i) =>
-                        `<span class="${wordClass}" style="display: inline-block; opacity: 0; animation: fadeInWord 0.5s ease forwards; animation-delay: ${0.2 + i * 0.15}s">${escapeHtml(word)}</span>`
-                )
-                .join(' ');
         } else {
             inner.textContent = headerText;
         }
@@ -817,6 +843,7 @@
         fitHeader(headerText);
         // Measure again once the web font has replaced the fallback font
         whenLettersCome(() => fitHeader(headerText));
+        drawHeader(inner, drawn, headerText);
 
         log('Cinema header created/updated', {
             text: headerText,
@@ -2354,12 +2381,8 @@
             modern: '"Montserrat", "Helvetica Neue", sans-serif',
             elegant: '"Cormorant Garamond", "Times New Roman", serif',
             marquee: '"Broadway", "Impact", fantasy',
-            retro: '"Press Start 2P", "Courier New", monospace',
-            neon: '"Tilt Neon", "Impact", sans-serif',
-            scifi: '"Space Grotesk", "Helvetica Neue", sans-serif',
             poster: '"Oswald", "Impact", sans-serif',
             epic: '"Cinzel", "Times New Roman", serif',
-            bold: '"Lilita One", "Impact", sans-serif',
         };
 
         // Header typography
@@ -2449,7 +2472,6 @@
     const pictureFilter = blur => {
         const { overlay } = cinemaConfig.poster || {};
         if (overlay === 'monochrome') return `grayscale(1) ${blur} brightness(0.4)`;
-        if (overlay === 'vintage') return `grayscale(1) ${blur} contrast(1.1) brightness(0.35)`;
         return `${blur} brightness(0.4)`;
     };
 
@@ -2576,7 +2598,9 @@
     function changeWords() {
         const pairs = [() => headerEl, () => footerEl].map(now => {
             const old = now();
-            return { now, text: old?.textContent, copy: old?.cloneNode(true) };
+            const copy = old?.cloneNode(true);
+            if (copy) window.PosterramaLettering?.copyTo(copy);
+            return { now, text: old?.textContent, copy };
         });
         return () => {
             const ms = changeTime();
@@ -2659,61 +2683,6 @@
         });
     }
 
-    // ===== Starfield Background Manager =====
-    // Every layer is drawn once. It twinkles and drifts by fading and moving as a whole, each layer
-    // in its own time, which leaves a TV its hands free for the posters.
-    const STAR_LAYERS = 4;
-    let starfield = null;
-
-    function manageStarfield(enabled) {
-        if (enabled && !starfield) {
-            starfield = document.createElement('div');
-            starfield.id = 'cinema-starfield';
-            for (let i = 0; i < STAR_LAYERS; i++)
-                starfield.append(document.createElement('canvas'));
-            document.body.insertBefore(starfield, document.body.firstChild);
-            window.addEventListener('resize', drawStars);
-            drawStars();
-        } else if (!enabled && starfield) {
-            window.removeEventListener('resize', drawStars);
-            starfield.remove();
-            starfield = null;
-        }
-    }
-
-    function drawStars() {
-        // No more pixels and stars than on a 1920x1080 screen: a TV cannot keep up at 4K
-        const { innerWidth: w, innerHeight: h } = window;
-        const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt((1920 * 1080) / (w * h)));
-        for (const canvas of starfield.children) {
-            canvas.width = Math.round(w * scale);
-            canvas.height = Math.round(h * scale * 1.06); // As high as in the CSS: it drifts
-            const ctx = canvas.getContext('2d');
-            if (!ctx) continue;
-            const count = (canvas.width * canvas.height) / 4000 / STAR_LAYERS;
-            for (let i = 0; i < count; i++) {
-                const [x, y] = [Math.random() * canvas.width, Math.random() * canvas.height];
-                const radius = Math.random() * 1.5 + 0.5;
-                const tint = ['255, 255, 255', '255, 255, 255', '196, 216, 255', '255, 226, 190'][
-                    i % 4
-                ];
-                const alpha = Math.random() * 0.8 + 0.2;
-                // One in twelve is near: it has a soft shine around it
-                if (i % 12 === 0) {
-                    const shine = ctx.createRadialGradient(x, y, 0, x, y, radius * 7);
-                    shine.addColorStop(0, `rgba(${tint}, ${alpha * 0.45})`);
-                    shine.addColorStop(1, `rgba(${tint}, 0)`);
-                    ctx.fillStyle = shine;
-                    ctx.fillRect(x - radius * 7, y - radius * 7, radius * 14, radius * 14);
-                }
-                ctx.beginPath();
-                ctx.arc(x, y, radius, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(${tint}, ${alpha})`;
-                ctx.fill();
-            }
-        }
-    }
-
     // ===== Background Settings =====
     let backgroundToken = 0;
     async function applyBackgroundSettings(media, opts = {}) {
@@ -2725,16 +2694,10 @@
         document.body.classList.remove(
             'cinema-bg-solid',
             'cinema-bg-blurred',
-            'cinema-bg-gradient',
             'cinema-bg-ambient',
-            'cinema-bg-spotlight',
-            'cinema-bg-starfield',
-            'cinema-bg-curtain'
+            'cinema-bg-spotlight'
         );
         document.body.classList.add(`cinema-bg-${bg.mode}`);
-
-        // Create/manage starfield canvas for that mode
-        manageStarfield(bg.mode === 'starfield');
 
         // Set CSS variables (use rem for 4K scaling)
         root.style.setProperty('--cinema-bg-color', bg.solidColor);
@@ -2742,9 +2705,7 @@
 
         // Track effective background color for ton-sur-ton
         // Start with solid color as default. These backgrounds are dark, whatever color is stored
-        effectiveBgColor = ['spotlight', 'starfield', 'curtain'].includes(bg.mode)
-            ? '#000000'
-            : bg.solidColor || '#000000';
+        effectiveBgColor = bg.mode === 'spotlight' ? '#000000' : bg.solidColor || '#000000';
 
         // Check if ton-sur-ton frame color is enabled
         const needsTonSurTon =
@@ -3009,16 +2970,6 @@
         return result;
     }
 
-    // A bright version of the frame color for the neon style. A dark gray has no color to glow
-    // in, and becomes the classic neon blue.
-    function neonColor(rgb) {
-        const max = Math.max(...rgb);
-        const min = Math.min(...rgb);
-        if (max >= 200) return rgb;
-        if (max - min < 24) return [41, 217, 255];
-        return rgb.map(v => Math.round(40 + ((v - min) / (max - min)) * 215));
-    }
-
     let frameColor = '#333333';
     function setFrameColor(color) {
         frameColor = color || frameColor;
@@ -3028,10 +2979,7 @@
         const rgb = parseHex(frameColor);
         if (!rgb) return;
         const line = withContrast(rgb, parseHex(effectiveBgColor) || [0, 0, 0], 3);
-        const neon = neonColor(rgb);
         root.style.setProperty('--cinema-line-color', `rgb(${line.join(', ')})`);
-        root.style.setProperty('--cinema-neon-color', `rgb(${neon.join(', ')})`);
-        root.style.setProperty('--cinema-neon-glow', `rgba(${neon.join(', ')}, 0.5)`);
     }
 
     function applyPosterSettings() {
@@ -3044,10 +2992,7 @@
             'cinema-poster-framed',
             'cinema-poster-floating',
             'cinema-poster-polaroid',
-            'cinema-poster-shadowBox',
-            'cinema-poster-neon',
-            'cinema-poster-doubleBorder',
-            'cinema-poster-ornate'
+            'cinema-poster-shadowBox'
         );
         const posterStyleClass = `cinema-poster-${poster.style}`;
         document.body.classList.add(posterStyleClass);
@@ -3056,12 +3001,7 @@
         document.body.classList.remove(
             'cinema-overlay-none',
             'cinema-overlay-grain',
-            'cinema-overlay-oldMovie',
-            'cinema-overlay-vhs',
-            'cinema-overlay-monochrome',
-            'cinema-overlay-scanlines',
-            'cinema-overlay-paper',
-            'cinema-overlay-vintage'
+            'cinema-overlay-monochrome'
         );
         if (poster.overlay && poster.overlay !== 'none') {
             document.body.classList.add(`cinema-overlay-${poster.overlay}`);
@@ -3116,13 +3056,6 @@
         switch (effects.colorFilter) {
             case 'sepia':
                 filters.push('sepia(0.6)');
-                break;
-            case 'cool':
-                // Sepia on the rotated colors ends up as a blue tone, without shifting all hues
-                filters.push('hue-rotate(180deg) sepia(0.4) hue-rotate(180deg) saturate(1.1)');
-                break;
-            case 'warm':
-                filters.push('sepia(0.35) saturate(1.4)');
                 break;
             case 'tint':
                 // Tint is applied via a pseudo-element overlay, not filter
@@ -3435,6 +3368,42 @@
         return true;
     }
 
+    /** The title of the film, written on the paper of the Polaroid. `ms`: a poster is changing. */
+    function nameCard(ms = 0) {
+        const place = document.getElementById('poster-wrapper');
+        const before = place?.querySelector('.cinema-card-name:not(.is-leaving)');
+        const isOn = cinemaConfig.poster.style === 'polaroid' && !isDesigned() && !posterOnly();
+        const title = (isOn && String(currentMedia?.title || '').trim()) || '';
+        if (!place || (before?.textContent || '') === title) return;
+        const fade = (one, steps, timing) =>
+            ms && one.animate && !prefersReducedMotion()
+                ? one.animate(steps, { fill: 'both', ...timing }).finished.catch(() => {})
+                : Promise.resolve();
+        if (before) {
+            before.classList.add('is-leaving');
+            fade(before, [{}, { opacity: 0 }], { duration: ms * 0.38 }).then(() => before.remove());
+        }
+        if (!title) return;
+        const card = document.createElement('div');
+        card.className = 'cinema-card-name';
+        const name = document.createElement('span');
+        name.textContent = title;
+        card.append(name);
+        place.append(card);
+        // A long title is written smaller, on two lines when that is larger
+        const fit = () => {
+            for (let size = 1; size > 0.4; size -= 0.06) {
+                card.style.setProperty('--fit', size.toFixed(2));
+                const isIn =
+                    name.offsetHeight <= card.clientHeight && name.scrollWidth <= card.clientWidth;
+                if (isIn) break;
+            }
+        };
+        fit();
+        whenLettersCome(fit);
+        fade(card, [{ opacity: 0 }, {}], { duration: ms * 0.4, delay: ms * 0.5 });
+    }
+
     /** The title of something without a poster, as a poster of its own */
     function showTitleCard(media) {
         document.getElementById('poster-title')?.remove();
@@ -3485,6 +3454,7 @@
         createAwardsBadge(null);
         createTrailerOverlay(null);
         updateScenes(null);
+        nameCard();
         triggerLiveBeat();
     }
 
@@ -3738,6 +3708,7 @@
         // Update footer with current media info
         createFooter(cinemaMedia);
         wordsAreNew?.();
+        nameCard(loadedPoster ? changeTime() : 0);
 
         // Create/update promotional elements
         createQRCode(cinemaMedia);
@@ -4072,6 +4043,7 @@
         if (changed.posterOnly) changed.header = changed.footer = true;
         if (changed.header || changed.footer || changed.metadata) applyTypographySettings();
         if (changed.poster) applyPosterSettings();
+        nameCard();
 
         // applyPosterSettings() resets a ton-sur-ton frame to the plain background color
         const frameColorMode = cinemaConfig.poster.frameColorMode;

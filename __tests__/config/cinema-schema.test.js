@@ -94,6 +94,9 @@ describe('config.schema.json – cinema block', () => {
 
         const textEffects = [
             'none',
+            ...['gold', 'steel', 'bulbs', 'backlit', 'film', 'flare'],
+            ...['flap', 'glass', 'solid', 'flow', 'spot', 'dust'],
+            // Until 5.2
             'gradient',
             'gradient-rainbow',
             'gradient-gold',

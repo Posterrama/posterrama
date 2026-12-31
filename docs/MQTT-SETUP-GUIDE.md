@@ -98,7 +98,6 @@ Add the code of your screen to each name.
 | `select.settings_wallartmode_layout`          | `classic`, `hero-grid`, `film-cards`, `reveal`, `rainbow`, `round`                                                                              |
 | `select.settings_wallartmode_animationtype`   | `random`, `fade`, `slideLeft`, `slideUp`, `flip`, `lamp`, `sweep`, `slats`, `flap`, `depth`, `staggered`, `ripple`, `scanline`, `parallaxDepth` |
 | `number.settings_wallartmode_refreshrate`     | 1 to 10; a higher number changes posters more often                                                                                             |
-| `number.settings_wallartmode_randomness`      | 0 to 10                                                                                                                                         |
 | `switch.settings_wallartmode_ambientgradient` | Colour over the posters                                                                                                                         |
 | `switch.settings_wallartmode_gamesonly`       | Only games                                                                                                                                      |
 | `select.settings_wallartmode_heroside`        | `left`, `right`; with `hero-grid`                                                                                                               |

@@ -107,7 +107,7 @@ test('a change while saving stays a change, and can be undone and saved', async 
     hold = new Promise(resolve => (go = resolve));
     head('Save').click();
     await flush();
-    choose('cinema.poster.overlay', 'Video tape');
+    choose('cinema.poster.overlay', 'Film grain');
     // The server tells every page about the save, this one too
     tell('config-updated');
     go();
@@ -118,10 +118,10 @@ test('a change while saving stays a change, and can be undone and saved', async 
     head('Undo').click();
     expect(status()).toBe('Everything is saved');
     expect(line('cinema.poster.style').querySelector('.select').textContent).toBe('Polaroid');
-    choose('cinema.poster.overlay', 'Video tape');
+    choose('cinema.poster.overlay', 'Film grain');
     head('Save').click();
     await flush();
-    expect(stored.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'vhs' });
+    expect(stored.cinema.poster).toMatchObject({ style: 'polaroid', overlay: 'grain' });
     expect(status()).toBe('Everything is saved');
 });
 
@@ -404,7 +404,7 @@ describe('a wall only offers what does something there', () => {
         }
         return keys;
     };
-    const PACE = ['refreshRate', 'randomness', 'ambientGradient'];
+    const PACE = ['refreshRate', 'ambientGradient'];
 
     test('posters', async () => {
         expect(await offered(wall({ layoutVariant: 'heroGrid' }))).toEqual(
@@ -497,34 +497,42 @@ describe('the settings themselves', () => {
         expect(field('showMetadata').off?.(at({ showPoster: false }))).toBeFalsy();
     });
 
-    test('decoration and entrance follow what the display does with them', () => {
+    test('colour, shadow and entrance follow what the text above the poster is made of', () => {
         const header = 'cinema.header.typography';
-        const shown = (name, textEffect, entranceAnimation) =>
-            field(`${header}.${name}`).when(
-                at({
-                    'cinema.header.enabled': true,
-                    [`${header}.textEffect`]: textEffect,
-                    [`${header}.entranceAnimation`]: entranceAnimation,
-                    [`${header}.decoration`]: 'none',
-                })
+        const shown = (name, textEffect) =>
+            !!field(`${header}.${name}`).when(
+                at({ 'cinema.header.enabled': true, [`${header}.textEffect`]: textEffect })
             );
-        expect(shown('decoration', 'none', 'zoom')).toBe(true);
-        for (const entrance of ['typewriter', 'fade-words', 'letter-spread'])
-            expect(shown('decoration', 'none', entrance)).toBe(false);
         expect(shown('entranceAnimation', 'pulse')).toBe(true);
         expect(shown('entranceAnimation', 'marquee')).toBe(false);
-        expect(shown('color', 'gradient')).toBe(true);
-        for (const effect of ['chrome', 'fire', 'vintage'])
-            expect(shown('color', effect)).toBe(false);
+        for (const name of ['color', 'shadow']) {
+            for (const letters of ['none', 'pulse', 'marquee'])
+                expect(shown(name, letters)).toBe(true);
+            // A drawn text has colours and a depth of its own
+            for (const drawn of ['gold', 'film', 'dust']) expect(shown(name, drawn)).toBe(false);
+        }
     });
 
-    test('a frame around letters with colours of their own keeps its colour', () => {
-        const values = {
-            'cinema.header.enabled': true,
-            'cinema.header.typography.textEffect': 'chrome',
-            'cinema.header.typography.decoration': 'frame',
-        };
-        expect(field('cinema.header.typography.color').when(at(values))).toBe(true);
+    test('no setting and no ready-made look offers a choice that went away', () => {
+        const { BEFORE } = require('../../utils/choices-before');
+        const ids = options =>
+            options.flatMap(one => (Array.isArray(one) ? [one[0]] : ids(one.options)));
+        for (const [path, old] of Object.entries(BEFORE)) {
+            const key = `cinema.${path}`;
+            const offered = all().find(one => one.key === key)?.options;
+            if (offered)
+                expect(ids(offered)).not.toEqual(
+                    expect.arrayContaining([
+                        expect.stringMatching(`^(${Object.keys(old).join('|')})$`),
+                    ])
+                );
+            for (const { label, set } of settings.LOOKS.cinema)
+                expect([label, key, Object.keys(old).includes(set[key])]).toEqual([
+                    label,
+                    key,
+                    false,
+                ]);
+        }
     });
 
     test('a time zone is found by its name of today and by the old one', () => {

@@ -87,12 +87,8 @@ const FONTS = [
     ['modern', 'Modern (Montserrat)'],
     ['elegant', 'Elegant (Cormorant)'],
     ['marquee', 'Marquee (Broadway)'],
-    ['retro', 'Retro (Press Start)'],
-    ['neon', 'Neon (Tilt Neon)'],
-    ['scifi', 'Science fiction (Space Grotesk)'],
     ['poster', 'Poster (Oswald)'],
     ['epic', 'Epic (Cinzel)'],
-    ['bold', 'Bold (Lilita One)'],
 ];
 export const TRANSITIONS = [
     ['dissolve', 'Through the dark'],
@@ -296,15 +292,20 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
         def: color,
         when: and(v => !v(`${base}.tonSurTon`), coloured),
     },
-    { key: `${base}.shadow`, label: 'Shadow', type: 'select', options: shadows, def: shadow },
+    {
+        key: `${base}.shadow`,
+        label: 'Shadow',
+        type: 'select',
+        options: shadows,
+        def: shadow,
+        when: coloured,
+    },
 ];
 
 const SHADOWS = [
     ['none', 'None'],
     ['subtle', 'Soft shadow'],
     ['dramatic', 'Strong shadow'],
-    ['neon', 'Neon glow'],
-    ['glow', 'Soft glow'],
 ];
 
 export const TOPICS = {
@@ -713,18 +714,6 @@ export const TOPICS = {
                     when: v => isTiled(v) || isDesigned(v),
                 },
                 {
-                    key: 'wallartMode.randomness',
-                    label: 'Irregularity',
-                    brief: v => (v ? `Irregularity ${v} of 10` : 'Steady'),
-                    help: 'At 0 the posters change at a steady beat.',
-                    type: 'range',
-                    min: 0,
-                    max: 10,
-                    def: 2,
-                    show: v => (v ? `${v} of 10` : 'Steady'),
-                    when: isTiled,
-                },
-                {
                     key: 'wallartMode.show',
                     label: 'The whole wall together, now and then',
                     type: 'select',
@@ -779,18 +768,6 @@ export const TOPICS = {
                         'Difference in size',
                         'range',
                         { min: 1, max: 2, step: 0.05, def: 1.3, show: v => `${v}×` },
-                    ],
-                    [
-                        'perspective',
-                        'Perspective',
-                        'range',
-                        {
-                            min: 500,
-                            max: 2000,
-                            step: 100,
-                            def: 1000,
-                            show: v => (v < 900 ? 'Deep' : v > 1400 ? 'Flat' : 'Normal'),
-                        },
                     ],
                 ].map(([key, label, type, more]) => ({
                     key: `wallartMode.parallaxDepth.${key}`,
@@ -1002,9 +979,6 @@ export const TOPICS = {
                         ['framed', 'In a frame'],
                         ['polaroid', 'Polaroid'],
                         ['shadowBox', 'Shadow box'],
-                        ['neon', 'Neon edge'],
-                        ['doubleBorder', 'Double edge'],
-                        ['ornate', 'Ornate frame'],
                     ],
                     def: 'floating',
                 },
@@ -1044,12 +1018,7 @@ export const TOPICS = {
                     options: [
                         ['none', 'Clean'],
                         ['grain', 'Film grain'],
-                        ['paper', 'Paper'],
                         ['monochrome', 'Black and white'],
-                        ['oldMovie', 'Old film'],
-                        ['scanlines', 'Scan lines'],
-                        ['vhs', 'Video tape'],
-                        ['vintage', 'Vintage'],
                     ],
                     def: 'none',
                 },
@@ -1104,11 +1073,8 @@ export const TOPICS = {
                     options: [
                         ['solid', 'One colour'],
                         ['blurred', 'The poster, blurred'],
-                        ['gradient', 'Gradient'],
                         ['ambient', 'Colours of the poster'],
                         ['spotlight', 'Spotlight'],
-                        ['starfield', 'Stars'],
-                        ['curtain', 'Curtain'],
                     ],
                     def: 'solid',
                 },
@@ -1180,8 +1146,6 @@ export const TOPICS = {
                     options: [
                         ['none', 'None'],
                         ['sepia', 'Sepia'],
-                        ['cool', 'Cool'],
-                        ['warm', 'Warm'],
                         ['tint', 'Tint'],
                     ],
                     def: 'none',
@@ -1275,11 +1239,6 @@ export const TOPICS = {
                     options: SHADOWS,
                     def: 'subtle',
                     copies: ['cinema.header.typography.shadow', 'cinema.footer.typography.shadow'],
-                    // The text below the poster has fewer shadows
-                    copyAs: (value, to) =>
-                        to.includes('.footer.') && ['neon', 'glow'].includes(value)
-                            ? 'subtle'
-                            : value,
                 },
             ],
         },
@@ -1326,55 +1285,45 @@ export const TOPICS = {
                     font: 'cinematic',
                     color: '#ffffff',
                     shadow: 'subtle',
-                    // A frame or a line still takes the colour that is chosen
-                    coloured: v =>
-                        !OWN_COLOURS.includes(v('cinema.header.typography.textEffect')) ||
-                        (decorates(v) && v('cinema.header.typography.decoration') !== 'none'),
+                    coloured: v => !isDrawn(v),
                 }),
                 {
                     key: 'cinema.header.typography.textEffect',
                     label: 'Effect',
-                    help: 'Metal, vintage, retro, fire and ice give the letters colours of their own.',
+                    help: 'Glass, solid letters and flowing colours take the colours of the film.',
                     type: 'select',
                     options: [
                         ['none', 'None'],
                         {
-                            group: 'Filled',
-                            options: [
-                                ['gradient', 'Gradient'],
-                                ['gradient-rainbow', 'Rainbow'],
-                                ['gradient-gold', 'Gold'],
-                                ['gradient-silver', 'Silver'],
-                            ],
-                        },
-                        {
-                            group: 'Outline',
-                            options: [
-                                ['outline', 'Thin'],
-                                ['outline-thick', 'Thick'],
-                                ['outline-double', 'Double'],
-                            ],
-                        },
-                        {
                             group: 'Metal',
                             options: [
-                                ['metallic', 'Metal'],
-                                ['chrome', 'Chrome'],
-                                ['gold-metallic', 'Golden metal'],
+                                ['gold', 'Gold leaf'],
+                                ['steel', 'Polished steel'],
                             ],
                         },
                         {
-                            group: 'Special',
+                            group: 'Light',
                             options: [
-                                ['vintage', 'Vintage'],
-                                ['retro', 'Retro'],
-                                ['fire', 'Fire'],
-                                ['ice', 'Ice'],
+                                ['bulbs', 'Light bulbs'],
+                                ['backlit', 'Light from behind'],
+                                ['flare', 'Streak of a film lens'],
+                                ['spot', 'Spotlight'],
+                            ],
+                        },
+                        {
+                            group: 'Of the film',
+                            options: [
+                                ['film', 'The film in the letters'],
+                                ['glass', 'Glass'],
+                                ['solid', 'Solid letters'],
+                                ['flow', 'Flowing colours'],
                             ],
                         },
                         {
                             group: 'Moving',
                             options: [
+                                ['flap', 'Departure board'],
+                                ['dust', 'Stardust'],
                                 ['pulse', 'Pulse'],
                                 ['marquee', 'Runs across the screen'],
                             ],
@@ -1389,63 +1338,14 @@ export const TOPICS = {
                     type: 'select',
                     options: [
                         ['none', 'Nothing special'],
-                        {
-                            group: 'Letter by letter',
-                            options: [
-                                ['typewriter', 'Typewriter'],
-                                ['fade-words', 'Word by word'],
-                                ['letter-spread', 'Spreading letters'],
-                            ],
-                        },
-                        {
-                            group: 'Sliding in',
-                            options: [
-                                ['slide-left', 'From the left'],
-                                ['slide-right', 'From the right'],
-                                ['slide-top', 'From above'],
-                                ['slide-bottom', 'From below'],
-                            ],
-                        },
-                        {
-                            group: 'Growing',
-                            options: [
-                                ['zoom', 'Zoom'],
-                                ['zoom-bounce', 'Zoom with a bounce'],
-                                ['drop', 'Drop'],
-                            ],
-                        },
-                        {
-                            group: 'Focus',
-                            options: [
-                                ['blur-focus', 'Blurred to sharp'],
-                                ['fade', 'Fade'],
-                                ['cinematic', 'Cinematic'],
-                            ],
-                        },
-                        {
-                            group: 'In depth',
-                            options: [
-                                ['rotate-3d', 'Turning'],
-                                ['flip', 'Flip'],
-                                ['float', 'Keeps floating'],
-                            ],
-                        },
+                        ['fade', 'Fade'],
+                        ['blur-focus', 'Blurred to sharp'],
+                        ['letter-spread', 'Spreading letters'],
+                        ['typewriter', 'Typewriter'],
                     ],
                     def: 'none',
                     when: v =>
                         isClassic(v) && v('cinema.header.typography.textEffect') !== 'marquee',
-                },
-                {
-                    key: 'cinema.header.typography.decoration',
-                    label: 'Decoration',
-                    type: 'choice',
-                    options: [
-                        ['none', 'None'],
-                        ['frame', 'Frame'],
-                        ['underline', 'Underline'],
-                    ],
-                    def: 'none',
-                    when: v => isClassic(v) && decorates(v),
                 },
             ].map((field, i) =>
                 i ? { ...field, when: and(v => v('cinema.header.enabled'), field.when) } : field
@@ -1886,18 +1786,6 @@ export const TOPICS = {
                         def: 3,
                         show: v => (v === 1 ? '1 pixel' : `${v} pixels`),
                     },
-                    {
-                        key: 'style',
-                        label: 'Kind of line',
-                        type: 'choice',
-                        options: [
-                            ['solid', 'Solid'],
-                            ['dashed', 'Dashes'],
-                            ['dotted', 'Dots'],
-                            ['neon', 'Neon'],
-                        ],
-                        def: 'solid',
-                    },
                     { key: 'gradient', label: 'In several colours', type: 'switch', def: false },
                     {
                         key: 'colorMode',
@@ -1969,22 +1857,12 @@ export const TOPICS = {
 };
 
 function hasFrame(v) {
-    return ['framed', 'shadowBox', 'neon', 'doubleBorder', 'ornate'].includes(
-        v('cinema.poster.style')
-    );
+    return ['framed', 'shadowBox'].includes(v('cinema.poster.style'));
 }
 
-/** Effects that do nothing with a colour that is chosen */
-const OWN_COLOURS = ['metallic', 'chrome', 'gold-metallic', 'vintage', 'retro', 'fire', 'ice'];
-
-/** Whether the text above the poster can have a frame or a line; the display leaves it out here */
-function decorates(v) {
-    return (
-        !['pulse', 'marquee'].includes(v('cinema.header.typography.textEffect')) &&
-        !['typewriter', 'fade-words', 'letter-spread'].includes(
-            v('cinema.header.typography.entranceAnimation')
-        )
-    );
+/** A text that is drawn has colours of its own */
+function isDrawn(v) {
+    return !['none', 'pulse', 'marquee'].includes(v('cinema.header.typography.textEffect'));
 }
 
 function opensTrailer(v) {
@@ -2043,8 +1921,9 @@ const music = (displayStyle, animation, density) => ({
 });
 
 /** poster: style, overlay, frame colour; background: mode, vignette, colour; filter, contrast,
-    brightness; letters: font, colour ('' takes it from the poster), effect, intensity */
-const cinema = (poster, background, light, letters) => {
+    brightness; letters: font, colour ('' takes it from the poster), shadow, intensity; what the text
+    above the poster is made of */
+const cinema = (poster, background, light, letters, drawn = 'none') => {
     const [style, overlay, frameColor, frameColorMode = 'custom'] = poster;
     const [mode, vignette, solidColor] = background;
     const [colorFilter, contrast, brightness] = light;
@@ -2062,6 +1941,7 @@ const cinema = (poster, background, light, letters) => {
         'cinema.globalEffects.fontFamily': fontFamily,
         'cinema.globalEffects.textColorMode': textColor ? 'custom' : 'tonSurTon',
         'cinema.globalEffects.textEffect': textEffect,
+        'cinema.header.typography.textEffect': drawn,
     };
     if (frameColor) set['cinema.poster.frameColor'] = frameColor;
     if (solidColor) set['cinema.background.solidColor'] = solidColor;
@@ -2145,7 +2025,7 @@ export const LOOKS = {
             label: 'Classic cinema',
             set: cinema(
                 ['shadowBox', 'none', '#222222'],
-                ['gradient', 'subtle'],
+                ['blurred', 'subtle'],
                 ['none', 100, 100],
                 ['cinematic', '#ffffff', 'subtle']
             ),
@@ -2160,24 +2040,6 @@ export const LOOKS = {
             ),
         },
         {
-            label: 'Neon nights',
-            set: cinema(
-                ['neon', 'none', '#ff00ff'],
-                ['starfield', 'none'],
-                ['cool', 110, 100],
-                ['neon', '#00ffff', 'neon']
-            ),
-        },
-        {
-            label: 'Old theatre',
-            set: cinema(
-                ['ornate', 'none', '#8b4513'],
-                ['curtain', 'subtle'],
-                ['warm', 105, 95],
-                ['classic', '#f5deb3', 'subtle']
-            ),
-        },
-        {
             label: 'Minimal',
             set: cinema(
                 ['fullBleed', 'none'],
@@ -2189,10 +2051,11 @@ export const LOOKS = {
         {
             label: 'Projector',
             set: cinema(
-                ['floating', 'oldMovie'],
+                ['floating', 'grain'],
                 ['blurred', 'dramatic'],
                 ['sepia', 110, 95],
-                ['marquee', '#ffe4b5', 'subtle']
+                ['marquee', '#ffe4b5', 'subtle'],
+                'spot'
             ),
         },
         {
@@ -2201,25 +2064,28 @@ export const LOOKS = {
                 ['shadowBox', 'none', '#1a1a2e'],
                 ['spotlight', 'dramatic'],
                 ['none', 115, 105],
-                ['bold', '#f2dcaa', 'dramatic']
+                ['cinematic', '#f2dcaa', 'dramatic'],
+                'flare'
             ),
         },
         {
             label: 'Art deco',
             set: cinema(
-                ['doubleBorder', 'none', '#c9a227'],
+                ['framed', 'none', '#c9a227'],
                 ['solid', 'subtle', '#1a1a1a'],
-                ['warm', 105, 100],
-                ['elegant', '#c9a227', 'glow']
+                ['none', 105, 100],
+                ['marquee', '#c9a227', 'subtle'],
+                'gold'
             ),
         },
         {
             label: 'Drive-in',
             set: cinema(
                 ['polaroid', 'grain', '#ffffff'],
-                ['starfield', 'subtle'],
+                ['ambient', 'dramatic'],
                 ['none', 100, 95],
-                ['retro', '#ff6b6b', 'neon']
+                ['cinematic', '#ffffff', 'none'],
+                'bulbs'
             ),
         },
         {
@@ -2228,13 +2094,14 @@ export const LOOKS = {
                 ['floating', 'none'],
                 ['ambient', 'none'],
                 ['none', 110, 100],
-                ['epic', '#ffffff', 'subtle']
+                ['epic', '#ffffff', 'subtle'],
+                'steel'
             ),
         },
         {
             label: 'Indie',
             set: cinema(
-                ['framed', 'paper', '#2d2d2d'],
+                ['framed', 'none', '#2d2d2d'],
                 ['blurred', 'subtle'],
                 ['none', 95, 95],
                 ['modern', '', 'none', 50]

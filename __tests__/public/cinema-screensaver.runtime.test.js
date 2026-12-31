@@ -591,23 +591,14 @@ describe('cinema', () => {
         });
     });
 
-    test('the starfield has no more pixels at 4K than at 1080p', async () => {
-        const size = async (width, height) => {
-            await startCinema({ background: { mode: 'starfield' } }, () => {
-                win.innerWidth = width;
-                win.innerHeight = height;
-            });
-            // Every layer, without the bit it drifts over
-            const layers = [...win.document.querySelectorAll('#cinema-starfield canvas')];
-            expect(layers.length).toBeGreaterThan(0);
-            const sizes = layers.map(({ width: w, height: h }) => `${w},${Math.round(h / 1.06)}`);
-            expect(new Set(sizes).size).toBe(1);
-            return sizes[0].split(',').map(Number);
-        };
-        expect(await size(1920, 1080)).toEqual([1920, 1080]);
-        expect(await size(1366, 768)).toEqual([1366, 768]);
-        expect(await size(3840, 2160)).toEqual([1920, 1080]);
-        expect(await size(2160, 3840)).toEqual([1080, 1920]);
+    test('the title of the film is written on the Polaroid, and nowhere else', async () => {
+        const name = () => win.document.querySelector('.cinema-card-name')?.textContent;
+        await startCinema({ poster: { style: 'polaroid' } });
+        expect(name()).toBe(win.__posterramaCurrentMedia.title);
+        await startCinema({ poster: { style: 'polaroid' }, globalEffects: { hideAllUI: true } });
+        expect(name()).toBeUndefined();
+        await startCinema({ poster: { style: 'framed' } });
+        expect(name()).toBeUndefined();
     });
 
     describe('QR code', () => {

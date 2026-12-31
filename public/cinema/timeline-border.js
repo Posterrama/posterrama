@@ -8,7 +8,6 @@
  *
  * Features:
  * - Gradient color effect (changes as progress increases)
- * - Border styles: solid, dashed, dotted, neon
  * - Auto color mode (ton-sur-ton from poster)
  * - Paused indicator (pulsing animation)
  *
@@ -27,7 +26,6 @@
         colorMode: 'custom', // custom | auto
         color: '#ffffff', // border color (used when colorMode is custom)
         opacity: 0.6, // 0-1
-        style: 'solid', // solid | dashed | dotted | neon
         gradient: false, // gradient color effect
         glowEnabled: false,
         glowIntensity: 10, // blur radius in px
@@ -193,84 +191,10 @@
      * @returns {object} Style properties
      */
     function getBorderStyleProps(color, side = 'top', forceNoGradient = false) {
-        const style = _config.style || 'solid';
-        const thickness = _config.thickness || 3;
         const opacity = _config.opacity || 0.6;
-
-        // Determine gradient direction based on side
-        // Horizontal borders (top/bottom) use 90deg (left to right)
-        // Vertical borders (left/right) use 0deg (top to bottom)
-        const isVertical = side === 'left' || side === 'right';
-        const gradientAngle = isVertical ? '0deg' : '90deg';
-
-        const baseProps = {
-            opacity: opacity,
-        };
-
-        // For gradient mode (unless forced off for pause state), use the segment gradient
-        if (_config.gradient && !forceNoGradient) {
-            const segmentGradient = getSegmentGradient(side);
-
-            switch (style) {
-                case 'dashed': {
-                    // Overlay dashed pattern on top of gradient
-                    const dashGradient = isVertical
-                        ? `repeating-linear-gradient(0deg, transparent 0px, transparent 10px, rgba(0,0,0,0.8) 10px, rgba(0,0,0,0.8) 20px)`
-                        : `repeating-linear-gradient(90deg, transparent 0px, transparent 10px, rgba(0,0,0,0.8) 10px, rgba(0,0,0,0.8) 20px)`;
-                    return {
-                        ...baseProps,
-                        background: `${dashGradient}, ${segmentGradient}`,
-                    };
-                }
-                case 'dotted': {
-                    const dotGradient = isVertical
-                        ? `repeating-linear-gradient(0deg, transparent 0px, transparent ${thickness}px, rgba(0,0,0,0.8) ${thickness}px, rgba(0,0,0,0.8) ${thickness * 2}px)`
-                        : `repeating-linear-gradient(90deg, transparent 0px, transparent ${thickness}px, rgba(0,0,0,0.8) ${thickness}px, rgba(0,0,0,0.8) ${thickness * 2}px)`;
-                    return {
-                        ...baseProps,
-                        background: `${dotGradient}, ${segmentGradient}`,
-                    };
-                }
-                case 'neon':
-                    return {
-                        ...baseProps,
-                        background: segmentGradient,
-                        boxShadow: `0 0 ${thickness * 2}px ${GRADIENT_COLORS[2].color}, 0 0 ${thickness * 4}px ${GRADIENT_COLORS[2].color}`,
-                    };
-                case 'solid':
-                default:
-                    return {
-                        ...baseProps,
-                        background: segmentGradient,
-                    };
-            }
-        }
-
-        // Non-gradient modes (single color)
-        switch (style) {
-            case 'dashed':
-                return {
-                    ...baseProps,
-                    background: `repeating-linear-gradient(${gradientAngle}, ${color} 0px, ${color} 10px, transparent 10px, transparent 20px)`,
-                };
-            case 'dotted':
-                return {
-                    ...baseProps,
-                    background: `repeating-linear-gradient(${gradientAngle}, ${color} 0px, ${color} ${thickness}px, transparent ${thickness}px, transparent ${thickness * 2}px)`,
-                };
-            case 'neon':
-                return {
-                    ...baseProps,
-                    backgroundColor: color,
-                    boxShadow: `0 0 ${thickness * 2}px ${color}, 0 0 ${thickness * 4}px ${color}, inset 0 0 ${thickness}px rgba(255,255,255,0.5)`,
-                };
-            case 'solid':
-            default:
-                return {
-                    ...baseProps,
-                    backgroundColor: color,
-                };
-        }
+        return _config.gradient && !forceNoGradient
+            ? { opacity, background: getSegmentGradient(side) }
+            : { opacity, backgroundColor: color };
     }
 
     /**
@@ -331,7 +255,7 @@
             }
 
             // Add glow effect if enabled (and not neon which has its own glow)
-            if (_config.glowEnabled && _config.style !== 'neon') {
+            if (_config.glowEnabled) {
                 const glowIntensity = _config.glowIntensity || 10;
                 progress.style.boxShadow = `0 0 ${glowIntensity}px ${color}`;
             }
@@ -382,7 +306,7 @@
 
         _targetProgress = Math.max(0, Math.min(100, percent));
 
-        if (immediate || _config.style === 'stepped') {
+        if (immediate) {
             _currentProgress = _targetProgress;
             applyProgress(_currentProgress);
         } else {
@@ -493,7 +417,7 @@
             }
             if (styleProps.boxShadow) {
                 el.style.boxShadow = styleProps.boxShadow;
-            } else if (_config.glowEnabled && _config.style !== 'neon') {
+            } else if (_config.glowEnabled) {
                 const glowIntensity = _config.glowIntensity || 10;
                 el.style.boxShadow = `0 0 ${glowIntensity}px ${color}`;
             }
@@ -682,7 +606,7 @@
                 // Add box shadow
                 if (styleProps.boxShadow) {
                     baseStyle += `box-shadow: ${styleProps.boxShadow};`;
-                } else if (_config.glowEnabled && _config.style !== 'neon') {
+                } else if (_config.glowEnabled) {
                     const glowIntensity = _config.glowIntensity || 10;
                     baseStyle += `box-shadow: 0 0 ${glowIntensity}px ${color};`;
                 }

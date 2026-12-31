@@ -143,7 +143,6 @@ describe('Capability Registry', () => {
 
             // Wallart (modern schema)
             expect(capabilityRegistry.has('settings.wallartMode.refreshRate')).toBe(true);
-            expect(capabilityRegistry.has('settings.wallartMode.randomness')).toBe(true);
             expect(capabilityRegistry.has('settings.wallartMode.ambientGradient')).toBe(true);
             expect(capabilityRegistry.has('settings.wallartMode.orientation')).toBe(true);
 
