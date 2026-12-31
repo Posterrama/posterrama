@@ -1,0 +1,614 @@
+// The menu on a screen itself, for a remote control, a keyboard or a finger: how this screen looks.
+// What is chosen shows at once, and the server keeps it for this screen only (lib/own-look.js).
+// core.js loads this when somebody opens the menu.
+import { MODES, TOPICS, LOOKS, TEXTS, modeOf, allLookFields } from './admin-ui/look-settings.js';
+
+const PLACE = 'posterrama.menu'; // Where somebody was, for after another mode or a turned picture
+const IDLE = 90 * 1000;
+const SAVE_AFTER = 450;
+const KINDS = ['switch', 'choice', 'select', 'range', 'color', 'text-choice'];
+const COLORS = [
+    ['#ffffff', 'White'],
+    ['#f5eee1', 'Ivory'],
+    ['#ffd700', 'Gold'],
+    ['#d4af37', 'Old gold'],
+    ['#ff8a5c', 'Coral'],
+    ['#ff5a1f', 'Orange'],
+    ['#b40f0f', 'Red'],
+    ['#7a1424', 'Velvet'],
+    ['#e0457b', 'Pink'],
+    ['#8b5cf6', 'Violet'],
+    ['#143c8c', 'Blue'],
+    ['#38bdf8', 'Sky'],
+    ['#14b8a6', 'Teal'],
+    ['#22a35a', 'Green'],
+    ['#8a8f98', 'Grey'],
+    ['#2b2d31', 'Graphite'],
+    ['#000000', 'Black'],
+];
+
+const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const read = (from, key) => key.split('.').reduce((at, part) => at?.[part], from);
+const write = (to, key, value) => {
+    const parts = key.split('.');
+    const last = parts.pop();
+    let at = to;
+    for (const part of parts) {
+        if (!at[part] || typeof at[part] !== 'object') at[part] = {};
+        at = at[part];
+    }
+    at[last] = value;
+    return to;
+};
+const el = (tag, name, ...inside) => {
+    const node = document.createElement(tag);
+    if (name) node.className = `tvm-${name}`;
+    node.append(...inside.filter(one => one !== null && one !== undefined && one !== false));
+    return node;
+};
+const drawing = body => {
+    const box = el('span', 'icon');
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = `<svg viewBox="0 0 48 32">${body}</svg>`;
+    return box;
+};
+const ICONS = {
+    screensaver:
+        '<rect x="1" y="1" width="46" height="30" rx="3"/><path d="M1 25 15 13l9 8 8-6 15 11v2a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3z" class="full"/><path d="M6 7h7" class="line"/>',
+    wallart: [0, 1, 2, 3, 4]
+        .flatMap(x => [0, 1].map(y => [x, y]))
+        .map(
+            ([x, y]) =>
+                `<rect x="${1 + x * 9.4}" y="${1 + y * 15.6}" width="7.8" height="14" rx="1.4"${(x * 2 + y * 3) % 5 === 1 ? ' class="full"' : ''}/>`
+        )
+        .join(''),
+    cinema: '<path d="M14 3h20" class="line"/><rect x="14" y="7" width="20" height="24" rx="2"/><rect x="17" y="10" width="14" height="13" rx="1" class="full"/><path d="M18 27h12" class="line"/>',
+};
+
+const FIELDS = allLookFields().map(one => one.field);
+const optionsOf = field => {
+    if (field.type === 'text-choice') return TEXTS.map(text => [text, text]);
+    if (field.type === 'color') return COLORS;
+    return (field.options || []).flatMap(one => (Array.isArray(one) ? [one] : one.options));
+};
+
+/** @type {any} */
+let open = null; // What is on the screen while the menu is there
+
+/** What the server says of this screen; stores what is chosen */
+async function ask(choice = {}) {
+    const me = window.PosterramaDevice?.getState?.();
+    // Its address is on the list of screens that need no connection
+    if (!me) return { error: 'without_connection' };
+    if (!me.deviceId || !me.deviceSecret) return { error: 'not_connected' };
+    try {
+        const res = await fetch('/api/devices/own-look', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                deviceId: me.deviceId,
+                deviceSecret: me.deviceSecret,
+                ...choice,
+            }),
+        });
+        const answer = await res.json().catch(() => ({}));
+        if (res.ok) return answer;
+        if (res.status === 401) return { error: 'not_connected' };
+        return { error: res.status === 403 ? 'turned_off' : 'not_stored' };
+    } catch (_) {
+        return { error: 'no_answer' };
+    }
+}
+
+const PROBLEMS = {
+    not_connected: 'This screen is not in the list of screens yet. Connect it first.',
+    without_connection:
+        'The address of this screen is on the list “Screens that need no connection”, so it looks like the others.',
+    turned_off: 'The owner of this Posterrama chooses how this screen looks.',
+    not_stored: 'The server did not keep that. Try it once more.',
+    no_answer: 'The server does not answer. Try it again in a moment.',
+};
+
+class Menu {
+    constructor(place) {
+        this.settings = clone(window.appConfig || {});
+        this.topic = place?.topic || '';
+        this.at = place?.at ?? null;
+        this.back = place?.back ?? null; // Where in the list the open part is
+        this.waiting = {};
+        this.saving = Promise.resolve();
+        this.about = null;
+        this.v = key => {
+            const field = FIELDS.find(one => one.key === key);
+            const stored = read(this.settings, key) ?? clone(field?.def);
+            return field?.read ? field.read(stored, this.v) : stored;
+        };
+        this.v.saved = key => read(this.settings, key);
+
+        this.title = el('h2', 'title');
+        this.sub = el('p', 'sub');
+        this.list = el('div', 'list');
+        this.help = el('p', 'help');
+        this.help.setAttribute('aria-live', 'polite');
+        this.root = el(
+            'section',
+            'menu',
+            el('header', 'head', this.title, this.sub),
+            this.list,
+            el('footer', 'foot', this.help)
+        );
+        this.root.setAttribute('role', 'dialog');
+        this.root.setAttribute('aria-label', 'This screen');
+        document.body.append(this.root);
+        this.onKey = event => this.key(event);
+        window.addEventListener('keydown', this.onKey, true);
+        // A press beside the menu closes it
+        this.onPress = event => {
+            if (!this.root.contains(event.target)) this.close();
+        };
+        setTimeout(() => window.addEventListener('pointerdown', this.onPress, true));
+        // Back where somebody was needs what the server says first
+        if (!place) this.draw();
+        void this.root.offsetWidth; // It comes from there
+        this.root.classList.add('is-here');
+        this.stay();
+        this.start();
+    }
+
+    async start() {
+        this.about = await ask();
+        if (open !== this) return;
+        if (this.about.error) Object.assign(this, { topic: '', at: 0 });
+        this.draw();
+    }
+
+    /** Nobody touches it: the posters again */
+    stay() {
+        clearTimeout(this.idle);
+        this.idle = setTimeout(() => this.close(), IDLE);
+    }
+
+    close() {
+        if (open !== this) return;
+        open = null;
+        clearTimeout(this.idle);
+        window.removeEventListener('keydown', this.onKey, true);
+        window.removeEventListener('pointerdown', this.onPress, true);
+        this.save();
+        this.root.classList.remove('is-here');
+        setTimeout(() => this.root.remove(), 400);
+        window.posterramaApp?.postMessage('menu:closed');
+    }
+
+    // ----- What is in it -----
+
+    get mode() {
+        return modeOf(this.settings);
+    }
+
+    topics() {
+        const fields = topic =>
+            topic.fields.filter(
+                field =>
+                    KINDS.includes(field.type) &&
+                    !field.everywhere &&
+                    this.about?.keys?.includes(field.key) &&
+                    (!field.needs || field.needsWhen || this.about.has?.[field.needs]) &&
+                    (!field.when || field.when(this.v))
+            );
+        return TOPICS[this.mode]
+            .filter(topic => !topic.when || topic.when(this.v))
+            .map(topic => ({ ...topic, fields: fields(topic) }))
+            .filter(topic => topic.fields.length);
+    }
+
+    looks() {
+        const isMusic = this.mode === 'wallart' && this.v('wallartMode.musicMode.enabled');
+        return LOOKS[isMusic ? 'music' : this.mode] || [];
+    }
+
+    isLook(look) {
+        return Object.entries(look.set).every(([key, value]) => same(this.v(key), value));
+    }
+
+    draw() {
+        const topic = this.topics().find(one => one.id === this.topic);
+        if (!topic && this.topic !== 'looks') this.topic = '';
+        const rows =
+            this.topic === 'looks'
+                ? this.drawLooks()
+                : topic
+                  ? topic.fields.map(field => this.drawField(field))
+                  : this.drawHome();
+        this.title.textContent = topic?.title || (this.topic ? 'Looks' : 'This screen');
+        this.sub.textContent = this.topic ? '' : this.about?.name || '';
+        this.list.replaceChildren(...rows);
+        const all = this.rows();
+        this.at ??= this.topic ? 0 : MODES.findIndex(([id]) => id === this.mode);
+        this.focus(Math.min(this.at, all.length - 1), true);
+    }
+
+    rows() {
+        return [...this.list.querySelectorAll('button')];
+    }
+
+    row(label, { value, chevron, onOk, onSide, help, name = 'row' }, ...inside) {
+        const words = el('span', 'label', label);
+        const node = el('button', name, words, value !== undefined && el('span', 'value', value));
+        if (chevron) node.append(el('span', 'chevron'));
+        node.append(...inside);
+        node.type = 'button';
+        node.tvm = { onOk, onSide, help };
+        node.addEventListener('click', event => {
+            event.stopPropagation();
+            this.stay();
+            this.focus(this.rows().indexOf(node));
+            const { left, width } = node.getBoundingClientRect();
+            // A finger on the left half goes back a step
+            if (onSide && !onOk) onSide(event.detail && event.clientX < left + width / 2 ? -1 : 1);
+            else onOk?.();
+        });
+        return node;
+    }
+
+    drawHome() {
+        const problem = PROBLEMS[this.about?.error];
+        if (problem) {
+            const connect = window.PosterramaDevice?.showSetup;
+            return [
+                el('p', 'note', problem),
+                this.about.error === 'not_connected' &&
+                    connect &&
+                    this.row('Connect this screen', {
+                        chevron: true,
+                        onOk: () => {
+                            this.close();
+                            connect();
+                        },
+                    }),
+                this.drawApp(),
+                this.row('Back to the posters', { onOk: () => this.close() }),
+            ].filter(Boolean);
+        }
+        const modes = el(
+            'div',
+            'modes',
+            ...MODES.map(([id, name, help]) => {
+                const node = this.row(name, { name: 'mode', help, onOk: () => this.choose(id) });
+                node.prepend(drawing(ICONS[id]));
+                node.classList.toggle('is-chosen', id === this.mode);
+                node.setAttribute('aria-pressed', String(id === this.mode));
+                return node;
+            })
+        );
+        if (!this.about) return [modes];
+        const go = id => () => {
+            this.back = this.at;
+            this.topic = id;
+            this.at = 0;
+            this.draw();
+        };
+        const chosen = this.looks().find(look => this.isLook(look));
+        return [
+            window.appConfig?.filmNight &&
+                el('p', 'note', 'Film night is on. What you choose here shows when it is over.'),
+            modes,
+            this.row('Looks', {
+                value: chosen?.label || '',
+                chevron: true,
+                help: 'Everything at once, as a start',
+                onOk: go('looks'),
+            }),
+            ...this.topics().map(topic =>
+                this.row(topic.title, {
+                    value: this.summary(topic),
+                    chevron: true,
+                    help: topic.help,
+                    onOk: go(topic.id),
+                })
+            ),
+            this.about.own && this.drawReset(),
+            this.drawApp(),
+            this.row('Back to the posters', { onOk: () => this.close() }),
+        ].filter(Boolean);
+    }
+
+    /** In the TV app: the choices of the app itself */
+    drawApp() {
+        const app = window.posterramaApp;
+        return (
+            app &&
+            this.row('Server and TV app', {
+                chevron: true,
+                help: 'Another server, start with the TV, use as screensaver',
+                onOk: () => app.postMessage('app:menu'),
+            })
+        );
+    }
+
+    drawReset() {
+        const node = this.row('Look like the other screens', {
+            help: 'Forgets everything that was chosen for this screen only',
+            onOk: async () => {
+                if (!node.classList.contains('is-asking')) {
+                    node.classList.add('is-asking');
+                    node.firstElementChild.textContent = 'Press OK again to forget it';
+                    return;
+                }
+                const answer = await this.send({ reset: true });
+                if (answer.error) return;
+                this.remember();
+                location.href = '/'; // Which mode it is, the server knows
+            },
+        });
+        return node;
+    }
+
+    drawLooks() {
+        return this.looks().map(look => {
+            const node = this.row(look.label, {
+                name: 'row',
+                onOk: () => {
+                    this.put(look.set);
+                    this.draw();
+                },
+            });
+            node.classList.toggle('is-chosen', this.isLook(look));
+            return node;
+        });
+    }
+
+    summary(topic) {
+        if (topic.summary) return topic.summary(this.v);
+        const [first] = topic.fields;
+        return ['switch', 'color'].includes(first.type) ? '' : this.words(first);
+    }
+
+    words(field, value = this.v(field.key)) {
+        if (field.type === 'switch') return value ? 'On' : 'Off';
+        if (field.type === 'range') return field.show ? field.show(value) : String(value);
+        const known = optionsOf(field).find(([id]) => same(id, value));
+        return known?.[1] ?? (field.type === 'color' ? 'My own' : String(value ?? ''));
+    }
+
+    drawField(field) {
+        const value = this.v(field.key);
+        const node = this.row(field.label, {
+            value: this.words(field, value),
+            help: field.help,
+            onOk: field.type === 'switch' ? () => this.step(field, 1) : null,
+            onSide: (way, held) => this.step(field, way, held),
+        });
+        node.dataset.kind = field.type;
+        node.dataset.key = field.key;
+        const last = node.querySelector('.tvm-value');
+        if (field.type === 'switch') {
+            node.setAttribute('role', 'switch');
+            node.setAttribute('aria-checked', String(!!value));
+            last.replaceWith(el('span', 'switch', el('i')));
+        }
+        if (field.type === 'color') {
+            const dot = el('i', 'dot');
+            dot.style.background = value;
+            last.prepend(dot);
+        }
+        if (field.type === 'range') {
+            const bar = el('span', 'bar', el('i'));
+            const part = (value - field.min) / (field.max - field.min);
+            bar.style.setProperty('--part', Math.min(1, Math.max(0, part)).toFixed(3));
+            node.append(bar);
+        }
+        return node;
+    }
+
+    /** One step to the left or the right; longer steps while the button is held down */
+    step(field, way, held = 0) {
+        const now = this.v(field.key);
+        let next;
+        if (field.type === 'switch') next = !now;
+        else if (field.type === 'range') {
+            const size = field.step || 1;
+            const far = held > 24 ? 10 : held > 8 ? 4 : 1;
+            const most = Math.max(size, (field.max - field.min) / 20);
+            const by = Math.min(far * size, Math.ceil(most / size) * size);
+            const exact = Math.min(field.max, Math.max(field.min, Number(now) + way * by));
+            next = Number(exact.toFixed(3));
+        } else {
+            const options = optionsOf(field).filter(
+                ([id]) => !field.offers || field.offers(id, this.v)
+            );
+            const at = options.findIndex(([id]) => same(id, now));
+            next = options.at(at < 0 && way < 0 ? -1 : (at + way) % options.length)[0];
+        }
+        if (same(next, now)) return;
+        const set = {};
+        const put = field.write ? field.write(next) : next;
+        set[field.key] = put;
+        for (const to of field.copies || []) set[to] = field.copyAs ? field.copyAs(put, to) : put;
+        if (field.clears && next) set[field.clears] = false;
+        Object.assign(set, (next && field.starts?.(this.v)) || {});
+        this.put(set);
+        this.draw();
+    }
+
+    // ----- What is chosen -----
+
+    /** Shows it, and has the server keep it */
+    put(set) {
+        const allowed = Object.entries(set).filter(([key]) => this.about?.keys?.includes(key));
+        const patch = {};
+        for (const [key, value] of allowed) {
+            write(this.settings, key, clone(value));
+            write(patch, key, clone(value));
+            this.waiting[key] = value;
+        }
+        // The turned picture is another page: that comes when the server knows it
+        if (!('displayRotation' in patch) && !window.appConfig?.filmNight)
+            window.applySettings?.(patch);
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => this.save(), SAVE_AFTER);
+    }
+
+    save() {
+        clearTimeout(this.saveTimer);
+        const set = this.waiting;
+        this.waiting = {};
+        return Object.keys(set).length ? this.send({ set }) : this.saving;
+    }
+
+    send(choice) {
+        this.saving = this.saving.then(async () => {
+            const answer = await ask(choice);
+            if (answer.error) this.tell(PROBLEMS[answer.error]);
+            else {
+                this.about = answer;
+                if (choice.set && 'displayRotation' in choice.set) {
+                    this.remember();
+                    window.PosterramaTurn?.follow(this.settings);
+                }
+            }
+            return answer;
+        });
+        return this.saving;
+    }
+
+    async choose(mode) {
+        if (mode === this.mode) return this.close();
+        await this.save();
+        const answer = await this.send({ mode });
+        if (answer.error) return;
+        this.settings.cinemaMode = mode === 'cinema';
+        write(this.settings, 'wallartMode.enabled', mode === 'wallart');
+        this.at = MODES.findIndex(([id]) => id === mode);
+        this.remember();
+        if (window.appConfig?.filmNight) return this.draw();
+        window.PosterramaCore?.navigateToMode?.(mode);
+    }
+
+    remember() {
+        try {
+            const place = { topic: this.topic, at: this.at, back: this.back, time: Date.now() };
+            sessionStorage.setItem(PLACE, JSON.stringify(place));
+        } catch (_) {
+            /* Then the menu does not come back by itself */
+        }
+    }
+
+    // ----- The remote control -----
+
+    focus(at, isNew) {
+        const rows = this.rows();
+        const node = rows[at];
+        if (!node) return;
+        if (!isNew && at !== this.at) this.unask();
+        this.at = at;
+        rows.forEach(one => one.classList.toggle('is-on', one === node));
+        node.focus({ preventScroll: true });
+        // Always with something of the list above and below it
+        const { offsetTop: top, offsetHeight: height } = node;
+        const middle = top - this.list.offsetTop + height / 2 - this.list.clientHeight / 2;
+        this.list.scrollTo({ top: middle, behavior: isNew ? 'instant' : 'smooth' });
+        this.tell(node.tvm.help || '');
+    }
+
+    unask() {
+        const asking = this.list.querySelector('.is-asking');
+        if (!asking) return;
+        asking.classList.remove('is-asking');
+        asking.firstElementChild.textContent = 'Look like the other screens';
+    }
+
+    tell(text) {
+        this.help.textContent = text;
+    }
+
+    key(event) {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const rows = this.rows();
+        const node = rows[this.at];
+        const modes = rows.filter(one => one.classList.contains('tvm-mode')).length;
+        const isMode = this.at < modes;
+        const side = way => {
+            if (isMode) this.focus(Math.min(modes - 1, Math.max(0, this.at + way)));
+            else if (node?.tvm.onSide) node.tvm.onSide(way, (this.held = (this.held || 0) + 1));
+            else if (way < 0 && this.topic) this.goBack();
+        };
+        const actions = {
+            ArrowUp: () => {
+                if (isMode) return;
+                // From the first row to the mode that is on
+                const chosen = rows.findIndex(one => one.classList.contains('is-chosen'));
+                this.focus(
+                    this.at === modes && modes ? Math.max(0, chosen) : Math.max(0, this.at - 1)
+                );
+            },
+            ArrowDown: () => this.focus(isMode ? modes : Math.min(rows.length - 1, this.at + 1)),
+            ArrowLeft: () => side(-1),
+            ArrowRight: () => side(1),
+            Enter: () => {
+                if (event.repeat) return;
+                if (node?.tvm.onOk) node.tvm.onOk();
+                else node?.tvm.onSide?.(1);
+            },
+            Escape: () => this.goBack(),
+        };
+        actions[' '] = actions.Enter;
+        actions.Backspace = actions.BrowserBack = actions.GoBack = actions.Escape;
+        actions.m = actions.M = actions.ContextMenu = () => event.repeat || this.close();
+        const action = actions[event.key];
+        if (!event.repeat) this.held = 0;
+        if (event.key === 'Tab') event.preventDefault();
+        // Nothing for the page underneath, where these keys pause and skip
+        event.stopImmediatePropagation();
+        if (!action) return;
+        event.preventDefault();
+        this.stay();
+        action();
+    }
+
+    /** One level up. False when that closed the menu. */
+    goBack() {
+        this.stay();
+        if (!this.topic) {
+            this.close();
+            return false;
+        }
+        this.topic = '';
+        this.at = this.back;
+        this.draw();
+        return true;
+    }
+}
+
+/** Another mode or a turned picture loads another page: then the menu is there again */
+export function placeToReturn() {
+    try {
+        const place = JSON.parse(sessionStorage.getItem(PLACE) || 'null');
+        sessionStorage.removeItem(PLACE);
+        return place && Date.now() - place.time < 60 * 1000 ? place : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+const style = () =>
+    new Promise(resolve => {
+        if (document.querySelector('link[href^="/screen-menu.css"]')) return resolve();
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = '/screen-menu.css';
+        link.onload = link.onerror = () => resolve();
+        document.head.append(link);
+    });
+
+export async function show(place = null) {
+    if (open) return;
+    await style();
+    if (open) return;
+    open = new Menu(place);
+    window.posterramaApp?.postMessage('menu:open');
+}
+export const isOpen = () => !!open;
+export const back = () => !!open?.goBack();
+export const hide = () => open?.close();

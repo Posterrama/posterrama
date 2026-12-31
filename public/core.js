@@ -1290,6 +1290,63 @@
         }
     };
 
+    // ----- The menu on the screen itself (screen-menu.js), only loaded for who opens it -----
+    const loadMenu = () => import('/screen-menu.js');
+    const mayHaveMenu = () =>
+        !Core.isPreviewMode() &&
+        !!window.appConfig &&
+        !window.appConfig.isPublicSite &&
+        window.appConfig.screenMenu?.enabled !== false;
+    let menu = null;
+    Core.screenMenu = {
+        /** @returns {Promise<boolean>} Whether it is there */
+        async open(place) {
+            if (!mayHaveMenu()) return false;
+            try {
+                menu = await loadMenu();
+                await menu.show(place);
+                return menu.isOpen();
+            } catch (e) {
+                console.warn('The menu did not load:', e);
+                return false;
+            }
+        },
+        isOffered: mayHaveMenu,
+        isOpen: () => !!menu?.isOpen(),
+        /** One level up; false when it is closed after that, or was already */
+        back: () => !!menu?.back(),
+        close: () => menu?.hide(),
+    };
+    window.addEventListener('keydown', event => {
+        if (!['m', 'M', 'ContextMenu'].includes(event.key) || event.repeat) return;
+        if (event.ctrlKey || event.metaKey || event.altKey || Core.screenMenu.isOpen()) return;
+        if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+        if (!mayHaveMenu()) return;
+        event.preventDefault();
+        Core.screenMenu.open();
+    });
+    // Somebody chose another mode in the menu: there it is again
+    (function returnToMenu(tries = 120) {
+        try {
+            if (!sessionStorage.getItem('posterrama.menu')) return;
+        } catch (_) {
+            return;
+        }
+        const isReady = window.appConfig && window.PosterramaDevice?.getState?.()?.deviceId;
+        if (!isReady) {
+            if (tries) setTimeout(() => returnToMenu(tries - 1), 250);
+            return;
+        }
+        loadMenu()
+            .then(one => {
+                const place = one.placeToReturn();
+                if (place) Core.screenMenu.open(place);
+            })
+            .catch(() => {
+                /* It opens the usual way */
+            });
+    })();
+
     // Setup preview mode postMessage listener for live settings updates
     Core.setupPreviewListener = function setupPreviewListener() {
         if (!Core.isPreviewMode()) {

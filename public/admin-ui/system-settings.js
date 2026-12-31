@@ -64,6 +64,13 @@ export const TOPICS = [
                 def: true,
             },
             {
+                key: 'screenMenu.enabled',
+                label: 'Choose the look on the screen itself',
+                help: 'With the remote control of a TV, or the M key. It holds for that screen only. Turn it off for a screen in public.',
+                type: 'switch',
+                def: true,
+            },
+            {
                 key: 'burnInPrevention.enabled',
                 label: 'Protect against burn-in',
                 help: 'For OLED and plasma screens that are on all day',

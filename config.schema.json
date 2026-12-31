@@ -2187,6 +2187,21 @@
                 "enabled": true
             }
         },
+        "screenMenu": {
+            "description": "The menu on the screens themselves, opened with the remote control or the M key",
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Let people choose on a screen how that screen looks. It never changes other screens or other settings"
+                }
+            },
+            "additionalProperties": false,
+            "default": {
+                "enabled": true
+            }
+        },
         "ownPosters": {
             "description": "Pictures of your own, such as an announcement or house rules, shown once every so many titles. They are in the folder own of the media folder (localDirectory.rootPath); that source does not have to be on. Can also be set in a profile or for one screen.",
             "type": "object",

@@ -1,0 +1,196 @@
+/**
+ * The menu on a screen, with only the arrows, OK and Back of a remote control.
+ */
+const { JSDOM } = require('jsdom');
+const { KEYS } = require('../../lib/own-look');
+
+const NAMES = ['window', 'document', 'sessionStorage', 'location', 'Node'];
+
+let menu, sent, answer;
+const flush = () => jest.advanceTimersByTimeAsync(50);
+const press = async (...keys) => {
+    for (const key of keys) {
+        window.dispatchEvent(
+            new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        );
+        await flush();
+    }
+};
+const text = node => node?.textContent.trim() ?? null;
+const title = () => text(document.querySelector('.tvm-title'));
+const rows = () => [...document.querySelectorAll('.tvm-list button')];
+const at = () => document.querySelector('.is-on');
+const label = node => text(node.querySelector('.tvm-label'));
+const value = node => text(node.querySelector('.tvm-value'));
+/** Down until a row, as somebody with a remote does */
+const goTo = async name => {
+    for (let i = 0; i < 40 && label(at()) !== name; i++) await press('ArrowDown');
+    expect(label(at())).toBe(name);
+};
+
+beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.resetModules();
+    const page = new JSDOM('<!DOCTYPE html><body></body>', {
+        url: 'http://localhost/wallart',
+        pretendToBeVisual: true,
+    }).window;
+    for (const name of NAMES) global[name] = name === 'window' ? page : page[name];
+    global.requestAnimationFrame = run => setTimeout(run, 16);
+    global.cancelAnimationFrame = clearTimeout;
+    sent = [];
+    answer = { status: 200, body: { name: 'Hall', own: false, has: {}, keys: KEYS } };
+    window.Element.prototype.scrollTo = jest.fn();
+    window.fetch = global.fetch = jest.fn(async (url, { body }) => {
+        const { deviceId, deviceSecret, ...choice } = JSON.parse(body);
+        expect([url, deviceId, deviceSecret]).toEqual(['/api/devices/own-look', 'me', 'secret']);
+        if (Object.keys(choice).length) sent.push(choice);
+        const { status } = answer;
+        return { ok: status === 200, status, json: async () => answer.body };
+    });
+    window.PosterramaDevice = { getState: () => ({ deviceId: 'me', deviceSecret: 'secret' }) };
+    window.PosterramaCore = { navigateToMode: jest.fn() };
+    window.applySettings = jest.fn();
+    window.posterramaApp = { postMessage: jest.fn() };
+    window.appConfig = {
+        wallartMode: { enabled: true, layoutVariant: 'heroGrid', density: 'medium' },
+    };
+    menu = require('../../public/screen-menu.js');
+    // The style sheet never loads here
+    const real = document.head.append.bind(document.head);
+    jest.spyOn(document.head, 'append').mockImplementation(node => {
+        real(node);
+        setTimeout(() => node.onload?.());
+    });
+    const shown = menu.show();
+    await flush();
+    await shown;
+    await flush();
+});
+afterEach(async () => {
+    menu.hide();
+    await flush(); // What was chosen last is still being stored
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    window.close();
+    for (const name of [...NAMES, 'fetch', 'requestAnimationFrame', 'cancelAnimationFrame'])
+        delete global[name];
+});
+
+test('starts at the mode that is on, and tells the app that it is there', () => {
+    expect(title()).toBe('This screen');
+    expect(label(at())).toBe('Wallart');
+    expect(window.posterramaApp.postMessage).toHaveBeenCalledWith('menu:open');
+});
+
+test('a choice shows at once, and is stored once for a row of steps', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    expect(title()).toBe('Layout');
+    await goTo('How many posters');
+    expect(value(at())).toBe('Normal');
+    await press('ArrowRight', 'ArrowRight');
+    expect(value(at())).toBe('Packed');
+    expect(window.applySettings.mock.calls).toEqual([
+        [{ wallartMode: { density: 'high' } }],
+        [{ wallartMode: { density: 'ludicrous' } }],
+    ]);
+    expect(sent).toEqual([]);
+    await jest.advanceTimersByTimeAsync(600);
+    expect(sent).toEqual([{ set: { 'wallartMode.density': 'ludicrous' } }]);
+});
+
+test('a setting that does nothing now is not there', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    expect(rows().map(label)).toContain('The large poster is on the');
+    await goTo('Arrangement');
+    await press('ArrowRight');
+    expect(value(at())).toBe('All equal');
+    expect(rows().map(label)).not.toContain('The large poster is on the');
+});
+
+test('Back goes one level up, to where somebody was, and then closes', async () => {
+    await goTo('Layout');
+    await press('Enter', 'Escape');
+    expect(title()).toBe('This screen');
+    expect(label(at())).toBe('Layout');
+    await press('Escape');
+    expect(menu.isOpen()).toBe(false);
+    expect(window.posterramaApp.postMessage).toHaveBeenLastCalledWith('menu:closed');
+});
+
+test('what was just chosen is stored when the menu closes right away', async () => {
+    await goTo('Layout');
+    await press('Enter');
+    await goTo('How many posters');
+    await press('ArrowLeft', 'm');
+    await flush();
+    expect(menu.isOpen()).toBe(false);
+    expect(sent).toEqual([{ set: { 'wallartMode.density': 'low' } }]);
+});
+
+test('another mode: stored first, and the menu is there again after it', async () => {
+    await press('ArrowRight', 'Enter');
+    expect(sent).toEqual([{ mode: 'cinema' }]);
+    expect(window.PosterramaCore.navigateToMode).toHaveBeenCalledWith('cinema');
+    expect(menu.placeToReturn()).toMatchObject({ topic: '', at: 2 });
+    expect(menu.placeToReturn()).toBeNull();
+});
+
+test('another mode that the server did not store does not come', async () => {
+    answer = { status: 500, body: {} };
+    await press('ArrowRight', 'Enter');
+    expect(window.PosterramaCore.navigateToMode).not.toHaveBeenCalled();
+    expect(text(document.querySelector('.tvm-help'))).toMatch(/did not keep/);
+});
+
+test('the page underneath hears nothing of the keys', async () => {
+    const page = jest.fn();
+    document.addEventListener('keydown', page);
+    await press('ArrowRight', 'ArrowDown', ' ', 'MediaPlayPause');
+    expect(page).not.toHaveBeenCalled();
+});
+
+test('goes away by itself', async () => {
+    await jest.advanceTimersByTimeAsync(60 * 1000);
+    await press('ArrowDown');
+    await jest.advanceTimersByTimeAsync(60 * 1000);
+    expect(menu.isOpen()).toBe(true);
+    await jest.advanceTimersByTimeAsync(31 * 1000);
+    expect(menu.isOpen()).toBe(false);
+    expect(document.querySelector('.tvm-menu')).toBeNull();
+});
+
+test.each([
+    [401, /not in the list of screens/],
+    [403, /The owner/],
+])('answer %i: says why there is nothing to choose', async (status, why) => {
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500);
+    answer = { status, body: {} };
+    menu.show();
+    await flush();
+    await flush();
+    expect(text(document.querySelector('.tvm-note'))).toMatch(why);
+    expect(document.querySelector('.tvm-mode')).toBeNull();
+});
+
+test('forgetting everything asks once more', async () => {
+    menu.hide();
+    await jest.advanceTimersByTimeAsync(500);
+    answer.body = { ...answer.body, own: true };
+    menu.show();
+    await flush();
+    await flush();
+    await goTo('Look like the other screens');
+    await press('Enter');
+    expect(sent).toEqual([]);
+    await press('ArrowUp', 'ArrowDown');
+    expect(label(at())).toBe('Look like the other screens');
+    await press('Enter');
+    expect(sent).toEqual([]);
+    await press('Enter');
+    await jest.advanceTimersByTimeAsync(600);
+    expect(sent).toEqual([{ reset: true }]);
+});

@@ -262,7 +262,7 @@ test('a screen goes through an evening of film night and back', { timeout: 15000
         return {
             words: at('text').textContent,
             fits: text.width > 0 && text.left >= sign.left && text.right <= sign.right,
-            bulbs: document.querySelectorAll('.intermission-bulb').length > 20,
+            bulbs: document.querySelectorAll('.intermission-bulbs circle').length > 20,
             rest: at('rest').textContent,
             ends: at('ends').textContent,
             poster: decodeURIComponent(at('poster').src).includes('/thumb/'),

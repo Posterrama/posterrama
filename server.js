@@ -796,6 +796,13 @@ const failedPairLimiter = createRateLimiter(
     }
 );
 
+// Somebody who holds a button of the remote control down sends many, and no more than this
+const ownLookLimiter = createRateLimiter(
+    60 * 1000,
+    240,
+    'Too many changes at once, please try again in a minute.'
+);
+
 const createDevicesRouter = require('./routes/devices');
 app.use(
     '/api/devices',
@@ -808,6 +815,7 @@ app.use(
         deviceBypassMiddleware,
         deviceRegisterLimiter,
         devicePairClaimLimiter: [devicePairClaimLimiter, failedPairLimiter],
+        ownLookLimiter,
         asyncHandler,
         ApiError,
         logger,

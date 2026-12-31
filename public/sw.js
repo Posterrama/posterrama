@@ -133,7 +133,9 @@ self.addEventListener('fetch', event => {
     // together after an update. From the cache only when offline.
     if (
         url.pathname.startsWith('/admin-ui/') ||
-        /^\/(app|entry)\.css$|^\/(entry|theme|welcome|no-media)\.js$/.test(url.pathname)
+        /^\/(app|entry|screen-menu)\.css$|^\/(entry|theme|welcome|no-media|screen-menu)\.js$/.test(
+            url.pathname
+        )
     ) {
         event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => lastStored(request)));
         return;

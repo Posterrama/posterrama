@@ -1,0 +1,328 @@
+/* The menu on a screen itself (screen-menu.js). To be read from a couch, so it grows with the screen. */
+@font-face {
+    font-family: 'Archivo';
+    src: url('/fonts/archivo.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'League Gothic';
+    src: url('/fonts/league-gothic.woff2') format('woff2');
+    font-display: swap;
+}
+
+.tvm-menu {
+    --u: clamp(5px, 1vmin, 9px);
+    --ink: #f5eee1;
+    --soft: #b8ad9d;
+    --glow: #ff8a5c;
+    position: fixed;
+    z-index: 100000;
+    inset: 0 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: max(42vw, calc(74 * var(--u)));
+    max-width: 100vw;
+    padding: calc(5 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u));
+    color: var(--ink);
+    font:
+        500 calc(3.1 * var(--u)) / 1.3 Archivo,
+        system-ui,
+        sans-serif;
+    letter-spacing: 0.005em;
+    background: linear-gradient(
+        to right,
+        rgb(12 10 9 / 0%),
+        rgb(12 10 9 / 78%) 9%,
+        rgb(12 10 9 / 94%) 26%,
+        rgb(12 10 9 / 97%)
+    );
+    opacity: 0;
+    transform: translateX(6%);
+    transition:
+        opacity 0.3s ease,
+        transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform, opacity;
+    text-align: left;
+    user-select: none;
+}
+.tvm-menu.is-here {
+    opacity: 1;
+    transform: none;
+}
+.tvm-menu *,
+.tvm-menu *::before {
+    box-sizing: border-box;
+}
+
+/* Upright there is no room beside the picture */
+@media (orientation: portrait) {
+    .tvm-menu {
+        inset: auto 0 0;
+        width: 100%;
+        height: 62vh;
+        padding: calc(10 * var(--u)) calc(6 * var(--u)) calc(5 * var(--u));
+        background: linear-gradient(
+            to bottom,
+            rgb(12 10 9 / 0%),
+            rgb(12 10 9 / 82%) 10%,
+            rgb(12 10 9 / 95%) 24%,
+            rgb(12 10 9 / 98%)
+        );
+        transform: translateY(6%);
+    }
+}
+
+.tvm-head {
+    display: flex;
+    align-items: baseline;
+    gap: calc(2 * var(--u));
+    padding: 0 calc(2.4 * var(--u)) calc(2 * var(--u));
+}
+.tvm-title {
+    margin: 0;
+    font:
+        400 calc(7.4 * var(--u)) / 1 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+    letter-spacing: 0.015em;
+    color: var(--ink);
+    white-space: nowrap;
+}
+.tvm-sub {
+    margin: 0;
+    overflow: hidden;
+    color: var(--soft);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tvm-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    /* The list goes on beyond the edges */
+    mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 calc(2.4 * var(--u)),
+        #000 calc(100% - 2.4 * var(--u)),
+        transparent
+    );
+    padding: calc(2 * var(--u)) 0;
+}
+.tvm-list::-webkit-scrollbar {
+    display: none;
+}
+.tvm-note {
+    margin: 0 calc(2.4 * var(--u)) calc(2.4 * var(--u));
+    color: var(--soft);
+}
+
+.tvm-row,
+.tvm-mode {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: calc(1.6 * var(--u));
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+}
+.tvm-row {
+    gap: calc(2 * var(--u));
+    min-height: calc(8.2 * var(--u));
+    padding: calc(1.2 * var(--u)) calc(2.4 * var(--u));
+}
+/* Where the remote control is: light behind it, and a warm line around it */
+.tvm-row::before,
+.tvm-mode::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(100deg, rgb(255 138 92 / 30%), rgb(255 138 92 / 12%));
+    box-shadow:
+        inset 0 0 0 calc(0.35 * var(--u)) var(--glow),
+        0 0 calc(3 * var(--u)) rgb(255 138 92 / 28%);
+    opacity: 0;
+    transform: scale(0.98);
+    transition:
+        opacity 0.16s ease,
+        transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.is-on::before {
+    opacity: 1;
+    transform: none;
+}
+.tvm-row > *,
+.tvm-mode > * {
+    position: relative;
+}
+
+.tvm-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.tvm-value {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: calc(1.2 * var(--u));
+    max-width: 62%;
+    color: var(--soft);
+    font-size: 0.93em;
+    text-align: right;
+}
+.is-on .tvm-value {
+    color: var(--ink);
+}
+/* Left and right change it */
+.tvm-row[data-kind]:not([data-kind='switch']) .tvm-value::before,
+.tvm-row[data-kind]:not([data-kind='switch']) .tvm-value::after,
+.tvm-chevron {
+    content: '';
+    flex: none;
+    width: calc(1.3 * var(--u));
+    height: calc(1.3 * var(--u));
+    border: solid var(--glow);
+    border-width: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 0;
+    transform: rotate(45deg);
+    opacity: 0;
+}
+.tvm-row[data-kind]:not([data-kind='switch']) .tvm-value::before {
+    order: -1;
+    transform: rotate(-135deg);
+}
+.tvm-row.is-on[data-kind] .tvm-value::before,
+.tvm-row.is-on[data-kind] .tvm-value::after,
+.tvm-chevron {
+    opacity: 1;
+}
+.tvm-chevron {
+    border-color: var(--soft);
+}
+.tvm-dot {
+    flex: none;
+    width: calc(3.4 * var(--u));
+    height: calc(3.4 * var(--u));
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 calc(0.3 * var(--u)) rgb(245 238 225 / 55%);
+}
+.tvm-switch {
+    flex: none;
+    width: calc(7 * var(--u));
+    height: calc(3.8 * var(--u));
+    border-radius: calc(2 * var(--u));
+    background: rgb(245 238 225 / 20%);
+    transition: background 0.2s ease;
+}
+.tvm-switch i {
+    display: block;
+    width: calc(2.8 * var(--u));
+    height: calc(2.8 * var(--u));
+    margin: calc(0.5 * var(--u));
+    border-radius: 50%;
+    background: var(--ink);
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+[aria-checked='true'] .tvm-switch {
+    background: var(--glow);
+}
+[aria-checked='true'] .tvm-switch i {
+    transform: translateX(calc(3.2 * var(--u)));
+}
+.tvm-row[data-kind='range'] {
+    flex-wrap: wrap;
+    padding-bottom: calc(2.2 * var(--u));
+}
+.tvm-bar {
+    flex: 1 0 100%;
+    height: calc(0.7 * var(--u));
+    border-radius: calc(1 * var(--u));
+    background: rgb(245 238 225 / 18%);
+    overflow: hidden;
+}
+.tvm-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--soft);
+    transform: scaleX(var(--part));
+    transform-origin: 0 0;
+}
+.is-on .tvm-bar i {
+    background: var(--glow);
+}
+.tvm-row.is-chosen::after {
+    content: '';
+    width: calc(1.3 * var(--u));
+    height: calc(2.6 * var(--u));
+    margin-right: calc(0.6 * var(--u));
+    border: solid var(--glow);
+    border-width: 0 calc(0.5 * var(--u)) calc(0.5 * var(--u)) 0;
+    transform: translateY(-15%) rotate(42deg);
+}
+
+/* The three modes beside each other */
+.tvm-modes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: calc(1.4 * var(--u));
+    margin-bottom: calc(2 * var(--u));
+}
+.tvm-mode {
+    flex-direction: column;
+    gap: calc(1.2 * var(--u));
+    padding: calc(2.6 * var(--u)) calc(1 * var(--u)) calc(1.8 * var(--u));
+    background: rgb(245 238 225 / 7%);
+    color: var(--soft);
+    font-size: calc(2.7 * var(--u));
+    text-align: center;
+}
+.tvm-mode.is-chosen {
+    color: var(--ink);
+    background: rgb(245 238 225 / 13%);
+}
+.tvm-icon svg {
+    display: block;
+    width: calc(12 * var(--u));
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+}
+.tvm-icon .full {
+    fill: currentColor;
+    stroke: none;
+    opacity: 0.75;
+}
+.tvm-mode.is-chosen .tvm-icon {
+    color: var(--glow);
+}
+
+.tvm-help {
+    min-height: 2.6em;
+    margin: 0;
+    padding: calc(1.6 * var(--u)) calc(2.4 * var(--u)) 0;
+    color: var(--soft);
+    font-size: calc(2.6 * var(--u));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tvm-menu,
+    .tvm-menu * {
+        transition: none !important;
+    }
+}

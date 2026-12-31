@@ -37,7 +37,9 @@ function freshAdminFiles() {
     return (req, res, next) => {
         // The admin with its modules, the pages around it (login, setup) and the script of the displays
         const isAdminFile =
-            /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt)\.(html|js|css)/.test(req.url);
+            /^\/admin-ui\/|\/(admin|app|theme|entry|device-mgmt|screen-menu)\.(html|js|css)/.test(
+                req.url
+            );
 
         if (isAdminFile) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

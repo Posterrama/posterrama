@@ -323,6 +323,9 @@
     "pauseIndicator": {
         "enabled": true
     },
+    "screenMenu": {
+        "enabled": true
+    },
     "ownPosters": {
         "enabled": false,
         "every": 10,

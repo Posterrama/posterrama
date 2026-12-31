@@ -55,6 +55,13 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     // Beats that the page did not answer
     private var silent = 0
 
+    /** The page tells when its own menu opens and closes (screen-menu.js of the server) */
+    var showsPageMenu = false
+        private set
+
+    /** The page asks for the menu of the app */
+    var onAppMenu: () -> Unit = {}
+
     /** Whether people look at posters, and not at a message */
     val showsPosters get() = connection.look == Connection.Look.POSTERS
 
@@ -195,6 +202,7 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     private fun dropPage() {
         val page = web ?: return
         web = null
+        showsPageMenu = false
         main.removeCallbacks(ready)
         removeView(page)
         page.stopLoading()
@@ -241,6 +249,7 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
             userAgentString = "$userAgentString PosterramaTV/${BuildConfig.VERSION_NAME}"
         }
         introduce(page, server)
+        listen(page, server)
         page.webViewClient = Client(server)
         page.webChromeClient = Chrome()
         return page
@@ -275,6 +284,19 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
                 """.trimIndent(),
                 setOf(server.origin),
             )
+        }
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun listen(page: WebView, server: ServerAddress) {
+        if (!hearsPage) return
+        WebViewCompat.addWebMessageListener(page, "posterramaApp", setOf(server.origin)) { _, said, _, _, _ ->
+            if (web !== page) return@addWebMessageListener
+            when (said.data) {
+                "menu:open" -> showsPageMenu = true
+                "menu:closed" -> showsPageMenu = false
+                "app:menu" -> onAppMenu()
+            }
         }
     }
 
@@ -365,6 +387,26 @@ class PosterScreen(context: Context, private val onTurned: (Int) -> Unit = {}) :
     }
 
     // --- For the menu ---
+
+    private val hearsPage = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
+    /**
+     * The menu of the page: how this screen looks. False when there is none: with an older server,
+     * without the posters, or when it does not come.
+     */
+    fun openPageMenu(onAnswer: (Boolean) -> Unit) {
+        if (!hearsPage) return onAnswer(false)
+        val script = "((menu)=>!!(menu&&menu.isOffered()&&(menu.open(),1)))((window.PosterramaCore||{}).screenMenu)"
+        askPage(script) { answer ->
+            if (answer != "true") return@askPage onAnswer(false)
+            main.postDelayed({ onAnswer(showsPageMenu) }, 1_500)
+        }
+    }
+
+    /** One level up in that menu */
+    fun pageMenuBack() = askPage("window.PosterramaCore.screenMenu.back()") {}
+
+    fun closePageMenu() = askPage("window.PosterramaCore.screenMenu.close()") {}
 
     /**
      * Asks something of the page; null when there is none, or when it hangs. A picture that is

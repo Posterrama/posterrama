@@ -289,6 +289,7 @@ module.exports = function createConfigPublicRouter({
                       }
                     : null,
                 pauseIndicator: config.pauseIndicator || { enabled: true },
+                screenMenu: config.screenMenu || { enabled: true },
                 burnInPrevention: config.burnInPrevention || null,
                 ownPosters: config.ownPosters || null,
                 displaySchedule: config.displaySchedule || { enabled: false },
