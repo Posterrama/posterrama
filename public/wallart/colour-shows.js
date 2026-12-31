@@ -19,6 +19,22 @@
     const AT_ONCE = 6;
     const LONGEST_SIDE = 2560; // Of the canvas: more pixels are not seen, but do cost frames
 
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    /** Does this for all images, a little in every frame. Unpacking them is not done here either. */
+    const steadily = async (show, list, each) => {
+        let since = performance.now();
+        for (const one of list) {
+            await one.image.decode?.().catch(() => {});
+            if (show.stopped) return;
+            if (performance.now() - since > 5) {
+                await nextFrame();
+                if (show.stopped) return;
+                since = performance.now();
+            }
+            each(one);
+        }
+    };
+
     // ----- Drawing -----
 
     // What the posters do: leave the wall, turn over, or go back to the wall
@@ -212,40 +228,40 @@
         });
         const places = {};
         const set = (name, ...values) => {
-            places[name] ??= gl.getUniformLocation(program, name);
+            places[name] = places[name] ?? gl.getUniformLocation(program, name);
             gl[`uniform${values.length}f`](places[name], ...values);
         };
         ['uPosters', 'uWallPicture', 'uPicture'].forEach((name, unit) =>
             gl.uniform1i(gl.getUniformLocation(program, name), unit)
         );
-        const picture = (unit, source, small) => {
+        const picture = (unit, source) => {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
             [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(way =>
                 gl.texParameteri(gl.TEXTURE_2D, way, gl.CLAMP_TO_EDGE)
             );
-            gl.texParameteri(
-                gl.TEXTURE_2D,
-                gl.TEXTURE_MIN_FILTER,
-                small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR
-            );
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
-            if (small) gl.generateMipmap(gl.TEXTURE_2D);
-            // Its pixels are on the graphics chip now
-            source.width = source.height = 0;
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            const kind = [gl.RGB, gl.UNSIGNED_BYTE];
+            if (!source.length) return gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, ...kind, source);
+            const [width, height] = source;
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, width, height, 0, ...kind, null);
         };
-        const blank = () =>
-            Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
-        const paint = canvas_ => {
-            const context = canvas_.getContext('2d', { alpha: false });
-            context.imageSmoothingQuality = 'high';
-            return context;
+        /** Many images in one picture, one by one, so that a TV never has to wait for it */
+        const together = async (unit, size, list) => {
+            picture(unit, size);
+            const part = document.createElement('canvas');
+            const context = part.getContext('2d', { alpha: false, willReadFrequently: true });
+            await steadily(show, list, ({ image, at }) => {
+                const [x, y, width, height] = at;
+                if (part.width !== width) part.width = width;
+                if (part.height !== height) part.height = height;
+                context.imageSmoothingQuality = 'high';
+                cover(context, image, 0, 0, width, height);
+                gl.activeTexture(gl.TEXTURE0 + unit);
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGB, gl.UNSIGNED_BYTE, part);
+            });
         };
-        [0, 1, 2].forEach(unit => {
-            const one = blank();
-            paint(one);
-            picture(unit, one);
-        });
+        [0, 1, 2].forEach(unit => picture(unit, [1, 1]));
         set('uScreen', w, h);
         set('uPixel', 1 / scale);
         set('uAlong', 0, 1);
@@ -303,22 +319,23 @@
                 gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
             },
             /** The wall as it is, with these pictures in its places */
-            wall(tiles) {
-                const all = blank();
-                all.width = canvas.width;
-                all.height = canvas.height;
-                const context = paint(all);
-                tiles.forEach(one =>
-                    cover(
-                        context,
-                        one.image,
-                        ...[one.left, one.top, one.width, one.height].map(x => x * scale)
-                    )
+            async wall(tiles) {
+                const size = [canvas.width, canvas.height];
+                const by = size[0] / w;
+                const list = tiles.map(({ image, left, top, width, height }) => {
+                    const [x, y, right, bottom] = [left, top, left + width, top + height].map(
+                        (v, i) => Math.min(size[i % 2], Math.max(0, Math.round(v * by)))
+                    );
+                    return { image, at: [x, y, right - x, bottom - y] };
+                });
+                await together(
+                    1,
+                    size,
+                    list.filter(({ at }) => at[2] > 0 && at[3] > 0)
                 );
-                picture(1, all);
             },
             /** All posters in one picture. Gives each its `sprite`. */
-            posters(list, ratio) {
+            async posters(list, ratio) {
                 const side = canvas.width * canvas.height > 2.5e6 ? 4096 : 2048;
                 const most = Math.min(side, gl.getParameter(gl.MAX_TEXTURE_SIZE));
                 let columns = 1;
@@ -326,16 +343,17 @@
                 while ((rowsOf(columns) * (most / columns)) / ratio > most) columns++;
                 const width = Math.min(320, Math.floor(most / columns));
                 const height = Math.floor(width / ratio);
-                const all = blank();
-                all.width = all.height = most;
-                const context = paint(all);
-                list.forEach((one, i) => {
+                const parts = list.map((one, i) => {
                     const [x, y] = [(i % columns) * width, Math.floor(i / columns) * height];
-                    cover(context, one.image, x, y, width, height);
                     // Not up to the edge, or the one beside it shines through
                     one.sprite = [x + 1, y + 1, width - 2, height - 2].map(v => v / most);
+                    return { image: one.image, at: [x, y, width, height] };
                 });
-                picture(0, all, true);
+                await together(0, [most, most], parts);
+                if (show.stopped) return;
+                gl.activeTexture(gl.TEXTURE0);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                gl.generateMipmap(gl.TEXTURE_2D);
             },
             /** What all posters together are: a small picture of the whole screen */
             picture: source => picture(2, source),
@@ -344,7 +362,7 @@
                 let last = 0;
                 pace = 100;
                 for (let i = 0; i < 8; i++) {
-                    const now = await new Promise(resolve => requestAnimationFrame(resolve));
+                    const now = await nextFrame();
                     if (last) pace = Math.min(pace, now - last);
                     last = now;
                 }
@@ -455,14 +473,14 @@
     };
 
     /** Reads the colours of a list of { image }, and forgets those that cannot be read */
-    const readColors = list => {
+    const readColors = async (show, list) => {
         const [w, h] = [10, 15];
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
         const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         context.imageSmoothingQuality = 'high';
-        list.forEach(one => {
+        await steadily(show, list, one => {
             cover(context, one.image, 0, 0, w, h);
             Object.assign(one, look(context.getImageData(0, 0, w, h).data));
         });
@@ -562,7 +580,8 @@
         const stage = list.length >= 8 && show.tiles.length ? createStage(show) : null;
         if (!stage) return instead(options);
         const { w, h } = stage;
-        readColors(list);
+        await readColors(show, list);
+        if (show.stopped) return;
 
         // A film that people know, with a poster that can be recognised from its colours
         const films = list
@@ -609,9 +628,11 @@
                     height: ch,
                 });
         const spots = paintTarget(stage, film.image, frame, cells, across);
+        await nextFrame();
         choosePosters(cells, spots, list, columns);
-        stage.posters(list, 2 / 3);
-        stage.wall(show.tiles);
+        await stage.posters(list, 2 / 3);
+        await stage.wall(show.tiles);
+        if (show.stopped) return;
 
         // Every poster of the wall falls apart into many small ones
         const [mx, my] = [w / 2, h / 2];
@@ -674,7 +695,8 @@
         await wait(1850);
         if (show.stopped) return;
         giveWall(show, options);
-        stage.wall(nextWall(show));
+        await stage.wall(nextWall(show));
+        if (show.stopped) return;
         const still = cells.map(cell => {
             const [x, y] = middle(cell);
             return {
@@ -789,14 +811,16 @@
         const stage = list.length >= 8 ? createStage(show) : null;
         if (!stage) return instead(options);
         const { w, h } = stage;
-        readColors(list);
+        await readColors(show, list);
+        if (show.stopped) return;
 
         const { columns, rows } = gridFor(w, h, list.length);
         const count = columns * rows;
         const chosen = chooseColors(list, count);
         const [cw, ch] = [w / columns, h / rows];
-        stage.posters([...new Set(chosen)], cw / ch);
-        stage.wall(tiles);
+        await stage.posters([...new Set(chosen)], cw / ch);
+        await stage.wall(tiles);
+        if (show.stopped) return;
 
         // The colours go along the long side, and a little across
         const along = w > h ? [0.74, 0.26] : [0.26, 0.74];
@@ -871,7 +895,8 @@
 
         // The ones that come after this glide to their places, the others go under them
         giveWall(show, options);
-        stage.wall(nextWall(show));
+        await stage.wall(nextWall(show));
+        if (show.stopped) return;
         const landed = new Set();
         const back = lying.map(({ place, one, tone }) => {
             const goal = one.later && !landed.has(one.later) ? one.later : null;
