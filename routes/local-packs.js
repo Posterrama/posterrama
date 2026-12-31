@@ -394,6 +394,8 @@ module.exports = function createLocalPacksRouter({ config, localDirectorySource,
                     res.setHeader('Content-Range', `bytes ${part.start}-${part.end}/${size}`);
                 }
                 if (!stream) return res.end();
+                // The screen went on to another film while the file was being opened
+                if (res.destroyed) return void stream.destroy();
                 // Also closes the file when the browser stops halfway
                 pipeline(stream, res, err => {
                     if (!err || err.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
