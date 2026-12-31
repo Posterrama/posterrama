@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+// The app has the version of Posterrama that it came with. A TV only takes a file with a higher number.
+val posterrama = Regex("\"version\": \"((\\d+)\\.(\\d+)\\.(\\d+)[^\"]*)\"")
+    .find(providers.fileContents(rootProject.layout.projectDirectory.file("../../package.json")).asText.get())!!
+    .groupValues
+
 // The key for the store stays outside the project. Without it, a release is not signed.
 val signingFile = providers.environmentVariable("POSTERRAMA_TV_KEYSTORE").orNull
 
@@ -14,8 +19,8 @@ android {
         // Android 9: the oldest that TVs and Fire TV sticks with a current web view have
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = posterrama[2].toInt() * 10_000 + posterrama[3].toInt() * 100 + posterrama[4].toInt()
+        versionName = posterrama[1]
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
