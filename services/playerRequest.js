@@ -1,5 +1,5 @@
 /**
- * One question to Kodi or Home Assistant. The password or token travels in a header, stays with the
+ * One question to Kodi, Home Assistant or another player. The password or token travels in a header, stays with the
  * server that it belongs to, and is never part of an error.
  */
 
@@ -17,10 +17,10 @@ const failed = (message, more) => Object.assign(new Error(message), more);
 /**
  * @param {any} server - From playerServers()
  * @param {string} path
- * @param {{body?: any, timeoutMs?: number}} [options] - With a body it is a POST
+ * @param {{body?: any, timeoutMs?: number, isText?: boolean}} [options] - With a body it is a POST
  * @returns {Promise<{data: any, date: number}>} The answer, and the clock of that server
  */
-async function askPlayer(server, path, { body, timeoutMs = TIMEOUT_MS } = {}) {
+async function askPlayer(server, path, { body, timeoutMs = TIMEOUT_MS, isText = false } = {}) {
     const base = resolveServerBase(server);
     if (!base) throw failed('Invalid URL', { code: 'ERR_INVALID_URL' });
     const signal = AbortSignal.timeout(timeoutMs);
@@ -32,7 +32,7 @@ async function askPlayer(server, path, { body, timeoutMs = TIMEOUT_MS } = {}) {
                 method: body ? 'POST' : 'GET',
                 headers: {
                     ...authHeaders(server),
-                    Accept: 'application/json',
+                    Accept: isText ? '*/*' : 'application/json',
                     ...(body && { 'Content-Type': 'application/json' }),
                 },
                 body: body && JSON.stringify(body),
@@ -64,7 +64,7 @@ async function askPlayer(server, path, { body, timeoutMs = TIMEOUT_MS } = {}) {
         }
         try {
             return {
-                data: await response.json(),
+                data: await (isText ? response.text() : response.json()),
                 date: Date.parse(response.headers.get('date') || '') || Date.now(),
             };
         } catch (_) {

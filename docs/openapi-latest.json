@@ -15676,7 +15676,8 @@
                                                             "jellyfin",
                                                             "kodi",
                                                             "homeassistant",
-                                                            "kaleidescape"
+                                                            "kaleidescape",
+                                                            "zidoo"
                                                         ]
                                                     },
                                                     "detail": {
@@ -15744,7 +15745,7 @@
                                 "properties": {
                                     "type": {
                                         "type": "string",
-                                        "enum": ["kodi", "homeassistant", "kaleidescape"]
+                                        "enum": ["kodi", "homeassistant", "kaleidescape", "zidoo"]
                                     },
                                     "hostname": {
                                         "type": "string",

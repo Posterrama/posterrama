@@ -2742,7 +2742,7 @@
                             },
                             "type": {
                                 "type": "string",
-                                "enum": ["kaleidescape"]
+                                "enum": ["kaleidescape", "zidoo"]
                             },
                             "enabled": { "type": "boolean", "default": false },
                             "name": {

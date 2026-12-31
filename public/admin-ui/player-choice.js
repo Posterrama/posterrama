@@ -10,6 +10,7 @@ const SOURCES = {
     kodi: 'Kodi',
     homeassistant: 'Home Assistant',
     kaleidescape: 'Kaleidescape',
+    zidoo: 'Zidoo',
 };
 
 /** What can be chosen; without an answer only what was chosen before */

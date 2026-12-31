@@ -12,6 +12,7 @@ const {
     KODI,
     HOME_ASSISTANT,
     KALEIDESCAPE,
+    ZIDOO,
     DEVICE_TYPES,
     playerServers,
 } = require('../../lib/players');
@@ -58,6 +59,11 @@ const IMAGE_PATHS = {
     sonarr: ARR_COVERS,
     [KODI]: /^\/image\/image%3A%2F%2F/i,
     [HOME_ASSISTANT]: /^\/api\/media_player_proxy\/media_player\.[a-z0-9_]+$/,
+    [ZIDOO]: /^\/ZidooPoster\/v2\/get(Poster|Backdrop)$/,
+};
+// Players that are operated in the same way as a picture is asked for: exactly these parameters
+const IMAGE_PARAMS = {
+    [ZIDOO]: { id: /^\d{1,12}$/ },
 };
 // The players of a home cinema have no login
 const NO_LOGIN = Object.keys(DEVICE_TYPES);
@@ -78,6 +84,12 @@ const PLEX_OWN = /^(upload|metadata|media):\/\//i;
  */
 function isImageAddress(type, serverPath, params) {
     if (!IMAGE_PATHS[type]?.test(serverPath)) return false;
+    const exactly = IMAGE_PARAMS[type];
+    if (exactly)
+        return (
+            [...params].length === Object.keys(exactly).length &&
+            Object.entries(exactly).every(([name, right]) => right.test(params.get(name) ?? ''))
+        );
     if (type !== 'plex') return true;
     // An encoded slash hides the rest of a path from these checks, not from the server
     if (PLEX_ACTIONS.test(serverPath) || /%(2f|5c|25)/i.test(serverPath)) return false;
@@ -274,6 +286,13 @@ function buildServerImageRequest(server, imagePath, { quality = 100, width = 0, 
         for (const [key, value] of Object.entries(defaults)) {
             if (!present.has(key.toLowerCase())) url.searchParams.set(key, String(value));
         }
+    }
+    if (server.type === ZIDOO) {
+        // It makes the picture as large as it is asked for
+        const isWide = serverPath.endsWith('Backdrop');
+        const across = Math.min(fullQuality ? (isWide ? 1920 : 1000) : width || 400, 2000);
+        url.searchParams.set('w', String(across));
+        url.searchParams.set('h', String(Math.round(across * (isWide ? 9 / 16 : 1.5))));
     }
     return {
         url: target.href,

@@ -997,7 +997,7 @@ describe('The players of a home cinema', () => {
 
     test('adding one tries it first, and says that it was never tried on a real one', async () => {
         await open('players', {}, good, {});
-        expect(document.getElementById('main').textContent).toContain('not tried on a real one');
+        expect(document.getElementById('main').textContent).toContain('not tried on real ones');
         await press('Add a player');
         await press('Connect', dialogs()[0]);
         expect(dialogs()[0].textContent).toContain('Address');

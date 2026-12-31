@@ -13,6 +13,11 @@ export const KINDS = {
         port: 10000,
         help: 'The address of the player, such as a Strato; not of the movie server that keeps the films.',
     },
+    zidoo: {
+        name: 'Zidoo',
+        port: 9529,
+        help: 'It gives the poster of a film that is in its own library. One with a password on its Control Center does not work yet.',
+    },
 };
 
 const nameOf = one => one.name || KINDS[one.type]?.name || one.type;
@@ -185,8 +190,12 @@ export function cinemaPlayers(box, { config, changed }) {
             { class: 'soft' },
             `${Object.values(KINDS)
                 .map(one => one.name)
-                .join(', ')}. Posterrama only asks what plays, and never operates a player. `,
-            'This was made from the manual of the maker and not tried on a real one yet. ',
+                .join(', ')
+                .replace(
+                    /, ([^,]*)$/,
+                    ' and $1'
+                )}. Posterrama only asks what plays, and never operates them. `,
+            'This was made from what the makers write about them, and not tried on real ones yet. ',
             h('a', { href: ISSUES, target: '_blank', rel: 'noopener' }, 'Tell us how it goes'),
             '.'
         ),

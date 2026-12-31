@@ -23,7 +23,7 @@ export function otherPlayersLine(config) {
     ].filter(Boolean);
     return (
         inUse.join(', ').replace(/, ([^,]*)$/, ' and $1') ||
-        'Kodi, Home Assistant and Kaleidescape, for Now playing'
+        'Kodi, Home Assistant, Kaleidescape and more, for Now playing'
     );
 }
 

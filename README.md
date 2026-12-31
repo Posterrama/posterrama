@@ -43,7 +43,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 
 <table>
 <tr><td><b>Cinema</b></td><td>One poster on a portrait screen. Eight frame styles, film grain, velvet curtains, starfields and a glow in the colours of the poster. Headers can follow the moment, from "Now Playing" to "Late Night Feature".</td></tr>
-<tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi, Kaleidescape or a media player in Home Assistant, and goes back to your own posters when the film ends. Choose which players count, for every screen or for one.</td></tr>
+<tr><td><b>Now Playing</b></td><td>Follows what is playing on Plex, Jellyfin, Kodi or a media player in Home Assistant, and goes back to your own posters when the film ends. Also made for Kaleidescape and Zidoo, from what their makers write: nobody has tried it on a real one yet, so testers are welcome. Choose which players count, for every screen or for one.</td></tr>
 <tr><td><b>Trailers and QR codes</b></td><td>Play the trailer on the screen when your media server or Radarr has one, or let visitors open it on their phone.</td></tr>
 <tr><td><b>Wallart</b></td><td>An even grid, one large poster with a crowd around it, or pages for a single director. Thirteen ways to move.</td></tr>
 <tr><td><b>Music</b></td><td>Album covers from Plex, edge to edge or one artist at a time. Mix recent, popular and random albums.</td></tr>
@@ -150,7 +150,7 @@ Staying on one version, going back, and building the image yourself are in the [
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.
 
-Posterrama is not affiliated with Plex, Jellyfin, Emby, Kodi, Kaleidescape, RomM, Radarr, Sonarr or Home Assistant.
+Posterrama is not affiliated with Plex, Jellyfin, Emby, Kodi, Kaleidescape, Zidoo, RomM, Radarr, Sonarr or Home Assistant.
 
 [Documentation](docs/INDEX.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Posterrama/posterrama/releases)
 
