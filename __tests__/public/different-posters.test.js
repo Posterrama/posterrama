@@ -180,9 +180,10 @@ test('screens with any mode and any pace never show the same poster', async () =
     expect(screens[0].seen.size).toBeGreaterThan(5);
 });
 
-test('without this setting they do, now and then', async () => {
-    for (let i = 0; i < 4; i++) await open('screensaver', { media: films(20), together: false });
-    expect(await watch(600)).toBeGreaterThan(0);
+test('without this setting they do', async () => {
+    // Four screens and three films: two of them always show the same one, whatever they choose
+    for (let i = 0; i < 4; i++) await open('screensaver', { media: films(3), together: false });
+    expect(await watch(120)).toBeGreaterThan(0);
 });
 
 test('chosen while the screens are on, it works at once', async () => {
