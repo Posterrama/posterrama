@@ -1,6 +1,6 @@
 /**
  * What the whole wall does together, now and then: one big picture, a wave, or a film with the
- * titles that belong to it. Everything lies over the wall, so the wall itself only gets its new
+ * titles that belong to it. Two more are in colour-shows.js. Everything lies over the wall, so the wall itself only gets its new
  * posters. Only turns, moves and fades, which a TV does on its graphics chip.
  */
 (function () {
@@ -26,11 +26,12 @@
     const move = (el, frames, duration, delay = 0, easing = SMOOTH) =>
         el.animate(frames, { duration, delay, easing, fill: 'both' });
 
-    let current = null; // { layer, stopped }
+    let current = null; // { layer, stopped, onStop }
     const stop = () => {
         if (!current) return;
         current.stopped = true;
         current.layer.remove();
+        current.onStop?.();
         current = null;
     };
 
@@ -129,12 +130,15 @@
             show.tiles.map(async one => {
                 if (!one.item?.posterUrl) return;
                 const url = sized(one.item.posterUrl, one.width);
-                if (await loadImage(url)) one.next = url;
+                const image = await loadImage(url);
+                if (image) Object.assign(one, { next: url, nextImage: image });
             })
         );
 
     window.WallShows = {
         stop,
+        // For the shows that are in a file of their own (colour-shows.js)
+        kit: { begin, end, newPosters, move, shuffle, wait },
 
         /** Every poster turns, in a wave that crosses the wall */
         async wave(options) {

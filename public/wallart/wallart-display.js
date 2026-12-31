@@ -510,7 +510,7 @@
         };
 
         // ----- What the whole wall does together now and then (wall-shows.js) -----
-        const SHOWS = ['bigPicture', 'together', 'wave'];
+        const SHOWS = ['bigPicture', 'together', 'wave', 'mosaic', 'rainbow'];
         let lastShow = '';
         const canShow = () =>
             _state.running &&

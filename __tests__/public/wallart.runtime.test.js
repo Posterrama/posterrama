@@ -51,6 +51,7 @@ function createPage({ reducedMotion = false, media = films(60), wallartMode = {}
     [
         'parallax-scrolling',
         'wall-shows',
+        'colour-shows',
         'poster-change',
         'spotlight-card',
         'film-cards',
@@ -935,7 +936,8 @@ describe('what the whole wall does together', () => {
     const shown = () =>
         [...win.document.querySelectorAll('.wallart-poster-item')].map(el => el.dataset.posterId);
 
-    test.each(['wave', 'bigPicture', 'together', 'random'])(
+    // Without a graphics chip, as here, the last two are a wave
+    test.each(['wave', 'bigPicture', 'together', 'random', 'mosaic', 'rainbow'])(
         '%s comes by itself, gives the wall other posters, and leaves',
         async name => {
             wall(name);
@@ -989,6 +991,175 @@ describe('what the whole wall does together', () => {
         expect(show()).toBeNull();
         await loadFor(10 * 1000);
         expect(show()).toBeNull();
+    });
+});
+
+describe('the shows that are about colour', () => {
+    const FLOATS = 26; // Of one corner: see ATTRIBUTES in colour-shows.js
+    let drawn, lost, asked, gl;
+
+    /** A graphics chip that remembers what it has to draw, and posters that each have one colour */
+    const wall = (show, count = 120) => {
+        withCore({
+            media: films(count),
+            wallartMode: { layoutVariant: 'classic', show, showMinutes: 1, refreshRate: 1 },
+        });
+        drawn = [];
+        lost = jest.fn();
+        asked = [];
+        gl = new Proxy(
+            {
+                bufferData: (_kind, data) =>
+                    data instanceof win.Float32Array && drawn.push([...data]),
+                getExtension: () => ({ loseContext: lost }),
+                getParameter: () => 4096,
+                getProgramParameter: () => true,
+                isContextLost: () => false,
+            },
+            { get: (own, name) => own[name] ?? (/^[A-Z]/.test(String(name)) ? 1 : () => ({})) }
+        );
+        // Every film its own colour, from the number in its address; each fifth is grey
+        const colorOf = image => {
+            const n = Number(/f?(\d+)/.exec(decodeURIComponent(image?.src || '0'))?.[1]) || 0;
+            if (n % 5 === 0) return [90, 90, 90];
+            const part = k =>
+                Math.max(0, Math.min(1, Math.abs(((((n * 37) % 360) / 60 + k) % 6) - 3) - 1));
+            return [part(0), part(4), part(2)].map(v => Math.round(v * 255));
+        };
+        win.HTMLCanvasElement.prototype.getContext = function (kind) {
+            asked.push(kind);
+            if (kind === 'webgl') return gl;
+            let color = [0, 0, 0];
+            return {
+                drawImage: image => (color = colorOf(image)),
+                fillRect() {},
+                getImageData: (_x, _y, w, h) => ({
+                    width: w,
+                    height: h,
+                    data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) =>
+                        i % 4 === 3 ? 255 : color[i % 4]
+                    ),
+                }),
+            };
+        };
+        [win.Image.prototype, win.HTMLImageElement.prototype].forEach(proto => {
+            Object.defineProperty(proto, 'naturalWidth', { configurable: true, get: () => 240 });
+            Object.defineProperty(proto, 'naturalHeight', { configurable: true, get: () => 360 });
+        });
+        win.HTMLElement.prototype.animate = jest.fn();
+        win.HTMLElement.prototype.getBoundingClientRect = function () {
+            const at = [...win.document.querySelectorAll('.wallart-poster-item')].indexOf(this);
+            return { left: (at % 8) * 100, top: Math.floor(at / 8) * 150, width: 100, height: 150 };
+        };
+        win.requestAnimationFrame = fn => win.setTimeout(() => fn(Date.now()), 16);
+        [win.innerWidth, win.innerHeight] = [960, 540];
+        start();
+    };
+    const show = () => win.document.querySelector('.wall-show');
+    const untilShow = async () => {
+        for (let i = 0; i < 90 && show()?.style.opacity !== '1'; i++) await loadFor(1000);
+        expect(show().querySelector('canvas')).not.toBeNull();
+    };
+    const shown = () =>
+        [...win.document.querySelectorAll('.wallart-poster-item')].map(el => el.dataset.posterId);
+    /** Where the posters go: middle and size, and their colour */
+    const goals = values =>
+        Array.from({ length: values.length / FLOATS / 4 }, (_, i) => {
+            const one = values.slice(i * 4 * FLOATS, (i * 4 + 1) * FLOATS);
+            const [x, y, width, height] = one.slice(6, 10);
+            return { x, y, width, height, leaves: one[21] === 2, tone: one.slice(22) };
+        }).filter(one => !one.leaves);
+    /** The part of the screen that they cover together */
+    const covered = list => {
+        const inside = (at, size, most) =>
+            Math.min(most, at + size / 2) - Math.max(0, at - size / 2);
+        return (
+            list.reduce(
+                (sum, { x, y, width, height }) =>
+                    sum + inside(x, width, 960) * inside(y, height, 540),
+                0
+            ) /
+            (960 * 540)
+        );
+    };
+
+    test.each(['mosaic', 'rainbow'])(
+        '%s fills the screen, gives the wall other posters and cleans up',
+        async name => {
+            wall(name);
+            await untilShow();
+            const before = shown();
+            expect(covered(goals(drawn[0]))).toBeCloseTo(1, 2);
+            await loadFor(30 * 1000);
+            expect(show()).toBeNull();
+            expect(lost).toHaveBeenCalledTimes(1);
+            const after = shown();
+            expect(after.filter((id, i) => id !== before[i]).length).toBeGreaterThan(
+                after.length / 2
+            );
+            expect(new Set(after).size).toBe(after.length);
+            expect(win.__wallartCurrentPosters.map(poster => poster.id)).toEqual(after);
+        }
+    );
+
+    test('the mosaic is one sharp poster in the end, of a film from the library', async () => {
+        wall('mosaic');
+        await untilShow();
+        const many = goals(drawn[0]);
+        expect(many.length).toBeGreaterThan(1000);
+        await loadFor(9000);
+        const sharp = show().querySelector('.wall-sharp');
+        expect(sharp.style.height).toBe('540px');
+        expect(sharp.style.width).toBe('360px');
+        expect(sharp.src).toMatch(/&width=360$/);
+    });
+
+    test('in the rainbow the colours follow each other, also with a small library', async () => {
+        for (const count of [120, 45]) {
+            wall('rainbow', count);
+            await untilShow();
+            const list = goals(drawn[0]);
+            expect(new Set(list.map(({ x, y }) => `${x},${y}`)).size).toBe(list.length);
+            const along = ({ x, y }) =>
+                (x / 960) * 0.74 +
+                (y / 540) * 0.26 +
+                0.035 * Math.sin((x / 960) * 5 - (y / 540) * 3);
+            list.sort((a, b) => along(a) - along(b));
+            // From one to the next is never a leap in colour
+            const leaps = list
+                .slice(1)
+                .map(({ tone }, i) => Math.hypot(...[0, 1, 2].map(n => tone[n] - list[i].tone[n])));
+            expect(Math.max(...leaps)).toBeLessThan(0.7);
+            const [first, last] = [list[0].tone, list.at(-1).tone];
+            expect(first[0]).toBeGreaterThan(first[2]);
+            expect(last[0]).toBeGreaterThan(last[1]);
+            // Those without a colour of their own get more of it
+            expect(new Set(list.map(({ tone }) => tone[3].toFixed(1)))).toEqual(
+                new Set(['0.3', '0.8'])
+            );
+        }
+    });
+
+    test.each([
+        ['is paused', () => win.__posterramaPlayback.pause()],
+        ['stops', () => win.PosterramaWallart.stop()],
+        ['gets another size', () => win.dispatchEvent(new win.Event('resize'))],
+    ])('a show is gone at once when the wall %s', async (_name, act) => {
+        wall('rainbow');
+        await untilShow();
+        act();
+        await loadFor(1100);
+        expect(show()).toBeNull();
+        expect(lost).toHaveBeenCalledTimes(1);
+    });
+
+    test('a page without a graphics chip shows a wave', async () => {
+        wall('mosaic');
+        gl = null;
+        for (let i = 0; i < 90 && !show()?.querySelector('.wall-card'); i++) await loadFor(1000);
+        expect(asked).toContain('webgl');
+        expect(show().querySelector('canvas')).toBeNull();
+        expect(show().querySelector('.wall-card')).not.toBeNull();
     });
 });
 
