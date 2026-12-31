@@ -120,7 +120,7 @@
 .bar nav:popover-open a {
     flex: none;
     padding: 0.16em 0;
-    font: 400 clamp(2.5rem, min(11.5vw, 7.6vh), 5rem) / 1
+    font: 400 clamp(2.5rem, min(11.5vw, 6.6vh), 5rem) / 1
         var(--display, 'League Gothic', sans-serif);
     text-transform: uppercase;
     animation: menu-line 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;

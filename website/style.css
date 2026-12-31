@@ -312,20 +312,31 @@ main code,
     text-underline-offset: 0.3em;
 }
 
-/* A mouse with a wheel that turns: there is more below. In the corner, away from the buttons */
-.cue {
-    position: absolute;
-    right: 0;
-    bottom: calc(clamp(1.75rem, 5vh, 4rem) + 0.4rem);
+/* The buttons, and in the other corner what there is below: the words of both on one line */
+.start {
     display: flex;
-    align-items: center;
-    gap: 0.8rem;
+    align-items: flex-end;
+    align-items: last baseline;
+    justify-content: space-between;
+    gap: 2.5rem;
+}
+
+/* A mouse with a wheel that turns: there is more below. It hangs beside the words, outside the line */
+.cue {
+    position: relative;
+    flex: none;
+    padding-left: 2.3rem;
     font-weight: 550;
     text-decoration: none;
 }
 
 .cue::before {
     content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    translate: 0 -50%;
+    box-sizing: border-box;
     width: 1.5rem;
     height: 2.4rem;
     border: 2px solid currentColor;
@@ -343,12 +354,6 @@ main code,
     60%,
     to {
         background-position: 50% 1.1rem;
-    }
-}
-
-@media (max-aspect-ratio: 85/100), (max-width: 760px) {
-    .cue {
-        bottom: 1.8rem;
     }
 }
 

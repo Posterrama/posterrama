@@ -96,6 +96,10 @@ const lookAtWall = page =>
         const $ = selector => document.querySelector(selector);
         $('#wall').scrollIntoView({ behavior: 'instant', block: 'start' });
         await new Promise(resolve => setTimeout(resolve, 150));
+        // The change of the shape only starts with the next drawing, which can be late on a busy machine
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        for (const one of document.getAnimations())
+            if (one instanceof window.CSSTransition) one.finish();
         const section = $('#wall').getBoundingClientRect();
         const controls = [
             ...document.querySelectorAll('.controls input, .controls :is(select, button)'),
@@ -492,7 +496,7 @@ test('without 3D a film of the hallway plays on the landing page', async () => {
     await page.close();
 });
 
-for (const [width, height] of SIZES) {
+for (const [width, height] of [...SIZES, [703, 860], [820, 1180], [1180, 820], [844, 390]]) {
     test(`you see at once that you can scroll in a window of ${width} by ${height}`, async () => {
         const { page, problems } = await openSite(width, height);
         const cue = await page.$eval('.hero .cue', one => {
@@ -503,9 +507,20 @@ for (const [width, height] of SIZES) {
             const clear = [...document.querySelectorAll('.hero .actions a')].every(
                 button => button.getBoundingClientRect().right + 40 < left
             );
-            return { inside, clear, corner: right > window.innerWidth * 0.9 };
+            // Its words on the same line as those of a button
+            const bottomOf = node => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return range.getBoundingClientRect().bottom;
+            };
+            const off = Math.min(
+                ...[...document.querySelectorAll('.hero .actions a')].map(link =>
+                    Math.abs(bottomOf(link) - bottomOf(one))
+                )
+            );
+            return { inside, clear, corner: right > window.innerWidth * 0.9, level: off < 2 };
         });
-        assert.deepEqual(cue, { inside: true, clear: true, corner: true });
+        assert.deepEqual(cue, { inside: true, clear: true, corner: true, level: true });
         await page.click('.hero .cue');
         await page.waitForFunction(() => window.scrollY > window.innerHeight / 2, {
             timeout: 5000,
@@ -744,3 +759,40 @@ for (const [width, height] of [
         await page.close();
     });
 }
+
+for (const [width, height] of [
+    [1440, 900],
+    [820, 1180],
+    [360, 640],
+]) {
+    test(`the help can be read and searched in a window of ${width} by ${height}`, async () => {
+        require('../../scripts/build-help').build(path.join(SITE, 'help'));
+        for (const part of ['/help/', '/help/tv-app/', '/help/remote/', '/tv/']) {
+            const { page, problems } = await openSite(width, height, { part });
+            const wide = await page.evaluate(
+                () => document.documentElement.scrollWidth > window.innerWidth
+            );
+            assert.equal(wide, false, part);
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+        const { page, problems } = await openSite(width, height, { part: '/help/' });
+        await page.type('.help-search input', 'remote control');
+        await page.waitForFunction(() =>
+            /** @type {HTMLAnchorElement} */ (
+                [...document.querySelectorAll('main a')].find(one => one.checkVisibility())
+            ).href.endsWith('/help/remote/')
+        );
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
+test('the page for a TV starts at its button, and that gets the app of the newest release', async () => {
+    const { page } = await openSite(960, 540, { part: '/tv/' });
+    assert.equal(
+        await page.evaluate(() => /** @type {any} */ (document.activeElement).href),
+        'https://github.com/Posterrama/posterrama/releases/latest/download/posterrama-tv.apk'
+    );
+    await page.close();
+});
