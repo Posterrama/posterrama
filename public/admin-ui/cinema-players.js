@@ -18,6 +18,16 @@ export const KINDS = {
         port: 9529,
         help: 'It gives the poster of a film that is in its own library. One with a password on its Control Center does not work yet.',
     },
+    dune: {
+        name: 'Dune HD',
+        port: 80,
+        help: 'Models with Google TV answer on port 11080: type that below.',
+    },
+    rvolution: {
+        name: 'R_volution and Zappiti Neo',
+        port: 80,
+        help: 'The poster comes from your own library. Older players of Zappiti do not work.',
+    },
 };
 
 const nameOf = one => one.name || KINDS[one.type]?.name || one.type;

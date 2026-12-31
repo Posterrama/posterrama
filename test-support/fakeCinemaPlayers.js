@@ -1,8 +1,8 @@
 /**
- * A tiny Zidoo with made-up films, that answers as is written about the real one. Not tried
- * next to a real one.
+ * A tiny Zidoo and a tiny Dune HD with made-up films, that answer as is written about the real ones.
+ * Not tried next to a real one. R_volution and Zappiti Neo speak like Dune HD.
  *
- * It fails on everything that would operate a player: `forbidden` has to stay empty.
+ * They fail on everything that would operate a player: `forbidden` has to stay empty.
  */
 const http = require('http');
 const sharp = require('sharp');
@@ -102,4 +102,49 @@ async function startFakeZidoo(given = {}) {
     });
 }
 
-module.exports = { startFakeZidoo };
+const safe = text =>
+    String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+/** Change `values` while it runs; null leaves one out, as an older version does */
+async function startFakeDune({ type = 'dune', values = {} } = /** @type {any} */ ({})) {
+    const player = {
+        type,
+        values: {
+            command_status: 'ok',
+            protocol_version: '5',
+            product_name: 'Dune HD Pro Example',
+            serial_number: 'made-up-number',
+            player_state: 'file_playback',
+            playback_speed: '256',
+            playback_state: 'playing',
+            playback_duration: '6000',
+            playback_position: '1800',
+            playback_url: 'storage_name://films/Paper Lantern & Co (2019)/film.2160p.mkv',
+            playback_caption: 'Paper Lantern & Co (2019)',
+            playback_picture: '/persistfs/covers/lantern.jpg',
+            playback_video_width: '3840',
+            playback_video_height: '2160',
+            is_video: '1',
+            ...values,
+        },
+    };
+    return listen(player, (url, res) => {
+        const [names, cmd] = [[...url.searchParams.keys()], url.searchParams.get('cmd')];
+        if (url.pathname !== '/cgi-bin/do') return false;
+        if (cmd === 'get_file' && names.length === 2) return void picture(res);
+        if (cmd !== 'status' || names.length !== 1) return false;
+        res.setHeader('content-type', 'text/xml');
+        res.end(
+            `<?xml version="1.0" ?>\n<command_result>\n${Object.entries(player.values)
+                .filter(([, value]) => value !== null)
+                .map(([name, value]) => `<param name="${name}" value="${safe(value)}"/>\n`)
+                .join('')}</command_result>`
+        );
+    });
+}
+
+module.exports = { startFakeZidoo, startFakeDune };

@@ -2742,7 +2742,8 @@
                             },
                             "type": {
                                 "type": "string",
-                                "enum": ["kaleidescape", "zidoo"]
+                                "enum": ["kaleidescape", "zidoo", "dune", "rvolution"],
+                                "description": "rvolution is for R_volution and Zappiti Neo."
                             },
                             "enabled": { "type": "boolean", "default": false },
                             "name": {

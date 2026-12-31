@@ -15677,7 +15677,9 @@
                                                             "kodi",
                                                             "homeassistant",
                                                             "kaleidescape",
-                                                            "zidoo"
+                                                            "zidoo",
+                                                            "dune",
+                                                            "rvolution"
                                                         ]
                                                     },
                                                     "detail": {
@@ -15745,7 +15747,14 @@
                                 "properties": {
                                     "type": {
                                         "type": "string",
-                                        "enum": ["kodi", "homeassistant", "kaleidescape", "zidoo"]
+                                        "enum": [
+                                            "kodi",
+                                            "homeassistant",
+                                            "kaleidescape",
+                                            "zidoo",
+                                            "dune",
+                                            "rvolution"
+                                        ]
                                     },
                                     "hostname": {
                                         "type": "string",

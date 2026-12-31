@@ -11,6 +11,8 @@ const SOURCES = {
     homeassistant: 'Home Assistant',
     kaleidescape: 'Kaleidescape',
     zidoo: 'Zidoo',
+    dune: 'Dune HD',
+    rvolution: 'R_volution',
 };
 
 /** What can be chosen; without an answer only what was chosen before */

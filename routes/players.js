@@ -156,7 +156,7 @@ module.exports = function createPlayersRouter({
      *                         type: string
      *                       source:
      *                         type: string
-     *                         enum: [plex, jellyfin, kodi, homeassistant, kaleidescape, zidoo]
+     *                         enum: [plex, jellyfin, kodi, homeassistant, kaleidescape, zidoo, dune, rvolution]
      *                       detail:
      *                         type: string
      *                         description: The app or kind of device
@@ -254,7 +254,7 @@ module.exports = function createPlayersRouter({
      *             properties:
      *               type:
      *                 type: string
-     *                 enum: [kodi, homeassistant, kaleidescape, zidoo]
+     *                 enum: [kodi, homeassistant, kaleidescape, zidoo, dune, rvolution]
      *               hostname:
      *                 type: string
      *                 description: Kodi or a player of a home cinema

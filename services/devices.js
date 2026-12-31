@@ -4,9 +4,10 @@
  * what went wrong is such a sentence too when the error has `isPlain`.
  */
 
-const { KALEIDESCAPE, ZIDOO, DEVICE_TYPES } = require('../lib/players');
+const { KALEIDESCAPE, ZIDOO, DUNE, R_VOLUTION, DEVICE_TYPES } = require('../lib/players');
 const { KaleidescapeConnection, testKaleidescape } = require('./kaleidescape');
 const { readZidoo, testZidoo } = require('./zidoo');
+const { readDune, testDune } = require('./dune');
 const PlayerPoller = require('./playerPoller');
 
 // These do not tell anything by themselves
@@ -48,12 +49,16 @@ const polled =
             },
         });
 
-const says = (type, model) => {
+const says = (type, model, isOn = true) => {
     const { name } = DEVICE_TYPES[type];
-    // "Zidoo Z9X" has the name in it already
-    const isWhole = model.toLowerCase().startsWith(name.toLowerCase());
+    // "Dune HD Pro" has the name in it already, and a Zappiti Neo has another one
+    const isWhole = type === R_VOLUTION || model.toLowerCase().startsWith(name.toLowerCase());
     const about = model && isWhole ? model : `${name} ${model}`;
-    return `${about.trim()} answers`;
+    return `${about.trim()} answers${isOn ? '' : ', and is in standby now'}`;
+};
+const tryDune = type => async server => {
+    const { model, isOn } = await testDune(server);
+    return says(type, model, isOn);
 };
 
 /** @type {Object<string, {follow: (options: any) => any, test: (server: any) => Promise<string>}>} */
@@ -66,6 +71,8 @@ const DEVICES = {
         follow: polled(readZidoo),
         test: async server => says(ZIDOO, (await testZidoo(server)).model),
     },
+    [DUNE]: { follow: polled(readDune), test: tryDune(DUNE) },
+    [R_VOLUTION]: { follow: polled(readDune), test: tryDune(R_VOLUTION) },
 };
 
 module.exports = { DEVICES };
