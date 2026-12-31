@@ -521,6 +521,45 @@ describe('changing posters', () => {
         expect(poster()).not.toBe(chosen);
     });
 
+    test.each([
+        ['an old poster', [1000, 1414], '0.7072'],
+        ['a cover of music', [600, 600], '1.0000'],
+        ['a very wide picture', [1920, 1080], ''],
+    ])('the card gets the shape of %s', async (_, [width, height], shape) => {
+        await start({});
+        const { prototype } = win.HTMLImageElement;
+        Object.defineProperty(prototype, 'naturalWidth', { get: () => width });
+        Object.defineProperty(prototype, 'naturalHeight', { get: () => height });
+        win.__posterramaPlayback.next();
+        await later(1000);
+        const { style } = win.document.documentElement;
+        expect(style.getPropertyValue('--picture-shape')).toBe(shape);
+    });
+
+    test('movement waits until the new picture is drawn, and then always goes on', async () => {
+        await start({});
+        const one = (currentTime, endTime) => {
+            const animation = {
+                playState: 'running',
+                currentTime,
+                effect: { getComputedTiming: () => ({ endTime }) },
+                pause: jest.fn(() => (animation.playState = 'paused')),
+                play: jest.fn(() => (animation.playState = 'running')),
+            };
+            return animation;
+        };
+        const [fresh, older, endless] = [one(0, 1500), one(700, 1500), one(0, Infinity)];
+        win.document.getAnimations = () => [fresh, older, endless];
+        const before = poster();
+        win.__posterramaPlayback.next();
+        while (poster() === before) await later(5);
+        await later(5);
+        expect(fresh.playState).toBe('paused');
+        await later(500);
+        expect(fresh.play).toHaveBeenCalledTimes(1);
+        for (const other of [older, endless]) expect(other.pause).not.toHaveBeenCalled();
+    });
+
     test('the only title stays, until something about it changes', async () => {
         media = movies(1);
         await start({});

@@ -495,7 +495,9 @@ body[data-orientation='portrait-flipped'] #poster {
     width: 100%;
     /* Up to the poster itself, which some styles make smaller than its place */
     height: calc(
-        var(--poster-bottom, 0px) + (var(--poster-height, 100vh) - var(--cinema-card-height)) * 0.45
+        var(--poster-bottom, 0px) +
+            (var(--poster-height, 100vh) - var(--cinema-place-height, var(--cinema-card-height))) *
+            0.45
     );
     display: flex;
     flex-direction: row;
@@ -1468,7 +1470,9 @@ body.cinema-bg-curtain::after {
 body {
     /* The header stands in the middle of what is free above the poster, up to the poster itself */
     --header-room: calc(
-        var(--poster-top, 3rem) + (var(--poster-height, 100vh) - var(--cinema-card-height)) / 2
+        var(--poster-top, 3rem) +
+            (var(--poster-height, 100vh) - var(--cinema-place-height, var(--cinema-card-height))) /
+            2
     );
 }
 
@@ -1494,7 +1498,16 @@ body.cinema-poster-framed #poster {
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
-/* Floating - a borderless card that floats above the background */
+/* Floating - a borderless card that floats above the background. It has the shape of the picture, as
+   not every poster is 2:3, and stays in the middle of the place that a poster of 2:3 has. */
+body.cinema-poster-floating {
+    --cinema-place-height: min(calc(var(--poster-height, 100vh) * 0.96), 85vh, 135vw);
+    --cinema-card-height: min(
+        var(--cinema-place-height),
+        calc(var(--cinema-place-height) / 1.5 / var(--picture-shape, 0.6667))
+    );
+    --cinema-card-width: calc(var(--cinema-card-height) * var(--picture-shape, 0.6667));
+}
 body.cinema-poster-floating #poster {
     width: var(--cinema-card-width) !important;
     height: var(--cinema-card-height) !important;

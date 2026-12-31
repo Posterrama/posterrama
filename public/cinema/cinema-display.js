@@ -218,6 +218,12 @@
         }
     }
 
+    // Measured text that is still in other letters is measured again in its own. Only then: it takes a
+    // TV a tenth of a second, in which the new poster is already moving.
+    function whenLettersCome(fit) {
+        if (document.fonts?.status === 'loading') document.fonts.ready.then(fit);
+    }
+
     // Shrink the header text only as far as needed to keep it on one line inside the header bar.
     // Measured on a hidden copy, because the header itself can be in the middle of an animation.
     function fitHeader(text) {
@@ -783,9 +789,7 @@
         updatePosterLayout();
         fitHeader(headerText);
         // Measure again once the web font has replaced the fallback font
-        if (document.fonts && document.fonts.ready) {
-            document.fonts.ready.then(() => fitHeader(headerText));
-        }
+        whenLettersCome(() => fitHeader(headerText));
 
         log('Cinema header created/updated', {
             text: headerText,
@@ -1315,7 +1319,7 @@
 
         fitFooter();
         // Measure again once the web font has replaced the fallback font
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitFooter);
+        whenLettersCome(fitFooter);
     }
 
     // ===== Cinema Ambilight =====
@@ -1625,6 +1629,19 @@
         return player;
     }
 
+    /** Nearly as wide as the picture of the poster, which can be smaller than its element */
+    function trailerWidth() {
+        const poster = document.getElementById('poster');
+        const { offsetWidth: w, offsetHeight: h } = poster || {
+            offsetWidth: window.innerWidth,
+            offsetHeight: window.innerHeight,
+        };
+        const shape = Number(
+            document.documentElement.style.getPropertyValue('--picture-shape') || 2 / 3
+        );
+        return Math.round(Math.min(w, h * shape) * 0.95);
+    }
+
     async function createTrailerOverlay(media) {
         const promo = cinemaConfig.promotional || {};
         const trailerConfig = promo.trailer || {};
@@ -1841,42 +1858,7 @@
             // For floating and fullBleed styles, calculate 95% of actual visible poster width
             const posterStyle = cinemaConfig.poster?.style || 'floating';
             if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
-                // Get the actual rendered poster element dimensions
-                const posterEl = document.getElementById('poster');
-                let actualPosterWidth;
-
-                if (posterEl) {
-                    // Get the actual rendered dimensions
-                    const rect = posterEl.getBoundingClientRect();
-                    // The poster image uses background-size: contain, so we need to calculate
-                    // the actual image dimensions within the element
-                    const elementWidth = rect.width;
-                    const elementHeight = rect.height;
-
-                    // Poster aspect ratio is 2:3 (width:height)
-                    // Calculate what the poster width would be if it fills the height
-                    const widthFromHeight = elementHeight * (2 / 3);
-                    // Calculate what the poster height would be if it fills the width
-                    const heightFromWidth = elementWidth * 1.5;
-
-                    if (heightFromWidth <= elementHeight) {
-                        // Width is limiting - poster fills width
-                        actualPosterWidth = elementWidth;
-                    } else {
-                        // Height is limiting - poster fills height
-                        actualPosterWidth = widthFromHeight;
-                    }
-                } else {
-                    // Fallback to viewport calculation
-                    const vw = window.innerWidth;
-                    const vh = window.innerHeight;
-                    const posterWidthByHeight = vh * (2 / 3);
-                    const posterHeightByWidth = vw * 1.5;
-                    actualPosterWidth = posterHeightByWidth <= vh ? vw : posterWidthByHeight;
-                }
-
-                const trailerWidth = Math.round(actualPosterWidth * 0.95);
-                trailerEl.style.setProperty('width', trailerWidth + 'px', 'important');
+                trailerEl.style.setProperty('width', `${trailerWidth()}px`, 'important');
             }
 
             // Create player container div with unique ID (required by YouTube API)
@@ -1894,14 +1876,7 @@
 
             // Re-apply width after DOM insertion to ensure it sticks
             if (posterStyle === 'floating' || posterStyle === 'fullBleed') {
-                const posterEl = document.getElementById('poster');
-                if (posterEl) {
-                    const rect = posterEl.getBoundingClientRect();
-                    const elementHeight = rect.height;
-                    const widthFromHeight = elementHeight * (2 / 3);
-                    const trailerWidth = Math.round(widthFromHeight * 0.95);
-                    trailerEl.style.cssText = `width: ${trailerWidth}px !important;`;
-                }
+                trailerEl.style.cssText = `width: ${trailerWidth()}px !important;`;
             }
 
             // Get loop setting and muted setting
@@ -2736,6 +2711,8 @@
         }
     }
 
+    const DRAW_TIME = 120;
+
     /** Keeps a copy of what is on the screen on top of what comes, and lets it fade away */
     function copyOf(poster) {
         const look = getComputedStyle(poster);
@@ -2866,7 +2843,27 @@
                     );
         }
         poster.parentElement.appendChild(holder);
-        setTimeout(() => holder.remove(), duration + 60);
+        // Later than its movement, which can wait a moment (startWhenDrawn)
+        setTimeout(() => holder.remove(), duration + 600);
+    }
+
+    /**
+     * A TV needs a tenth of a second to bring new pictures to its graphics chip. Movement that
+     * already runs then begins with a jump, so it waits at its first frame until that is done.
+     */
+    async function startWhenDrawn() {
+        const waiting = (document.getAnimations?.() || []).filter(
+            one =>
+                one.playState === 'running' &&
+                !one.currentTime &&
+                Number.isFinite(one.effect?.getComputedTiming().endTime)
+        );
+        waiting.forEach(one => one.pause());
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        await Promise.race([frame().then(frame), pause(300)]);
+        await pause(DRAW_TIME);
+        waiting.forEach(one => one.playState === 'paused' && one.play());
     }
 
     function leaveBehind() {
@@ -3677,6 +3674,14 @@
         return window.PosterramaCore ? window.PosterramaCore.sizedImage(url, width) : url;
     }
 
+    /** The card gets the shape of the picture. Something very wide or narrow stays inside it. */
+    function setPictureShape({ naturalWidth: w, naturalHeight: h }) {
+        const shape = w / h;
+        const { style } = document.documentElement;
+        if (shape >= 0.5 && shape <= 1.1) style.setProperty('--picture-shape', shape.toFixed(4));
+        else style.removeProperty('--picture-shape');
+    }
+
     /** What the background needs of a poster, which has to be loaded already */
     function prepareLook(media) {
         const url = posterForScreen(media.posterUrl);
@@ -3775,6 +3780,7 @@
         // Keep the poster on screen until the next one has loaded
         const onScreen = document.getElementById('poster')?.style.backgroundImage;
         let loadedPoster = false;
+        const picture = new Image();
         if (onScreen && media?.posterUrl) {
             loadedPoster = await loadPoster(posterForScreen(media.posterUrl));
             // Something else was asked for in the meantime
@@ -3784,9 +3790,11 @@
                 return false;
             // Everything is made while nothing moves, so that the change itself runs smoothly
             if (loadedPoster) {
-                await prepareLook(media);
+                picture.src = posterForScreen(media.posterUrl);
+                await Promise.all([prepareLook(media), picture.decode?.().catch(() => {})]);
                 if (pendingUpdate) return true;
                 leaveBehind();
+                if (picture.naturalWidth) setPictureShape(picture);
             }
         }
 
@@ -3954,6 +3962,7 @@
                 const loadTime = Math.round(performance.now() - loadStartTime);
                 posterEl.style.backgroundImage = cssUrl(url);
                 posterEl.style.filter = '';
+                setPictureShape(fullImg);
 
                 debug('ORIGINAL POSTER loaded', {
                     url: url,
@@ -4010,7 +4019,10 @@
         createTrailerOverlay(cinemaMedia);
 
         // Only now, with all of the work done: the browser draws the first frame after this
-        if (loadedPoster) startTransition?.();
+        if (loadedPoster) {
+            startTransition?.();
+            startWhenDrawn();
+        }
         prepareNext();
 
         // Trigger immediate heartbeat to reflect new media
