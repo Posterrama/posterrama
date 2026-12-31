@@ -2725,6 +2725,45 @@
                             "description": "Accept a certificate that you made yourself."
                         }
                     }
+                },
+                "devices": {
+                    "type": "array",
+                    "default": [],
+                    "maxItems": 20,
+                    "description": "Players of a home cinema. Made from the manuals of their makers; Posterrama only asks what plays and never operates them.",
+                    "items": {
+                        "type": "object",
+                        "required": ["id", "type", "hostname"],
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9-]{1,40}$",
+                                "description": "Stays the same when the name or address changes."
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": ["kaleidescape"]
+                            },
+                            "enabled": { "type": "boolean", "default": false },
+                            "name": {
+                                "type": "string",
+                                "default": "",
+                                "maxLength": 60,
+                                "description": "What you call it, such as Film room."
+                            },
+                            "hostname": {
+                                "type": "string",
+                                "maxLength": 253,
+                                "description": "Its address, such as 192.168.1.40."
+                            },
+                            "port": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 65535,
+                                "description": "Only when it is another one than usual for this kind."
+                            }
+                        }
+                    }
                 }
             }
         },

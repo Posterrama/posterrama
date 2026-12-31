@@ -31,6 +31,7 @@ test('the admin only hears that there is a token', async () => {
 test('everything is off in the example, and a port has to exist', () => {
     expect(example.players.kodi.enabled).toBe(false);
     expect(example.players.homeAssistant.enabled).toBe(false);
+    expect(example.players.devices).toEqual([]);
     expect(example.cinema.nowPlaying).toMatchObject({ players: [], libraries: [], turnSeconds: 0 });
     const check = port =>
         JSON.stringify(checkConfigRanges({ ...example, players: { kodi: { port } } }, example));
