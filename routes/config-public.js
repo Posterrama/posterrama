@@ -59,6 +59,7 @@ module.exports = function createConfigPublicRouter({
 
     // Throttle high-frequency logs (e.g. /get-config polling) to avoid PM2 log flooding.
     // Keyed by a stable identifier to allow per-device/IP suppression windows.
+    /** @type {LRUCache<string, number>} */
     const throttledLogState = new LRUCache({ max: 500 });
     const logThrottled = (level, key, message, meta, windowMs) => {
         const now = Date.now();

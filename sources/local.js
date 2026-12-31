@@ -672,7 +672,7 @@ class LocalDirectorySource {
     /**
      * Scan complete/manual for posterpack ZIPs that contain the requested entry type
      * Returns synthetic file records representing poster/background items backed by ZIP entries
-     * @param {('poster'|'background')} type
+     * @param {('poster'|'background'|'motion')} type
      * @returns {Promise<Array<{name:string,path:string,size:number,modified:Date,extension:string,directory:string,type:string}>>}
      */
     async scanZipPosterpacks(type) {
