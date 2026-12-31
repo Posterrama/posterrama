@@ -90,6 +90,22 @@ describe('versions', () => {
     });
 
     test.each([
+        [true, 'install.sh | bash', 'Copy'],
+        [false, 'npm rebuild', 'Get Node.js'],
+    ])(
+        'says how to upgrade Node.js, with the installer: %s',
+        async (installer, command, action) => {
+            const nodeUpgrade = { version: '22.13.0', needed: 24, installer };
+            await open(['updates'], answers({ ...latest, nodeUpgrade }));
+            expect(root.textContent).toContain('Node.js 24 is needed soon');
+            expect(root.textContent).toContain('runs on Node.js 22.13.0 here');
+            expect(root.querySelector('pre').textContent).toContain(command);
+            expect(root.querySelector('.block .btn').textContent).toBe(action);
+            expect(root.textContent).toContain('This is the latest version.');
+        }
+    );
+
+    test.each([
         ['', 'You use version 4.9.0, the latest one.'],
         ['no answer', 'You use version 4.9.0. GitHub could not be asked for new ones.'],
     ])('the overview, with error "%s"', async (error, text) => {

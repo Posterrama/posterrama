@@ -430,6 +430,7 @@ export async function show(root, app, path) {
                         }),
                     // Without a process manager nobody else does it
                     last?.restartNeeded && note(last.message, { kind: 'warn' }),
+                    answer?.nodeUpgrade && newNode(answer.nodeUpgrade),
                     problem &&
                         note('GitHub could not be asked for new versions. Try again later.', {
                             kind: 'warn',
@@ -1296,6 +1297,40 @@ async function makeDashboard() {
 
 /** In a container or as a program, the app does not replace its own files */
 const asWhole = answer => !!(answer?.container || answer?.program);
+
+/** Only the owner of the server can upgrade Node.js: that takes more rights than Posterrama has */
+const newNode = ({ version, needed, installer }) => {
+    const command =
+        'curl -fsSL https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh | bash';
+    return block(
+        `Node.js ${needed} is needed soon`,
+        h(
+            'p',
+            {},
+            `Posterrama runs on Node.js ${version} here. That still works, but the next versions need Node.js ${needed}. `,
+            installer
+                ? 'Run this on the server. It also upgrades Node.js, and your settings, screens and posters stay:'
+                : `Install Node.js ${needed} the way you installed this one. Then run this in the folder of Posterrama, and restart it:`
+        ),
+        h('pre', { class: 'mono pre' }, installer ? command : 'npm rebuild'),
+        h(
+            'div',
+            { class: 'group' },
+            installer
+                ? button('Copy', { icon: 'copy', onClick: () => copy(command) })
+                : h(
+                      'a',
+                      {
+                          class: 'btn',
+                          href: 'https://nodejs.org/en/download',
+                          target: '_blank',
+                          rel: 'noopener',
+                      },
+                      'Get Node.js'
+                  )
+        )
+    );
+};
 
 const newProgram = ({ currentVersion }) => [
     h(

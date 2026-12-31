@@ -21,6 +21,9 @@ DEFAULT_PORT="4000"
 REQUIRED_NODE_MAJOR=22
 REQUIRED_NODE_MINOR=13
 REQUIRED_NODE="$REQUIRED_NODE_MAJOR.$REQUIRED_NODE_MINOR"
+# What the next versions need (NEXT_MAJOR in lib/check-node-version.js): an older one is upgraded too,
+# but if that does not work out, Posterrama still installs
+NEXT_NODE_MAJOR=24
 INSTALL_URL="https://raw.githubusercontent.com/Posterrama/posterrama/main/install.sh"
 REPOSITORY="https://github.com/Posterrama/posterrama"
 RELEASE_API="https://api.github.com/repos/Posterrama/posterrama/releases/latest"
@@ -160,6 +163,11 @@ node_is_supported() {
         [[ $major -eq $REQUIRED_NODE_MAJOR && $minor -ge $REQUIRED_NODE_MINOR ]]
 }
 
+# Whether it is also new enough for the next versions
+node_is_ready() {
+    node_is_supported "$1" && [[ $("$1" --version | sed 's/^v//' | cut -d. -f1) -ge $NEXT_NODE_MAJOR ]]
+}
+
 # An older node in /usr/local/bin comes first in the PATH of the posterrama user: replace it
 refresh_local_node() {
     local local_node="/usr/local/bin/node"
@@ -168,7 +176,11 @@ refresh_local_node() {
     if [[ ! -e "$local_node" && ! -L "$local_node" ]]; then
         return 0
     fi
-    if node_is_supported "$local_node" || [[ ! -x "$system_node" ]]; then
+    if node_is_ready "$local_node" || [[ ! -x "$system_node" ]]; then
+        return 0
+    fi
+    # It still works, and there is nothing better to put in its place
+    if node_is_supported "$local_node" && ! node_is_ready "$system_node"; then
         return 0
     fi
 
@@ -180,16 +192,45 @@ refresh_local_node() {
     $SUDO ln -sf "$system_node" "$local_node"
 }
 
+# The current LTS version of Node.js, from the packages of NodeSource
+install_node_package() {
+    case $OS in
+        "Ubuntu"|"Debian"*)
+            curl -fsSL https://deb.nodesource.com/setup_lts.x | $SUDO bash - &&
+                $SUDO apt-get install -y nodejs
+            ;;
+        "CentOS"*|"Red Hat"*|"Rocky"*|"AlmaLinux"*)
+            curl -fsSL https://rpm.nodesource.com/setup_lts.x | $SUDO bash - &&
+                $SUDO yum install -y nodejs
+            ;;
+        "Fedora"*)
+            curl -fsSL https://rpm.nodesource.com/setup_lts.x | $SUDO bash - &&
+                $SUDO dnf install -y nodejs
+            ;;
+        *)
+            print_warning "Unsupported OS for automatic Node.js installation: $OS"
+            print_status "Please install Node.js $NEXT_NODE_MAJOR or newer manually from https://nodejs.org/"
+            return 1
+            ;;
+    esac
+}
+
 # Function to install Node.js, or to upgrade a version that is too old
 install_nodejs() {
     print_status "Checking Node.js..."
     local PREVIOUS_NODE_VERSION=""
+    local still_works=false
     
     # Check if Node.js is already installed
     if command -v node >/dev/null 2>&1; then
         NODE_VERSION=$(node --version | sed 's/v//')
         
-        if node_is_supported node; then
+        if node_is_supported node && ! node_is_ready node; then
+            PREVIOUS_NODE_VERSION="$NODE_VERSION"
+            still_works=true
+            print_warning "Node.js $NODE_VERSION still works, but the next versions of Posterrama need version $NEXT_NODE_MAJOR"
+            print_status "Upgrading Node.js to the current LTS version. Other programs on this machine will use it too."
+        elif node_is_supported node; then
             print_success "Node.js $NODE_VERSION is already installed and compatible"
             # Ensure npm is also available
             if ! command -v npm >/dev/null 2>&1; then
@@ -217,26 +258,13 @@ install_nodejs() {
         fi
     fi
     
-    # Install Node.js based on OS
-    case $OS in
-        "Ubuntu"|"Debian"*)
-            curl -fsSL https://deb.nodesource.com/setup_lts.x | $SUDO bash -
-            $SUDO apt-get install -y nodejs
-            ;;
-        "CentOS"*|"Red Hat"*|"Rocky"*|"AlmaLinux"*)
-            curl -fsSL https://rpm.nodesource.com/setup_lts.x | $SUDO bash -
-            $SUDO yum install -y nodejs
-            ;;
-        "Fedora"*)
-            curl -fsSL https://rpm.nodesource.com/setup_lts.x | $SUDO bash -
-            $SUDO dnf install -y nodejs
-            ;;
-        *)
-            print_error "Unsupported OS for automatic Node.js installation: $OS"
-            print_status "Please install Node.js $REQUIRED_NODE or newer manually from https://nodejs.org/"
+    if ! install_node_package; then
+        if [[ "$still_works" != true ]]; then
+            print_error "Node.js could not be installed. Nothing was changed in $POSTERRAMA_DIR."
             exit 1
-            ;;
-    esac
+        fi
+        print_warning "Node.js could not be upgraded. Posterrama goes on with version $PREVIOUS_NODE_VERSION."
+    fi
     
     # Update PATH to include Node.js binaries
     export PATH="/usr/bin:/usr/local/bin:$PATH"
@@ -250,6 +278,10 @@ install_nodejs() {
             print_error "Node.js is still $NODE_VERSION at $(command -v node), but Posterrama needs version $REQUIRED_NODE or newer"
             print_status "Install it manually from https://nodejs.org/ and run this script again. Nothing was changed in $POSTERRAMA_DIR."
             exit 1
+        fi
+        if [[ "$still_works" == true ]] && ! node_is_ready node; then
+            print_warning "Node.js is still $NODE_VERSION at $(command -v node). It works for now; the next versions of Posterrama need version $NEXT_NODE_MAJOR."
+            return 0
         fi
         if [[ -n "$PREVIOUS_NODE_VERSION" ]]; then
             NODE_UPGRADED=true

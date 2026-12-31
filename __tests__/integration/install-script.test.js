@@ -94,7 +94,12 @@ describe('Install Script Integration Tests', () => {
 
     describe('Node.js version', () => {
         /** Run install_nodejs with stubs: no network, no package manager, no root */
-        const runInstall = async ({ installed, afterInstall }) => {
+        const runInstall = async ({
+            installed,
+            afterInstall = installed,
+            failing = false,
+            system = 'Debian GNU/Linux',
+        }) => {
             const content = await fs.readFile(installScriptPath, 'utf8');
             const functions = content.slice(0, content.indexOf('# Function to install Git'));
             const bin = path.join(testDir, 'bin');
@@ -103,7 +108,7 @@ describe('Install Script Integration Tests', () => {
                 fs.writeFile(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
             await stub(
                 'apt-get',
-                `echo "apt-get $*" >> "${testDir}/calls"; echo ${afterInstall} > "${testDir}/node"`
+                `echo "apt-get $*" >> "${testDir}/calls"; ${failing ? 'exit 100' : `echo ${afterInstall} > "${testDir}/node"`}`
             );
             await stub('curl', `echo "curl $*" >> "${testDir}/calls"; echo true`);
             await stub('npm', 'echo 11.0.0');
@@ -113,10 +118,11 @@ describe('Install Script Integration Tests', () => {
             await fs.writeFile(
                 script,
                 `${functions}
+                set -e
                 refresh_local_node() { :; }
                 export() { :; }
                 PATH="${bin}:/usr/bin:/bin"
-                OS="Debian GNU/Linux"; SUDO=""
+                OS="${system}"; SUDO=""
                 install_nodejs
                 echo "UPGRADED=$NODE_UPGRADED"`
             );
@@ -149,7 +155,38 @@ describe('Install Script Integration Tests', () => {
             expect(result.output).toMatch(/UPGRADED=true/);
         });
 
-        test.each(['22.13.0', '25.1.0'])('keeps an existing version %s', async installed => {
+        test('upgrades a version that works now, but not for the next versions', async () => {
+            const result = await runInstall({ installed: '22.13.0', afterInstall: '24.12.0' });
+            expect(result.output).toMatch(
+                /22\.13\.0 still works, but the next versions of Posterrama need version 24/
+            );
+            expect(result.output).toMatch(/UPGRADED=true/);
+        });
+
+        test.each([
+            ['the packages give the same one', { afterInstall: '22.13.0' }],
+            ['the packages cannot be installed', { failing: true }],
+            ['there are no packages for this system', { system: 'Arch Linux' }],
+        ])('goes on with a version that still works when %s', async (_name, more) => {
+            const result = await runInstall({ installed: '22.13.0', ...more });
+            expect(result.failed).toBe(false);
+            expect(result.output).toMatch(/still v22\.13\.0/);
+            expect(result.output).toMatch(/UPGRADED=false/);
+        });
+
+        test('stops when a version that is too old cannot be upgraded', async () => {
+            const result = await runInstall({ installed: '20.11.1', failing: true });
+            expect(result.failed).toBe(true);
+            expect(result.output).toMatch(/could not be installed\. Nothing was changed/);
+        });
+
+        test('asks for the same version as the admin', async () => {
+            const { NEXT_MAJOR } = require('../../lib/check-node-version');
+            const content = await fs.readFile(installScriptPath, 'utf8');
+            expect(content).toContain(`\nNEXT_NODE_MAJOR=${NEXT_MAJOR}\n`);
+        });
+
+        test.each(['24.0.0', '25.1.0'])('keeps an existing version %s', async installed => {
             const result = await runInstall({ installed, afterInstall: '24.12.0' });
             expect(result.calls).toBe('');
             expect(result.output).toMatch(/UPGRADED=false/);
