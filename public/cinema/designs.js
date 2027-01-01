@@ -143,18 +143,18 @@
 
         premiere: {
             units: () => (isTall() ? 100 : 58),
-            async make({ film, img, palette, words }) {
+            async make({ film, palette, words }) {
                 const facts = factsOf(film);
                 const line = (film.type !== 'music' && film.tagline) || film.title;
                 const tag = el('tag', line);
                 tag.style.setProperty(
                     '--fit',
-                    (isTall() ? sizeFor(line, 6.6, 70) : sizeFor(line, 11, 42)).toFixed(2)
+                    (isTall() ? sizeFor(line, 6.6, 50) : sizeFor(line, 11, 42)).toFixed(2)
                 );
                 const director = (film.director || '').split(', ')[0];
                 const card = [
                     glowOf(palette),
-                    film.motionUrl ? null : melt(img),
+                    !film.motionUrl && el('melt', '', 'canvas'),
                     el('words', [
                         el('kind', words || ''),
                         tag,
@@ -413,49 +413,42 @@
     }
 
     /**
-     * The poster. On an upright screen it melts into the dark above the words; on one on its side
-     * the whole poster hangs beside them, on whole dots, so that it is sharp to its edge.
+     * The poster of a premiere hangs whole, on whole dots, so that it is sharp to its edge and its title is
+     * whole wherever the maker put it. On a screen on its side it hangs beside the words; on an
+     * upright one above them, as far from the top as from the sides, and as large as the words leave
+     * room for. Only on the screen is known how high those are, so this comes after that.
      */
-    function melt(img) {
-        const tall = isTall();
+    const posters = new WeakMap();
+    function putPoster(card) {
         const ratio = Math.min(2, window.devicePixelRatio || 1);
         const { innerWidth: w, innerHeight: h } = window;
-        // On an upright screen that is rather wide the poster ends a little sooner, for the words
-        const long = Math.min(w * 1.5, h * 0.9375);
-        const out = canvas((tall ? w : (h * 0.86) / 1.5) * ratio, (tall ? long : h * 0.86) * ratio);
-        out.className = 'melt';
-        if (!tall) {
-            const edge = `${Math.round(h * 0.07 * ratio) / ratio}px`;
-            const size = { width: `${out.width / ratio}px`, height: `${out.height / ratio}px` };
-            Object.assign(out.style, size, { top: edge, right: edge });
+        const whole = px => Math.round(px * ratio) / ratio;
+        const box = { high: whole(h * 0.86), top: whole(h * 0.07) };
+        if (isTall()) {
+            const room = (card.querySelector('.words')?.offsetTop || h * 0.8) - w * 0.045;
+            const even = Math.min(w * 0.94, room - w / 2); // As wide as it is with the same edge all round
+            const top = Math.min((w - even) / 2, w * 0.06); // A wide screen would leave it small
+            box.high = whole(Math.min(w * 1.41, room - top));
+            box.top = whole(top);
         }
+        box.wide = whole(box.high / 1.5);
+        box.edge = isTall() ? whole((w - box.wide) / 2) : box.top;
+        const known = parseFloat(card.style.getPropertyValue('--high'));
+        if (!(box.high > 0) || known === box.high) return;
+        for (const [name, px] of Object.entries(box))
+            card.style.setProperty(`--${name}`, `${px}px`);
+        const out = card.querySelector('.melt');
+        const img = posters.get(card);
+        if (!out || !img) return;
+        out.width = Math.round(box.wide * ratio);
+        out.height = Math.round(box.high * ratio);
         const pen = penOf(out);
-        if (!pen || !img) return out;
+        if (!pen) return;
         const { width, height } = out;
         const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
         const [pw, ph] = [img.naturalWidth * scale, img.naturalHeight * scale];
         pen.imageSmoothingQuality = 'high';
-        pen.drawImage(
-            img,
-            (width - pw) / 2,
-            (height - ph) * (tall && long < w * 1.5 ? 0.2 : 0.5),
-            pw,
-            ph
-        );
-        if (!tall) return out;
-        const side = pen.createLinearGradient(0, height * 0.97, 0, height * 0.65);
-        const soft = [
-            [0, 0],
-            [0.15, 0.05],
-            [0.4, 0.38],
-            [0.7, 0.83],
-            [1, 1],
-        ];
-        for (const [at, seen] of soft) side.addColorStop(at, `rgba(0, 0, 0, ${seen})`);
-        pen.globalCompositeOperation = 'destination-in';
-        pen.fillStyle = side;
-        pen.fillRect(0, 0, width, height);
-        return out;
+        pen.drawImage(img, (width - pw) / 2, (height - ph) / 2, pw, ph);
     }
 
     /* ----------------------------------------- On the screen ----------------------------------- */
@@ -628,6 +621,9 @@
         } else if (melted) {
             pen.drawImage(card.querySelector('.glow'), 0, 0, w, h);
             const at = melted.getBoundingClientRect();
+            pen.shadowColor = 'rgba(0, 0, 0, 0.6)';
+            pen.shadowBlur = 0.05 * Math.min(w, h) * ratio;
+            pen.shadowOffsetY = 0.012 * Math.min(w, h) * ratio;
             pen.drawImage(melted, at.left, at.top, at.width, at.height);
         } else return null;
         try {
@@ -716,9 +712,7 @@
         const looked = units
             ? await coloursOf(film.posterUrl && sized(film.posterUrl, units))
             : await Promise.resolve({ img: false });
-        // Where the poster melts away below, the cover hangs higher
-        if (looked.img && isCover(film))
-            looked.img = await wholeOf(looked.img, name === 'premiere' && isTall() ? 0.12 : 0.5);
+        if (looked.img && isCover(film)) looked.img = await wholeOf(looked.img, 0.5);
         if (mine !== turn) return;
         const info = { film, ...options, ...looked };
         if (kind.hangs) {
@@ -746,6 +740,10 @@
         own.style.setProperty('--words', options.size || 1);
         const before = [...own.querySelectorAll('.card')];
         own.append(card);
+        if (name === 'premiere') {
+            posters.set(card, looked.img);
+            putPoster(card);
+        }
         fadeIn(own);
         if (name === 'door') putDoor(own, options.door);
         const isMine = () => mine === turn;
@@ -784,6 +782,8 @@
         const onPlate = [...stage.querySelectorAll('.brass .when')].pop();
         if (onPlate) onPlate.textContent = words || '';
         put('.hour', ends);
+        // Larger words leave less room for the poster
+        if (stage.dataset.design === 'premiere' && card) putPoster(card);
         putSign(stage, { words, size });
         if (stage.dataset.design === 'door') putDoor(stage, door);
     }

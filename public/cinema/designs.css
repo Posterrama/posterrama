@@ -55,10 +55,6 @@ body.cinema-designed::after {
     #cinema-design {
         --v: 0.625vh;
     }
-    #cinema-design.design-premiere .melt,
-    #cinema-design.design-premiere .moving {
-        height: 93.75vh;
-    }
 }
 /* On its side and less wide than 16 to 10, again such as an iPad: the screen is 160 units wide then,
    or what stands beside the poster would not fit */
@@ -220,6 +216,13 @@ body.cinema-designed::after {
     position: relative;
     overflow: hidden;
     background: #0b0b0c;
+}
+#cinema-design .place > .moving {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
 }
 #cinema-design .place > img,
 #cinema-design .place > video {
@@ -478,18 +481,19 @@ body.cinema-designed::after {
     width: 100%;
     height: 100%;
 }
+/* How large the poster is depends on the words: designs.js says it */
 .design-premiere .melt,
 .design-premiere .moving {
     position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-}
-.design-premiere .moving {
-    height: 150vw;
+    left: var(--edge, 3vw);
+    top: var(--top, 3vw);
+    width: var(--wide, 94vw);
+    height: var(--high, 141vw);
     object-fit: cover;
-    -webkit-mask-image: linear-gradient(to top, transparent 3%, #000 35%);
-    mask-image: linear-gradient(to top, transparent 3%, #000 35%);
+}
+.design-premiere .melt,
+.design-premiere .moving {
+    box-shadow: 0 calc(1.2 * var(--v)) calc(5 * var(--v)) rgb(0 0 0 / 0.6);
 }
 .design-premiere .words {
     position: absolute;
@@ -792,15 +796,10 @@ body.cinema-designed::after {
     .design-premiere .melt,
     .design-premiere .moving {
         left: auto;
-        top: 7vh;
-        right: 7vh;
-        width: auto;
-        height: 86vh;
-    }
-    .design-premiere .moving {
-        width: 57.34vh;
-        -webkit-mask-image: none;
-        mask-image: none;
+        right: var(--edge, 7vh);
+        top: var(--top, 7vh);
+        width: var(--wide, 57.34vh);
+        height: var(--high, 86vh);
     }
     .design-premiere .words {
         right: auto;
