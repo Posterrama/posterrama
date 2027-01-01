@@ -2,6 +2,7 @@ const fs = require('fs').promises;
 
 // Mock filesystem operations
 jest.mock('fs', () => ({
+    constants: jest.requireActual('fs').constants, // adm-zip needs these
     promises: {
         access: jest.fn(),
         mkdir: jest.fn(),

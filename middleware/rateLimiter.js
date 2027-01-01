@@ -1,7 +1,8 @@
+const { rateLimit } = require('express-rate-limit');
+
 // Rate limiting configuration
 const createRateLimiter = (windowMs, max, messageText, options = {}) => {
-    // @ts-ignore - express-rate-limit is callable but require() doesn't map types correctly
-    return require('express-rate-limit')({
+    return rateLimit({
         windowMs,
         // In test environment, use a lower max for specific rate limiter tests only
         // For general tests that need normal operation, use regular limits

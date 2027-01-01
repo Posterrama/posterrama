@@ -11,6 +11,7 @@ jest.mock('../../utils/logger', () => ({
 
 // Mock fs
 jest.mock('fs', () => ({
+    constants: jest.requireActual('fs').constants, // adm-zip needs these
     promises: {
         mkdir: jest.fn(),
         readdir: jest.fn(),

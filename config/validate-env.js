@@ -135,7 +135,7 @@ function createConfigMaintenanceReport() {
 const Ajv = require('ajv');
 // Use example env during tests, real .env otherwise
 const envFileToUse = process.env.NODE_ENV === 'test' ? exampleEnvPath : ENV_FILE;
-require('dotenv').config({ path: envFileToUse });
+require('dotenv').config({ path: envFileToUse, quiet: true });
 // Loading this module may come before lib/init.js, which does the same
 if (process.env.NODE_ENV !== 'test') {
     require('./session-secret').ensureSessionSecret(ENV_FILE);

@@ -8,7 +8,7 @@ const { requestLimiter } = require('../middleware/rateLimiter');
 const bcrypt = require('bcrypt');
 const speakeasy = require('speakeasy');
 const qrcode = require('qrcode');
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -366,7 +366,7 @@ module.exports = function createAuthRouter({
         max: 30, // Failed attempts only; higher because all users of one proxy share an address
         standardHeaders: false,
         legacyHeaders: false,
-        keyGenerator: req => String(req.socket?.remoteAddress || 'unknown'),
+        keyGenerator: req => ipKeyGenerator(req.socket?.remoteAddress || 'unknown'),
         skipSuccessfulRequests: true,
         requestWasSuccessful: (_req, res) => !res.locals.authFailed,
         handler: (req, res) =>
