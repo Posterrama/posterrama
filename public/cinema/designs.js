@@ -1,9 +1,9 @@
 /**
  * The designs of cinema: complete compositions, instead of a poster with a text above and below it.
  *
- * "lightbox" (a lit poster case), "premiere" (the poster melts into the screen), "scene" (a picture
- * of the film with its logo), "museum" (framed under a lamp, with a brass plate) and "door" (the
- * sign at the door of a home cinema, which says what is going on inside).
+ * "lightbox" (a lit poster case), "premiere" (a large poster in its own soft light), "scene" (a
+ * picture of the film with its logo), "museum" (framed under a lamp, with a brass plate) and "door"
+ * (the sign at the door of a home cinema, which says what is going on inside).
  *
  * cinema-display.js decides what is shown and which words come with it. In a lit case and in a
  * frame the posters change (changes.js) while the case hangs still; in the two others that is the
@@ -142,7 +142,7 @@
         },
 
         premiere: {
-            units: () => (isTall() ? 100 : 67),
+            units: () => (isTall() ? 100 : 58),
             async make({ film, img, palette, words }) {
                 const facts = factsOf(film);
                 const line = (film.type !== 'music' && film.tagline) || film.title;
@@ -153,7 +153,7 @@
                 );
                 const director = (film.director || '').split(', ')[0];
                 const card = [
-                    el('glow'),
+                    glowOf(palette),
                     film.motionUrl ? null : melt(img),
                     el('words', [
                         el('kind', words || ''),
@@ -370,15 +370,65 @@
         }
     }
 
-    /** The poster, that melts into the screen at the side of the words. Made once, on a canvas. */
+    /**
+     * The soft light around a poster, in its own colours. Worked out for every dot, with a grain too
+     * fine to see: a gradient of the browser shows as broad stripes in the dark of a TV.
+     */
+    let grain = null;
+    function glowOf(palette) {
+        const { innerWidth: w, innerHeight: h } = window;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(w, h));
+        const out = canvas(w * ratio, h * ratio);
+        out.className = 'glow';
+        const pen = penOf(out);
+        if (!pen?.createImageData) return out;
+        const { width, height } = out;
+        const made = pen.createImageData(width, height);
+        const { data } = made;
+        if (!grain) {
+            grain = new Float32Array(65536);
+            for (let i = 0; i < grain.length; i++) grain[i] = Math.random() + Math.random() - 1;
+        }
+        // In the middle under an upright poster, and beside one on a screen on its side
+        const [x0, y0, far, tall, most] = isTall()
+            ? [0.5, 0.8, 0.95, 0.5, 0.4]
+            : [0.78, 0.5, 0.72, 1, 0.42];
+        const [r, g, b] = palette.dark;
+        const [dr, dg, db] = palette.mid.map((one, i) => (one - palette.dark[i]) * most);
+        for (let y = 0, at = 0; y < height; y++) {
+            const down = (y / height - y0) / tall;
+            let n = (Math.random() * 65536) | 0;
+            for (let x = 0; x < width; x++, at += 4) {
+                const along = (x / width - x0) / far;
+                const near = 1 - along * along - down * down;
+                const lit = near > 0 ? near * near : 0;
+                data[at] = r + dr * lit + grain[n++ & 65535];
+                data[at + 1] = g + dg * lit + grain[n++ & 65535];
+                data[at + 2] = b + db * lit + grain[n++ & 65535];
+                data[at + 3] = 255;
+            }
+        }
+        pen.putImageData(made, 0, 0);
+        return out;
+    }
+
+    /**
+     * The poster. On an upright screen it melts into the dark above the words; on one on its side
+     * the whole poster hangs beside them, on whole dots, so that it is sharp to its edge.
+     */
     function melt(img) {
         const tall = isTall();
         const ratio = Math.min(2, window.devicePixelRatio || 1);
         const { innerWidth: w, innerHeight: h } = window;
         // On an upright screen that is rather wide the poster ends a little sooner, for the words
         const long = Math.min(w * 1.5, h * 0.9375);
-        const out = canvas((tall ? w : h / 1.5) * ratio, (tall ? long : h) * ratio);
+        const out = canvas((tall ? w : (h * 0.86) / 1.5) * ratio, (tall ? long : h * 0.86) * ratio);
         out.className = 'melt';
+        if (!tall) {
+            const edge = `${Math.round(h * 0.07 * ratio) / ratio}px`;
+            const size = { width: `${out.width / ratio}px`, height: `${out.height / ratio}px` };
+            Object.assign(out.style, size, { top: edge, right: edge });
+        }
         const pen = penOf(out);
         if (!pen || !img) return out;
         const { width, height } = out;
@@ -392,9 +442,8 @@
             pw,
             ph
         );
-        const side = tall
-            ? pen.createLinearGradient(0, height, 0, height * 0.62)
-            : pen.createLinearGradient(0, 0, width * 0.13, 0);
+        if (!tall) return out;
+        const side = pen.createLinearGradient(0, height * 0.97, 0, height * 0.65);
         const soft = [
             [0, 0],
             [0.15, 0.05],
@@ -577,15 +626,7 @@
                 pen.fillRect(0, 0, w, h);
             }
         } else if (melted) {
-            pen.save();
-            pen.translate(w / 2, h * 0.6);
-            pen.scale(w * 1.2, h * 0.6);
-            pen.fillStyle = fadeOf(pen, [0, 0, 0, 0, 0, 1], colour('mid'), [
-                [0, 0.9],
-                [1, 0],
-            ]);
-            pen.fillRect(-2, -2, 4, 4);
-            pen.restore();
+            pen.drawImage(card.querySelector('.glow'), 0, 0, w, h);
             const at = melted.getBoundingClientRect();
             pen.drawImage(melted, at.left, at.top, at.width, at.height);
         } else return null;

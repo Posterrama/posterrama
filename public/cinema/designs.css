@@ -473,9 +473,10 @@ body.cinema-designed::after {
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* ---- The poster melts into the screen ---- */
-.design-premiere .glow {
-    background: radial-gradient(120% 60% at 50% 60%, rgb(var(--mid) / 0.9), transparent);
+/* ---- A large poster in its own soft light ---- */
+.design-premiere canvas.glow {
+    width: 100%;
+    height: 100%;
 }
 .design-premiere .melt,
 .design-premiere .moving {
@@ -487,8 +488,8 @@ body.cinema-designed::after {
 .design-premiere .moving {
     height: 150vw;
     object-fit: cover;
-    -webkit-mask-image: linear-gradient(to top, transparent, #000 38%);
-    mask-image: linear-gradient(to top, transparent, #000 38%);
+    -webkit-mask-image: linear-gradient(to top, transparent 3%, #000 35%);
+    mask-image: linear-gradient(to top, transparent 3%, #000 35%);
 }
 .design-premiere .words {
     position: absolute;
@@ -791,20 +792,21 @@ body.cinema-designed::after {
     .design-premiere .melt,
     .design-premiere .moving {
         left: auto;
-        right: 0;
+        top: 7vh;
+        right: 7vh;
         width: auto;
-        height: 100%;
+        height: 86vh;
     }
     .design-premiere .moving {
-        width: 66.7vh;
-        -webkit-mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) 5%, #000 11%);
-        mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) 5%, #000 11%);
+        width: 57.34vh;
+        -webkit-mask-image: none;
+        mask-image: none;
     }
     .design-premiere .words {
         right: auto;
         bottom: auto;
         top: 50%;
-        width: min(calc(98 * var(--v)), calc(100vw - 66.7vh - 9 * var(--v)));
+        width: min(calc(98 * var(--v)), calc(100vw - 64.4vh - 15 * var(--v)));
         transform: translateY(-50%);
         text-align: left;
     }

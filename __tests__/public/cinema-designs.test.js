@@ -162,6 +162,17 @@ describe('each design', () => {
         expect(said('.title')).toBe('Orbit Ten');
     });
 
+    test('a premiere on its side has the whole poster, as far from the top as from the edge', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        const { style } = win.document.querySelector('.design-premiere .melt');
+        expect(style.top).toBe(style.right);
+        const [top, height] = [parseFloat(style.top), parseFloat(style.height)];
+        expect(Math.abs(win.innerHeight - 2 * top - height)).toBeLessThan(2);
+        expect(height / parseFloat(style.width)).toBeCloseTo(1.5, 1);
+        // Its light is drawn, as a gradient of the browser shows stripes on a TV
+        expect(win.document.querySelector('.design-premiere canvas.glow')).not.toBeNull();
+    });
+
     test('a premiere has the tagline, or else the title', async () => {
         await open({ cinema: { design: 'premiere' } });
         expect(said('.tag')).toBe('Eight came back');
