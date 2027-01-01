@@ -97,6 +97,8 @@ const stage = () => win.document.getElementById('cinema-design');
 const design = () => win.document.body.dataset.design;
 const said = selector =>
     stage()?.querySelector(`.one.is-on ${selector}, .card.is-on ${selector}`)?.textContent;
+/** What a premiere says of where its poster is */
+const placed = name => stage().querySelector('.card.is-on').style.getPropertyValue(`--${name}`);
 const facts = () =>
     [...stage().querySelectorAll('.is-on .fact')].map(one =>
         [...one.children].map(part => part.textContent)
@@ -164,14 +166,34 @@ describe('each design', () => {
 
     test('a premiere on its side has the whole poster, as far from the top as from the edge', async () => {
         await open({ cinema: { design: 'premiere' } });
-        const { style } = win.document.querySelector('.design-premiere .melt');
-        expect(style.top).toBe(style.right);
-        const [top, height] = [parseFloat(style.top), parseFloat(style.height)];
-        expect(Math.abs(win.innerHeight - 2 * top - height)).toBeLessThan(2);
-        expect(height / parseFloat(style.width)).toBeCloseTo(1.5, 1);
+        const of = name => parseFloat(placed(name));
+        expect(of('top')).toBe(of('edge'));
+        expect(Math.abs(win.innerHeight - 2 * of('top') - of('high'))).toBeLessThan(2);
+        expect(of('high') / of('wide')).toBeCloseTo(1.5, 1);
         // Its light is drawn, as a gradient of the browser shows stripes on a TV
         expect(win.document.querySelector('.design-premiere canvas.glow')).not.toBeNull();
     });
+
+    // The poster has its own title and small letters, and they may not be cut or show through the words
+    test.each([
+        ['a TV', 1080, 1920, 1544],
+        ['a TV with a long line', 1080, 1920, 1440],
+        ['an iPad', 820, 1180, 923],
+    ])(
+        'a premiere on %s that stands has the whole poster above the words',
+        async (_, w, h, words) => {
+            await open({ cinema: { design: 'premiere' } });
+            Object.assign(win, { innerWidth: w, innerHeight: h });
+            Object.defineProperty(win.HTMLElement.prototype, 'offsetTop', { get: () => words });
+            await film({ title: 'Paper Moons' });
+            const of = name => parseFloat(placed(name));
+            expect(of('high') / of('wide')).toBeCloseTo(1.5, 1);
+            expect(of('top') + of('high')).toBeLessThan(words);
+            expect(of('top') + of('high')).toBeGreaterThan(words - w * 0.07);
+            expect(of('top')).toBeLessThanOrEqual(of('edge') + 1);
+            expect(Math.abs(of('wide') + 2 * of('edge') - w)).toBeLessThan(2);
+        }
+    );
 
     test('a premiere has the tagline, or else the title', async () => {
         await open({ cinema: { design: 'premiere' } });
