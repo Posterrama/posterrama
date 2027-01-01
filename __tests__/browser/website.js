@@ -466,6 +466,41 @@ test('what is free stands beside what Front Row adds, and who wants a mail can a
     await page.close();
 });
 
+const LEGAL = ['/terms/', '/refunds/', '/privacy/'];
+
+for (const [width, height] of [...SIZES, [320, 568]]) {
+    test(`the terms, refunds and privacy can be read in a window of ${width} by ${height}`, async () => {
+        for (const part of LEGAL) {
+            const { page, problems } = await openSite(width, height, { part });
+            const seen = await page.evaluate(() => ({
+                sideways: document.documentElement.scrollWidth > window.innerWidth,
+                cutOff: [...document.querySelectorAll('h1, h2, p, li, td, footer a')]
+                    .filter(one => one.checkVisibility() && !one.closest('#menu'))
+                    .filter(one => {
+                        const { left, right } = one.getBoundingClientRect();
+                        return left < -1 || right > window.innerWidth + 1;
+                    })
+                    .map(one => one.textContent),
+                nowhere: [...document.querySelectorAll('.contents a')]
+                    .map(one => one.getAttribute('href'))
+                    .filter(href => !document.querySelector(href)),
+            }));
+            assert.deepEqual(seen, { sideways: false, cutOff: [], nowhere: [] }, part);
+            assert.deepEqual(problems, [], part);
+            await page.close();
+        }
+    });
+}
+
+test('the terms, refunds and privacy are found at the bottom of every page that sells', async () => {
+    for (const part of ['/', '/front-row/', ...LEGAL]) {
+        const { page } = await openSite(1280, 720, { part });
+        const links = await page.$$eval('footer a', all => all.map(one => one.href));
+        for (const legal of LEGAL) assert.ok(links.includes(url + legal), `${part} to ${legal}`);
+        await page.close();
+    }
+});
+
 test('the clips of Front Row play while they are seen, and can be stopped', async () => {
     const { page, problems } = await openSite(1280, 720, { still: false, part: '/front-row/' });
     const playing = () =>
