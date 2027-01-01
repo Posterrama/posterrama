@@ -60,6 +60,13 @@ body.cinema-designed::after {
         height: 93.75vh;
     }
 }
+/* On its side and less wide than 16 to 10, again such as an iPad: the screen is 160 units wide then,
+   or what stands beside the poster would not fit */
+@media (orientation: landscape) and (max-aspect-ratio: 8/5) {
+    #cinema-design {
+        --v: 0.625vw;
+    }
+}
 /* Light enough for the margins below to win */
 .design-stage *,
 .design-stage *::after {
@@ -797,7 +804,7 @@ body.cinema-designed::after {
         right: auto;
         bottom: auto;
         top: 50%;
-        width: calc(98 * var(--v));
+        width: min(calc(98 * var(--v)), calc(100vw - 66.7vh - 9 * var(--v)));
         transform: translateY(-50%);
         text-align: left;
     }
@@ -826,6 +833,25 @@ body.cinema-designed::after {
     }
     .design-scene .top {
         text-align: right;
+    }
+}
+
+/* The poster case gives its room to the words beside it */
+@media (orientation: landscape) and (max-aspect-ratio: 17/10) {
+    .design-lightbox .case {
+        left: 24%;
+    }
+    .design-lightbox .sign,
+    .design-lightbox .plate {
+        left: calc(24% + 34 * var(--v));
+    }
+    .design-lightbox .edge {
+        background: radial-gradient(
+            60% 72% at 24% 50%,
+            transparent 45%,
+            rgb(var(--dark) / 0.7) 85%,
+            rgb(var(--dark)) 118%
+        );
     }
 }
 
