@@ -572,6 +572,11 @@ describe('a mode chosen with the buttons', () => {
         };
         return { stored, sent };
     };
+    /** Until so many were stored, however busy this machine is, and then a moment for one too many */
+    const stores = async (sent, count) => {
+        for (let i = 0; i < 300 && sent.length < count; i++) await flush(10);
+        await flush(30);
+    };
     const pick = mode => root().querySelector(`.control .seg [value=${mode}]`).click();
     const shown = () => root().querySelector('.control .seg [aria-pressed=true]').value;
     const tile = name =>
@@ -600,7 +605,7 @@ describe('a mode chosen with the buttons', () => {
         await flush(5);
         pick('wallart');
         pick('screensaver');
-        await flush(150);
+        await stores(sent, 2);
         expect(sent).toEqual(['Attic cinema', 'Attic screensaver']);
         expect(shown()).toBe('screensaver');
     });
@@ -613,7 +618,7 @@ describe('a mode chosen with the buttons', () => {
         const later = Date.now() + 6000;
         const clock = jest.spyOn(Date, 'now').mockImplementation(() => later);
         await view.open(['Attic']);
-        await flush(200);
+        await stores(sent, 2);
         clock.mockRestore();
         expect(sent).toEqual(['Attic cinema', 'Attic screensaver']);
         expect(shown()).toBe('screensaver');
