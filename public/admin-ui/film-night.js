@@ -215,8 +215,9 @@ export async function filmNight(box, { app, screens }) {
         startTime.set(settings.time);
         wish.hidden = !!evening;
         going.hidden = !evening;
-        plan.disabled = atOnce.disabled = !settings.screens.length;
-        plan.title = settings.screens.length ? '' : 'Choose a screen first';
+        const hasScreen = settings.screens.length > 0 || now.hasDoor;
+        plan.disabled = atOnce.disabled = !hasScreen;
+        plan.title = hasScreen ? '' : 'Choose a screen first';
         const isWaiting = evening?.step === 'own' && !done.film?.over;
         end.setLabel(isWaiting ? 'Cancel the evening' : 'End film night');
         if (evening)

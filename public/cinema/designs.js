@@ -2,7 +2,8 @@
  * The designs of cinema: complete compositions, instead of a poster with a text above and below it.
  *
  * "lightbox" (a lit poster case), "premiere" (the poster melts into the screen), "scene" (a picture
- * of the film with its logo) and "museum" (framed under a lamp, with a brass plate).
+ * of the film with its logo), "museum" (framed under a lamp, with a brass plate) and "door" (the
+ * sign at the door of a home cinema, which says what is going on inside).
  *
  * cinema-display.js decides what is shown and which words come with it. In a lit case and in a
  * frame the posters change (changes.js) while the case hangs still; in the two others that is the
@@ -19,7 +20,7 @@
     /** The dark below and above a picture of the film: from where to where, and how much (.shade) */
     const SHADES = [
         [
-            [1, 0],
+            [0, 1, 0, 0],
             [
                 [0, 1],
                 [0.17, 0.95],
@@ -29,7 +30,7 @@
             ],
         ],
         [
-            [0, 1],
+            [0, 0, 0, 1],
             [
                 [0, 0.92],
                 [0.09, 0.78],
@@ -212,7 +213,132 @@
                 return { card, palette };
             },
         },
+
+        door: {
+            async make({ film }) {
+                const url = film.backgroundUrl || film.posterUrl;
+                const [{ img, palette }, logo] = await Promise.all([
+                    coloursOf(url && sized(url, 178)),
+                    logoOf(film.clearLogoUrl || film.clearlogo, film.title, 60),
+                ]);
+                const facts = factsOf(film);
+                const name = el('name', film.title);
+                name.style.setProperty(
+                    '--fit',
+                    sizeFor(film.title, isTall() ? 15 : 12, 20).toFixed(2)
+                );
+                const still = img && picture(img.src, '');
+                if (still) still.className = film.backgroundUrl ? 'still' : 'still is-poster';
+                const shade = el('shade');
+                const css = doorShades().map(([[x0, , x1], steps]) => {
+                    const to = x0 === x1 ? 'bottom' : 'right';
+                    const parts = steps.map(
+                        ([at, seen]) => `rgb(var(--dark) / ${seen}) ${Math.round(at * 100)}%`
+                    );
+                    return `linear-gradient(to ${to}, ${parts.join(', ')})`;
+                });
+                shade.style.background = css.join(', ');
+                const card = [
+                    still,
+                    shade,
+                    el('words', [
+                        logo || name,
+                        el('meta', inLine([film.year, facts.time, facts.certificate])),
+                    ]),
+                ];
+                return { card, palette };
+            },
+        },
     };
+
+    /* ------------------------------------- The sign at the door ------------------------------- */
+
+    /** Beside a door, or a broad bar above it */
+    const isBar = () => window.innerWidth > window.innerHeight * 2.4;
+    /** The dark that the words lie on: from where to where, as parts of the screen, and how much */
+    const doorShades = () =>
+        isTall()
+            ? [
+                  [
+                      [0, 0, 0, 1],
+                      [
+                          [0, 0.94],
+                          [0.26, 0.84],
+                          [0.44, 0.5],
+                          [0.6, 0.06],
+                          [0.68, 0.1],
+                          [0.82, 0.8],
+                          [1, 1],
+                      ],
+                  ],
+              ]
+            : [
+                  [
+                      [0, 0, 1, 0],
+                      [
+                          [0, 0.97],
+                          [0.34, 0.86],
+                          [0.58, 0.4],
+                          [0.8, isBar() ? 0.5 : 0.05],
+                          [1, isBar() ? 0.8 : 0.15],
+                      ],
+                  ],
+              ];
+    /** A name in two lines that are about as long, which makes its letters twice as large */
+    const halves = text => {
+        const words = text.split(/\s+/);
+        if (words.length < 2 || isBar()) return [text];
+        const cuts = words.slice(1).map((_, i) => {
+            const [a, b] = [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')];
+            return { lines: [a, b], uneven: Math.abs(a.length - b.length) };
+        });
+        return cuts.sort((a, b) => a.uneven - b.uneven)[0].lines;
+    };
+    /**
+     * What is going on inside. It stays while the films behind it change.
+     * @param {HTMLElement} own
+     * @param {{state: string, kind?: string, word: string, line?: string, done?: number, name?: string, dim?: boolean}} door
+     */
+    function putDoor(own, door) {
+        if (!door) return;
+        own.dataset.state = door.state;
+        own.classList.toggle('is-dimmed', !!door.dim);
+        if (!own.querySelector('.lamp'))
+            own.append(el('dusk'), el('lamp'), el('states'), el('done'));
+        const done = own.querySelector('.done');
+        done.classList.toggle('is-on', door.done >= 0);
+        if (door.done >= 0) done.style.transform = `scaleX(${Math.min(1, door.done).toFixed(4)})`;
+        const states = own.querySelector('.states');
+        const now = states.lastChild;
+        const says = [door.name, door.kind, door.word].join('|');
+        if (now?.dataset.says === says) {
+            // Only the minutes go on: those do not need to come in again
+            const line = now.querySelector('.line');
+            if (line.textContent !== (door.line || '')) line.textContent = door.line || '';
+            return;
+        }
+        const word = el(
+            'word',
+            halves(door.word || ' ').map(one => el('', one, 'span'))
+        );
+        word.classList.toggle('is-one', word.children.length < 2);
+        const fresh = el('state', [
+            el('cinema', door.name || ''),
+            el('kind', door.kind || ''),
+            word,
+            el('line', door.line || ''),
+        ]);
+        fresh.dataset.says = says;
+        swapAll(states, 'one', fresh);
+        const fit = () => {
+            word.style.removeProperty('--fit');
+            const widest = Math.max(...[...word.children].map(one => one.offsetWidth));
+            const part = widest ? Math.min(1, word.clientWidth / widest) : 1;
+            word.style.setProperty('--fit', (part * 0.995).toFixed(3));
+        };
+        fit();
+        document.fonts?.ready?.then(fit);
+    }
 
     /**
      * The shape of a poster for a picture that has another: the whole picture, with its own colours
@@ -364,10 +490,10 @@
     function tellPlace(design) {
         const box = stage.querySelector('.place, .melt') || stage;
         // Not where it is during a movement
-        const isPicture = design === 'scene';
+        const isPicture = ['scene', 'door'].includes(design);
         const { innerWidth: w, innerHeight: h } = window;
         const rect = isPicture
-            ? { left: 0, top: 0, width: w, height: isTall() ? w * 1.5 : h }
+            ? { left: 0, top: 0, width: w, height: isTall() && design === 'scene' ? w * 1.5 : h }
             : box.getBoundingClientRect();
         const { body } = document;
         body.dataset.design = design;
@@ -435,15 +561,16 @@
                 Number(/^matrix\(([\d.]+)/.exec(getComputedStyle(still).transform)?.[1]) || 1;
             const cover = Math.max(w / still.naturalWidth, h / still.naturalHeight);
             const [pw, ph] = [still.naturalWidth * cover, still.naturalHeight * cover];
+            const from = parseFloat(getComputedStyle(still).objectPosition.split(' ')[1]) / 100;
             pen.save();
             pen.translate(w / 2, h / 2);
             pen.scale(near, near);
-            pen.drawImage(still, -pw / 2, (h - ph) * 0.3 - h / 2, pw, ph);
+            pen.drawImage(still, -pw / 2, (h - ph) * from - h / 2, pw, ph);
             pen.restore();
-            for (const [line, steps] of SHADES) {
+            for (const [line, steps] of card.dataset.of === 'door' ? doorShades() : SHADES) {
                 pen.fillStyle = fadeOf(
                     pen,
-                    [0, line[0] * h, 0, line[1] * h],
+                    [line[0] * w, line[1] * h, line[2] * w, line[3] * h],
                     colour('dark'),
                     steps
                 );
@@ -534,7 +661,7 @@
      * Shows a film in a design.
      * @param {string} design
      * @param {object} film - As cinema-display.js has it, with runtime, director, resolution
-     * @param {{words?: string, size?: number, ends?: string, change?: string, ms?: number}} options
+     * @param {{words?: string, size?: number, ends?: string, door?: any, change?: string, ms?: number}} options
      */
     async function show(design, film, options = {}) {
         const mine = ++turn;
@@ -566,6 +693,7 @@
         if (mine !== turn) return;
         if (!made) return show('premiere', { ...film, backgroundUrl: '' }, options);
         const card = el('card', made.card);
+        card.dataset.of = name;
         if (made.place) card.querySelector('.glow').after(videoOf(film.motionUrl));
         paint(card, made.palette);
         const pictures = [...card.querySelectorAll('img')].map(one =>
@@ -578,6 +706,7 @@
         const before = [...own.querySelectorAll('.card')];
         own.append(card);
         fadeIn(own);
+        if (name === 'door') putDoor(own, options.door);
         const isMine = () => mine === turn;
         const old = before.filter(one => one.classList.contains('is-on')).pop();
         const isStill = !film.motionUrl && !old?.querySelector('.moving');
@@ -601,11 +730,11 @@
     }
 
     /** Other words, or another time at which it ends, with the same film */
-    function say({ words, size, ends }) {
+    function say({ words, size, ends, door }) {
         if (!latest || !stage) return;
-        latest.options = { ...latest.options, words, size, ends };
+        latest.options = { ...latest.options, words, size, ends, door };
         stage.style.setProperty('--words', size || 1);
-        const card = stage.querySelector('.card:last-child');
+        const card = [...stage.querySelectorAll('.card')].pop();
         const put = (selector, text) => {
             const one = card?.querySelector(selector);
             if (one && one.textContent !== (text || '')) one.textContent = text || '';
@@ -615,6 +744,7 @@
         if (onPlate) onPlate.textContent = words || '';
         put('.hour', ends);
         putSign(stage, { words, size });
+        if (stage.dataset.design === 'door') putDoor(stage, door);
     }
 
     function clear() {
@@ -645,9 +775,11 @@
     /** Has the pictures of the next film ready */
     function prepare(design, film) {
         const units = DESIGNS[design]?.units?.();
-        if (design === 'scene' && film.backgroundUrl) load(sized(film.backgroundUrl, 178));
+        const isWide = ['scene', 'door'].includes(design);
+        if (isWide && film.backgroundUrl) load(sized(film.backgroundUrl, 178));
         else if (units && film.posterUrl) load(sized(film.posterUrl, units));
-        if (film.clearLogoUrl && design === 'scene') load(sized(film.clearLogoUrl, 70));
+        if (film.clearLogoUrl && isWide)
+            load(sized(film.clearLogoUrl, design === 'door' ? 60 : 70));
     }
 
     window.PosterramaDesigns = { NAMES: Object.keys(DESIGNS), show, say, clear, prepare };

@@ -501,9 +501,46 @@
             "properties": {
                 "design": {
                     "type": "string",
-                    "enum": ["classic", "lightbox", "premiere", "scene", "museum"],
+                    "enum": ["classic", "lightbox", "premiere", "scene", "museum", "door"],
                     "default": "classic",
-                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, or framed under a lamp. With 'classic' the poster, background, letters and texts are chosen separately."
+                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, framed under a lamp, or the sign at the door of a home cinema. With 'classic' the poster, background, letters and texts are chosen separately."
+                },
+                "door": {
+                    "type": "object",
+                    "description": "The sign at the door (design 'door'). When the film starts comes from film night.",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "",
+                            "description": "The name of the cinema, above everything else"
+                        },
+                        "open": { "type": "string", "maxLength": 40, "default": "Doors open" },
+                        "seats": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "Take your seats"
+                        },
+                        "quiet": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "Quiet please",
+                            "description": "While the film is playing"
+                        },
+                        "openMinutes": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 60,
+                            "default": 15,
+                            "description": "How long before the film the doors open"
+                        },
+                        "dim": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "Less light while the film is playing"
+                        }
+                    },
+                    "additionalProperties": false
                 },
                 "globalEffects": {
                     "type": "object",

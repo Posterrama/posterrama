@@ -90,6 +90,9 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *         possible:
  *           type: object
  *           description: What can be done with the sources that are connected
+ *         hasDoor:
+ *           type: boolean
+ *           description: Whether a screen is the sign at the door; it goes along with every evening without being chosen
  *         ended:
  *           type: object
  *           nullable: true

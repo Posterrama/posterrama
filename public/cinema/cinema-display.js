@@ -143,6 +143,16 @@
         },
         // A complete composition (designs.js), or 'classic': everything below is chosen separately
         design: 'classic',
+        // What the sign at the door says. The evening comes from film night, with every answer.
+        door: {
+            name: '',
+            open: 'Doors open',
+            seats: 'Take your seats',
+            quiet: 'Quiet please',
+            openMinutes: 15,
+            dim: true,
+            evening: null,
+        },
         // === More to see of a film than its poster, see scenes.js ===
         scenes: {
             teaser: 'never', // never, turns, always
@@ -3085,6 +3095,7 @@
     // ===== Configuration Merging =====
     // Merge a full or partial cinema config into cinemaConfig
     const CONFIG_SECTIONS = [
+        'door',
         'header',
         'footer',
         'ambilight',
@@ -3943,6 +3954,7 @@
                 nowPlaying.intermissionText,
             ],
             header: cinemaConfig.header,
+            door: cinemaConfig.door,
             footer: cinemaConfig.footer,
             ambilight: cinemaConfig.ambilight,
             poster: cinemaConfig.poster,
@@ -4015,7 +4027,10 @@
         if (changed.design) {
             markDesign();
             if (currentMedia) updateCinemaDisplay(currentMedia);
-        } else if (isDesigned() && changed.header) window.PosterramaDesigns?.say(designWords());
+        } else if (isDesigned() && (changed.header || changed.door)) {
+            if (isTrying() && changed.door) tryDoor(JSON.parse(before.door || '{}'));
+            window.PosterramaDesigns?.say(designWords());
+        }
 
         if (changed.orientation) {
             applyCinemaOrientation(cinemaConfig.orientation);
@@ -4214,7 +4229,7 @@
 
     function showPinIndicator() {
         // In film night the film is there for everybody to see, not fixed by somebody
-        if (!pinnedByConfig || window.appConfig?.filmNight) return;
+        if (!pinnedByConfig || window.appConfig?.filmNight || cinemaConfig.door?.evening) return;
         if (!pinIndicatorEl) createPinIndicator();
         pinIndicatorEl.classList.add('visible');
     }
@@ -4319,7 +4334,83 @@
         words: cinemaConfig.header?.enabled ? getContextAwareHeaderText() : '',
         size: (cinemaConfig.header?.typography?.fontSize || 100) / 100,
         ends: endsAt(),
+        ...(cinemaConfig.design === 'door' && { door: doorSays() }),
     });
+
+    // ===== The sign at the door: what is going on inside =====
+    const MINUTE = 60000;
+    const SEATS_MINUTES = 3; // Before the start: time to sit down
+    const A_FILM = 150 * MINUTE; // When nothing tells what is playing
+    const TRIES = 20000; // So long the sign shows what is being set up, and then what is true again
+    let triedDoor = '';
+    let triedTimer = null;
+    /** Who changes a text or the time of the doors sees what it is about */
+    function tryDoor(old) {
+        const now = cinemaConfig.door;
+        if (now.quiet !== old.quiet || now.dim !== old.dim) triedDoor = 'quiet';
+        else if (now.seats !== old.seats) triedDoor = 'seats';
+        else if (now.open !== old.open || now.openMinutes !== old.openMinutes) triedDoor = 'open';
+        clearTimeout(triedTimer);
+        triedTimer = setTimeout(() => {
+            triedDoor = '';
+            window.PosterramaDesigns?.say(designWords());
+        }, TRIES);
+    }
+    const minutes = count => (count === 1 ? '1 minute' : `${count} minutes`);
+    function doorSays() {
+        const door = cinemaConfig.door || {};
+        const { name, evening } = door;
+        const says = (state, word, more) => ({ state, name, word, ...more });
+        const quiet = more => says('quiet', door.quiet, { dim: door.dim, ...more });
+        if (triedDoor === 'open')
+            return says('open', door.open, {
+                line: `The film starts in ${minutes(door.openMinutes)}`,
+            });
+        if (triedDoor === 'seats')
+            return says('seats', door.seats, {
+                line: `The film starts in ${minutes(SEATS_MINUTES)}`,
+            });
+        if (triedDoor === 'quiet') return quiet({ line: 'Ends 22:45', done: 0.4 });
+
+        if (nowPlayingActive) {
+            const { duration, viewOffset, state, playerState } = timelineSession || {};
+            if ((playerState || state) === 'paused')
+                return says('paused', cinemaConfig.nowPlaying?.intermissionText || 'Intermission');
+            const done = Number(viewOffset) / Number(duration);
+            return quiet({ line: endsAt(), ...(done >= 0 && { done }) });
+        }
+        const left = evening ? evening.startsAt - Date.now() : 0;
+        if (evening && left > -(evening.isBlind ? A_FILM : 30 * MINUTE)) {
+            if (left <= 0 && evening.isBlind) return quiet();
+            if (left <= SEATS_MINUTES * MINUTE)
+                return says('seats', door.seats, {
+                    line:
+                        left > 0
+                            ? `The film starts in ${minutes(Math.ceil(left / MINUTE))}`
+                            : 'The film is about to start',
+                });
+            if (left <= door.openMinutes * MINUTE)
+                return says('open', door.open, {
+                    line: `The film starts in ${minutes(Math.ceil(left / MINUTE))}`,
+                });
+            const start = new Date(evening.startsAt);
+            const isToday = start.toDateString() === new Date().toDateString();
+            return says(
+                'tonight',
+                start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+                { kind: !isToday ? 'Tomorrow' : start.getHours() < 17 ? 'Today' : 'Tonight' }
+            );
+        }
+        const words = cinemaConfig.header?.enabled ? getContextAwareHeaderText() : '';
+        // Such as "Coming Soon · 11 January"
+        const [word, line] = words.split(' · ');
+        return says('idle', word || name || 'Home Cinema', word ? { line } : { name: '' });
+    }
+    // The minutes that are left, and the moment at which the doors open
+    setInterval(() => {
+        if (cinemaConfig.design === 'door' && currentMedia)
+            window.PosterramaDesigns?.say(designWords());
+    }, 5000);
 
     async function showInDesign(media, film) {
         const designs = await loadDesigns();
@@ -5712,8 +5803,8 @@
      * @param {object} session - Plex/Jellyfin session with viewOffset, duration, and state
      */
     function updateTimelineBorderProgress(session) {
-        if (isDesigned() && currentMedia) window.PosterramaDesigns?.say(designWords());
         timelineSession = session;
+        if (isDesigned() && currentMedia) window.PosterramaDesigns?.say(designWords());
         updateIntermission();
         if (!window.PosterramaTimelineBorder) return;
 

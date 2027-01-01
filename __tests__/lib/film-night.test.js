@@ -458,6 +458,93 @@ describe('what the screens show', () => {
     });
 });
 
+describe('the sign at the door', () => {
+    const sign = {
+        cinemaMode: true,
+        cinema: { design: 'door', door: { name: 'The Rialto' }, header: { text: 'Hello' } },
+    };
+    const door = (id = 'door') => night.settingsFor({ id }, sign);
+
+    test('is enough for an evening when it is the only screen', async () => {
+        await night.change({ screens: [] });
+        expect(night.status().hasDoor).toBe(false);
+        await expect(night.start({ now: true })).rejects.toThrow('Choose a screen first');
+        door();
+        expect(night.status().hasDoor).toBe(true);
+        await night.start({ now: true });
+        expect(door().cinema.door.evening).not.toBe(null);
+    });
+
+    test('goes along with every evening, without being chosen for it', async () => {
+        expect(door().cinema).toMatchObject({ design: 'door', door: { evening: null } });
+        await plan();
+        expect(told).toContainEqual(['door', 'config-updated']);
+        // Hours before, when the other screens still have their own settings
+        expect(shown()).toBe(own);
+        expect(door().cinema).toMatchObject({
+            design: 'door',
+            door: {
+                name: 'The Rialto',
+                evening: { startsAt: at('2026-01-16T20:30:00+01:00'), isBlind: false },
+            },
+            pinnedMediaKey: FILM.key,
+            nowPlaying: { enabled: false },
+            header: { text: 'Hello' },
+        });
+        playing = plays();
+        told = [];
+        stepAt('20:31');
+        expect(told).toContainEqual(['door', 'config-updated']);
+        expect(door().cinema).toMatchObject({
+            design: 'door',
+            door: { evening: null },
+            pinnedMediaKey: null,
+            nowPlaying: { enabled: true, intermission: false, intermissionText: 'Intermission' },
+        });
+        // A pause is for the sign itself to say: the film still counts as what is playing
+        playing = plays({ playerState: 'paused', viewOffset: 40 * MINUTE });
+        stepAt('21:12');
+        stepAt('21:13');
+        expect(door().cinema.nowPlaying.enabled).toBe(true);
+        playing = plays({ viewOffset: 98 * MINUTE });
+        stepAt('22:12');
+        playing = [];
+        stepAt('22:15');
+        expect(door().cinema).toMatchObject({
+            door: { evening: null },
+            pinnedMediaKey: null,
+            header: { enabled: true, text: DEFAULTS.texts.after },
+        });
+    });
+
+    test('hears that the evening is off', async () => {
+        door();
+        await plan();
+        told = [];
+        await night.stop();
+        expect(told).toEqual([['door', 'config-updated']]);
+        expect(door().cinema.door.evening).toBe(null);
+    });
+
+    test('without a server that says what is playing, the clock counts', async () => {
+        config.mediaServers = [];
+        await plan();
+        expect(door().cinema.door.evening.isBlind).toBe(true);
+    });
+
+    test('goes off at night, as the screens that take part', async () => {
+        config.filmNight.night = 'off';
+        await plan();
+        playing = plays({ viewOffset: 98 * MINUTE });
+        stepAt('20:31');
+        playing = [];
+        stepAt('22:15');
+        stepAt('2026-01-17T02:30:00+01:00');
+        expect(night.status().evening.step).toBe('night');
+        expect(door().displaySchedule).toMatchObject({ enabled: true });
+    });
+});
+
 test('another id for a screen, after merging it with its double', async () => {
     await plan();
     stepAt('20:00');

@@ -1000,6 +1000,7 @@ export const TOPICS = {
                         ['premiere', 'Premiere'],
                         ['scene', 'Scene from the film'],
                         ['museum', 'Framed, under a lamp'],
+                        ['door', 'Sign at the door'],
                         ['classic', 'My own'],
                     ],
                     def: 'classic',
@@ -1190,6 +1191,50 @@ export const TOPICS = {
                     def: 100,
                     show: percent,
                 })),
+            ],
+        },
+        {
+            id: 'door',
+            group: 'texts',
+            title: 'Sign at the door',
+            help: 'It says by itself what is going on: the time of the film and the doors come from Film night, the rest from what is playing',
+            when: v => v('cinema.design') === 'door',
+            fields: [
+                {
+                    key: 'cinema.door.name',
+                    label: 'Name of your cinema',
+                    type: 'text',
+                    maxlength: 40,
+                    def: '',
+                },
+                ...[
+                    ['open', 'Before the film', 'Doors open'],
+                    ['seats', 'Just before it starts', 'Take your seats'],
+                    ['quiet', 'While the film plays', 'Quiet please'],
+                ].map(([key, label, def]) => ({
+                    key: `cinema.door.${key}`,
+                    label,
+                    type: 'text',
+                    maxlength: 40,
+                    def,
+                })),
+                {
+                    key: 'cinema.door.openMinutes',
+                    label: 'Doors open',
+                    type: 'range',
+                    min: 5,
+                    max: 60,
+                    step: 5,
+                    def: 15,
+                    show: v => `${v} minutes before`,
+                },
+                {
+                    key: 'cinema.door.dim',
+                    label: 'Less light while the film plays',
+                    help: 'So that it does not shine into your cinema when the door opens.',
+                    type: 'switch',
+                    def: true,
+                },
             ],
         },
         {
@@ -2137,6 +2182,14 @@ export const LOOKS = {
         { label: 'Premiere', set: design('premiere') },
         { label: 'Scene', set: design('scene') },
         { label: 'Museum', set: design('museum') },
+        {
+            label: 'Sign at the door',
+            set: {
+                ...design('door'),
+                'cinema.header.enabled': true,
+                'cinema.nowPlaying.enabled': true,
+            },
+        },
         {
             label: 'Original',
             set: cinema(

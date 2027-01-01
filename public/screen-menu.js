@@ -345,7 +345,8 @@ class Menu {
     }
 
     isLook(look) {
-        const isKnown = ([key]) => !look.isOwn || this.about?.keys?.includes(key);
+        // What this screen may not choose is not put either, so it does not count
+        const isKnown = ([key]) => !this.about?.keys || this.about.keys.includes(key);
         return Object.entries(look.set)
             .filter(isKnown)
             .every(([key, value]) => same(this.v(key), value));

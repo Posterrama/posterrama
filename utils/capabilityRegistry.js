@@ -1351,7 +1351,7 @@ class CapabilityRegistry {
             category: 'settings',
             entityType: 'select',
             icon: 'mdi:palette-advanced',
-            options: ['lightbox', 'premiere', 'scene', 'museum', 'classic'],
+            options: ['lightbox', 'premiere', 'scene', 'museum', 'door', 'classic'],
             availableWhen: device => this.getDeviceMode(device) === 'cinema',
             commandHandler: (deviceId, value) =>
                 applyAndPersistSettings(deviceId, { cinema: { design: value } }),

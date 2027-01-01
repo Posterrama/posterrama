@@ -202,6 +202,12 @@ const MATCHES = {
     'cinema.header.contextHeaders.ultra4k': 'Sharp',
     'cinema.header.contextHeaders.newArrival': 'New',
 };
+/** A film night, from the moment that it is asked for */
+const startsIn = minutes => ({
+    get 'cinema.door.evening'() {
+        return { startsAt: Date.now() + minutes * 60000, isBlind: false };
+    },
+});
 /** Under what a setting can do something at all: the switch above it, or the choice it belongs to */
 const NEEDS = [
     [
@@ -250,6 +256,9 @@ const NEEDS = [
         },
     ],
     ['cinema.nowPlaying.', { 'cinema.nowPlaying.enabled': true }],
+    ...['open', 'openMinutes'].map(one => [`cinema.door.${one}`, startsIn(10)]),
+    ['cinema.door.seats', startsIn(2)],
+    ...['quiet', 'dim'].map(one => [`cinema.door.${one}`, { 'cinema.nowPlaying.enabled': true }]),
     ['cinema.nowPlaying.intermissionText', { 'cinema.nowPlaying.intermission': true }],
     ['cinema.nowPlaying.timelineBorder.', { 'cinema.nowPlaying.timelineBorder.enabled': true }],
 ];
@@ -317,6 +326,7 @@ describe.each(DESIGNS)('in the design %s', design => {
         const base = {
             'cinema.design': design,
             'cinema.header.text': 'Mine',
+            'cinema.door.evening': null,
         };
         await open(settingsWith(base));
         const wrong = [];
@@ -335,7 +345,9 @@ describe.each(DESIGNS)('in the design %s', design => {
                 };
                 if ((!topic.when || topic.when(v)) && (!field.when || field.when(v)))
                     isOffered = true;
-                sessions = field.key.startsWith('cinema.nowPlaying.') ? [PLAYING] : [];
+                sessions = /^cinema\.nowPlaying\./.test(field.key) ? [PLAYING] : [];
+                if (/^cinema\.door\.(quiet|dim)$/.test(field.key))
+                    sessions = [{ ...PLAYING, state: 'playing' }];
                 const page = await shows(now);
                 if (isChange(field.key)) shown.push(await nextFilm());
                 else if (field.key.endsWith('trailer.loop')) shown.push(await trailerEnds());

@@ -225,6 +225,49 @@ test('an album that is on its way tells who made it, and its square cover stays 
     expect(drawn.some(([, ...at]) => at.join() === '0,250,1000,1000')).toBe(true);
 });
 
+describe('the sign at the door', () => {
+    const word = () =>
+        [...stage().querySelectorAll('.states > .is-on .word span')].map(one => one.textContent);
+    const line = () => stage().querySelector('.states > .is-on .line').textContent;
+    const evening = minutes => ({
+        door: { evening: { startsAt: Date.now() + minutes * MINUTE, isBlind: false } },
+    });
+
+    test('counts down to the film by itself', async () => {
+        await open({ cinema: { design: 'door', header: { enabled: true, text: 'Welcome' } } });
+        expect(word()).toEqual(['Welcome']);
+        await change(evening(17));
+        expect(stage().dataset.state).toBe('tonight');
+        expect(word()[0]).toMatch(/\d:\d\d/);
+        await later(3 * MINUTE);
+        expect(word()).toEqual(['Doors', 'open']);
+        expect(line()).toBe('The film starts in 14 minutes');
+        await later(12 * MINUTE);
+        expect(word()).toEqual(['Take your', 'seats']);
+        await later(3 * MINUTE);
+        expect(line()).toBe('The film is about to start');
+        // Nobody started a film after all
+        await later(31 * MINUTE);
+        expect(word()).toEqual(['Welcome']);
+        await change({ door: { evening: null } });
+        expect(stage().dataset.state).toBe('idle');
+    });
+
+    test('a date after the words comes on a line of its own', async () => {
+        const text = 'Coming Soon · 14 February';
+        await open({ cinema: { design: 'door', header: { enabled: true, text } } });
+        expect(word()).toEqual(['Coming', 'Soon']);
+        expect(line()).toBe('14 February');
+    });
+
+    test('without words above the poster it has the name of the cinema', async () => {
+        const door = { name: 'The Rialto' };
+        await open({ cinema: { design: 'door', door, header: { enabled: false } } });
+        expect(word()).toEqual(['The', 'Rialto']);
+        expect(said('.cinema')).toBe('');
+    });
+});
+
 test('without a scene there is the poster, and without a poster its title', async () => {
     await open({ cinema: { design: 'scene' } });
     await film({ backgroundUrl: null });
