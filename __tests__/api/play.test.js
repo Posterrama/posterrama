@@ -210,6 +210,19 @@ describe('Plex', () => {
         }
     });
 
+    test('a poster pack of a film that is on a server plays from there', async () => {
+        const pack = { key: 'local-salt', type: 'movie', title: 'SALT', year: 2021 };
+        titles = [pack, { key: KEY, type: 'movie', title: 'Salt', year: 2021 }];
+        expect((await list('local-salt')).players).toEqual([LIVING_ROOM]);
+        // Another film with that name, or two of them without a year to tell them apart
+        pack.year = 1999;
+        expect((await list('local-salt')).players).toEqual([]);
+        delete pack.year;
+        expect((await list('local-salt')).players).toEqual([LIVING_ROOM]);
+        titles.push({ key: 'plex-Front-Room-999', type: 'movie', title: 'Salt', year: 1999 });
+        expect((await list('local-salt')).players).toEqual([]);
+    });
+
     test('nothing is open: an empty list, however Plex says it', async () => {
         for (const said of [{ size: 0 }, { Server: null }, {}]) {
             has.plexSays['/clients'] = [200, { MediaContainer: said }];

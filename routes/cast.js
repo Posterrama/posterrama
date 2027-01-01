@@ -16,6 +16,7 @@ const LONGEST = 512;
  * @param {express.RequestHandler} deps.isAuthenticated
  * @param {Function} deps.asyncHandler
  * @param {(server: any) => Promise<any>} deps.getJellyfinClient
+ * @param {() => any[]|null} deps.getTitles - The playlist
  * @returns {express.Router} Router
  */
 module.exports = function createCastRouter({
@@ -23,9 +24,10 @@ module.exports = function createCastRouter({
     isAuthenticated,
     asyncHandler,
     getJellyfinClient,
+    getTitles,
 }) {
     const router = express.Router();
-    const castOf = createCast({ config, getJellyfinClient });
+    const castOf = createCast({ config, getJellyfinClient, getTitles });
     const halfway = createHalfway({ config, getJellyfinClient });
 
     /**

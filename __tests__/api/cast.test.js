@@ -138,6 +138,10 @@ beforeEach(async () => {
                 loggedIn ? next() : res.status(401).json({ error: 'Log in' }),
             asyncHandler: fn => (req, res, next) => fn(req, res, next).catch(next),
             getJellyfinClient,
+            getTitles: () => [
+                { key: 'local-salt', type: 'movie', title: 'Salt', year: 2021 },
+                { key: KEY, type: 'movie', title: 'Salt', year: 2021 },
+            ],
         })
     );
     logged = listenToLog(logger);
@@ -192,6 +196,11 @@ describe('who plays in it', () => {
         ]);
     });
 
+    test('a poster pack has the cast of that film on the server', async () => {
+        expect((await cast('local-salt')).people).toHaveLength(2);
+        expect((await cast('local-other')).people).toEqual([]);
+    });
+
     test('a library that Posterrama may not show is never looked at', async () => {
         await cast();
         expect(plex.asked.some(one => one.path.startsWith('/library/sections/3'))).toBe(false);
@@ -215,7 +224,12 @@ describe('who plays in it', () => {
 
     test('a slow server is not waited for', async () => {
         has.says['/library/sections/2/all'] = null;
-        const castOf = createCast({ config, getJellyfinClient, waitMs: 80 });
+        const castOf = createCast({
+            config,
+            getJellyfinClient,
+            getTitles: () => [],
+            waitMs: 80,
+        });
         const begin = Date.now();
         const { people } = await castOf(KEY);
         expect(Date.now() - begin).toBeLessThan(1500);
