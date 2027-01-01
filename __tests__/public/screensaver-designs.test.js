@@ -214,10 +214,9 @@ describe('every setting that is offered does something, and the other way round'
         const layers = ['#screensaver-design', ...(isTime ? [] : ['#layer-a', '#layer-b'])];
         return layers.map(one => page.querySelector(one)?.outerHTML).join();
     };
-    const PAGE = read('screensaver.html')
-        .split(/<body[^>]*>/)[1]
-        .split('</body>')[0]
-        .replace(/<script[\s\S]*?<\/script>/g, '');
+    const parsed = new JSDOM(read('screensaver.html')).window.document;
+    for (const script of parsed.querySelectorAll('script')) script.remove();
+    const PAGE = parsed.body.innerHTML;
     const nested = settings => {
         const all = {};
         for (const [key, value] of Object.entries(settings)) {
