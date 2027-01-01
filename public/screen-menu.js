@@ -505,7 +505,7 @@ class Menu {
             app &&
             this.row('Server and TV app', {
                 chevron: true,
-                help: 'Another server, start with the TV, use as screensaver',
+                help: 'Another server, stay on, start with the TV, use as screensaver',
                 onOk: () => app.postMessage('app:menu'),
             })
         );

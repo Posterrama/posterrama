@@ -64,13 +64,16 @@ Posterrama has to run on the same network as the TV. Without `https://` the app 
 
 ## With the remote control
 
-| Key                                 | What it does             |
-| ----------------------------------- | ------------------------ |
-| Left and right                      | Previous and next poster |
-| OK                                  | Pause, and go on         |
-| Back, the menu key, or OK held down | The menu                 |
+| Key                                       | What it does                            |
+| ----------------------------------------- | --------------------------------------- |
+| Left and right                            | Previous and next poster                |
+| OK, or play/pause                         | Pause, also the trailer, and go on      |
+| Up or down, the menu key, or OK held down | The menu                                |
+| Back                                      | Closes the menu, or else leaves the app |
 
-In the menu you see which screen this is. You can load the posters again, choose another server, and leave the app.
+In the menu you see which screen this is. You can load the posters again and choose another server.
+
+**Stay on all the time** keeps the posters on. The app asks this once, after you chose your server. Without it, the TV goes to its own screensaver after a while, as with every app. The picture moves one dot every half a minute, which lowers the risk of burn-in. Let the posters change too: a picture that stays for weeks can still leave a mark. A screen that had the app before this choice was there stays on, as it did.
 
 **Start with the TV** opens the posters after the TV was started. Since Android 10 the TV asks you to allow this, under “Display over other apps”. The list there can take a few seconds to fill. Not every TV has that setting. A TV that only sleeps goes on where it was, without this.
 

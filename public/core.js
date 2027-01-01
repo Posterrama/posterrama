@@ -334,9 +334,10 @@
             /^\/(local-posterpack\?|local-media\/)/.test(url || '');
         if (!isSized) return url;
         if (/[?&]width=/.test(url) || !(width > 0)) return url;
-        const step = IMAGE_WIDTHS.find(
-            w => w >= Math.floor(width * (window.devicePixelRatio || 1))
-        );
+        // The TV app makes the page a few dots larger than the screen. Nobody sees that little too
+        // few, and the next width costs a TV nearly twice the memory.
+        const dots = Math.floor(width * (window.devicePixelRatio || 1) * 0.985);
+        const step = IMAGE_WIDTHS.find(w => w >= dots);
         if (!step) return url;
         const asked = `${url}${url.includes('?') ? '&' : '?'}width=${step}`;
         if (!height) return asked;
