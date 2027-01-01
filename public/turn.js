@@ -4,6 +4,10 @@
 // here: nothing runs twice. First script of a display page, and old JavaScript on purpose.
 (function () {
     var KEY = 'posterrama-turn'; // Remembered, so that a screen starts turned, also without server
+    // Chosen on this screen, and not known to the server yet: that goes before what the server says.
+    // With a time in it, it is only tried out, and turns back by itself after that.
+    var OWN = 'posterrama-turn-own';
+    var TRY = 60 * 1000; // For the page to start again, and the question whether it is right
     var TURNS = { 90: 'left:100vw;top:0', 180: 'left:100vw;top:100vh', 270: 'left:0;top:100vh' };
 
     function turnOf(value) {
@@ -18,6 +22,38 @@
         }
     }
 
+    function keep(turn, own) {
+        try {
+            localStorage.setItem(KEY, String(turn));
+            if (own) localStorage.setItem(OWN, JSON.stringify(own));
+            else localStorage.removeItem(OWN);
+        } catch (_) {
+            /* Checked by who asks */
+        }
+        return remembered() === turn;
+    }
+
+    /** What was chosen here: { turn }, and while it is tried out { turn, until, before, kept } */
+    function chosen() {
+        try {
+            var own = JSON.parse(localStorage.getItem(OWN));
+            return own && turnOf(own.turn) === own.turn ? own : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    /** Also when the clock of the TV was set in the meantime */
+    function isOver(own) {
+        var left = own.until - Date.now();
+        return !(left > 0 && left <= TRY);
+    }
+
+    /** As it was before somebody tried another way */
+    function putBack(own) {
+        return keep(turnOf(own.before), own.kept ? { turn: turnOf(own.before) } : null);
+    }
+
     var framed = window.parent !== window;
     var shell = null;
     try {
@@ -27,6 +63,25 @@
     }
     var preview = !shell && (framed || /[?&]preview=1(&|$)/.test(location.search));
     var now = shell ? shell.turn : 0;
+    // A picture that is turned the wrong way may not wait for the page inside it, so this one looks
+    if (!shell && !preview) {
+        var first = chosen();
+        if (first && first.until) {
+            if (isOver(first)) putBack(first);
+            else
+                var watch = setInterval(function () {
+                    var own = chosen();
+                    if (own && own.until && !isOver(own)) return;
+                    clearInterval(watch);
+                    if (own && own.until && putBack(own)) location.reload();
+                }, 250);
+        }
+    }
+
+    var handedOver = 0;
+    function startAgain() {
+        (shell ? window.parent : window).location.reload();
+    }
 
     window.PosterramaTurn = {
         now: now,
@@ -38,17 +93,58 @@
          * @param {{displayRotation?: number}} config - Answer of /get-config
          */
         follow: function (config) {
-            var next = turnOf(config && config.displayRotation);
+            // An answer that was on its way while the server heard the new one
+            if (Date.now() - handedOver < 5000) return false;
+            var own = chosen();
+            var next = own ? own.turn : turnOf(config && config.displayRotation);
             if (preview || !config || next === now) return false;
-            try {
-                localStorage.setItem(KEY, String(next));
-            } catch (_) {
-                /* Checked below */
-            }
             // Without a memory it would start again for ever
-            if (remembered() !== next) return false;
-            (shell ? window.parent : window).location.reload();
+            if (!keep(next, own)) return false;
+            startAgain();
             return true;
+        },
+
+        /** What was chosen on this screen and is not at the server yet: { turn, until } or null */
+        chosen: function () {
+            return preview ? null : chosen();
+        },
+
+        /** Turns at once, and back again unless somebody says that it is right. False when it cannot. */
+        tryOut: function (turn) {
+            var own = chosen();
+            if (preview || turnOf(turn) !== turn) return false;
+            var trial = { turn: turn, until: Date.now() + TRY, before: now, kept: !!own };
+            if (!keep(turn, trial)) return false;
+            startAgain();
+            return true;
+        },
+
+        /** Somebody sees the question now, and has this long. Answers until when. */
+        ask: function (time) {
+            var own = chosen();
+            if (!own || !own.until) return 0;
+            own.until = Date.now() + time;
+            keep(own.turn, own);
+            return own.until;
+        },
+
+        /** It is right: it stays like this, also without the server */
+        confirm: function () {
+            keep(now, { turn: now });
+        },
+
+        /** It is not right */
+        undo: function () {
+            var own = chosen();
+            if (own && own.until && putBack(own)) startAgain();
+        },
+
+        /** The server knows it, and says from now on how it is turned */
+        handOver: function () {
+            var own = chosen();
+            if (!own || own.until) return;
+            keep(now, null);
+            handedOver = Date.now();
         },
     };
 

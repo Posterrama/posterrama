@@ -52,11 +52,39 @@
         const config = await resp.json();
         // Turned another way: the page starts again, so nothing may go on with this answer
         if (window.PosterramaTurn?.follow(config)) await new Promise(() => {});
+        handOverTurn();
         if (followFilmNight(config)) await new Promise(() => {});
         if (followVersion(config)) await new Promise(() => {});
         followFrontRow(config);
         return config;
     };
+
+    // Turned on the screen itself, maybe before it was connected: the server hears it when it can
+    let isHandingOver = false;
+    async function handOverTurn() {
+        const turn = window.PosterramaTurn;
+        const own = turn?.chosen?.();
+        const { deviceId, deviceSecret } = window.PosterramaDevice?.getState?.() || {};
+        if (!own || own.until || isHandingOver || !deviceId || !deviceSecret) return;
+        isHandingOver = true;
+        try {
+            const res = await fetch('/api/devices/own-look', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    deviceId,
+                    deviceSecret,
+                    set: { displayRotation: own.turn },
+                }),
+            });
+            // Or the owner chooses how the screens look (403)
+            if (res.ok || res.status === 403) turn.handOver();
+        } catch (_) {
+            /* Another time */
+        }
+        isHandingOver = false;
+    }
+    Core.handOverTurn = handOverTurn;
 
     // An evening of film night begins or ends: the page starts again, so that nothing of the
     // evening stays in the settings of this screen, or the other way around. True when it does.
@@ -1363,12 +1391,18 @@
     });
     // Somebody chose another mode in the menu: there it is again
     (function returnToMenu(tries = 120) {
+        let isTurn;
         try {
-            if (!sessionStorage.getItem('posterrama.menu')) return;
+            const place = sessionStorage.getItem('posterrama.menu');
+            if (!place) return;
+            isTurn = JSON.parse(place).topic === 'turn';
         } catch (_) {
             return;
         }
-        const isReady = window.appConfig && window.PosterramaDevice?.getState?.()?.deviceId;
+        // A screen that is not connected has no number, and can turn its picture all the same
+        const isKnown = window.PosterramaDevice?.getState?.()?.deviceId;
+        const asks = window.PosterramaTurn?.chosen?.()?.until;
+        const isReady = window.appConfig && (isKnown || asks || (isTurn && tries < 108));
         if (!isReady) {
             if (tries) setTimeout(() => returnToMenu(tries - 1), 250);
             return;

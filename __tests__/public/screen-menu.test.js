@@ -260,7 +260,7 @@ test('the first list says what is on', async () => {
         Extras: 'Trailer, QR code',
         'Next film': '5 minutes',
         'Now playing': 'Off',
-        'This screen': 'Not turned',
+        'This screen': 'Always on',
     });
     // Few enough to see at once
     expect(rows().length).toBeLessThan(14);
@@ -381,6 +381,102 @@ test.each([
     await flush();
     expect(text(document.querySelector('.tvm-note'))).toMatch(why);
     expect(document.querySelector('.tvm-mode')).toBeNull();
+});
+
+describe('turning the picture', () => {
+    let turn;
+    const openAgain = async place => {
+        menu.hide();
+        await jest.advanceTimersByTimeAsync(500);
+        menu.show(place);
+        await flush();
+        await flush();
+    };
+    beforeEach(() => {
+        const at = { now: 0, trial: null };
+        turn = window.PosterramaTurn = {
+            get now() {
+                return at.now;
+            },
+            chosen: () => at.trial,
+            tryOut: jest.fn(() => true),
+            ask: jest.fn(time => (at.trial.until = Date.now() + time)),
+            confirm: jest.fn(() => (at.trial = null)),
+            undo: jest.fn(() => (at.trial = null)),
+            try: to => Object.assign(at, { now: to, trial: { turn: to, until: 1 } }),
+        };
+        window.PosterramaCore.handOverTurn = jest.fn();
+    });
+
+    test('is right below the modes, and has four drawings, two by two', async () => {
+        await openAgain();
+        await press('ArrowDown');
+        expect([label(at()), value(at())]).toEqual(['Turn the picture', 'Not turned']);
+        await press('Enter');
+        expect(rows().map(label)).toEqual([
+            'Not turned',
+            'Quarter turn right',
+            'Upside down',
+            'Quarter turn left',
+        ]);
+        expect(document.querySelectorAll('.tvm-turn svg')).toHaveLength(4);
+        expect(label(at())).toBe('Not turned');
+        await press('ArrowUp', 'ArrowLeft');
+        expect(label(at())).toBe('Not turned');
+        await press('ArrowRight', 'ArrowRight');
+        expect(label(at())).toBe('Quarter turn right');
+        await press('ArrowDown', 'ArrowDown');
+        expect(label(at())).toBe('Quarter turn left');
+        await press('Enter');
+        expect(turn.tryOut).toHaveBeenCalledWith(270);
+        // Only after a yes
+        expect(sent).toEqual([]);
+    });
+
+    test('there is one place for it in the menu', async () => {
+        await openAgain();
+        await into('This screen', 'Orientation');
+        expect(rows().map(label)).toEqual(['Screen orientation']);
+    });
+
+    test.each([401, 500])('is there too when the server says %i', async status => {
+        answer = { status, body: {} };
+        await openAgain();
+        await into('Turn the picture');
+        expect(title()).toBe('Turn the picture');
+        await press('Escape');
+        expect(title()).toBe('This screen');
+    });
+
+    test('asks whether it is right, and a yes keeps it', async () => {
+        turn.try(90);
+        await openAgain({ topic: 'turn', at: 1 });
+        expect(title()).toBe('Is this right?');
+        expect(turn.ask).toHaveBeenCalledWith(15000);
+        const left = () =>
+            Number(/(\d+) second/.exec(text(document.querySelector('.tvm-note')))[1]);
+        const before = left();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(before - left()).toBe(5);
+        expect(label(at())).toBe('Yes, keep it like this');
+        await press('Enter');
+        expect(turn.confirm).toHaveBeenCalled();
+        expect(window.PosterramaCore.handOverTurn).toHaveBeenCalled();
+        expect(turn.undo).not.toHaveBeenCalled();
+        expect(menu.isOpen()).toBe(false);
+    });
+
+    test.each([
+        ['No', ['ArrowDown', 'Enter']],
+        ['Back', ['Escape']],
+        ['the menu button', ['m']],
+    ])('%s turns it back', async (_, keys) => {
+        turn.try(90);
+        await openAgain({ topic: 'turn', at: 1 });
+        await press(...keys);
+        expect(turn.undo).toHaveBeenCalledTimes(1);
+        expect(turn.confirm).not.toHaveBeenCalled();
+    });
 });
 
 test('forgetting everything asks once more', async () => {

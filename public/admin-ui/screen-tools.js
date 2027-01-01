@@ -743,7 +743,7 @@ export async function own(screens) {
                 )
             ),
             field(
-                'Rotate the picture',
+                'Turn the picture',
                 select(
                     [...(turn === MIXED ? mixed : []), ...same, ...TURNS],
                     turn,

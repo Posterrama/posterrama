@@ -125,7 +125,8 @@
 }
 
 .tvm-row,
-.tvm-mode {
+.tvm-mode,
+.tvm-turn {
     position: relative;
     display: flex;
     align-items: center;
@@ -148,7 +149,8 @@
 }
 /* Where the remote control is: light behind it, and a warm line around it */
 .tvm-row::before,
-.tvm-mode::before {
+.tvm-mode::before,
+.tvm-turn::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -168,7 +170,8 @@
     transform: none;
 }
 .tvm-row > *,
-.tvm-mode > * {
+.tvm-mode > *,
+.tvm-turn > * {
     position: relative;
 }
 
@@ -318,6 +321,49 @@
 }
 .tvm-mode.is-chosen .tvm-icon {
     color: var(--glow);
+}
+
+/* The four ways to turn the picture, two by two */
+.tvm-turns {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: calc(1.6 * var(--u));
+}
+.tvm-turn {
+    flex-direction: column;
+    gap: calc(1 * var(--u));
+    padding: calc(2.2 * var(--u)) calc(1 * var(--u)) calc(1.6 * var(--u));
+    background: rgb(245 238 225 / 7%);
+    color: var(--soft);
+    text-align: center;
+}
+.tvm-turn.is-chosen {
+    color: var(--ink);
+    background: rgb(245 238 225 / 13%);
+}
+.tvm-hangs svg {
+    display: block;
+    height: calc(19 * var(--u));
+}
+@media (orientation: portrait) {
+    .tvm-hangs svg {
+        height: calc(26 * var(--u));
+    }
+}
+/* No higher than it needs: the picture shows whether it is right */
+@media (orientation: portrait) {
+    .tvm-menu.is-turn {
+        height: auto;
+        max-height: 92vh;
+    }
+}
+.tvm-hangs .edge {
+    fill: #050403;
+    stroke: #8b8178;
+    stroke-width: 0.9;
+}
+.tvm-turn.is-chosen .edge {
+    stroke: var(--glow);
 }
 
 .tvm-help {

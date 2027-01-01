@@ -60,6 +60,8 @@ The app shows every Posterrama that it finds. Choose yours with OK. When it find
 
 After that the TV shows the posters with the card **Connect this screen**. Scan the code with your phone, or choose “Add a screen” under Screens in Posterrama and type the code on the TV. From then on you give the TV its name and settings in Posterrama, like every other screen.
 
+Does the TV hang upright, like a film poster? On the first pages of the app the Up button turns the picture. Later it is in the menu, under **Turn the picture**.
+
 Posterrama has to run on the same network as the TV. Without `https://` the app only opens addresses in your own house, or through a VPN to it.
 
 ## With the remote control
