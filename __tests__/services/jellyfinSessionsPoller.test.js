@@ -29,7 +29,7 @@ describe('JellyfinSessionsPoller', () => {
         jest.useRealTimers();
     });
 
-    test('an episode carries the series poster and the server name', async () => {
+    test('an episode carries its series, the series poster and the server name', async () => {
         get.mockResolvedValue({
             data: [
                 session({
@@ -48,6 +48,7 @@ describe('JellyfinSessionsPoller', () => {
 
         expect(poller.getSessions().sessions[0]).toMatchObject({
             thumb: '/Items/ep1/Images/Primary',
+            grandparentRatingKey: 'series1',
             grandparentThumb: '/Items/series1/Images/Primary',
             art: '/Items/series1/Images/Backdrop',
             serverName: 'Living room',

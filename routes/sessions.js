@@ -117,6 +117,10 @@ module.exports = function createSessionsRouter({
      *                 type: string
      *               title:
      *                 type: string
+     *               grandparentRatingKey:
+     *                 type: string
+     *                 nullable: true
+     *                 description: The series of an episode. Only with an admin login
      *               grandparentTitle:
      *                 type: string
      *                 nullable: true
