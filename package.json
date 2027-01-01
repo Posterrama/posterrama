@@ -142,7 +142,7 @@
         "prettier": "^3.10.3",
         "puppeteer": "^26.3.0",
         "supertest": "^7.3.2",
-        "typescript": "^5.9.3"
+        "typescript": "^7.1.2"
     },
     "overrides": {
         "js-yaml": "^4.1.1",
