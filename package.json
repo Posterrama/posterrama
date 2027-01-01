@@ -80,7 +80,7 @@
     },
     "dependencies": {
         "@ctrl/plex": "^7.1.0",
-        "adm-zip": "^0.6.1",
+        "adm-zip": "^0.7.2",
         "ajv": "^8.17.1",
         "archiver": "^8.0.0",
         "axios": "^1.13.2",
