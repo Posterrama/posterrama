@@ -18,6 +18,7 @@
     const LOADING_MS = 20000; // Then it goes on with what there is
     const AT_ONCE = 6;
     const LONGEST_SIDE = 2560; // Of the canvas: more pixels are not seen, but do cost frames
+    const LONGEST_STILL = 720; // Of the copy of the wall for the page Screens
 
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
     /** Does this for all images, a little in every frame. Unpacking them is not done here either. */
@@ -283,6 +284,21 @@
             set('uPixel', w / canvas.width);
         };
 
+        // Standing still nothing is drawn, and the browser then throws the picture away. A small copy
+        // stays for the page Screens: drawing again would show what is ready for the next move.
+        let still = null;
+        canvas.asItStands = () => still || canvas;
+        const keepStill = () => {
+            const by = Math.min(1, LONGEST_STILL / Math.max(canvas.width, canvas.height));
+            const paper = document.createElement('canvas');
+            paper.width = Math.max(1, Math.round(canvas.width * by));
+            paper.height = Math.max(1, Math.round(canvas.height * by));
+            paper
+                .getContext('2d', { alpha: false })
+                .drawImage(canvas, 0, 0, paper.width, paper.height);
+            still = paper;
+        };
+
         let count = 0;
         const stage = {
             canvas,
@@ -374,6 +390,7 @@
                     let last = 0;
                     const tick = now => {
                         if (show.stopped) return resolve();
+                        still = null;
                         // A frame that took long does not make it jump
                         const took = last ? now - last : 0;
                         time += Math.min(50, took) / 1000;
@@ -383,7 +400,10 @@
                         each?.(time, Math.min(1, time / seconds));
                         gl.clear(gl.COLOR_BUFFER_BIT);
                         gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, 0);
-                        if (time >= seconds) return resolve();
+                        if (time >= seconds) {
+                            keepStill();
+                            return resolve();
+                        }
                         requestAnimationFrame(tick);
                     };
                     requestAnimationFrame(tick);
@@ -396,6 +416,7 @@
             canvas.removeEventListener('webglcontextlost', giveUp);
             window.removeEventListener('resize', giveUp);
             free();
+            still = null;
             canvas.width = canvas.height = 0;
         };
         show.layer.appendChild(canvas);

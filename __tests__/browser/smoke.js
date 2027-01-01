@@ -303,9 +303,14 @@ test('the admin shows what is on a screen, and what moves there moves on', async
             `<h1 onclick="alert(1)">On the wall</h1><p id="moves">Slow</p>
             <canvas width="80" height="40" style="width:80px;height:40px"></canvas>
             <script>window.tooFar = 1</` + `script>`;
-        const pen = document.querySelector('canvas').getContext('2d');
-        pen.fillStyle = 'red';
-        pen.fillRect(0, 0, 80, 40);
+        // A wall that stands still: the browser forgot it, and it draws once more when asked
+        const wall = document.querySelector('canvas');
+        wall.asItStands = () => {
+            const pen = wall.getContext('2d');
+            pen.fillStyle = 'red';
+            pen.fillRect(0, 0, 80, 40);
+            return wall;
+        };
         document.querySelector('#moves').animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: 60000,
             iterations: Infinity,
@@ -320,7 +325,13 @@ test('the admin shows what is on a screen, and what moves there moves on', async
             Number(there.defaultView.getComputedStyle(there.querySelector('#moves')).opacity);
         const first = opacity();
         await new Promise(resolve => setTimeout(resolve, 600));
+        const painted = new Image();
+        painted.src = there.querySelector('canvas').style.backgroundImage.slice(5, -2);
+        await painted.decode();
+        const paper = document.createElement('canvas').getContext('2d');
+        paper.drawImage(painted, 0, 0);
         return {
+            colour: [...paper.getImageData(40, 20, 1, 1).data],
             title: there.querySelector('h1').outerHTML,
             scripts: there.querySelectorAll('script').length,
             paint: there.querySelector('canvas').style.backgroundImage.slice(0, 16),
@@ -331,6 +342,8 @@ test('the admin shows what is on a screen, and what moves there moves on', async
     assert.strictEqual(shown.title, '<h1>On the wall</h1>');
     assert.strictEqual(shown.scripts, 0);
     assert.match(shown.paint, /^url\("data:image/);
+    const [red, green, , seen] = shown.colour;
+    assert.ok(red > 200 && green < 60 && seen === 255, `red: ${shown.colour}`);
     assert.ok(Math.abs(shown.first - 0.5) < 0.05, `halfway: ${shown.first}`);
     assert.ok(shown.goesOn);
     assert.deepStrictEqual(problems, []);
