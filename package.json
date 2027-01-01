@@ -80,7 +80,7 @@
     },
     "dependencies": {
         "@ctrl/plex": "^7.1.0",
-        "adm-zip": "^0.6.1",
+        "adm-zip": "^0.7.2",
         "ajv": "^8.17.1",
         "archiver": "^8.0.0",
         "axios": "^1.13.2",
@@ -89,15 +89,15 @@
         "compression": "^1.8.1",
         "cors": "^2.8.6",
         "dompurify": "^3.3.0",
-        "dotenv": "^16.4.5",
+        "dotenv": "^18.0.10",
         "express": "^4.19.2",
-        "express-rate-limit": "^7.5.1",
+        "express-rate-limit": "^8.7.6",
         "express-session": "^1.19.0",
         "express-validator": "^7.3.2",
         "fs-extra": "^11.4.1",
         "helmet": "^8.1.0",
         "ipaddr.js": "^2.5.0",
-        "joi": "^17.13.3",
+        "joi": "^18.3.2",
         "jsdom": "^29.1.1",
         "jszip": "^3.10.2",
         "lru-cache": "^11.6.8",
@@ -145,12 +145,10 @@
         "typescript": "^5.9.3"
     },
     "overrides": {
+        "glob": "^15.0.14",
         "js-yaml": "^4.1.1",
         "readdir-glob": {
             "minimatch": "^11.0.8"
-        },
-        "swagger-jsdoc": {
-            "glob": "^15.0.4"
         }
     },
     "engines": {

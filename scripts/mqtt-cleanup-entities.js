@@ -34,7 +34,7 @@ const WebSocket = require('ws');
 const readline = require('readline');
 
 // The server keeps the password of the broker there when the settings name a variable for it
-require('dotenv').config({ path: ENV_FILE });
+require('dotenv').config({ path: ENV_FILE, quiet: true });
 
 function parseArgs(argv) {
     const args = new Set((argv || []).slice(2));
