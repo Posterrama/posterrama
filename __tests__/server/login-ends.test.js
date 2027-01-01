@@ -37,8 +37,8 @@ const browser = () => {
         send(path, { method: 'POST', body: new URLSearchParams(values) });
     return {
         send,
-        logIn: (password = ADMIN.password) =>
-            post('/admin/login', { username: ADMIN.username, password }),
+        logIn: (password = ADMIN.password, more = {}) =>
+            post('/admin/login', { username: ADMIN.username, password, ...more }),
         sendCode: totp_code => post('/admin/2fa-verify', { totp_code }),
         isIn: async () => (await send('/api/admin/config')).status === 200,
     };
@@ -74,7 +74,29 @@ test('logging out takes a real request, not only opening the address', async () 
     expect(await visitor.isIn()).toBe(false);
 }, 60000);
 
+const DAY = 24 * 60 * 60;
+const daysOf = answer =>
+    (Date.parse(answer.headers.get('set-cookie').match(/expires=([^;]+)/i)[1]) - Date.now()) /
+    1000 /
+    DAY;
+test('the app on a phone stays logged in for a year after its last use, a browser a week', async () => {
+    await start();
+    const [visitor, phone] = [browser(), browser()];
+    await visitor.logIn();
+    await phone.logIn(ADMIN.password, { stay: '1' });
+    expect(daysOf(await visitor.send('/api/admin/config'))).toBeCloseTo(7, 1);
+    expect(daysOf(await phone.send('/api/admin/config'))).toBeCloseTo(365, 1);
+}, 60000);
+
 describe('halfway a login with a code', () => {
+    test('a phone stays logged in with a code too', async () => {
+        await start({ ADMIN_2FA_SECRET: secret });
+        const phone = browser();
+        await phone.logIn(ADMIN.password, { stay: '1' });
+        await phone.sendCode(speakeasy.totp({ secret, encoding: 'base32' }));
+        expect(daysOf(await phone.send('/api/admin/config'))).toBeCloseTo(365, 1);
+    }, 60000);
+
     test('the right code still works', async () => {
         await start({ ADMIN_2FA_SECRET: secret });
         const visitor = browser();

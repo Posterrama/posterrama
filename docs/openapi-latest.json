@@ -9619,6 +9619,11 @@
                                         "type": "string",
                                         "format": "password",
                                         "description": "Admin password"
+                                    },
+                                    "stay": {
+                                        "type": "string",
+                                        "enum": ["1"],
+                                        "description": "For an app on somebody's own phone. The login then lasts a year after its last use, and a week otherwise."
                                     }
                                 }
                             }

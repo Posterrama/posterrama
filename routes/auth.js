@@ -17,7 +17,11 @@ const pkg = require('../package.json');
 
 const { isHomeAddress } = require('../utils/home-address');
 const logger = require('../utils/logger');
-const { createSessionUser, forgetHalfway } = require('../middleware/password-session');
+const {
+    createSessionUser,
+    forgetHalfway,
+    stayLoggedIn,
+} = require('../middleware/password-session');
 const { takeDeviceAddress } = require('../lib/pending-device');
 
 /**
@@ -426,6 +430,10 @@ module.exports = function createAuthRouter({
      *                 type: string
      *                 format: password
      *                 description: Admin password
+     *               stay:
+     *                 type: string
+     *                 enum: ['1']
+     *                 description: For an app on somebody's own phone. The login then lasts a year after its last use, and a week otherwise.
      *     responses:
      *       200:
      *         description: Login successful (may redirect to 2FA verification)
@@ -443,7 +451,7 @@ module.exports = function createAuthRouter({
             try {
                 logger.info(`[Admin Login] POST /admin/login route hit`);
 
-                const { username, password } = req.body || {};
+                const { username, password, stay } = req.body || {};
                 if (typeof username !== 'string' || typeof password !== 'string') {
                     return res.status(400).json({ error: 'Username and password are required.' });
                 }
@@ -489,6 +497,7 @@ module.exports = function createAuthRouter({
                     // Set a temporary flag in the session.
                     req.session.tfa_required = true;
                     req.session.tfa_user = createSessionUser(username); // Store user info temporarily
+                    req.session.tfa_stays = stay === '1';
                     await saveSession(req);
                     if (isDebug)
                         logger.debug(
@@ -508,6 +517,7 @@ module.exports = function createAuthRouter({
                             return res.status(500).json({ error: 'Internal server error.' });
                         }
                         req.session.user = createSessionUser(username);
+                        if (stay === '1') stayLoggedIn(req.session);
                         try {
                             await saveSession(req);
                         } catch (error) {
@@ -653,6 +663,7 @@ module.exports = function createAuthRouter({
             if (verified) {
                 // Snapshot user before regenerating session; regeneration creates a new session object
                 const { username } = req.session.tfa_user || {};
+                const stays = req.session.tfa_stays === true;
                 // Rotate session on successful 2FA to prevent fixation
                 await new Promise((resolve, reject) => {
                     req.session.regenerate(err => {
@@ -661,6 +672,7 @@ module.exports = function createAuthRouter({
                     });
                 });
                 req.session.user = createSessionUser(username);
+                if (stays) stayLoggedIn(req.session);
                 // Clean up any 2FA flags on the fresh session
                 delete req.session.tfa_required;
                 delete req.session.tfa_user;

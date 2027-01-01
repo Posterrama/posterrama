@@ -24,6 +24,12 @@ function createSessionUser(username) {
     return { username, passwordMark: currentPasswordMark() };
 }
 
+/** A phone in the pocket of its owner stays logged in for a year after it was last used, a browser a week */
+const PHONE_STAYS = 365 * 24 * 60 * 60 * 1000;
+function stayLoggedIn(session) {
+    session.cookie.maxAge = PHONE_STAYS;
+}
+
 /** Whether this login was made with an earlier password. Not for requests without a login. */
 function isOfEarlierPassword(user) {
     return !!user && user.passwordMark !== currentPasswordMark();
@@ -33,6 +39,7 @@ function isOfEarlierPassword(user) {
 function forgetHalfway(session) {
     delete session.tfa_required;
     delete session.tfa_user;
+    delete session.tfa_stays;
 }
 
 /** Drops logins made with an earlier password. Belongs right after the session middleware. */
@@ -42,4 +49,10 @@ function dropOutdatedLogin(req, _res, next) {
     next();
 }
 
-module.exports = { createSessionUser, forgetHalfway, dropOutdatedLogin, isOfEarlierPassword };
+module.exports = {
+    createSessionUser,
+    forgetHalfway,
+    dropOutdatedLogin,
+    isOfEarlierPassword,
+    stayLoggedIn,
+};
