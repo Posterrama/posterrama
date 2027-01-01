@@ -877,11 +877,11 @@ for (const [width, height] of [
     });
 }
 
-test('the page for a TV starts at its button, and that gets the app of the newest release', async () => {
+test('the page for a TV starts at its button, and that gets the app', async () => {
     const { page } = await openSite(960, 540, { part: '/tv/' });
     assert.equal(
         await page.evaluate(() => /** @type {any} */ (document.activeElement).href),
-        'https://github.com/Posterrama/posterrama/releases/latest/download/posterrama-tv.apk'
+        'https://github.com/Posterrama/posterrama/releases/download/v5.3.0/posterrama-tv.apk'
     );
     await page.close();
 });

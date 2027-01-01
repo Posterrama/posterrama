@@ -17,11 +17,11 @@ The app is not in the shops yet, so you put it on the TV yourself. That can be d
 4. Press **Download**. On Google TV the TV asks whether Downloader may install apps: choose **Settings**, allow it, and go back.
 5. Choose **Install**, and open **Posterrama**.
 
-For a newer version, do the same again: the app keeps your server and its settings. The version is that of Posterrama itself, and the app works with older and newer servers too.
+For a newer version, do the same again: the app keeps your server and its settings. The app works with older and newer servers too.
 
 ## With a computer: Google TV or Android TV
 
-You need the file [posterrama-tv.apk](https://github.com/Posterrama/posterrama/releases/latest/download/posterrama-tv.apk) and a computer with [adb](https://developer.android.com/tools/releases/platform-tools), a small tool of Google.
+You need the file [posterrama-tv.apk](https://github.com/Posterrama/posterrama/releases/download/v5.3.0/posterrama-tv.apk) and a computer with [adb](https://developer.android.com/tools/releases/platform-tools), a small tool of Google.
 
 1. On the TV, open **Settings > System > About** and press OK seven times on **Android TV OS build**. On some TVs, About is under **Device Preferences**.
 2. Go back one step, open **Developer options** and turn on **USB debugging**, or **Wireless debugging** when it is there.
@@ -102,13 +102,3 @@ adb shell settings delete secure screensaver_components
 - **It does not find Posterrama.** Is the TV on the same network, and not on a guest network? In Docker, Posterrama cannot say where it is; the app then only finds it on port 4000. Typing the address always works.
 - **“The posters will be right back”.** The TV cannot reach Posterrama. It keeps trying, and also looks whether Posterrama got another address.
 - **You do not want Posterrama to say where it is.** Turn off “Let TVs find Posterrama” under System > Address and network.
-
-## Build it yourself
-
-You need Java 21 and the Android SDK. In `apps/android-tv`:
-
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-The file is then in `app/build/outputs/apk/debug`. With a TV or emulator connected, `./gradlew connectedDebugAndroidTest` also tries whether the app finds a server on the network. Sign the one that you give to others with your own key, and always the same one: a TV refuses an update with another key.

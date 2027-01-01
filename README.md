@@ -93,7 +93,7 @@ There is an app for Google TV, Android TV and Fire TV. It finds Posterrama in yo
 2. Open it, and type `posterrama.app/tv`.
 3. Press **Download**, allow Downloader to install apps when the TV asks, and choose **Install**.
 
-[Every step, also for Fire TV](https://posterrama.app/help/tv-app/). With a computer: get `posterrama-tv.apk` from the [latest release](https://github.com/Posterrama/posterrama/releases/latest) and [install it with adb](docs/ANDROID-TV.md). Any other TV, tablet or monitor with an up-to-date browser shows Posterrama too.
+[Every step, also for Fire TV](https://posterrama.app/help/tv-app/). With a computer: get `posterrama-tv.apk` from the [release 5.3.0](https://github.com/Posterrama/posterrama/releases/tag/v5.3.0) and [install it with adb](docs/ANDROID-TV.md). Any other TV, tablet or monitor with an up-to-date browser shows Posterrama too.
 
 ## Requirements
 

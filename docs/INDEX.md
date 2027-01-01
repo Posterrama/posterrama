@@ -10,7 +10,7 @@ This folder contains Posterrama’s developer documentation.
 - **The program for Mac and Windows, for users:** `DESKTOP-APP.md`; for developers: `../desktop/README.md`
 - **OpenAPI workflow:** `OPENAPI-WORKFLOW.md`
 - **Running it in production:** `PRODUCTION-BUILD.md`
-- **The app for TVs:** `ANDROID-TV.md`, with the code in `apps/android-tv/`
+- **The app for TVs:** `ANDROID-TV.md`
 - **The help for users:** `../public/help/help.html`, one text for the admin and for posterrama.app/help (`node scripts/build-help.js`)
 - **Adding a new media source:** `ADDING-A-SOURCE.md`
 

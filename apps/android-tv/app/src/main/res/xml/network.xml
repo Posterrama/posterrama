@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- A server at home mostly has no certificate, and Android cannot say "only addresses at home" here.
-     ServerAddress.kt does: without https, the app only talks to addresses in the house. -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>
