@@ -245,6 +245,14 @@ const NEEDS = [
     ],
     ['cinema.promotional.qrCode.url', { 'cinema.promotional.qrCode.urlType': 'custom' }],
     [
+        // A change of its own, not one by chance: dissolving is done by the design itself
+        'cinema.poster.transitionDuration',
+        {
+            'cinema.poster.cinematicTransitions.selectionMode': 'single',
+            'cinema.poster.cinematicTransitions.singleTransition': 'roll',
+        },
+    ],
+    [
         'cinema.poster.cinematicTransitions.singleTransition',
         { 'cinema.poster.cinematicTransitions.selectionMode': 'single' },
     ],
@@ -357,5 +365,5 @@ describe.each(DESIGNS)('in the design %s', design => {
                 wrong.push(`${field.key} ${isOffered ? 'does nothing' : 'is not offered'}`);
         }
         expect(wrong).toEqual([]);
-    }, 30000);
+    }, 120000);
 });

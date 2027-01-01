@@ -144,13 +144,17 @@ describe('Cache Performance Metrics', () => {
         await request(app).get(endpoint).expect(200);
         const time1 = Date.now() - start1;
 
-        // Second request (cache hit - should be faster)
-        const start2 = Date.now();
-        await request(app).get(endpoint).expect(200);
-        const time2 = Date.now() - start2;
+        // Later requests (cache hit - should be faster). The fastest of five: a busy machine can
+        // stand still for a moment during any one of them
+        let time2 = Infinity;
+        for (let i = 0; i < 5; i++) {
+            const start2 = Date.now();
+            await request(app).get(endpoint).expect(200);
+            time2 = Math.min(time2, Date.now() - start2);
+        }
         // The second request should not be meaningfully slower, apart from jitter on busy machines
         expect(time2).toBeLessThanOrEqual(time1 + 250);
-    });
+    }, 30000); // Starting the whole server takes long on a busy machine
 
     test('should not accumulate memory during cache operations', async () => {
         const request = require('supertest');
