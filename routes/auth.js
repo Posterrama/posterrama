@@ -41,6 +41,7 @@ const saveSession = req =>
  * @property {boolean} [requirePasswordChange] - Whether user must change password
  * @property {boolean} [tfa_required] - Whether 2FA is required for current login
  * @property {{username: string, passwordMark?: string}} [tfa_user] - Temporary user info during 2FA flow
+ * @property {boolean} [tfa_stays] - Whether to stay logged in, asked before the code of 2FA
  * @property {(callback: (err?: any) => void) => void} [regenerate] - Session regeneration method
  * @property {(callback: (err?: any) => void) => void} [destroy] - Session destruction method
  */

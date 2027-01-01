@@ -346,6 +346,11 @@
                 })();
             return _designs;
         };
+        /** "Coming soon · 15 January", and for an album also who made it */
+        const soonOf = item => {
+            const soon = window.PosterramaCore?.comingSoonText?.(item) || '';
+            return soon && [item.type === 'music' && item.artist, soon].filter(Boolean).join(' · ');
+        };
         /** The design with this title, or the own arrangement when there is none */
         const updateDesign = async item => {
             const design = designOf();
@@ -366,7 +371,7 @@
             await all.show(design, item, {
                 details: window.appConfig?.showMetadata !== false,
                 clock: window.appConfig?.clockWidget !== false,
-                soon: window.PosterramaCore?.comingSoonText?.(item) || '',
+                soon: soonOf(item),
             });
         };
         const updateInfo = item => {
@@ -381,10 +386,7 @@
                     'is-other-script',
                     /[\u0250-\u1dff\u1f00-\u1fff\u2150-\uffff]/.test(item?.title || '')
                 );
-                setText(
-                    'tagline',
-                    window.PosterramaCore?.comingSoonText?.(item) || item?.tagline || ''
-                );
+                setText('tagline', soonOf(item) || item?.tagline || '');
                 setText('year', item?.year ? String(item.year) : '');
                 setText('rating', window.PosterramaCore.formatRating(item?.rating));
                 setText('content-rating', item?.contentRating || item?.officialRating || '');

@@ -22,7 +22,7 @@ const ALSO = {
     'library/jellyfin':
         'jellyfin emby server api key movies series collections box sets playlists christmas genre rating year quality filter',
     'library/romm': 'romm games roms platforms console box art',
-    'library/coming': 'radarr sonarr upcoming calendar release premiere expected new',
+    'library/coming': 'radarr sonarr lidarr albums upcoming calendar release premiere expected new',
     'library/local':
         'own files local directory upload posterpack folder motion video backup export download',
     'library/announcements':
@@ -43,7 +43,7 @@ const PAGES = [
     ['library/plex', 'Plex', 'Library', 'library'],
     ['library/jellyfin', 'Jellyfin', 'Library', 'library'],
     ['library/romm', 'RomM (games)', 'Library', 'library'],
-    ['library/coming', 'Coming soon, from Radarr and Sonarr', 'Library', 'library'],
+    ['library/coming', 'Coming soon, from Radarr, Sonarr and Lidarr', 'Library', 'library'],
     ['library/local', 'Your own files', 'Library', 'library'],
     [
         'library/announcements',

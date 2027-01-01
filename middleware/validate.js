@@ -70,6 +70,8 @@ const getMediaQuerySchema = Joi.object({
     source: Joi.string().valid('plex', 'jellyfin', 'local', 'romm').insensitive().optional(),
     // Display mode; motion posterpacks are only returned for cinema
     mode: Joi.string().valid('cinema', 'wallart', 'screensaver').insensitive().optional(),
+    // Also albums that are on their way, where their square cover stays whole
+    albums: Joi.string().valid('1').optional(),
     // For a screen: at most this many titles, at random, with only what it shows
     sample: Joi.number().integer().min(1).max(2000).optional(),
     // With a sample: also the portraits of the cast, and always the titles of this day

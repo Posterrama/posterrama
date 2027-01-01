@@ -73,6 +73,8 @@ function sourceOf(item) {
 
 /** A switch in the query: '1', 'true', or true after validation */
 const isYes = value => ['1', 'true'].includes(String(value));
+/** An album of Lidarr that is on its way */
+const isComingAlbum = item => !!item?.comingSoon && item.type === 'music';
 
 /**
  * Music settings are stored in two places: the filters with the server, the order and the minimum
@@ -1398,7 +1400,7 @@ module.exports = function createMediaRouter({
      *         schema:
      *           type: string
      *           enum: [coming, library]
-     *         description: 'coming returns only titles that are on their way (Radarr and Sonarr), library only what is there already. Without it both.'
+     *         description: 'coming returns only titles that are on their way (Radarr, Sonarr and Lidarr), library only what is there already. Without it both.'
      *       - in: query
      *         name: includeExtras
      *         schema:
@@ -1443,6 +1445,12 @@ module.exports = function createMediaRouter({
      *           pattern: '^\d{2}-\d{2}$'
      *           example: '12-31'
      *         description: With sample, the titles that came out on this month and day are always among them.
+     *       - in: query
+     *         name: albums
+     *         schema:
+     *           type: string
+     *           enum: ['1']
+     *         description: Also albums that are on their way (Lidarr), which Cinema always gets. Others have to ask, because a cover is square.
      *       - in: query
      *         name: mode
      *         schema:
@@ -1764,7 +1772,9 @@ module.exports = function createMediaRouter({
 
                     logger.info(`[Music Mode] Returning ${musicAlbums.length} music albums`);
 
-                    return res.json(musicAlbums);
+                    // Albums that are on their way come last, as in the list of Lidarr
+                    const coming = (getPlaylistCache()?.cache || []).filter(isComingAlbum);
+                    return res.json([...musicAlbums, ...coming]);
                 } catch (err) {
                     logger.error(`[Music Mode] Failed to fetch music albums: ${err.message}`, {
                         error: err.stack,
@@ -1878,6 +1888,10 @@ module.exports = function createMediaRouter({
                         return t !== 'motion';
                     });
                 }
+
+                // A square cover between posters: only where it stays whole
+                if (mode !== 'cinema' && !isYes(req.query?.albums))
+                    filtered = filtered.filter(item => !isComingAlbum(item));
 
                 // Exclude games if requested (for screensaver/cinema modes)
                 if (

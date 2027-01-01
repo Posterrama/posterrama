@@ -1,4 +1,4 @@
-/** Radarr and Sonarr, against a small server that answers like they do */
+/** Radarr, Sonarr and Lidarr, against a small server that answers like they do */
 const http = require('http');
 const ArrSource = require('../../sources/arr');
 const errorHandler = require('../../utils/source-error-handler');
@@ -216,6 +216,81 @@ test('a cover from an unknown place comes from Radarr itself, without the key in
         '/api/v3/system/backup/x.jpg',
     ])
         expect(() => buildServerImageRequest(server, path)).toThrow('Not an image path');
+});
+
+describe('albums of Lidarr', () => {
+    const album = (id, extra) => ({
+        id,
+        foreignAlbumId: `album-${id}`,
+        title: `Coming Album ${id}`,
+        monitored: true,
+        releaseDate: '2027-01-29T00:00:00Z',
+        duration: 2520000,
+        genres: ['Jazz'],
+        ratings: { votes: 0, value: 0 },
+        artist: {
+            artistName: 'The Made Up Trio',
+            images: [{ coverType: 'fanart', url: '/MediaCover/3/fanart.jpg' }],
+        },
+        images: [
+            {
+                coverType: 'cover',
+                url: `/MediaCover/Albums/${id}/cover.jpg?lastWrite=638`,
+                remoteUrl: 'https://pictures.example/cover.jpg',
+            },
+        ],
+        ...extra,
+    });
+
+    test('get the shape of the playlist, with their artist and the cover that Lidarr keeps', async () => {
+        answer = () => [200, [album(1)]];
+        const lidarr = source('lidarr');
+        const [item] = await lidarr.fetchComing();
+        expect(asked[0].path).toBe('/api/v1/calendar');
+        expect(asked[0].query.get('includeArtist')).toBe('true');
+        expect(item).toMatchObject({
+            key: 'lidarr_album-1',
+            type: 'music',
+            comingSoon: true,
+            source: 'lidarr',
+            title: 'Coming Album 1',
+            album: 'Coming Album 1',
+            artist: 'The Made Up Trio',
+            tagline: 'The Made Up Trio',
+            releaseDate: '2027-01-29',
+            releaseKind: 'album',
+            year: 2027,
+            runtime: 42,
+            rating: null,
+            genres: ['Jazz'],
+        });
+        const pathOf = url => new URL(url, 'http://x').searchParams.get('path');
+        expect(pathOf(item.posterUrl)).toBe('/api/v1/mediacover/album/1/cover.jpg?lastWrite=638');
+        expect(pathOf(item.backgroundUrl)).toBe('/api/v1/mediacover/artist/3/fanart.jpg');
+        for (const url of [item.posterUrl, item.backgroundUrl])
+            expect(buildServerImageRequest(lidarr.server, pathOf(url)).url).toBe(
+                `${base}${pathOf(url)}`
+            );
+        for (const path of ['/api/v1/album/1', '/api/v1/mediacover/1/cover.jpg'])
+            expect(() => buildServerImageRequest(lidarr.server, path)).toThrow('Not an image path');
+    });
+
+    test('are left out when they are there, not followed, without a date in reach or a cover', async () => {
+        answer = () => [
+            200,
+            [
+                album(1, { statistics: { percentOfTracks: 100 } }),
+                album(2, { monitored: false }),
+                album(3, { releaseDate: '2027-06-01T00:00:00Z' }),
+                album(4, { releaseDate: null }),
+                album(5, { images: [] }),
+                // The single is there already
+                album(6, { statistics: { percentOfTracks: 10 }, artist: undefined }),
+            ],
+        ];
+        const items = await source('lidarr').fetchComing();
+        expect(items.map(one => [one.title, one.artist])).toEqual([['Coming Album 6', '']]);
+    });
 });
 
 describe('testing the connection', () => {

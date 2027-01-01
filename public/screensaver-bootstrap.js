@@ -167,7 +167,7 @@ async function fetchMediaItems() {
         if (isGamesOnly()) {
             url += '&gamesOnly=true';
         } else {
-            url += '&excludeGames=1';
+            url += '&excludeGames=1&albums=1';
         }
 
         const res = await fetch(url, {
@@ -182,7 +182,11 @@ async function fetchMediaItems() {
             mode: 'cors',
         });
 
-        return await window.PosterramaCore.readMedia(res);
+        const items = await window.PosterramaCore.readMedia(res);
+        // The square cover of an album does not fill a screen: then there has to be a wide picture
+        return (
+            items?.filter?.(({ type, backgroundUrl }) => type !== 'music' || backgroundUrl) ?? items
+        );
     } catch (err) {
         console.error('[Screensaver] Fetch media failed:', err.message, err.name);
         return null;

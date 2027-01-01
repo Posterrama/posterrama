@@ -177,7 +177,7 @@ module.exports = function createSourceErrorMetricsRouter({ isAuthenticated }) {
         const { source } = req.params;
 
         // Validate source parameter
-        const validSources = ['plex', 'jellyfin', 'romm', 'local', 'radarr', 'sonarr'];
+        const validSources = ['plex', 'jellyfin', 'romm', 'local', 'radarr', 'sonarr', 'lidarr'];
         if (!validSources.includes(source)) {
             return res.status(400).json({
                 error: 'Bad Request',

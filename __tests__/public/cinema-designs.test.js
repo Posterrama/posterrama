@@ -180,6 +180,51 @@ describe('each design', () => {
     });
 });
 
+test('an album that is on its way tells who made it, and its square cover stays whole', async () => {
+    const album = {
+        key: 'lidarr_1',
+        title: 'Slow Tide',
+        type: 'music',
+        comingSoon: true,
+        releaseDate: '2027-01-11',
+        artist: 'The Paper Boats',
+        tagline: 'The Paper Boats',
+        year: 2027,
+        posterUrl: '/image?server=Lidarr&path=/c1',
+        backgroundUrl: '/image?server=Lidarr&path=/a1',
+    };
+    await open({ media: [album], cinema: { design: 'museum' } });
+    expect(said('.small')).toBe('The Paper Boats  ·  2027');
+    expect(win.document.body.classList.contains('cinema-whole-picture')).toBe(true);
+    await change({ design: 'premiere' });
+    expect(said('.tag')).toBe('Slow Tide');
+    expect(said('.meta')).toContain('The Paper Boats');
+    await change({ design: 'scene' });
+    expect(said('.words .meta')).toContain('The Paper Boats');
+
+    // The pen is there on a real screen: then the cover gets the shape of a poster
+    const drawn = [];
+    const pen = new Proxy(
+        {},
+        {
+            get: (_, name) =>
+                name === 'drawImage'
+                    ? (...args) => drawn.push(args)
+                    : name === 'getImageData'
+                      ? () => ({ data: new Uint8ClampedArray(4) })
+                      : () => ({ addColorStop() {} }),
+            set: () => true,
+        }
+    );
+    win.HTMLCanvasElement.prototype.getContext = () => pen;
+    win.HTMLCanvasElement.prototype.toDataURL = function () {
+        return `data:${this.width}x${this.height}`;
+    };
+    await change({ design: 'museum' });
+    expect(stage().querySelector('.place > img').src).toBe('data:1000x1500');
+    expect(drawn.some(([, ...at]) => at.join() === '0,250,1000,1000')).toBe(true);
+});
+
 test('without a scene there is the poster, and without a poster its title', async () => {
     await open({ cinema: { design: 'scene' } });
     await film({ backgroundUrl: null });

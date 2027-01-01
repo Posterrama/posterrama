@@ -158,7 +158,7 @@ export async function filmNight(box, { app, screens }) {
         h('button', { type: 'button', class: 'link', onClick: () => app.go(path) }, label);
     const WHY = {
         'no-calendar': () => [
-            'Skipped: Radarr and Sonarr are not connected. ',
+            'Skipped: Radarr, Sonarr and Lidarr are not connected. ',
             go('Connect them', 'library/coming'),
         ],
         'no-titles': () => ['Skipped: nothing is on its way at the moment.'],

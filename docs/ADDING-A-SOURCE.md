@@ -6,7 +6,7 @@ Core files to study:
 
 - `sources/jellyfin.js`, `sources/plex.js` — real adapters
 - `sources/local.js`, `sources/romm.js` — other adapters
-- `sources/arr.js` — Radarr and Sonarr: a source without libraries, for "Coming soon"
+- `sources/arr.js` — Radarr, Sonarr and Lidarr: a source without libraries, for "Coming soon"
 - `sources/example.js` — minimal template
 - `utils/jellyfin-http-client.js`, `utils/plex-http-client.js` — HTTP helpers
 - `utils/example-http-client.js`, `utils/example-processors.js` — example client + item processor

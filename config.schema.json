@@ -2238,7 +2238,7 @@
                 "coming": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Show what is on its way first. Needs Radarr or Sonarr (comingSoon)"
+                    "description": "Show what is on its way first. Needs Radarr, Sonarr or Lidarr (comingSoon)"
                 },
                 "comingMinutes": {
                     "type": "integer",
@@ -2788,7 +2788,7 @@
             }
         },
         "comingSoon": {
-            "description": "Posters of films and series that are on their way, from Radarr and Sonarr. Posterrama only reads their calendar.",
+            "description": "Posters of films, series and albums that are on their way, from Radarr, Sonarr and Lidarr. Posterrama only reads their calendar.",
             "type": "object",
             "properties": {
                 "enabled": {
@@ -2818,8 +2818,8 @@
                         "properties": {
                             "type": {
                                 "type": "string",
-                                "enum": ["radarr", "sonarr"],
-                                "description": "Radarr has films, Sonarr has series."
+                                "enum": ["radarr", "sonarr", "lidarr"],
+                                "description": "Radarr has films, Sonarr has series, Lidarr has albums."
                             },
                             "enabled": {
                                 "type": "boolean",
@@ -2827,7 +2827,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "description": "A name for messages; empty = Radarr or Sonarr."
+                                "description": "A name for messages; empty = the name of the program."
                             },
                             "url": {
                                 "type": "string",

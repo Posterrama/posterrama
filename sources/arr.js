@@ -1,12 +1,12 @@
 /**
- * Radarr and Sonarr: films and series that are on their way.
+ * Radarr, Sonarr and Lidarr: films, series and albums that are on their way.
  *
  * Reads the calendar, and the status for testing the connection. When somebody asks for a film in
  * the app on the phone, it also looks up films, profiles and folders in Radarr, and adds that one
  * film (lib/wanted.js). It changes nothing else. The API key travels in a header, never in an
  * address, and stays with the server that it belongs to.
  *
- * https://radarr.video/docs/api and https://sonarr.tv/docs/api
+ * https://radarr.video/docs/api, https://sonarr.tv/docs/api and https://lidarr.audio/docs/api
  */
 const nodeFetch = require('node-fetch');
 const { executeWithRetry } = require('../utils/source-error-handler');
@@ -20,6 +20,8 @@ const {
 const REQUEST_TIMEOUT_MS = 15000;
 const MAX_REDIRECTS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Lidarr still has the first version of the API */
+const apiOf = type => (type === 'lidarr' ? '/api/v1' : '/api/v3');
 
 /** An error with the status of the answer, for the retries and for the words on the admin page */
 const failed = (message, status) =>
@@ -43,7 +45,7 @@ class ArrSource {
     }
 
     /**
-     * @param {string} path - Below /api/v3
+     * @param {string} path - Below /api/v3, or /api/v1 for Lidarr
      * @param {Record<string, string>} [query]
      * @param {any} [body] - With this it is a POST
      * @returns {Promise<any>}
@@ -51,7 +53,7 @@ class ArrSource {
     async request(path, query = {}, body = undefined) {
         const base = resolveServerBase(this.server);
         if (!base) throw Object.assign(new Error('Invalid URL'), { code: 'ERR_INVALID_URL' });
-        const start = new URL(`${base.basePath}/api/v3${path}`, base.origin);
+        const start = new URL(`${base.basePath}${apiOf(this.server.type)}${path}`, base.origin);
         start.search = new URLSearchParams(query).toString();
 
         const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -190,6 +192,7 @@ class ArrSource {
             query.start = now.toISOString();
             query.includeSeries = 'true';
         }
+        if (this.server.type === 'lidarr') query.includeArtist = 'true';
         const entries = await executeWithRetry(
             async () => {
                 const answer = await this.request('/calendar', query);
@@ -198,10 +201,11 @@ class ArrSource {
             },
             { source: this.server.type, operation: 'fetchCalendar', params: {} }
         );
+        const one = this.server.type === 'lidarr' ? this.album : this.film;
         const items =
             this.server.type === 'sonarr'
                 ? this.series(entries, now)
-                : entries.map(movie => this.film(movie, query)).filter(Boolean);
+                : entries.map(entry => one.call(this, entry, query)).filter(Boolean);
         return items.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate));
     }
 
@@ -225,6 +229,36 @@ class ArrSource {
             releaseDate: next.day,
             releaseKind: next.kind,
         });
+    }
+
+    /** @private */
+    album(album, { start, end }) {
+        if (!album?.title || album.monitored === false) return null;
+        // One song can be there long before the rest
+        if (album.statistics?.percentOfTracks >= 100) return null;
+        const day = String(album.releaseDate || '').slice(0, 10);
+        if (!/^\d{4}-\d\d-\d\d$/.test(day) || day < start.slice(0, 10) || day > end.slice(0, 10))
+            return null;
+        const artist = album.artist?.artistName || '';
+        const item = this.item(
+            { ...album, year: Number(day.slice(0, 4)) },
+            {
+                key: `lidarr_${album.foreignAlbumId || album.id}`,
+                type: 'music',
+                releaseDate: day,
+                releaseKind: 'album',
+            }
+        );
+        return (
+            item && {
+                ...item,
+                artist,
+                album: album.title,
+                tagline: artist,
+                backgroundUrl: this.cover(album.artist || {}, 'fanart'),
+                runtime: Math.round(album.duration / 60000) || null,
+            }
+        );
     }
 
     /**
@@ -256,12 +290,12 @@ class ArrSource {
     }
 
     /**
-     * @param {any} title - A film of Radarr or a series of Sonarr
+     * @param {any} title - A film of Radarr, a series of Sonarr or an album of Lidarr
      * @param {any} about - What is different for each kind
      * @private
      */
     item(title, about) {
-        const posterUrl = this.cover(title, 'poster');
+        const posterUrl = this.cover(title, about.type === 'music' ? 'cover' : 'poster');
         // Without a poster there is nothing to show
         if (!posterUrl) return null;
         const ids = { imdb: title.imdbId, tmdb: title.tmdbId, tvdb: title.tvdbId };
@@ -298,7 +332,7 @@ class ArrSource {
 
     /**
      * An image through our own /image route: from TheTVDB when it is there, otherwise the
-     * copy that Radarr or Sonarr keeps.
+     * copy that the program itself keeps.
      * @private
      */
     cover(title, kind) {
@@ -307,11 +341,14 @@ class ArrSource {
         if (image.remoteUrl && isArtworkUrl(image.remoteUrl)) {
             return `/image?url=${encodeURIComponent(image.remoteUrl)}`;
         }
-        const own = /\/MediaCover\/(\d+\/[\w-]+\.(?:jpg|png|gif))(\?lastWrite=\d+)?/i.exec(
-            image.url || ''
-        );
+        const own =
+            /\/MediaCover\/(Albums\/)?(\d+\/[\w-]+\.(?:jpg|png|gif))(\?lastWrite=\d+)?/i.exec(
+                image.url || ''
+            );
         if (!own) return null;
-        const path = `/api/v3/mediacover/${own[1]}${own[2] || ''}`;
+        // Lidarr has pictures of albums and of artists
+        const folder = this.server.type !== 'lidarr' ? '' : own[1] ? 'album/' : 'artist/';
+        const path = `${apiOf(this.server.type)}/mediacover/${folder}${own[2]}${own[3] || ''}`;
         return `/image?server=${encodeURIComponent(this.server.name || '')}&path=${encodeURIComponent(path)}`;
     }
 }

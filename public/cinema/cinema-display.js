@@ -3597,7 +3597,10 @@
 
             // Select the change that belongs to the settings
             const selectedTransition = isDesigned() ? '' : selectTransition(media);
-            document.body.classList.toggle('cinema-whole-picture', !!media.isWhole);
+            document.body.classList.toggle(
+                'cinema-whole-picture',
+                !!media.isWhole || media.type === 'music'
+            );
 
             // The first poster fades in; the others change (changes.js)
             document.body.classList.remove('cinema-anim-fade');

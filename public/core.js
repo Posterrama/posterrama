@@ -831,7 +831,10 @@
         const [kind, titles] = String(other.takes || '').split(':');
         const type = String(item.type || '').toLowerCase();
         const isGame = type === 'game' || (item.source || item.serverType) === 'romm';
-        if ((kind === 'games') !== isGame || (kind === 'music') !== (type === 'music'))
+        if ((kind === 'games') !== isGame) return false;
+        // An album that is on its way also comes where one title has the screen
+        const isForAll = item.comingSoon && ['cinema', 'screensaver'].includes(kind);
+        if ((kind === 'music') !== (type === 'music') && !(type === 'music' && isForAll))
             return false;
         if (kind !== 'cinema' && (item.motionPosterUrl || item.isMotionPoster)) return false;
         return !titles || !!item.comingSoon === (titles === 'coming');

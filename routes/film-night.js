@@ -24,7 +24,7 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *           description: When the film starts
  *         coming:
  *           type: boolean
- *           description: Show what is on its way first (needs Radarr or Sonarr)
+ *           description: Show what is on its way first (needs Radarr, Sonarr or Lidarr)
  *         comingMinutes:
  *           type: integer
  *         before:

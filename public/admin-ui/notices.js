@@ -48,6 +48,7 @@ const FAILING = {
     romm: ['romm', NAMES.romm],
     radarr: ['coming', 'Radarr'],
     sonarr: ['coming', 'Sonarr'],
+    lidarr: ['coming', 'Lidarr'],
     local: ['local', NAMES.local],
 };
 

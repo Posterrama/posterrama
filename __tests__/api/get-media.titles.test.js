@@ -18,6 +18,7 @@ app.use(
             cache: [
                 { key: 'plex-1', title: 'Seven Quiet Trains', type: 'movie' },
                 { key: 'radarr_1', title: 'Nine Umbrellas', type: 'movie', comingSoon: true },
+                { key: 'lidarr_1', title: 'Low Tide Songs', type: 'music', comingSoon: true },
             ],
         }),
         isPlaylistRefreshing: () => false,
@@ -32,10 +33,24 @@ const titles = async query =>
     (await request(app).get(`/get-media${query}`).expect(200)).body.map(one => one.title);
 
 test('gives one of the two, and both without asking', async () => {
-    expect(await titles('?mode=cinema')).toEqual(['Seven Quiet Trains', 'Nine Umbrellas']);
-    expect(await titles('?mode=cinema&titles=coming')).toEqual(['Nine Umbrellas']);
+    expect(await titles('?mode=cinema')).toEqual([
+        'Seven Quiet Trains',
+        'Nine Umbrellas',
+        'Low Tide Songs',
+    ]);
+    expect(await titles('?mode=cinema&titles=coming')).toEqual([
+        'Nine Umbrellas',
+        'Low Tide Songs',
+    ]);
     expect(await titles('?mode=cinema&titles=library')).toEqual(['Seven Quiet Trains']);
     await request(app).get('/get-media?titles=other').expect(400);
+});
+
+test('the cover of an album only comes where it stays whole', async () => {
+    expect(await titles('')).toEqual(['Seven Quiet Trains', 'Nine Umbrellas']);
+    expect(await titles('?mode=wallart')).not.toContain('Low Tide Songs');
+    expect(await titles('?albums=1')).toContain('Low Tide Songs');
+    await request(app).get('/get-media?albums=all').expect(400);
 });
 
 test('a screen can ask for the films of a day and for faces, and only in the right words', async () => {

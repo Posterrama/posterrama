@@ -2535,7 +2535,7 @@
                     },
                     "coming": {
                         "type": "boolean",
-                        "description": "Show what is on its way first (needs Radarr or Sonarr)"
+                        "description": "Show what is on its way first (needs Radarr, Sonarr or Lidarr)"
                     },
                     "comingMinutes": {
                         "type": "integer"
@@ -7703,8 +7703,8 @@
         },
         "/api/admin/test-arr": {
             "post": {
-                "summary": "Test the connection with Radarr or Sonarr",
-                "description": "Asks Radarr or Sonarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
+                "summary": "Test the connection with Radarr, Sonarr or Lidarr",
+                "description": "Asks Radarr, Sonarr or Lidarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -7721,7 +7721,7 @@
                                 "properties": {
                                     "type": {
                                         "type": "string",
-                                        "enum": ["radarr", "sonarr"]
+                                        "enum": ["radarr", "sonarr", "lidarr"]
                                     },
                                     "url": {
                                         "type": "string",

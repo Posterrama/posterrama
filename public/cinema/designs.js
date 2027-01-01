@@ -44,6 +44,8 @@
         };
     };
     const fact = (value, label) => value && el('fact', [el('value', value), el('label', label)]);
+    /** The cover of an album, also of one that plays, and a wide picture have to stay whole */
+    const isCover = film => !!film.isWhole || film.type === 'music';
     /** Four at most, the most telling first: a row that fits on every screen */
     const plateOf = (facts, withGenre = true) =>
         el(
@@ -103,7 +105,10 @@
                 return [
                     el('brass', [
                         title,
-                        el('small', inLine([(film.director || '').split(', ')[0], film.year])),
+                        el(
+                            'small',
+                            inLine([film.artist || (film.director || '').split(', ')[0], film.year])
+                        ),
                     ]),
                 ];
             },
@@ -113,7 +118,7 @@
             units: () => (isTall() ? 100 : 67),
             async make({ film, img, palette, words }) {
                 const facts = factsOf(film);
-                const line = film.tagline || film.title;
+                const line = (film.type !== 'music' && film.tagline) || film.title;
                 const tag = el('tag', line);
                 tag.style.setProperty(
                     '--fit',
@@ -129,6 +134,7 @@
                         el(
                             'meta',
                             inLine([
+                                film.type === 'music' && film.artist,
                                 film.year,
                                 ...facts.genres,
                                 director && `Directed by ${director}`,
@@ -156,7 +162,8 @@
                 const cast = (film.cast || []).slice(0, 4).map(one => one?.name || one);
                 const strong = [facts.quality, facts.picture, facts.sound].filter(Boolean);
                 const stars = facts.rating && `★ ${facts.rating}`;
-                const about = [film.year, facts.time, facts.certificate, ...facts.genres];
+                const artist = film.type === 'music' && film.artist;
+                const about = [artist, film.year, facts.time, facts.certificate, ...facts.genres];
                 // A line for the stars alone would look lost
                 (strong.length ? strong : about).push(stars);
                 const still = picture(img.src, '');
@@ -180,6 +187,36 @@
             },
         },
     };
+
+    /**
+     * The shape of a poster for a picture that has another: the whole picture, with its own colours
+     * softly behind it.
+     * @param {HTMLImageElement} img
+     * @param {number} at - Where it is: 0 at the top, 0.5 in the middle
+     * @returns {Promise<HTMLImageElement>} The picture itself when that cannot be made
+     */
+    async function wholeOf(img, at) {
+        const { naturalWidth: w, naturalHeight: h } = img;
+        const out = canvas(w, w * 1.5);
+        const tiny = canvas(12, 18);
+        const [pen, soft] = [penOf(out), penOf(tiny)];
+        if (!pen || !soft || !w || h > w * 1.3) return img;
+        // So small, and then large again, leaves only the colours
+        const across = Math.max(12, (18 * w) / h);
+        soft.drawImage(img, (12 - across) / 2, 0, across, 18);
+        pen.imageSmoothingQuality = 'high';
+        pen.drawImage(tiny, 0, 0, out.width, out.height);
+        pen.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        pen.fillRect(0, 0, out.width, out.height);
+        pen.shadowColor = 'rgba(0, 0, 0, 0.5)';
+        pen.shadowBlur = w * 0.05;
+        pen.drawImage(img, 0, (out.height - h) * at, w, h);
+        try {
+            return (await load(out.toDataURL('image/jpeg', 0.92))) || img;
+        } catch (_) {
+            return img; // A picture from elsewhere cannot be read
+        }
+    }
 
     /** The poster, that melts into the screen at the side of the words. Made once, on a canvas. */
     function melt(img) {
@@ -385,6 +422,9 @@
         const looked = units
             ? await coloursOf(film.posterUrl && sized(film.posterUrl, units))
             : await Promise.resolve({ img: false });
+        // Where the poster melts away below, the cover hangs higher
+        if (looked.img && isCover(film))
+            looked.img = await wholeOf(looked.img, name === 'premiere' && isTall() ? 0.12 : 0.5);
         if (mine !== turn) return;
         const info = { film, ...options, ...looked };
         if (kind.hangs) {
