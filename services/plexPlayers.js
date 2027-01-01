@@ -85,8 +85,9 @@ function addressOf(server) {
  * @param {any} server
  * @param {string} id - The ratingKey of a film
  * @param {string} player - From plexPlayers()
+ * @param {number} [from] - In milliseconds
  */
-async function startOnPlex(server, id, player) {
+async function startOnPlex(server, id, player, from = 0) {
     const headers = { 'X-Plex-Client-Identifier': OURSELVES, 'X-Plex-Product': 'Posterrama' };
     try {
         const { machineIdentifier } = containerOf(await look(server, '/identity'));
@@ -114,7 +115,7 @@ async function startOnPlex(server, id, player) {
             machineIdentifier,
             ...addressOf(server),
             type: 'video',
-            offset: '0',
+            offset: String(from),
             key,
             containerKey: `/playQueues/${playQueueID}?window=100&own=1`,
             ...(token && { token }),

@@ -208,7 +208,14 @@ async function startFakePlex({
                 Directory: tags.map(tag => ({ key: tag, title: tag, type: 'genre' })),
             });
         }
+        if (section && what === 'onDeck')
+            return paged(section.items.filter(item => item.viewOffset));
         if (section) {
+            const actor = searchParams.get('actor');
+            if (actor)
+                return paged(
+                    section.items.filter(item => item.Role?.some(one => String(one.id) === actor))
+                );
             const genre = searchParams.get('genre');
             const all = section.items.filter(item => !genre || item.Genre[0].tag === genre);
             return paged(all);

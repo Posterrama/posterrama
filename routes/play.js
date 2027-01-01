@@ -7,6 +7,7 @@ const { requestLimiter } = require('../middleware/rateLimiter');
 const { createPlay, PlayError } = require('../lib/play');
 
 const LONGEST = 512;
+const DAY = 24 * 60 * 60 * 1000;
 const isWord = text => typeof text === 'string' && text.length > 0 && text.length <= LONGEST;
 
 /**
@@ -97,6 +98,10 @@ module.exports = function createPlayRouter({
      *               player:
      *                 type: string
      *                 description: The id of one of the players
+     *               from:
+     *                 type: integer
+     *                 description: Where to begin, in milliseconds. Without it at the beginning
+     *                 example: 2460000
      *     responses:
      *       200:
      *         description: The film starts
@@ -133,11 +138,13 @@ module.exports = function createPlayRouter({
         isAuthenticated,
         asyncHandler(async (req, res) => {
             res.setHeader('Cache-Control', 'no-store');
-            const { key, player } = req.body || {};
+            const { key, player, from = 0 } = req.body || {};
             if (!isWord(key) || !isWord(player))
                 return res.status(400).json({ error: 'Choose a film and a player first' });
+            if (!Number.isInteger(from) || from < 0 || from > DAY)
+                return res.status(400).json({ error: 'The film cannot begin there' });
             try {
-                await play.start(key, player);
+                await play.start(key, player, from);
                 res.json({ ok: true });
             } catch (error) {
                 if (!(error instanceof PlayError)) throw error;

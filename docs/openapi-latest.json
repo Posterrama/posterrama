@@ -10260,6 +10260,211 @@
                 "security": []
             }
         },
+        "/api/cast": {
+            "get": {
+                "summary": "Get who plays in a film or series",
+                "description": "With the other titles of each person in the libraries in use, the ones that were watched first. The list is empty when the title is not known.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The key of the title, as in /get-media",
+                        "example": "plex-Home-103"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The people, in the order of the titles of the film",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "people": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "role": {
+                                                        "type": "string",
+                                                        "description": "Who it is in the film. Can be empty"
+                                                    },
+                                                    "photoUrl": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "titles": {
+                                                        "type": "array",
+                                                        "nullable": true,
+                                                        "description": "Null when the server was too slow",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "key": {
+                                                                    "type": "string"
+                                                                },
+                                                                "title": {
+                                                                    "type": "string"
+                                                                },
+                                                                "year": {
+                                                                    "type": "integer",
+                                                                    "nullable": true
+                                                                },
+                                                                "isSeries": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "isSeen": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "posterUrl": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no key"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The server of the film does not answer"
+                    }
+                }
+            }
+        },
+        "/api/halfway": {
+            "get": {
+                "summary": "Get the films that were stopped halfway",
+                "description": "From the libraries in use, the last one first. Plex tells this of the account that is connected, Jellyfin and Emby of who watched last when the key belongs to nobody. A server that does not answer within a few seconds is left out.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "films": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "key": {
+                                                        "type": "string",
+                                                        "description": "As in /get-media"
+                                                    },
+                                                    "title": {
+                                                        "type": "string"
+                                                    },
+                                                    "year": {
+                                                        "type": "integer",
+                                                        "nullable": true
+                                                    },
+                                                    "isSeries": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "posterUrl": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "at": {
+                                                        "type": "integer",
+                                                        "description": "Where it was stopped, in milliseconds"
+                                                    },
+                                                    "length": {
+                                                        "type": "integer",
+                                                        "description": "In milliseconds"
+                                                    },
+                                                    "stoppedAt": {
+                                                        "type": "integer",
+                                                        "description": "When that was, in milliseconds since 1970"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/config-backups": {
             "get": {
                 "summary": "List configuration backups",
@@ -16606,6 +16811,11 @@
                                     "player": {
                                         "type": "string",
                                         "description": "The id of one of the players"
+                                    },
+                                    "from": {
+                                        "type": "integer",
+                                        "description": "Where to begin, in milliseconds. Without it at the beginning",
+                                        "example": 2460000
                                     }
                                 }
                             }

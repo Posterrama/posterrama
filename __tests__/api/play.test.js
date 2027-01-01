@@ -165,6 +165,36 @@ test('something is missing or strange', async () => {
     expect(plex.asked).toEqual([]);
 });
 
+test('goes on where somebody stopped, on every kind of player', async () => {
+    useKodi();
+    const from = (72 * 60 + 5) * 1000 + 400;
+    const go = (player, key = KEY) =>
+        request(app).post('/api/play').send({ key, player, from }).expect(200);
+    await go('plex:tv-1');
+    const onPlex = () => plex.asked.filter(one => one.path === '/player/playback/playMedia');
+    expect(onPlex()[0].query.offset).toBe(String(from));
+    await go('jellyfin:session-1', JELLYFIN_KEY);
+    const onJellyfin = () => jellyfin.asked.filter(one => one.method === 'POST');
+    expect(onJellyfin()[0].query.startPositionTicks).toBe(String(from * 10000));
+    await go('kodi:player');
+    expect(kodi.asked.at(-1).body[0].params).toEqual({
+        item: { movieid: 7 },
+        options: { resume: { hours: 1, minutes: 12, seconds: 5 } },
+    });
+    // Without it at the beginning
+    await start('plex:tv-1').expect(200);
+    expect(onPlex()[1].query.offset).toBe('0');
+    await start('jellyfin:session-1', JELLYFIN_KEY).expect(200);
+    expect(onJellyfin()[1].query.startPositionTicks).toBeUndefined();
+    await start('kodi:player').expect(200);
+    expect(kodi.asked.at(-1).body[0].params).toEqual({ item: { movieid: 7 } });
+    for (const strange of [-1, 1.5, '60', 1e12, null])
+        await request(app)
+            .post('/api/play')
+            .send({ key: KEY, player: 'plex:tv-1', from: strange })
+            .expect(400);
+});
+
 describe('Plex', () => {
     test('lists only players that can be operated', async () => {
         has.clients = [

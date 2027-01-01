@@ -762,6 +762,8 @@ app.use(
     })
 );
 app.use(require('./routes/wanted')({ config, isAuthenticated }));
+// Who plays in a film, and the films that were stopped halfway
+app.use(require('./routes/cast')({ config, isAuthenticated, asyncHandler, getJellyfinClient }));
 
 // Posterrama Front Row: extras in a signed file of their own, for who has a licence
 const frontRow = require('./lib/front-row/start')({

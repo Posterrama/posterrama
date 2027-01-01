@@ -202,9 +202,20 @@ async function findKodiFilm(server, { title, year }) {
     return found.length === 1 ? found[0].movieid : null;
 }
 
-/** @param {any} server @param {number} movieid - From findKodiFilm() */
-async function startKodiFilm(server, movieid) {
-    const [answer] = await rpc(server, [['Player.Open', { item: { movieid } }]]);
+/**
+ * @param {any} server
+ * @param {number} movieid - From findKodiFilm()
+ * @param {number} [from] - In milliseconds
+ */
+async function startKodiFilm(server, movieid, from = 0) {
+    const seconds = Math.floor(from / 1000);
+    const resume = {
+        hours: Math.floor(seconds / 3600),
+        minutes: Math.floor(seconds / 60) % 60,
+        seconds: seconds % 60,
+    };
+    const wish = { item: { movieid }, ...(from && { options: { resume } }) };
+    const [answer] = await rpc(server, [['Player.Open', wish]]);
     if (answer !== 'OK') throw new Error('Kodi did not start the film');
 }
 

@@ -7,6 +7,7 @@
 const { ANSWER_WITHIN_MS } = require('../lib/in-time');
 
 const START_WITHIN_MS = 10000;
+const TICKS = 10000;
 
 /**
  * @param {any} client - From getJellyfinClient()
@@ -49,10 +50,15 @@ async function jellyfinPlayers(client) {
  * @param {any} client
  * @param {string} id - Of a film
  * @param {string} player - From jellyfinPlayers()
+ * @param {number} [from] - In milliseconds
  */
-async function startOnJellyfin(client, id, player) {
+async function startOnJellyfin(client, id, player, from = 0) {
     await client.http.post(`/Sessions/${encodeURIComponent(player)}/Playing`, undefined, {
-        params: { playCommand: 'PlayNow', itemIds: id },
+        params: {
+            playCommand: 'PlayNow',
+            itemIds: id,
+            ...(from && { startPositionTicks: from * TICKS }),
+        },
         timeout: START_WITHIN_MS,
     });
 }
