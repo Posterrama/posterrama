@@ -1567,3 +1567,60 @@ describe('a screen that is turned off', () => {
         expect((await run()).size).toBeGreaterThan(1);
     });
 });
+
+describe('a wall that goes on past the edges', () => {
+    const equal = { layoutVariant: 'classic', runOff: true };
+    const tiles = () => [...win.document.querySelectorAll('.wallart-poster-item')];
+    const size = (width, height) => {
+        Object.defineProperty(win, 'innerWidth', { value: width, configurable: true });
+        Object.defineProperty(win, 'innerHeight', { value: height, configurable: true });
+    };
+    const sizes = [
+        [1920, 1080],
+        [3440, 1440],
+        [1080, 1920],
+        [390, 844],
+    ];
+    const all = sizes.flatMap(size =>
+        ['low', 'medium', 'high', 'ludicrous'].map(density => [...size, density])
+    );
+
+    test.each(all)('%sx%s with %s: whole posters, cut off at every side', (w, h, density) => {
+        createPage({ wallartMode: { ...equal, density } });
+        size(w, h);
+        const l = win.PosterramaWallart.calculateLayout(density, { ...equal, density });
+        expect(l.actualPosterHeight / l.actualPosterWidth).toBeCloseTo(1.5, 5);
+        expect(-l.gridLeft / l.actualPosterWidth).toBeCloseTo(0.5, 5);
+        expect(l.gridLeft + l.columns * l.actualPosterWidth - w).toBeCloseTo(-l.gridLeft, 5);
+        const above = -l.gridTop / l.actualPosterHeight;
+        expect(above).toBeGreaterThan(0.19);
+        expect(above).toBeLessThan(0.71);
+        expect(l.gridTop + l.rows * l.actualPosterHeight - h).toBeCloseTo(-l.gridTop, 5);
+        expect(l.posterCount).toBe(l.columns * l.rows);
+    });
+
+    test('only a wall of equal posters does it', () => {
+        createPage();
+        size(1920, 1080);
+        const left = more =>
+            win.PosterramaWallart.calculateLayout('high', { ...equal, ...more }).gridLeft;
+        expect(left({})).toBeLessThan(0);
+        expect(left({ runOff: false })).toBe(0);
+        for (const layoutVariant of ['heroGrid', 'filmCards', 'reveal', 'rainbow', 'round'])
+            expect(left({ layoutVariant })).toBe(0);
+        expect(left({ musicMode: { enabled: true, displayStyle: 'artist-cards' } })).toBe(0);
+    });
+
+    test('the setting builds the wall again', () => {
+        createPage({ media: films(200), wallartMode: { ...equal, runOff: false } });
+        size(1920, 1080);
+        start();
+        const before = tiles().length;
+        win.appConfig = { wallartMode: { ...win.appConfig.wallartMode, runOff: true } };
+        win.dispatchEvent(
+            new win.CustomEvent('settingsUpdated', { detail: { settings: win.appConfig } })
+        );
+        jest.advanceTimersByTime(3000);
+        expect(tiles().length).toBeGreaterThan(before);
+    });
+});

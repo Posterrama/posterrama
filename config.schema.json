@@ -233,6 +233,11 @@
                     "default": false,
                     "description": "Classic layout only: add subtle padding between posters and slightly rounded corners"
                 },
+                "runOff": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Classic layout only: the posters go on past the edges of the screen, so that the ones at the sides are cut off"
+                },
                 "ambientGradient": {
                     "type": "boolean",
                     "default": false,

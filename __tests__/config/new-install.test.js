@@ -11,6 +11,15 @@ test('nothing is open or left out that nobody asked for', () => {
     expect(example.cinema.header.text).toBe('Now Playing');
 });
 
+test('Cinema starts as the owner has it on the wall: Premiere, without words above it', () => {
+    const { design, header, promotional, poster } = example.cinema;
+    expect(design).toBe('premiere');
+    expect(header.enabled).toBe(false);
+    expect(promotional.trailer.enabled || promotional.qrCode.enabled).toBe(false);
+    expect(poster.cinematicTransitions.enabledTransitions).toHaveLength(7);
+    expect(poster.transitionDuration).toBe(1.5);
+});
+
 test('the schema names the same defaults', () => {
     const { bypass } = schema.deviceMgmt.properties;
     expect(bypass.default).toEqual(example.deviceMgmt.bypass);

@@ -246,6 +246,57 @@ test('another design, other words and no words show at once', async () => {
     expect(win.document.querySelectorAll('#cinema-design')).toHaveLength(1);
 });
 
+describe('the chosen change of film', () => {
+    const turns = {
+        selectionMode: 'single',
+        singleTransition: 'roll',
+        enabledTransitions: ['roll'],
+    };
+    const withPictures = () => {
+        const pen = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
+        for (const name of ['drawImage', 'putImageData', 'fillRect', 'scale', 'save', 'restore'])
+            pen[name] = () => {};
+        pen.translate = () => {};
+        pen.getImageData = (x, y, w, h) => pen.createImageData(w, h);
+        pen.createLinearGradient = pen.createRadialGradient = () => ({ addColorStop() {} });
+        win.HTMLCanvasElement.prototype.getContext = () => pen;
+        win.HTMLCanvasElement.prototype.toBlob = done => done({});
+        win.URL.createObjectURL = jest.fn(() => 'blob:https://example.test/1');
+        win.URL.revokeObjectURL = jest.fn();
+    };
+
+    test.each(['lightbox', 'premiere', 'scene', 'museum'])('is played in %s', async name => {
+        await open({
+            cinema: {
+                design: name,
+                poster: { cinematicTransitions: turns, transitionDuration: 3 },
+            },
+        });
+        withPictures();
+        const play = jest.spyOn(win.PosterramaChanges, 'play');
+        await film({ title: 'Salt' });
+        expect(play).toHaveBeenCalledTimes(1);
+        expect(play.mock.calls[0][3]).toMatchObject({ name: 'roll', ms: 3000 });
+        expect(stage().querySelectorAll('.card, .room.is-on')).toHaveLength(1);
+        expect(stage().querySelector('.is-quiet')).toBeNull();
+        const { createObjectURL, revokeObjectURL } = win.URL;
+        expect(revokeObjectURL).toHaveBeenCalledTimes(createObjectURL.mock.calls.length);
+    });
+
+    test('a picture that cannot be read fades, and its words come back', async () => {
+        await open({
+            cinema: {
+                design: 'premiere',
+                poster: { cinematicTransitions: turns, transitionDuration: 3 },
+            },
+        });
+        await film({ title: 'Salt', tagline: 'Dry' });
+        expect(stage().querySelectorAll('.card')).toHaveLength(1);
+        expect(stage().querySelector('.is-quiet')).toBeNull();
+        expect(said('.tag')).toBe('Dry');
+    });
+});
+
 test('the own arrangement comes back as it was', async () => {
     await open({ cinema: { design: 'museum' } });
     expect(win.document.body.style.getPropertyValue('--cinema-card-width')).not.toBe('');

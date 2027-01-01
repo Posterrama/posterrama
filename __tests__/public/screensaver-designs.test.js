@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 
+const look = require('../../public/admin-ui/look-settings.js');
+
 const read = file => fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8');
 const film = (i, more) => ({
     key: `plex-${i}`,
@@ -32,9 +34,13 @@ const update = patch => {
     );
 };
 
-async function open(design, { media = [film(1), film(2)], gone = [], ...config } = {}) {
+const LAYERS = '<div id="layer-a"></div><div id="layer-b"></div>';
+async function open(
+    design,
+    { media = [film(1), film(2)], gone = [], page = LAYERS, ...config } = {}
+) {
     win = new JSDOM(
-        '<!DOCTYPE html><body data-mode="screensaver"><div id="layer-a"></div><div id="layer-b"></div>' +
+        `<!DOCTYPE html><body data-mode="screensaver">${page}` +
             '<script src="/screensaver/screensaver.js?v=7"></script></body>',
         { runScripts: 'outside-only', url: 'https://example.test/screensaver' }
     ).window;
@@ -174,4 +180,88 @@ test('nothing of a design is loaded with the own arrangement', async () => {
     await open('classic');
     expect(win.PosterramaScreensaverDesigns).toBeUndefined();
     expect(win.document.querySelector('link[href*="designs"]')).toBeNull();
+});
+
+describe('every setting that is offered does something, and the other way round', () => {
+    const BY = new Map(look.allLookFields().map(({ field }) => [field.key, field]));
+    // Which films come, when, and which way up the screen hangs: the same in every design
+    const ELSEWHERE =
+        /^(guessTheFilm|wallartMode\.gamesOnly|transitionIntervalSeconds|displayRotation|screensaverMode\.)/;
+    const FIELDS = look.TOPICS.screensaver
+        .flatMap(topic => (topic.fields || []).map(field => ({ topic, field })))
+        .filter(({ field }) => !ELSEWHERE.test(field.key));
+    const pairOf = ({ type, options = [], min, max }) =>
+        type === 'switch'
+            ? [false, true]
+            : options.length
+              ? [options[0][0], options[1][0]]
+              : [min, max];
+    const PAIRS = {
+        transitionEffect: ['kenburns', 'fade'],
+        clockTimezone: ['UTC', 'Asia/Tokyo'],
+    };
+    const NEEDS = { clockFormat: { clockWidget: true }, clockTimezone: { clockWidget: true } };
+    /** In a design its own layer and the picture behind it are all there is */
+    const seen = () => {
+        const page = win.document.documentElement.cloneNode(true);
+        if (!page.querySelector('#screensaver-design')) return page.outerHTML;
+        const isTime = win.appConfig.screensaverMode.design === 'time';
+        if (isTime) {
+            // All it has is the time and the film: designs.css hides the rest
+            page.querySelector('.meta')?.remove();
+            page.querySelector('#screensaver-design').classList.remove('without-clock');
+        }
+        const layers = ['#screensaver-design', ...(isTime ? [] : ['#layer-a', '#layer-b'])];
+        return layers.map(one => page.querySelector(one)?.outerHTML).join();
+    };
+    const PAGE = read('screensaver.html')
+        .split(/<body[^>]*>/)[1]
+        .split('</body>')[0]
+        .replace(/<script[\s\S]*?<\/script>/g, '');
+    const nested = settings => {
+        const all = {};
+        for (const [key, value] of Object.entries(settings)) {
+            const [first, second] = key.split('.');
+            if (second) all[first] = { ...all[first], [second]: value };
+            else all[key] = value;
+        }
+        return all;
+    };
+
+    test.each(['classic', 'title', 'wide', 'time'])('%s', async design => {
+        const wrong = [];
+        for (const { topic, field } of FIELDS) {
+            const pages = [];
+            let isOffered = false;
+            for (const chosen of PAIRS[field.key] || pairOf(field)) {
+                const now = {};
+                for (const one of BY.values())
+                    if (one.def !== undefined && !/^(cinema|wallartMode)/.test(one.key))
+                        now[one.key] = one.def;
+                Object.assign(now, NEEDS[field.key], look.keptFor(field, chosen));
+                now['screensaverMode.design'] = design;
+                const v = key => {
+                    const kept = key in now ? now[key] : BY.get(key)?.def;
+                    return BY.get(key)?.read ? BY.get(key).read(kept, v) : kept;
+                };
+                if ((!topic.when || topic.when(v)) && (!field.when || field.when(v)))
+                    isOffered = true;
+                jest.setSystemTime(new Date(2026, 11, 31, 20, 5));
+                await open(design, {
+                    page: PAGE,
+                    ...nested(now),
+                    transitionIntervalSeconds: 10,
+                    media: [film(1, { rottenTomatoes: { score: 91, icon: 'fresh' } })],
+                });
+                win.document.getElementById('clearlogo').dispatchEvent(new win.Event('load'));
+                await later(9000);
+                pages.push(seen());
+                jest.clearAllTimers();
+                win.close();
+            }
+            if ((pages[0] !== pages[1]) !== isOffered)
+                wrong.push(`${field.key} ${isOffered ? 'does nothing' : 'is not offered'}`);
+        }
+        expect(wrong).toEqual([]);
+    });
 });

@@ -228,8 +228,6 @@ const isOwnSaver = v => (v('screensaverMode.design') || 'classic') === 'classic'
 const hasClock = v => v('clockWidget') || v('screensaverMode.design') === 'time';
 /** Cinema without a complete design: everything around the poster is chosen separately */
 const isClassic = v => (v('cinema.design') || 'classic') === 'classic';
-/** A premiere and a scene fade as a whole: there is no poster that changes */
-const changes = v => !['premiere', 'scene'].includes(v('cinema.design'));
 const isWall = v => !v('wallartMode.musicMode.enabled');
 const isMusic = v => !!v('wallartMode.musicMode.enabled');
 const layout = name => v => v('wallartMode.layoutVariant') === name;
@@ -257,7 +255,7 @@ const scale = (key, label) => ({
     show: percent,
 });
 
-const typography = (base, { shadows, font, color, shadow, coloured }) => [
+const typography = (base, { shadows, font, color, shadow, coloured, lettered }) => [
     {
         key: `${base}.fontFamily`,
         label: 'Font',
@@ -265,6 +263,7 @@ const typography = (base, { shadows, font, color, shadow, coloured }) => [
         type: 'select',
         options: FONTS,
         def: font,
+        when: lettered,
     },
     {
         key: `${base}.fontSize`,
@@ -371,6 +370,8 @@ export const TOPICS = {
                         ['classic', 'My own'],
                     ],
                     def: 'classic',
+                    help: 'The sizes and the details belong to this design. Choose My own to set those yourself.',
+                    helpWhen: v => !isOwnSaver(v),
                 },
             ],
         },
@@ -613,6 +614,14 @@ export const TOPICS = {
                     options: LEVELS,
                     def: 'high',
                     when: isCovers,
+                },
+                {
+                    key: 'wallartMode.runOff',
+                    label: 'Past the edges',
+                    type: 'switch',
+                    def: false,
+                    when: and(layout('classic'), isTiled),
+                    help: 'The posters at the sides are cut off, as if the wall goes on beside the screen.',
                 },
                 {
                     key: 'wallartMode.classicSoftTiles',
@@ -994,6 +1003,8 @@ export const TOPICS = {
                         ['classic', 'My own'],
                     ],
                     def: 'classic',
+                    help: 'The background, the letters and the details belong to this design. Choose My own to set those yourself.',
+                    helpWhen: v => !isClassic(v),
                 },
             ],
         },
@@ -1230,7 +1241,9 @@ export const TOPICS = {
                     font: 'cinematic',
                     color: '#ffffff',
                     shadow: 'subtle',
-                    coloured: v => !isDrawn(v),
+                    // A complete design has letters and colours of its own
+                    lettered: isClassic,
+                    coloured: and(isClassic, v => !isDrawn(v)),
                 }),
                 {
                     key: 'cinema.header.typography.textEffect',
@@ -1708,7 +1721,6 @@ export const TOPICS = {
                         ['single', 'Always the same'],
                     ],
                     def: 'random',
-                    when: changes,
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.singleTransition',
@@ -1717,9 +1729,7 @@ export const TOPICS = {
                     options: TRANSITIONS,
                     def: 'dissolve',
                     read: change,
-                    when: v =>
-                        changes(v) &&
-                        v('cinema.poster.cinematicTransitions.selectionMode') === 'single',
+                    when: v => v('cinema.poster.cinematicTransitions.selectionMode') === 'single',
                 },
                 {
                     key: 'cinema.poster.cinematicTransitions.enabledTransitions',
@@ -1730,9 +1740,7 @@ export const TOPICS = {
                     atLeast: 'dissolve',
                     read: stored =>
                         Array.isArray(stored) ? [...new Set(stored.map(change))] : stored,
-                    when: v =>
-                        changes(v) &&
-                        v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
+                    when: v => v('cinema.poster.cinematicTransitions.selectionMode') !== 'single',
                 },
                 {
                     key: 'cinema.poster.transitionDuration',
@@ -1742,7 +1750,6 @@ export const TOPICS = {
                     max: 5,
                     step: 0.5,
                     def: 2,
-                    when: changes,
                     show: v => `${v} seconds`,
                 },
             ],
@@ -2010,6 +2017,7 @@ const wall = ([
     'wallartMode.randomness': randomness,
     'wallartMode.ambientGradient': ambient,
     'wallartMode.layoutSettings.heroGrid.biasAmbientToHero': bias,
+    ...(variant === 'classic' ? { 'wallartMode.runOff': false } : {}),
     ...(side
         ? {
               'wallartMode.layoutSettings.heroGrid.heroSide': side,
@@ -2092,6 +2100,13 @@ export const LOOKS = {
         },
         { label: 'Hero', set: wall(['medium', 'heroGrid', 'fade', 6, 3, true, true, 'left', 8]) },
         { label: 'Gallery', set: wall(['high', 'classic', 'staggered', 4, 2, false, false]) },
+        {
+            label: 'Endless',
+            set: {
+                ...wall(['high', 'classic', 'fade', 3, 3, false, false]),
+                'wallartMode.runOff': true,
+            },
+        },
         { label: 'Museum', set: wall(['low', 'classic', 'fade', 1, 1, true, false]) },
         { label: 'Lounge', set: wall(['medium', 'classic', 'fade', 3, 4, true, false]) },
         { label: 'Lamplight', set: wall(['low', 'classic', 'lamp', 8, 5, true, false]) },
@@ -2114,7 +2129,11 @@ export const LOOKS = {
         { label: 'Disco', set: music('covers-only', 'flip', 'ludicrous') },
     ],
     cinema: [
-        { label: 'Lit poster case', set: design('lightbox') },
+        // The lit words above the poster belong to it
+        {
+            label: 'Lit poster case',
+            set: { ...design('lightbox'), 'cinema.header.enabled': true },
+        },
         { label: 'Premiere', set: design('premiere') },
         { label: 'Scene', set: design('scene') },
         { label: 'Museum', set: design('museum') },

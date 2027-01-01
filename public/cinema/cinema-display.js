@@ -4317,6 +4317,7 @@
     }
     const designWords = () => ({
         words: cinemaConfig.header?.enabled ? getContextAwareHeaderText() : '',
+        size: (cinemaConfig.header?.typography?.fontSize || 100) / 100,
         ends: endsAt(),
     });
 

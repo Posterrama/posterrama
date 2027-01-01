@@ -18,6 +18,7 @@
         "animationType": "flip",
         "layoutVariant": "reveal",
         "classicSoftTiles": false,
+        "runOff": false,
         "ambientGradient": false,
         "gamesOnly": false,
         "layoutSettings": {
@@ -61,10 +62,10 @@
     "cinemaMode": false,
     "cinemaOrientation": "auto",
     "cinema": {
-        "design": "lightbox",
+        "design": "premiere",
         "orientation": "auto",
         "header": {
-            "enabled": true,
+            "enabled": false,
             "text": "Now Playing",
             "contextHeaders": {
                 "enabled": false,
@@ -176,11 +177,19 @@
             "style": "floating",
             "overlay": "none",
             "cinematicTransitions": {
-                "enabledTransitions": ["dissolve", "lamp", "sweep", "depth"],
+                "enabledTransitions": [
+                    "dissolve",
+                    "roll",
+                    "sweep",
+                    "slats",
+                    "flap",
+                    "depth",
+                    "lamp"
+                ],
                 "selectionMode": "random",
                 "singleTransition": "dissolve"
             },
-            "transitionDuration": 2,
+            "transitionDuration": 1.5,
             "frameColor": "#333333",
             "frameColorMode": "custom",
             "frameWidth": 8

@@ -5,7 +5,8 @@
  * of the film with its logo) and "museum" (framed under a lamp, with a brass plate).
  *
  * cinema-display.js decides what is shown and which words come with it. In a lit case and in a
- * frame the posters change (changes.js) while the case hangs still; the two others change whole.
+ * frame the posters change (changes.js) while the case hangs still; in the two others that is the
+ * whole picture, and the words wait until it is over.
  */
 (function () {
     'use strict';
@@ -14,6 +15,29 @@
         window.PosterramaPictures;
 
     const FADES = 1100;
+    const QUIET = 450; // In which the words leave, before the picture behind them changes
+    /** The dark below and above a picture of the film: from where to where, and how much (.shade) */
+    const SHADES = [
+        [
+            [1, 0],
+            [
+                [0, 1],
+                [0.17, 0.95],
+                [0.32, 0.62],
+                [0.48, 0.18],
+                [0.6, 0],
+            ],
+        ],
+        [
+            [0, 1],
+            [
+                [0, 0.92],
+                [0.09, 0.78],
+                [0.19, 0.3],
+                [0.3, 0],
+            ],
+        ],
+    ];
     const inLine = parts => parts.filter(Boolean).join('  ·  ');
 
     /* ------------------------------------ What there is to tell ------------------------------ */
@@ -71,10 +95,11 @@
         paint(room, palette);
         return room;
     };
-    const signOf = words => {
+    const signOf = (words, size = 1) => {
         const sign = el('sign', words);
-        if (words)
-            sign.style.setProperty('--fit', sizeFor(words, isTall() ? 6.4 : 11, 15).toFixed(2));
+        sign.dataset.size = size;
+        const fit = words && sizeFor(words, isTall() ? 6.4 : 11, 15) * size;
+        if (fit) sign.style.setProperty('--fit', fit.toFixed(2));
         return sign;
     };
 
@@ -97,13 +122,14 @@
                 el('floor'),
             ],
             room: ({ palette }) => roomOf([el('beam')], palette),
-            words: ({ film }) => {
+            words: ({ film, words }) => {
                 // Under a name that ends with its year, the year is not needed again
                 const name = film.title.replace(` (${film.year})`, '');
                 const title = el('title', name);
                 title.style.setProperty('--fit', sizeFor(name, 3.7, 26).toFixed(2));
                 return [
                     el('brass', [
+                        el('when', words || ''),
                         title,
                         el(
                             'small',
@@ -302,11 +328,13 @@
     };
 
     /** The lit words above a poster case. The same words go on being there. */
-    function putSign(own, words, ms = 800) {
+    function putSign(own, { words, size = 1 }, ms = 800) {
         const signs = own.querySelector('.signs');
         if (!signs || !DESIGNS[own.dataset.design]?.sign) return;
-        if (signs.lastChild && signs.lastChild.textContent === (words || '')) return;
-        const sign = signOf(words || '');
+        const old = signs.lastChild;
+        const isSame = old?.textContent === (words || '');
+        if (isSame && old.querySelector('.sign')?.dataset.size === String(size)) return;
+        const sign = signOf(words || '', size);
         changeWords(signs, el('', [sign]), ms);
         const fit = () => {
             const [room, need] = [sign.clientWidth, sign.scrollWidth];
@@ -377,6 +405,104 @@
         return el('blank', [name, el('', String(film.year || ''), 'span')]);
     };
 
+    /** From one colour of a card to nothing, in so many steps */
+    const fadeOf = (pen, line, rgb, steps) => {
+        const fade =
+            line.length > 4 ? pen.createRadialGradient(...line) : pen.createLinearGradient(...line);
+        for (const [at, seen] of steps) fade.addColorStop(at, `rgba(${rgb.join(', ')}, ${seen})`);
+        return fade;
+    };
+    /**
+     * Everything of a card but its words, as one picture: what the changes are played with. The
+     * same as designs.css draws.
+     * @returns {Promise<HTMLImageElement|null>}
+     */
+    async function sceneryOf(card) {
+        const { innerWidth: w, innerHeight: h } = window;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(w, h));
+        const out = canvas(w * ratio, h * ratio);
+        const pen = penOf(out);
+        if (!pen || !out.toBlob) return null;
+        const colour = name => card.style.getPropertyValue(`--${name}`).split(' ');
+        pen.scale(ratio, ratio);
+        pen.imageSmoothingQuality = 'high';
+        pen.fillStyle = `rgb(${colour('dark').join(', ')})`;
+        pen.fillRect(0, 0, w, h);
+        const still = card.querySelector('.still');
+        const melted = card.querySelector('.melt');
+        if (still) {
+            const near =
+                Number(/^matrix\(([\d.]+)/.exec(getComputedStyle(still).transform)?.[1]) || 1;
+            const cover = Math.max(w / still.naturalWidth, h / still.naturalHeight);
+            const [pw, ph] = [still.naturalWidth * cover, still.naturalHeight * cover];
+            pen.save();
+            pen.translate(w / 2, h / 2);
+            pen.scale(near, near);
+            pen.drawImage(still, -pw / 2, (h - ph) * 0.3 - h / 2, pw, ph);
+            pen.restore();
+            for (const [line, steps] of SHADES) {
+                pen.fillStyle = fadeOf(
+                    pen,
+                    [0, line[0] * h, 0, line[1] * h],
+                    colour('dark'),
+                    steps
+                );
+                pen.fillRect(0, 0, w, h);
+            }
+        } else if (melted) {
+            pen.save();
+            pen.translate(w / 2, h * 0.6);
+            pen.scale(w * 1.2, h * 0.6);
+            pen.fillStyle = fadeOf(pen, [0, 0, 0, 0, 0, 1], colour('mid'), [
+                [0, 0.9],
+                [1, 0],
+            ]);
+            pen.fillRect(-2, -2, 4, 4);
+            pen.restore();
+            const at = melted.getBoundingClientRect();
+            pen.drawImage(melted, at.left, at.top, at.width, at.height);
+        } else return null;
+        try {
+            const blob = await new Promise(done => out.toBlob(done, 'image/jpeg', 0.94));
+            return blob && picture(URL.createObjectURL(blob));
+        } catch (_) {
+            return null; // A picture from elsewhere cannot be read
+        }
+    }
+
+    /**
+     * The whole picture makes way for the next one, in the way that was chosen.
+     * @returns {Promise<boolean>} Whether it did: otherwise it fades
+     */
+    async function changeWhole(own, old, card, design, { change, ms }, isMine) {
+        const name = window.PosterramaChanges?.nameOf(change);
+        if (!old || !name || name === 'dissolve') return false;
+        for (const one of [old, card]) one.classList.add('is-quiet');
+        const since = Date.now();
+        const both = await Promise.all([sceneryOf(old), sceneryOf(card)]);
+        const free = () => both.forEach(one => one && URL.revokeObjectURL(one.src));
+        const words = QUIET - (Date.now() - since);
+        if (both.every(Boolean) && words > 0) await new Promise(done => setTimeout(done, words));
+        if (!both.every(Boolean) || !isMine()) {
+            free();
+            if (isMine()) for (const one of [old, card]) one.classList.remove('is-quiet');
+            return false;
+        }
+        await window.PosterramaChanges.play(own, both[0], both[1], {
+            name,
+            ms,
+            started() {
+                card.classList.add('is-there', 'is-on');
+                for (const one of [...own.querySelectorAll('.card')])
+                    if (one !== card) one.remove();
+                tellPlace(design);
+            },
+        });
+        free();
+        card.classList.remove('is-quiet');
+        return true;
+    }
+
     async function hang(kind, info, own, design) {
         const place = own.querySelector('.place');
         const { film } = info;
@@ -393,7 +519,7 @@
         };
         swapAll(own.querySelector('.rooms'), 'one', kind.room(info));
         changeWords(own.querySelector('.texts'), el('', kind.words(info)), info.ms);
-        putSign(own, info.words, info.ms);
+        putSign(own, info, info.ms);
         later(() => tellPlace(design), 60);
         if (old && info.img && !film.motionUrl)
             await window.PosterramaChanges.play(place, picture(old.src), picture(info.img.src), {
@@ -408,7 +534,7 @@
      * Shows a film in a design.
      * @param {string} design
      * @param {object} film - As cinema-display.js has it, with runtime, director, resolution
-     * @param {{words?: string, ends?: string, change?: string, ms?: number}} options
+     * @param {{words?: string, size?: number, ends?: string, change?: string, ms?: number}} options
      */
     async function show(design, film, options = {}) {
         const mine = ++turn;
@@ -429,6 +555,7 @@
         const info = { film, ...options, ...looked };
         if (kind.hangs) {
             const own = stageFor(name);
+            own.style.setProperty('--words', options.size || 1);
             if (!own.children.length) {
                 own.append(el('rooms'), ...kind.frame(), el('signs'), el('texts'));
                 fadeIn(own);
@@ -447,35 +574,47 @@
         await Promise.race([Promise.all(pictures), new Promise(done => setTimeout(done, 4000))]);
         if (mine !== turn) return;
         const own = stageFor(name);
+        own.style.setProperty('--words', options.size || 1);
         const before = [...own.querySelectorAll('.card')];
         own.append(card);
         fadeIn(own);
+        const isMine = () => mine === turn;
+        const old = before.filter(one => one.classList.contains('is-on')).pop();
+        const isStill = !film.motionUrl && !old?.querySelector('.moving');
+        if (isStill && (await changeWhole(own, old, card, name, options, isMine))) return;
+        if (!isMine()) return card.classList.contains('is-on') || card.remove();
         // The old one goes into the dark first: two titles through each other are never beautiful
+        const ms = options.ms || 2000;
         for (const one of before) {
+            one.style.transitionDuration = `${ms * 0.4}ms`;
             one.classList.add('is-gone');
-            later(() => one.remove(), FADES + 300);
+            later(() => one.remove(), ms * 0.4 + 300);
         }
+        if (before.length) card.style.transitionDuration = `${ms * 0.6}ms`;
         later(
             () => {
                 fadeIn(card);
                 tellPlace(name);
             },
-            before.length ? FADES * 0.72 : 30
+            before.length ? ms * 0.4 : 30
         );
     }
 
     /** Other words, or another time at which it ends, with the same film */
-    function say({ words, ends }) {
+    function say({ words, size, ends }) {
         if (!latest || !stage) return;
-        latest.options = { ...latest.options, words, ends };
+        latest.options = { ...latest.options, words, size, ends };
+        stage.style.setProperty('--words', size || 1);
         const card = stage.querySelector('.card:last-child');
         const put = (selector, text) => {
             const one = card?.querySelector(selector);
             if (one && one.textContent !== (text || '')) one.textContent = text || '';
         };
         put('.kind', words);
+        const onPlate = [...stage.querySelectorAll('.brass .when')].pop();
+        if (onPlate) onPlate.textContent = words || '';
         put('.hour', ends);
-        putSign(stage, words);
+        putSign(stage, { words, size });
     }
 
     function clear() {

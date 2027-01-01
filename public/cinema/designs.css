@@ -111,6 +111,22 @@ body.cinema-designed::after {
     opacity: 0;
     transition: opacity 0.8s ease-in;
 }
+/* While the whole picture changes: the words wait, and nothing behind them moves */
+#cinema-design .card.is-there {
+    transition: none;
+}
+#cinema-design .card > .words,
+#cinema-design .card > .top {
+    transition: opacity 0.7s ease;
+}
+#cinema-design .card.is-quiet > .words,
+#cinema-design .card.is-quiet > .top {
+    opacity: 0;
+    transition-duration: 0.4s;
+}
+#cinema-design .card.is-quiet > .still {
+    animation-play-state: paused;
+}
 
 /* What is written */
 #cinema-design .kind:empty,
@@ -118,7 +134,7 @@ body.cinema-designed::after {
     display: none;
 }
 #cinema-design .kind {
-    font-size: calc(1.9 * var(--v));
+    font-size: calc(1.9 * var(--v) * var(--words, 1));
     font-weight: 600;
     line-height: 1.3;
     letter-spacing: 0.2em;
@@ -414,6 +430,19 @@ body.cinema-designed::after {
         0 calc(0.5 * var(--v)) calc(1.2 * var(--v)) rgba(0, 0, 0, 0.5),
         inset 0 0 0 1px rgba(255, 246, 214, 0.55);
 }
+.design-museum .when {
+    margin-bottom: calc(0.7 * var(--v));
+    font-size: calc(1.35 * var(--v) * var(--words, 1));
+    white-space: normal; /* Large words get a second line instead of a plate off the screen */
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.2em;
+    text-indent: 0.2em;
+    text-transform: uppercase;
+}
+.design-museum .when:empty {
+    display: none;
+}
 .design-museum .title {
     font:
         400 calc(var(--fit) * var(--v)) / 1.1 'League Gothic',
@@ -549,7 +578,7 @@ body.cinema-designed::after {
         font-size: calc(2.6 * var(--v));
     }
     #cinema-design .kind {
-        font-size: calc(2.1 * var(--v));
+        font-size: calc(2.1 * var(--v) * var(--words, 1));
     }
 }
 @media (orientation: landscape) {
