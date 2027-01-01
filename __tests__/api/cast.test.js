@@ -288,6 +288,7 @@ describe('what was stopped halfway', () => {
             stopped(300, 'Fathom', 50),
             stopped(200, 'Salt', 40),
             stopped(201, 'Only looked', 1),
+            stopped(207, 'Put on for a moment', 4),
             stopped(202, 'At the titles', 95),
             stopped(203, 'Last winter', 50, { lastViewedAt: now() - 200 * 86400 }),
             stopped(204, 'A short one', 10, { duration: 20 * MINUTE }),
