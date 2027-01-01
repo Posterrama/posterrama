@@ -173,7 +173,6 @@ module.exports = [
             'dist/',
             'desktop/dist/',
             'build/',
-            'apps/android-tv/**/build/',
             'website/demo/',
             'website/help/',
             'coverage/lcov-report/*.js',
