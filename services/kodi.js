@@ -1,5 +1,6 @@
 /**
- * What is playing on Kodi, over its own JSON-RPC (turned on in Kodi under Services, Control).
+ * What is playing on Kodi, and starting a film there, over its own JSON-RPC (turned on in Kodi under
+ * Services, Control).
  *
  * https://kodi.wiki/view/JSON-RPC_API/v12
  */
@@ -9,6 +10,7 @@ const { KODI, playerId } = require('../lib/players');
 const { imageUrl } = require('../lib/playing-images');
 const { qualityFromSize } = require('../utils/video-quality');
 const { titleOfFile } = require('../lib/file-title');
+const { plain } = require('../lib/coming-soon');
 const { askPlayer } = require('./playerRequest');
 
 const PLAYER = { id: 'player', name: 'Kodi' };
@@ -170,6 +172,42 @@ async function testKodi(server) {
     return { version: `${major}.${minor || 0}` };
 }
 
+/**
+ * The film in the library of Kodi itself, by its title and year
+ * @param {any} server
+ * @param {{title: string, year?: number|null}} film
+ * @returns {Promise<number|null>} The number that Kodi gave it
+ */
+async function findKodiFilm(server, { title, year }) {
+    const [answer] = await rpc(server, [
+        [
+            'VideoLibrary.GetMovies',
+            {
+                properties: ['title', 'year'],
+                filter: { field: 'title', operator: 'is', value: title },
+            },
+        ],
+    ]);
+    const found = (Array.isArray(answer?.movies) ? answer.movies : []).filter(
+        one => Number.isInteger(one?.movieid) && plain(one.title || one.label) === plain(title)
+    );
+    // A film can be shown at a festival the year before, so one year apart is the same film
+    const apart = one => Math.abs(Number(one.year) - Number(year));
+    if (year)
+        return (
+            found.filter(one => apart(one) <= 1).sort((a, b) => apart(a) - apart(b))[0]?.movieid ??
+            null
+        );
+    // Without a year two films with one title cannot be told apart
+    return found.length === 1 ? found[0].movieid : null;
+}
+
+/** @param {any} server @param {number} movieid - From findKodiFilm() */
+async function startKodiFilm(server, movieid) {
+    const [answer] = await rpc(server, [['Player.Open', { item: { movieid } }]]);
+    if (answer !== 'OK') throw new Error('Kodi did not start the film');
+}
+
 const kodiPlayer = () => ({ id: playerId(KODI, PLAYER), name: PLAYER.name, source: KODI });
 
-module.exports = { readKodi, testKodi, kodiPlayer };
+module.exports = { readKodi, testKodi, findKodiFilm, startKodiFilm, kodiPlayer };

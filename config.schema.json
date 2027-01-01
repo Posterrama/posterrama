@@ -2307,6 +2307,34 @@
                     },
                     "additionalProperties": false
                 },
+                "lights": {
+                    "type": "object",
+                    "description": "Scenes and scripts of Home Assistant that go along with the film, such as scene.movie_time. Needs players.homeAssistant. Empty is none",
+                    "properties": {
+                        "film": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the film starts, and when it goes on after a pause"
+                        },
+                        "paused": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the intermission begins"
+                        },
+                        "end": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the film is over"
+                        }
+                    },
+                    "additionalProperties": false
+                },
                 "evening": {
                     "type": "object",
                     "description": "The evening that is planned. Kept by Posterrama itself",
@@ -2329,6 +2357,10 @@
                         "seen": {
                             "type": "object",
                             "description": "What has been playing, so that the evening goes on after a restart"
+                        },
+                        "lit": {
+                            "type": ["string", "null"],
+                            "description": "For which moment the lights are on, so that a restart does not turn them on again"
                         }
                     }
                 }

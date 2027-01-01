@@ -2470,6 +2470,54 @@
                     }
                 }
             },
+            "FilmNightLightsChosen": {
+                "type": "object",
+                "description": "The id of a scene or a script for each moment. Empty is none",
+                "properties": {
+                    "film": {
+                        "type": "string",
+                        "example": "scene.movie_time",
+                        "description": "When the film starts, and when it goes on after a pause"
+                    },
+                    "paused": {
+                        "type": "string",
+                        "description": "When the intermission begins"
+                    },
+                    "end": {
+                        "type": "string",
+                        "description": "When the film is over"
+                    }
+                }
+            },
+            "FilmNightLights": {
+                "type": "object",
+                "properties": {
+                    "isSet": {
+                        "type": "boolean",
+                        "description": "Whether Home Assistant is connected"
+                    },
+                    "scenes": {
+                        "type": "array",
+                        "description": "The scenes and scripts there are",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "example": "scene.movie_time"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "example": "Movie time"
+                                }
+                            }
+                        }
+                    },
+                    "chosen": {
+                        "$ref": "#/components/schemas/FilmNightLightsChosen"
+                    }
+                }
+            },
             "FilmNightSettings": {
                 "type": "object",
                 "properties": {
@@ -2541,6 +2589,9 @@
                                 "type": "string"
                             }
                         }
+                    },
+                    "lights": {
+                        "$ref": "#/components/schemas/FilmNightLightsChosen"
                     }
                 }
             },
@@ -12607,6 +12658,113 @@
                 }
             }
         },
+        "/api/film-night/lights": {
+            "get": {
+                "summary": "Get the lights of film night",
+                "description": "The scenes and scripts of the Home Assistant that is connected under Other players, and which of them film night turns on.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The lights",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FilmNightLights"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Home Assistant does not answer"
+                    }
+                }
+            },
+            "put": {
+                "summary": "Choose the lights of film night",
+                "description": "Changes only what is sent. An empty text is no scene.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FilmNightLightsChosen"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The lights as they are now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FilmNightLights"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "It is not a scene or a script"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Home Assistant does not answer. Nothing is changed"
+                    }
+                }
+            }
+        },
         "/api/film-night": {
             "get": {
                 "summary": "Get film night",
@@ -16335,6 +16493,174 @@
                 }
             }
         },
+        "/api/play": {
+            "get": {
+                "summary": "Get the players that can start a film",
+                "description": "Only players that are open now and can play this film. A server that does not answer within a few seconds is left out. The list is empty for a series. The title is empty when the film is not known.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The key of the film, as in /get-media",
+                        "example": "plex-Home-103"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The players",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "players": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "description": "To send back as player"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "Living room"
+                                                    },
+                                                    "source": {
+                                                        "type": "string",
+                                                        "enum": ["plex", "jellyfin", "kodi"]
+                                                    },
+                                                    "detail": {
+                                                        "type": "string",
+                                                        "description": "The app or kind of device. Can be empty",
+                                                        "example": "Apple TV"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no key"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Start a film on a player",
+                "description": "Looks first whether the player is still there.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["key", "player"],
+                                "properties": {
+                                    "key": {
+                                        "type": "string",
+                                        "example": "plex-Home-103"
+                                    },
+                                    "player": {
+                                        "type": "string",
+                                        "description": "The id of one of the players"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The film starts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Something is missing, or it is not a film"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "The film or the player is not there any more"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The server or the player did not do it"
+                    }
+                }
+            }
+        },
         "/api/players": {
             "get": {
                 "summary": "Get the players that Now playing can follow (admin)",
@@ -18327,6 +18653,266 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/wanted": {
+            "get": {
+                "summary": "Get what Radarr can do with a new film",
+                "description": "The quality profiles and folders of the Radarr that is connected under Coming soon, also while those films are not shown.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What there is to choose from. isSet is false when Radarr is not connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "isSet": {
+                                            "type": "boolean"
+                                        },
+                                        "profiles": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "HD-1080p"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "folders": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "example": "/films"
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Ask Radarr for a film",
+                "description": "Radarr adds the film, follows it and looks for it at once. A film that is there already stays as it is, and that is not an error.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["id"],
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "The id of a film that was found"
+                                    },
+                                    "profile": {
+                                        "type": "integer",
+                                        "description": "The id of a quality profile. Without it the first one"
+                                    },
+                                    "folder": {
+                                        "type": "string",
+                                        "description": "One of the folders. Without it the first one"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Radarr has the film in its list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Radarr is not connected, or does not have this profile or folder"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "Radarr does not know this film"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer, or refuses the film"
+                    }
+                }
+            }
+        },
+        "/api/wanted/search": {
+            "get": {
+                "summary": "Look for a film that Radarr can add",
+                "description": "Radarr looks it up. At most twelve films.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "title",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "films": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "title": {
+                                                        "type": "string"
+                                                    },
+                                                    "year": {
+                                                        "type": "integer",
+                                                        "description": "0 when it is not known"
+                                                    },
+                                                    "minutes": {
+                                                        "type": "integer",
+                                                        "description": "0 when it is not known"
+                                                    },
+                                                    "genres": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "about": {
+                                                        "type": "string"
+                                                    },
+                                                    "state": {
+                                                        "type": "string",
+                                                        "enum": ["new", "waiting", "there"],
+                                                        "description": "waiting is in Radarr without a file, there has one"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no title, or Radarr is not connected"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer"
                     }
                 }
             }

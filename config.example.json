@@ -340,6 +340,11 @@
             "film": "Now Showing",
             "paused": "Intermission",
             "after": "From Our Collection"
+        },
+        "lights": {
+            "film": "",
+            "paused": "",
+            "end": ""
         }
     },
     "clientDebugViewer": {

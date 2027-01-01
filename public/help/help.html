@@ -48,7 +48,7 @@ docker compose up -d</pre>
 
 <section id="library" data-group="Start here" data-sub="Plex, Jellyfin, Emby and RomM" data-also="token api key movies series music games genres filter collections playlists source connect">
     <h2>Connect your library</h2>
-    <p class="lead">Posterrama only reads. It never changes or deletes anything in your library.</p>
+    <p class="lead">Posterrama never changes or deletes anything in your library.</p>
     <figure><img src="img/library.webp" width="1280" height="800" alt="The page Library with all titles, and the sources at the left" /></figure>
     <dl>
         <dt data-go="library/plex">Plex</dt><dd>Its address, port 32400 and your token. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/">How to find your token</a></dd>
@@ -201,6 +201,7 @@ adb install -r posterrama-tv.apk</pre>
     <p>The house rules, or a poster for your own cinema night: <a data-go="library/announcements">an announcement</a> comes by once every so many titles.</p>
     <h3>Coming soon</h3>
     <p>Connect Radarr or Sonarr under <a data-go="library/coming">Coming soon</a>, and films that are on their way hang between your posters, with the day they come.</p>
+    <p>Is a film not in your library? Look it up in the iPhone app and ask Radarr for it. Posterrama only adds a film to Radarr when you ask for it there.</p>
 </section>
 
 <section id="now-playing" data-group="An evening at the cinema" data-sub="The poster of the film that plays right now" data-also="watching plex jellyfin kodi home assistant kaleidescape zidoo dune intermission pause progress users">
@@ -212,6 +213,8 @@ adb install -r posterrama-tv.apk</pre>
         <li>Is there more than one player in the house? Choose which ones count, for example only the one in your film room.</li>
     </ol>
     <p>It works with Plex and Jellyfin. For Kodi, Home Assistant or a player of a home cinema, fill in the connection under <a data-go="library/players">Other players</a> first.</p>
+    <h3>Start a film from your phone</h3>
+    <p>Choose a film and a player in the iPhone app, and the film starts there. It works with Plex, Jellyfin, Emby and Kodi, when their app is open on that player.</p>
     <h3>Intermission</h3>
     <p>Pause the film and the curtain closes, with a sign and how long the film still takes. A line around the screen can fill up as the film goes on.</p>
     <p class="tip">Kaleidescape, Zidoo and Dune HD are made from what their makers and others write. Nobody has tried them on a real one yet: <a href="https://github.com/Posterrama/posterrama/issues">tell us how it goes</a>.</p>
@@ -228,6 +231,8 @@ adb install -r posterrama-tv.apk</pre>
     </ol>
     <p>First come posters of what is on its way, then the trailer or poster of your film. When you start the film, the screens say so. Pause it, and there is an intermission.</p>
     <p>Are you late? The screens wait for the film; they follow what is playing.</p>
+    <h3>The lights go along</h3>
+    <p>Connect Home Assistant under <a data-go="library/players">Other players</a>. Then choose in the iPhone app which scene or script goes on when the film starts, is paused and is over.</p>
 </section>
 
 <section id="front-row" data-group="An evening at the cinema" data-sub="The extra for home cinemas" data-also="premium paid licence license buy vote tickets showtimes looks">

@@ -63,6 +63,8 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *               type: string
  *             after:
  *               type: string
+ *         lights:
+ *           $ref: '#/components/schemas/FilmNightLightsChosen'
  *     FilmNight:
  *       type: object
  *       properties:
@@ -100,6 +102,7 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  * @param {express.RequestHandler} deps.isAuthenticated
  * @param {Function} deps.asyncHandler
  * @param {any} deps.cacheManager - Holds the answers of /get-config
+ * @param {(id: string) => Promise<void>} [deps.turnOn] - Turns on a scene or script of Home Assistant
  * @returns {express.Router} Router
  */
 module.exports = function createFilmNightRouter({
@@ -107,9 +110,10 @@ module.exports = function createFilmNightRouter({
     isAuthenticated,
     asyncHandler,
     cacheManager,
+    turnOn,
 }) {
     const router = express.Router();
-    const night = startFilmNight({ config, cacheManager });
+    const night = startFilmNight({ config, cacheManager, turnOn });
 
     /** Answers with the new situation, or says what cannot be */
     const doing = work =>

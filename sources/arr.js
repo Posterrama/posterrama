@@ -1,8 +1,10 @@
 /**
  * Radarr and Sonarr: films and series that are on their way.
  *
- * Only reads, and only two addresses: the calendar, and the status for testing the connection.
- * The API key travels in a header, never in an address.
+ * Reads the calendar, and the status for testing the connection. When somebody asks for a film in
+ * the app on the phone, it also looks up films, profiles and folders in Radarr, and adds that one
+ * film (lib/wanted.js). It changes nothing else. The API key travels in a header, never in an
+ * address, and stays with the server that it belongs to.
  *
  * https://radarr.video/docs/api and https://sonarr.tv/docs/api
  */
@@ -43,9 +45,10 @@ class ArrSource {
     /**
      * @param {string} path - Below /api/v3
      * @param {Record<string, string>} [query]
+     * @param {any} [body] - With this it is a POST
      * @returns {Promise<any>}
      */
-    async request(path, query = {}) {
+    async request(path, query = {}, body = undefined) {
         const base = resolveServerBase(this.server);
         if (!base) throw Object.assign(new Error('Invalid URL'), { code: 'ERR_INVALID_URL' });
         const start = new URL(`${base.basePath}/api/v3${path}`, base.origin);
@@ -57,7 +60,13 @@ class ArrSource {
             let response;
             try {
                 response = await nodeFetch(url.href, {
-                    headers: { 'X-Api-Key': this.server.apiKey, Accept: 'application/json' },
+                    method: body ? 'POST' : 'GET',
+                    headers: {
+                        'X-Api-Key': this.server.apiKey,
+                        Accept: 'application/json',
+                        ...(body && { 'Content-Type': 'application/json' }),
+                    },
+                    body: body && JSON.stringify(body),
                     redirect: 'manual',
                     signal,
                     ...(url.protocol === 'https:' && base.insecure ? { agent: insecureAgent } : {}),
@@ -101,6 +110,68 @@ class ArrSource {
             throw Object.assign(failed('Another program answers', 404), { appName: name });
         }
         return { name, version: String(status.version || '') };
+    }
+
+    /** @param {string} path @private */
+    async list(path, query = {}) {
+        const answer = await this.request(path, query);
+        if (!Array.isArray(answer)) throw failed('Not a list', 404);
+        return answer;
+    }
+
+    /**
+     * Only Radarr: films by a title, or one by "tmdb:123", which is how Radarr numbers them
+     * @param {string} term
+     * @returns {Promise<any[]>} As Radarr tells them; the ones in its list have an id
+     */
+    async lookUp(term) {
+        const films = await this.list('/movie/lookup', { term });
+        return films.filter(
+            one => one?.title && Number.isSafeInteger(one.tmdbId) && one.tmdbId > 0
+        );
+    }
+
+    /**
+     * Only Radarr: the quality profiles and folders that a new film can have
+     * @returns {Promise<{profiles: Array<{id: number, name: string}>, folders: string[]}>}
+     */
+    async placesForFilms() {
+        const [profiles, folders] = await Promise.all([
+            this.list('/qualityprofile'),
+            this.list('/rootfolder'),
+        ]);
+        return {
+            profiles: profiles
+                .filter(one => Number.isInteger(one?.id))
+                .map(({ id, name }) => ({ id, name: String(name || id) })),
+            // Radarr also lists a disk that is not there now
+            folders: folders
+                .filter(one => typeof one?.path === 'string' && one.accessible !== false)
+                .map(({ path }) => path),
+        };
+    }
+
+    /**
+     * Only Radarr: put a film in its list, and let it look for it at once
+     * @param {any} film - From lookUp()
+     * @param {{profile: number, folder: string}} choice - From placesForFilms()
+     */
+    async addFilm({ title, tmdbId, year }, { profile, folder }) {
+        await this.request(
+            '/movie',
+            {},
+            {
+                title,
+                tmdbId,
+                year,
+                qualityProfileId: profile,
+                rootFolderPath: folder,
+                monitored: true,
+                // Not a recording made in a cinema
+                minimumAvailability: 'released',
+                addOptions: { searchForMovie: true },
+            }
+        );
     }
 
     /**

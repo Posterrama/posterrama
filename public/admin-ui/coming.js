@@ -107,7 +107,7 @@ export async function coming(box, { changed, counted }) {
                 list: [
                     {
                         type: 'note',
-                        text: 'Posterrama only reads the calendar and never changes anything. What is in your library already does not come by here, except when a new season starts.',
+                        text: 'Posterrama reads the calendar. It only adds a film to Radarr when you ask for it in the iPhone app. What is in your library already does not come by here, except when a new season starts.',
                     },
                     {
                         key: 'daysAhead',
