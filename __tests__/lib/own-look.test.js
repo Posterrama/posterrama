@@ -66,10 +66,11 @@ describe('what can be chosen on a screen', () => {
     });
 
     test('every look of the menu can be stored completely', () => {
+        const owner = { cinema: { nowPlaying: { enabled: true } } };
         const wrong = Object.values(LOOKS)
             .flat()
             .flatMap(({ set }) => Object.entries(set))
-            .filter(([key, value]) => !ownLook.isAllowed(key, value));
+            .filter(([key, value]) => !ownLook.isAllowed(key, value, owner));
         expect(wrong).toEqual([]);
     });
 
@@ -99,6 +100,11 @@ describe('what can be chosen on a screen', () => {
             // Who is watching what is not for whoever holds the remote
             .filter(key => !key.startsWith('cinema.nowPlaying.'));
         expect([...new Set(missing)].sort()).toEqual([
+            // Free text could put anything on a screen in public
+            'cinema.door.name',
+            'cinema.door.open',
+            'cinema.door.quiet',
+            'cinema.door.seats',
             'cinema.header.contextHeaders.priorityOrder',
             'cinema.promotional.qrCode.url',
         ]);

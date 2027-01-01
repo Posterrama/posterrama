@@ -14,7 +14,7 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const ALWAYS_OFF = Object.fromEntries(DAYS.map(day => [day, { allDayOff: true }]));
 
 let left; // How often a page started again; jsdom cannot, and says so
-function open({ remembered, url = URL_OF, storage = true } = {}) {
+function open({ remembered, own, url = URL_OF, storage = true } = {}) {
     left = 0;
     const virtualConsole = new VirtualConsole();
     virtualConsole.on('jsdomError', () => left++);
@@ -26,7 +26,9 @@ function open({ remembered, url = URL_OF, storage = true } = {}) {
             url: `https://example.test${url}`,
             virtualConsole,
             beforeParse(win) {
+                win.Date.now = () => Date.now();
                 if (remembered) win.localStorage.setItem('posterrama-turn', remembered);
+                if (own) win.localStorage.setItem('posterrama-turn-own', JSON.stringify(own));
                 if (!storage)
                     Object.defineProperty(win, 'localStorage', {
                         get() {
@@ -49,6 +51,7 @@ function openInside(turn) {
         configurable: true,
         value: { type: 'landscape-primary' },
     });
+    inside.Date.now = () => Date.now();
     inside.eval(read('turn.js'));
     return { window, inside };
 }
@@ -149,6 +152,120 @@ describe('following the settings', () => {
         expect(window.ran).toBe(true);
         expect(window.PosterramaTurn.follow({ displayRotation: 90 })).toBe(false);
         expect(left).toBe(0);
+    });
+});
+
+describe('chosen on the screen itself', () => {
+    const START = 1_800_000_000_000;
+    const own = window => JSON.parse(window.localStorage.getItem('posterrama-turn-own'));
+    /** The next page of the same browser */
+    const next = ({ localStorage }, now) => {
+        const kept = { ...localStorage };
+        const { window } = openInside(now);
+        for (const [key, value] of Object.entries(kept)) window.localStorage.setItem(key, value);
+        const frame = window.document.querySelector('iframe:last-of-type').contentWindow;
+        return { window, inside: frame };
+    };
+    beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(START));
+    afterEach(() => jest.restoreAllMocks());
+
+    test('it turns at once, whatever the server says, and stays after a yes', () => {
+        const window = open();
+        expect(window.PosterramaTurn.tryOut(45)).toBe(false);
+        expect(window.PosterramaTurn.tryOut(90)).toBe(true);
+        expect(left).toBe(1);
+        const { inside } = next(window, 90);
+        const turn = inside.PosterramaTurn;
+        expect(turn.chosen()).toMatchObject({ turn: 90, until: START + 60000 });
+        expect(turn.follow({ displayRotation: 0 })).toBe(false);
+        expect(turn.ask(15000)).toBe(START + 15000);
+        turn.confirm();
+        expect(own(inside)).toEqual({ turn: 90 });
+        expect(turn.follow({ displayRotation: 0 })).toBe(false);
+        // Now the server has it, which also had an older answer on its way
+        turn.handOver();
+        expect(own(inside)).toBeNull();
+        expect(turn.follow({ displayRotation: 0 })).toBe(false);
+        Date.now.mockReturnValue(START + 10000);
+        expect(turn.follow({ displayRotation: 0 })).toBe(true);
+    });
+
+    test('a no turns it back to how it was, also when that was chosen here', () => {
+        const window = open();
+        window.PosterramaTurn.tryOut(270);
+        const turned = next(window, 270).inside;
+        turned.PosterramaTurn.undo();
+        expect(turned.localStorage.getItem('posterrama-turn')).toBe('0');
+        expect(own(turned)).toBeNull();
+        expect(left).toBe(1);
+
+        const { inside } = openInside(90);
+        inside.PosterramaTurn.confirm();
+        inside.PosterramaTurn.tryOut(270);
+        const again = next(inside, 270).inside;
+        again.PosterramaTurn.undo();
+        expect(own(again)).toEqual({ turn: 90 });
+        expect(again.localStorage.getItem('posterrama-turn')).toBe('90');
+    });
+
+    test.each([
+        ['nobody answered', START + 60001],
+        ['the clock of the TV was set back', START - 86400000],
+    ])('%s while the TV was off: it starts as it was', (_, now) => {
+        Date.now.mockReturnValue(now);
+        const trial = { turn: 90, until: START + 60000, before: 0, kept: false };
+        const window = open({ remembered: '90', own: trial });
+        expect(window.ran).toBe(true);
+        expect(window.document.querySelector('iframe')).toBeNull();
+        expect(own(window)).toBeNull();
+    });
+
+    test('without an answer the page around the picture turns it back, whatever is in it', () => {
+        jest.spyOn(Date, 'now').mockRestore();
+        const trial = { turn: 90, until: Date.now() + 100, before: 0, kept: false };
+        const window = open({ remembered: '90', own: trial });
+        expect(window.document.querySelector('iframe')).not.toBeNull();
+        return new Promise(resolve => setTimeout(resolve, 700)).then(() => {
+            expect(window.localStorage.getItem('posterrama-turn')).toBe('0');
+            expect(left).toBe(1);
+            window.close();
+        });
+    });
+
+    test('a browser that remembers nothing, and a preview, do not turn', () => {
+        expect(open({ storage: false }).PosterramaTurn.tryOut(90)).toBe(false);
+        expect(open({ url: '/cinema?preview=1' }).PosterramaTurn.tryOut(90)).toBe(false);
+        expect(left).toBe(0);
+    });
+
+    test('the server hears it as soon as it knows this screen, and not before', async () => {
+        const { inside } = openInside(90);
+        inside.PosterramaTurn.confirm();
+        let status = 500;
+        inside.fetch = jest.fn(async url =>
+            url.includes('own-look')
+                ? { ok: status === 200, status }
+                : { ok: true, json: async () => ({ displayRotation: 0 }) }
+        );
+        const asked = () => inside.fetch.mock.calls.filter(([url]) => url.includes('own-look'));
+        inside.eval(read('core.js'));
+        const core = inside.PosterramaCore;
+        await core.fetchConfig();
+        expect(asked()).toHaveLength(0);
+
+        inside.PosterramaDevice = { getState: () => ({ deviceId: 'me', deviceSecret: 'secret' }) };
+        await core.handOverTurn();
+        expect(own(inside)).toEqual({ turn: 90 });
+        status = 200;
+        await core.handOverTurn();
+        expect(JSON.parse(asked()[1][1].body)).toEqual({
+            deviceId: 'me',
+            deviceSecret: 'secret',
+            set: { displayRotation: 90 },
+        });
+        expect(own(inside)).toBeNull();
+        await core.handOverTurn();
+        expect(asked()).toHaveLength(2);
     });
 });
 

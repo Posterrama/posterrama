@@ -1,18 +1,21 @@
 /**
  * What the media players in Home Assistant are playing, over its REST API: an Apple TV, a
- * Chromecast, a Sonos. Only reads, and only the players that were chosen.
+ * Chromecast, a Sonos. Only reads the players that were chosen. The one thing it does there is
+ * turning on a scene or script that somebody chose for film night.
  *
  * https://developers.home-assistant.io/docs/api/rest and
  * https://developers.home-assistant.io/docs/core/entity/media-player
  */
 
 const crypto = require('crypto');
-const { HOME_ASSISTANT, isEntity, playerId } = require('../lib/players');
+const { HOME_ASSISTANT, isEntity, isLight, playerId } = require('../lib/players');
 const { imageUrl } = require('../lib/playing-images');
 const { askPlayer } = require('./playerRequest');
 
 const PLAYING = { playing: 'playing', paused: 'paused', buffering: 'playing' };
 const PICTURE = '/api/media_player_proxy/';
+const ALL_STATES_MS = 15000;
+const TURN_ON_MS = 15000;
 
 const hash = text => crypto.createHash('sha256').update(text).digest('hex').slice(0, 24);
 
@@ -125,14 +128,38 @@ async function readHomeAssistant(server) {
     };
 }
 
-/** @returns {Promise<Array<{id: string, name: string}>>} Every media player, by name */
-async function listHomeAssistantPlayers(server) {
-    const { data } = await askPlayer(server, '/api/states', { timeoutMs: 15000 });
+async function listThe(isOne, server) {
+    const { data } = await askPlayer(server, '/api/states', { timeoutMs: ALL_STATES_MS });
     if (!Array.isArray(data)) throw Object.assign(new Error('Not Home Assistant'), { status: 404 });
     return data
-        .filter(one => isEntity(one?.entity_id))
+        .filter(one => isOne(one?.entity_id))
         .map(one => ({ id: one.entity_id, name: nameOf(one) }))
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { readHomeAssistant, listHomeAssistantPlayers };
+/** @returns {Promise<Array<{id: string, name: string}>>} Every media player, by name */
+const listHomeAssistantPlayers = server => listThe(isEntity, server);
+
+/** @returns {Promise<Array<{id: string, name: string}>>} Every scene and script, by name */
+const listHomeAssistantScenes = server => listThe(isLight, server);
+
+/**
+ * @param {any} server
+ * @param {string} id - A scene or a script, nothing else
+ */
+async function turnOnScene(server, id) {
+    if (!isLight(id)) throw new Error('Not a scene or script');
+    await askPlayer(server, `/api/services/${id.split('.')[0]}/turn_on`, {
+        body: { entity_id: id },
+        // It answers when the lamps have changed
+        timeoutMs: TURN_ON_MS,
+        isText: true,
+    });
+}
+
+module.exports = {
+    readHomeAssistant,
+    listHomeAssistantPlayers,
+    listHomeAssistantScenes,
+    turnOnScene,
+};

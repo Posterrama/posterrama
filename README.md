@@ -51,7 +51,7 @@ The command installs the latest [release](https://github.com/Posterrama/posterra
 <tr><td><b>Screensaver</b></td><td>Full-screen scenes of your films, in landscape and portrait: with the title and the time, as wide as in the cinema, or only the time, cut out of the film.</td></tr>
 <tr><td><b>Guess the film</b></td><td>A game on the screensaver: a film comes in without its name, out of focus, with a hint every few seconds. Then the picture turns sharp and the answer is there. Off, now and then, or every film.</td></tr>
 <tr><td><b>Sources</b></td><td>Plex, Jellyfin, Emby and RomM. Choose the libraries, or only some collections and playlists, and filter by genre, rating or quality.</td></tr>
-<tr><td><b>Coming soon</b></td><td>Films and series that Radarr and Sonarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
+<tr><td><b>Coming soon</b></td><td>Films, series and albums that Radarr, Sonarr and Lidarr are waiting for, between your own posters. Cinema and the screensaver say when they come.</td></tr>
 <tr><td><b>Your own artwork</b></td><td>Upload posters, backgrounds and motion posters.</td></tr>
 <tr><td><b>Announcements</b></td><td>House rules, a poster for your cinema night or any other picture of your own, once every so many titles.</td></tr>
 <tr><td><b>Posterpacks</b></td><td>One ZIP with the artwork and details of a film, series or game. Make them from your library, keep a themed set for Halloween, or share them. They keep working when a source is offline.</td></tr>
@@ -161,7 +161,7 @@ How to do everything, in plain words: [posterrama.app/help](https://posterrama.a
 
 The films in these pictures do not exist; their posters were made for Posterrama. The screens themselves are real.
 
-Posterrama is not affiliated with Plex, Jellyfin, Emby, Kodi, Kaleidescape, Zidoo, Dune HD, RomM, Radarr, Sonarr or Home Assistant.
+Posterrama is not affiliated with Plex, Jellyfin, Emby, Kodi, Kaleidescape, Zidoo, Dune HD, RomM, Radarr, Sonarr, Lidarr or Home Assistant.
 
 [Documentation](docs/INDEX.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/Posterrama/posterrama/releases)
 

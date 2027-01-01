@@ -734,7 +734,44 @@ const createProfilesRouter = require('./routes/profiles');
 app.use('/api/profiles', createProfilesRouter({ adminAuth, cacheManager }));
 
 // An evening at the cinema on the chosen screens
-app.use(require('./routes/film-night')({ config, isAuthenticated, asyncHandler, cacheManager }));
+app.use(
+    require('./routes/film-night')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        cacheManager,
+        turnOn: async id => {
+            const server = require('./lib/players').homeAssistantServer(config);
+            if (!server) throw new Error('Home Assistant is not connected');
+            await require('./services/homeAssistant').turnOnScene(server, id);
+        },
+    })
+);
+app.use(require('./routes/film-night-lights')({ config, isAuthenticated, asyncHandler }));
+
+// For the app on the phone: guests vote for a film, and the films for the diary
+app.use(require('./routes/ballot')({ isAuthenticated }));
+// And to start a film on a player, or ask Radarr for one that is not there
+app.use(
+    require('./routes/play')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getJellyfinClient,
+        getTitles: () => getPlaylistCache().cache,
+    })
+);
+app.use(require('./routes/wanted')({ config, isAuthenticated }));
+// Who plays in a film, and the films that were stopped halfway
+app.use(
+    require('./routes/cast')({
+        config,
+        isAuthenticated,
+        asyncHandler,
+        getJellyfinClient,
+        getTitles: () => getPlaylistCache().cache,
+    })
+);
 
 // Posterrama Front Row: extras in a signed file of their own, for who has a licence
 const frontRow = require('./lib/front-row/start')({
@@ -750,6 +787,16 @@ app.use(frontRow.router);
 // Public configuration route (modularized)
 const createConfigPublicRouter = require('./routes/config-public');
 const profilesStore = require('./utils/profilesStore');
+// And for its settings
+app.use(
+    require('./routes/settings-form')({
+        isAuthenticated,
+        asyncHandler,
+        readConfig,
+        deviceStore,
+        profilesStore,
+    })
+);
 app.use(
     '/get-config',
     createConfigPublicRouter({

@@ -98,7 +98,9 @@
         return ({ left, top, width, height }) => {
             const across = (left + width / 2) / w;
             const down = (top + height / 2) / h;
-            return ((x ? across : 1 - across) + (y ? down : 1 - down)) / 2;
+            const far = ((x ? across : 1 - across) + (y ? down : 1 - down)) / 2;
+            // A poster can lie past the edge
+            return Math.min(1, Math.max(0, far));
         };
     };
 
@@ -260,9 +262,14 @@
             const { innerWidth: w, innerHeight: h } = window;
             const { tiles } = show;
             const cell = tiles.reduce((a, b) => (a.width <= b.width ? a : b));
-            const columns = Math.max(3, Math.round(w / cell.width));
-            const rows = Math.max(3, Math.round(h / cell.height));
-            const [cw, ch] = [w / columns, h / rows];
+            // The wall itself, which can go on past the edges of the screen
+            const x0 = Math.min(...tiles.map(one => one.left));
+            const y0 = Math.min(...tiles.map(one => one.top));
+            const wide = Math.max(...tiles.map(one => one.left + one.width)) - x0;
+            const high = Math.max(...tiles.map(one => one.top + one.height)) - y0;
+            const columns = Math.max(3, Math.round(wide / cell.width));
+            const rows = Math.max(3, Math.round(high / cell.height));
+            const [cw, ch] = [wide / columns, high / rows];
             const span = columns >= 8 && rows >= 4 ? 2 : Math.min(3, columns - 2, rows - 1);
 
             const names = list => (list || []).map(one => one?.name || one).filter(Boolean);
@@ -317,8 +324,8 @@
                 for (let c = 0; c < columns; c++)
                     if (c < c0 || c >= c0 + span || r < r0 || r >= r0 + span)
                         places.push({
-                            left: c * cw,
-                            top: r * ch,
+                            left: x0 + c * cw,
+                            top: y0 + r * ch,
                             width: cw,
                             height: ch,
                             far: Math.hypot(
@@ -327,7 +334,12 @@
                             ),
                         });
             places.sort((a, b) => a.far - b.far);
-            const hero = { left: c0 * cw, top: r0 * ch, width: span * cw, height: span * ch };
+            const hero = {
+                left: x0 + c0 * cw,
+                top: y0 + r0 * ch,
+                width: span * cw,
+                height: span * ch,
+            };
             const heroUrl = sized(best.film.posterUrl, hero.width);
             const chosen = best.list.slice(0, places.length);
             await Promise.all([

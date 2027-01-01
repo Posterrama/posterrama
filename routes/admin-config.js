@@ -15,6 +15,7 @@ const { RESTART_CONFIG_KEYS } = require('../lib/apply-restored-file');
 const { connectionProblem } = require('../lib/connection-problem');
 const { PLAYER_SECRETS } = require('../lib/players');
 const { isForSale } = require('../lib/front-row/keys');
+const { ARRS } = require('../lib/coming-soon');
 const ArrSource = require('../sources/arr');
 const { normalizeCinematicTransitions } = require('../utils/cinema-transition-compat');
 const {
@@ -1410,9 +1411,9 @@ module.exports = function createAdminConfigRouter({
      * @swagger
      * /api/admin/test-arr:
      *   post:
-     *     summary: Test the connection with Radarr or Sonarr
+     *     summary: Test the connection with Radarr, Sonarr or Lidarr
      *     description: >
-     *       Asks Radarr or Sonarr for its status. What is left out is taken from the stored
+     *       Asks Radarr, Sonarr or Lidarr for its status. What is left out is taken from the stored
      *       settings, so a stored API key does not have to be sent again. Nothing is changed.
      *     tags: ['Admin']
      *     security:
@@ -1428,7 +1429,7 @@ module.exports = function createAdminConfigRouter({
      *             properties:
      *               type:
      *                 type: string
-     *                 enum: [radarr, sonarr]
+     *                 enum: [radarr, sonarr, lidarr]
      *               url:
      *                 type: string
      *                 example: http://192.168.1.10:7878
@@ -1462,8 +1463,8 @@ module.exports = function createAdminConfigRouter({
         express.json(),
         asyncHandler(async (req, res) => {
             const { type } = req.body || {};
-            const name = type === 'radarr' ? 'Radarr' : type === 'sonarr' ? 'Sonarr' : '';
-            if (!name) throw new ApiError(400, 'Choose Radarr or Sonarr');
+            const name = typeof type === 'string' && Object.hasOwn(ARRS, type) && ARRS[type];
+            if (!name) throw new ApiError(400, 'Choose Radarr, Sonarr or Lidarr');
 
             const config = await readConfig();
             const stored = (config.comingSoon?.sources || []).find(s => s?.type === type);

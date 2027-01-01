@@ -170,6 +170,16 @@
         const waiting = []; // Pictures on their way to the chip: one for every frame
         let values = new Float32Array(0);
         let [slow, last] = [0, 0];
+        let count = 0;
+        const paint = () => {
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        };
+        // For the page Screens: a wall that stands still is not drawn, and a browser forgets it
+        canvas.asItStands = () => {
+            if (!surface.isLost) paint();
+            return canvas;
+        };
         const surface = {
             canvas,
             isLost: false,
@@ -221,8 +231,8 @@
                     )
                 );
                 gl.bufferData(gl.ARRAY_BUFFER, values, gl.DYNAMIC_DRAW, 0, size);
-                gl.clear(gl.COLOR_BUFFER_BIT);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, posters.length);
+                count = posters.length;
+                paint();
             },
             /** Fewer pixels for a screen that cannot keep up: moving smoothly matters more */
             keepUp(now) {

@@ -205,6 +205,7 @@ class PlexSessionsPoller extends EventEmitter {
                     guid: session.guid,
                     type: session.type, // movie, episode
                     title: session.title,
+                    grandparentRatingKey: session.grandparentRatingKey, // Show
                     grandparentTitle: session.grandparentTitle, // Show name
                     parentTitle: session.parentTitle, // Season
                     parentIndex: seasonNum, // Season number (extracted)

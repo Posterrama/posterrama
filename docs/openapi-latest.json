@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Posterrama API",
-        "version": "5.3.0",
+        "version": "5.4.0",
         "description": "Posterrama aggregates media from Plex, Jellyfin / Emby, RomM, and local libraries to create dynamic poster galleries.",
         "contact": {
             "name": "Posterrama Project",
@@ -2325,6 +2325,107 @@
                     }
                 }
             },
+            "Ballot": {
+                "type": "object",
+                "nullable": true,
+                "description": "null when there is no vote",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string",
+                        "example": "/ballot/k7m2pq9x",
+                        "description": "The page for the guests"
+                    },
+                    "openedAt": {
+                        "type": "integer"
+                    },
+                    "films": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string"
+                                },
+                                "about": {
+                                    "type": "string"
+                                },
+                                "key": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "voters": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "picks": {
+                                    "type": "array",
+                                    "description": "The places of the films in the list",
+                                    "items": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "winner": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "isKnown": {
+                        "type": "boolean",
+                        "description": "Whether the guests know the winner"
+                    }
+                }
+            },
+            "Watched": {
+                "type": "object",
+                "properties": {
+                    "remember": {
+                        "type": "boolean"
+                    },
+                    "films": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "source": {
+                                    "type": "string"
+                                },
+                                "ratingKey": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "year": {
+                                    "type": "integer"
+                                },
+                                "minutes": {
+                                    "type": "integer"
+                                },
+                                "genre": {
+                                    "type": "string"
+                                },
+                                "endedAt": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "ScreenPicture": {
                 "type": "object",
                 "properties": {
@@ -2369,6 +2470,54 @@
                     }
                 }
             },
+            "FilmNightLightsChosen": {
+                "type": "object",
+                "description": "The id of a scene or a script for each moment. Empty is none",
+                "properties": {
+                    "film": {
+                        "type": "string",
+                        "example": "scene.movie_time",
+                        "description": "When the film starts, and when it goes on after a pause"
+                    },
+                    "paused": {
+                        "type": "string",
+                        "description": "When the intermission begins"
+                    },
+                    "end": {
+                        "type": "string",
+                        "description": "When the film is over"
+                    }
+                }
+            },
+            "FilmNightLights": {
+                "type": "object",
+                "properties": {
+                    "isSet": {
+                        "type": "boolean",
+                        "description": "Whether Home Assistant is connected"
+                    },
+                    "scenes": {
+                        "type": "array",
+                        "description": "The scenes and scripts there are",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "example": "scene.movie_time"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "example": "Movie time"
+                                }
+                            }
+                        }
+                    },
+                    "chosen": {
+                        "$ref": "#/components/schemas/FilmNightLightsChosen"
+                    }
+                }
+            },
             "FilmNightSettings": {
                 "type": "object",
                 "properties": {
@@ -2386,7 +2535,7 @@
                     },
                     "coming": {
                         "type": "boolean",
-                        "description": "Show what is on its way first (needs Radarr or Sonarr)"
+                        "description": "Show what is on its way first (needs Radarr, Sonarr or Lidarr)"
                     },
                     "comingMinutes": {
                         "type": "integer"
@@ -2440,6 +2589,9 @@
                                 "type": "string"
                             }
                         }
+                    },
+                    "lights": {
+                        "$ref": "#/components/schemas/FilmNightLightsChosen"
                     }
                 }
             },
@@ -2484,6 +2636,10 @@
                         "type": "object",
                         "description": "What can be done with the sources that are connected"
                     },
+                    "hasDoor": {
+                        "type": "boolean",
+                        "description": "Whether a screen is the sign at the door; it goes along with every evening without being chosen"
+                    },
                     "ended": {
                         "type": "object",
                         "nullable": true,
@@ -2510,6 +2666,11 @@
                                 },
                                 "title": {
                                     "type": "string"
+                                },
+                                "grandparentRatingKey": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "The series of an episode. Only with an admin login"
                                 },
                                 "grandparentTitle": {
                                     "type": "string",
@@ -7546,8 +7707,8 @@
         },
         "/api/admin/test-arr": {
             "post": {
-                "summary": "Test the connection with Radarr or Sonarr",
-                "description": "Asks Radarr or Sonarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
+                "summary": "Test the connection with Radarr, Sonarr or Lidarr",
+                "description": "Asks Radarr, Sonarr or Lidarr for its status. What is left out is taken from the stored settings, so a stored API key does not have to be sent again. Nothing is changed.\n",
                 "tags": ["Admin"],
                 "security": [
                     {
@@ -7564,7 +7725,7 @@
                                 "properties": {
                                     "type": {
                                         "type": "string",
-                                        "enum": ["radarr", "sonarr"]
+                                        "enum": ["radarr", "sonarr", "lidarr"]
                                     },
                                     "url": {
                                         "type": "string",
@@ -9462,6 +9623,11 @@
                                         "type": "string",
                                         "format": "password",
                                         "description": "Admin password"
+                                    },
+                                    "stay": {
+                                        "type": "string",
+                                        "enum": ["1"],
+                                        "description": "For an app on somebody's own phone. The login then lasts a year after its last use, and a week otherwise."
                                     }
                                 }
                             }
@@ -9745,6 +9911,556 @@
                     },
                     "401": {
                         "description": "Invalid password or unauthorized."
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ballot": {
+            "get": {
+                "summary": "Get the vote",
+                "description": "The vote that was opened from the app on the phone, and who voted for what.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The vote",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ballot": {
+                                            "$ref": "#/components/schemas/Ballot"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Open a vote",
+                "description": "Opens a vote among guests in the place of the one there was. Guests vote in their browser on the page of the vote, without logging in. It lasts at most twelve hours, and not longer than Posterrama runs.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["films"],
+                                "properties": {
+                                    "films": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": 8,
+                                        "items": {
+                                            "type": "object",
+                                            "required": ["title"],
+                                            "properties": {
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "about": {
+                                                    "type": "string"
+                                                },
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "picture": {
+                                                    "type": "string",
+                                                    "description": "The poster, a JPEG in base64"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The vote is open"
+                    },
+                    "400": {
+                        "description": "The films are not right"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "End the vote",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "There is no vote any more"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ballot/winner": {
+            "post": {
+                "summary": "Choose the winner of the vote",
+                "description": "The film with the most votes wins; luck decides between equals. Nobody can vote after it. The guests see the winner once known is true.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "known": {
+                                        "type": "boolean",
+                                        "description": "Tell the guests as well"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The vote with its winner"
+                    },
+                    "400": {
+                        "description": "Nobody has voted yet"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/watched": {
+            "get": {
+                "summary": "Get the films that were watched",
+                "description": "The films of the last thirty days that were watched to the end. Empty until remember is on.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Watched"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "summary": "Remember which films are watched",
+                "description": "Keeps the title and the time, not who watched or on what. Turning it off also forgets the films.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["remember"],
+                                "properties": {
+                                    "remember": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The situation now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Watched"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "remember is not true or false"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ballot/{code}": {
+            "get": {
+                "summary": "Open the page where guests vote",
+                "tags": ["Frontend"],
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "<!DOCTYPE html>..."
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This vote is over"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/api/cast": {
+            "get": {
+                "summary": "Get who plays in a film or series",
+                "description": "With the other titles of each person in the libraries in use, the ones that were watched first. The list is empty when the title is not known.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The key of the title, as in /get-media",
+                        "example": "plex-Home-103"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The people, in the order of the titles of the film",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "people": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "role": {
+                                                        "type": "string",
+                                                        "description": "Who it is in the film. Can be empty"
+                                                    },
+                                                    "photoUrl": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "titles": {
+                                                        "type": "array",
+                                                        "nullable": true,
+                                                        "description": "Null when the server was too slow",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "key": {
+                                                                    "type": "string"
+                                                                },
+                                                                "title": {
+                                                                    "type": "string"
+                                                                },
+                                                                "year": {
+                                                                    "type": "integer",
+                                                                    "nullable": true
+                                                                },
+                                                                "isSeries": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "isSeen": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "posterUrl": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no key"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The server of the film does not answer"
+                    }
+                }
+            }
+        },
+        "/api/halfway": {
+            "get": {
+                "summary": "Get the films that were stopped halfway",
+                "description": "From the libraries in use, the last one first. Plex tells this of the account that is connected, Jellyfin and Emby of who watched last when the key belongs to nobody. A server that does not answer within a few seconds is left out.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "films": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "key": {
+                                                        "type": "string",
+                                                        "description": "As in /get-media"
+                                                    },
+                                                    "title": {
+                                                        "type": "string"
+                                                    },
+                                                    "year": {
+                                                        "type": "integer",
+                                                        "nullable": true
+                                                    },
+                                                    "isSeries": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "posterUrl": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "at": {
+                                                        "type": "integer",
+                                                        "description": "Where it was stopped, in milliseconds"
+                                                    },
+                                                    "length": {
+                                                        "type": "integer",
+                                                        "description": "In milliseconds"
+                                                    },
+                                                    "stoppedAt": {
+                                                        "type": "integer",
+                                                        "description": "When that was, in milliseconds since 1970"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
                     },
                     "500": {
                         "description": "Internal server error",
@@ -12157,6 +12873,113 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/film-night/lights": {
+            "get": {
+                "summary": "Get the lights of film night",
+                "description": "The scenes and scripts of the Home Assistant that is connected under Other players, and which of them film night turns on.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The lights",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FilmNightLights"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Home Assistant does not answer"
+                    }
+                }
+            },
+            "put": {
+                "summary": "Choose the lights of film night",
+                "description": "Changes only what is sent. An empty text is no scene.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FilmNightLightsChosen"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The lights as they are now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FilmNightLights"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "It is not a scene or a script"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Home Assistant does not answer. Nothing is changed"
                     }
                 }
             }
@@ -14969,7 +15792,7 @@
                             "type": "string"
                         },
                         "required": true,
-                        "description": "Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId)"
+                        "description": "Composite media key (e.g. plex-ServerName-12345 or jellyfin_ServerName_ItemId), or own-poster:name.jpg for a picture you added"
                     }
                 ],
                 "responses": {
@@ -15885,6 +16708,179 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/play": {
+            "get": {
+                "summary": "Get the players that can start a film",
+                "description": "Only players that are open now and can play this film. A server that does not answer within a few seconds is left out. The list is empty for a series. The title is empty when the film is not known.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The key of the film, as in /get-media",
+                        "example": "plex-Home-103"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The players",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "players": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "description": "To send back as player"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "Living room"
+                                                    },
+                                                    "source": {
+                                                        "type": "string",
+                                                        "enum": ["plex", "jellyfin", "kodi"]
+                                                    },
+                                                    "detail": {
+                                                        "type": "string",
+                                                        "description": "The app or kind of device. Can be empty",
+                                                        "example": "Apple TV"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no key"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Start a film on a player",
+                "description": "Looks first whether the player is still there.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["key", "player"],
+                                "properties": {
+                                    "key": {
+                                        "type": "string",
+                                        "example": "plex-Home-103"
+                                    },
+                                    "player": {
+                                        "type": "string",
+                                        "description": "The id of one of the players"
+                                    },
+                                    "from": {
+                                        "type": "integer",
+                                        "description": "Where to begin, in milliseconds. Without it at the beginning",
+                                        "example": 2460000
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The film starts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Something is missing, or it is not a film"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "The film or the player is not there any more"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The server or the player did not do it"
                     }
                 }
             }
@@ -17417,6 +18413,136 @@
                 }
             }
         },
+        "/api/settings/form": {
+            "post": {
+                "summary": "Get the settings as a form",
+                "description": "Every setting with its name, what it is now and what has to be kept for each choice, for all screens or for one. Changes nothing. With set it answers as if those were chosen, and save holds the requests that keep them.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "screen": {
+                                        "type": "string",
+                                        "description": "The id of a screen. Without it the settings are for all screens"
+                                    },
+                                    "set": {
+                                        "type": "object",
+                                        "additionalProperties": true,
+                                        "description": "What was changed and is not kept yet, by path",
+                                        "example": {
+                                            "cinema.design": "museum"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The form",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "mode": {
+                                            "type": "string",
+                                            "enum": ["screensaver", "wallart", "cinema"]
+                                        },
+                                        "modes": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "looks": {
+                                            "type": "array",
+                                            "description": "Ready-made looks for this mode",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "groups": {
+                                            "type": "array",
+                                            "description": "How the screens look",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "system": {
+                                            "type": "array",
+                                            "description": "The other settings of Posterrama. Empty for one screen",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "preview": {
+                                            "type": "object"
+                                        },
+                                        "changed": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "save": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "reset": {
+                                            "type": "object",
+                                            "nullable": true,
+                                            "description": "The request that gives this screen the look of the others again"
+                                        },
+                                        "restarts": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "set is not an object"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "There is no such screen"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/metrics/source-errors": {
             "get": {
                 "summary": "Get error metrics for all media sources",
@@ -17751,6 +18877,266 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/wanted": {
+            "get": {
+                "summary": "Get what Radarr can do with a new film",
+                "description": "The quality profiles and folders of the Radarr that is connected under Coming soon, also while those films are not shown.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What there is to choose from. isSet is false when Radarr is not connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "isSet": {
+                                            "type": "boolean"
+                                        },
+                                        "profiles": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "HD-1080p"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "folders": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "example": "/films"
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Ask Radarr for a film",
+                "description": "Radarr adds the film, follows it and looks for it at once. A film that is there already stays as it is, and that is not an error.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["id"],
+                                "properties": {
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "The id of a film that was found"
+                                    },
+                                    "profile": {
+                                        "type": "integer",
+                                        "description": "The id of a quality profile. Without it the first one"
+                                    },
+                                    "folder": {
+                                        "type": "string",
+                                        "description": "One of the folders. Without it the first one"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Radarr has the film in its list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Radarr is not connected, or does not have this profile or folder"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "404": {
+                        "description": "Radarr does not know this film"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer, or refuses the film"
+                    }
+                }
+            }
+        },
+        "/api/wanted/search": {
+            "get": {
+                "summary": "Look for a film that Radarr can add",
+                "description": "Radarr looks it up. At most twelve films.",
+                "tags": ["Admin"],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "title",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The films",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "films": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "title": {
+                                                        "type": "string"
+                                                    },
+                                                    "year": {
+                                                        "type": "integer",
+                                                        "description": "0 when it is not known"
+                                                    },
+                                                    "minutes": {
+                                                        "type": "integer",
+                                                        "description": "0 when it is not known"
+                                                    },
+                                                    "genres": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "about": {
+                                                        "type": "string"
+                                                    },
+                                                    "state": {
+                                                        "type": "string",
+                                                        "enum": ["new", "waiting", "there"],
+                                                        "description": "waiting is in Radarr without a file, there has one"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "message": "Operation completed successfully"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "There is no title, or Radarr is not connected"
+                    },
+                    "401": {
+                        "description": "Not logged in"
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StandardErrorResponse"
+                                },
+                                "example": {
+                                    "error": "Internal server error",
+                                    "statusCode": 500
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Radarr does not answer"
                     }
                 }
             }

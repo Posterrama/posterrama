@@ -87,7 +87,7 @@ test('says why a step is skipped and where to change that', async () => {
     await open({
         possible: { trailer: false, why: { coming: 'no-calendar', film: 'no-playback' } },
     });
-    expect(lines()[1][1]).toContain('Radarr and Sonarr are not connected');
+    expect(lines()[1][1]).toContain('Radarr, Sonarr and Lidarr are not connected');
     expect(lines()[3][1]).toContain('no Plex, Jellyfin or Emby says what is playing');
     expect(root().querySelectorAll('.evening .link')).toHaveLength(3);
 });

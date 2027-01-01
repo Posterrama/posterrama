@@ -121,7 +121,7 @@ describe('a player', () => {
         expect(player.covers).toEqual([expect.stringContaining('/panelcoverart/large/')]);
         // Dolby Vision is HDR too
         player.tell('CONTENT_COLOR', '05', '36', '24', '00', '00');
-        await until(() => session().hasDolbyVision);
+        await until(() => session()?.hasDolbyVision);
         expect(session().hasHDR).toBe(true);
     });
 
@@ -133,7 +133,7 @@ describe('a player', () => {
         expect(session().viewOffset).toBeGreaterThan(before + 40);
         Object.assign(player, { mode: 1, position: 2000 });
         player.tellStatus();
-        await until(() => session().state === 'paused');
+        await until(() => session()?.state === 'paused');
         await wait(40);
         expect(session().viewOffset).toBe(2000000);
         // Never past the end
@@ -178,7 +178,7 @@ describe('a player', () => {
         // It is found as soon as someone comes past it
         player.handle = '26-0.0-S_c44f01';
         player.tell('HIGHLIGHTED_SELECTION', player.handle);
-        await until(() => session().year === 2019);
+        await until(() => session()?.year === 2019);
         // And stays when they look at something else
         player.tell('HIGHLIGHTED_SELECTION', '26-0.0-S_c44f02');
         await wait(60);
@@ -322,7 +322,7 @@ describe('a player', () => {
             player.title = FILMS.lantern.Title;
             await until(session);
             player.colour = '03';
-            await until(() => session().hasHDR);
+            await until(() => session()?.hasHDR);
         } finally {
             clearInterval(talk);
         }
@@ -392,7 +392,7 @@ describe('a player', () => {
         expect(asked('GET_PLAY_STATUS')).toBe(before);
         player.mode = 2;
         player.tellStatus();
-        await until(() => session().state === 'playing');
+        await until(() => session()?.state === 'playing');
     });
 
     test('a line that is far too long is left out', () => {

@@ -18,6 +18,8 @@ let playing;
 let titles;
 let told;
 let commands;
+let lit;
+let turnOn;
 let night;
 
 const open = () => {
@@ -37,6 +39,7 @@ const open = () => {
             sendCommand: (id, command) => commands.push([id, command.type]),
         },
         forgetAnswers: () => {},
+        turnOn: id => turnOn(id),
         clock: () => clock,
     });
     night.resume();
@@ -81,6 +84,8 @@ beforeEach(async () => {
     titles = [{ title: 'Seven Quiet Trains' }, { title: 'The Paper Moon Hotel', comingSoon: true }];
     told = [];
     commands = [];
+    lit = [];
+    turnOn = async id => void lit.push(id);
     config = {
         mediaServers: [{ type: 'plex', enabled: true }],
         comingSoon: {
@@ -453,6 +458,93 @@ describe('what the screens show', () => {
     });
 });
 
+describe('the sign at the door', () => {
+    const sign = {
+        cinemaMode: true,
+        cinema: { design: 'door', door: { name: 'The Rialto' }, header: { text: 'Hello' } },
+    };
+    const door = (id = 'door') => night.settingsFor({ id }, sign);
+
+    test('is enough for an evening when it is the only screen', async () => {
+        await night.change({ screens: [] });
+        expect(night.status().hasDoor).toBe(false);
+        await expect(night.start({ now: true })).rejects.toThrow('Choose a screen first');
+        door();
+        expect(night.status().hasDoor).toBe(true);
+        await night.start({ now: true });
+        expect(door().cinema.door.evening).not.toBe(null);
+    });
+
+    test('goes along with every evening, without being chosen for it', async () => {
+        expect(door().cinema).toMatchObject({ design: 'door', door: { evening: null } });
+        await plan();
+        expect(told).toContainEqual(['door', 'config-updated']);
+        // Hours before, when the other screens still have their own settings
+        expect(shown()).toBe(own);
+        expect(door().cinema).toMatchObject({
+            design: 'door',
+            door: {
+                name: 'The Rialto',
+                evening: { startsAt: at('2026-01-16T20:30:00+01:00'), isBlind: false },
+            },
+            pinnedMediaKey: FILM.key,
+            nowPlaying: { enabled: false },
+            header: { text: 'Hello' },
+        });
+        playing = plays();
+        told = [];
+        stepAt('20:31');
+        expect(told).toContainEqual(['door', 'config-updated']);
+        expect(door().cinema).toMatchObject({
+            design: 'door',
+            door: { evening: null },
+            pinnedMediaKey: null,
+            nowPlaying: { enabled: true, intermission: false, intermissionText: 'Intermission' },
+        });
+        // A pause is for the sign itself to say: the film still counts as what is playing
+        playing = plays({ playerState: 'paused', viewOffset: 40 * MINUTE });
+        stepAt('21:12');
+        stepAt('21:13');
+        expect(door().cinema.nowPlaying.enabled).toBe(true);
+        playing = plays({ viewOffset: 98 * MINUTE });
+        stepAt('22:12');
+        playing = [];
+        stepAt('22:15');
+        expect(door().cinema).toMatchObject({
+            door: { evening: null },
+            pinnedMediaKey: null,
+            header: { enabled: true, text: DEFAULTS.texts.after },
+        });
+    });
+
+    test('hears that the evening is off', async () => {
+        door();
+        await plan();
+        told = [];
+        await night.stop();
+        expect(told).toEqual([['door', 'config-updated']]);
+        expect(door().cinema.door.evening).toBe(null);
+    });
+
+    test('without a server that says what is playing, the clock counts', async () => {
+        config.mediaServers = [];
+        await plan();
+        expect(door().cinema.door.evening.isBlind).toBe(true);
+    });
+
+    test('goes off at night, as the screens that take part', async () => {
+        config.filmNight.night = 'off';
+        await plan();
+        playing = plays({ viewOffset: 98 * MINUTE });
+        stepAt('20:31');
+        playing = [];
+        stepAt('22:15');
+        stepAt('2026-01-17T02:30:00+01:00');
+        expect(night.status().evening.step).toBe('night');
+        expect(door().displaySchedule).toMatchObject({ enabled: true });
+    });
+});
+
 test('another id for a screen, after merging it with its double', async () => {
     await plan();
     stepAt('20:00');
@@ -479,6 +571,193 @@ test('coming soon has to begin before the trailer, but old numbers can stay', as
     config.filmNight.before = true; // As an earlier version stored it
     await expect(night.change({ comingMinutes: 5, viewer: 'ada' })).resolves.toBeTruthy();
     await expect(night.change({ beforeMinutes: 4 })).resolves.toBeTruthy();
+});
+
+describe('the lights', () => {
+    const LIGHTS = { film: 'scene.film', paused: 'scene.paused', end: 'script.end' };
+    beforeEach(async () => {
+        config.filmNight.lights = LIGHTS;
+        await plan();
+    });
+    const pause = () => (playing = plays({ playerState: 'paused' }));
+
+    test('go along with the film, once for every step', async () => {
+        stepAt('20:20');
+        expect(lit).toEqual([]);
+        playing = plays();
+        stepAt('20:30');
+        stepAt('20:31');
+        expect(lit).toEqual(['scene.film']);
+        pause();
+        stepAt('21:30');
+        stepAt('21:35');
+        expect(lit).toEqual(['scene.film', 'scene.paused']);
+        playing = plays();
+        stepAt('21:40');
+        playing = [];
+        stepAt('22:30');
+        stepAt('22:31');
+        stepAt('2026-01-17T00:30:00+01:00');
+        stepAt('2026-01-17T08:00:00+01:00');
+        expect(lit).toEqual(['scene.film', 'scene.paused', 'scene.film', 'script.end']);
+    });
+
+    test('a film that is ready on pause turns nothing on, and neither does another film', async () => {
+        pause();
+        stepAt('20:20');
+        expect(lit).toEqual([]);
+        playing = plays();
+        stepAt('20:30');
+        playing = plays({ ratingKey: '9', title: 'Seven Quiet Trains', year: 2021 });
+        expect(stepAt('22:00')).toBe('film');
+        expect(lit).toEqual(['scene.film']);
+    });
+
+    test('a restart in the middle does not turn them on again', async () => {
+        playing = plays();
+        stepAt('20:30');
+        open();
+        expect(stepAt('20:31')).toBe('film');
+        pause();
+        stepAt('21:00');
+        open();
+        stepAt('21:01');
+        expect(lit).toEqual(['scene.film', 'scene.paused']);
+        // The film ended while the server was away
+        playing = [];
+        open();
+        stepAt('21:02');
+        expect(lit).toHaveLength(2);
+        stepAt('21:06');
+        open();
+        stepAt('21:10');
+        expect(lit).toEqual(['scene.film', 'scene.paused', 'script.end']);
+    });
+
+    test('a restart after a film that was stopped early does not turn on the end again', async () => {
+        playing = plays({ viewOffset: 30 * 60000, duration: 120 * 60000 });
+        stepAt('20:30');
+        playing = [];
+        stepAt('21:00');
+        stepAt('21:02');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+        open();
+        stepAt('21:10');
+        stepAt('23:00');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
+    test('the lights stay as they are between two episodes', async () => {
+        const episode = more => plays({ type: 'episode', grandparentTitle: 'Tides', ...more });
+        playing = episode({ viewOffset: 10 * 60000, duration: 50 * 60000 });
+        stepAt('20:30');
+        playing = episode({ viewOffset: 49 * 60000, duration: 50 * 60000 });
+        stepAt('21:20');
+        playing = [];
+        stepAt('2026-01-16T21:20:10+01:00');
+        playing = episode({ ratingKey: '8', viewOffset: 1000, duration: 50 * 60000 });
+        stepAt('2026-01-16T21:20:20+01:00');
+        expect(lit).toEqual(['scene.film']);
+    });
+
+    test('planning again during the film leaves its light until it is over', async () => {
+        playing = plays();
+        stepAt('20:30');
+        stepAt('21:00');
+        await plan({ now: true });
+        stepAt('21:01');
+        expect(lit).toEqual(['scene.film']);
+        // For tomorrow
+        await plan();
+        stepAt('21:02');
+        expect(lit).toEqual(['scene.film']);
+        playing = [];
+        stepAt('22:30');
+        stepAt('22:31');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
+    test('tries once more when Home Assistant did not answer', async () => {
+        jest.useFakeTimers();
+        try {
+            turnOn = async id => {
+                lit.push(id);
+                throw new Error('No answer');
+            };
+            playing = plays();
+            stepAt('20:30');
+            await jest.advanceTimersByTimeAsync(31000);
+            await jest.advanceTimersByTimeAsync(120000);
+            expect(lit).toEqual(['scene.film', 'scene.film']);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a server that is away for a moment does not turn on the light of the end', async () => {
+        playing = plays({ viewOffset: 30 * 60000, duration: 120 * 60000 });
+        stepAt('20:30');
+        stepAt('21:00');
+        playing = [];
+        stepAt('2026-01-16T21:00:30+01:00');
+        playing = plays({ viewOffset: 31 * 60000, duration: 120 * 60000 });
+        stepAt('21:01');
+        expect(lit).toEqual(['scene.film']);
+        // Near its end it is simply over
+        playing = plays({ viewOffset: 115 * 60000, duration: 120 * 60000 });
+        stepAt('22:25');
+        playing = [];
+        stepAt('2026-01-16T22:25:10+01:00');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
+    test('ending the evening during the film turns on the light of the end, once', async () => {
+        await night.stop();
+        await plan();
+        stepAt('20:20');
+        await night.stop();
+        expect(lit).toEqual([]);
+        await plan();
+        playing = plays();
+        stepAt('20:30');
+        await night.stop();
+        await night.stop();
+        expect(lit).toEqual(['scene.film', 'script.end']);
+        await plan();
+        stepAt('20:40');
+        playing = [];
+        stepAt('22:30');
+        await night.stop();
+        expect(lit).toEqual(['scene.film', 'script.end', 'scene.film', 'script.end']);
+    });
+
+    test('a film that was forgotten on pause at night leaves the lights as they are', async () => {
+        playing = plays();
+        stepAt('22:45');
+        pause();
+        stepAt('23:45');
+        expect(stepAt('2026-01-17T00:45:00+01:00')).toBe('night');
+        playing = [];
+        stepAt('2026-01-17T03:00:00+01:00');
+        expect(lit).toEqual(['scene.film', 'scene.paused']);
+    });
+
+    test('an empty choice is none, and a failure does not disturb the evening', async () => {
+        await night.change({ lights: { paused: '' } });
+        expect(night.status().settings.lights).toEqual({ ...LIGHTS, paused: '' });
+        turnOn = async id => {
+            lit.push(id);
+            throw new Error('No answer');
+        };
+        playing = plays();
+        expect(stepAt('20:30')).toBe('film');
+        pause();
+        expect(stepAt('21:00')).toBe('paused');
+        playing = [];
+        expect(stepAt('22:30')).toBe('after');
+        stepAt('22:31');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
 });
 
 describe('storage', () => {
@@ -589,6 +868,7 @@ describe('storage', () => {
             [{ texts: { film: 'x'.repeat(61) } }, 'texts'],
             [{ texts: { other: 'x' } }, 'texts'],
             [{ evening: { begun: true } }, 'evening'],
+            [{ lights: { film: 'light.hall' } }, 'lights'],
             [{ until: '00:30' }, 'until'],
         ]) {
             const error = await night.change(wrong).catch(e => e);
@@ -606,6 +886,23 @@ describe('storage', () => {
         await night.change({ screens: [] });
         await expect(plan()).rejects.toThrow('Choose a screen');
         expect(night.isOn()).toBe(false);
+    });
+
+    test('the schema refuses the same lights as film night itself', () => {
+        const { pattern } = schema.properties.filmNight.properties.lights.properties.film;
+        for (const id of [
+            '',
+            'scene.a_1',
+            'script.b',
+            'light.hall',
+            'scene.',
+            'scene.a/b',
+            'xscene.a',
+        ])
+            expect([id, new RegExp(pattern).test(id)]).toEqual([
+                id,
+                problemIn({ lights: { film: id } }) === null,
+            ]);
     });
 
     test('the schema and the example have the same defaults', () => {

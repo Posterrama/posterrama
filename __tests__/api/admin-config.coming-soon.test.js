@@ -145,7 +145,9 @@ describe('testing the connection', () => {
             expect(JSON.stringify(answer.body)).not.toContain('secret');
             return answer.body.error;
         };
-        expect(await error({ type: 'lidarr' })).toBe('Choose Radarr or Sonarr');
+        expect(await error({ type: 'readarr' })).toBe('Choose Radarr, Sonarr or Lidarr');
+        expect(await error({ type: 'constructor' })).toBe('Choose Radarr, Sonarr or Lidarr');
+        expect(await error({ type: 'lidarr' })).toBe('Type the address first');
         expect(await error({ type: 'radarr' })).toBe('Type the address first');
         expect(await error({ type: 'radarr', url })).toBe('Type the API key first');
         expect(await error({ type: 'radarr', url, apiKey: 'wrong' })).toMatch(

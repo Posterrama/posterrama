@@ -162,6 +162,17 @@ describe('each design', () => {
         expect(said('.title')).toBe('Orbit Ten');
     });
 
+    test('a premiere on its side has the whole poster, as far from the top as from the edge', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        const { style } = win.document.querySelector('.design-premiere .melt');
+        expect(style.top).toBe(style.right);
+        const [top, height] = [parseFloat(style.top), parseFloat(style.height)];
+        expect(Math.abs(win.innerHeight - 2 * top - height)).toBeLessThan(2);
+        expect(height / parseFloat(style.width)).toBeCloseTo(1.5, 1);
+        // Its light is drawn, as a gradient of the browser shows stripes on a TV
+        expect(win.document.querySelector('.design-premiere canvas.glow')).not.toBeNull();
+    });
+
     test('a premiere has the tagline, or else the title', async () => {
         await open({ cinema: { design: 'premiere' } });
         expect(said('.tag')).toBe('Eight came back');
@@ -177,6 +188,94 @@ describe('each design', () => {
         gone = ['l1'];
         await film({ clearLogoUrl: null });
         expect(said('.name')).toBe('Orbit Nine');
+    });
+});
+
+test('an album that is on its way tells who made it, and its square cover stays whole', async () => {
+    const album = {
+        key: 'lidarr_1',
+        title: 'Slow Tide',
+        type: 'music',
+        comingSoon: true,
+        releaseDate: '2027-01-11',
+        artist: 'The Paper Boats',
+        tagline: 'The Paper Boats',
+        year: 2027,
+        posterUrl: '/image?server=Lidarr&path=/c1',
+        backgroundUrl: '/image?server=Lidarr&path=/a1',
+    };
+    await open({ media: [album], cinema: { design: 'museum' } });
+    expect(said('.small')).toBe('The Paper Boats  ·  2027');
+    expect(win.document.body.classList.contains('cinema-whole-picture')).toBe(true);
+    await change({ design: 'premiere' });
+    expect(said('.tag')).toBe('Slow Tide');
+    expect(said('.meta')).toContain('The Paper Boats');
+    await change({ design: 'scene' });
+    expect(said('.words .meta')).toContain('The Paper Boats');
+
+    // The pen is there on a real screen: then the cover gets the shape of a poster
+    const drawn = [];
+    const pen = new Proxy(
+        {},
+        {
+            get: (_, name) =>
+                name === 'drawImage'
+                    ? (...args) => drawn.push(args)
+                    : name === 'getImageData'
+                      ? () => ({ data: new Uint8ClampedArray(4) })
+                      : () => ({ addColorStop() {} }),
+            set: () => true,
+        }
+    );
+    win.HTMLCanvasElement.prototype.getContext = () => pen;
+    win.HTMLCanvasElement.prototype.toDataURL = function () {
+        return `data:${this.width}x${this.height}`;
+    };
+    await change({ design: 'museum' });
+    expect(stage().querySelector('.place > img').src).toBe('data:1000x1500');
+    expect(drawn.some(([, ...at]) => at.join() === '0,250,1000,1000')).toBe(true);
+});
+
+describe('the sign at the door', () => {
+    const word = () =>
+        [...stage().querySelectorAll('.states > .is-on .word span')].map(one => one.textContent);
+    const line = () => stage().querySelector('.states > .is-on .line').textContent;
+    const evening = minutes => ({
+        door: { evening: { startsAt: Date.now() + minutes * MINUTE, isBlind: false } },
+    });
+
+    test('counts down to the film by itself', async () => {
+        await open({ cinema: { design: 'door', header: { enabled: true, text: 'Welcome' } } });
+        expect(word()).toEqual(['Welcome']);
+        await change(evening(17));
+        expect(stage().dataset.state).toBe('tonight');
+        expect(word()[0]).toMatch(/\d:\d\d/);
+        await later(3 * MINUTE);
+        expect(word()).toEqual(['Doors', 'open']);
+        expect(line()).toBe('The film starts in 14 minutes');
+        await later(12 * MINUTE);
+        expect(word()).toEqual(['Take your', 'seats']);
+        await later(3 * MINUTE);
+        expect(line()).toBe('The film is about to start');
+        // Nobody started a film after all
+        await later(31 * MINUTE);
+        expect(word()).toEqual(['Welcome']);
+        await change({ door: { evening: null } });
+        expect(stage().dataset.state).toBe('idle');
+    });
+
+    test('a date after the words comes on a line of its own', async () => {
+        const text = 'Coming Soon · 14 February';
+        await open({ cinema: { design: 'door', header: { enabled: true, text } } });
+        expect(word()).toEqual(['Coming', 'Soon']);
+        expect(line()).toBe('14 February');
+    });
+
+    test('without words above the poster it has the name of the cinema', async () => {
+        const door = { name: 'The Rialto' };
+        await open({ cinema: { design: 'door', door, header: { enabled: false } } });
+        expect(word()).toEqual(['The', 'Rialto']);
+        expect(said('.cinema')).toBe('');
     });
 });
 
@@ -199,6 +298,57 @@ test('another design, other words and no words show at once', async () => {
     await change({ header: { enabled: false, text: 'Tonight' } });
     expect(said('.kind')).toBe('');
     expect(win.document.querySelectorAll('#cinema-design')).toHaveLength(1);
+});
+
+describe('the chosen change of film', () => {
+    const turns = {
+        selectionMode: 'single',
+        singleTransition: 'roll',
+        enabledTransitions: ['roll'],
+    };
+    const withPictures = () => {
+        const pen = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
+        for (const name of ['drawImage', 'putImageData', 'fillRect', 'scale', 'save', 'restore'])
+            pen[name] = () => {};
+        pen.translate = () => {};
+        pen.getImageData = (x, y, w, h) => pen.createImageData(w, h);
+        pen.createLinearGradient = pen.createRadialGradient = () => ({ addColorStop() {} });
+        win.HTMLCanvasElement.prototype.getContext = () => pen;
+        win.HTMLCanvasElement.prototype.toBlob = done => done({});
+        win.URL.createObjectURL = jest.fn(() => 'blob:https://example.test/1');
+        win.URL.revokeObjectURL = jest.fn();
+    };
+
+    test.each(['lightbox', 'premiere', 'scene', 'museum'])('is played in %s', async name => {
+        await open({
+            cinema: {
+                design: name,
+                poster: { cinematicTransitions: turns, transitionDuration: 3 },
+            },
+        });
+        withPictures();
+        const play = jest.spyOn(win.PosterramaChanges, 'play');
+        await film({ title: 'Salt' });
+        expect(play).toHaveBeenCalledTimes(1);
+        expect(play.mock.calls[0][3]).toMatchObject({ name: 'roll', ms: 3000 });
+        expect(stage().querySelectorAll('.card, .room.is-on')).toHaveLength(1);
+        expect(stage().querySelector('.is-quiet')).toBeNull();
+        const { createObjectURL, revokeObjectURL } = win.URL;
+        expect(revokeObjectURL).toHaveBeenCalledTimes(createObjectURL.mock.calls.length);
+    });
+
+    test('a picture that cannot be read fades, and its words come back', async () => {
+        await open({
+            cinema: {
+                design: 'premiere',
+                poster: { cinematicTransitions: turns, transitionDuration: 3 },
+            },
+        });
+        await film({ title: 'Salt', tagline: 'Dry' });
+        expect(stage().querySelectorAll('.card')).toHaveLength(1);
+        expect(stage().querySelector('.is-quiet')).toBeNull();
+        expect(said('.tag')).toBe('Dry');
+    });
 });
 
 test('the own arrangement comes back as it was', async () => {

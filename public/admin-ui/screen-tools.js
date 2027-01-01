@@ -810,7 +810,7 @@ export async function own(screens) {
                 'Shows what this person is watching. Needs “Now playing” under Look.'
             ),
             field(
-                'Players that count',
+                'Players',
                 select(
                     [
                         ...(count === MIXED ? mixed : []),
@@ -828,7 +828,7 @@ export async function own(screens) {
             ),
             fill(
                 playersBox,
-                playerChips(players, next => (players = next), { label: 'Players that count' })
+                playerChips(players, next => (players = next), { label: 'Players' })
             ),
             field(
                 'Take turns',

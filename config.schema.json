@@ -233,6 +233,11 @@
                     "default": false,
                     "description": "Classic layout only: add subtle padding between posters and slightly rounded corners"
                 },
+                "runOff": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Classic layout only: the posters go on past the edges of the screen, so that the ones at the sides are cut off"
+                },
                 "ambientGradient": {
                     "type": "boolean",
                     "default": false,
@@ -496,9 +501,46 @@
             "properties": {
                 "design": {
                     "type": "string",
-                    "enum": ["classic", "lightbox", "premiere", "scene", "museum"],
+                    "enum": ["classic", "lightbox", "premiere", "scene", "museum", "door"],
                     "default": "classic",
-                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, or framed under a lamp. With 'classic' the poster, background, letters and texts are chosen separately."
+                    "description": "A complete design: a lit poster case, a premiere, a scene from the film, framed under a lamp, or the sign at the door of a home cinema. With 'classic' the poster, background, letters and texts are chosen separately."
+                },
+                "door": {
+                    "type": "object",
+                    "description": "The sign at the door (design 'door'). When the film starts comes from film night.",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "",
+                            "description": "The name of the cinema, above everything else"
+                        },
+                        "open": { "type": "string", "maxLength": 40, "default": "Doors open" },
+                        "seats": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "Take your seats"
+                        },
+                        "quiet": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "default": "Quiet please",
+                            "description": "While the film is playing"
+                        },
+                        "openMinutes": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 60,
+                            "default": 15,
+                            "description": "How long before the film the doors open"
+                        },
+                        "dim": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "Less light while the film is playing"
+                        }
+                    },
+                    "additionalProperties": false
                 },
                 "globalEffects": {
                     "type": "object",
@@ -2238,7 +2280,7 @@
                 "coming": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Show what is on its way first. Needs Radarr or Sonarr (comingSoon)"
+                    "description": "Show what is on its way first. Needs Radarr, Sonarr or Lidarr (comingSoon)"
                 },
                 "comingMinutes": {
                     "type": "integer",
@@ -2307,6 +2349,34 @@
                     },
                     "additionalProperties": false
                 },
+                "lights": {
+                    "type": "object",
+                    "description": "Scenes and scripts of Home Assistant that go along with the film, such as scene.movie_time. Needs players.homeAssistant. Empty is none",
+                    "properties": {
+                        "film": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the film starts, and when it goes on after a pause"
+                        },
+                        "paused": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the intermission begins"
+                        },
+                        "end": {
+                            "type": "string",
+                            "pattern": "^((scene|script)\\.[a-z0-9_]+)?$",
+                            "maxLength": 255,
+                            "default": "",
+                            "description": "When the film is over"
+                        }
+                    },
+                    "additionalProperties": false
+                },
                 "evening": {
                     "type": "object",
                     "description": "The evening that is planned. Kept by Posterrama itself",
@@ -2329,6 +2399,10 @@
                         "seen": {
                             "type": "object",
                             "description": "What has been playing, so that the evening goes on after a restart"
+                        },
+                        "lit": {
+                            "type": ["string", "null"],
+                            "description": "For which moment the lights are on, so that a restart does not turn them on again"
                         }
                     }
                 }
@@ -2756,7 +2830,7 @@
             }
         },
         "comingSoon": {
-            "description": "Posters of films and series that are on their way, from Radarr and Sonarr. Posterrama only reads their calendar.",
+            "description": "Posters of films, series and albums that are on their way, from Radarr, Sonarr and Lidarr. Posterrama only reads their calendar.",
             "type": "object",
             "properties": {
                 "enabled": {
@@ -2786,8 +2860,8 @@
                         "properties": {
                             "type": {
                                 "type": "string",
-                                "enum": ["radarr", "sonarr"],
-                                "description": "Radarr has films, Sonarr has series."
+                                "enum": ["radarr", "sonarr", "lidarr"],
+                                "description": "Radarr has films, Sonarr has series, Lidarr has albums."
                             },
                             "enabled": {
                                 "type": "boolean",
@@ -2795,7 +2869,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "description": "A name for messages; empty = Radarr or Sonarr."
+                                "description": "A name for messages; empty = the name of the program."
                             },
                             "url": {
                                 "type": "string",

@@ -97,7 +97,7 @@ test('starts at the mode that is on, and tells the app that it is there', () => 
 test('a choice shows at once, and is stored once for a row of steps', async () => {
     await into('Look', 'Design');
     expect(title()).toBe('Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     expect(value(at())).toBe('Normal');
     await press('ArrowRight', 'ArrowRight');
     expect(value(at())).toBe('Packed');
@@ -112,11 +112,11 @@ test('a choice shows at once, and is stored once for a row of steps', async () =
 
 test('a setting that does nothing now is not there', async () => {
     await into('Look', 'Design');
-    expect(rows().map(label)).toContain('The large poster is on the');
+    expect(rows().map(label)).toContain('Position of the large poster');
     await goTo('Design');
     await press('ArrowRight');
     expect(value(at())).toBe('All equal');
-    expect(rows().map(label)).not.toContain('The large poster is on the');
+    expect(rows().map(label)).not.toContain('Position of the large poster');
 });
 
 test('on and off times: every day the same, and dark only after the menu', async () => {
@@ -260,7 +260,7 @@ test('the first list says what is on', async () => {
         Extras: 'Trailer, QR code',
         'Next film': '5 minutes',
         'Now playing': 'Off',
-        'This screen': 'Not turned',
+        'This screen': 'Always on',
     });
     // Few enough to see at once
     expect(rows().length).toBeLessThan(14);
@@ -268,7 +268,7 @@ test('the first list says what is on', async () => {
 
 test('what was just chosen is stored when the menu closes right away', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     await press('ArrowLeft', 'm');
     await flush();
     expect(menu.isOpen()).toBe(false);
@@ -319,22 +319,22 @@ const changeElsewhere = async change => {
 
 test('a change somewhere else shows in the open menu, and somebody stays where they were', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     const { wallartMode } = window.appConfig;
     await changeElsewhere({ wallartMode: { ...wallartMode, density: 'low' } });
-    expect(label(at())).toBe('How many posters');
+    expect(label(at())).toBe('Number of posters');
     expect(value(at())).not.toBe('Normal');
     // A setting that does nothing now goes, and comes back
-    expect(rows().map(label)).toContain('The large poster is on the');
+    expect(rows().map(label)).toContain('Position of the large poster');
     await changeElsewhere({ wallartMode: { ...wallartMode, layoutVariant: 'classic' } });
-    expect(rows().map(label)).not.toContain('The large poster is on the');
-    expect(label(at())).toBe('How many posters');
+    expect(rows().map(label)).not.toContain('Position of the large poster');
+    expect(label(at())).toBe('Number of posters');
     expect(sent).toEqual([]);
 });
 
 test('what was just chosen here stays when something else changes', async () => {
     await into('Look', 'Design');
-    await goTo('How many posters');
+    await goTo('Number of posters');
     await press('ArrowRight', 'ArrowRight');
     await changeElsewhere({ clockWidget: true });
     expect(value(at())).toBe('Packed');
@@ -344,7 +344,7 @@ test('a server with other settings than before: the menu has those, and closes w
     await into('Look', 'Design');
     answer.body.keys = KEYS.filter(key => key !== 'wallartMode.density');
     await changeElsewhere({ clockWidget: true });
-    expect(rows().map(label)).not.toContain('How many posters');
+    expect(rows().map(label)).not.toContain('Number of posters');
     await changeElsewhere({ screenMenu: { enabled: false } });
     expect(menu.isOpen()).toBe(false);
 });
@@ -381,6 +381,102 @@ test.each([
     await flush();
     expect(text(document.querySelector('.tvm-note'))).toMatch(why);
     expect(document.querySelector('.tvm-mode')).toBeNull();
+});
+
+describe('turning the picture', () => {
+    let turn;
+    const openAgain = async place => {
+        menu.hide();
+        await jest.advanceTimersByTimeAsync(500);
+        menu.show(place);
+        await flush();
+        await flush();
+    };
+    beforeEach(() => {
+        const at = { now: 0, trial: null };
+        turn = window.PosterramaTurn = {
+            get now() {
+                return at.now;
+            },
+            chosen: () => at.trial,
+            tryOut: jest.fn(() => true),
+            ask: jest.fn(time => (at.trial.until = Date.now() + time)),
+            confirm: jest.fn(() => (at.trial = null)),
+            undo: jest.fn(() => (at.trial = null)),
+            try: to => Object.assign(at, { now: to, trial: { turn: to, until: 1 } }),
+        };
+        window.PosterramaCore.handOverTurn = jest.fn();
+    });
+
+    test('is right below the modes, and has four drawings, two by two', async () => {
+        await openAgain();
+        await press('ArrowDown');
+        expect([label(at()), value(at())]).toEqual(['Turn the picture', 'Not turned']);
+        await press('Enter');
+        expect(rows().map(label)).toEqual([
+            'Not turned',
+            'Quarter turn right',
+            'Upside down',
+            'Quarter turn left',
+        ]);
+        expect(document.querySelectorAll('.tvm-turn svg')).toHaveLength(4);
+        expect(label(at())).toBe('Not turned');
+        await press('ArrowUp', 'ArrowLeft');
+        expect(label(at())).toBe('Not turned');
+        await press('ArrowRight', 'ArrowRight');
+        expect(label(at())).toBe('Quarter turn right');
+        await press('ArrowDown', 'ArrowDown');
+        expect(label(at())).toBe('Quarter turn left');
+        await press('Enter');
+        expect(turn.tryOut).toHaveBeenCalledWith(270);
+        // Only after a yes
+        expect(sent).toEqual([]);
+    });
+
+    test('there is one place for it in the menu', async () => {
+        await openAgain();
+        await into('This screen', 'Orientation');
+        expect(rows().map(label)).toEqual(['Screen orientation']);
+    });
+
+    test.each([401, 500])('is there too when the server says %i', async status => {
+        answer = { status, body: {} };
+        await openAgain();
+        await into('Turn the picture');
+        expect(title()).toBe('Turn the picture');
+        await press('Escape');
+        expect(title()).toBe('This screen');
+    });
+
+    test('asks whether it is right, and a yes keeps it', async () => {
+        turn.try(90);
+        await openAgain({ topic: 'turn', at: 1 });
+        expect(title()).toBe('Is this right?');
+        expect(turn.ask).toHaveBeenCalledWith(15000);
+        const left = () =>
+            Number(/(\d+) second/.exec(text(document.querySelector('.tvm-note')))[1]);
+        const before = left();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(before - left()).toBe(5);
+        expect(label(at())).toBe('Yes, keep it like this');
+        await press('Enter');
+        expect(turn.confirm).toHaveBeenCalled();
+        expect(window.PosterramaCore.handOverTurn).toHaveBeenCalled();
+        expect(turn.undo).not.toHaveBeenCalled();
+        expect(menu.isOpen()).toBe(false);
+    });
+
+    test.each([
+        ['No', ['ArrowDown', 'Enter']],
+        ['Back', ['Escape']],
+        ['the menu button', ['m']],
+    ])('%s turns it back', async (_, keys) => {
+        turn.try(90);
+        await openAgain({ topic: 'turn', at: 1 });
+        await press(...keys);
+        expect(turn.undo).toHaveBeenCalledTimes(1);
+        expect(turn.confirm).not.toHaveBeenCalled();
+    });
 });
 
 test('forgetting everything asks once more', async () => {

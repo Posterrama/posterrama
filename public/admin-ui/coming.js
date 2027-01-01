@@ -1,4 +1,4 @@
-// Library: what is on its way, from Radarr and Sonarr.
+// Library: what is on its way, from Radarr, Sonarr and Lidarr.
 import { h, fill, button, toast, warn } from './ui.js';
 import { post, loadSettings, saveSettings } from './api.js';
 import { finish } from './reading.js';
@@ -8,6 +8,7 @@ import { useNow, wrong } from './sources.js';
 const PROGRAMS = {
     radarr: { name: 'Radarr', what: 'films', port: 7878 },
     sonarr: { name: 'Sonarr', what: 'series', port: 8989 },
+    lidarr: { name: 'Lidarr', what: 'albums', port: 8686 },
 };
 const DAYS = { min: 1, max: 365, def: 60 };
 const TITLES = { min: 1, max: 100, def: 20 };
@@ -107,7 +108,7 @@ export async function coming(box, { changed, counted }) {
                 list: [
                     {
                         type: 'note',
-                        text: 'Posterrama only reads the calendar and never changes anything. What is in your library already does not come by here, except when a new season starts.',
+                        text: 'Posterrama only reads the calendar. What is in your library already does not come by here, except when a new season starts.',
                     },
                     {
                         key: 'daysAhead',
@@ -119,7 +120,7 @@ export async function coming(box, { changed, counted }) {
                     {
                         key: 'maxItems',
                         label: 'At most this many titles',
-                        help: `From ${TITLES.min} to ${TITLES.max}. Films and new seasons go first.`,
+                        help: `From ${TITLES.min} to ${TITLES.max}. Films, albums and new seasons go first.`,
                         type: 'number',
                         ...TITLES,
                     },
@@ -127,7 +128,7 @@ export async function coming(box, { changed, counted }) {
             },
         ],
         stored: values,
-        secrets: { 'radarr.apiKey': has.radarr, 'sonarr.apiKey': has.sonarr },
+        secrets: Object.fromEntries(Object.keys(PROGRAMS).map(one => [`${one}.apiKey`, has[one]])),
         save: async (draft, keys) => {
             const problems = [];
             for (const [type, { name }] of Object.entries(PROGRAMS)) {

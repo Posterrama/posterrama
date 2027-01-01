@@ -1,4 +1,4 @@
-/** What is on its way from Radarr and Sonarr between the titles of the library */
+/** What is on its way from Radarr, Sonarr and Lidarr between the titles of the library */
 const http = require('http');
 
 jest.mock('../../lib/plex-helpers.js', () => ({
@@ -126,6 +126,23 @@ test('films and series that are on their way come between the titles of the libr
     expect(coming).toEqual(['New Series', 'New Film']);
     expect(media.map(item => item.title)).toContain('Old Film');
     expect(JSON.stringify(media)).not.toContain('arr-secret');
+});
+
+test('an album with the name of a film in the library is still on its way', async () => {
+    const album = {
+        id: 1,
+        foreignAlbumId: 'one',
+        title: 'Old Film',
+        monitored: true,
+        releaseDate: inDays(5),
+        artist: { artistName: 'The Made Up Trio' },
+        images: [{ coverType: 'cover', url: '/MediaCover/Albums/1/cover.jpg' }],
+    };
+    library[0].year = new Date(inDays(5)).getFullYear();
+    use('lidarr', await arr([album]));
+    const { errors, coming } = await run();
+    expect(errors).toEqual([]);
+    expect(coming).toEqual(['Old Film']);
 });
 
 test('a title in the library is not coming, also when a filter or the limit leaves it out', async () => {

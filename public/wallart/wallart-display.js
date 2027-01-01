@@ -687,6 +687,13 @@
             _state.mediaFetchPromise = promise;
         };
 
+        /** Whether the posters go on past the edges of the screen: only on a wall of equal ones */
+        const runsOff = mode =>
+            mode?.runOff === true &&
+            (mode.musicMode?.enabled === true
+                ? mode.musicMode.displayStyle !== 'artist-cards'
+                : mode.layoutVariant === 'classic');
+
         /** Whether this arrangement is one of the designs (designs.js) */
         const isDesign = variant => !!window.WallDesigns?.NAMES.includes(variant);
         // Those get a short list, and the one that brings films together a long one of that
@@ -779,7 +786,7 @@
                 }
             },
             // Pure helper: compute grid sizing and placement
-            calculateLayout(density = 'medium') {
+            calculateLayout(density = 'medium', config = window.wallartConfig) {
                 const screenWidth = window.innerWidth;
                 const screenHeight = window.innerHeight;
                 const isPortrait = screenHeight > screenWidth;
@@ -854,12 +861,22 @@
                     }
                 });
 
-                const finalPosterWidth = screenWidth / cols;
-                const finalPosterHeight = availableHeight / finalRows;
-                const gridWidth = screenWidth;
-                const gridHeight = availableHeight;
-                const gridLeft = 0;
-                const gridTop = 0;
+                let finalPosterWidth = screenWidth / cols;
+                let finalPosterHeight = availableHeight / finalRows;
+                let gridLeft = 0;
+                let gridTop = 0;
+                if (runsOff(config)) {
+                    // As if the wall goes on beside the screen: half a poster at both sides, and a
+                    // part of one above and below. They keep the exact shape of a poster.
+                    finalPosterWidth = screenWidth / wantedCols;
+                    finalPosterHeight = finalPosterWidth / posterAspectRatio;
+                    cols = wantedCols + 1;
+                    finalRows = Math.ceil(availableHeight / finalPosterHeight + 0.4);
+                    gridLeft = -finalPosterWidth / 2;
+                    gridTop = (availableHeight - finalRows * finalPosterHeight) / 2;
+                }
+                const gridWidth = cols * finalPosterWidth;
+                const gridHeight = finalRows * finalPosterHeight;
 
                 const posterCount = cols * finalRows;
                 const bufferedCount = Math.ceil(posterCount * 1.5);
@@ -2273,7 +2290,7 @@
                             existingGrid.remove();
                         }
 
-                        const layoutInfo = api.calculateLayout(cfg.density);
+                        const layoutInfo = api.calculateLayout(cfg.density, cfg);
                         const grid = document.createElement('div');
                         grid.id = 'wallart-grid';
                         grid.className = 'wallart-grid';
@@ -2659,7 +2676,7 @@
                             musicSelection(oldConfig) !== musicSelection(mergedWallartConfig);
 
                         // Separate layout changes (require restart) from config-only changes
-                        const layoutKeys = ['density', 'layoutVariant', 'gamesOnly'];
+                        const layoutKeys = ['density', 'layoutVariant', 'gamesOnly', 'runOff'];
                         const configKeys = [
                             'ambientGradient',
                             'refreshRate',

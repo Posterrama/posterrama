@@ -21,7 +21,7 @@ export const TOPICS = [
     {
         id: 'overview',
         title: 'Overview',
-        help: 'How Posterrama is doing',
+        help: 'Status of Posterrama',
         also: 'health memory processor cpu disk uptime running status performance',
         glyph: 'gauge',
     },
@@ -34,7 +34,7 @@ export const TOPICS = [
     },
     {
         id: 'behaviour',
-        title: 'Behaviour of screens',
+        title: 'Screen behaviour',
         help: 'On and off times, the same or different posters, and protection against burn-in',
         also: 'oled sync synchronous change unique double pause schedule night sleep dark clock weekend',
         glyph: 'screens',
@@ -59,14 +59,14 @@ export const TOPICS = [
             {
                 key: 'pauseIndicator.enabled',
                 label: 'Show that a screen is paused',
-                help: 'A sign in the middle of the screen',
+                help: 'Shows an icon in the middle of the screen',
                 type: 'switch',
                 def: true,
             },
             {
                 key: 'screenMenu.enabled',
-                label: 'Choose the look on the screen itself',
-                help: 'With the remote control of a TV, or the M key. It holds for that screen only. Turn it off for a screen in public.',
+                label: 'Change the look on the screen itself',
+                help: 'With the remote control of a TV, or the M key. Applies to that screen only. Turn this off for public screens.',
                 type: 'switch',
                 def: true,
             },
@@ -79,7 +79,7 @@ export const TOPICS = [
             },
             {
                 key: 'burnInPrevention.level',
-                label: 'How strong',
+                label: 'Strength',
                 type: 'choice',
                 options: [
                     ['subtle', 'Hardly visible'],
@@ -98,15 +98,15 @@ export const TOPICS = [
             },
             {
                 key: 'burnInPrevention.elementCycling.enabled',
-                label: 'Move clock, logo and texts now and then',
+                label: 'Move the clock, logo and texts from time to time',
                 type: 'switch',
                 def: true,
                 when: on('burnInPrevention.enabled'),
             },
             {
                 key: 'burnInPrevention.screenRefresh.enabled',
-                label: 'Refresh the whole screen now and then',
-                help: 'A black flash of a moment',
+                label: 'Refresh the whole screen from time to time',
+                help: 'The screen briefly turns black',
                 type: 'switch',
                 def: false,
                 when: on('burnInPrevention.enabled'),
@@ -114,7 +114,7 @@ export const TOPICS = [
             {
                 key: 'clientDebugViewer.enabled',
                 label: 'Technical information on the screens',
-                help: 'For finding a problem. Leave it off otherwise.',
+                help: 'For troubleshooting. Otherwise leave this off.',
                 type: 'switch',
                 def: false,
             },
@@ -129,7 +129,7 @@ export const TOPICS = [
         fields: [
             {
                 key: 'rootRoute.behavior',
-                label: 'At the address of Posterrama',
+                label: 'Show at this address',
                 type: 'choice',
                 options: [
                     ['landing', 'Welcome page'],
@@ -140,8 +140,8 @@ export const TOPICS = [
             },
             {
                 key: 'rootRoute.statusCode',
-                label: 'Kind of redirect',
-                help: '302 is right for nearly everyone',
+                label: 'Redirect type',
+                help: '302 works for almost everyone',
                 type: 'select',
                 options: [
                     [302, '302 Found'],
@@ -152,7 +152,7 @@ export const TOPICS = [
             },
             {
                 key: 'rootRoute.bypassParam',
-                label: 'Word that still opens the welcome page',
+                label: 'Keyword that opens the welcome page',
                 help: 'Put it behind the address, for example ?landing=1',
                 type: 'text',
                 maxlength: 32,
@@ -165,7 +165,7 @@ export const TOPICS = [
             },
             {
                 key: 'baseUrl',
-                label: 'Address from outside',
+                label: 'External address',
                 help: 'Only when Posterrama is behind a proxy. Home Assistant gets the posters from there',
                 type: 'text',
                 placeholder: 'https://posters.example.com',
@@ -227,7 +227,7 @@ export const TOPICS = [
     {
         id: 'home',
         title: 'Home Assistant',
-        help: 'Operate your screens from your smart home, over MQTT',
+        help: 'Control your screens from your smart home, over MQTT',
         also: 'mqtt broker mosquitto smart home automation dashboard discovery',
         glyph: 'remote',
         fields: [
@@ -273,7 +273,7 @@ export const TOPICS = [
             },
             {
                 key: 'mqtt.discovery.enabled',
-                label: 'Screens appear by themselves',
+                label: 'Add screens automatically',
                 help: 'Home Assistant finds them without further settings',
                 type: 'switch',
                 def: true,
@@ -284,13 +284,13 @@ export const TOPICS = [
     {
         id: 'storage',
         title: 'Refresh and storage',
-        help: 'How often the library is read, and room for copies of posters',
+        help: 'How often the library is refreshed, and storage for copies of posters',
         also: 'cache disk clean clear images memory refresh playlist',
         glyph: 'library',
         fields: [
             {
                 key: 'backgroundRefreshMinutes',
-                label: 'Look for new titles every',
+                label: 'Check for new titles every',
                 type: 'select',
                 options: [
                     [0, 'Only when I ask'],
@@ -307,7 +307,7 @@ export const TOPICS = [
             },
             {
                 key: 'cache.maxSizeGB',
-                label: 'Room for copies of posters',
+                label: 'Storage for copies of posters',
                 help: 'Copies make screens faster. The oldest go first.',
                 type: 'number',
                 unit: 'GB',
@@ -350,8 +350,8 @@ export const TOPICS = [
             },
             {
                 key: 'backups.retentionDays',
-                label: 'And remove what is older than',
-                help: '0 keeps them however old they are',
+                label: 'Delete backups older than',
+                help: '0 keeps them all',
                 unit: 'days',
                 type: 'number',
                 min: 0,

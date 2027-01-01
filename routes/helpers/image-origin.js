@@ -45,10 +45,11 @@ const HTTPS_PORTS = {
     romm: ['443', '8443'],
 };
 
-// Radarr and Sonarr: covers of a title, nothing else
+// Radarr, Sonarr and Lidarr: covers of a title, nothing else
 const ARR_COVERS = /^\/api\/v3\/mediacover\/\d+\/[\w-]+\.(jpg|png|gif)$/i;
+const LIDARR_COVERS = /^\/api\/v1\/mediacover\/(album|artist)\/\d+\/[\w-]+\.(jpg|png|gif)$/i;
 // These have one address, such as http://192.168.1.10:7878; the others a hostname and a port
-const HAS_URL = ['romm', 'radarr', 'sonarr', HOME_ASSISTANT];
+const HAS_URL = ['romm', 'radarr', 'sonarr', 'lidarr', HOME_ASSISTANT];
 
 // Only image endpoints: the request carries the server's token, and media servers also act on
 // plain GET requests (library scans, watched state, ...).
@@ -58,6 +59,7 @@ const IMAGE_PATHS = {
     romm: /^\/(assets|api\/raw\/assets)\//i,
     radarr: ARR_COVERS,
     sonarr: ARR_COVERS,
+    lidarr: LIDARR_COVERS,
     [KODI]: /^\/image\/image%3A%2F%2F/i,
     [HOME_ASSISTANT]: /^\/api\/media_player_proxy\/media_player\.[a-z0-9_]+$/,
     [ZIDOO]: /^\/ZidooPoster\/v2\/get(Poster|Backdrop)$/,
@@ -344,7 +346,7 @@ function isArtworkUrl(rawUrl, servers = []) {
 }
 
 /**
- * Every server that images may come from: the media servers, Radarr and Sonarr, and the players.
+ * Every server that images may come from: the media servers, Radarr, Sonarr and Lidarr, and the players.
  * @param {any} config
  * @returns {Array<any>}
  */

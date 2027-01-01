@@ -13,10 +13,13 @@ import {
     shownIn,
     keptFor,
     isOn,
+    TURNS,
 } from './admin-ui/look-settings.js';
 
 const OWN_LOOKS = 'cinema.presets.customStyles';
 const EFFECT_TIME = 'cinema.poster.transitionDuration';
+const TURN = 'displayRotation';
+const ANSWER_IN = 15 * 1000; // Without an answer a picture that was just turned goes back
 const PLACE = 'posterrama.menu'; // Where somebody was, for after another mode or a turned picture
 const IDLE = 90 * 1000;
 const SAVE_AFTER = 450;
@@ -78,6 +81,41 @@ const ICONS = {
         )
         .join(''),
     cinema: '<path d="M14 3h20" class="line"/><rect x="14" y="7" width="20" height="24" rx="2"/><rect x="17" y="10" width="14" height="13" rx="1" class="full"/><path d="M18 27h12" class="line"/>',
+};
+
+/**
+ * This TV as it hangs now, with the picture turned in it: the right one is the one that somebody in
+ * front of the TV sees the right way up, however it hangs.
+ */
+const hanging = (turn, now) => {
+    const isUpright = angle => angle % 180 !== 0;
+    const [width, height] = isUpright(turn) ? [32, 56] : [56, 32];
+    const [left, top] = [-width / 2, -height / 2];
+    const ground = height / 2 - height * 0.24;
+    const light = top + height * 0.3;
+    const sky = `tvm-sky-${turn}`;
+    const box = el('span', 'hangs');
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = `<svg viewBox="${isUpright(now) ? '-20 -33 40 66' : '-33 -20 66 40'}">
+        <defs>
+            <linearGradient id="${sky}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#23184f"/><stop offset=".5" stop-color="#a23a6b"/><stop offset="1" stop-color="#ffb35c"/>
+            </linearGradient>
+            <clipPath id="${sky}-edge"><rect x="-28" y="-16" width="56" height="32" rx="1.2"/></clipPath>
+        </defs>
+        <g transform="rotate(${-now})">
+            <rect x="-30" y="-18" width="60" height="36" rx="2.6" class="edge"/>
+            <g clip-path="url(#${sky}-edge)"><g transform="rotate(${turn})">
+                <rect x="${left}" y="${top}" width="${width}" height="${height}" fill="url(#${sky})"/>
+                <circle cx="${left + width * 0.27}" cy="${ground - 2}" r="6" fill="#ffe2a8"/>
+                <path d="M${width * 0.2} ${light}L${left} ${light - 6}V${light + 5}z" fill="#fff3cf" opacity=".42"/>
+                <path d="M${left} ${ground + 2}Q${left / 3} ${ground - 5} ${width * 0.1} ${ground + 1}T${-left} ${ground - 2}V${-top}H${left}z" fill="#1b1030"/>
+                <path d="M${width * 0.2 - 1.9} ${light + 2}h3.8l1.5 ${ground - light}h-6.8z" fill="#f8ecd8"/>
+                <path d="M${width * 0.2 - 2.4} ${light + 2}v-3.4l2.4-2.6 2.4 2.6v3.4z" fill="#ff6a3d"/>
+            </g></g>
+        </g>
+    </svg>`;
+    return box;
 };
 
 const QUARTER = 15;
@@ -188,6 +226,10 @@ class Menu {
         this.sending = {};
         this.saving = Promise.resolve();
         this.about = null;
+        // Just turned: is it right?
+        const isTried = window.PosterramaTurn?.chosen?.()?.until;
+        this.until = isTried ? window.PosterramaTurn.ask(ANSWER_IN) : 0;
+        if (this.until) Object.assign(this, { group: '', topic: 'turn', at: 0 });
         this.v = key => {
             const field = FIELDS.find(one => one.key === key);
             const stored = read(this.settings, key) ?? clone(field?.def);
@@ -227,7 +269,8 @@ class Menu {
         this.onSettings = () => this.follow();
         window.addEventListener('settingsUpdated', this.onSettings);
         // Back where somebody was needs what the server says first
-        if (!place) this.draw();
+        if (!place || this.until) this.draw();
+        if (this.until) this.counting = setInterval(() => this.count(), 250);
         void this.root.offsetWidth; // It comes from there
         this.root.classList.add('is-here');
         this.stay();
@@ -239,7 +282,9 @@ class Menu {
         if (open !== this) return;
         // The server was updated: the page starts again, and this menu is there again after it
         if (window.PosterramaCore?.followVersionNow?.(this.about.version)) return;
-        if (this.about.error) Object.assign(this, { group: '', topic: '', at: 0 });
+        // Turning the picture is between somebody and this screen: it needs no server
+        if (this.about.error && this.topic !== 'turn')
+            Object.assign(this, { group: '', topic: '', at: 0 });
         this.draw();
     }
 
@@ -279,6 +324,7 @@ class Menu {
 
     close() {
         if (open !== this) return;
+        if (this.until) return this.turnBack();
         open = null;
         clearTimeout(this.idle);
         window.removeEventListener('keydown', this.onKey, true);
@@ -304,15 +350,20 @@ class Menu {
         const fields = topic =>
             topic.fields.filter(
                 field =>
+                    // That has its own place, with drawings
+                    !(this.canTurn && field.key === TURN) &&
                     KINDS.includes(field.type) &&
                     this.about?.keys?.includes(field.key) &&
                     (!field.comesFrom || this.optionsNow(field).length > 1) &&
                     (!field.needs || field.needsWhen || this.about.has?.[field.needs]) &&
                     (!field.when || field.when(this.v))
             );
-        return [...TOPICS[this.mode], TIMES]
+        return [TIMES, ...TOPICS[this.mode]]
             .filter(topic => !topic.when || topic.when(this.v))
-            .map(topic => ({ ...topic, fields: fields(topic) }))
+            .map(topic => {
+                const isTurn = this.canTurn && topic.fields.some(field => field.key === TURN);
+                return { ...topic, fields: fields(topic), ...(isTurn && { says: undefined }) };
+            })
             .filter(topic => topic.fields.length);
     }
 
@@ -345,7 +396,8 @@ class Menu {
     }
 
     isLook(look) {
-        const isKnown = ([key]) => !look.isOwn || this.about?.keys?.includes(key);
+        // What this screen may not choose is not put either, so it does not count
+        const isKnown = ([key]) => !this.about?.keys || this.about.keys.includes(key);
         return Object.entries(look.set)
             .filter(isKnown)
             .every(([key, value]) => same(this.v(key), value));
@@ -355,32 +407,38 @@ class Menu {
         const group = this.groups().find(one => one.id === this.group);
         if (!group) this.group = '';
         const topic = group?.topics.find(one => one.id === this.topic);
-        if (!topic && this.topic !== 'looks') this.topic = '';
+        if (!topic && !['looks', 'turn'].includes(this.topic)) this.topic = '';
         const many = topic?.fields.find(field => field.key === this.many);
         if (!many) this.many = '';
         const rows = many
             ? this.drawMany(many)
             : this.topic === 'looks'
               ? this.drawLooks()
-              : topic
-                ? this.drawTopic(topic)
-                : group
-                  ? group.topics.map(one =>
-                        this.drawLine(one.title, one, () => this.go(group, one))
-                    )
-                  : this.drawHome();
+              : this.topic === 'turn'
+                ? this.drawTurns()
+                : topic
+                  ? this.drawTopic(topic)
+                  : group
+                    ? group.topics.map(one =>
+                          this.drawLine(one.title, one, () => this.go(group, one))
+                      )
+                    : this.drawHome();
         const title =
             many?.label ||
             topic?.title ||
-            (this.topic ? 'Ready-made looks' : group?.title) ||
+            (this.until && 'Is this right?') ||
+            { looks: 'Ready-made looks', turn: 'Turn the picture' }[this.topic] ||
+            group?.title ||
             'This screen';
         // Which screen this is, or what this is a part of
         const above = many ? topic.title : topic ? group.title : '';
+        this.root.classList.toggle('is-turn', this.topic === 'turn');
         this.title.textContent = title;
         this.sub.textContent = this.isIn ? (above === title ? '' : above) : this.about?.name || '';
         this.list.replaceChildren(...rows);
         const all = this.rows();
-        this.at ??= this.isIn ? 0 : MODES.findIndex(([id]) => id === this.mode);
+        const chosen = all.findIndex(row => row.matches('.tvm-turn.is-chosen'));
+        this.at ??= this.isIn ? Math.max(0, chosen) : MODES.findIndex(([id]) => id === this.mode);
         this.focus(Math.min(this.at, all.length - 1), true);
     }
 
@@ -425,6 +483,7 @@ class Menu {
                             connect();
                         },
                     }),
+                this.about.error !== 'turned_off' && this.drawTurnLine(),
                 this.drawApp(),
                 this.row('Back to the posters', { onOk: () => this.close() }),
             ].filter(Boolean);
@@ -446,6 +505,7 @@ class Menu {
             window.appConfig?.filmNight &&
                 el('p', 'note', 'Film night is on. What you choose here shows when it is over.'),
             modes,
+            this.drawTurnLine(),
             this.row('Ready-made looks', {
                 value: chosen?.label || '',
                 chevron: true,
@@ -471,11 +531,11 @@ class Menu {
         return !!(this.group || this.topic);
     }
 
-    go(group, topic) {
+    go(group, topic, at = 0) {
         if (!this.isIn) this.back = this.at;
         this.group = group?.id || '';
         this.topic = topic?.id || '';
-        this.at = 0;
+        this.at = at;
         this.draw();
     }
 
@@ -504,10 +564,84 @@ class Menu {
             app &&
             this.row('Server and TV app', {
                 chevron: true,
-                help: 'Another server, start with the TV, use as screensaver',
+                help: 'Another server, stay on, start with the TV, use as screensaver',
                 onOk: () => app.postMessage('app:menu'),
             })
         );
+    }
+
+    // ----- A TV that hangs upright, or upside down (turn.js) -----
+
+    get canTurn() {
+        return !!window.PosterramaTurn?.tryOut;
+    }
+
+    drawTurnLine() {
+        if (!this.canTurn) return null;
+        const now = TURNS.find(([turn]) => turn === window.PosterramaTurn.now);
+        return this.row('Turn the picture', {
+            value: now[1],
+            chevron: true,
+            help: 'For a TV that hangs upright, like a film poster',
+            onOk: () => this.go(null, { id: 'turn' }, null),
+        });
+    }
+
+    drawTurns() {
+        if (this.until) return this.drawQuestion();
+        const { now } = window.PosterramaTurn;
+        const turns = TURNS.map(([turn, name]) => {
+            const node = this.row(name, {
+                name: 'turn',
+                onOk: () => this.turnTo(turn),
+            });
+            node.prepend(hanging(turn, now));
+            node.classList.toggle('is-chosen', turn === now);
+            node.setAttribute('aria-pressed', String(turn === now));
+            return node;
+        });
+        return [
+            el('p', 'note', 'Which one do you see the right way up?'),
+            el('div', 'turns', ...turns),
+        ];
+    }
+
+    async turnTo(turn) {
+        if (turn === window.PosterramaTurn.now) return this.goBack();
+        await this.save();
+        if (window.PosterramaTurn.tryOut(turn)) return;
+        this.tell('This screen cannot remember that. Turn it in the admin, at Screens.');
+    }
+
+    drawQuestion() {
+        this.left = el('p', 'note');
+        this.count();
+        return [
+            this.left,
+            this.row('Yes, keep it like this', { onOk: () => this.keepTurn() }),
+            this.row('No, turn it back', { onOk: () => this.turnBack() }),
+        ];
+    }
+
+    count() {
+        const left = Math.max(0, Math.ceil((this.until - Date.now()) / 1000));
+        const text = `Without an answer it turns back in ${left} ${left === 1 ? 'second' : 'seconds'}.`;
+        if (this.left && this.left.textContent !== text) this.left.textContent = text;
+    }
+
+    keepTurn() {
+        clearInterval(this.counting);
+        this.until = 0;
+        window.PosterramaTurn.confirm();
+        window.PosterramaCore?.handOverTurn?.();
+        this.close();
+    }
+
+    /** The page starts again, and then the drawings are there again (see onLeave) */
+    turnBack() {
+        clearInterval(this.counting);
+        this.until = 0;
+        window.PosterramaTurn.undo();
     }
 
     drawReset() {
@@ -788,8 +922,11 @@ class Menu {
         const node = rows[this.at];
         const modes = rows.filter(one => one.classList.contains('tvm-mode')).length;
         const isMode = this.at < modes;
+        // Two by two
+        const isTurn = node?.classList.contains('tvm-turn');
         const side = way => {
-            if (isMode) this.focus(Math.min(modes - 1, Math.max(0, this.at + way)));
+            if (isTurn) this.focus(way > 0 ? this.at | 1 : this.at & ~1);
+            else if (isMode) this.focus(Math.min(modes - 1, Math.max(0, this.at + way)));
             else if (node?.tvm.onSide) node.tvm.onSide(way, (this.held = (this.held || 0) + 1));
             else if (way > 0 && !event.repeat && node?.classList.contains('tvm-opens'))
                 node.tvm.onOk();
@@ -798,13 +935,17 @@ class Menu {
         const actions = {
             ArrowUp: () => {
                 if (isMode) return;
+                if (isTurn) return this.focus(this.at > 1 ? this.at - 2 : this.at);
                 // From the first row to the mode that is on
                 const chosen = rows.findIndex(one => one.classList.contains('is-chosen'));
                 this.focus(
                     this.at === modes && modes ? Math.max(0, chosen) : Math.max(0, this.at - 1)
                 );
             },
-            ArrowDown: () => this.focus(isMode ? modes : Math.min(rows.length - 1, this.at + 1)),
+            ArrowDown: () =>
+                isTurn
+                    ? this.focus(this.at < 2 ? this.at + 2 : this.at)
+                    : this.focus(isMode ? modes : Math.min(rows.length - 1, this.at + 1)),
             ArrowLeft: () => side(-1),
             ArrowRight: () => side(1),
             Enter: () => {
@@ -831,6 +972,10 @@ class Menu {
     /** One level up. False when that closed the menu. */
     goBack() {
         this.stay();
+        if (this.until) {
+            this.turnBack();
+            return true;
+        }
         if (!this.isIn) {
             this.close();
             return false;

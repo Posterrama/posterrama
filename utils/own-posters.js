@@ -86,9 +86,26 @@ async function ownPostersForScreen(config, settings) {
     return answer;
 }
 
+const KEY = 'own-poster:';
+
+/**
+ * One picture as a title that can hang on a screen, by its key: own-poster:name.jpg
+ * @param {any} config
+ * @param {string} key
+ * @returns {Promise<{key: string, type: string, title: string, posterUrl: string} | null | undefined>}
+ *   null when the picture is not there, undefined for the key of something else
+ */
+async function findOwnPoster(config, key) {
+    if (!key.startsWith(KEY)) return undefined;
+    const found = (await listOwnPosters(config)).find(({ name }) => name === key.slice(KEY.length));
+    // The name of the file is no title for on a screen
+    return found ? { key, type: 'poster', title: '', posterUrl: found.url } : null;
+}
+
 module.exports = {
     FOLDER,
     TYPES,
+    findOwnPoster,
     folderOf,
     isPictureName,
     listOwnPosters,

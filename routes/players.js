@@ -23,25 +23,9 @@ const {
 const { testKodi, kodiPlayer } = require('../services/kodi');
 const { listHomeAssistantPlayers } = require('../services/homeAssistant');
 const { DEVICES } = require('../services/devices');
+const { inTime } = require('../lib/in-time');
 
-// The admin waits for it, and a server that is off can take minutes
-const ANSWER_WITHIN_MS = 3000;
 const LATELY_MS = 90 * 24 * 60 * 60 * 1000;
-
-/** What a promise gives, or this instead when it fails or takes too long */
-function inTime(promise, otherwise) {
-    let timer;
-    const late = new Promise(resolve => {
-        timer = setTimeout(() => resolve(otherwise), ANSWER_WITHIN_MS);
-    });
-    return Promise.race([
-        promise.catch(error => {
-            logger.debug('[api/players] No answer', { message: error?.message });
-            return otherwise;
-        }),
-        late,
-    ]).finally(() => clearTimeout(timer));
-}
 
 /**
  * @param {Object} deps - Dependencies

@@ -115,7 +115,7 @@
 
         // Turning slats, as on a large sign beside the road
         async slats({ layer, from, to, ms, width, height }) {
-            const count = 9;
+            const count = width > height ? 16 : 9;
             const w = width / count;
             const room = add(layer, 'room');
             const turns = [];

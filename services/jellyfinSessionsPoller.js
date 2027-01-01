@@ -242,6 +242,7 @@ class JellyfinSessionsPoller extends EventEmitter {
 
             // Show and season, or artist and album, like Plex does
             grandparentTitle: item.SeriesName || item.AlbumArtist || item.Artists?.[0] || null,
+            grandparentRatingKey: item.SeriesId || null,
             grandparentThumb: item.SeriesId ? `/Items/${item.SeriesId}/Images/Primary` : null,
             parentTitle: item.SeasonName || (isTrack ? item.Album : null) || null,
             parentIndex: item.ParentIndexNumber, // Season number

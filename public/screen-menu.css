@@ -22,9 +22,11 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: max(42vw, calc(74 * var(--u)));
+    width: max(45vw, calc(80 * var(--u)));
     max-width: 100vw;
-    padding: calc(5 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u));
+    /* Some TVs cut off the edge: a twentieth on every side stays free of text */
+    padding: max(5vh, calc(5 * var(--u))) max(5vw, calc(4 * var(--u))) max(5vh, calc(4 * var(--u)))
+        calc(6 * var(--u));
     color: var(--ink);
     font:
         500 calc(3.1 * var(--u)) / 1.3 Archivo,
@@ -62,7 +64,7 @@
         inset: auto 0 0;
         width: 100%;
         height: 62vh;
-        padding: calc(10 * var(--u)) calc(6 * var(--u)) calc(5 * var(--u));
+        padding: calc(10 * var(--u)) max(5vw, calc(6 * var(--u))) max(5vh, calc(5 * var(--u)));
         background: linear-gradient(
             to bottom,
             rgb(12 10 9 / 0%),
@@ -123,7 +125,8 @@
 }
 
 .tvm-row,
-.tvm-mode {
+.tvm-mode,
+.tvm-turn {
     position: relative;
     display: flex;
     align-items: center;
@@ -146,7 +149,8 @@
 }
 /* Where the remote control is: light behind it, and a warm line around it */
 .tvm-row::before,
-.tvm-mode::before {
+.tvm-mode::before,
+.tvm-turn::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -166,14 +170,15 @@
     transform: none;
 }
 .tvm-row > *,
-.tvm-mode > * {
+.tvm-mode > *,
+.tvm-turn > * {
     position: relative;
 }
 
 .tvm-part {
     margin: calc(2.6 * var(--u)) calc(2.4 * var(--u)) calc(0.6 * var(--u));
     color: var(--soft);
-    font-size: 0.86em;
+    font-size: 0.96em;
     font-weight: 600;
 }
 .tvm-label {
@@ -187,7 +192,7 @@
     gap: calc(1.2 * var(--u));
     max-width: 62%;
     color: var(--soft);
-    font-size: 0.93em;
+    font-size: 0.97em;
     text-align: right;
 }
 .is-on .tvm-value {
@@ -293,7 +298,7 @@
     padding: calc(2.6 * var(--u)) calc(1 * var(--u)) calc(1.8 * var(--u));
     background: rgb(245 238 225 / 7%);
     color: var(--soft);
-    font-size: calc(2.7 * var(--u));
+    font-size: calc(3 * var(--u));
     text-align: center;
 }
 .tvm-mode.is-chosen {
@@ -318,12 +323,60 @@
     color: var(--glow);
 }
 
+/* The four ways to turn the picture, two by two */
+.tvm-turns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(1.6 * var(--u));
+}
+.tvm-turn {
+    flex-direction: column;
+    gap: calc(1 * var(--u));
+    padding: calc(2.2 * var(--u)) calc(1 * var(--u)) calc(1.6 * var(--u));
+    background: rgb(245 238 225 / 7%);
+    color: var(--soft);
+    text-align: center;
+}
+.tvm-turn.is-chosen {
+    color: var(--ink);
+    background: rgb(245 238 225 / 13%);
+}
+.tvm-hangs {
+    max-width: 100%;
+}
+/* A TV that is 960 wide has less room: then the whole drawing is smaller */
+.tvm-hangs svg {
+    display: block;
+    max-width: 100%;
+    height: calc(19 * var(--u));
+}
+@media (orientation: portrait) {
+    .tvm-hangs svg {
+        height: calc(26 * var(--u));
+    }
+}
+/* No higher than it needs: the picture shows whether it is right */
+@media (orientation: portrait) {
+    .tvm-menu.is-turn {
+        height: auto;
+        max-height: 92vh;
+    }
+}
+.tvm-hangs .edge {
+    fill: #050403;
+    stroke: #8b8178;
+    stroke-width: 0.9;
+}
+.tvm-turn.is-chosen .edge {
+    stroke: var(--glow);
+}
+
 .tvm-help {
     min-height: 2.6em;
     margin: 0;
     padding: calc(1.6 * var(--u)) calc(2.4 * var(--u)) 0;
     color: var(--soft);
-    font-size: calc(2.6 * var(--u));
+    font-size: calc(3 * var(--u));
 }
 
 @media (prefers-reduced-motion: reduce) {

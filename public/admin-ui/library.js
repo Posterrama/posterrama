@@ -16,8 +16,8 @@ const SOURCES = [
     {
         id: 'coming',
         title: 'Coming soon',
-        help: 'On its way, from Radarr and Sonarr',
-        from: ['radarr', 'sonarr'],
+        help: 'On its way, from Radarr, Sonarr and Lidarr',
+        from: ['radarr', 'sonarr', 'lidarr'],
     },
     { id: 'local', title: 'Your own files', help: 'Posters you upload yourself', from: ['local'] },
 ];
@@ -111,7 +111,7 @@ export async function show(root, app, path) {
     async function read() {
         const [{ config }, media] = await Promise.all([
             loadSettings(true),
-            get('/get-media?includeExtras=false').catch(() => []),
+            get('/get-media?includeExtras=false&albums=1').catch(() => []),
         ]);
         items = Array.isArray(media) ? media : [];
         limits = limitsOf(config);
@@ -507,10 +507,11 @@ function about(item) {
                         line(
                             'From',
                             item.comingSoon && source
-                                ? { radarr: 'Radarr', sonarr: 'Sonarr' }[item.source]
+                                ? item.source[0].toUpperCase() + item.source.slice(1)
                                 : source?.title
                         ),
                         line('Coming on', item.comingSoon && dateOf(item.releaseDate)),
+                        line('Artist', item.artist),
                         line('Genres', names(item.genres)),
                         line('Directed by', names(item.directors)),
                         line('With', names(item.cast)),

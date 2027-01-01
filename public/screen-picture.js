@@ -14,7 +14,11 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextFrame = () =>
     Promise.race([new Promise(resolve => requestAnimationFrame(resolve)), pause(WAIT)]);
 
-/** What is drawn by hand has no text to copy: a small picture of it, or nothing when that may not */
+/**
+ * What is drawn by hand has no text to copy: a small picture of it, or nothing when that may not.
+ * A browser throws away what the graphics chip drew. A canvas that draws only while it moves gives
+ * it once more with `asItStands`.
+ */
 function copyOf(node) {
     const { width, height } = node.getBoundingClientRect();
     const [from, high] = [node.videoWidth || node.width, node.videoHeight || node.height];
@@ -24,7 +28,9 @@ function copyOf(node) {
     paper.width = Math.max(1, Math.round(from * scale));
     paper.height = Math.max(1, Math.round(high * scale));
     try {
-        paper.getContext('2d').drawImage(node, 0, 0, paper.width, paper.height);
+        paper
+            .getContext('2d')
+            .drawImage(node.asItStands?.() || node, 0, 0, paper.width, paper.height);
     } catch (_) {
         return null;
     }

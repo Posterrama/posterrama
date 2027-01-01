@@ -239,6 +239,24 @@ describe('PlexSessionsPoller', () => {
             expect(poller.errorCount).toBe(0);
         });
 
+        test('an episode tells to which series it belongs', async () => {
+            const Metadata = [
+                { ratingKey: '9', type: 'episode', title: 'Pilot', grandparentRatingKey: '7' },
+            ];
+            mockGetPlexClient.mockResolvedValue({
+                query: jest.fn().mockResolvedValue({ MediaContainer: { Metadata } }),
+            });
+            poller = new PlexSessionsPoller({
+                getPlexClient: mockGetPlexClient,
+                config: mockConfig,
+            });
+
+            poller.start();
+            await jest.runOnlyPendingTimersAsync();
+
+            expect(poller.lastSessions[0].grandparentRatingKey).toBe('7');
+        });
+
         test('should skip polling if no Plex server configured', async () => {
             poller = new PlexSessionsPoller({
                 getPlexClient: mockGetPlexClient,

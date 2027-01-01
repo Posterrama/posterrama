@@ -53,6 +53,7 @@ const schemas = {
         }),
         wallartMode: Joi.object({
             classicSoftTiles: Joi.boolean().default(false),
+            runOff: Joi.boolean().default(false),
             musicMode: Joi.object({
                 enabled: Joi.boolean().default(false),
                 displayStyle: Joi.string()

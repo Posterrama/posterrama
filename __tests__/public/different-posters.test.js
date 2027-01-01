@@ -180,6 +180,14 @@ test('screens with any mode and any pace never show the same poster', async () =
     expect(screens[0].seen.size).toBeGreaterThan(5);
 });
 
+test('albums that are on their way are not left to walls, which do not show them', async () => {
+    const albums = films(40, { type: 'music', comingSoon: true }, 'Album');
+    for (let i = 0; i < 3; i++) await open('wallart', { media: films(60) });
+    await open('screensaver', { media: albums });
+    await watch(600);
+    expect(screens[3].seen.size).toBeGreaterThan(25);
+});
+
 test('without this setting they do', async () => {
     // Four screens and three films: two of them always show the same one, whatever they choose
     for (let i = 0; i < 4; i++) await open('screensaver', { media: films(3), together: false });

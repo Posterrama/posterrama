@@ -24,7 +24,7 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *           description: When the film starts
  *         coming:
  *           type: boolean
- *           description: Show what is on its way first (needs Radarr or Sonarr)
+ *           description: Show what is on its way first (needs Radarr, Sonarr or Lidarr)
  *         comingMinutes:
  *           type: integer
  *         before:
@@ -63,6 +63,8 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *               type: string
  *             after:
  *               type: string
+ *         lights:
+ *           $ref: '#/components/schemas/FilmNightLightsChosen'
  *     FilmNight:
  *       type: object
  *       properties:
@@ -88,6 +90,9 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  *         possible:
  *           type: object
  *           description: What can be done with the sources that are connected
+ *         hasDoor:
+ *           type: boolean
+ *           description: Whether a screen is the sign at the door; it goes along with every evening without being chosen
  *         ended:
  *           type: object
  *           nullable: true
@@ -100,6 +105,7 @@ const { startFilmNight, FilmNightError } = require('../lib/film-night-runner');
  * @param {express.RequestHandler} deps.isAuthenticated
  * @param {Function} deps.asyncHandler
  * @param {any} deps.cacheManager - Holds the answers of /get-config
+ * @param {(id: string) => Promise<void>} [deps.turnOn] - Turns on a scene or script of Home Assistant
  * @returns {express.Router} Router
  */
 module.exports = function createFilmNightRouter({
@@ -107,9 +113,10 @@ module.exports = function createFilmNightRouter({
     isAuthenticated,
     asyncHandler,
     cacheManager,
+    turnOn,
 }) {
     const router = express.Router();
-    const night = startFilmNight({ config, cacheManager });
+    const night = startFilmNight({ config, cacheManager, turnOn });
 
     /** Answers with the new situation, or says what cannot be */
     const doing = work =>

@@ -195,7 +195,7 @@ test('a text with an apostrophe is a template that Home Assistant can read', asy
     expect(template).toContain("default('Mark\\'s \\\\ Cinema')");
 });
 
-describe('turning "Screens appear by themselves" off', () => {
+describe('turning "Add screens automatically" off', () => {
     const before = config.mqtt;
     let stopTimer;
 
