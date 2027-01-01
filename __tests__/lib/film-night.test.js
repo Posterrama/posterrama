@@ -547,6 +547,66 @@ describe('the lights', () => {
         expect(lit).toEqual(['scene.film', 'scene.paused', 'script.end']);
     });
 
+    test('a restart after a film that was stopped early does not turn on the end again', async () => {
+        playing = plays({ viewOffset: 30 * 60000, duration: 120 * 60000 });
+        stepAt('20:30');
+        playing = [];
+        stepAt('21:00');
+        stepAt('21:02');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+        open();
+        stepAt('21:10');
+        stepAt('23:00');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
+    test('the lights stay as they are between two episodes', async () => {
+        const episode = more => plays({ type: 'episode', grandparentTitle: 'Tides', ...more });
+        playing = episode({ viewOffset: 10 * 60000, duration: 50 * 60000 });
+        stepAt('20:30');
+        playing = episode({ viewOffset: 49 * 60000, duration: 50 * 60000 });
+        stepAt('21:20');
+        playing = [];
+        stepAt('2026-01-16T21:20:10+01:00');
+        playing = episode({ ratingKey: '8', viewOffset: 1000, duration: 50 * 60000 });
+        stepAt('2026-01-16T21:20:20+01:00');
+        expect(lit).toEqual(['scene.film']);
+    });
+
+    test('planning again during the film leaves its light until it is over', async () => {
+        playing = plays();
+        stepAt('20:30');
+        stepAt('21:00');
+        await plan({ now: true });
+        stepAt('21:01');
+        expect(lit).toEqual(['scene.film']);
+        // For tomorrow
+        await plan();
+        stepAt('21:02');
+        expect(lit).toEqual(['scene.film']);
+        playing = [];
+        stepAt('22:30');
+        stepAt('22:31');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
+    test('tries once more when Home Assistant did not answer', async () => {
+        jest.useFakeTimers();
+        try {
+            turnOn = async id => {
+                lit.push(id);
+                throw new Error('No answer');
+            };
+            playing = plays();
+            stepAt('20:30');
+            await jest.advanceTimersByTimeAsync(31000);
+            await jest.advanceTimersByTimeAsync(120000);
+            expect(lit).toEqual(['scene.film', 'scene.film']);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test('a server that is away for a moment does not turn on the light of the end', async () => {
         playing = plays({ viewOffset: 30 * 60000, duration: 120 * 60000 });
         stepAt('20:30');

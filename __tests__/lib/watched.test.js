@@ -95,3 +95,9 @@ test('off also forgets, and a damaged file is no yes', () => {
     fs.writeFileSync(path.join(folder, 'watched.json'), '{"remember":true,"films":[null,{"t');
     expect(make().status()).toEqual({ remember: false, films: [] });
 });
+
+test('a long video of a channel is no film', () => {
+    watched.remember(true);
+    play(97, { isElsewhere: true });
+    expect(watched.status().films).toEqual([]);
+});

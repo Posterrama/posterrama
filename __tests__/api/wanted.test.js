@@ -192,6 +192,13 @@ test('a film that is there already is fine, also when somebody else was just fir
     await add({ id: 123 }).expect(200, { ok: true, title: 'Orbit Nine' });
 });
 
+test('a film that is turned off in Radarr will not come, and says so', async () => {
+    films = [film(127, 'Moth', { id: 6, hasFile: false, monitored: false })];
+    expect((await search('moth').expect(200)).body.films[0].state).toBe('new');
+    expect((await add({ id: 127 }).expect(400)).body.error).toMatch(/not monitored/);
+    expect(added()).toEqual([]);
+});
+
 test('Radarr refuses, does not know the key, or is off: a sentence', async () => {
     adding = () => [400, [{ errorMessage: 'made-up detail' }]];
     expect((await add({ id: 123 }).expect(502)).body).toEqual({

@@ -350,7 +350,8 @@ module.exports = function createBallotRouter({
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.type('jpeg').send(picture);
     });
-    router.get('/ballot/:code/state', requestLimiter, known, (req, res) => {
+    // Every guest asks this all evening, and behind a proxy they share one address
+    router.get('/ballot/:code/state', mediaFileLimiter, known, (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.json({
             voters: res.locals.vote.voters.size,
