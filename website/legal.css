@@ -1,0 +1,169 @@
+/* The terms, the refund policy and the privacy statement: a page to read. On top of front-row.css. */
+
+/* Lines of text pass below the menu here, and may not be seen through it */
+.bar::before {
+    background: linear-gradient(var(--dark) 70%, rgb(6 6 7 / 0));
+}
+
+.legal {
+    display: grid;
+    grid-template-columns: minmax(12rem, 17rem) minmax(0, 46rem);
+    column-gap: clamp(2.5rem, 7vw, 8rem);
+    align-items: start;
+    max-width: 88rem;
+    margin: auto;
+    padding: clamp(3rem, 9vh, 6rem) var(--edge) 5rem;
+}
+
+.legal > header {
+    grid-column: 1 / -1;
+    margin-bottom: clamp(2.5rem, 7vh, 4.5rem);
+}
+
+.legal > header p {
+    margin-top: 1rem;
+    color: var(--soft);
+}
+
+.contents {
+    position: sticky;
+    top: 6.5rem;
+    max-height: calc(100vh - 8rem);
+    overflow-y: auto;
+}
+
+.contents ol {
+    padding: 0;
+    list-style: none;
+}
+
+.contents a {
+    display: block;
+    border-left: 1px solid rgb(245 238 225 / 0.2);
+    padding: 0.35rem 0 0.35rem 1rem;
+    color: var(--soft);
+    font-size: 1rem;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.contents a:hover {
+    border-color: var(--gold);
+    color: var(--ivory);
+}
+
+.legal article {
+    outline: 0;
+    color: #ded6c8;
+}
+
+.legal section {
+    scroll-margin-top: 5.5rem;
+    padding-top: clamp(2.4rem, 6vh, 3.6rem);
+}
+
+.legal h2 {
+    margin-bottom: 1.1rem;
+    color: var(--ivory);
+    font-size: clamp(2rem, 2.8vw, 2.7rem);
+    line-height: 1;
+}
+
+.legal article :is(p, ul, table) + :is(p, ul, table) {
+    margin-top: 1rem;
+}
+
+.legal .lead {
+    border-left: 3px solid var(--gold);
+    padding-left: 1.4rem;
+    color: var(--ivory);
+    font-size: 1.35rem;
+    line-height: 1.45;
+}
+
+.legal ul {
+    padding-left: 1.2rem;
+}
+
+.legal li + li {
+    margin-top: 0.4rem;
+}
+
+.legal li::marker {
+    color: var(--gold);
+}
+
+.legal strong {
+    color: var(--ivory);
+    font-weight: 650;
+}
+
+.legal article a {
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--gold);
+}
+
+.legal table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1rem;
+}
+
+.legal :is(th, td) {
+    border-bottom: 1px solid rgb(245 238 225 / 0.2);
+    padding: 0.8rem 1.2rem 0.8rem 0;
+    text-align: left;
+    vertical-align: top;
+}
+
+.legal th {
+    color: var(--ivory);
+    font-weight: 650;
+}
+
+/* Still to be filled in */
+.legal mark {
+    border-radius: 0.2rem;
+    padding: 0 0.3rem;
+    background: var(--gold);
+    color: #100d0a;
+}
+
+@media (max-width: 860px) {
+    .legal {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .contents {
+        display: none;
+    }
+
+    /* Every row on its own, with the name of the column in front */
+    .legal thead {
+        display: none;
+    }
+
+    .legal :is(tbody, tr, td) {
+        display: block;
+    }
+
+    .legal tr {
+        border-bottom: 1px solid rgb(245 238 225 / 0.2);
+        padding: 0.9rem 0;
+    }
+
+    .legal td {
+        border: 0;
+        padding: 0.2rem 0;
+    }
+
+    .legal td:first-child {
+        color: var(--ivory);
+        font-weight: 650;
+    }
+
+    .legal td:not(:first-child)::before {
+        content: attr(data-label) ': ';
+        color: var(--soft);
+    }
+}
