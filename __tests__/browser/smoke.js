@@ -457,6 +457,25 @@ test('a known TV that has the app anew stays in its own mode, also when it needs
     // The first look at the settings is after 3 seconds, the second after 15 to 17
     await new Promise(resolve => setTimeout(resolve, 9000));
     assert.deepStrictEqual(opened, ['/screensaver']);
+
+    // A TV is often 960 wide for a page. The drawings to turn the picture all fit, also their edge
+    for (const [width, height] of [
+        [960, 540],
+        [540, 960],
+    ]) {
+        await page.setViewport({ width, height });
+        const isCutOff = await page.evaluate(async () => {
+            const menu = await import('/screen-menu.js');
+            await menu.show({ topic: 'turn', group: '', time: Date.now() });
+            const list = document.querySelector('.tvm-list').getBoundingClientRect();
+            const cards = [...document.querySelectorAll('.tvm-turn')];
+            const isWider = cards.some(card => card.getBoundingClientRect().right > list.right + 1);
+            menu.hide();
+            return cards.length === 4 ? isWider : 'no drawings';
+        });
+        assert.strictEqual(isCutOff, false, `${width} x ${height}`);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
     await context.close();
 });
 

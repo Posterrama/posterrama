@@ -60,22 +60,19 @@ The app shows every Posterrama that it finds. Choose yours with OK. When it find
 
 After that the TV shows the posters with the card **Connect this screen**. Scan the code with your phone, or choose “Add a screen” under Screens in Posterrama and type the code on the TV. From then on you give the TV its name and settings in Posterrama, like every other screen.
 
-Does the TV hang upright, like a film poster? On the first pages of the app the Up button turns the picture. Later it is in the menu, under **Turn the picture**.
+Does the TV hang upright, like a film poster? Open the menu with Back and choose **Turn the picture**.
 
 Posterrama has to run on the same network as the TV. Without `https://` the app only opens addresses in your own house, or through a VPN to it.
 
 ## With the remote control
 
-| Key                                       | What it does                            |
-| ----------------------------------------- | --------------------------------------- |
-| Left and right                            | Previous and next poster                |
-| OK, or play/pause                         | Pause, also the trailer, and go on      |
-| Up or down, the menu key, or OK held down | The menu                                |
-| Back                                      | Closes the menu, or else leaves the app |
+| Key                                 | What it does             |
+| ----------------------------------- | ------------------------ |
+| Left and right                      | Previous and next poster |
+| OK                                  | Pause, and go on         |
+| Back, the menu key, or OK held down | The menu                 |
 
-In the menu you see which screen this is. You can load the posters again and choose another server.
-
-**Stay on all the time** keeps the posters on. The app asks this once, after you chose your server. Without it, the TV goes to its own screensaver after a while, as with every app. The picture moves one dot every half a minute, which lowers the risk of burn-in. Let the posters change too: a picture that stays for weeks can still leave a mark. A screen that had the app before this choice was there stays on, as it did.
+In the menu you see which screen this is. You can load the posters again, choose another server, and leave the app.
 
 **Start with the TV** opens the posters after the TV was started. Since Android 10 the TV asks you to allow this, under “Display over other apps”. The list there can take a few seconds to fill. Not every TV has that setting. A TV that only sleeps goes on where it was, without this.
 

@@ -326,7 +326,7 @@
 /* The four ways to turn the picture, two by two */
 .tvm-turns {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: calc(1.6 * var(--u));
 }
 .tvm-turn {
@@ -341,8 +341,13 @@
     color: var(--ink);
     background: rgb(245 238 225 / 13%);
 }
+.tvm-hangs {
+    max-width: 100%;
+}
+/* A TV that is 960 wide has less room: then the whole drawing is smaller */
 .tvm-hangs svg {
     display: block;
+    max-width: 100%;
     height: calc(19 * var(--u));
 }
 @media (orientation: portrait) {
