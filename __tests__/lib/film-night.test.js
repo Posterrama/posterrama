@@ -547,6 +547,23 @@ describe('the lights', () => {
         expect(lit).toEqual(['scene.film', 'scene.paused', 'script.end']);
     });
 
+    test('a server that is away for a moment does not turn on the light of the end', async () => {
+        playing = plays({ viewOffset: 30 * 60000, duration: 120 * 60000 });
+        stepAt('20:30');
+        stepAt('21:00');
+        playing = [];
+        stepAt('2026-01-16T21:00:30+01:00');
+        playing = plays({ viewOffset: 31 * 60000, duration: 120 * 60000 });
+        stepAt('21:01');
+        expect(lit).toEqual(['scene.film']);
+        // Near its end it is simply over
+        playing = plays({ viewOffset: 115 * 60000, duration: 120 * 60000 });
+        stepAt('22:25');
+        playing = [];
+        stepAt('2026-01-16T22:25:10+01:00');
+        expect(lit).toEqual(['scene.film', 'script.end']);
+    });
+
     test('ending the evening during the film turns on the light of the end, once', async () => {
         await night.stop();
         await plan();
@@ -591,6 +608,7 @@ describe('the lights', () => {
         expect(stepAt('21:00')).toBe('paused');
         playing = [];
         expect(stepAt('22:30')).toBe('after');
+        stepAt('22:31');
         expect(lit).toEqual(['scene.film', 'script.end']);
     });
 });
