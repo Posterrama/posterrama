@@ -1,0 +1,79 @@
+@font-face {
+    font-family: 'League Gothic';
+    src: url('../fonts/league-gothic.woff2') format('woff2');
+    font-display: block;
+}
+@font-face {
+    font-family: 'Archivo';
+    src: url('../fonts/archivo.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: block;
+}
+* {
+    box-sizing: border-box;
+    margin: 0;
+}
+html {
+    background: #060607;
+    color-scheme: dark;
+}
+body {
+    max-width: 42rem;
+    margin: 0 auto;
+    padding: clamp(2rem, 7vw, 5rem) 1.5rem 5rem;
+    color: #d9d1c3;
+    font:
+        400 1.0625rem/1.6 'Archivo',
+        system-ui,
+        sans-serif;
+}
+.name {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 3rem;
+    color: #f5eee1;
+    font-weight: 600;
+}
+h1 {
+    margin-bottom: 0.5rem;
+    color: #f5eee1;
+    font:
+        400 clamp(3rem, 11vw, 4.5rem)/0.95 'League Gothic',
+        'Arial Narrow',
+        sans-serif;
+    text-transform: uppercase;
+}
+h2 {
+    margin: 2.5rem 0 0.5rem;
+    color: #f5eee1;
+    font-size: 1.25rem;
+    line-height: 1.3;
+}
+p + p,
+ul + p,
+ul {
+    margin-top: 0.75rem;
+}
+ul {
+    padding-left: 1.2rem;
+}
+li + li {
+    margin-top: 0.5rem;
+}
+.lead {
+    margin-top: 1.25rem;
+    color: #f5eee1;
+    font-size: 1.1875rem;
+}
+a {
+    color: #f0c063;
+    text-underline-offset: 0.2em;
+}
+footer {
+    margin-top: 3.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid #ffffff22;
+    color: #a9a194;
+    font-size: 0.9375rem;
+}
