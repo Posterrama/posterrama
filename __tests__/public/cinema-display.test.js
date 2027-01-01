@@ -708,6 +708,76 @@ describe('changing posters', () => {
             expect(box()).toBeNull();
         });
 
+        const press = key =>
+            win.document.body.dispatchEvent(
+                new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+            );
+
+        test.each([
+            ['OK', 'Enter', 'Enter'],
+            ['play/pause', 'MediaPlayPause', 'MediaPlayPause'],
+            ['pause and play', 'MediaPause', 'MediaPlay'],
+        ])('stands still with %s, and goes on from there', async (_, hold, go) => {
+            await play({ trailerUrl }, { autohide: '1min' });
+            await tell('loadeddata');
+            video.currentTime = 12;
+            press(hold);
+            expect(video.pause).toHaveBeenCalledTimes(1);
+            // Its time does not run while it stands still
+            await later(5 * MINUTE);
+            expect(box().classList.contains('visible')).toBe(true);
+            expect(video.play).toHaveBeenCalledTimes(1);
+
+            press(go);
+            expect(video.play).toHaveBeenCalledTimes(2);
+            expect(video.currentTime).toBe(12);
+            await later(1.1 * MINUTE);
+            expect(box().classList.contains('visible')).toBe(false);
+        });
+
+        test('that was still loading waits for a paused screen to go on', async () => {
+            await play({ trailerUrl });
+            press('Enter');
+            await tell('loadeddata');
+            expect(box().classList.contains('visible')).toBe(false);
+            press('Enter');
+            await later(1000);
+            expect(video.play).toHaveBeenCalledTimes(1);
+            expect(box().classList.contains('visible')).toBe(true);
+        });
+
+        test('stands still too when it was just about to show', async () => {
+            await play({ trailerUrl });
+            Object.defineProperty(video, 'videoWidth', { value: 1280 });
+            video.dispatchEvent(new win.Event('loadeddata'));
+            press('Enter');
+            expect(video.pause).toHaveBeenCalledTimes(1);
+            await later(1000);
+            press('Enter');
+            expect(video.play).toHaveBeenCalledTimes(2);
+        });
+
+        test('does not begin on a paused screen', async () => {
+            await play({ trailerUrl }, { delay: 60 });
+            press('Enter');
+            await later(2 * MINUTE);
+            expect(box()).toBeNull();
+            press('Enter');
+            await later(100);
+            expect(box()).not.toBeNull();
+        });
+
+        test('goes on with the next poster, also when that is the same one', async () => {
+            await play({ trailerUrl });
+            await tell('loadeddata');
+            press('Enter');
+            press('ArrowRight');
+            await later(2000);
+            const now = win.document.querySelector('.cinema-trailer-overlay video');
+            expect(now).not.toBeNull();
+            expect(video.play.mock.calls.length).toBeGreaterThan(1);
+        });
+
         test('that is not there is no empty box, also with an old number', async () => {
             await play({ tmdbId: 7, guids: [{ source: 'tmdb', id: '7' }] });
             expect(box()).toBeNull();

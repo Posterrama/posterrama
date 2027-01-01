@@ -1399,6 +1399,7 @@
     let trailerAutohideTimer = null; // Timer for time-based autohide
     let trailerReshowTimer = null; // Timer for re-showing trailer
     let trailerHidden = false; // Track if trailer is hidden (autohide active)
+    let trailerWaits = null; // What the trailer does when a paused screen goes on
 
     // Load YouTube IFrame API (once)
     function loadYouTubeAPI() {
@@ -1517,17 +1518,45 @@
         // Get delay in seconds (default 5s)
         const delaySeconds = trailerConfig.delay ?? 5;
 
+        const start = () => startTrailerPlayback(media, trailerConfig, token);
+        trailerWaits = null;
         // If delay > 0, schedule the trailer to start after delay
         if (delaySeconds > 0) {
             log('Trailer scheduled', { delay: delaySeconds, title: media.title });
             trailerDelayTimer = setTimeout(() => {
                 trailerDelayTimer = null;
-                startTrailerPlayback(media, trailerConfig, token);
+                unlessPaused(start);
             }, delaySeconds * 1000);
         } else {
             // No delay, start immediately
-            startTrailerPlayback(media, trailerConfig, token);
+            unlessPaused(start);
         }
+    }
+
+    /** What a paused screen should not begin with, comes when it goes on */
+    function unlessPaused(go) {
+        if (window.__posterramaPaused) trailerWaits = go;
+        else go();
+    }
+
+    /** Pause counts for everything that moves by itself: the trailer, and a poster that is a film */
+    function holdVideos() {
+        document.getElementById('poster-video')?.pause();
+        clearTimeout(trailerAutohideTimer);
+        trailerAutohideTimer = null;
+        trailerPlayer?.pauseVideo?.(); // Not there yet while the one of YouTube is loading
+    }
+
+    /** On from where it was */
+    function releaseVideos() {
+        if (window.__posterramaPoweredOff) return;
+        Promise.resolve(document.getElementById('poster-video')?.play()).catch(() => {});
+        const go = trailerWaits;
+        trailerWaits = null;
+        if (go) return go();
+        if (trailerHidden || !trailerEl?.classList.contains('visible')) return;
+        trailerPlayer?.playVideo?.();
+        setupAutohideTimer(cinemaConfig.promotional?.trailer || {});
     }
 
     // Hide trailer (autohide triggered)
@@ -1620,7 +1649,7 @@
             trailerReshowTimer = setTimeout(
                 () => {
                     trailerReshowTimer = null;
-                    reshowTrailer();
+                    unlessPaused(reshowTrailer);
                 },
                 minutes * 60 * 1000
             );
@@ -1733,6 +1762,12 @@
             const shouldMute = isPreview ? true : trailerConfig.muted !== false;
 
             const onReady = player => {
+                if (token !== trailerToken) return;
+                if (window.__posterramaPaused) {
+                    player.pauseVideo(); // The one of YouTube begins by itself
+                    trailerWaits = () => onReady(player);
+                    return;
+                }
                 log('Trailer ready');
                 player.playVideo();
                 // Fade in the trailer overlay smoothly
@@ -1863,6 +1898,7 @@
             clearTimeout(trailerAutohideTimer);
             trailerAutohideTimer = null;
         }
+        trailerWaits = null;
         if (trailerReshowTimer) {
             clearTimeout(trailerReshowTimer);
             trailerReshowTimer = null;
@@ -1923,6 +1959,7 @@
             clearTimeout(trailerAutohideTimer);
             trailerAutohideTimer = null;
         }
+        trailerWaits = null;
         if (trailerReshowTimer) {
             clearTimeout(trailerReshowTimer);
             trailerReshowTimer = null;
@@ -4550,6 +4587,17 @@
         intermissionPreview = setTimeout(() => window.PosterramaIntermission?.hide(), 9000);
     }
 
+    function setPaused(paused) {
+        window.__posterramaPaused = paused;
+        if (paused) {
+            showPauseIndicator();
+            holdVideos();
+        } else {
+            hidePauseIndicator();
+            releaseVideos();
+        }
+    }
+
     // ===== Playback Control API =====
     window.__posterramaPlayback = {
         // One particular film, for the preview in the admin
@@ -4573,8 +4621,7 @@
                     isPinned = true;
                     showPinIndicator();
                 }
-                window.__posterramaPaused = false;
-                hidePauseIndicator();
+                setPaused(false);
 
                 log(
                     pinnedByConfig
@@ -4597,8 +4644,7 @@
         },
         pause: () => {
             try {
-                window.__posterramaPaused = true;
-                showPauseIndicator();
+                setPaused(true);
                 log('Playback paused');
             } catch (_) {
                 /* ignore */
@@ -4608,15 +4654,13 @@
             try {
                 if (pinnedByConfig) {
                     // Ignore next/prev while pinned via device override
-                    window.__posterramaPaused = false;
-                    hidePauseIndicator();
+                    setPaused(false);
                     showPinIndicator();
                     log('Next ignored: poster is pinned by config');
                 } else {
                     isPinned = false;
                     pinnedMediaId = null;
-                    window.__posterramaPaused = false;
-                    hidePauseIndicator();
+                    setPaused(false);
                     showNextPoster();
                     startRotation(); // This one gets its full time too
                 }
@@ -4636,15 +4680,13 @@
         prev: () => {
             try {
                 if (pinnedByConfig) {
-                    window.__posterramaPaused = false;
-                    hidePauseIndicator();
+                    setPaused(false);
                     showPinIndicator();
                     log('Prev ignored: poster is pinned by config');
                 } else {
                     isPinned = false;
                     pinnedMediaId = null;
-                    window.__posterramaPaused = false;
-                    hidePauseIndicator();
+                    setPaused(false);
                     showPreviousPoster();
                     startRotation();
                 }
