@@ -505,6 +505,68 @@ test('the terms, refunds and privacy are found at the bottom of every page that 
     }
 });
 
+test('the Living Posters change with a click, a key and a finger, and go on by themselves', async () => {
+    const { page, problems } = await openSite(1280, 800, { still: false, part: '/front-row/' });
+    const inFront = () =>
+        page.$eval('.alive-row .is-front video', one => one.poster.match(/living-(.+)\.webp/)[1]);
+    // Until it hangs still in its place, in full light
+    const isThere = name =>
+        page.waitForFunction(
+            wanted => {
+                const one = document.querySelector('.alive-row .is-front');
+                return (
+                    one.querySelector('video').poster.includes(wanted) &&
+                    /scale\(1(\.0+)?\)/.test(one.style.transform)
+                );
+            },
+            { timeout: 8000 },
+            name
+        );
+    assert.equal(await inFront(), 'crow-season');
+    await page.click('[data-step="1"]');
+    await isThere('far-side');
+    await page.click('[data-step="-1"]');
+    await isThere('crow-season');
+    await page.click('[data-step="-1"]');
+    await isThere('the-way-in');
+    await page.keyboard.press('ArrowRight');
+    await isThere('crow-season');
+    // The one behind it, which can be seen at its right
+    const { right, top, width } = await page.$eval('.alive-row .is-front', one => {
+        const box = one.getBoundingClientRect();
+        return { right: box.right, top: box.top, width: box.width };
+    });
+    await page.mouse.click(right + 30, top + width * 0.7);
+    await isThere('far-side');
+    // Pushed to the left
+    await page.mouse.move(right - width / 2, top + width);
+    await page.mouse.down();
+    await page.mouse.move(right - width * 1.2, top + width, { steps: 6 });
+    await page.mouse.up();
+    await isThere('no-umbrella');
+    // Only the one in front plays
+    await page.waitForFunction(
+        () =>
+            [...document.querySelectorAll('.alive-row video')]
+                .filter(one => !one.paused)
+                .map(one => one.closest('li').className)
+                .join() === 'is-front',
+        { timeout: 5000 }
+    );
+    assert.deepEqual(problems, []);
+    await page.close();
+
+    // Nobody touches it: after the great moment comes the next one
+    const other = await openSite(1280, 800, { still: false, part: '/front-row/' });
+    await other.page.waitForFunction(
+        () =>
+            document.querySelector('.alive-row .is-front video').poster.includes('living-far-side'),
+        { timeout: 20000 }
+    );
+    assert.deepEqual(other.problems, []);
+    await other.page.close();
+});
+
 test('the clips of Front Row play while they are seen, and can be stopped', async () => {
     const { page, problems } = await openSite(1280, 720, { still: false, part: '/front-row/' });
     const playing = () =>
@@ -518,7 +580,7 @@ test('the clips of Front Row play while they are seen, and can be stopped', asyn
             many
         );
     await until(true);
-    assert.match((await playing())[0], /living-far-side\.webp/);
+    assert.match((await playing())[0], /living-crow-season\.webp/);
     await page.click('.still');
     await until(false);
     await page.click('.still');
@@ -701,8 +763,11 @@ for (const [width, height] of [
         const { page, problems } = await openSite(width, height, { part: '/front-row/' });
         const found = await page.evaluate(() => {
             const shown = [
-                '.alive-poster video',
+                '.alive-row .is-front',
                 '.alive-switch',
+                '[data-step="-1"]',
+                '[data-step="1"]',
+                '.brand',
                 '.alive-words h1',
                 '.alive-words .button',
                 '.alive-words .cue',

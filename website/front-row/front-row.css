@@ -1279,7 +1279,7 @@ footer a + a {
     }
 }
 
-/* Living Posters: the first thing on the page is one poster on a dark wall, and then it moves */
+/* Living Posters: the first thing on the page is a large poster on a dark wall, and then it moves */
 
 .alive {
     position: relative;
@@ -1291,11 +1291,16 @@ footer a + a {
 /* Exactly one screen: the words take what they need, and the poster is as large as what is left */
 .alive-wall {
     display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) min(calc((100svh - 13rem) * 2 / 3), 40vw);
-    gap: clamp(2rem, 7vw, 8rem);
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) min(calc((100svh - 13rem) * 2 / 3 * 1.95), 61vw);
+    gap: clamp(1.25rem, 2.5vw, 4rem);
     align-items: center;
     height: 100svh;
-    padding: 6rem clamp(1.25rem, 9vw, 11rem) 3rem var(--edge);
+    padding: 6rem clamp(1rem, 1.6vw, 4rem) 3rem var(--edge);
+}
+
+.alive-words {
+    position: relative;
+    z-index: 1;
 }
 
 .alive-words > p:not(.go) {
@@ -1317,55 +1322,134 @@ footer a + a {
     text-underline-offset: 0.3em;
 }
 
-.alive-poster {
+.alive-stage {
     position: relative;
     display: flex;
     flex-direction: column;
-    align-items: center;
     justify-content: center;
     gap: var(--between-switch);
     --between-switch: 1.2rem;
     --switch: 3.4rem;
+    /* The whole row, in widths of the poster in front */
+    --row: 1.95;
     height: 100%;
     container-type: size;
 }
 
-.alive-poster > * {
-    --wide: min(100cqw, (100cqh - var(--switch) - var(--between-switch)) * 2 / 3);
+.alive-stage > * {
+    --wide: min(100cqw / var(--row), (100cqh - var(--switch) - var(--between-switch)) * 2 / 3);
     flex: none;
 }
 
-.alive-poster video {
+/* The one in front stands at the left of the row, and the others hang behind it along the wall */
+.alive-row {
     position: relative;
     width: var(--wide);
-    height: auto;
-    aspect-ratio: 2/3;
-    border-radius: 0.35rem;
-    box-shadow:
-        0 0 0 1px rgb(255 255 255 / 0.07),
-        0 3rem 6rem rgb(0 0 0 / 0.65);
+    height: calc(var(--wide) * 1.5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    perspective: calc(var(--wide) * 3.2);
+    cursor: grab;
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-/* Its own light on the wall behind it, which comes on with the movement. Blurred beforehand, with 100 of its
-   360 by 440 dots around a poster of 160 by 240: Safari cuts off a blur of its own with a straight edge */
+.is-pushed .alive-row {
+    cursor: grabbing;
+}
+
+.alive-row li {
+    --light: 0.4;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0.35rem;
+    background: #000;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.07),
+        0 2.5rem 5rem rgb(0 0 0 / 0.6);
+    will-change: transform;
+}
+
+/* Until the script has hung them up, only the first one is there */
+.alive-row li:not(.is-front, [style]) {
+    visibility: hidden;
+}
+
+.alive-row li.is-front {
+    --light: 1;
+}
+
+.alive-row li:not(.is-front) {
+    cursor: pointer;
+}
+
+.alive-row video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: var(--light);
+    pointer-events: none;
+}
+
+/* Its own light on the wall behind it, drawn by the script: it follows the film */
 .alive-glow {
     position: absolute;
-    left: calc(50% - var(--wide) * 1.125);
-    top: calc(50% - var(--wide) * 1.375 - (var(--switch) + var(--between-switch)) / 2);
-    width: calc(var(--wide) * 2.25);
+    left: calc(var(--wide) * -0.95);
+    top: calc(50% - var(--wide) * 1.7 - (var(--switch) + var(--between-switch)) / 2);
+    width: calc(var(--wide) * 2.9);
     max-width: none;
-    height: auto;
-    opacity: 0.85;
-    transform: scale(1.1);
-    transition:
-        opacity 2.4s,
-        transform 2.4s;
+    height: calc(var(--wide) * 3.4);
+    opacity: 0.75;
+    transition: opacity 1.6s;
     pointer-events: none;
 }
 
 .is-still .alive-glow {
-    opacity: 0.2;
-    transform: scale(1);
+    opacity: 0.28;
+}
+
+.alive-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+    width: var(--wide);
+}
+
+.alive-step {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--switch);
+    height: var(--switch);
+    padding: 0;
+    border: 1px solid rgb(245 238 225 / 0.18);
+    border-radius: 50%;
+    background: rgb(6 6 7 / 0.55);
+    color: var(--ivory);
+    cursor: pointer;
+    transition: border-color 0.3s;
+}
+
+.alive-step:hover {
+    border-color: var(--gold);
+}
+
+.alive-step::before {
+    content: '';
+    width: 0.6rem;
+    height: 0.6rem;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: translateX(-0.12rem) rotate(45deg);
+}
+
+.alive-step[data-step='-1']::before {
+    transform: translateX(0.12rem) rotate(-135deg);
 }
 
 .alive-switch {
@@ -1386,6 +1470,7 @@ footer a + a {
     background: none;
     color: var(--soft);
     font: 600 1rem/1 var(--text);
+    white-space: nowrap;
     cursor: pointer;
     transition:
         background 0.3s,
@@ -1458,9 +1543,15 @@ h2.large {
         gap: clamp(1rem, 2.6svh, 2rem);
         padding: 5.6rem var(--edge) clamp(1rem, 3svh, 2.5rem);
     }
-    .alive-poster {
+    .alive-stage {
         order: -1;
+        align-items: center;
+        /* The ones beside it may reach the sides of the window */
+        --row: 1.3;
         --between-switch: clamp(0.7rem, 1.6svh, 1.2rem);
+    }
+    .alive-glow {
+        left: calc(50% - var(--wide) * 1.45);
     }
     .alive-words {
         text-align: center;
@@ -1482,6 +1573,12 @@ h2.large {
 @media (max-width: 480px), (max-height: 520px) {
     .alive-words .rest {
         display: none;
+    }
+    .alive-bar {
+        gap: 0.5rem;
+    }
+    .alive-switch button {
+        padding-inline: 1rem;
     }
 }
 
@@ -1512,17 +1609,23 @@ h2.large {
 /* A phone on its side */
 @media (min-aspect-ratio: 95/100) and (max-height: 520px) {
     .alive-wall {
-        grid-template-columns: minmax(0, 1fr) min(calc((100svh - 9.4rem) * 2 / 3), 40vw);
+        grid-template-columns: minmax(0, 1fr) min(calc((100svh - 9.4rem) * 2 / 3 * 1.95), 52vw);
         padding-block: 4.8rem 1rem;
         /* Beside the round button in the corner */
-        padding-right: 6.8rem;
+        padding-right: 4.4rem;
     }
-    .alive-poster {
+    .alive-stage {
         --between-switch: 0.6rem;
-        --switch: 3rem;
+        --switch: 2.75rem;
     }
-    .alive-switch {
-        margin-inline: -2rem;
+    /* Wider than the poster here: it goes on to the right, away from the words */
+    .alive-bar {
+        gap: 0.35rem;
+        justify-content: flex-start;
+    }
+    .alive-switch button {
+        padding-inline: 0.75rem;
+        font-size: 0.95rem;
     }
     .alive-words h1 {
         font-size: min(3.6rem, 15svh);
@@ -1532,5 +1635,12 @@ h2.large {
     }
     .alive-words .go {
         margin-top: 1.1rem;
+    }
+}
+
+/* A small phone on its side: the title and the poster say enough */
+@media (min-aspect-ratio: 95/100) and (max-height: 520px) and (max-width: 740px) {
+    .alive-words > p:not(.go) {
+        display: none;
     }
 }

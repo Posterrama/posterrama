@@ -21,10 +21,10 @@
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
         <!-- The poster hangs there at once, and then it comes alive -->
-        <link rel="preload" as="image" href="living-far-side.webp" fetchpriority="high" />
-        <link rel="stylesheet" href="front-row.css?v=9" />
+        <link rel="preload" as="image" href="living-crow-season.webp" fetchpriority="high" />
+        <link rel="stylesheet" href="front-row.css?v=10" />
         <link rel="stylesheet" href="../menu.css?v=4" />
-        <script type="module" src="front-row.js?v=4"></script>
+        <script type="module" src="front-row.js?v=5"></script>
         <script type="module" src="../menu.js?v=3"></script>
     </head>
     <body>
@@ -56,13 +56,23 @@
                         <p>Front Row looks at the posters in your own library, finds the rain, the smoke, the stars and the light on them, and lets them move.<span class="rest"> And now and then, when nobody expects it, comes the great moment.</span></p>
                         <p class="go"><a class="button" href="#how">How it&nbsp;works</a><a class="cue" href="#walk">See the film night</a></p>
                     </div>
-                    <figure class="alive-poster is-still">
-                        <img class="alive-glow" src="living-far-side-glow.webp" width="360" height="440" alt="" aria-hidden="true" />
-                        <video src="living-far-side.mp4" poster="living-far-side.webp" width="960" height="1440" muted loop playsinline preload="auto" aria-label="The poster of Far Side, with a planet on it. First it hangs still. Then the light goes out, the sun breaks out behind the planet, and rocks fly by."></video>
-                        <div class="alive-switch" role="group" aria-label="How the poster hangs">
-                            <button type="button" data-is="still" aria-pressed="true">Poster</button><button type="button" data-is="living" aria-pressed="false">Living poster</button>
+                    <div class="alive-stage is-still" role="group" aria-roledescription="carousel" aria-label="Living posters">
+                        <canvas class="alive-glow" width="144" height="176" aria-hidden="true"></canvas>
+                        <ul class="alive-row">
+                            <li class="is-front"><video poster="living-crow-season.webp" width="960" height="1440" muted loop playsinline preload="auto" aria-label="The poster of Crow Season. First it hangs still. Then hundreds of crows burst out of the tree."><source src="living-crow-season.mp4" type="video/mp4" media="(max-width: 600px)" /><source src="living-crow-season-large.mp4" type="video/mp4" /></video></li>
+                            <li><video poster="living-far-side.webp" width="960" height="1440" muted loop playsinline preload="none" aria-label="The poster of Far Side, with a planet on it. The light goes out, the sun breaks out behind the planet, and rocks fly by."><source src="living-far-side.mp4" type="video/mp4" media="(max-width: 600px)" /><source src="living-far-side-large.mp4" type="video/mp4" /></video></li>
+                            <li><video poster="living-no-umbrella.webp" width="960" height="1440" muted loop playsinline preload="none" aria-label="The poster of No Umbrella. Rain falls on a gorilla, and lightning strikes behind him."><source src="living-no-umbrella.mp4" type="video/mp4" media="(max-width: 600px)" /><source src="living-no-umbrella-large.mp4" type="video/mp4" /></video></li>
+                            <li><video poster="living-one-more-minute.webp" width="960" height="1440" muted loop playsinline preload="none" aria-label="The poster of One More Minute. The whole city goes dark, the hands of the clock race round, and the lights come on again."><source src="living-one-more-minute.mp4" type="video/mp4" media="(max-width: 600px)" /><source src="living-one-more-minute-large.mp4" type="video/mp4" /></video></li>
+                            <li><video poster="living-the-way-in.webp" width="960" height="1440" muted loop playsinline preload="none" aria-label="The poster of The Way In. The ring of fire goes out, one spark runs round it, and it burns again."><source src="living-the-way-in.mp4" type="video/mp4" media="(max-width: 600px)" /><source src="living-the-way-in-large.mp4" type="video/mp4" /></video></li>
+                        </ul>
+                        <div class="alive-bar">
+                            <button class="alive-step" type="button" data-step="-1" aria-label="Previous poster"></button>
+                            <div class="alive-switch" role="group" aria-label="How the poster hangs">
+                                <button type="button" data-is="still" aria-pressed="true">Poster</button><button type="button" data-is="living" aria-pressed="false">Living poster</button>
+                            </div>
+                            <button class="alive-step" type="button" data-step="1" aria-label="Next poster"></button>
                         </div>
-                    </figure>
+                    </div>
                 </div>
             </section>
 
