@@ -1101,6 +1101,51 @@
                     "additionalProperties": false,
                     "default": { "teaser": "never", "cast": false, "anniversary": false }
                 },
+                "living": {
+                    "type": "object",
+                    "description": "Posters that move by themselves, on a server that can make them",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "Show the moving version of a poster when there is one"
+                        },
+                        "moment": {
+                            "type": "string",
+                            "enum": ["never", "sometimes", "often"],
+                            "default": "sometimes",
+                            "description": "How often the great moment of a poster comes"
+                        },
+                        "when": {
+                            "type": "string",
+                            "enum": ["always", "between"],
+                            "default": "always",
+                            "description": "Whether the great moment may come at any time, or only between two hours"
+                        },
+                        "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23,
+                            "default": 18,
+                            "description": "First hour of the day in which the great moment may come"
+                        },
+                        "until": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23,
+                            "default": 23,
+                            "description": "Hour of the day from which the great moment does not come any more"
+                        }
+                    },
+                    "additionalProperties": false,
+                    "default": {
+                        "enabled": true,
+                        "moment": "sometimes",
+                        "when": "always",
+                        "from": 18,
+                        "until": 23
+                    }
+                },
                 "ambilight": {
                     "type": "object",
                     "properties": {

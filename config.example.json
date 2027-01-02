@@ -118,6 +118,13 @@
             "cast": false,
             "anniversary": false
         },
+        "living": {
+            "enabled": true,
+            "moment": "sometimes",
+            "when": "always",
+            "from": 18,
+            "until": 23
+        },
         "ambilight": {
             "enabled": true,
             "strength": 60

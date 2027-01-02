@@ -645,14 +645,6 @@ Object.assign(routes, {
                 };
             }
         ),
-    'POST /api/local/motion-jobs': ({ body }) =>
-        make({ type: 'motion-posterpack', motion: { title: body.title } }, [body], ({ title }) => {
-            state.files[`motion/${title}.zip`] = {
-                size: 9100000,
-                url: body.posterUrl,
-                inside: ['motion'],
-            };
-        }),
 
     'GET /api/own-posters': () => ({
         pictures: Object.entries(state.own).map(([name, { size, url }]) => ({

@@ -7,6 +7,10 @@ import { get, loadSettings } from './api.js';
 import * as account from './account.js';
 import { askLimits } from './reading.js';
 import { topics as helpTopics } from './help.js';
+// >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+import { setLiving } from './look-settings.js';
+import { livingPosters } from './front-row.js';
+// <<< Front Row
 
 const words = text =>
     String(text || '')
@@ -125,6 +129,7 @@ function all({ config, ...about }) {
         });
     const nameIn = (names, id) => names.find(one => one[0] === id)[1];
     for (const { mode, topic, field } of allLookFields()) {
+        if (topic.isThere?.() === false) continue;
         const where = [nameIn(MODES, mode), nameIn(GROUPS, topic.group), topic.title];
         add(field, [...new Set(where)].join(' › '), `look/${topic.id}/${mode}`, topic);
     }
@@ -243,7 +248,24 @@ function goTo(app, item, list, config) {
 export async function openSearch(app) {
     const settings = await loadSettings().catch(() => ({ config: {} }));
     const { config } = settings;
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+    const living = !!(await livingPosters(app));
+    setLiving(living);
+    // <<< Front Row
     const list = all(settings);
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+    if (living)
+        list.push({
+            label: 'Living Posters: which posters move by themselves',
+            where: 'Library',
+            glyph: 'library',
+            text: words(
+                'living posters moving motion alive rain smoke great moment effect animate'
+            ),
+            path: 'library/living',
+            main: true,
+        });
+    // <<< Front Row
     let titles = [];
     let screens = [];
     let help = [];

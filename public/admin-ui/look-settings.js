@@ -1731,6 +1731,63 @@ export const TOPICS = {
                 },
             ],
         },
+        // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+        {
+            id: 'living',
+            group: 'extras',
+            title: 'Living Posters',
+            help: 'The posters move by themselves, and now and then the great moment comes',
+            gate: 'cinema.living.enabled',
+            when: () => hasLiving,
+            isThere: () => hasLiving,
+            fields: [
+                {
+                    key: 'cinema.living.enabled',
+                    label: 'Living Posters',
+                    help: 'Which posters live is chosen under Library',
+                    type: 'switch',
+                    def: true,
+                },
+                {
+                    key: 'cinema.living.moment',
+                    label: 'The great moment',
+                    help: 'Lightning, a flock of birds, a planet that turns: nobody knows when it comes',
+                    type: 'select',
+                    options: [
+                        ['never', 'Never, only calm movement'],
+                        ['sometimes', 'Now and then'],
+                        ['often', 'Often'],
+                    ],
+                    def: 'sometimes',
+                },
+                {
+                    key: 'cinema.living.when',
+                    label: 'It may come',
+                    type: 'select',
+                    options: [
+                        ['always', 'At any time'],
+                        ['between', 'Between two times'],
+                    ],
+                    when: hasMoment,
+                    def: 'always',
+                },
+                ...[
+                    ['from', 'From', 18],
+                    ['until', 'Until', 23],
+                ].map(([key, label, def]) => ({
+                    key: `cinema.living.${key}`,
+                    label,
+                    type: 'select',
+                    options: Array.from({ length: 24 }, (_, hour) => [
+                        hour,
+                        `${String(hour).padStart(2, '0')}:00`,
+                    ]),
+                    when: and(hasMoment, v => v('cinema.living.when') === 'between'),
+                    def,
+                })),
+            ],
+        },
+        // <<< Front Row
         {
             id: 'games',
             group: 'extras',
@@ -2029,6 +2086,13 @@ function opensTrailer(v) {
         v('cinema.promotional.qrCode.enabled') &&
         v('cinema.promotional.qrCode.urlType') === 'trailer'
     );
+}
+
+let hasLiving = false;
+/** Whether this server can bring posters to life; only then there is something to choose */
+export const setLiving = is => (hasLiving = is);
+function hasMoment(v) {
+    return (v('cinema.living.moment') || 'sometimes') !== 'never';
 }
 
 function and(one, two) {

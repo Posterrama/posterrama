@@ -586,7 +586,6 @@ export async function local(box, { app, sub, changed, counted }) {
             [
                 ['all', 'Many at once'],
                 ['some', 'Titles you choose'],
-                ['motion', 'Moving posters'],
             ],
             how,
             id => {
@@ -615,7 +614,7 @@ export async function local(box, { app, sub, changed, counted }) {
             part.replaceWith(place);
             part = place;
             if (how === 'all') many(part, from, stop);
-            else some(part, from, how === 'motion', stop);
+            else some(part, from, stop);
         };
         fill(inner, intro, kinds, sources, part, jobs);
         draw();
@@ -810,9 +809,9 @@ async function many(part, from, jobs) {
     }
 }
 
-/** Titles that are looked up one by one, for normal or moving posterpacks */
-function some(part, from, motion, jobs) {
-    const MAX = motion ? 5 : 200;
+/** Titles that are looked up one by one */
+function some(part, from, jobs) {
+    const MAX = 200;
     const chosen = new Map();
     const results = h('div', { class: 'posters titles pickable' });
     const said = h('p', { class: 'soft', role: 'status' });
@@ -821,31 +820,14 @@ function some(part, from, motion, jobs) {
         disabled: true,
         onClick: async () => {
             const items = [...chosen.values()];
-            if (motion)
-                for (const item of items) {
-                    const answer = await post('/api/local/motion-jobs', {
-                        key: item.key,
-                        title: item.title,
-                        year: item.year,
-                        mediaType: /^(series|show|tv)$/.test(item.type)
-                            ? 'series'
-                            : item.type === 'game'
-                              ? 'game'
-                              : 'movie',
-                        posterUrl: item.posterUrl,
-                    });
-                    jobs.add(answer.jobId);
-                }
-            else {
-                const itemIds = items.map(item => item.key);
-                const answer = await post('/api/local/generate-posterpack', {
-                    sourceType: from,
-                    libraryIds: [],
-                    itemIds,
-                    options: { compression: 'balanced', itemIds },
-                });
-                jobs.add(answer.jobId);
-            }
+            const itemIds = items.map(item => item.key);
+            const answer = await post('/api/local/generate-posterpack', {
+                sourceType: from,
+                libraryIds: [],
+                itemIds,
+                options: { compression: 'balanced', itemIds },
+            });
+            jobs.add(answer.jobId);
             chosen.clear();
             toast('Started. You can leave this page');
             told();
@@ -855,10 +837,8 @@ function some(part, from, motion, jobs) {
     const told = () => {
         send.disabled = !chosen.size;
         send.lastChild.textContent = chosen.size
-            ? `Make ${plural(chosen.size, motion ? 'moving poster' : 'posterpack')}`
-            : motion
-              ? 'Make moving posters'
-              : 'Make posterpacks';
+            ? `Make ${plural(chosen.size, 'posterpack')}`
+            : 'Make posterpacks';
     };
     let turn = 0;
     const search = debounce(async text => {
@@ -910,12 +890,6 @@ function some(part, from, motion, jobs) {
     told();
     fill(
         part,
-        motion &&
-            h(
-                'p',
-                { class: 'soft' },
-                'A short loop is made from the poster, for the moving posters in Cinema. This takes a minute or so for each.'
-            ),
         h('input', {
             type: 'search',
             class: 'input',
@@ -938,10 +912,7 @@ function follow(box, changed) {
     const draw = list => {
         const line = job => {
             const active = RUNNING.includes(job.status);
-            const name =
-                job.type === 'motion-posterpack'
-                    ? `Moving poster of ${job.motion?.title || 'a title'}`
-                    : `Posterpacks from ${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[job.sourceType] || job.sourceType}`;
+            const name = `Posterpacks from ${{ plex: 'Plex', jellyfin: 'Jellyfin', romm: 'RomM' }[job.sourceType] || job.sourceType}`;
             const failed = job.results?.totalFailed;
             const text = {
                 queued: 'Waiting',

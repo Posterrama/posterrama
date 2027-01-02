@@ -780,6 +780,7 @@ const frontRow = require('./lib/front-row/start')({
     cacheManager,
     getTitles: () => getPlaylistCache().cache,
     onRefresh: onPlaylistRefresh,
+    getPort: () => port,
 });
 app.use(require('./routes/front-row')({ frontRow, isAuthenticated }));
 app.use(frontRow.router);
@@ -795,6 +796,7 @@ app.use(
         readConfig,
         deviceStore,
         profilesStore,
+        hasLiving: () => frontRow.hasPage('living-page.js'),
     })
 );
 app.use(

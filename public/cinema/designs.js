@@ -143,9 +143,11 @@
 
         premiere: {
             units: () => (isTall() ? 100 : 58),
-            async make({ film, palette, words }) {
+            async make({ film, palette, words, img }) {
                 const facts = factsOf(film);
-                const line = (film.type !== 'music' && film.tagline) || film.title;
+                // Without any picture there is no empty frame, and the words say which film it is
+                const isBare = !img && !film.motionUrl;
+                const line = (!isBare && film.type !== 'music' && film.tagline) || film.title;
                 const tag = el('tag', line);
                 tag.style.setProperty(
                     '--fit',
@@ -154,8 +156,8 @@
                 const director = (film.director || '').split(', ')[0];
                 const card = [
                     glowOf(palette),
-                    !film.motionUrl && el('melt', '', 'canvas'),
-                    el('words', [
+                    !film.motionUrl && !isBare && el('melt', '', 'canvas'),
+                    el(isBare ? 'words is-bare' : 'words', [
                         el('kind', words || ''),
                         tag,
                         el(
@@ -714,6 +716,9 @@
             : await Promise.resolve({ img: false });
         if (looked.img && isCover(film)) looked.img = await wholeOf(looked.img, 0.5);
         if (mine !== turn) return;
+        // Its poster cannot be fetched: a picture of the film says more than words alone
+        if (name === 'premiere' && !looked.img && !film.motionUrl && film.backgroundUrl)
+            return show('scene', film, options);
         const info = { film, ...options, ...looked };
         if (kind.hangs) {
             const own = stageFor(name);
@@ -743,6 +748,12 @@
         if (name === 'premiere') {
             posters.set(card, looked.img);
             putPoster(card);
+            // The words are lower in their own letters than in those that stand in for them
+            if (document.fonts?.status === 'loading') {
+                const fits = document.fonts.ready.then(() => card.isConnected && putPoster(card));
+                await Promise.race([fits, new Promise(done => setTimeout(done, 1500))]);
+                if (mine !== turn) return card.remove();
+            }
         }
         fadeIn(own);
         if (name === 'door') putDoor(own, options.door);
@@ -788,6 +799,16 @@
         if (stage.dataset.design === 'door') putDoor(stage, door);
     }
 
+    /** Something that moves, over the poster of now. False when this design has no poster. */
+    function lay(element) {
+        const melted = stage?.querySelector('.card:last-of-type:not(.is-gone) > .melt');
+        const place = melted || stage?.querySelector('.place > img:last-of-type');
+        if (!place) return false;
+        element.classList.add('moving');
+        place.after(element);
+        return true;
+    }
+
     function clear() {
         turn++;
         latest = null;
@@ -823,5 +844,5 @@
             load(sized(film.clearLogoUrl, design === 'door' ? 60 : 70));
     }
 
-    window.PosterramaDesigns = { NAMES: Object.keys(DESIGNS), show, say, clear, prepare };
+    window.PosterramaDesigns = { NAMES: Object.keys(DESIGNS), show, say, lay, clear, prepare };
 })();

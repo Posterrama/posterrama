@@ -6,9 +6,11 @@ COPY package.json package-lock.json .npmrc ./
 RUN FFMPEG_BIN=/bin/true npm ci --omit=dev
 
 FROM node:24-bookworm-slim
-# For motion posters
+# ffmpeg is for motion posters. With --build-arg WITH_BROWSER=true it also has a browser, which makes the
+# Living Posters of Front Row; without that the image stays small
+ARG WITH_BROWSER=
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg ${WITH_BROWSER:+chromium} \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \

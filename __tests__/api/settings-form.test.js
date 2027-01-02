@@ -13,8 +13,10 @@ let config;
 let screens;
 let profiles;
 let loggedIn;
+let living;
 beforeEach(() => {
     loggedIn = true;
+    living = false;
     config = {
         cinemaMode: true,
         mediaServers: [{ type: 'plex', enabled: true, token: 'a-secret' }],
@@ -39,6 +41,7 @@ beforeEach(() => {
             readConfig: async () => JSON.parse(JSON.stringify(config)),
             deviceStore: { getById: async id => screens[id] },
             profilesStore: { getById: async id => profiles[id] },
+            hasLiving: () => living,
         })
     );
 });
@@ -89,12 +92,19 @@ test('every setting of the admin can come in it', async () => {
         { type: 'jellyfin', enabled: true }
     );
     config.mediaServers[0].musicLibraryNames = ['Music'];
+    living = true;
     await walk();
     const missing = [...allLookFields(), ...allSystemFields()]
         .map(one => one.field.key)
         .filter(key => !seen.has(key));
     expect([...new Set(missing)]).toEqual(['serverPort']);
 }, 120000);
+
+test('Living Posters are only in it where they can be made', async () => {
+    expect(field(await form(), 'cinema.living.enabled')).toBeUndefined();
+    living = true;
+    expect(field(await form(), 'cinema.living.enabled')).toBeDefined();
+});
 
 test('a choice for all screens says what to send, with everything that goes along', async () => {
     const before = await form();
