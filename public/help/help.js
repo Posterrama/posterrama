@@ -60,22 +60,26 @@ const FIRST = [
 const FILMS = 'https://posterrama.app/help/films/';
 const PLAY =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8L18.8 12z" /></svg>';
-const hasFilm = topic => topic.body.includes('<p class="films">');
+const hasFilm = topic => topic.body.includes('href="film/');
 
 /** The text of a topic, with links that work here */
 function textOf(topic, ways) {
     return topic.body
         .replace(/src="img\//g, `loading="lazy" decoding="async" src="${ways.pictures}`)
         .replace(
-            /<a href="film\/([\w-]+\.mp4)" data-long="([\d:]+)">([^<]*)<\/a>/g,
+            / <a href="film\/([\w-]+\.mp4)" data-long="([\d:]+)">([^<]*)<\/a>/g,
             (_all, file, long, name) =>
-                `<a class="help-film" href="${ways.films ?? FILMS}${file}"><i>${PLAY}</i><b>${name}</b><span>${long}</span></a>`
+                `\u2060<a class="help-film" href="${ways.films ?? FILMS}${file}" aria-label="Film: ${name}" data-name="${name}" data-long="Watch how \u00b7 ${long}">${PLAY}</a>`
         )
         .replace(/href="#([\w-]+)"/g, (_all, id) => `href="${ways.topic(id)}"`)
         .replace(/<var>address<\/var>/g, `<code>${escape(ways.address)}</code>`)
         .replace(/href="(https:[^"]*)"/g, 'href="$1" target="_blank" rel="noopener"')
-        .replace(/<dt data-go="([^"]*)">([^]*?)<\/dt>/g, (_all, path, name) =>
-            ways.admin ? `<dt><a href="${ways.admin(path)}">${name}</a></dt>` : `<dt>${name}</dt>`
+        .replace(
+            /<dt data-go="([^"]*)">([^]*?)(\u2060<a class="help-film"[^]*?<\/a>)?<\/dt>/g,
+            (_all, path, name, film = '') =>
+                ways.admin
+                    ? `<dt><a href="${ways.admin(path)}">${name}</a>${film}</dt>`
+                    : `<dt>${name}${film}</dt>`
         )
         .replace(/<a data-go="([^"]*)">([^]*?)<\/a>/g, (_all, path, name) =>
             ways.admin ? `<a class="go" href="${ways.admin(path)}">${name}</a>` : `<b>${name}</b>`
@@ -186,7 +190,7 @@ export const foundList = (topics, query, ways) => {
 
 /** The film, large and above the page. The address stays a link for who has no internet or no script. */
 function playFilm(link) {
-    const name = link.querySelector('b').textContent;
+    const { name } = link.dataset;
     const box = document.createElement('dialog');
     box.className = 'help-player';
     box.setAttribute('aria-label', name);

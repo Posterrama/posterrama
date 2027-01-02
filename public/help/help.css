@@ -167,72 +167,60 @@
 
 /* ---- Films ---- */
 
-.help .films {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-
-.help article > .films,
-.help article > .films + * {
-    margin-top: 26px;
-}
-
 .help article .help-film {
-    display: inline-flex;
-    align-items: center;
-    gap: 14px;
-    min-height: 56px;
-    padding: 6px 22px 6px 7px;
-    border: 1px solid color-mix(in srgb, var(--glow) 45%, transparent);
-    border-radius: 99px;
-    background: linear-gradient(
-        100deg,
-        color-mix(in srgb, var(--glow) 20%, var(--panel)),
-        var(--panel) 70%
-    );
-    color: var(--ink);
-    font-size: 17px;
-    line-height: 1.2;
-    text-decoration: none;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 1.3em;
+    height: 1.3em;
+    margin: 0 0.12em 0 0.32em;
+    border: 1.5px solid color-mix(in srgb, var(--glow) 60%, transparent);
+    border-radius: 50%;
+    vertical-align: -0.2em;
     transition:
-        border-color 0.2s,
-        box-shadow 0.2s;
+        background 0.2s,
+        border-color 0.2s;
 }
 
-.help-film i {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    background: var(--glow);
-    transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+/* Easy to hit with a finger */
+.help-film::before {
+    content: '';
+    position: absolute;
+    inset: -11px;
 }
 
 .help-film svg {
-    width: 24px;
+    width: 76%;
+    fill: var(--glow);
+    transition: fill 0.2s;
+}
+
+.help article .help-film:is(:hover, :focus-visible) {
+    border-color: var(--glow);
+    background: var(--glow);
+}
+
+.help-film:is(:hover, :focus-visible) svg {
     fill: var(--bg);
 }
 
-.help-film b {
-    font-weight: 600;
-}
-
-.help-film span {
-    color: var(--soft);
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
-}
-
-.help article .help-film:hover {
-    border-color: var(--glow);
-    box-shadow: 0 0 34px -10px var(--glow);
-}
-
-.help-film:hover i {
-    transform: scale(1.08);
+/* What it is, for who points at it */
+.help-film:is(:hover, :focus-visible)::after {
+    content: attr(data-long);
+    position: absolute;
+    bottom: calc(100% + 9px);
+    left: 50%;
+    z-index: 2;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
 }
 
 /* In a list: this topic has a film */
@@ -305,7 +293,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .help-film i {
+    .help-film,
+    .help-film svg {
         transition: none;
     }
 }

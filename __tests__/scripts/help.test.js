@@ -48,12 +48,15 @@ test.each(topics.map(one => [one.id, one]))(
     }
 );
 
-test('every film is there, as a button, and none is left over', () => {
+test('every film is there, as a small sign behind a word, and none is left over', () => {
     const used = topics.flatMap(one => all(one.body, /href="film\/([^"]+)"/g));
     expect(fs.readdirSync(path.join(ROOT, 'scripts/help/films')).sort()).toEqual(used.sort());
     const page = topicPage(topics, 'library', ways);
     expect(page).toContain('class="help-film" href="https://posterrama.app/help/films/plex.mp4"');
     expect(page).not.toContain('"film/');
+    // In the admin the word itself is a link already: the sign stands beside it, not in it
+    const inAdmin = topicPage(topics, 'library', { ...ways, admin: path => `#/${path}` });
+    expect(inAdmin).toContain('<dt><a href="#/library/plex">Plex</a>\u2060<a class="help-film"');
 });
 
 test('no picture is left over', () => {
