@@ -165,7 +165,7 @@ a.button:hover {
 /* The walk: the words lie over the hallway */
 
 .walk {
-    margin-top: -5.2rem;
+    position: relative;
 }
 
 .beat {
@@ -1276,5 +1276,169 @@ footer a + a {
 
     * {
         transition: none !important;
+    }
+}
+
+/* Living Posters: the first thing on the page is one poster on a dark wall, and then it moves */
+
+.alive {
+    position: relative;
+    margin-top: -5.2rem;
+    overflow: clip;
+    background: radial-gradient(90% 80% at 72% 46%, #15111f, #08080a 62%, var(--dark));
+}
+
+.alive-wall {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(2rem, 7vw, 8rem);
+    align-items: center;
+    min-height: 100svh;
+    padding: 6rem clamp(1.25rem, 9vw, 11rem) 3rem var(--edge);
+}
+
+.alive-words > p:not(.go) {
+    max-width: 31em;
+    margin-top: 1.6rem;
+    color: var(--soft);
+}
+
+.alive-words .go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.8rem;
+    margin-top: 2.2rem;
+}
+
+.alive-words .cue {
+    color: var(--ivory);
+    text-underline-offset: 0.3em;
+}
+
+.alive-poster {
+    position: relative;
+    width: min(calc((100svh - 13rem) * 2 / 3), 40vw);
+}
+
+.alive-poster video {
+    position: relative;
+    aspect-ratio: 2/3;
+    border-radius: 0.35rem;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.07),
+        0 3rem 6rem rgb(0 0 0 / 0.65);
+}
+
+/* Its own light on the wall behind it, which comes on with the movement */
+.alive-glow {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    filter: blur(5rem) saturate(1.5);
+    opacity: 0.75;
+    transform: scale(1.14);
+    transition:
+        opacity 2.4s,
+        transform 2.4s;
+}
+
+.is-still .alive-glow {
+    opacity: 0.16;
+    transform: scale(1);
+}
+
+.alive-switch {
+    position: relative;
+    display: flex;
+    width: max-content;
+    margin: 1.4rem auto 0;
+    padding: 0.25rem;
+    border: 1px solid rgb(245 238 225 / 0.18);
+    border-radius: 99px;
+    background: rgb(6 6 7 / 0.55);
+}
+
+.alive-switch button {
+    min-height: 2.75rem;
+    padding: 0 1.3rem;
+    border: 0;
+    border-radius: 99px;
+    background: none;
+    color: var(--soft);
+    font: 600 1rem/1 var(--text);
+    cursor: pointer;
+    transition:
+        background 0.3s,
+        color 0.3s;
+}
+
+.alive-switch [aria-pressed='true'] {
+    background: var(--gold);
+    color: #100d0a;
+}
+
+h2.large {
+    font-size: clamp(3.4rem, 7.6vw, 8rem);
+    line-height: 0.86;
+}
+
+.try {
+    display: grid;
+    gap: clamp(2.5rem, 5vw, 4.5rem);
+    padding: var(--between) var(--edge) 0;
+}
+
+.try > div p {
+    max-width: 38em;
+    margin-top: 1.4rem;
+    color: var(--soft);
+}
+
+.try ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2rem clamp(1.5rem, 4vw, 4.5rem);
+    padding: 0;
+    list-style: none;
+}
+
+.try li {
+    padding-top: 1.3rem;
+    border-top: 1px solid rgb(240 201 138 / 0.4);
+}
+
+.try li b {
+    display: block;
+    margin-bottom: 0.7rem;
+    color: var(--gold);
+    font: 400 2.5rem/0.95 var(--display);
+    text-transform: uppercase;
+}
+
+.try li span,
+.try .small {
+    color: var(--soft);
+}
+
+.try .small {
+    max-width: 46em;
+    font-size: 1rem;
+}
+
+@media (max-width: 52rem), (max-aspect-ratio: 95/100) {
+    .alive-wall {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2rem;
+        min-height: 0;
+        padding: 6.2rem var(--edge) 4rem;
+    }
+    .alive-poster {
+        order: -1;
+        width: min(74vw, 54svh);
+        margin-inline: auto;
+    }
+    .try ol {
+        grid-template-columns: minmax(0, 1fr);
     }
 }

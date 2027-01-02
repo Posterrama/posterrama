@@ -20,12 +20,11 @@
         <link rel="apple-touch-icon" href="../img/icon-192.png?v=2" />
         <link rel="preload" href="../fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
-        <!-- The hallway stands there at once; walk.js brings it to life -->
-        <link rel="preload" as="image" href="hall.webp" media="(min-aspect-ratio: 95/100) and (prefers-reduced-motion: no-preference)" fetchpriority="high" />
-        <link rel="preload" as="image" href="hall-tall.webp" media="(max-aspect-ratio: 95/100) and (prefers-reduced-motion: no-preference)" fetchpriority="high" />
-        <link rel="stylesheet" href="front-row.css?v=7" />
+        <!-- The poster hangs there at once, and then it comes alive -->
+        <link rel="preload" as="image" href="living-office.webp" fetchpriority="high" />
+        <link rel="stylesheet" href="front-row.css?v=8" />
         <link rel="stylesheet" href="../menu.css?v=4" />
-        <script type="module" src="front-row.js?v=3"></script>
+        <script type="module" src="front-row.js?v=4"></script>
         <script type="module" src="../menu.js?v=3"></script>
     </head>
     <body>
@@ -33,6 +32,7 @@
         <header class="bar">
             <a class="brand" href="../"><img src="../img/logo.png?v=2" alt="" width="28" height="28" />posterrama</a>
             <nav id="menu" popover aria-label="Main">
+                <a class="main" href="#living" style="--i: 1">Living Posters</a>
                 <a class="main" href="#days" style="--i: 1">Looks</a>
                 <a class="main" href="#all" style="--i: 2">Everything in it</a>
                 <a class="gold" href="#price" style="--i: 3">Price</a>
@@ -48,6 +48,24 @@
         </header>
 
         <main>
+            <!-- First what nobody expects of a poster. The film night comes after it -->
+            <section class="alive" id="living" aria-labelledby="alive-title">
+                <div class="alive-wall">
+                    <div class="alive-words">
+                        <h1 id="alive-title">Your posters come&nbsp;alive</h1>
+                        <p>Front Row looks at the posters in your own library, finds the rain, the smoke, the stars and the light on them, and lets them move. And now and then, when nobody expects it, comes the great moment.</p>
+                        <p class="go"><a class="button" href="#try">Try it with three of your&nbsp;own</a><a class="cue" href="#walk">See the film night</a></p>
+                    </div>
+                    <figure class="alive-poster is-still">
+                        <img class="alive-glow" src="living-office.webp" width="800" height="1200" alt="" aria-hidden="true" />
+                        <video src="living-office.mp4" poster="living-office.webp" width="800" height="1200" muted loop playsinline preload="auto" aria-label="The poster of Out of Office, with a helmet in front of a planet. First it hangs still. Then the stars begin to twinkle, the planet glows, and the light falls on the helmet."></video>
+                        <div class="alive-switch" role="group" aria-label="How the poster hangs">
+                            <button type="button" data-is="still" aria-pressed="true">Poster</button><button type="button" data-is="living" aria-pressed="false">Living poster</button>
+                        </div>
+                    </figure>
+                </div>
+            </section>
+
             <!-- The walk. With WebGL the words lie over one hallway (walk.js); without it, or for who wants no
                  movement, every part stands below the other with its own clip -->
             <section class="walk" id="walk" aria-label="A walk through the house">
@@ -59,13 +77,13 @@
                 <div class="stage">
                     <canvas aria-hidden="true"></canvas>
                     <div class="beat hero" data-from="-1" data-to="0.075">
-                        <h1>Turn your whole house into a&nbsp;cinema</h1>
-                        <p>Posterrama Front Row. Come in, the hallway is where it starts.</p>
+                        <h2 class="large">And on film night, your whole house is a&nbsp;cinema</h2>
+                        <p>Come in, the hallway is where it starts.</p>
                         <p class="go"><a class="button" href="#price">Get Front Row</a><button class="button watch" type="button">Watch a film night</button><span class="cue">Scroll to walk in</span></p>
                         <video class="clip" src="house.mp4" poster="house.jpg" width="1600" height="640" muted loop playsinline preload="none" aria-label="Three screens in a row. A light flies from the first to the last, the first two go dark, and on the last one a cinema opens."></video>
                     </div>
                     <article class="beat left" id="evening" data-from="0.135" data-to="0.275">
-                        <h2>Your posters come&nbsp;alive</h2>
+                        <h2>Every poster gets its&nbsp;place</h2>
                         <p>Neon that hums on the wall. Rain on the window. Smoke in the colours of the film. Fourteen looks, and every one of them moves.</p>
                         <video class="clip" src="look-neon.mp4" poster="look-neon.webp" width="720" height="1280" muted loop playsinline preload="none" aria-label="A poster between two neon tubes on a brick wall"></video>
                     </article>
@@ -174,6 +192,19 @@
                 </div>
             </section>
 
+            <section class="try" id="try" aria-labelledby="try-title">
+                <div>
+                    <h2 id="try-title">Your wall. Your posters. Three of them,&nbsp;free.</h2>
+                    <p>Choose three posters from your own library and bring them to life. No end date: those three stay yours. All the others come with Front Row.</p>
+                </div>
+                <ol>
+                    <li><b>It looks</b><span>Your own server finds what is on the poster. Nothing of it goes to the internet.</span></li>
+                    <li><b>It moves</b><span>Only what could move by itself: smoke, rain, clouds, water, lamps, stars. Nobody gets another face, and the letters stay sharp.</span></li>
+                    <li><b>It waits</b><span>Calm for most of the evening. Then the lightning strikes, the lamps burst into light, or the sun breaks through.</span></li>
+                </ol>
+                <p class="small">A poster with nothing on it that moves by itself stays a poster. Making one takes some minutes, longer on a small server without a graphics card.</p>
+            </section>
+
             <section class="compare" id="compare" aria-labelledby="compare-title">
                 <h2 id="compare-title">The cinema is&nbsp;free. <span>The show is Front&nbsp;Row.</span></h2>
                 <table>
@@ -181,6 +212,7 @@
                         <tr><td></td><th scope="col">Posterrama</th><th scope="col">Front Row</th></tr>
                     </thead>
                     <tbody>
+                        <tr><th scope="row">Your posters</th><td data-of="Posterrama">Lit like in the foyer, and three of them come alive</td><td data-of="Front Row">They all can come alive, also every film you add later</td></tr>
                         <tr><th scope="row">On the wall</th><td data-of="Posterrama">Cinema, Wallart and Screensaver, with all their designs</td><td data-of="Front Row">And fourteen looks that move, from neon and rain to a bookcase with your own films</td></tr>
                         <tr><th scope="row">Tonight</th><td data-of="Posterrama">Pick a film and a time, and your screens build up to it</td><td data-of="Front Row">And a board with showtimes hangs in the hallway</td></tr>
                         <tr><th scope="row">Your guests</th><td data-of="Posterrama">See the posters, and guess the film in the hallway</td><td data-of="Front Row">Choose the film, play for points, get a ticket and roll by in the credits</td></tr>
