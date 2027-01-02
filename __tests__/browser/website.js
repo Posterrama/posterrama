@@ -635,24 +635,106 @@ for (const [width, height] of [...SIZES, [703, 860], [820, 1180], [1180, 820], [
             const clear = [...document.querySelectorAll('.hero .actions a')].every(
                 button => button.getBoundingClientRect().right + 40 < left
             );
-            // Its words on the same line as those of a button
-            const bottomOf = node => {
-                const range = document.createRange();
-                range.selectNodeContents(node);
-                return range.getBoundingClientRect().bottom;
+            // Halfway the height of the button, without words that you can see, but with a name
+            const button = document.querySelector('.hero .actions a').getBoundingClientRect();
+            const off = Math.abs((button.top + button.bottom) / 2 - (top + bottom) / 2);
+            const named = !one.textContent.trim() && Boolean(one.getAttribute('aria-label'));
+            return {
+                inside,
+                clear,
+                corner: right > window.innerWidth * 0.9,
+                level: off < 2,
+                named,
             };
-            const off = Math.min(
-                ...[...document.querySelectorAll('.hero .actions a')].map(link =>
-                    Math.abs(bottomOf(link) - bottomOf(one))
-                )
-            );
-            return { inside, clear, corner: right > window.innerWidth * 0.9, level: off < 2 };
         });
-        assert.deepEqual(cue, { inside: true, clear: true, corner: true, level: true });
+        assert.deepEqual(cue, {
+            inside: true,
+            clear: true,
+            corner: true,
+            level: true,
+            named: true,
+        });
         await page.click('.hero .cue');
         await page.waitForFunction(() => window.scrollY > window.innerHeight / 2, {
             timeout: 5000,
         });
+        assert.deepEqual(problems, []);
+        await page.close();
+    });
+}
+
+for (const [width, height] of [
+    [390, 664],
+    [703, 860],
+    [820, 1180],
+    [1440, 900],
+]) {
+    test(`the three Living Posters hang side by side in a window of ${width} by ${height}`, async () => {
+        const { page } = await openSite(width, height);
+        const found = await page.evaluate(() => {
+            const boxes = [...document.querySelectorAll('.living h2, .living video')].map(one =>
+                one.getBoundingClientRect()
+            );
+            const posters = boxes.slice(1);
+            const high =
+                Math.max(...boxes.map(one => one.bottom)) - Math.min(...boxes.map(one => one.top));
+            return {
+                posters: posters.length,
+                row: posters.every(one => Math.abs(one.top - posters[0].top) < 1),
+                fits: high < window.innerHeight * 0.95,
+            };
+        });
+        assert.deepEqual(found, { posters: 3, row: true, fits: true });
+        await page.close();
+    });
+}
+
+for (const [width, height] of [
+    ...SIZES,
+    [375, 553],
+    [703, 860],
+    [820, 1180],
+    [844, 390],
+    [667, 375],
+]) {
+    test(`a Living Poster and its words fit on one screen of ${width} by ${height}`, async () => {
+        const { page, problems } = await openSite(width, height, { part: '/front-row/' });
+        const found = await page.evaluate(() => {
+            const shown = [
+                '.alive-poster video',
+                '.alive-switch',
+                '.alive-words h1',
+                '.alive-words .button',
+                '.alive-words .cue',
+                '.still',
+            ]
+                .map(name => [name, document.querySelector(name).getBoundingClientRect()])
+                .filter(([, box]) => box.width);
+            const outside = shown.filter(
+                ([, { left, right, top, bottom }]) =>
+                    left < 0 || right > window.innerWidth || top < 0 || bottom > window.innerHeight
+            );
+            const touching = shown.flatMap(([name, a], i) =>
+                shown
+                    .slice(i + 1)
+                    .filter(
+                        ([, b]) =>
+                            a.left < b.right &&
+                            b.left < a.right &&
+                            a.top < b.bottom &&
+                            b.top < a.bottom
+                    )
+                    .map(([other]) => `${name} and ${other}`)
+            );
+            const poster = shown[0][1];
+            return {
+                outside: outside.map(([name]) => name),
+                touching,
+                large: poster.height > window.innerHeight * 0.38,
+                whole: Math.abs(poster.height / poster.width - 1.5) < 0.02,
+            };
+        });
+        assert.deepEqual(found, { outside: [], touching: [], large: true, whole: true });
         assert.deepEqual(problems, []);
         await page.close();
     });

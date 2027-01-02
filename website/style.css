@@ -312,29 +312,27 @@ main code,
     text-underline-offset: 0.3em;
 }
 
-/* The buttons, and in the other corner what there is below: the words of both on one line */
+/* The button, and in the other corner that there is more below */
 .start {
     display: flex;
-    align-items: flex-end;
-    align-items: last baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 2.5rem;
 }
 
-/* A mouse with a wheel that turns: there is more below. It hangs beside the words, outside the line */
+/* A mouse with a wheel that turns: there is more below. Without words, and large enough for a finger */
 .cue {
     position: relative;
     flex: none;
-    padding-left: 2.3rem;
-    font-weight: 550;
-    text-decoration: none;
+    width: 2.75rem;
+    height: 3rem;
 }
 
 .cue::before {
     content: '';
     position: absolute;
     top: 50%;
-    left: 0;
+    right: 0;
     translate: 0 -50%;
     box-sizing: border-box;
     width: 1.5rem;
@@ -354,12 +352,6 @@ main code,
     60%,
     to {
         background-position: 50% 1.1rem;
-    }
-}
-
-@media (max-width: 480px) {
-    .cue .more {
-        display: none;
     }
 }
 
@@ -1260,6 +1252,13 @@ fieldset input:focus-visible + i {
         0 1.6rem 3rem rgb(0 0 0 / 0.6);
 }
 
+/* On a phone the three posters and their words fit on one screen */
+@media (max-width: 480px) {
+    .living p:not(.go):nth-of-type(2) {
+        display: none;
+    }
+}
+
 /* What is in it, and every one of them moves */
 .parts {
     display: grid;
@@ -1370,15 +1369,6 @@ fieldset input:focus-visible + i {
 @media (max-width: 860px) {
     .living {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    /* One large, and two below it */
-    .living ul {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .living li:first-child {
-        grid-column: span 2;
     }
 
     .trailer {
