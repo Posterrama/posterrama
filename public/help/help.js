@@ -53,17 +53,33 @@ const FIRST = [
  * @property {string} pictures - The folder with the pictures
  * @property {(path: string) => string} [admin] - The address of a page of the admin, when it is here
  * @property {string} address - Of this Posterrama
+ * @property {string} [films] - The folder with the films; on the website when it is not said
  */
+
+/* The films are on the website, so that Posterrama itself stays small */
+const FILMS = 'https://posterrama.app/help/films/';
+const PLAY =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.7c0-1.2 1.3-1.9 2.3-1.3l10 6.3c1 .6 1 2 0 2.6l-10 6.3c-1 .6-2.3-.1-2.3-1.3z" /></svg>';
+const hasFilm = topic => topic.body.includes('href="film/');
 
 /** The text of a topic, with links that work here */
 function textOf(topic, ways) {
     return topic.body
         .replace(/src="img\//g, `loading="lazy" decoding="async" src="${ways.pictures}`)
+        .replace(
+            / <a href="film\/([\w-]+\.mp4)" data-long="([\d:]+)">([^<]*)<\/a>/g,
+            (_all, file, long, name) =>
+                `\u2060<a class="help-film" href="${ways.films ?? FILMS}${file}" aria-label="Film: ${name}" data-name="${name}">${PLAY}<span class="help-peek" aria-hidden="true"><img src="${ways.pictures}film-${file.replace('.mp4', '.webp')}" width="480" height="270" alt="" loading="lazy" decoding="async" /><b>${name}</b><span>${long}</span></span></a>`
+        )
         .replace(/href="#([\w-]+)"/g, (_all, id) => `href="${ways.topic(id)}"`)
         .replace(/<var>address<\/var>/g, `<code>${escape(ways.address)}</code>`)
         .replace(/href="(https:[^"]*)"/g, 'href="$1" target="_blank" rel="noopener"')
-        .replace(/<dt data-go="([^"]*)">([^]*?)<\/dt>/g, (_all, path, name) =>
-            ways.admin ? `<dt><a href="${ways.admin(path)}">${name}</a></dt>` : `<dt>${name}</dt>`
+        .replace(
+            /<dt data-go="([^"]*)">([^]*?)(\u2060<a class="help-film"[^]*?<\/a>)?<\/dt>/g,
+            (_all, path, name, film = '') =>
+                ways.admin
+                    ? `<dt><a href="${ways.admin(path)}">${name}</a>${film}</dt>`
+                    : `<dt>${name}${film}</dt>`
         )
         .replace(/<a data-go="([^"]*)">([^]*?)<\/a>/g, (_all, path, name) =>
             ways.admin ? `<a class="go" href="${ways.admin(path)}">${name}</a>` : `<b>${name}</b>`
@@ -82,7 +98,7 @@ const list = (topics, ways, group, current) =>
         .filter(one => one.group === group)
         .map(
             one =>
-                `<li><a href="${ways.topic(one.id)}"${one.id === current ? ' aria-current="page"' : ''}><b>${one.title}</b><span>${one.sub}</span></a></li>`
+                `<li><a href="${ways.topic(one.id)}"${one.id === current ? ' aria-current="page"' : ''}><b>${one.title}${hasFilm(one) ? `<i class="help-has-film" role="img" aria-label="With a film">${PLAY}</i>` : ''}</b><span>${one.sub}</span></a></li>`
         )
         .join('');
 
@@ -172,10 +188,42 @@ export const foundList = (topics, query, ways) => {
         : `<p>Nothing found for “${escape(query)}”. Try another word, or <a href="${ways.topic('ask')}">ask us</a>.</p>`;
 };
 
+/** The film, large and above the page. The address stays a link for who has no internet or no script. */
+function playFilm(link) {
+    const { name } = link.dataset;
+    const box = document.createElement('dialog');
+    box.className = 'help-player';
+    box.setAttribute('aria-label', name);
+    const film = document.createElement('video');
+    Object.assign(film, { src: link.href, controls: true, autoplay: true, playsInline: true });
+    const close = document.createElement('button');
+    Object.assign(close, { type: 'button', textContent: 'Close' });
+    const title = document.createElement('b');
+    title.textContent = name;
+    const wrong = document.createElement('p');
+    wrong.hidden = true;
+    wrong.textContent = 'The film does not come. It is on posterrama.app, so it needs internet.';
+    film.addEventListener('error', () => Object.assign(wrong, { hidden: false }));
+    close.addEventListener('click', () => box.close());
+    box.addEventListener('click', event => event.target === box && box.close());
+    box.addEventListener('close', () => box.remove());
+    const head = document.createElement('div');
+    head.append(title, close);
+    box.append(head, film, wrong);
+    link.closest('.help').append(box);
+    box.showModal();
+}
+
 /** Makes the search and the copy buttons of a page work. `read` gives the topics when they are needed. */
 export function bringToLife(root, { topics, ways, copy }) {
     for (const press of root.querySelectorAll('.help-code button'))
         press.addEventListener('click', () => copy(press.nextElementSibling.textContent, press));
+    for (const link of root.querySelectorAll('.help-film'))
+        link.addEventListener('click', event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            playFilm(link);
+        });
     const form = root.querySelector('.help-search');
     if (!form) return;
     const input = form.elements.namedItem('find');

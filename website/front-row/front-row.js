@@ -17,6 +17,48 @@ button.addEventListener('click', () => {
     tell();
 });
 
+/* ---- The living poster: it hangs still, and then it is not ---- */
+
+const alive = document.querySelector('.alive-poster');
+const livingFilm = alive.querySelector('video');
+let wantsLiving = !isStill;
+let isAliveSeen = false;
+let hasHung = false; // An ordinary poster first, for as long as it takes to see that
+function showAlive() {
+    const is = wantsLiving && hasHung && !isStill;
+    alive.classList.toggle('is-still', !is);
+    for (const one of all('.alive-switch button', alive))
+        one.setAttribute('aria-pressed', String((one.dataset.is === 'living') === is));
+    if (is && isAliveSeen && !document.hidden) livingFilm.play().catch(() => {});
+    else livingFilm.pause();
+    // The first picture of the film is the poster itself
+    if (!is) livingFilm.currentTime = 0;
+}
+alive.addEventListener('click', ({ target }) => {
+    const { is } = target.closest('button')?.dataset || {};
+    if (!is) return;
+    wantsLiving = is === 'living';
+    hasHung = true;
+    // Who asks for it here gets it, also when the clips are stopped
+    if (wantsLiving && isStill) {
+        isStill = false;
+        return tell();
+    }
+    showAlive();
+});
+listeners.push(showAlive);
+document.addEventListener('visibilitychange', showAlive);
+new IntersectionObserver(([one]) => {
+    if (one.isIntersecting === isAliveSeen) return;
+    isAliveSeen = one.isIntersecting;
+    if (isAliveSeen) showAlive();
+    else livingFilm.pause();
+}).observe(livingFilm);
+setTimeout(() => {
+    hasHung = true;
+    showAlive();
+}, 1900);
+
 /* ---- The walk ---- */
 
 const section = document.querySelector('.walk');
@@ -59,7 +101,8 @@ function startWalk() {
         const passed = Math.min(0.1, (now - before) / 1000);
         before = now;
         const { top, height } = section.getBoundingClientRect();
-        if (top + height < 0) return walk?.rest();
+        // Not in sight: above it hangs the living poster
+        if (top + height < 0 || top > window.innerHeight * 1.1) return walk?.rest();
         if (walk && !isStill) clock += passed;
         const want = clamp(-top / (height - window.innerHeight));
         at =
@@ -92,7 +135,7 @@ function startWalk() {
 
 const seen = new Set();
 const play = () => {
-    for (const film of all('main video')) {
+    for (const film of all('main video:not(.alive video)')) {
         if (film.closest('.looks')) continue;
         if (!isStill && seen.has(film)) film.play().catch(() => {});
         else film.pause();
@@ -110,7 +153,7 @@ const watch = new window.IntersectionObserver(
 function watchClips() {
     seen.clear();
     watch.disconnect();
-    for (const film of all('main video:not(.looks video)')) watch.observe(film);
+    for (const film of all('main video:not(.looks video, .alive video)')) watch.observe(film);
 }
 listeners.push(play);
 

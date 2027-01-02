@@ -2,6 +2,7 @@
      (scripts/build-help.js). A section is a topic.
        data-go="system/updates"  a page of the admin; only a name on the website
        href="#updates"           another topic
+       a link to film/…        a short film: a small sign behind the word it is about, data-long="0:45"
        <var>address</var>        the address of this Posterrama -->
 <section id="start" data-group="Start here" data-sub="From nothing to posters on your wall, in four steps" data-also="first begin setup new quick guide manual">
     <h2>First steps</h2>
@@ -51,8 +52,8 @@ docker compose up -d</pre>
     <p class="lead">Posterrama never changes or deletes anything in your library.</p>
     <figure><img src="img/library.webp" width="1280" height="800" alt="The page Library with all titles, and the sources at the left" /></figure>
     <dl>
-        <dt data-go="library/plex">Plex</dt><dd>Its address, port 32400 and your token. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/">How to find your token</a></dd>
-        <dt data-go="library/jellyfin">Jellyfin and Emby</dt><dd>Its address, the port and an API key. Make that key in Jellyfin or Emby, under Dashboard, API keys.</dd>
+        <dt data-go="library/plex">Plex <a href="film/plex.mp4" data-long="0:57">Connect Plex</a></dt><dd>Its address, port 32400 and your token. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/">How to find your token</a></dd>
+        <dt data-go="library/jellyfin">Jellyfin and Emby <a href="film/jellyfin.mp4" data-long="0:58">Connect Jellyfin</a></dt><dd>Its address, the port and an API key. Make that key in Jellyfin or Emby, under Dashboard, API keys.</dd>
         <dt data-go="library/romm">RomM</dt><dd>Its address and your login there, for the box art of your games.</dd>
     </dl>
     <h3>Choose what may hang on the wall</h3>
@@ -213,7 +214,7 @@ adb install -r posterrama-tv.apk</pre>
         <li>Turn on <b>Show what is playing</b> under <a data-go="look/playing/cinema">Now playing</a>.</li>
         <li>Is there more than one player in the house? Choose which ones count, for example only the one in your film room.</li>
     </ol>
-    <p>It works with Plex and Jellyfin. For Kodi, Home Assistant or a player of a home cinema, fill in the connection under <a data-go="library/players">Other players</a> first.</p>
+    <p>It works with Plex and Jellyfin. For Kodi <a href="film/kodi.mp4" data-long="0:45">Show what plays on Kodi</a>, Home Assistant <a href="film/home-assistant.mp4" data-long="0:47">Follow a player in Home Assistant</a> or a player of a home cinema, fill in the connection under <a data-go="library/players">Other players</a> first.</p>
     <h3>Intermission</h3>
     <p>Pause the film and the curtain closes, with a sign and how long the film still takes. A line around the screen can fill up as the film goes on.</p>
     <p class="tip">Kaleidescape, Zidoo and Dune HD are made from what their makers and others write. Nobody has tried them on a real one yet: <a href="https://github.com/Posterrama/posterrama/issues">tell us how it goes</a>.</p>

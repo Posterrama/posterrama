@@ -9,7 +9,8 @@ const http = require('http');
 const path = require('path');
 const puppeteer = require('puppeteer');
 
-const SITE = path.join(__dirname, '../../website');
+// WEBSITE: a folder as it is published, made by scripts/build-website.js
+const SITE = path.resolve(process.env.WEBSITE || path.join(__dirname, '../../website'));
 const TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript',
@@ -226,7 +227,9 @@ test('the letters are there at once, so that the menu does not jump', async () =
             .filter(rule => rule.constructor.name === 'CSSFontFaceRule')
             .map(rule => ({
                 display: rule.style.getPropertyValue('font-display'),
-                file: /** @type {RegExpExecArray} */ (/fonts\/[\w-]+\.woff2/.exec(rule.cssText))[0],
+                file: /** @type {RegExpExecArray} */ (
+                    /fonts\/[\w-]+\.woff2(\?v=\w+)?/.exec(rule.cssText)
+                )[0],
             }))
     );
     assert.ok(fonts.length > 0);
@@ -367,7 +370,7 @@ for (const [width, height] of [...SIZES, [1024, 768], [900, 700]]) {
 
 for (const [width, height] of SIZES) {
     test(`the pages of Front Row fit in a window of ${width} by ${height}`, async () => {
-        for (const part of ['/front-row/', '/thanks/']) {
+        for (const part of ['/front-row/', '/thanks/', '/press/']) {
             const { page, problems } = await openSite(width, height, { part });
             const seen = await page.evaluate(async () => {
                 for (const picture of document.images) picture.loading = 'eager';
@@ -396,7 +399,7 @@ for (const [width, height] of [
     [1440, 900],
     [390, 844],
 ]) {
-    test(`the page of Front Row begins with the hallway in a window of ${width} by ${height}`, async () => {
+    test(`the hallway of Front Row is there at once in a window of ${width} by ${height}`, async () => {
         // As long as walk.js is not there: what somebody with a slow connection sees
         const page = await browser.newPage();
         await page.setViewport({ width, height });
@@ -406,10 +409,11 @@ for (const [width, height] of [
         await page.waitForSelector('footer');
         const seen = await page.evaluate(async () => {
             const stage = document.querySelector('.stage');
+            stage.scrollIntoView({ behavior: 'instant', block: 'start' });
             const picture = getComputedStyle(stage).backgroundImage.match(/"(.+)"/)[1];
-            const { top, bottom } = document.querySelector('.hero h1').getBoundingClientRect();
+            const { top, bottom } = document.querySelector('.hero h2').getBoundingClientRect();
             return {
-                picture: picture.split('/').at(-1),
+                picture: new URL(picture).pathname.split('/').at(-1),
                 isThere: (await fetch(picture)).ok,
                 fills: stage.clientHeight === window.innerHeight,
                 // The words lie over it, where they stay when it comes to life
@@ -514,7 +518,7 @@ test('the clips of Front Row play while they are seen, and can be stopped', asyn
             many
         );
     await until(true);
-    assert.match((await playing())[0], /house\.jpg$/);
+    assert.match((await playing())[0], /living-far-side\.webp/);
     await page.click('.still');
     await until(false);
     await page.click('.still');
@@ -919,4 +923,60 @@ test('the page for a TV starts at its button, and that gets the app', async () =
         'https://github.com/Posterrama/posterrama/releases/download/v5.3.0/posterrama-tv.apk'
     );
     await page.close();
+});
+
+test('a page that was open before an update loads itself again, once, and never while somebody makes a poster', async () => {
+    const os = require('os');
+    const { build } = require('../../scripts/build-website');
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'posterrama-fresh-'));
+    fs.mkdirSync(path.join(folder, 'poster'));
+    fs.writeFileSync(path.join(folder, 'index.html'), '<html><head></head><body></body></html>');
+    fs.copyFileSync(path.join(folder, 'index.html'), path.join(folder, 'poster/index.html'));
+    fs.copyFileSync(path.join(__dirname, '../../website/fresh.js'), path.join(folder, 'fresh.js'));
+    let now = build(folder);
+    const first = now;
+    const loads = [];
+    const own = http.createServer((req, res) => {
+        const { pathname } = new URL(String(req.url), 'http://site');
+        if (pathname === '/version.json') return res.end(JSON.stringify({ version: now }));
+        const file = path.join(folder, pathname, pathname.endsWith('/') ? 'index.html' : '');
+        if (!fs.existsSync(file)) return res.writeHead(404).end();
+        if (file.endsWith('.html')) loads.push(pathname);
+        res.setHeader('content-type', TYPES[path.extname(file)]);
+        res.end(fs.readFileSync(file));
+    });
+    await new Promise(resolve => own.listen(0, '127.0.0.1', () => resolve(undefined)));
+    const at = `http://127.0.0.1:${/** @type {import('net').AddressInfo} */ (own.address()).port}`;
+    const wait = time => new Promise(resolve => setTimeout(resolve, time));
+    /** Somebody comes back to the page after a while */
+    const comeBack = async page => {
+        await page.evaluate(() => {
+            const real = Date.now;
+            Date.now = () => real() + 60000;
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await wait(600);
+    };
+    try {
+        for (const [part, expected] of [
+            ['/', 2],
+            ['/poster/', 1],
+        ]) {
+            now = first;
+            loads.length = 0;
+            const page = await browser.newPage();
+            await page.goto(at + part, { waitUntil: 'load' });
+            await wait(400);
+            assert.equal(loads.length, 1, `${part}: nothing changed, so nothing loads again`);
+            now = 'another1';
+            await comeBack(page);
+            await comeBack(page);
+            assert.equal(loads.length, expected, part);
+            await page.close();
+        }
+    } finally {
+        own.closeAllConnections();
+        own.close();
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
 });

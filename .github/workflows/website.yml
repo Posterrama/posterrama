@@ -9,6 +9,7 @@ on:
             # The online demo is built from these
             - 'public/**'
             - 'scripts/build-demo.js'
+            - 'scripts/build-website.js'
             - 'scripts/build-help.js'
             - 'scripts/help/**'
             - 'scripts/demo/**'
@@ -53,6 +54,8 @@ jobs:
             - run: node scripts/build-demo.js website/demo
             # The help of Posterrama itself, at posterrama.app/help/
             - run: node scripts/build-help.js website/help
+            # Every update has other addresses for what changed, and pages that are open find it by themselves
+            - run: node scripts/build-website.js website
             - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
             - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
               with:
