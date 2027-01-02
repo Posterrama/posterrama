@@ -17,47 +17,281 @@ button.addEventListener('click', () => {
     tell();
 });
 
-/* ---- The living poster: it hangs still, and then it is not ---- */
+/* ---- The living posters: one hangs in front, still at first and then it is not ---- */
 
-const alive = document.querySelector('.alive-poster');
-const livingFilm = alive.querySelector('video');
-let wantsLiving = !isStill;
-let isAliveSeen = false;
-let hasHung = false; // An ordinary poster first, for as long as it takes to see that
-function showAlive() {
-    const is = wantsLiving && hasHung && !isStill;
-    alive.classList.toggle('is-still', !is);
-    for (const one of all('.alive-switch button', alive))
-        one.setAttribute('aria-pressed', String((one.dataset.is === 'living') === is));
-    if (is && isAliveSeen && !document.hidden) livingFilm.play().catch(() => {});
-    else livingFilm.pause();
-    // The first picture of the film is the poster itself
-    if (!is) livingFilm.currentTime = 0;
-}
-alive.addEventListener('click', ({ target }) => {
-    const { is } = target.closest('button')?.dataset || {};
-    if (!is) return;
-    wantsLiving = is === 'living';
-    hasHung = true;
-    // Who asks for it here gets it, also when the clips are stopped
-    if (wantsLiving && isStill) {
-        isStill = false;
-        return tell();
+{
+    const alive = document.querySelector('.alive-stage');
+    const posters = all('.alive-row li', alive);
+    const films = posters.map(one => one.querySelector('video'));
+    const MANY = posters.length;
+    // Where a poster hangs, by its place behind the one in front: how far to the right in widths of a
+    // poster, how large, how far turned, how much light is on it, and how much there is of it. A place
+    // further than the last is the same as the first one, so both of those are not to be seen
+    const WIDE_ROW = [
+        [-1.5, -0.62, 0.8, 30, 0.2, 0],
+        [-1, -0.42, 0.86, 22, 0.3, 0],
+        [-0.6, -0.27, 0.91, 15, 0.5, 1],
+        [0, 0, 1, 0, 1, 1],
+        [1, 0.64, 0.82, -32, 0.62, 1],
+        [2, 0.94, 0.69, -40, 0.42, 1],
+        [3, 1.165, 0.58, -44, 0.28, 1],
+        [3.5, 1.24, 0.54, -46, 0.16, 0],
+    ];
+    const HIGH_ROW = [
+        [-1.5, -1.1, 0.74, 40, 0.1, 0],
+        [-1, -0.83, 0.84, 28, 0.45, 1],
+        [0, 0, 1, 0, 1, 1],
+        [1, 0.83, 0.84, -28, 0.45, 1],
+        [1.5, 1.1, 0.74, -40, 0.1, 0],
+        [3.5, 1.1, 0.74, -40, 0.1, 0],
+    ];
+    const isHigh = window.matchMedia('(max-aspect-ratio: 95/100)');
+    const HANGS = 1900; // An ordinary poster first, for as long as it takes to see that
+    const STAYS = 10500; // Then its great moment, and after that the next one comes
+
+    let front = 0; // Counts on, so that the row never ends
+    let at = 0;
+    let speed = 0;
+    let drag = null;
+    let wantsLiving = !isStill;
+    let isAliveSeen = false;
+    let hasHung = false;
+    let isChosen = false; // Somebody picked a poster: from then on nothing moves by itself
+    let timer = 0;
+    let frame = 0;
+
+    const around = i => ((i % MANY) + MANY) % MANY;
+    function place() {
+        const row = isHigh.matches ? HIGH_ROW : WIDE_ROW;
+        posters.forEach((poster, i) => {
+            const off = around(i - at + 1.5) - 1.5;
+            const next = Math.max(
+                1,
+                row.findIndex(([from]) => from >= off)
+            );
+            const [a, b] = [row[next - 1], row[next]];
+            const part = (off - a[0]) / (b[0] - a[0]);
+            const [, x, size, turn, light, there] = a.map((v, k) => v + (b[k] - v) * part);
+            poster.style.transform = `translateX(${(x * 100).toFixed(2)}%) scale(${size.toFixed(4)}) rotateY(${turn.toFixed(2)}deg)`;
+            poster.style.setProperty('--light', light.toFixed(3));
+            poster.style.opacity = there.toFixed(3);
+            poster.style.visibility = there < 0.01 ? 'hidden' : '';
+            poster.style.zIndex = 9 - Math.round(Math.abs(off) * 2);
+        });
     }
-    showAlive();
-});
-listeners.push(showAlive);
-document.addEventListener('visibilitychange', showAlive);
-new IntersectionObserver(([one]) => {
-    if (one.isIntersecting === isAliveSeen) return;
-    isAliveSeen = one.isIntersecting;
-    if (isAliveSeen) showAlive();
-    else livingFilm.pause();
-}).observe(livingFilm);
-setTimeout(() => {
-    hasHung = true;
-    showAlive();
-}, 1900);
+
+    function showAlive() {
+        const is = wantsLiving && hasHung && !isStill;
+        const now = around(front);
+        alive.classList.toggle('is-still', !is);
+        for (const one of all('.alive-switch button', alive))
+            one.setAttribute('aria-pressed', String((one.dataset.is === 'living') === is));
+        films.forEach((film, i) => {
+            posters[i].classList.toggle('is-front', i === now);
+            film.toggleAttribute('aria-hidden', i !== now);
+            if (i === now && is && isAliveSeen && !document.hidden) film.play().catch(() => {});
+            else film.pause();
+            // The first picture of the film is the poster itself
+            if (i === now && !is) film.currentTime = 0;
+        });
+        if (isAliveSeen) light();
+    }
+
+    // How it goes on: it hangs, it lives, and then the next one comes
+    function plan(hangs = HANGS) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            hasHung = true;
+            showAlive();
+            // The next film is there before it is needed
+            films[around(front + 1)].preload = 'auto';
+            if (isChosen || isStill) return;
+            timer = setTimeout(() => {
+                if (isAliveSeen && !document.hidden && wantsLiving && !isStill && !isChosen)
+                    go(front + 1);
+                else plan(0);
+            }, STAYS);
+        }, hangs);
+    }
+
+    function go(to) {
+        if (to !== front) {
+            front = to;
+            hasHung = false;
+            films[around(front)].preload = 'auto';
+            films[around(front)].currentTime = 0;
+            showAlive();
+            plan(1100);
+        }
+        move();
+    }
+
+    // A spring, so that a poster that was pushed glides on into its place
+    let before = 0;
+    function move() {
+        if (frame) return;
+        before = performance.now();
+        const step = now => {
+            const passed = Math.min(0.032, (now - before) / 1000);
+            before = now;
+            if (isStill) at = front;
+            else if (!drag) {
+                speed += ((front - at) * 46 - speed * 13) * passed;
+                at += speed * passed;
+            }
+            const isThere = !drag && Math.abs(front - at) < 0.0006 && Math.abs(speed) < 0.004;
+            if (isThere) {
+                at = front;
+                speed = 0;
+            }
+            place();
+            frame = isThere ? 0 : requestAnimationFrame(step);
+        };
+        frame = requestAnimationFrame(step);
+    }
+
+    // The light of the poster on the wall behind it. It follows the film: lightning lights up the room
+    const wall = alive.querySelector('.alive-glow');
+    const wallPen = wall.getContext('2d');
+    const small = Object.assign(document.createElement('canvas'), { width: 32, height: 48 });
+    const smallPen = small.getContext('2d');
+    // Only a few dots of it, so that one bird is no dark spot on the wall
+    const few = Object.assign(document.createElement('canvas'), { width: 4, height: 6 });
+    const fewPen = few.getContext('2d');
+    const more = Object.assign(document.createElement('canvas'), { width: 16, height: 24 });
+    const morePen = more.getContext('2d');
+    for (const pen of [smallPen, fewPen, morePen]) pen.imageSmoothingQuality = 'high';
+    fewPen.globalCompositeOperation = morePen.globalCompositeOperation = 'copy';
+    const stills = posters.map((_, i) => {
+        const picture = new Image();
+        picture.onload = () => i === around(front) && light();
+        return picture;
+    });
+    let lit = 0;
+    let lighting = 0;
+    function light() {
+        if (lighting) return;
+        const step = now => {
+            const film = films[around(front)];
+            const isMoving = !film.paused || frame || now - lit < 0;
+            if (now - lit > 45 || !lit) {
+                lit = now;
+                const still = stills[around(front)];
+                if (!still.src) still.src = film.poster;
+                const from = film.readyState > 1 && film.currentTime > 0 ? film : still;
+                // Every picture goes over the one before, so the light flows from one colour to the other
+                smallPen.globalAlpha = 0.22;
+                if (from === film || (still.complete && still.naturalWidth))
+                    smallPen.drawImage(from, 0, 0, 32, 48);
+                const { width, height } = wall;
+                wallPen.globalCompositeOperation = 'copy';
+                wallPen.imageSmoothingQuality = 'high';
+                fewPen.drawImage(small, 0, 0, 4, 6);
+                morePen.drawImage(few, 0, 0, 16, 24);
+                wallPen.drawImage(more, 0, 0, width, height);
+                wallPen.globalCompositeOperation = 'destination-in';
+                const fade = wallPen.createRadialGradient(0, 0, 0, 0, 0, 1);
+                // Towards the edge ever less, without a place where it stops
+                for (let i = 0; i <= 10; i++)
+                    fade.addColorStop(
+                        i / 10,
+                        `rgb(0 0 0 / ${((1 - (i / 10) ** 2) ** 2.4).toFixed(3)})`
+                    );
+                wallPen.save();
+                wallPen.translate(width / 2, height / 2);
+                wallPen.scale(width / 2, height / 2);
+                wallPen.fillStyle = fade;
+                wallPen.fillRect(-1, -1, 2, 2);
+                wallPen.restore();
+                warm = isMoving ? 24 : warm - 1;
+            }
+            // It may rest when nothing changes any more
+            lighting =
+                isAliveSeen && !document.hidden && warm > 0 ? requestAnimationFrame(step) : 0;
+        };
+        let warm = 24;
+        lighting = requestAnimationFrame(step);
+    }
+
+    function choose(to) {
+        isChosen = true;
+        go(to);
+    }
+    alive.addEventListener('click', ({ target }) => {
+        const { is, step } = target.closest('button')?.dataset || {};
+        if (step) return choose(front + Number(step));
+        if (!is) return;
+        wantsLiving = is === 'living';
+        isChosen = true;
+        clearTimeout(timer);
+        hasHung = true;
+        // Who asks for it here gets it, also when the clips are stopped
+        if (wantsLiving && isStill) {
+            isStill = false;
+            return tell();
+        }
+        showAlive();
+    });
+    alive.addEventListener('keydown', event => {
+        const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!way) return;
+        event.preventDefault();
+        choose(front + way);
+    });
+
+    // Pushed along with a finger or the mouse, or a click on one that hangs further back
+    const rowOfPosters = alive.querySelector('.alive-row');
+    rowOfPosters.addEventListener('pointerdown', event => {
+        if (event.button) return;
+        drag = { x: event.clientX, at, last: event.clientX, when: event.timeStamp, far: 0 };
+        drag.on = posters.indexOf(event.target.closest('li'));
+        speed = 0;
+    });
+    window.addEventListener('pointermove', event => {
+        if (!drag) return;
+        const wide = posters[0].offsetWidth * 0.85;
+        drag.far = Math.max(drag.far, Math.abs(event.clientX - drag.x));
+        if (drag.far < 6) return;
+        alive.classList.add('is-pushed');
+        const passed = Math.max(1, event.timeStamp - drag.when) / 1000;
+        speed = speed * 0.6 - ((event.clientX - drag.last) / wide / passed) * 0.4;
+        drag.last = event.clientX;
+        drag.when = event.timeStamp;
+        at = drag.at - (event.clientX - drag.x) / wide;
+        move();
+    });
+    for (const name of ['pointerup', 'pointercancel'])
+        window.addEventListener(name, () => {
+            if (!drag) return;
+            const { far, on } = drag;
+            drag = null;
+            alive.classList.remove('is-pushed');
+            if (far < 6) {
+                const off = Math.round(around(on - front + 1.5) - 1.5);
+                if (on >= 0 && off && name === 'pointerup') choose(front + off);
+                return;
+            }
+            speed = clamp(speed, -6, 6);
+            // A quick push is one poster further, and who pulls on gets more
+            const most = Math.abs(at - front) > 1.3 ? 2 : 1;
+            choose(clamp(Math.round(at + speed * 0.16), front - most, front + most));
+        });
+
+    listeners.push(() => {
+        if (!isStill) plan(hasHung ? 0 : HANGS);
+        showAlive();
+        move();
+    });
+    isHigh.addEventListener('change', place);
+    document.addEventListener('visibilitychange', showAlive);
+    new IntersectionObserver(([one]) => {
+        if (one.isIntersecting === isAliveSeen) return;
+        isAliveSeen = one.isIntersecting;
+        showAlive();
+    }).observe(alive);
+    place();
+    plan();
+}
 
 /* ---- The walk ---- */
 
