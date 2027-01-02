@@ -1383,19 +1383,19 @@ h2.large {
     line-height: 0.86;
 }
 
-.try {
+.how {
     display: grid;
     gap: clamp(2.5rem, 5vw, 4.5rem);
     padding: var(--between) var(--edge) 0;
 }
 
-.try > div p {
+.how > div p {
     max-width: 38em;
     margin-top: 1.4rem;
     color: var(--soft);
 }
 
-.try ol {
+.how ol {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2rem clamp(1.5rem, 4vw, 4.5rem);
@@ -1403,12 +1403,12 @@ h2.large {
     list-style: none;
 }
 
-.try li {
+.how li {
     padding-top: 1.3rem;
     border-top: 1px solid rgb(240 201 138 / 0.4);
 }
 
-.try li b {
+.how li b {
     display: block;
     margin-bottom: 0.7rem;
     color: var(--gold);
@@ -1416,12 +1416,12 @@ h2.large {
     text-transform: uppercase;
 }
 
-.try li span,
-.try .small {
+.how li span,
+.how .small {
     color: var(--soft);
 }
 
-.try .small {
+.how .small {
     max-width: 46em;
     font-size: 1rem;
 }
@@ -1438,7 +1438,7 @@ h2.large {
         width: min(74vw, 54svh);
         margin-inline: auto;
     }
-    .try ol {
+    .how ol {
         grid-template-columns: minmax(0, 1fr);
     }
 }
