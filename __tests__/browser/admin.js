@@ -63,7 +63,7 @@ const press = async (one, text, inside) => {
         await (await button(one, text, inside)).click();
     } catch (error) {
         // The page was drawn again between finding the button and pressing it: press the new one
-        if (!/detached/.test(error.message)) throw error;
+        if (!/detached|not clickable/.test(error.message)) throw error;
         await (await button(one, text, inside)).click();
     }
 };
