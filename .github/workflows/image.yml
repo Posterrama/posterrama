@@ -2,6 +2,7 @@ name: Docker image
 
 # Publishes ghcr.io/posterrama/posterrama for a release. Start it by hand for a release that has no image
 # yet, or as a dry run to see whether an image builds and passes its checks.
+# There are two: the ordinary one, and one with a browser in it, which ends with -browser.
 on:
     release:
         types: [published]
@@ -37,6 +38,7 @@ jobs:
             tag: ${{ steps.version.outputs.tag }}
             version: ${{ steps.version.outputs.version }}
             publish: ${{ github.event_name == 'release' || !inputs.dry_run }}
+            kinds: ${{ steps.version.outputs.kinds }}
         steps:
             - uses: actions/checkout@v7
               with:
@@ -55,15 +57,23 @@ jobs:
                   tags=$(node .github/scripts/image-tags.js "$TAG" < releases.json)
                   echo "tag=$TAG" >> "$GITHUB_OUTPUT"
                   echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+                  # Before 5.5.0 there was no image with a browser
+                  gh api -H "Accept: application/vnd.github.raw" \
+                      "repos/$GITHUB_REPOSITORY/contents/Dockerfile?ref=$TAG" > Dockerfile.then
+                  if grep -q '^ARG WITH_BROWSER' Dockerfile.then; then kinds='["", "-browser"]'; else kinds='[""]'; fi
+                  echo "kinds=$kinds" >> "$GITHUB_OUTPUT"
                   echo "Tags for $TAG:" $tags >> "$GITHUB_STEP_SUMMARY"
 
     build:
-        name: Build and check (${{ matrix.arch }})
+        name: Build and check (${{ matrix.arch }}${{ matrix.kind }})
         needs: version
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 30
         strategy:
             matrix:
+                arch: [amd64, arm64]
+                kind: ${{ fromJSON(needs.version.outputs.kinds) }}
+                # On which machine each is built
                 include:
                     - arch: amd64
                       runner: ubuntu-latest
@@ -71,6 +81,8 @@ jobs:
                       runner: ubuntu-26.04-arm
         env:
             ARCH: ${{ matrix.arch }}
+            KIND: ${{ matrix.kind }}
+            WITH_BROWSER: ${{ matrix.kind == '-browser' && 'true' || '' }}
             VERSION: ${{ needs.version.outputs.version }}
         steps:
             # The checks as they are now, also for an older release
@@ -85,7 +97,7 @@ jobs:
             - name: Build
               run: |
                   # In the OCI format, or the two images cannot be joined with a description
-                  docker build --pull --provenance=false --tag "posterrama:$ARCH" \
+                  docker build --pull --provenance=false --tag "posterrama:$ARCH" --build-arg WITH_BROWSER \
                       --output type=image,oci-mediatypes=true,compression=gzip \
                       --label org.opencontainers.image.title=Posterrama \
                       --label "org.opencontainers.image.description=Turn any screen into a movie poster" \
@@ -109,26 +121,31 @@ jobs:
             # What was checked is what gets published: nothing is built again
             - name: Save
               if: needs.version.outputs.publish == 'true'
-              run: docker save "posterrama:$ARCH" | gzip -1 > "image-$ARCH.tar.gz"
+              run: docker save "posterrama:$ARCH" | gzip -1 > "image-$ARCH$KIND.tar.gz"
             - uses: actions/upload-artifact@v7
               if: needs.version.outputs.publish == 'true'
               with:
-                  name: image-${{ matrix.arch }}
-                  path: image-${{ matrix.arch }}.tar.gz
+                  name: image-${{ matrix.arch }}${{ matrix.kind }}
+                  path: image-${{ matrix.arch }}${{ matrix.kind }}.tar.gz
                   compression-level: 0
                   retention-days: 1
                   if-no-files-found: error
 
     publish:
-        name: Publish
-        # Only after both images passed
+        name: Publish${{ matrix.kind }}
+        # Only after all images passed
         needs: [version, build]
         if: needs.version.outputs.publish == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 20
+        strategy:
+            # When the one cannot be uploaded, the other still can
+            fail-fast: false
+            matrix:
+                kind: ${{ fromJSON(needs.version.outputs.kinds) }}
         # Two releases shortly after each other must not move the tags at the same time
         concurrency:
-            group: publish-image
+            group: publish-image${{ matrix.kind }}
             cancel-in-progress: false
         permissions:
             contents: read
@@ -138,14 +155,16 @@ jobs:
             attestations: write
         env:
             TAG: ${{ needs.version.outputs.tag }}
-            VERSION: ${{ needs.version.outputs.version }}
+            KIND: ${{ matrix.kind }}
+            # What the image is called: 5.5.0, or 5.5.0-browser
+            VERSION: ${{ needs.version.outputs.version }}${{ matrix.kind }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
             - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
-                  pattern: image-*
+                  pattern: image-{amd64,arm64}${{ matrix.kind }}
                   path: images
                   merge-multiple: true
             - name: Log in
@@ -156,7 +175,7 @@ jobs:
               id: image
               run: |
                   for arch in amd64 arm64; do
-                      docker load --input "images/image-$arch.tar.gz"
+                      docker load --input "images/image-$arch$KIND.tar.gz"
                       docker tag "posterrama:$arch" "$IMAGE:$VERSION-$arch"
                       docker push "$IMAGE:$VERSION-$arch"
                   done
@@ -180,8 +199,8 @@ jobs:
                   gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
                   node .github/scripts/image-tags.js "$TAG" < releases.json > tags
                   while read -r tag; do
-                      docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
-                      echo "- \`$IMAGE:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+                      docker buildx imagetools create --tag "$IMAGE:$tag$KIND" "$IMAGE@$DIGEST"
+                      echo "- \`$IMAGE:$tag$KIND\`" >> "$GITHUB_STEP_SUMMARY"
                   done < tags
             - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
               with:

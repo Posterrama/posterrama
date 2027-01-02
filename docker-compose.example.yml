@@ -5,16 +5,12 @@
 services:
     posterrama:
         image: ghcr.io/posterrama/posterrama:latest
+        # Living Posters, a part of Front Row, are made with a browser. For those, put -browser behind it,
+        # which is a larger download: ghcr.io/posterrama/posterrama:latest-browser
         # To stay on one version, or go back to one, name it instead of "latest", such as 4.7.0.
         # To build the image yourself, see "Docker" in the README. Put a # before the line with
         # "image" and remove the one before this line:
         # build: .
-        # Living Posters of Front Row are made with a browser, which the ready image does not have. Build
-        # one that has it, with these lines in place of the line with "image":
-        # build:
-        #     context: .
-        #     args:
-        #         WITH_BROWSER: 'true'
         container_name: posterrama
         # Fixed, so that Home Assistant keeps recognising this Posterrama after an update
         hostname: posterrama
