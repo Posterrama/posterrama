@@ -2,6 +2,7 @@
 # Checks a container image on this machine: it starts, does not run as root, and keeps its data when
 # the container is replaced. Used for every change (ci.yml) and before an image is published (image.yml).
 #   check-image.sh <image> [version that it has to be]
+# With WITH_BROWSER=true it has to have a browser that works, and otherwise none at all.
 set -euo pipefail
 
 image="$1"
@@ -42,6 +43,14 @@ echo "Starts"
 start
 if [[ -n "$version" && "$health" != *"\"version\":\"$version\""* ]]; then
     fail "This is not version $version"
+fi
+
+if [[ "${WITH_BROWSER:-}" == true ]]; then
+    echo "Its browser draws"
+    docker exec -i "$name" node - < "$(dirname "$0")/check-browser.js" || fail "Its browser does not draw"
+else
+    echo "Stays small, without a browser"
+    ! docker exec "$name" which chromium || fail "There is a browser in it"
 fi
 
 echo "Does not run as root"

@@ -75,6 +75,8 @@ describe('with a pretended Docker', () => {
                 `echo "$*" >> "$DIR/calls"
                  case "$*" in
                      "run --rm"*) exit "\${NATIVE:-0}" ;;
+                     *"which chromium"*) [ -n "$BROWSER" ] ;;
+                     *"node -"*) [ -z "$DRAWS_NOT" ] ;;
                      *"id -u") echo "\${USER_ID:-1000}" ;;
                      *SESSION_SECRET*)
                          [ -z "$NO_SECRET" ] || exit 1
@@ -109,6 +111,14 @@ describe('with a pretended Docker', () => {
             const { status, output } = check(env);
             expect(status).not.toBe(0);
             expect(output).toContain(message);
+        });
+
+        test('one with a browser passes only when that is asked, and it draws', () => {
+            expect(check({ BROWSER: '1', WITH_BROWSER: 'true' }).status).toBe(0);
+            expect(check({ BROWSER: '1' }).output).toContain('There is a browser in it');
+            const { status, output } = check({ WITH_BROWSER: 'true', DRAWS_NOT: '1' });
+            expect(status).toBe(1);
+            expect(output).toContain('does not draw');
         });
 
         test('not when it is another version', () => {
@@ -192,6 +202,36 @@ describe('with a pretended Docker', () => {
             expect(status === 0).toBe(good);
         });
 
+        (hasJq ? test : test.skip)('makes the one with a browser under a name of its own', () => {
+            const more = { KIND: '-browser', VERSION: '4.6.1-browser', DIGEST: 'sha256:abc' };
+            expect(runStep('Upload both images under one version', more).status).toBe(0);
+            stub('gh', `echo '[[{"tag_name":"v4.6.1"}]]'`);
+            expect(runStep('Move the other tags', more).status).toBe(0);
+            expect(calls()[0]).toBe('load --input images/image-amd64-browser.tar.gz');
+            const names = calls()
+                .filter(line => line.includes('imagetools create') || line.startsWith('push'))
+                .flatMap(line => line.match(/(?<=(--tag|push) \S+:)\S+/g));
+            expect(names.every(name => name.includes('-browser'))).toBe(true);
+            expect(names.slice(-2)).toEqual(['4-browser', 'latest-browser']);
+        });
+
+        test.each([
+            ['ARG WITH_BROWSER=', '["", "-browser"]'],
+            ['FROM node', '[""]'],
+        ])('a release with "%s" has the images %s', (line, kinds) => {
+            stub(
+                'gh',
+                `case "$*" in *Dockerfile*) echo '${line}' ;; *) echo '[[{"tag_name":"v4.6.1"}]]' ;; esac`
+            );
+            const { run: script } = jobs.version.steps.find(one => one.id === 'version');
+            const files = {
+                GITHUB_OUTPUT: path.join(dir, 'output'),
+                GITHUB_STEP_SUMMARY: '/dev/null',
+            };
+            expect(run(['-eo', 'pipefail', '-c', script], { ...env, ...files }).status).toBe(0);
+            expect(fs.readFileSync(files.GITHUB_OUTPUT, 'utf8')).toContain(`kinds=${kinds}\n`);
+        });
+
         test('stops before the version when an upload fails', () => {
             const { status } = runStep('Upload both images under one version', {
                 BROKEN_PUSH: '4.6.1-arm64',
@@ -267,6 +307,7 @@ describe('the workflow', () => {
         expect(allowed).toEqual(['publish']);
         expect(jobs.publish.needs).toEqual(['version', 'build']);
         expect(jobs.publish.if).toBe(PUBLISH);
+        expect(jobs.build.strategy.matrix.arch).toEqual(['amd64', 'arm64']);
         expect(jobs.build.strategy.matrix.include).toEqual([
             { arch: 'amd64', runner: 'ubuntu-latest' },
             { arch: 'arm64', runner: 'ubuntu-26.04-arm' },
@@ -279,7 +320,7 @@ describe('the workflow', () => {
         // Everything after the check only carries that same image to the last job
         for (const later of steps.slice(check + 1)) expect(later.if).toBe(PUBLISH);
         expect(steps.slice(check + 1).map(one => one.run || one.uses)).toEqual([
-            'docker save "posterrama:$ARCH" | gzip -1 > "image-$ARCH.tar.gz"',
+            'docker save "posterrama:$ARCH" | gzip -1 > "image-$ARCH$KIND.tar.gz"',
             expect.stringMatching(/^actions\/upload-artifact@/),
         ]);
         expect(text.match(/docker build |docker push/g)).toEqual(['docker build ', 'docker push']);
@@ -288,6 +329,7 @@ describe('the workflow', () => {
         expect(ci.steps.some(one => one.run?.includes('__tests__/docker/check-image.sh'))).toBe(
             true
         );
+        expect(ci.strategy.matrix.browser).toEqual(['', 'true']);
     });
 
     test('no secrets, and nothing that somebody typed inside a command', () => {

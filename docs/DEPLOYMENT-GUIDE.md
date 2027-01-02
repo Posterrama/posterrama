@@ -190,6 +190,11 @@ docker compose up -d
 | `ghcr.io/posterrama/posterrama:4.7`    | Only small fixes for 4.7   |
 | `ghcr.io/posterrama/posterrama:4.7.0`  | Always this version        |
 
+**Living Posters** of Front Row are made with a browser, which is in an image of its own. Put `-browser` behind
+the name, such as `ghcr.io/posterrama/posterrama:latest-browser` or `:5.5-browser`, and run the two commands
+for an update. Everything else is the same, and your data stays. It is a larger download, so without Living
+Posters you do not need it. They are made with what the container may use: give it 4 GB of memory or more.
+
 **Go back:** name the older version there, and run `docker compose up -d`. Your settings stay as they are.
 An older version may not know settings that came later, so keep a copy of the data first:
 
@@ -212,7 +217,8 @@ cp docker-compose.example.yml docker-compose.yml
 ```
 
 In `docker-compose.yml`, put a `#` before the line `image:` and remove the one before `build: .`. Then run
-`docker compose up -d --build`. To update:
+`docker compose up -d --build`. For one with a browser, run `docker compose build --build-arg WITH_BROWSER=true`
+first, and then `docker compose up -d`. To update:
 
 ```bash
 git fetch --tags origin

@@ -93,7 +93,7 @@ jobs:
               run: npm audit --omit=dev --audit-level=critical
 
     docker:
-        name: Docker image (${{ matrix.runner }})
+        name: Docker image${{ matrix.browser && ' with a browser' }} (${{ matrix.runner }})
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 20
         strategy:
@@ -101,11 +101,16 @@ jobs:
             matrix:
                 # amd64 and arm64
                 runner: [ubuntu-latest, ubuntu-26.04-arm]
+                browser: ['', 'true']
+        env:
+            WITH_BROWSER: ${{ matrix.browser }}
         steps:
             - uses: actions/checkout@v7
             # Nothing is published here: image.yml does that for a release, after the same checks
-            - run: docker build -t posterrama:ci .
+            - run: docker build --build-arg WITH_BROWSER -t posterrama:ci .
             - run: bash __tests__/docker/check-image.sh posterrama:ci
+            - name: How much somebody downloads
+              run: echo "$(( $(docker save posterrama:ci | gzip | wc -c) / 1000000 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
 
     installer-repair:
         name: Installer repairs sudo (${{ matrix.image }})
