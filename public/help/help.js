@@ -53,12 +53,24 @@ const FIRST = [
  * @property {string} pictures - The folder with the pictures
  * @property {(path: string) => string} [admin] - The address of a page of the admin, when it is here
  * @property {string} address - Of this Posterrama
+ * @property {string} [films] - The folder with the films; on the website when it is not said
  */
+
+/* The films are on the website, so that Posterrama itself stays small */
+const FILMS = 'https://posterrama.app/help/films/';
+const PLAY =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8L18.8 12z" /></svg>';
+const hasFilm = topic => topic.body.includes('<p class="films">');
 
 /** The text of a topic, with links that work here */
 function textOf(topic, ways) {
     return topic.body
         .replace(/src="img\//g, `loading="lazy" decoding="async" src="${ways.pictures}`)
+        .replace(
+            /<a href="film\/([\w-]+\.mp4)" data-long="([\d:]+)">([^<]*)<\/a>/g,
+            (_all, file, long, name) =>
+                `<a class="help-film" href="${ways.films ?? FILMS}${file}"><i>${PLAY}</i><b>${name}</b><span>${long}</span></a>`
+        )
         .replace(/href="#([\w-]+)"/g, (_all, id) => `href="${ways.topic(id)}"`)
         .replace(/<var>address<\/var>/g, `<code>${escape(ways.address)}</code>`)
         .replace(/href="(https:[^"]*)"/g, 'href="$1" target="_blank" rel="noopener"')
@@ -82,7 +94,7 @@ const list = (topics, ways, group, current) =>
         .filter(one => one.group === group)
         .map(
             one =>
-                `<li><a href="${ways.topic(one.id)}"${one.id === current ? ' aria-current="page"' : ''}><b>${one.title}</b><span>${one.sub}</span></a></li>`
+                `<li><a href="${ways.topic(one.id)}"${one.id === current ? ' aria-current="page"' : ''}><b>${one.title}${hasFilm(one) ? `<i class="help-has-film" role="img" aria-label="With a film">${PLAY}</i>` : ''}</b><span>${one.sub}</span></a></li>`
         )
         .join('');
 
@@ -172,10 +184,42 @@ export const foundList = (topics, query, ways) => {
         : `<p>Nothing found for “${escape(query)}”. Try another word, or <a href="${ways.topic('ask')}">ask us</a>.</p>`;
 };
 
+/** The film, large and above the page. The address stays a link for who has no internet or no script. */
+function playFilm(link) {
+    const name = link.querySelector('b').textContent;
+    const box = document.createElement('dialog');
+    box.className = 'help-player';
+    box.setAttribute('aria-label', name);
+    const film = document.createElement('video');
+    Object.assign(film, { src: link.href, controls: true, autoplay: true, playsInline: true });
+    const close = document.createElement('button');
+    Object.assign(close, { type: 'button', textContent: 'Close' });
+    const title = document.createElement('b');
+    title.textContent = name;
+    const wrong = document.createElement('p');
+    wrong.hidden = true;
+    wrong.textContent = 'The film does not come. It is on posterrama.app, so it needs internet.';
+    film.addEventListener('error', () => Object.assign(wrong, { hidden: false }));
+    close.addEventListener('click', () => box.close());
+    box.addEventListener('click', event => event.target === box && box.close());
+    box.addEventListener('close', () => box.remove());
+    const head = document.createElement('div');
+    head.append(title, close);
+    box.append(head, film, wrong);
+    link.closest('.help').append(box);
+    box.showModal();
+}
+
 /** Makes the search and the copy buttons of a page work. `read` gives the topics when they are needed. */
 export function bringToLife(root, { topics, ways, copy }) {
     for (const press of root.querySelectorAll('.help-code button'))
         press.addEventListener('click', () => copy(press.nextElementSibling.textContent, press));
+    for (const link of root.querySelectorAll('.help-film'))
+        link.addEventListener('click', event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            playFilm(link);
+        });
     const form = root.querySelector('.help-search');
     if (!form) return;
     const input = form.elements.namedItem('find');

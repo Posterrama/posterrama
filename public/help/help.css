@@ -165,6 +165,151 @@
     font-weight: 600;
 }
 
+/* ---- Films ---- */
+
+.help .films {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.help article > .films,
+.help article > .films + * {
+    margin-top: 26px;
+}
+
+.help article .help-film {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 56px;
+    padding: 6px 22px 6px 7px;
+    border: 1px solid color-mix(in srgb, var(--glow) 45%, transparent);
+    border-radius: 99px;
+    background: linear-gradient(
+        100deg,
+        color-mix(in srgb, var(--glow) 20%, var(--panel)),
+        var(--panel) 70%
+    );
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.2;
+    text-decoration: none;
+    transition:
+        border-color 0.2s,
+        box-shadow 0.2s;
+}
+
+.help-film i {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--glow);
+    transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.help-film svg {
+    width: 24px;
+    fill: var(--bg);
+}
+
+.help-film b {
+    font-weight: 600;
+}
+
+.help-film span {
+    color: var(--soft);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
+
+.help article .help-film:hover {
+    border-color: var(--glow);
+    box-shadow: 0 0 34px -10px var(--glow);
+}
+
+.help-film:hover i {
+    transform: scale(1.08);
+}
+
+/* In a list: this topic has a film */
+.help-has-film {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 9px;
+    border: 1.5px solid var(--glow);
+    border-radius: 50%;
+    vertical-align: -4px;
+}
+
+.help-has-film svg {
+    width: 13px;
+    fill: var(--glow);
+}
+
+.help-player {
+    width: min(1280px, 94vw, (100dvh - 130px) * 16 / 9);
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #f5eee1;
+    overflow: visible;
+}
+
+.help-player::backdrop {
+    background: rgb(4 4 6 / 0.88);
+}
+
+.help-player div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 14px;
+    font: 400 30px/1.05 var(--head);
+}
+
+.help-player div b {
+    font-weight: 400;
+}
+
+.help-player button {
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid rgb(245 238 225 / 0.3);
+    border-radius: 99px;
+    background: rgb(18 17 22 / 0.9);
+    color: inherit;
+    font: 600 16px/1 var(--text);
+    cursor: pointer;
+}
+
+.help-player video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: #000;
+    box-shadow: 0 30px 90px rgb(0 0 0 / 0.7);
+}
+
+.help-player p {
+    padding-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .help-film i {
+        transition: none;
+    }
+}
+
 /* ---- A topic ---- */
 
 .help-topic {

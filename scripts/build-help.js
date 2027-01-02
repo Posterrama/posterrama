@@ -21,6 +21,7 @@ function build(target) {
     fs.rmSync(target, { recursive: true, force: true });
     fs.mkdirSync(target, { recursive: true });
     fs.cpSync(path.join(SOURCE, 'img'), path.join(target, 'img'), { recursive: true });
+    fs.cpSync(path.join(PAGE, 'films'), path.join(target, 'films'), { recursive: true });
     for (const name of ['help.css', 'help.js', 'help.html'])
         fs.copyFileSync(path.join(SOURCE, name), path.join(target, name));
     for (const name of ['site.css', 'site.js'])
@@ -31,6 +32,7 @@ function build(target) {
         const ways = {
             topic: (/** @type {string} */ id) => `${up}${id ? `${id}/` : './'}`,
             pictures: `${up}img/`,
+            films: `${up}films/`,
             address: 'http://your-posterrama-ip:4000',
         };
         const parts = {

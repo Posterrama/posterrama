@@ -48,6 +48,14 @@ test.each(topics.map(one => [one.id, one]))(
     }
 );
 
+test('every film is there, as a button, and none is left over', () => {
+    const used = topics.flatMap(one => all(one.body, /href="film\/([^"]+)"/g));
+    expect(fs.readdirSync(path.join(ROOT, 'scripts/help/films')).sort()).toEqual(used.sort());
+    const page = topicPage(topics, 'library', ways);
+    expect(page).toContain('class="help-film" href="https://posterrama.app/help/films/plex.mp4"');
+    expect(page).not.toContain('"film/');
+});
+
 test('no picture is left over', () => {
     const used = topics.flatMap(one => all(one.body, /src="img\/([^"]+)"/g));
     expect(fs.readdirSync(path.join(HELP, 'img')).sort()).toEqual([...new Set(used)].sort());
