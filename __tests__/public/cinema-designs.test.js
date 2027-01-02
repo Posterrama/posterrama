@@ -195,6 +195,39 @@ describe('each design', () => {
         }
     );
 
+    test('a premiere measures its words again when their letters come late', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        Object.assign(win, { innerWidth: 1080, innerHeight: 1920 });
+        let words = 1494; // Two lines in the letters that stand in for them
+        Object.defineProperty(win.HTMLElement.prototype, 'offsetTop', { get: () => words });
+        let arrive;
+        const ready = new Promise(done => (arrive = done));
+        win.document.fonts = { status: 'loading', ready, addEventListener() {} };
+        win.cinemaDisplay.update({ ...FILM, key: 'plex-2', title: 'Salt' });
+        await later(300);
+        words = 1544;
+        arrive();
+        await later(7000);
+        const of = name => parseFloat(placed(name));
+        expect(of('top') + of('high')).toBeGreaterThan(words - 1080 * 0.07);
+    });
+
+    test('a premiere without its poster hangs no empty frame', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        gone = ['p3'];
+        await film({ posterUrl: '/image?path=/p3' });
+        expect(stage().dataset.design).toBe('scene');
+        gone = ['p4', 'b4'];
+        await film({
+            key: 'plex-4',
+            posterUrl: '/image?path=/p4',
+            backgroundUrl: '/image?path=/b4',
+        });
+        expect(stage().dataset.design).toBe('premiere');
+        expect(stage().querySelector('.card.is-on .melt')).toBeNull();
+        expect(said('.tag')).toBe('Orbit Nine');
+    });
+
     test('a premiere has the tagline, or else the title', async () => {
         await open({ cinema: { design: 'premiere' } });
         expect(said('.tag')).toBe('Eight came back');
@@ -392,4 +425,65 @@ test('the next film takes the place of the one before, and nothing stays behind'
     expect(posters[0]).toContain('p4');
     expect(stage().querySelectorAll('.texts > *')).toHaveLength(1);
     expect(stage().querySelectorAll('.rooms > *')).toHaveLength(1);
+});
+
+describe('something that moves over the poster', () => {
+    const layer = () => win.document.createElement('div');
+
+    test.each(['lightbox', 'museum', 'premiere', 'scene', 'classic'])(
+        'lies on the poster itself in %s, and goes with it',
+        async design => {
+            await open({ cinema: { design } });
+            const { lay, media, isMoving } = win.__posterramaPoster;
+            expect([media.key, isMoving]).toEqual(['plex-1', false]);
+            const element = layer();
+            const isLaid = lay(element);
+            // A design that shows no poster has no place for it
+            expect(isLaid).toBe(!!element.parentElement);
+            if (design !== 'scene') expect(isLaid).toBe(true);
+            await film({ posterUrl: '/image?path=/p2' });
+            expect(win.__posterramaPoster.media.key).toBe('plex-2');
+            // Who still holds the one before cannot put anything over the new one
+            expect(lay(layer())).toBe(false);
+            if (design !== 'classic') expect(win.document.contains(element)).toBe(false);
+        }
+    );
+
+    test('a page tells which poster comes, and that the one before goes', async () => {
+        await open({ cinema: { design: 'premiere' } });
+        const heard = [];
+        win.addEventListener('posterrama:poster-goes', () => heard.push('goes'));
+        win.addEventListener('posterrama:poster', event => heard.push(event.detail.media.key));
+        await film({ posterUrl: '/image?path=/p2' });
+        expect(heard).toEqual(['goes', 'plex-2']);
+    });
+
+    test('a moving poster of somebody shows, unless they chose another one for it', async () => {
+        await open({
+            cinema: { design: 'classic' },
+            media: [{ ...FILM, motionPosterUrl: '/local-media/motion/a.mp4' }],
+        });
+        const video = () => win.document.getElementById('poster-video');
+        expect(win.__posterramaPoster.isMoving).toBe(true);
+        expect(video()).not.toBeNull();
+        win.PosterramaLiving = { wantsOwn: () => false };
+        win.__posterramaPoster.again();
+        await later(4000);
+        expect(win.__posterramaPoster.isMoving).toBe(false);
+        expect(video()).toBeNull();
+    });
+
+    test('the next poster waits for a great moment, but not for long', async () => {
+        await open({
+            cinema: { design: 'premiere', rotationIntervalMinutes: 1 },
+            media: [FILM, { ...FILM, key: 'plex-2', posterUrl: '/image?path=/p2' }],
+        });
+        const now = () => win.__posterramaPoster?.media.key;
+        const first = now();
+        win.PosterramaLiving = { calm: () => new Promise(() => {}), isOn: () => true };
+        await later(58000);
+        expect(now()).toBe(first);
+        await later(16000);
+        expect(now()).not.toBe(first);
+    });
 });

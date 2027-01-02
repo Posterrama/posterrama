@@ -170,8 +170,9 @@
             extras = null;
             return;
         }
-        if (Core.isPreviewMode() || !/\/(cinema|wallart|screensaver)\b/.test(location.pathname))
-            return;
+        if (!/\/(cinema|wallart|screensaver)\b/.test(location.pathname)) return;
+        // In the preview of the admin only what belongs to the look itself, never a vote or a show
+        const wanted = Core.isPreviewMode() ? 'preview' : 'start';
         if (extras?.version === version && !extras.tries) {
             try {
                 extras.part?.update?.(config);
@@ -190,7 +191,7 @@
         try {
             // Under another address, as a browser can remember that the first one did not work
             const again = tries ? `&try=${tries}` : '';
-            ({ start } = await import(
+            ({ [wanted]: start } = await import(
                 `/front-row/display.js?v=${encodeURIComponent(version)}${again}`
             ));
         } catch (error) {
@@ -199,7 +200,7 @@
             if (extras === mine) extras = { version, tries: tries + 1 };
             return;
         }
-        if (extras !== mine) return;
+        if (extras !== mine || !start) return;
         try {
             document.body.appendChild(layer);
             extras.part = start({ layer, config, fail: dropExtras });
@@ -865,7 +866,7 @@
         const isForAll = item.comingSoon && ['cinema', 'screensaver'].includes(kind);
         if ((kind === 'music') !== (type === 'music') && !(type === 'music' && isForAll))
             return false;
-        if (kind !== 'cinema' && (item.motionPosterUrl || item.isMotionPoster)) return false;
+        if (kind !== 'cinema' && item.isMotionPoster) return false;
         return !titles || !!item.comingSoon === (titles === 'coming');
     }
 

@@ -159,6 +159,8 @@
             cast: false,
             anniversary: false,
         },
+        // Posters that move, see tellPoster() below
+        living: { enabled: true, moment: 'sometimes', when: 'always', from: 18, until: 23 },
     };
 
     // ===== State =====
@@ -3143,6 +3145,7 @@
         'promotional',
         'globalEffects',
         'scenes',
+        'living',
     ];
 
     const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -3408,6 +3411,7 @@
     async function showOwnPoster(item) {
         const shown = await window.PosterramaCore.showOwnPoster(item, () => !pendingUpdate);
         if (!shown || pendingUpdate) return shown;
+        posterGoes();
         updateScenes(null);
         createTrailerOverlay(null);
         window.__posterramaCurrentMediaId = item.id;
@@ -3477,6 +3481,7 @@
 
     /** The screen as it is before the first title */
     function clearDisplay() {
+        posterGoes();
         latestPosterToken++;
         currentMedia = null;
         window.__posterramaCurrentMedia = null;
@@ -3506,6 +3511,56 @@
         triggerLiveBeat();
     }
 
+    /**
+     * Something can bring a poster to life (window.PosterramaLiving): it hears which poster there is
+     * and lays its film over the picture, so without it everything stays as it is.
+     *   posterrama:poster-goes  another poster comes, the film can fade
+     *   posterrama:poster       this is the poster. `lay` puts an element over it, `after` is when
+     */
+    function tellPoster(media) {
+        const lay = element => {
+            if (media !== currentMedia || !media?.posterUrl) return false;
+            if (isDesigned()) return !!window.PosterramaDesigns?.lay(element);
+            const place = document.getElementById('poster');
+            if (!place) return false;
+            const { width, height } = place.getBoundingClientRect();
+            // As the picture under it; a card that only differs by a hair is filled
+            const isSame = Math.abs(width / height / (2 / 3) - 1) < 0.04;
+            element.style.cssText =
+                'position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;z-index:1;' +
+                `overflow:hidden;pointer-events:none;--fit:${isSame ? 'fill' : 'var(--poster-fit, contain)'}`;
+            place.append(element);
+            return true;
+        };
+        const detail = {
+            media,
+            next: mediaQueue[(currentMediaIndex + 1) % mediaQueue.length] || null,
+            isMoving: !!ownMotion(media),
+            after: changeTime() + 200,
+            lay,
+            again: () => media === currentMedia && updateCinemaDisplay(media),
+        };
+        // Also for who comes later than the first poster
+        window.__posterramaPoster = detail;
+        window.dispatchEvent(new CustomEvent('posterrama:poster', { detail }));
+    }
+    function posterGoes() {
+        if (!window.__posterramaPoster) return;
+        window.__posterramaPoster = null;
+        window.dispatchEvent(new CustomEvent('posterrama:poster-goes'));
+    }
+    /** The motion poster that somebody has of a film, unless they want another one for it */
+    const ownMotion = media =>
+        (window.PosterramaLiving?.wantsOwn?.(media) !== false &&
+            (media?.motionPosterUrl || media?.motionUrl)) ||
+        null;
+    /** What a poster is in the middle of may end, but it does not keep the next one waiting long */
+    const whenCalm = () =>
+        Promise.race([
+            window.PosterramaLiving?.calm?.(),
+            new Promise(resolve => setTimeout(resolve, 14000)),
+        ]);
+
     async function performCinemaDisplayUpdate(media, updateId = 0) {
         if (media?.ownPoster) return showOwnPoster(media);
         if (media === NOTHING) return clearDisplay();
@@ -3518,6 +3573,7 @@
         // Keep the poster on screen until the next one has loaded
         const onScreen = document.getElementById('poster')?.style.backgroundImage;
         const before = shownPosterUrl;
+        const wasAlive = !!window.PosterramaLiving?.isOn?.();
         let loadedPoster = false;
         const picture = new Image();
         if (onScreen && media?.posterUrl) {
@@ -3532,11 +3588,15 @@
                 picture.src = posterForScreen(media.posterUrl);
                 await Promise.all([prepareLook(media), picture.decode?.().catch(() => {})]);
                 if (pendingUpdate) return true;
+                posterGoes();
+                await new Promise(resolve => setTimeout(resolve, wasAlive ? 450 : 0));
+                if (pendingUpdate) return true;
                 leaveBehind();
                 if (picture.naturalWidth) setPictureShape(picture);
             }
         }
 
+        posterGoes();
         log('Updating cinema display', media);
 
         // Mark initialization complete on first display update
@@ -3581,7 +3641,7 @@
             }
         }
 
-        const motionUrl = media?.motionPosterUrl || media?.motionUrl || null;
+        const motionUrl = ownMotion(media);
 
         // Ensure motion poster video element is created/removed as needed
         try {
@@ -3771,6 +3831,7 @@
         if (loadedPoster) startWhenDrawn();
         updateScenes(cinemaMedia);
         prepareNext();
+        tellPoster(media);
 
         // Trigger immediate heartbeat to reflect new media
         triggerLiveBeat();
@@ -4455,7 +4516,7 @@
         document.body.classList.add('cinema-designed');
         await designs.show(
             cinemaConfig.design,
-            { ...film, motionUrl: media.motionPosterUrl || media.motionUrl || '' },
+            { ...film, motionUrl: ownMotion(media) || '' },
             {
                 ...designWords(),
                 change: selectTransition(media),
@@ -4799,20 +4860,22 @@
             const intervalMs = intervalMinutes * 60 * 1000;
             log('Starting poster rotation', { intervalMinutes, intervalMs });
 
-            rotationTimer = setInterval(() => {
-                if (
-                    !isPinned &&
-                    !nowPlayingActive &&
-                    !window.__posterramaPaused &&
-                    !window.__posterramaPoweredOff
-                ) {
+            const mayTurn = () =>
+                !isPinned &&
+                !nowPlayingActive &&
+                !window.__posterramaPaused &&
+                !window.__posterramaPoweredOff;
+            const mine = (rotationTimer = setInterval(async () => {
+                if (!mayTurn()) return;
+                await whenCalm();
+                if (mayTurn() && rotationTimer === mine) {
                     debug('ROTATION TIMER TICK', {
                         intervalMs,
                         timestamp: new Date().toISOString(),
                     });
                     showNextPoster();
                 }
-            }, intervalMs);
+            }, intervalMs));
         } catch (e) {
             error('Failed to start rotation', e);
         }

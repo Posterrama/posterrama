@@ -35,6 +35,10 @@ import {
     keptFor,
     isOn,
 } from './look-settings.js';
+// >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+import { setLiving } from './look-settings.js';
+import { livingPosters } from './front-row.js';
+// <<< Front Row
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -168,6 +172,9 @@ const targetIn = ([what, id]) =>
 
 export async function show(root, app, path) {
     if (!changedKeys().length) await load();
+    // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+    setLiving(!!(await livingPosters(app)));
+    // <<< Front Row
     // A profile or a screen can be opened from elsewhere: #look/profile/<id>, #look/only/<id>
     const asked = targetIn(path);
     if (asked) {

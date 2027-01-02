@@ -101,7 +101,10 @@ test('a title with a percent sign can be opened', async () => {
 });
 
 describe('what hides a setting', () => {
-    const { allLookFields } = require('../../public/admin-ui/look-settings.js');
+    const { allLookFields, setLiving } = require('../../public/admin-ui/look-settings.js');
+    // Also what is only there on a server that can make posters move
+    beforeAll(() => setLiving(true));
+    afterAll(() => setLiving(false));
     const list = allLookFields().map(({ mode, topic, field }) => ({
         field,
         topic,

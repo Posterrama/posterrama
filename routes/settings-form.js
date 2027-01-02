@@ -13,6 +13,7 @@ const { describeSettings } = require('../lib/settings-form');
  * @param {() => Promise<any>} deps.readConfig
  * @param {{getById: (id: string) => Promise<any>}} deps.deviceStore
  * @param {{getById: (id: string) => Promise<any>}} deps.profilesStore
+ * @param {() => boolean} [deps.hasLiving] - Whether this server can make posters live
  * @returns {express.Router} Router
  */
 module.exports = function createSettingsFormRouter({
@@ -21,6 +22,7 @@ module.exports = function createSettingsFormRouter({
     readConfig,
     deviceStore,
     profilesStore,
+    hasLiving = () => false,
 }) {
     const router = express.Router();
 
@@ -115,7 +117,15 @@ module.exports = function createSettingsFormRouter({
                 ? await profilesStore.getById(device.profileId)
                 : undefined;
             res.setHeader('Cache-Control', 'no-store');
-            res.json(describeSettings({ config: await readConfig(), device, profile, set }));
+            res.json(
+                describeSettings({
+                    config: await readConfig(),
+                    device,
+                    profile,
+                    set,
+                    hasLiving: hasLiving(),
+                })
+            );
         })
     );
 

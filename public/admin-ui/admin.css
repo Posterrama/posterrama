@@ -1112,8 +1112,11 @@
     gap: 28px;
 }
 
-.about-title > img,
-.about-title > .poster {
+.about-title > .place {
+    align-self: start;
+}
+
+.about-title > .place > :is(img, .poster) {
     width: 100%;
     aspect-ratio: 2 / 3;
     border-radius: 4px;
@@ -1122,6 +1125,10 @@
 
 .about-title p {
     margin-bottom: 18px;
+}
+
+.about-title .pairs + div:not(:empty) {
+    margin-top: 22px;
 }
 
 .pairs {

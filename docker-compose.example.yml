@@ -9,6 +9,12 @@ services:
         # To build the image yourself, see "Docker" in the README. Put a # before the line with
         # "image" and remove the one before this line:
         # build: .
+        # Living Posters of Front Row are made with a browser, which the ready image does not have. Build
+        # one that has it, with these lines in place of the line with "image":
+        # build:
+        #     context: .
+        #     args:
+        #         WITH_BROWSER: 'true'
         container_name: posterrama
         # Fixed, so that Home Assistant keeps recognising this Posterrama after an update
         hostname: posterrama

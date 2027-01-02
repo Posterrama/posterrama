@@ -162,15 +162,3 @@ test('Stop also works while the library is still being read', async () => {
     expect(job).toMatchObject({ status: 'cancelled', results: null, error: null });
     expect(await fs.pathExists(path.join(root, 'complete', 'plex-export'))).toBe(false);
 });
-
-test('Stop also works for a moving poster', async () => {
-    queue.on('jobProgress', job => job.progress === 30 && queue.cancelJob(job.id));
-    const id = await queue.addMotionPosterpackJob({
-        title: 'Paper Comet',
-        year: 2021,
-        posterUrlAbs:
-            'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/>',
-    });
-    expect(await ended(id)).toMatchObject({ status: 'cancelled', error: null });
-    expect(await fs.readdir(path.join(root, 'motion'))).toEqual([]);
-});

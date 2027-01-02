@@ -38,6 +38,7 @@ const { createSharedAnswers } = require('../utils/shared-answer');
 const { findOwnPoster } = require('../utils/own-posters');
 const { mapLimit } = require('../utils/map-limit');
 const { isAdminRequest } = require('../lib/auth-helpers');
+const { withoutMotion } = require('../lib/own-motion');
 const { ITEM_FIELDS } = require('../sources/jellyfin');
 const { createLimiter } = require('../utils/limiter');
 
@@ -1877,16 +1878,10 @@ module.exports = function createMediaRouter({
                 // Apply optional filtering by source
                 let filtered = applySourceFilter(playlistCache, req.query?.source);
 
-                // Motion posterpacks are cinema-only (Local Directory feature).
-                // Only return them when the client explicitly requests cinema mode.
+                // Moving posters are only for cinema
                 const mode = String(req.query?.mode || '').toLowerCase();
                 if (mode !== 'cinema') {
-                    filtered = filtered.filter(item => {
-                        if (!item) return false;
-                        if (item.motionPosterUrl || item.isMotionPoster) return false;
-                        const t = String(item.type || '').toLowerCase();
-                        return t !== 'motion';
-                    });
+                    filtered = withoutMotion(filtered);
                 }
 
                 // A square cover between posters: only where it stays whole

@@ -8,6 +8,9 @@ import { local } from './local.js';
 import { ownPosters, ownPostersLine } from './own-posters.js';
 import { coming } from './coming.js';
 import { otherPlayers, otherPlayersLine } from './other-players.js';
+// >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+import { livingPosters } from './front-row.js';
+// <<< Front Row
 
 const SOURCES = [
     { id: 'plex', title: 'Plex', help: 'Films, series and music', from: ['plex'] },
@@ -32,7 +35,13 @@ const BETWEEN = {
     title: 'Announcements',
     help: 'Your own poster once every so many titles',
 };
-const PARTS = [...SOURCES, BETWEEN, PLAYERS];
+const LIVING = {
+    id: 'living',
+    title: 'Living Posters',
+    help: 'Smoke that drifts, rain that falls, and now and then a great moment',
+};
+const PARTS = [...SOURCES, BETWEEN, PLAYERS, LIVING];
+let livingPart = null; // What makes posters live, when this server has it
 const TYPES = [
     ['movie', 'Films'],
     ['series', 'Series'],
@@ -108,10 +117,19 @@ export async function show(root, app, path) {
     // What the last reading on this page found, such as 300 of 925 films
     let found;
 
+    let livingLine = '';
+    async function readLiving() {
+        // >>> Front Row: the online demo leaves this out, see scripts/build-demo.js
+        livingPart = await livingPosters(app);
+        // <<< Front Row
+        livingLine = (await livingPart?.line()) || '';
+    }
+
     async function read() {
         const [{ config }, media] = await Promise.all([
             loadSettings(true),
             get('/get-media?includeExtras=false&albums=1').catch(() => []),
+            readLiving(),
         ]);
         items = Array.isArray(media) ? media : [];
         limits = limitsOf(config);
@@ -144,6 +162,7 @@ export async function show(root, app, path) {
                 building ? 'Reading your library' : plural(items.length, 'title'),
                 'library'
             ),
+            livingLine && line(LIVING.id, LIVING.title, livingLine, 'film'),
             SOURCES.map(source => {
                 const active = isOn(config, source.id);
                 const count = counts[source.id];
@@ -197,7 +216,8 @@ export async function show(root, app, path) {
     }
 
     async function open(next, force) {
-        const id = PARTS.some(one => one.id === next[0]) ? next[0] : 'titles';
+        const isThere = one => one.id === next[0] && (one !== LIVING || livingLine);
+        const id = PARTS.some(isThere) ? next[0] : 'titles';
         // On a phone this is either the list or one part
         root.classList.toggle('sub', !!next[0]);
         up.hidden = !next[0];
@@ -221,7 +241,7 @@ export async function show(root, app, path) {
             // A server shows other choices after saving; your files stay as you were looking at them
             // What was changed while saving would be lost by drawing the page again.
             changed: () =>
-                ['local', BETWEEN.id, PLAYERS.id].includes(id) || form?.ahead?.()
+                ['local', BETWEEN.id, PLAYERS.id, LIVING.id].includes(id) || form?.ahead?.()
                     ? read()
                     : refresh(),
             counted: recount,
@@ -253,6 +273,7 @@ export async function show(root, app, path) {
         local,
         [BETWEEN.id]: ownPosters,
         [PLAYERS.id]: otherPlayers,
+        [LIVING.id]: box => livingPart.page(box),
     };
 
     /** The wall with everything that may be shown */
@@ -489,6 +510,13 @@ function about(item) {
             .join(', ');
     const source = SOURCES.find(one => one.id === sourceOf(item));
     const line = (label, value) => value && [h('dt', {}, label), h('dd', {}, String(value))];
+    const picture = h('div', { class: 'place' }, poster(item));
+    const choices = h('div');
+    if (item.key)
+        livingPart
+            ?.film(item, { place: box => fill(picture, box) })
+            .then(made => fill(choices, made))
+            .catch(() => {});
     dialog({
         title: `${item.title}${item.year ? ` (${item.year})` : ''}`,
         wide: true,
@@ -496,7 +524,7 @@ function about(item) {
             h(
                 'div',
                 { class: 'about-title' },
-                poster(item),
+                picture,
                 h(
                     'div',
                     {},
@@ -519,7 +547,8 @@ function about(item) {
                         line('Rating', item.rating && ratingOf(Number(item.rating))),
                         line('Age', item.contentRating),
                         line('Quality', item.qualityLabel)
-                    )
+                    ),
+                    choices
                 )
             ),
     });

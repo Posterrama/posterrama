@@ -2,7 +2,7 @@
 import * as ui from './ui.js';
 import * as api from './api.js';
 import { settingsForm } from './form.js';
-import { time } from './controls.js';
+import { time, select } from './controls.js';
 import { filmPicker } from './screen-tools.js';
 
 const { h, fill, button, toast, note, field, confirm } = ui;
@@ -69,6 +69,27 @@ function licenceForm(onDone) {
             'Your licence and these details stay on your own server. Posterrama only downloads the extras, and looks every day whether there are newer ones.'
         )
     );
+}
+
+let parts; // { version, living }
+/**
+ * What the extras have for other pages of the admin: Living Posters in Library, with the choices for
+ * one film. Null when there are none on this server.
+ */
+export async function livingPosters(app) {
+    const { frontRow: isThere } = await api.loadSettings().catch(() => ({}));
+    const now = isThere && (await api.get(ADDRESS).catch(() => null));
+    if (now?.state !== 'on') return null;
+    if (parts?.version !== now.version) {
+        const made = await import(
+            `/front-row/living-page.js?v=${encodeURIComponent(now.version)}`
+        ).catch(() => null);
+        parts = {
+            version: now.version,
+            living: made?.living({ ui: { ...ui, select }, api, settingsForm, app }),
+        };
+    }
+    return parts.living || null;
 }
 
 /** @returns {Promise<() => void>} Stops what the extras draw */

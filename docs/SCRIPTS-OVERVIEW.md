@@ -70,7 +70,6 @@ Set `TEST_URL` when it is not `http://localhost:4000`.
 
 ## Experiments
 
-| Script                        | Command                                    | What it does                                                      |
-| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
-| `measure-tiered-cache.js`     | `node scripts/measure-tiered-cache.js`     | Compares the cache with and without its tiers                     |
-| `poc-generate-motion-pack.js` | `node scripts/poc-generate-motion-pack.js` | A posterpack with a moving poster. Needs the development packages |
+| Script                    | Command                                | What it does                                  |
+| ------------------------- | -------------------------------------- | --------------------------------------------- |
+| `measure-tiered-cache.js` | `node scripts/measure-tiered-cache.js` | Compares the cache with and without its tiers |

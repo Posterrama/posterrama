@@ -1,5 +1,5 @@
 /**
- * Which ffmpeg makes the moving posters: the one that came with the packages, or else the one of the
+ * Which ffmpeg is used for films: the one that came with the packages, or else the one of the
  * machine. The package is optional: it downloads ffmpeg itself, and an installation goes on when
  * that fails. Then the package can be there without the program.
  */

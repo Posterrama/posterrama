@@ -321,6 +321,8 @@ const ELSEWHERE = {
     'cinema.nowPlaying.turnSeconds': 'cinema-display.test.js',
     'cinema.nowPlaying.updateIntervalSeconds': 'cinema-display.test.js',
 };
+/** Only with Front Row, and tested there */
+const isFrontRow = key => key.startsWith('cinema.living.');
 const isChange = key => /cinematicTransitions|transitionDuration/.test(key);
 
 describe.each(DESIGNS)('in the design %s', design => {
@@ -339,7 +341,8 @@ describe.each(DESIGNS)('in the design %s', design => {
         await open(settingsWith(base));
         const wrong = [];
         for (const { topic, field } of FIELDS) {
-            if (ELSEWHERE[field.key] || field.key === 'cinema.design') continue;
+            if (ELSEWHERE[field.key] || isFrontRow(field.key)) continue;
+            if (field.key === 'cinema.design') continue;
             const needs = {};
             for (const [key, value] of Object.entries(needsOf(field.key)))
                 Object.assign(needs, BY.has(key) && keptAs(BY.get(key), value), { [key]: value });

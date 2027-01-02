@@ -515,6 +515,15 @@ body.cinema-designed::after {
 .design-premiere .plate {
     margin-top: calc(4 * var(--v));
 }
+/* No picture of the film at all: the words alone, in the middle */
+.design-premiere .words.is-bare {
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+}
+.design-premiere .is-bare .tag {
+    font-size: calc(1.5 * var(--fit) * var(--v));
+}
 
 /* ---- A picture of the film ---- */
 .design-scene .shade {
