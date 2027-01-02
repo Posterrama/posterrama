@@ -62,12 +62,17 @@ function build(folder) {
         return done.get(file);
     }
 
-    const version = hash(files.map(file => `${path.relative(root, file)} ${mark(file)}`).join('\n'));
+    const version = hash(
+        files.map(file => `${path.relative(root, file)} ${mark(file)}`).join('\n')
+    );
     const line = `<script src="/fresh.js?v=${mark(path.join(root, 'fresh.js'))}" data-version="${version}" defer></script>\n`;
     for (const file of files.filter(one => one.endsWith('.html'))) {
         const text = fs.readFileSync(file, 'utf8');
         if (text.includes('</head>'))
-            fs.writeFileSync(file, text.replace('</head>', () => `${line}</head>`));
+            fs.writeFileSync(
+                file,
+                text.replace('</head>', () => `${line}</head>`)
+            );
     }
     fs.writeFileSync(path.join(root, 'version.json'), `${JSON.stringify({ version })}\n`);
     return version;
