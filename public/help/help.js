@@ -59,7 +59,7 @@ const FIRST = [
 /* The films are on the website, so that Posterrama itself stays small */
 const FILMS = 'https://posterrama.app/help/films/';
 const PLAY =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8L18.8 12z" /></svg>';
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.7c0-1.2 1.3-1.9 2.3-1.3l10 6.3c1 .6 1 2 0 2.6l-10 6.3c-1 .6-2.3-.1-2.3-1.3z" /></svg>';
 const hasFilm = topic => topic.body.includes('href="film/');
 
 /** The text of a topic, with links that work here */
@@ -69,7 +69,7 @@ function textOf(topic, ways) {
         .replace(
             / <a href="film\/([\w-]+\.mp4)" data-long="([\d:]+)">([^<]*)<\/a>/g,
             (_all, file, long, name) =>
-                `\u2060<a class="help-film" href="${ways.films ?? FILMS}${file}" aria-label="Film: ${name}" data-name="${name}" data-long="Watch how \u00b7 ${long}">${PLAY}</a>`
+                `\u2060<a class="help-film" href="${ways.films ?? FILMS}${file}" aria-label="Film: ${name}" data-name="${name}">${PLAY}<span class="help-peek" aria-hidden="true"><img src="${ways.pictures}film-${file.replace('.mp4', '.webp')}" width="480" height="270" alt="" loading="lazy" decoding="async" /><b>${name}</b><span>${long}</span></span></a>`
         )
         .replace(/href="#([\w-]+)"/g, (_all, id) => `href="${ways.topic(id)}"`)
         .replace(/<var>address<\/var>/g, `<code>${escape(ways.address)}</code>`)

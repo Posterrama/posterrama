@@ -167,77 +167,118 @@
 
 /* ---- Films ---- */
 
-.help article .help-film {
+/* A small screen on the wall, in the light of its own poster. The colours are those of the logo. */
+.help-film,
+.help-has-film {
+    --round: 0.13em;
     position: relative;
     display: inline-grid;
     place-items: center;
-    width: 1.3em;
-    height: 1.3em;
-    margin: 0 0.12em 0 0.32em;
-    border: 1.5px solid color-mix(in srgb, var(--glow) 60%, transparent);
-    border-radius: 50%;
-    vertical-align: -0.2em;
+    box-sizing: border-box;
+    width: 0.96em;
+    height: 1.38em;
+    border-radius: var(--round);
+    background: linear-gradient(#251c3d, #0d0a17);
+    box-shadow:
+        0 0 0 1.3px #f5eee1,
+        -0.1em -0.08em 0.5em 0.07em rgb(232 67 42 / 0.75),
+        0.16em -0.05em 0.5em 0.07em rgb(47 143 138 / 0.9),
+        0 0.2em 0.55em 0.08em rgb(255 201 92 / 0.7);
+    vertical-align: -0.17em;
+}
+
+.help article .help-film {
+    margin: 0 0.24em 0 0.5em;
+    border: 0;
+    text-decoration: none;
+    opacity: 1;
     transition:
-        background 0.2s,
-        border-color 0.2s;
+        transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1),
+        box-shadow 0.35s;
+}
+
+.help-film svg,
+.help-has-film svg {
+    width: 0.62em;
+    fill: #ffe9c2;
 }
 
 /* Easy to hit with a finger */
-.help-film::before {
+.help-film::after {
     content: '';
     position: absolute;
-    inset: -11px;
-}
-
-.help-film svg {
-    width: 76%;
-    fill: var(--glow);
-    transition: fill 0.2s;
+    inset: -12px;
 }
 
 .help article .help-film:is(:hover, :focus-visible) {
-    border-color: var(--glow);
-    background: var(--glow);
+    z-index: 3;
+    box-shadow:
+        0 0 0 1.3px #f5eee1,
+        -0.2em -0.16em 0.9em 0.16em rgb(232 67 42 / 0.9),
+        0.3em -0.1em 0.9em 0.18em rgb(47 143 138),
+        0 0.36em 1em 0.2em rgb(255 201 92 / 0.85);
+    transform: scale(1.18);
 }
 
-.help-film:is(:hover, :focus-visible) svg {
-    fill: var(--bg);
+/* What plays there, for who points at it */
+.help-peek {
+    display: none;
 }
 
-/* What it is, for who points at it */
-.help-film:is(:hover, :focus-visible)::after {
-    content: attr(data-long);
-    position: absolute;
-    bottom: calc(100% + 9px);
-    left: 50%;
-    z-index: 2;
-    padding: 5px 12px;
-    border-radius: 8px;
-    background: var(--ink);
-    color: var(--bg);
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.4;
-    white-space: nowrap;
-    pointer-events: none;
-    transform: translateX(-50%);
+@media (hover: hover) {
+    .help-film:is(:hover, :focus-visible) .help-peek {
+        position: absolute;
+        bottom: calc(100% + 14px);
+        left: -18px;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 9px 12px;
+        width: 232px;
+        padding: 7px 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: #120f1a;
+        box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
+        color: #f5eee1;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.3;
+        text-align: left;
+        pointer-events: none;
+        animation: help-peek 0.3s cubic-bezier(0.2, 1, 0.3, 1);
+    }
+}
+
+.help-peek img {
+    display: block;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+
+.help-peek b {
+    padding-left: 4px;
+    font-weight: 600;
+}
+
+.help-peek span {
+    padding-right: 4px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+}
+
+@keyframes help-peek {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.94);
+    }
 }
 
 /* In a list: this topic has a film */
 .help-has-film {
-    display: inline-grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    margin-left: 9px;
-    border: 1.5px solid var(--glow);
-    border-radius: 50%;
-    vertical-align: -4px;
-}
-
-.help-has-film svg {
-    width: 13px;
-    fill: var(--glow);
+    margin-left: 10px;
+    font-size: 0.82em;
 }
 
 .help-player {
@@ -293,9 +334,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .help-film,
-    .help-film svg {
+    .help article .help-film {
         transition: none;
+    }
+
+    .help-film .help-peek {
+        animation: none;
     }
 }
 

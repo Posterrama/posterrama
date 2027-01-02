@@ -60,7 +60,10 @@ test('every film is there, as a small sign behind a word, and none is left over'
 });
 
 test('no picture is left over', () => {
-    const used = topics.flatMap(one => all(one.body, /src="img\/([^"]+)"/g));
+    const used = topics.flatMap(one => [
+        ...all(one.body, /src="img\/([^"]+)"/g),
+        ...all(one.body, /href="film\/([\w-]+)\.mp4"/g).map(name => `film-${name}.webp`),
+    ]);
     expect(fs.readdirSync(path.join(HELP, 'img')).sort()).toEqual([...new Set(used)].sort());
 });
 
