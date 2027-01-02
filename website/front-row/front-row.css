@@ -1288,12 +1288,13 @@ footer a + a {
     background: radial-gradient(90% 80% at 72% 46%, #15111f, #08080a 62%, var(--dark));
 }
 
+/* Exactly one screen: the words take what they need, and the poster is as large as what is left */
 .alive-wall {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) min(calc((100svh - 13rem) * 2 / 3), 40vw);
     gap: clamp(2rem, 7vw, 8rem);
     align-items: center;
-    min-height: 100svh;
+    height: 100svh;
     padding: 6rem clamp(1.25rem, 9vw, 11rem) 3rem var(--edge);
 }
 
@@ -1318,11 +1319,26 @@ footer a + a {
 
 .alive-poster {
     position: relative;
-    width: min(calc((100svh - 13rem) * 2 / 3), 40vw);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--between-switch);
+    --between-switch: 1.2rem;
+    --switch: 3.4rem;
+    height: 100%;
+    container-type: size;
+}
+
+.alive-poster > * {
+    --wide: min(100cqw, (100cqh - var(--switch) - var(--between-switch)) * 2 / 3);
+    flex: none;
 }
 
 .alive-poster video {
     position: relative;
+    width: var(--wide);
+    height: auto;
     aspect-ratio: 2/3;
     border-radius: 0.35rem;
     box-shadow:
@@ -1334,12 +1350,11 @@ footer a + a {
    360 by 440 dots around a poster of 160 by 240: Safari cuts off a blur of its own with a straight edge */
 .alive-glow {
     position: absolute;
-    left: -62.5%;
-    top: 0;
-    width: 225%;
+    left: calc(50% - var(--wide) * 1.125);
+    top: calc(50% - var(--wide) * 1.375 - (var(--switch) + var(--between-switch)) / 2);
+    width: calc(var(--wide) * 2.25);
     max-width: none;
     height: auto;
-    margin-top: -62.5%;
     opacity: 0.85;
     transform: scale(1.1);
     transition:
@@ -1357,7 +1372,7 @@ footer a + a {
     position: relative;
     display: flex;
     width: max-content;
-    margin: 1.4rem auto 0;
+    height: var(--switch);
     padding: 0.25rem;
     border: 1px solid rgb(245 238 225 / 0.18);
     border-radius: 99px;
@@ -1365,7 +1380,6 @@ footer a + a {
 }
 
 .alive-switch button {
-    min-height: 2.75rem;
     padding: 0 1.3rem;
     border: 0;
     border-radius: 99px;
@@ -1432,18 +1446,91 @@ h2.large {
 }
 
 @media (max-width: 52rem), (max-aspect-ratio: 95/100) {
-    .alive-wall {
+    .how ol {
         grid-template-columns: minmax(0, 1fr);
-        gap: 2rem;
-        min-height: 0;
-        padding: 6.2rem var(--edge) 4rem;
+    }
+}
+
+/* An upright window: the poster above the words, and both in the middle */
+@media (max-aspect-ratio: 95/100) {
+    .alive-wall {
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+        gap: clamp(1rem, 2.6svh, 2rem);
+        padding: 5.6rem var(--edge) clamp(1rem, 3svh, 2.5rem);
     }
     .alive-poster {
         order: -1;
-        width: min(74vw, 54svh);
-        margin-inline: auto;
+        --between-switch: clamp(0.7rem, 1.6svh, 1.2rem);
     }
-    .how ol {
-        grid-template-columns: minmax(0, 1fr);
+    .alive-words {
+        text-align: center;
+    }
+    .alive-words h1 {
+        font-size: clamp(2.4rem, min(11vw, 8svh), 6rem);
+    }
+    .alive-words > p:not(.go) {
+        margin: 0.8rem auto 0;
+        text-wrap: balance;
+    }
+    .alive-words .go {
+        justify-content: center;
+        margin-top: clamp(0.9rem, 2svh, 1.6rem);
+    }
+}
+
+/* There is room for only a few words, or for the poster: the poster wins */
+@media (max-width: 480px), (max-height: 520px) {
+    .alive-words .rest {
+        display: none;
+    }
+}
+
+/* On a phone the mouse alone says that there is more */
+@media (max-width: 480px), (max-height: 520px) {
+    .alive-words .cue {
+        gap: 0;
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+        justify-content: center;
+        font-size: 0;
+    }
+}
+
+@media (max-width: 359px) {
+    .alive-words .cue {
+        display: none;
+    }
+}
+
+/* A small phone: rather a large poster than more words */
+@media (max-aspect-ratio: 95/100) and (max-height: 650px) {
+    .alive-words > p:not(.go) {
+        display: none;
+    }
+}
+
+/* A phone on its side */
+@media (min-aspect-ratio: 95/100) and (max-height: 520px) {
+    .alive-wall {
+        grid-template-columns: minmax(0, 1fr) min(calc((100svh - 9.4rem) * 2 / 3), 40vw);
+        padding-block: 4.8rem 1rem;
+        /* Beside the round button in the corner */
+        padding-right: 6.8rem;
+    }
+    .alive-poster {
+        --between-switch: 0.6rem;
+        --switch: 3rem;
+    }
+    .alive-switch {
+        margin-inline: -2rem;
+    }
+    .alive-words h1 {
+        font-size: min(3.6rem, 15svh);
+    }
+    .alive-words > p:not(.go) {
+        margin-top: 0.9rem;
+    }
+    .alive-words .go {
+        margin-top: 1.1rem;
     }
 }
