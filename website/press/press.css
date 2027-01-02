@@ -1,0 +1,210 @@
+/* The press page. Letters, colours and the bar come from ../style.css */
+.press {
+    --gold: #f0c98a;
+}
+.press main {
+    pointer-events: auto;
+    position: relative;
+    max-width: 100rem;
+    margin: auto;
+    padding: clamp(7rem, 16vh, 12rem) var(--edge) 4rem;
+}
+.press h1 {
+    font-size: clamp(4rem, 9vw, 9.5rem);
+    max-width: 12ch;
+}
+.press .lead {
+    max-width: 44rem;
+    margin-top: 1.8rem;
+    font-size: clamp(1.2rem, 1.5vw, 1.45rem);
+    color: var(--soft);
+}
+.press .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.8rem;
+    margin-top: 2.4rem;
+}
+.press section {
+    margin-top: clamp(5rem, 11vh, 8rem);
+}
+.press h2 {
+    font-size: clamp(2.8rem, 4.6vw, 4.8rem);
+}
+.press section > p {
+    max-width: 44rem;
+    margin-top: 1rem;
+    color: var(--soft);
+}
+.press .grid {
+    display: grid;
+    gap: clamp(1rem, 1.6vw, 1.8rem);
+    margin-top: 2.2rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+}
+.press .grid.tall {
+    grid-template-columns: repeat(auto-fill, minmax(min(46%, 12.5rem), 1fr));
+}
+.press figure {
+    display: flex;
+    flex-direction: column;
+}
+.press figure a {
+    display: block;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: #141317;
+}
+.press figure :is(img, video) {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: scale 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.press figure a:hover img {
+    scale: 1.025;
+}
+.press figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.7rem;
+    font-size: 1rem;
+}
+.press figcaption span {
+    color: var(--soft);
+    white-space: nowrap;
+}
+.press .logo {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 7;
+    padding: 2rem;
+    border-radius: 0.5rem;
+    background: #0e0d11;
+    border: 1px solid rgb(245 238 225 / 0.14);
+}
+.press .logo.on-light {
+    background: #fff;
+}
+.press .logo img {
+    max-width: 82%;
+    max-height: 5rem;
+}
+.press dl {
+    display: grid;
+    grid-template-columns: minmax(9rem, 16rem) minmax(0, 1fr);
+    max-width: 62rem;
+    margin-top: 2.2rem;
+}
+.press :is(dt, dd) {
+    margin: 0;
+    padding: 0.95rem 0;
+    border-top: 1px solid rgb(245 238 225 / 0.18);
+}
+.press dt {
+    padding-right: 1.5rem;
+    font-weight: 620;
+}
+.press dd {
+    color: var(--soft);
+}
+.press .files {
+    max-width: 62rem;
+    margin-top: 2.2rem;
+    padding: 0;
+    list-style: none;
+}
+.press .files a {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.05rem 0;
+    border-top: 1px solid rgb(245 238 225 / 0.18);
+    text-decoration: none;
+}
+.press .files a:hover b {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+.press .files span {
+    color: var(--soft);
+}
+@media (max-width: 620px) {
+    .press dl {
+        grid-template-columns: 1fr;
+    }
+    .press dd {
+        border: 0;
+        padding-top: 0;
+    }
+    .press dt {
+        padding-bottom: 0.2rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .press figure img {
+        transition: none;
+    }
+}
+
+.press h3 {
+    margin-top: 3.2rem;
+    font-size: 1.35rem;
+    font-weight: 620;
+}
+/* A film behind a picture: a small mark in the corner says that it plays */
+.press .film {
+    position: relative;
+}
+.press .film::after {
+    content: '';
+    position: absolute;
+    right: 4%;
+    top: 2.2%;
+    width: 13%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 13.2v13.6c0 .8.9 1.3 1.6.8l10-6.8c.6-.4.6-1.2 0-1.6l-10-6.8c-.7-.5-1.6 0-1.6.8z' fill='%23f5eee1'/%3E%3C/svg%3E")
+            center / 100% no-repeat,
+        rgb(10 9 12 / 0.55);
+    box-shadow: inset 0 0 0 1px rgb(245 238 225 / 0.3);
+    backdrop-filter: blur(10px);
+}
+.press .guides .film::after {
+    top: auto;
+    bottom: 7%;
+    width: clamp(1.8rem, 11%, 2.5rem);
+}
+.press figcaption a {
+    display: inline;
+    overflow: visible;
+    background: none;
+}
+.press .grid .whole {
+    grid-column: 1 / -1;
+}
+.press .cover {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: clamp(3rem, 7vh, 5rem);
+    border-radius: 0.75rem;
+}
+@media (min-width: 700px) {
+    .press .grid:is(.two, .guides) {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+@media (min-width: 1000px) {
+    .press .grid:is(.tall, .guides) {
+        grid-template-columns: repeat(var(--n), 1fr);
+    }
+}
+@media (max-width: 620px) {
+    .press .grid.tall figcaption span {
+        display: none;
+    }
+}
