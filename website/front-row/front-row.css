@@ -1330,21 +1330,26 @@ footer a + a {
         0 3rem 6rem rgb(0 0 0 / 0.65);
 }
 
-/* Its own light on the wall behind it, which comes on with the movement */
+/* Its own light on the wall behind it, which comes on with the movement. Blurred beforehand, with 100 of its
+   360 by 440 dots around a poster of 160 by 240: Safari cuts off a blur of its own with a straight edge */
 .alive-glow {
     position: absolute;
-    inset: 0;
-    height: 100%;
-    filter: blur(5rem) saturate(1.5);
-    opacity: 0.75;
-    transform: scale(1.14);
+    left: -62.5%;
+    top: 0;
+    width: 225%;
+    max-width: none;
+    height: auto;
+    margin-top: -62.5%;
+    opacity: 0.85;
+    transform: scale(1.1);
     transition:
         opacity 2.4s,
         transform 2.4s;
+    pointer-events: none;
 }
 
 .is-still .alive-glow {
-    opacity: 0.16;
+    opacity: 0.2;
     transform: scale(1);
 }
 

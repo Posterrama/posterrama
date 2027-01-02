@@ -208,3 +208,8 @@
         display: none;
     }
 }
+
+/* The bar stays at the top: a title that somebody jumps to stands below it */
+main section[id] {
+    scroll-margin-top: 5.5rem;
+}
